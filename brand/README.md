@@ -13,6 +13,7 @@ Open `index.html` for the guidelines.
 | `favicon/` | `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` |
 | `social/` | `og.png` (1200 x 630) and `avatar-512.png` |
 | `tools/` | The scripts that build every file from the one drawing |
+| `video/` | The film that presents repath (1920 x 1080, 50 s), and the project that renders it |
 
 ## In short
 

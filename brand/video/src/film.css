@@ -1,0 +1,56 @@
+/* The stage of the film: the ground of the app's canvas, and the app as a window on it. */
+html,
+body {
+	overflow: hidden;
+	background: var(--canvas-bg);
+}
+
+.stage {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	background-color: var(--canvas-bg);
+	background-image: radial-gradient(var(--grid-dot) 0.9px, transparent 1.3px);
+	background-size: 16px 16px;
+	background-position: 8px 8px;
+}
+
+.window {
+	position: absolute;
+	inset: 96px 0 0 0;
+	border-top: 1px solid var(--border);
+	background: var(--bg);
+	transform: translateY(101%);
+	transition: transform 0.9s cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+.window.up {
+	transform: none;
+	transition: transform 1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The app takes the window it is given, not the whole screen. */
+.window .app {
+	height: 100% !important;
+}
+
+/* Between two scenes the app goes dark for a moment, and comes back with another circuit. */
+.window .app {
+	transition: opacity 0.45s ease;
+}
+
+.window.dim .app {
+	opacity: 0;
+	transition: opacity 0.25s ease;
+}
+
+/* The app's own pointer is the film's. */
+.stage,
+.stage * {
+	cursor: none !important;
+}
+
+/* For a keyboard, and the film has a pointer. */
+.skip-link {
+	display: none !important;
+}
