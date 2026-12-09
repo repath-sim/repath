@@ -1,0 +1,5 @@
+# Only the finished films are kept: a render leaves stills, sheets and the sound alone beside them.
+out/*
+!out/repath.mp4
+!out/repath-sound.mp4
+!out/repath-x.mp4
