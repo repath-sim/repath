@@ -341,6 +341,11 @@ export type SubElement =
 			/** The instance's own width and length, which win over the card's. */
 			w?: number;
 			l?: number;
+			/**
+			 * Copies in parallel. Already folded into `w`; kept for what scales with
+			 * the length instead, which the width does not carry.
+			 */
+			m?: number;
 	  }
 	| { kind: 'vcvs'; name: string; nodes: string[]; gain: number }
 	| { kind: 'vccs'; name: string; nodes: string[]; gain: number }
@@ -480,7 +485,14 @@ function readElement(line: string): SubElement | null {
 			if (size.w === undefined) return null;
 			size.w *= multiplier;
 		}
-		return { kind: 'mosfet', name, nodes: used, model, ...size };
+		return {
+			kind: 'mosfet',
+			name,
+			nodes: used,
+			model,
+			...size,
+			...(multiplier !== 1 ? { m: multiplier } : {})
+		};
 	}
 
 	if (spec.kind === 'cccs' || spec.kind === 'ccvs') {
@@ -796,6 +808,11 @@ export function expandSubcircuit(
 						skipped.push(`${element.name} (a bulk that is not its source)`);
 					}
 					const applied = mosfetFromCard(sized(card, element));
+					// The bulk overlap goes by length, so the copies folded into the
+					// width are not in it yet.
+					if (element.m !== undefined && applied.model.cgb !== undefined) {
+						applied.model.cgb *= element.m;
+					}
 					// A threshold of the wrong sign for the channel is a depletion
 					// device. Built with SPICE's default of zero in its place, it would
 					// be a different transistor under the right name.
