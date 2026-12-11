@@ -242,7 +242,8 @@ export function bjtFromCard(card: ModelCard): Applied {
  * The overlap capacitances are given per metre of gate width, so they only mean
  * anything alongside a `W`. Without one there is no way to turn them into
  * farads, and guessing a width to make the multiplication work would be
- * inventing the number rather than reading it.
+ * inventing the number rather than reading it. `TOX` and `CGBO` need the
+ * length too, for the same reason. A `TOX` turns on the Meyer gate charge.
  */
 export function mosfetFromCard(card: ModelCard): Applied {
 	const applied = take(card.params, MOSFET, (out, params) => {
@@ -272,6 +273,30 @@ export function mosfetFromCard(card: ModelCard): Applied {
 			if (perMetre === undefined) continue;
 			out[ours] = perMetre * w;
 			used.add(spice);
+		}
+		// The oxide is a capacitance per square metre of gate and the bulk overlap
+		// one per metre of length, so both need the length as well.
+		const l = params.get('L');
+		if (l === undefined || l <= 0) return used;
+		const cgbo = params.get('CGBO');
+		if (cgbo !== undefined) {
+			out.cgb = cgbo * l;
+			used.add('CGBO');
+		}
+		const tox = params.get('TOX');
+		if (tox !== undefined && tox > 0) {
+			out.tox = tox;
+			used.add('TOX');
+			const phi = params.get('PHI');
+			if (phi !== undefined && phi > 0) {
+				out.phi = phi;
+				used.add('PHI');
+			}
+			// With the channel's own charge modelled, `cgs` and `cgd` are only the
+			// overlaps. One the card does not give is SPICE's zero, not the whole
+			// gate a part's preset describes.
+			out.cgs ??= 0;
+			out.cgd ??= 0;
 		}
 		return used;
 	});
@@ -316,6 +341,11 @@ export type SubElement =
 			/** The instance's own width and length, which win over the card's. */
 			w?: number;
 			l?: number;
+			/**
+			 * Copies in parallel. Already folded into `w`; kept for what scales with
+			 * the length instead, which the width does not carry.
+			 */
+			m?: number;
 	  }
 	| { kind: 'vcvs'; name: string; nodes: string[]; gain: number }
 	| { kind: 'vccs'; name: string; nodes: string[]; gain: number }
@@ -455,7 +485,14 @@ function readElement(line: string): SubElement | null {
 			if (size.w === undefined) return null;
 			size.w *= multiplier;
 		}
-		return { kind: 'mosfet', name, nodes: used, model, ...size };
+		return {
+			kind: 'mosfet',
+			name,
+			nodes: used,
+			model,
+			...size,
+			...(multiplier !== 1 ? { m: multiplier } : {})
+		};
 	}
 
 	if (spec.kind === 'cccs' || spec.kind === 'ccvs') {
@@ -570,12 +607,11 @@ function sized(card: ModelCard, element: { w?: number; l?: number }): ModelCard 
 	const params = new Map(card.params);
 	if (element.w !== undefined) params.set('W', element.w);
 	if (element.l !== undefined) params.set('L', element.l);
-	// A size given on one side only is that size beside SPICE's default for the
-	// other, `DEFW` and `DEFL` of 100 µm — not a reason to throw both away.
-	if (params.has('W') !== params.has('L')) {
-		if (!params.has('W')) params.set('W', SPICE_DEFAULT_SIZE);
-		if (!params.has('L')) params.set('L', SPICE_DEFAULT_SIZE);
-	}
+	// A size not given is SPICE's default, `DEFW` and `DEFL` of 100 µm, on either
+	// side or both. It is the size the device is built with, so it is also what
+	// the overlaps and the oxide are scaled by.
+	if (!params.has('W')) params.set('W', SPICE_DEFAULT_SIZE);
+	if (!params.has('L')) params.set('L', SPICE_DEFAULT_SIZE);
 	return { ...card, params };
 }
 
@@ -625,7 +661,10 @@ const SPICE_MOSFET = {
 	l: SPICE_DEFAULT_SIZE,
 	cgs: 0,
 	cgd: 0,
-	cds: 0
+	cds: 0,
+	cgb: 0,
+	tox: 0,
+	phi: 0.6
 };
 
 /**
@@ -769,6 +808,11 @@ export function expandSubcircuit(
 						skipped.push(`${element.name} (a bulk that is not its source)`);
 					}
 					const applied = mosfetFromCard(sized(card, element));
+					// The bulk overlap goes by length, so the copies folded into the
+					// width are not in it yet.
+					if (element.m !== undefined && applied.model.cgb !== undefined) {
+						applied.model.cgb *= element.m;
+					}
 					// A threshold of the wrong sign for the channel is a depletion
 					// device. Built with SPICE's default of zero in its place, it would
 					// be a different transistor under the right name.
