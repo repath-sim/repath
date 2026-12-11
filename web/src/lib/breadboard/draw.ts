@@ -1,0 +1,496 @@
+/**
+ * The breadboard drawn flat from above: the boards, the Uno beside them, the
+ * jumpers and the parts, and on a layer of its own the run shown on them.
+ *
+ * The board and the parts have the colours they have on a desk, whatever the
+ * theme: a white board, red and blue rail lines, a resistor's bands. What the
+ * editor adds to them — a net lit on hover, a net a failed solve blames — is
+ * in the theme's colours, as on the schematic.
+ */
+
+import type { Rect, Vec2 } from '../canvas/geometry';
+import type { Painter } from '../canvas/painter';
+import { voltageColour } from '../schematic/animate';
+import { labelPlacement, labelPosition, symbolPaths, type Theme } from '../schematic/draw';
+import { CHAR, CRACK, drawBoardLights, drawLight } from '../schematic/dynamic';
+import { brightness, ledColour, ledInk, type Burnout } from '../schematic/led';
+import { chipOf, type Instance, type Point, type Schematic } from '../schematic/model';
+import { symbolGeometry } from '../schematic/symbols';
+import { formatWithUnit } from '../units';
+import { BAND_INK, resistorBands, type BandColour } from './bands';
+import { COLUMNS, HOLES, PITCH, ROWS, STRIPS, holeOffset, type Board } from './board';
+import { footprintOf } from './footprints';
+import { holeKey, type Breadboard, type Jumper, type JumperColour, type LegEnd, type Placement } from './lower';
+import { BATTERY_BODY, BOARD_BODY, endPoint, type Table } from './table';
+
+export interface BreadboardView {
+	schematic: Schematic;
+	breadboard: Breadboard;
+	table: Table;
+	theme: Theme;
+	/** Every hole and socket, by `holeKey`, to its net. */
+	holeNet: ReadonlyMap<string, number>;
+	/** The net lit as one: the one under the pointer, or an entry hovered elsewhere. */
+	hoverNet: number | null;
+	/** What the last failed solve blames. */
+	faultNets: ReadonlySet<number>;
+	faultParts: ReadonlySet<string>;
+}
+
+/** The run at the instant shown, for the live layer. */
+export interface LiveBoard {
+	netVoltage: ReadonlyMap<number, number>;
+	voltageRange: { lo: number; hi: number };
+	/** Nets at no particular potential, left untinted as the schematic leaves their wires. */
+	floating: ReadonlySet<number>;
+	instanceCurrent: ReadonlyMap<string, number>;
+	segmentCurrent: ReadonlyMap<string, number>;
+	burnouts: ReadonlyMap<string, Burnout>;
+	time: number;
+	/** Push buttons held down at this instant. */
+	pressed: ReadonlySet<string>;
+	showVoltage: boolean;
+	showLight: boolean;
+}
+
+/** The physical colours: what the board and the parts look like on a desk. */
+export const BOARD_COLOURS = {
+	plastic: '#e4e6ea',
+	edge: '#b4bac4',
+	channel: '#cdd1d8',
+	hole: '#3b4048',
+	print: '#6b717c',
+	plus: '#d0393b',
+	minus: '#2f62c8',
+	leg: '#a3a9b2',
+	/** A part's name, printed on the white board. */
+	ink: '#2c3038',
+	resistor: '#d8c39a',
+	capacitor: '#d9902f',
+	battery: '#2d3138',
+	button: '#2a2d33',
+	cap: '#5a606a',
+	trimmer: '#2f5fa8',
+	knob: '#dfe3ea'
+} as const;
+
+export const JUMPER_INK: Readonly<Record<JumperColour, string>> = {
+	red: '#d63b3b',
+	black: '#26282c',
+	blue: '#2f6fd6',
+	green: '#2f9e4f',
+	yellow: '#e2c12c',
+	orange: '#e8862a',
+	white: '#eeeeee'
+};
+
+/** Side of a drawn hole, in world units. */
+export const HOLE_SIZE = 0.36 * PITCH;
+
+/** A resistor's body, and the gap between the legs it needs to lie flat. */
+const RESISTOR = { length: 2 * PITCH, width: 0.7 * PITCH };
+/** An LED's dome, 5 mm across, a little less so the holes by it still show. */
+const LED_RADIUS = 0.55 * PITCH;
+const DISC_RADIUS = 0.5 * PITCH;
+
+/** Screen pixels for a width in world units, since the painter strokes in pixels. */
+const px = (painter: Painter, world: number) => world * painter.viewport.scale;
+
+/** Where a part's legs are drawn, in its footprint's order; null if any is in a hole not on the table. */
+export function legPoints(table: Table, placement: Placement, instance: Instance): Point[] | null {
+	const footprint = footprintOf(instance.kind);
+	if (!footprint) return null;
+	const points: Point[] = [];
+	for (const leg of footprint.legs) {
+		const end: LegEnd | undefined = placement.legs[leg.name];
+		const at = end && endPoint(table, end);
+		if (!at) return null;
+		points.push(at);
+	}
+	return points;
+}
+
+/** Where a two-legged part's body is: halfway between its legs. */
+function middle(a: Point, b: Point): Point {
+	return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+/** The table under the boards: plain, with no grid. */
+export function drawTable(painter: Painter, theme: Theme, visible: Rect): void {
+	painter.rect(visible, { color: theme.background });
+}
+
+/** The boards, the Uno, the jumpers and the parts. */
+export function drawBreadboard(painter: Painter, view: BreadboardView): void {
+	for (const board of view.breadboard.boards) drawBoard(painter, view, board);
+	for (const [id, at] of view.table.holders) {
+		const instance = view.schematic.instances.find((i) => i.id === id);
+		if (instance) drawHolder(painter, view, instance, at);
+	}
+	for (const jumper of view.breadboard.jumpers) drawJumper(painter, view, jumper);
+	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
+	for (const placement of view.breadboard.placements) {
+		const instance = instances.get(placement.part);
+		if (instance) drawPart(painter, view, placement, instance);
+	}
+}
+
+/** What a net is drawn in where the editor marks it: lit on hover, or blamed by a failed solve. */
+function marked(view: BreadboardView, net: number | undefined): string | null {
+	if (net === undefined) return null;
+	if (net === view.hoverNet) return view.theme.accent;
+	if (view.faultNets.has(net)) return view.theme.danger;
+	return null;
+}
+
+function drawBoard(painter: Painter, view: BreadboardView, board: Board): void {
+	const at = (x: number, y: number): Vec2 => ({ x: board.x + x * PITCH, y: board.y + y * PITCH });
+	const scale = painter.viewport.scale;
+	painter.rect(
+		{ ...BOARD_BODY, x: board.x + BOARD_BODY.x, y: board.y + BOARD_BODY.y },
+		{ color: BOARD_COLOURS.plastic },
+		{ color: BOARD_COLOURS.edge, width: 1 }
+	);
+	// The channel a chip straddles, between e and f.
+	const channel = at(-0.5, 8.15);
+	painter.rect({ x: channel.x, y: channel.y, w: COLUMNS * PITCH, h: 0.7 * PITCH }, { color: BOARD_COLOURS.channel });
+
+	// The rail lines, red by each + and blue by each -, over the length of the rails.
+	const rails: Array<[number, string]> = [
+		[-0.6, BOARD_COLOURS.minus],
+		[1.55, BOARD_COLOURS.plus],
+		[15.45, BOARD_COLOURS.plus],
+		[17.6, BOARD_COLOURS.minus]
+	];
+	for (const [y, colour] of rails) painter.line(at(1.5, y), at(COLUMNS - 2.5, y), { color: colour, width: px(painter, 1.5) });
+
+	const print = { size: Math.min(7 * scale, 12), color: BOARD_COLOURS.print, baseline: 'middle' as const, minSize: 5 };
+	for (const [line, row] of [
+		[0, '-'],
+		[1, '+'],
+		[16, '+'],
+		[17, '-']
+	] as const) {
+		painter.text(row === '-' ? '−' : '+', at(0, line), { ...print, color: row === '-' ? BOARD_COLOURS.minus : BOARD_COLOURS.plus });
+	}
+	for (const row of ROWS) {
+		const line = holeOffset(`${row}1`)!.y / PITCH;
+		painter.text(row, at(-1.2, line), print);
+		painter.text(row, at(COLUMNS + 0.2, line), print);
+	}
+	for (let column = 1; column <= COLUMNS; column++) {
+		if (column !== 1 && column % 5 !== 0) continue;
+		painter.text(String(column), at(column - 1, 2.15), print);
+		painter.text(String(column), at(column - 1, 14.9), print);
+	}
+
+	// A strip on a marked net is outlined whole: what is connected to this.
+	for (const strip of STRIPS) {
+		const colour = marked(view, view.holeNet.get(holeKey(board.id, strip.holes[0])));
+		if (!colour) continue;
+		const first = holeOffset(strip.holes[0])!;
+		const last = holeOffset(strip.holes[strip.holes.length - 1])!;
+		const pad = 0.42 * PITCH;
+		const x = board.x + Math.min(first.x, last.x) - pad;
+		const y = board.y + Math.min(first.y, last.y) - pad;
+		painter.rect(
+			{ x, y, w: Math.abs(last.x - first.x) + 2 * pad, h: Math.abs(last.y - first.y) + 2 * pad },
+			undefined,
+			{ color: colour, width: 1.5 }
+		);
+	}
+
+	const half = HOLE_SIZE / 2;
+	for (const name of HOLES) {
+		const offset = holeOffset(name)!;
+		const colour = marked(view, view.holeNet.get(holeKey(board.id, name))) ?? BOARD_COLOURS.hole;
+		painter.rect(
+			{ x: board.x + offset.x - half, y: board.y + offset.y - half, w: HOLE_SIZE, h: HOLE_SIZE },
+			{ color: colour }
+		);
+	}
+}
+
+/** A part that holds sockets, as an Uno does: its board art, as the schematic draws it, unturned. */
+function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, at: Point): void {
+	const { theme } = view;
+	const scale = painter.viewport.scale;
+	const colour = view.faultParts.has(instance.id) ? theme.danger : theme.symbol;
+	const paths = symbolPaths(instance.kind, instance.params, 0);
+	painter.transformed(at, 0, () => {
+		painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
+		if (paths.hasFill) painter.fillPath(paths.fill, { color: colour });
+	});
+	for (const label of symbolGeometry(instance.kind, instance.params).labels) {
+		const place = labelPosition(label, 0);
+		painter.text(
+			label.text,
+			{ x: at.x + place.x, y: at.y + place.y },
+			{ size: Math.min((label.size ?? 11) * scale, 15), color: colour, ...labelPlacement(label.anchor, 0), minSize: 7 }
+		);
+	}
+	for (const [key, socket] of view.table.holes) {
+		if (!key.startsWith(`${instance.id}:`)) continue;
+		const lit = marked(view, view.holeNet.get(key));
+		if (lit) painter.rect({ x: socket.x - 4, y: socket.y - 4, w: 8, h: 8 }, { color: lit });
+	}
+}
+
+function drawJumper(painter: Painter, view: BreadboardView, jumper: Jumper): void {
+	const from = endPoint(view.table, jumper.from);
+	const to = endPoint(view.table, jumper.to);
+	if (!from || !to) return;
+	const points = [from, ...(jumper.bends ?? []), to];
+	const net = [jumper.from, jumper.to]
+		.map((end) => ('on' in end ? view.holeNet.get(holeKey(end.on, end.hole)) : undefined))
+		.find((n) => n !== undefined);
+	const lit = marked(view, net);
+	painter.polyline(points, { color: lit ?? '#15181d', width: px(painter, lit ? 7.5 : 6.5) });
+	painter.polyline(points, { color: JUMPER_INK[jumper.colour], width: px(painter, 4.5) });
+	for (const end of [from, to]) painter.circle(end, 2.2, { color: BOARD_COLOURS.leg });
+}
+
+function drawLegs(painter: Painter, from: Point, to: readonly Point[]): void {
+	for (const end of to) painter.line(from, end, { color: BOARD_COLOURS.leg, width: px(painter, 1.6) });
+	for (const end of to) painter.circle(end, 1.8, { color: BOARD_COLOURS.leg });
+}
+
+/** A part's name, printed beside its body on the board. */
+function drawName(painter: Painter, text: string, at: Point, colour: string = BOARD_COLOURS.ink): void {
+	const scale = painter.viewport.scale;
+	painter.text(text, at, { size: Math.min(9 * scale, 13), color: colour, baseline: 'middle', minSize: 6, weight: '600' });
+}
+
+function drawPart(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance): void {
+	const legs = legPoints(view.table, placement, instance);
+	if (!legs) return;
+	const fault = view.faultParts.has(instance.id) ? view.theme.danger : null;
+	switch (instance.kind) {
+		case 'resistor':
+		case 'capacitor':
+		case 'led':
+			return drawTwoLegs(painter, instance, legs[0], legs[1], fault);
+		case 'battery':
+			return drawBattery(painter, view, instance, legs[0], legs[1], fault);
+		case 'pushbutton':
+			return drawButton(painter, instance, legs, fault);
+		case 'potentiometer':
+			return drawPot(painter, instance, legs, fault);
+	}
+}
+
+/** A resistor, an LED or a capacitor: a body between two legs. */
+function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, fault: string | null): void {
+	const span = Math.hypot(b.x - a.x, b.y - a.y);
+	const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+	const mid = middle(a, b);
+	// Off to one side of the legs, square to them, so the name is not on the body.
+	const normal = span > 0 ? { x: -(b.y - a.y) / span, y: (b.x - a.x) / span } : { x: 0, y: -1 };
+	let reach = DISC_RADIUS;
+
+	if (instance.kind === 'resistor') {
+		// Shorter than its body, it stands up on its first leg.
+		const standing = span < RESISTOR.length + 0.2 * PITCH;
+		const body = standing ? a : mid;
+		drawLegs(painter, body, standing ? [b] : [a, b]);
+		const length = standing ? RESISTOR.width : RESISTOR.length;
+		reach = standing ? RESISTOR.width / 2 : RESISTOR.width / 2 + 2;
+		painter.transformed(body, angle, () => {
+			const r = RESISTOR.width / 2;
+			const ink = { color: BOARD_COLOURS.resistor };
+			if (standing) {
+				painter.circle({ x: 0, y: 0 }, r, ink, { color: fault ?? '#9b8a68', width: 1 });
+				return;
+			}
+			painter.rect({ x: -length / 2 + r, y: -r, w: length - 2 * r, h: 2 * r }, ink);
+			painter.circle({ x: -length / 2 + r, y: 0 }, r, ink);
+			painter.circle({ x: length / 2 - r, y: 0 }, r, ink);
+			const bands = resistorBands(Number(instance.params.resistance), Number(instance.params.tolerance));
+			if (bands) {
+				const band = (colour: BandColour, x: number) =>
+					painter.rect({ x, y: -r, w: 0.14 * PITCH, h: 2 * r }, { color: BAND_INK[colour] });
+				const start = -length / 2 + r + 0.05 * PITCH;
+				bands.value.forEach((colour, i) => band(colour, start + i * 0.24 * PITCH));
+				if (bands.tolerance) band(bands.tolerance, length / 2 - r - 0.1 * PITCH);
+			}
+			if (fault) painter.rect({ x: -length / 2, y: -r - 2, w: length, h: 2 * r + 4 }, undefined, { color: fault, width: 1.5 });
+		});
+	} else if (instance.kind === 'led') {
+		drawLegs(painter, mid, [a, b]);
+		reach = LED_RADIUS;
+		painter.transformed(mid, angle, () => {
+			const ink = ledInk(instance.params.colour);
+			painter.circle({ x: 0, y: 0 }, LED_RADIUS, { color: ink, alpha: 0.85 }, { color: fault ?? '#00000066', width: fault ? 1.5 : 1 });
+			// The flat side of the rim, by the cathode.
+			const flat = LED_RADIUS * 0.8;
+			const chord = Math.sqrt(LED_RADIUS ** 2 - flat ** 2);
+			painter.line({ x: flat, y: -chord }, { x: flat, y: chord }, { color: '#00000088', width: px(painter, 1.5) });
+		});
+	} else {
+		drawLegs(painter, mid, [a, b]);
+		painter.circle(mid, DISC_RADIUS, { color: BOARD_COLOURS.capacitor }, { color: fault ?? '#9a6420', width: fault ? 1.5 : 1 });
+	}
+
+	const gap = reach + 0.45 * PITCH;
+	drawName(painter, instance.name, { x: mid.x + normal.x * gap, y: mid.y + normal.y * gap });
+}
+
+/** A 9 V block on the table, its leads red from + and black from -. */
+function drawBattery(
+	painter: Painter,
+	view: BreadboardView,
+	instance: Instance,
+	plus: Point,
+	minus: Point,
+	fault: string | null
+): void {
+	const at = view.table.batteries.get(instance.id);
+	if (!at) return;
+	const { w, h } = BATTERY_BODY;
+	const terminals = { plus: { x: at.x - PITCH, y: at.y - h / 2 }, minus: { x: at.x + PITCH, y: at.y - h / 2 } };
+	for (const [from, to, colour] of [
+		[terminals.plus, plus, JUMPER_INK.red],
+		[terminals.minus, minus, JUMPER_INK.black]
+	] as const) {
+		painter.line(from, to, { color: '#15181d', width: px(painter, 5) });
+		painter.line(from, to, { color: colour, width: px(painter, 3.2) });
+		painter.circle(to, 2.2, { color: BOARD_COLOURS.leg });
+	}
+	painter.rect(
+		{ x: at.x - w / 2, y: at.y - h / 2, w, h },
+		{ color: BOARD_COLOURS.battery },
+		{ color: fault ?? '#555b66', width: fault ? 1.5 : 1 }
+	);
+	painter.rect({ x: at.x - w / 2, y: at.y - h / 2, w: w * 0.3, h }, { color: '#c9a43a' });
+	for (const [terminal, sign] of [
+		[terminals.plus, '+'],
+		[terminals.minus, '−']
+	] as const) {
+		painter.rect({ x: terminal.x - 5, y: terminal.y - 4, w: 10, h: 4 }, { color: BOARD_COLOURS.leg });
+		painter.text(sign, { x: terminal.x, y: terminal.y + 9 }, {
+			size: Math.min(9 * painter.viewport.scale, 13),
+			color: '#e8eaee',
+			baseline: 'middle',
+			minSize: 6
+		});
+	}
+	painter.text(formatWithUnit(Number(instance.params.voltage), 'V'), { x: at.x + 0.6 * PITCH, y: at.y + 0.35 * PITCH }, {
+		size: Math.min(10 * painter.viewport.scale, 14),
+		color: '#e8eaee',
+		baseline: 'middle',
+		minSize: 6,
+		weight: '600'
+	});
+	drawName(painter, instance.name, { x: at.x, y: at.y + h / 2 + 0.6 * PITCH }, view.theme.labelStrong);
+}
+
+/** The box around some points, grown by `pad` on every side. */
+function around(points: readonly Point[], pad: number): Rect {
+	const xs = points.map((p) => p.x);
+	const ys = points.map((p) => p.y);
+	const x = Math.min(...xs) - pad;
+	const y = Math.min(...ys) - pad;
+	return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+}
+
+const centre = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/** A tactile push button: a square body over its four legs, the cap in the middle. */
+function drawButton(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null): void {
+	const body = around(legs, 0.3 * PITCH);
+	painter.rect(body, { color: BOARD_COLOURS.button }, { color: fault ?? '#000000', width: fault ? 1.5 : 1 });
+	for (const leg of legs) painter.rect({ x: leg.x - 3, y: leg.y - 3, w: 6, h: 6 }, { color: BOARD_COLOURS.leg });
+	painter.circle(centre(body), buttonCap(body), { color: BOARD_COLOURS.cap }, { color: '#000000', width: 1 });
+	drawName(painter, instance.name, { x: body.x + body.w / 2, y: body.y + body.h + 0.45 * PITCH });
+}
+
+/** The radius of a push button's cap, for a body of this size. */
+function buttonCap(body: Rect): number {
+	return Math.min(body.w, body.h) * 0.3;
+}
+
+/** A trimmer: a round body over its three legs, the knob turned to where the wiper is. */
+function drawPot(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null): void {
+	const box = around(legs, 0);
+	const at = centre(box);
+	const radius = 1.3 * PITCH;
+	drawLegs(painter, at, legs);
+	painter.circle(at, radius, { color: BOARD_COLOURS.trimmer }, { color: fault ?? '#1d3c6c', width: fault ? 1.5 : 1 });
+	painter.circle(at, radius * 0.55, { color: BOARD_COLOURS.knob });
+	// A quarter of a turn either side of straight up is the end of the track.
+	const axis = Math.atan2(legs[legs.length - 1].y - legs[0].y, legs[legs.length - 1].x - legs[0].x);
+	const position = Math.min(Math.max(Number(instance.params.position ?? 0.5), 0), 1);
+	const turn = axis - Math.PI / 2 + (position - 0.5) * 1.5 * Math.PI;
+	const slot = radius * 0.5;
+	painter.line(
+		{ x: at.x - Math.cos(turn) * slot * 0.4, y: at.y - Math.sin(turn) * slot * 0.4 },
+		{ x: at.x + Math.cos(turn) * slot, y: at.y + Math.sin(turn) * slot },
+		{ color: '#1b1d21', width: px(painter, 2.5) }
+	);
+	drawName(painter, instance.name, { x: at.x, y: at.y + radius + 0.45 * PITCH });
+}
+
+/**
+ * The run on the board: each hole tinted with its net's voltage, the LEDs lit
+ * by their current or burnt, the Uno's own LEDs, and a button held down.
+ */
+export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard): void {
+	if (live.showVoltage) {
+		const half = HOLE_SIZE / 2;
+		for (const board of view.breadboard.boards) {
+			for (const name of HOLES) {
+				const net = view.holeNet.get(holeKey(board.id, name));
+				// A marked net keeps its mark: it is what someone is looking at.
+				if (net === undefined || live.floating.has(net) || marked(view, net)) continue;
+				const volts = live.netVoltage.get(net);
+				if (volts === undefined) continue;
+				const offset = holeOffset(name)!;
+				painter.rect(
+					{ x: board.x + offset.x - half, y: board.y + offset.y - half, w: HOLE_SIZE, h: HOLE_SIZE },
+					{ color: voltageColour(volts, live.voltageRange) }
+				);
+			}
+		}
+	}
+
+	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
+	for (const placement of view.breadboard.placements) {
+		const instance = instances.get(placement.part);
+		if (!instance || (instance.kind !== 'led' && instance.kind !== 'pushbutton')) continue;
+		const legs = legPoints(view.table, placement, instance);
+		if (!legs) continue;
+		if (instance.kind === 'pushbutton') {
+			if (!live.pressed.has(instance.id)) continue;
+			const body = around(legs, 0.3 * PITCH);
+			painter.circle(centre(body), buttonCap(body) * 0.8, { color: view.theme.accent }, { color: '#000000', width: 1 });
+			continue;
+		}
+		const at = middle(legs[0], legs[1]);
+		const burn = live.burnouts.get(instance.id);
+		if (burn && live.time >= burn.time) {
+			// The failure is a fact about the circuit, not a lighting effect: drawn whatever the light toggle says.
+			painter.circle(at, LED_RADIUS, { color: CHAR }, { color: CRACK, width: 1 });
+			painter.polyline(
+				[
+					{ x: at.x - 6, y: at.y - 5 },
+					{ x: at.x - 1, y: at.y + 1 },
+					{ x: at.x - 3, y: at.y + 4 },
+					{ x: at.x + 3, y: at.y + 7 }
+				],
+				{ color: CRACK, width: 1.4 }
+			);
+			continue;
+		}
+		if (!live.showLight) continue;
+		const lit = brightness(live.instanceCurrent.get(instance.id) ?? 0);
+		// Below this it is a leakage current, not a light.
+		if (lit >= 0.05) drawLight(painter, at, ledColour(instance.params.colour).rgb, lit);
+	}
+
+	if (!live.showLight) return;
+	for (const [id, at] of view.table.holders) {
+		const instance = instances.get(id);
+		const lights = instance && chipOf(instance.kind)?.board?.lights;
+		if (instance && lights) drawBoardLights(painter, live.segmentCurrent, { ...instance, ...at, rotation: 0 }, lights);
+	}
+}

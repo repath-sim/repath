@@ -4005,7 +4005,7 @@ class AppState {
 			const schematic = example.build();
 			this.checkpoint(true);
 			this.schematic = schematic;
-			this.breadboard = null;
+			this.breadboard = example.breadboard?.(schematic) ?? null;
 			this.tidyWires();
 			this.stopTime = example.stopTime;
 			this.exampleId = example.id;

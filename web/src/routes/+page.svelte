@@ -2,6 +2,7 @@
 	import Inspector from '$lib/components/inspector/Inspector.svelte';
 	import Sidebar from '$lib/components/palette/Sidebar.svelte';
 	import Playback from '$lib/components/Playback.svelte';
+	import Breadboard from '$lib/components/Breadboard.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import Scope from '$lib/components/Scope.svelte';
 	import Toolbar from '$lib/components/toolbar/Toolbar.svelte';
@@ -26,7 +27,7 @@
 	import { app } from '$lib/state.svelte';
 	import { DRAWER_QUERY, drawerClosed } from '$lib/drawers';
 
-	let schematic = $state<ReturnType<typeof Schematic> | null>(null);
+	let schematic = $state<{ fitToContent(): void } | null>(null);
 	/**
 	 * Which side panel is out, on a screen too narrow to keep both open.
 	 *
@@ -422,7 +423,12 @@
 			{@render splitter('left', 'right', 'Resize the parts panel')}
 		</aside>
 		<section class="canvas" id="drawing" tabindex="-1" aria-label="Canvas">
-			<Schematic bind:this={schematic} />
+			<!-- A circuit built on a breadboard is shown on it, and compiled from it. -->
+			{#if app.breadboard && app.depth === 0}
+				<Breadboard bind:this={schematic} />
+			{:else}
+				<Schematic bind:this={schematic} />
+			{/if}
 		</section>
 		<aside class="right" class:open={panel === 'details'} inert={drawerClosed(narrow, panel, 'details')}>
 			<Inspector />
