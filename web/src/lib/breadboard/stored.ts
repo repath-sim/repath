@@ -53,8 +53,11 @@ function readBoard(raw: unknown, fail: (detail: string) => never): Board {
 
 function readPlacement(raw: unknown, fail: (detail: string) => never): Placement {
 	if (!isObject(raw) || typeof raw.part !== 'string' || !isObject(raw.legs)) fail('a placement');
-	const legs: Record<string, LegEnd> = {};
-	for (const [leg, end] of Object.entries(raw.legs)) legs[leg] = readEnd(end, fail, `a leg of ${raw.part}`);
+	// Built whole rather than assigned key by key, so a leg named `__proto__`
+	// is a leg like any other, and refused as one the part does not have.
+	const legs: Record<string, LegEnd> = Object.fromEntries(
+		Object.entries(raw.legs).map(([leg, end]) => [leg, readEnd(end, fail, `a leg of ${raw.part}`)])
+	);
 	const rotation = raw.rotation ?? 0;
 	if (!isRotation(rotation)) fail(`how ${raw.part} is turned`);
 	return { part: raw.part, legs, rotation };
@@ -156,9 +159,11 @@ export function breadboardRefusal(schematic: Schematic, breadboard: Breadboard):
 }
 
 /**
- * The breadboard as it goes into a document with this drawing. A part deleted
- * from the drawing takes its placement with it, and a jumper into a part that
- * is gone goes too, since the socket it was in is.
+ * The breadboard without what a part deleted from the drawing leaves behind:
+ * what goes into a document, and what a new leg is checked against. The part
+ * takes its placement with it. A jumper into a part that is gone goes too,
+ * since the socket it was in is, and so does a placement with a leg in one.
+ * Until then the editor keeps them, so undoing the delete finds them there.
  */
 export function keptBreadboard(schematic: Schematic, breadboard: Breadboard): Breadboard {
 	const ids = new Set(schematic.instances.map((instance) => instance.id));
@@ -166,7 +171,9 @@ export function keptBreadboard(schematic: Schematic, breadboard: Breadboard): Br
 	const there = (end: LegEnd) => !('on' in end) || boards.has(end.on) || ids.has(end.on);
 	return {
 		boards: breadboard.boards,
-		placements: breadboard.placements.filter((placement) => ids.has(placement.part)),
+		placements: breadboard.placements.filter(
+			(placement) => ids.has(placement.part) && Object.values(placement.legs).every(there)
+		),
 		jumpers: breadboard.jumpers.filter((jumper) => there(jumper.from) && there(jumper.to))
 	};
 }

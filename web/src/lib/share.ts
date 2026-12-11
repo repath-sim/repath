@@ -34,6 +34,7 @@ import {
 	type SharedCircuit
 } from './format';
 import type { Breadboard, Jumper, LegEnd, Placement } from './breadboard/lower';
+import { readBreadboard } from './breadboard/stored';
 
 export type { CircuitSettings, SharedCircuit } from './format';
 
@@ -413,6 +414,12 @@ function checkWires(wires: unknown, where: string): void {
 function check(data: Record<string, unknown>): void {
 	for (const key of ['i', 'w', 'x', 'b', 'p', 'g'] as const) {
 		if (data[key] !== undefined && !Array.isArray(data[key])) throw new Damaged(`its ${key} list`);
+	}
+	// The whole board, as `migrate` will read it, before anything is
+	// registered; its parts are only counted here, so they stand in by place.
+	if (data.d !== undefined) {
+		const parts = ((data.i as unknown[]) ?? []).map((_, k) => ({ id: `#${k}` }) as Instance);
+		readBreadboard(unpackBreadboard(data.d, parts, () => ''), 'link');
 	}
 	if (data.t !== undefined && !(isFiniteNumber(data.t) && data.t > 0)) throw new Damaged('the run length');
 	for (const sub of (data.x as unknown[]) ?? []) {

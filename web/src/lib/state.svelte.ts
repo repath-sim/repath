@@ -2495,7 +2495,9 @@ class AppState {
 		const footprint = footprintOf(part.kind);
 		if (!footprint) return `${part.name} cannot go on a breadboard.`;
 		const legs = new Set(footprint.legs.map((leg) => leg.name));
-		const others = { ...breadboard, placements: breadboard.placements.filter((p) => p.part !== part.id) };
+		// What a deleted part left behind is not in the way, as it is not in a saved file.
+		const kept = keptBreadboard(this.schematic, breadboard);
+		const others = { ...kept, placements: kept.placements.filter((p) => p.part !== part.id) };
 		const used = new Set<string>();
 		for (const [leg, end] of Object.entries(placement.legs)) {
 			if (!legs.has(leg)) return `${part.name} has no leg ${leg}.`;
@@ -3509,7 +3511,8 @@ class AppState {
 			subcircuits: this.schematic.subcircuits,
 			blocks: this.schematic.blocks
 		};
-		this.breadboard = null;
+		// The board is the document's own drawing's: clearing a block's inside leaves it.
+		if (this.depth === 0) this.breadboard = null;
 		this.selection = [];
 		this.probes = [];
 		// An empty sheet has nothing to keep in step with: an edit after this
