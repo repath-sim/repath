@@ -1,19 +1,22 @@
 <script lang="ts">
 	/**
 	 * Host for the breadboard: a second client of the canvas editor, beside
-	 * the schematic's. Read-only for now: the board, its parts and jumpers
-	 * drawn, the run shown on them, and a hovered hole lighting its net.
+	 * the schematic's. The board, its parts and jumpers drawn, the run shown
+	 * on them, a hovered hole lighting its net, and the tools that build on it.
 	 *
-	 * Wiring only, as in `Schematic.svelte`. The drawing, the layout and the
-	 * hit test live in `$lib/breadboard`, where they are tested without a browser.
+	 * Wiring only, as in `Schematic.svelte`. The drawing, the layout, the hit
+	 * test and the tools live in `$lib/breadboard`, where they are tested
+	 * without a browser.
 	 */
 	import { untrack } from 'svelte';
-	import { CanvasEditor, type Painter, type Rect } from '$lib/canvas';
-	import { buttonAt, buttonBodies, drawBreadboard, drawLive, drawTable, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
+	import { CanvasEditor, type Painter, type Rect, type SceneItem, type SnapPoint, type Tool } from '$lib/canvas';
+	import { drawBreadboard, drawLive, drawTable, partBody, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
 	import { PITCH, stripOf } from '$lib/breadboard/board';
+	import { jumperPath, onBoard, onJumper } from '$lib/breadboard/edit';
 	import { socketPrint } from '$lib/breadboard/footprints';
-	import { createHoverTool, type Hovered } from '$lib/breadboard/hover';
-	import { layTable } from '$lib/breadboard/table';
+	import type { Hovered } from '$lib/breadboard/hover';
+	import { endPoint, layTable } from '$lib/breadboard/table';
+	import { createBoardPlaceTool, createBoardTool, type BoardSource } from '$lib/breadboard/tools';
 	import { drawnText } from '$lib/schematic/appearance';
 	import { isActuatedAt, isClosedAt } from '$lib/schematic/contacts';
 	import { readTheme, setCurrentTheme, type Theme } from '$lib/schematic/draw';
@@ -25,7 +28,16 @@
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 
-	const inside = (r: Rect, p: Point) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+	/** Whether a box is near enough the table to index: a leg or jumper end in the air far off would cover the whole plane. */
+	const nearTable = (r: Rect, around: Rect) => {
+		const margin = 40 * PITCH;
+		return (
+			r.x >= around.x - margin &&
+			r.y >= around.y - margin &&
+			r.x + r.w <= around.x + around.w + margin &&
+			r.y + r.h <= around.y + around.h + margin
+		);
+	};
 
 	let host = $state<HTMLDivElement | null>(null);
 	let editor = $state.raw<CanvasEditor | null>(null);
@@ -36,6 +48,7 @@
 	const faultNets = $derived(new Set(app.failure?.nets ?? []));
 	const faultParts = $derived(new Set(app.failure?.parts ?? []));
 	const burnoutMap = $derived(burnoutsById(app.burnouts));
+	const selection = $derived(new Set(app.selection));
 
 	function view(): BreadboardView | null {
 		if (!app.breadboard || !table || !compiled || !theme) return null;
@@ -47,9 +60,25 @@
 			holeNet: compiled.holeNet,
 			hoverNet: app.hoverNet,
 			faultNets,
-			faultParts
+			faultParts,
+			selection
 		};
 	}
+
+	/** What the board last refused, said at its foot for a moment. */
+	let note = $state<string | null>(null);
+	let noteTimer: ReturnType<typeof setTimeout> | undefined;
+	function say(text: string) {
+		note = text;
+		clearTimeout(noteTimer);
+		noteTimer = setTimeout(() => (note = null), 3200);
+	}
+	$effect(() => () => clearTimeout(noteTimer));
+	// What the app refuses on its own, a turn from the inspector or a key.
+	$effect(() => {
+		const said = app.boardNote;
+		if (said) untrack(() => say(said.text));
+	});
 
 	/** The hole under the pointer, and what the readout beside it says. */
 	let hovered = $state<Hovered | null>(null);
@@ -66,23 +95,24 @@
 		return { title: strip ? `${name} · ${strip}` : name, net: label, x: hovered.screen.x, y: hovered.screen.y };
 	});
 
-	const hoverTool = createHoverTool({
-		board: () =>
-			app.breadboard && table && compiled
-				? { table, breadboard: app.breadboard, holeNet: compiled.holeNet }
-				: null,
+	const source: BoardSource = {
+		table: () => table,
+		view,
+		say,
 		hover: (next) => {
 			hovered = next;
 			const net = next?.net ?? null;
 			if (net !== app.hoverNet) app.hoverNet = net;
-		},
-		press: (point) => {
-			if (!app.breadboard || !table) return;
-			const id = buttonAt(table, app.breadboard, app.schematic, point);
-			if (id) app.pressButton(id);
-		},
-		release: () => app.releaseButton()
-	});
+		}
+	};
+	const boardTool = createBoardTool(source);
+	// Built once per kind and kept, as on the schematic: a tool holds the turn it was given.
+	const placeTools = new Map<string, Tool>();
+	function placeTool(kind: string): Tool {
+		let tool = placeTools.get(kind);
+		if (!tool) placeTools.set(kind, (tool = createBoardPlaceTool(kind, source)));
+		return tool;
+	}
 
 	/** The run at the playhead, as the live layer draws it; null with nothing live. */
 	let live: LiveBoard | null = null;
@@ -117,7 +147,6 @@
 			}
 		});
 		created.viewport.limits = { minScale: 0.15, maxScale: 6 };
-		created.setTool(hoverTool);
 		editor = created;
 
 		if (import.meta.env.DEV) {
@@ -141,24 +170,71 @@
 		};
 	});
 
-	// What a fit takes in: the boards and what sits beside them.
 	$effect(() => {
 		const active = editor;
-		const areas = table?.areas;
+		const tool = app.tool;
 		if (!active) return;
-		// One item per area, so the empty table between two boards is not indexed;
-		// none can be picked, so a finger on the board pans it. A push button can,
-		// so a finger on one presses it at once rather than waiting to see if it pans.
-		const buttons = app.breadboard && table ? buttonBodies(table, app.breadboard, app.schematic) : [];
-		active.scene.replaceAll([
-			...(areas ?? []).map((bounds, i) => ({ id: `area${i}`, kind: 'area', bounds, z: 0, data: null, hit: () => false })),
-			...buttons.map(({ id, body }) => ({ id, kind: 'button', bounds: body, z: 1, data: null, hit: (p: Point) => inside(body, p) }))
-		]);
-		active.invalidate('board', 'dynamic');
+		// A part with no place on a board, still in the hand from the schematic, is put down.
+		if (tool.mode === 'place' && !onBoard(tool.kind)) {
+			untrack(() => (app.tool = { mode: 'select' }));
+			return;
+		}
+		active.setTool(tool.mode === 'place' ? placeTool(tool.kind) : boardTool);
+	});
+
+	// What a fit takes in, and what a finger can land on.
+	$effect(() => {
+		const active = editor;
+		const breadboard = app.breadboard;
+		const laid = table;
+		const jumping = app.tool.mode === 'wire';
+		if (!active) return;
+		// One item per area, so the empty table between two boards is not indexed,
+		// and none can be picked, so a finger on the empty board pans it. A part or
+		// a jumper can, so a finger on one takes hold of it at once rather than
+		// waiting to see if it pans.
+		const items: SceneItem[] = (laid?.areas ?? []).map((bounds, i) => ({
+			id: `area${i}`,
+			kind: 'area',
+			bounds,
+			z: 0,
+			data: null,
+			hit: () => false
+		}));
+		const points: SnapPoint[] = [];
+		if (breadboard && laid?.bounds) {
+			const placements = new Map(breadboard.placements.map((p) => [p.part, p] as const));
+			for (const instance of app.schematic.instances) {
+				const body = partBody(laid, placements.get(instance.id), instance);
+				if (body && nearTable(body.bounds, laid.bounds)) {
+					items.push({ id: instance.id, kind: 'part', bounds: body.bounds, z: 2, data: null, hit: body.hit });
+				}
+				for (const end of Object.values(placements.get(instance.id)?.legs ?? {})) {
+					const at = endPoint(laid, end);
+					if (at) points.push({ ...at, kind: 'pin', ownerId: instance.id });
+				}
+			}
+			for (const jumper of breadboard.jumpers) {
+				const path = jumperPath(laid, jumper);
+				if (!path) continue;
+				const xs = path.map((p) => p.x);
+				const ys = path.map((p) => p.y);
+				const bounds = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+				if (nearTable(bounds, laid.bounds)) {
+					items.push({ id: jumper.id, kind: 'jumper', bounds, z: 1, data: null, hit: (p, tolerance) => onJumper(path, p, tolerance) });
+				}
+				for (const at of [path[0], path[path.length - 1]]) points.push({ ...at, kind: 'wire-end', ownerId: jumper.id });
+			}
+			// With the jumper tool in hand every hole is a place to start one, by finger too.
+			if (jumping) for (const at of laid.holes.values()) points.push({ ...at, kind: 'junction' });
+		}
+		active.scene.replaceAll(items);
+		active.snap.rebuild(points);
+		active.invalidate('board', 'dynamic', 'overlay');
 	});
 
 	$effect(() => {
-		void [app.hoverNet, faultNets, faultParts, compiled, drawnText(app.schematic)];
+		void [app.hoverNet, faultNets, faultParts, compiled, selection, drawnText(app.schematic)];
 		editor?.invalidate('board', 'dynamic');
 	});
 
@@ -278,6 +354,18 @@
 		};
 	});
 
+	/** Whether the run note is drawing the eye: for a moment after an edit was refused, as on the schematic. */
+	let nudged = $state(false);
+	let refusalsSeen = 0;
+	$effect(() => {
+		const count = app.refusals;
+		if (count === refusalsSeen) return;
+		refusalsSeen = count;
+		nudged = true;
+		const settle = setTimeout(() => (nudged = false), 900);
+		return () => clearTimeout(settle);
+	});
+
 	export function fitToContent() {
 		editor?.fit();
 	}
@@ -301,12 +389,39 @@
 			}
 			return;
 		}
-		if (event.altKey) return;
-		if (event.key === ' ' && !target?.closest('button, a[href], [role="button"]')) {
+		// The active tool gets first refusal: it may be mid-gesture, or turning a part in the hand.
+		if (editor?.handleKeyDown(event)) {
 			event.preventDefault();
-			app.togglePlay();
-		} else if (event.key === 'f' || event.key === 'F') {
-			editor?.fit();
+			return;
+		}
+		if (event.altKey) return;
+		switch (event.key) {
+			case ' ':
+				if (target?.closest('button, a[href], [role="button"]')) return;
+				event.preventDefault();
+				app.togglePlay();
+				break;
+			case 'f':
+			case 'F':
+				editor?.fit();
+				break;
+			case 'Delete':
+			case 'Backspace':
+				event.preventDefault();
+				app.deleteSelection();
+				break;
+			case 'r':
+			case 'R':
+				app.rotateSelection();
+				break;
+			case 'w':
+			case 'W':
+				app.tool = app.tool.mode === 'wire' ? { mode: 'select' } : { mode: 'wire' };
+				break;
+			case 'Escape':
+				if (app.tool.mode !== 'select') app.tool = { mode: 'select' };
+				else app.selection = [];
+				break;
 		}
 	}
 </script>
@@ -315,6 +430,11 @@
 
 <div class="stage">
 	<div class="host" bind:this={host} role="application" aria-label="Breadboard"></div>
+	{#if app.locked}
+		<p class="note" role="status" data-nudged={nudged ? '' : undefined}>Running. Stop to edit.</p>
+	{:else if note}
+		<p class="note" role="status" data-testid="board-note">{note}</p>
+	{/if}
 	{#if readout}
 		<div class="readout" data-testid="hole-readout" style="left: {readout.x + 14}px; top: {readout.y + 14}px">
 			<strong>{readout.title}</strong>
@@ -365,5 +485,32 @@
 
 	.readout .volts {
 		color: var(--text);
+	}
+
+	/* At the foot of the board, out of the way of the parts: the run, or what was refused. */
+	.note {
+		position: absolute;
+		left: 50%;
+		bottom: 0.75rem;
+		transform: translateX(-50%);
+		max-width: calc(100% - 1.5rem);
+		margin: 0;
+		padding: 0.2rem 0.6rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--raised);
+		color: var(--text);
+		font-size: var(--text-2xs);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
+		transition-property: color, border-color;
+		transition-duration: var(--duration-base);
+		transition-timing-function: var(--ease-out-strong);
+	}
+
+	.note[data-nudged] {
+		border-color: var(--accent);
 	}
 </style>

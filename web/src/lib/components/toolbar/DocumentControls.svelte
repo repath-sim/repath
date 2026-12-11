@@ -1,8 +1,15 @@
 <script lang="ts">
-	import { Eraser, FileDown, FolderOpen, ListOrdered, Redo2, Share2, Undo2 } from '@lucide/svelte';
+	import { Eraser, FileDown, FolderOpen, Grid3x3, ListOrdered, Redo2, Share2, Undo2 } from '@lucide/svelte';
 	import { Button, Menu, MenuItem, MenuSeparator, Select, ToolbarSeparator } from '$lib/ui';
 	import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
-	import { clearAndReport, copyStepsAndReport, openFromFile, saveToFile, shareAndReport } from '$lib/document';
+	import {
+		clearAndReport,
+		copyStepsAndReport,
+		newBreadboardAndReport,
+		openFromFile,
+		saveToFile,
+		shareAndReport
+	} from '$lib/document';
 	import { app } from '$lib/state.svelte';
 
 	type Props = {
@@ -65,6 +72,8 @@
 />
 
 <Menu label="File">
+	<MenuItem onAction={() => newBreadboardAndReport(app)} disabled={app.locked}><Grid3x3 /> New breadboard</MenuItem>
+	<MenuSeparator />
 	<MenuItem onAction={() => saveToFile(app)} shortcut="Ctrl+S"><FileDown /> Save to file</MenuItem>
 	<MenuItem onAction={() => openFromFile(app)} shortcut="Ctrl+O"><FolderOpen /> Open file…</MenuItem>
 	<MenuSeparator />

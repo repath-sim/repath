@@ -1,4 +1,11 @@
-import { clearAndReport, copyStepsAndReport, openFromFile, saveToFile, shareAndReport } from '$lib/document';
+import {
+	clearAndReport,
+	copyStepsAndReport,
+	newBreadboardAndReport,
+	openFromFile,
+	saveToFile,
+	shareAndReport
+} from '$lib/document';
 import { EXAMPLES, exampleDomain } from '$lib/examples';
 import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
 import type { App } from '$lib/state.svelte';
@@ -35,6 +42,8 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 	// While a run locks the drawing, the edits are left out of the list.
 	const editing = () => !app.locked;
 	const hasSelection = () => editing() && app.selection.length > 0;
+	// What only a drawing has: a board has no copies, groups or blocks yet.
+	const drawing = () => !app.onBoard;
 
 	const commands: Command[] = [
 		// --- Simulation -------------------------------------------------------
@@ -156,7 +165,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			group: 'Edit',
 			shortcut: 'Ctrl+D',
 			keywords: ['copy', 'clone'],
-			available: hasSelection,
+			available: () => hasSelection() && drawing(),
 			run: () => app.duplicateSelection()
 		},
 		{
@@ -173,7 +182,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			label: 'Group selection',
 			group: 'Edit',
 			shortcut: 'Ctrl+G',
-			available: () => editing() && app.selection.length > 1,
+			available: () => editing() && drawing() && app.selection.length > 1,
 			run: () => void app.groupSelection()
 		},
 		{
@@ -182,7 +191,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			group: 'Edit',
 			shortcut: 'B',
 			keywords: ['subcircuit', 'hierarchy', 'module', 'block'],
-			available: hasSelection,
+			available: () => hasSelection() && drawing(),
 			run: () => void app.boxSelection()
 		},
 		{
@@ -202,6 +211,14 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			run: () => clearAndReport(app)
 		},
 		{
+			id: 'new-breadboard',
+			label: 'New breadboard',
+			group: 'Edit',
+			keywords: ['board', 'breadboard', 'new', 'empty', 'build'],
+			available: editing,
+			run: () => newBreadboardAndReport(app)
+		},
+		{
 			id: 'probe-all',
 			label: 'Auto-probe nets',
 			group: 'Edit',
@@ -211,7 +228,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 
 		{
 			id: 'wire',
-			label: 'Draw a wire',
+			label: app.onBoard ? 'Draw a jumper' : 'Draw a wire',
 			group: 'Edit',
 			shortcut: 'W',
 			keywords: ['connect', 'net', 'branch'],

@@ -54,6 +54,17 @@ export type WireRef = string;
 export const wireRef = (points: ReadonlyArray<Point>): WireRef =>
 	`${points[0].x},${points[0].y}-${points[points.length - 1].x},${points[points.length - 1].y}`;
 
+/**
+ * One end of a leg or a jumper, as a trace writes it: a hole on the first
+ * board by its printed name (`c12`, `top+3`), on a later board after its
+ * place among the boards (`2/c12`), a socket by its part and pin (`U1.D13`),
+ * a point in the air as `x,y`, or `-` for a leg in nothing at all.
+ */
+export type EndToken = string;
+
+/** A jumper, as a trace refers to it: its two ends, `top+3>c10`. */
+export type JumperRef = string;
+
 export type Step =
 	| { op: 'example'; id: string }
 	| { op: 'clear' }
@@ -61,7 +72,7 @@ export type Step =
 	| { op: 'wire'; points: Point[] }
 	| { op: 'move'; parts: string[]; wires: WireRef[]; dx: number; dy: number }
 	| { op: 'segment'; wire: WireRef; index: number; dx: number; dy: number }
-	| { op: 'delete'; parts: string[]; wires: WireRef[] }
+	| { op: 'delete'; parts: string[]; wires: WireRef[]; jumpers?: JumperRef[] }
 	| { op: 'rotate'; parts: string[]; wires: WireRef[] }
 	| { op: 'param'; part: string; key: string; value: number | string }
 	| { op: 'import'; source: string }
@@ -89,7 +100,15 @@ export type Step =
 	| { op: 'sweep'; count: number }
 	| { op: 'analysis'; mode: string }
 	| { op: 'run' }
-	| { op: 'reset' };
+	| { op: 'reset' }
+	// A breadboard, written in hole names: see `EndToken`.
+	| { op: 'breadboard' }
+	| { op: 'add'; kind: string; ends: EndToken[]; rotation: Rotation }
+	| { op: 'plug'; part: string; ends: EndToken[]; rotation: Rotation }
+	| { op: 'jumper'; from: EndToken; to: EndToken; colour: string }
+	| { op: 'rejumper'; jumper: JumperRef; from: EndToken; to: EndToken }
+	| { op: 'colour'; jumper: JumperRef; colour: string }
+	| { op: 'bends'; jumper: JumperRef; points: Point[] };
 
 /**
  * How many steps are kept.
@@ -103,6 +122,9 @@ const LIMIT = 400;
 /** Steps that set one value outright, so the next of the same kind replaces them. */
 const SETTINGS = new Set<Step['op']>(['stop', 'temperature', 'sample']);
 
+/** Steps that replace the whole drawing, so nothing before them is worth replaying. */
+const FRESH = new Set<Step['op']>(['example', 'clear', 'breadboard']);
+
 export class Trace {
 	steps: Step[] = [];
 	/** Cleared and restarted whenever the whole drawing is replaced. */
@@ -111,7 +133,7 @@ export class Trace {
 	record(step: Step): void {
 		// Replacing the drawing makes everything before it irrelevant, and keeping
 		// it would mean replaying a circuit that is about to be thrown away.
-		if (step.op === 'example' || step.op === 'clear') {
+		if (FRESH.has(step.op)) {
 			this.steps = [];
 			this.dropped = 0;
 		}
@@ -178,6 +200,16 @@ const quote = (name: string): string =>
 const unquote = (token: string): string =>
 	token.replace(/%([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 
+/**
+ * A part's name inside an end, `U1.D13`, or a jumper, `top+3>U1.D13`: quoted
+ * as a name is, and the dot and the arrow too, which separate there.
+ */
+export const endName = (name: string): string =>
+	quote(name).replace(/[.>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/** A name read back out of an end. */
+export const readEndName = (token: string): string => unquote(token);
+
 const list = (names: readonly string[]) => (names.length ? names.map(quote).join(',') : '-');
 // A wire is referred to by its ends, `x,y-x,y`, so a comma cannot separate two
 // of them: a list of wires joined with commas read back as a list of numbers,
@@ -216,7 +248,8 @@ function format(step: Step): string {
 		case 'segment':
 			return `segment ${step.wire} ${step.index} ${step.dx} ${step.dy}`;
 		case 'delete':
-			return `delete ${list(step.parts)} ${wireList(step.wires)}`;
+			// Jumpers only when there are some, so a schematic's delete reads as it always did.
+			return `delete ${list(step.parts)} ${wireList(step.wires)}${step.jumpers?.length ? ` ${step.jumpers.join(';')}` : ''}`;
 		case 'rotate':
 			return `rotate ${list(step.parts)} ${wireList(step.wires)}`;
 		case 'param':
@@ -277,7 +310,32 @@ function format(step: Step): string {
 			return 'run';
 		case 'reset':
 			return 'reset';
+		case 'breadboard':
+			return 'breadboard';
+		case 'add':
+			return `add ${step.kind} ${step.ends.join(' ')}${turned(step.rotation)}`;
+		case 'plug':
+			return `plug ${quote(step.part)} ${step.ends.join(' ')}${turned(step.rotation)}`;
+		case 'jumper':
+			return `jumper ${step.from} ${step.to} ${step.colour}`;
+		case 'rejumper':
+			return `rejumper ${step.jumper} ${step.from} ${step.to}`;
+		case 'colour':
+			return `colour ${step.jumper} ${step.colour}`;
+		case 'bends':
+			return `bends ${step.jumper}${step.points.map((p) => ` ${p.x},${p.y}`).join('')}`;
 	}
+}
+
+/** A rigid part's quarter turns, as the last word of its step; nothing for none. */
+const turned = (rotation: Rotation) => (rotation ? ` r${rotation}` : '');
+
+/** The ends of an `add` or `plug`, and the turn that may follow them. */
+function ends(tokens: readonly string[]): { ends: EndToken[]; rotation: Rotation } {
+	const last = tokens.at(-1);
+	const turn = last && /^r(90|180|270)$/.exec(last);
+	if (!turn) return { ends: [...tokens], rotation: 0 };
+	return { ends: tokens.slice(0, -1), rotation: Number(turn[1]) as Rotation };
 }
 
 const names = (token: string) => (token === '-' ? [] : token.split(',').map(unquote));
@@ -340,6 +398,12 @@ function read(op: string, rest: string[]): Step {
 		case 'segment':
 			return { op, wire: rest[0], index: number(rest[1]), dx: number(rest[2]), dy: number(rest[3]) };
 		case 'delete':
+			return {
+				op,
+				parts: names(rest[0]),
+				wires: wireNames(rest[1]),
+				...(rest[2] ? { jumpers: rest[2].split(';') } : {})
+			};
 		case 'rotate':
 			return { op, parts: names(rest[0]), wires: wireNames(rest[1]) };
 		case 'param': {
@@ -412,7 +476,32 @@ function read(op: string, rest: string[]): Step {
 			return { op, mode: rest[0] };
 		case 'run':
 		case 'reset':
+		case 'breadboard':
 			return { op };
+		case 'add':
+			if (!rest[0]) throw new Error('expected a part type');
+			return { op, kind: rest[0], ...ends(rest.slice(1)) };
+		case 'plug':
+			if (!rest[0]) throw new Error('expected a part name');
+			return { op, part: unquote(rest[0]), ...ends(rest.slice(1)) };
+		case 'jumper':
+			if (rest.length !== 3) throw new Error('expected two ends and a colour');
+			return { op, from: rest[0], to: rest[1], colour: rest[2] };
+		case 'rejumper':
+			if (rest.length !== 3) throw new Error('expected a jumper and two ends');
+			return { op, jumper: rest[0], from: rest[1], to: rest[2] };
+		case 'colour':
+			if (rest.length !== 2) throw new Error('expected a jumper and a colour');
+			return { op, jumper: rest[0], colour: rest[1] };
+		case 'bends':
+			return {
+				op,
+				jumper: rest[0],
+				points: rest.slice(1).map((token) => {
+					const [x, y] = token.split(',');
+					return { x: number(x), y: number(y) };
+				})
+			};
 		default:
 			throw new Error(`no such operation "${op}"`);
 	}
