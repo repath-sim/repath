@@ -298,12 +298,16 @@ the board through it.
 terminal. A bench has neither; 0 V is wherever the black probe goes. On a
 board, the Uno's GND is already a reference pin (`reference: true`). With no
 Uno, the lowering adds a ground symbol of its own: a `ground` instance, parked
-like the parts and tied to the hole the battery's minus lead is in. It exists
-only in the lowered schematic, never in the document, so a battery on a
-schematic is untouched and still needs a ground drawn. The board says so on
-that rail ("0 V: BT1 -"). With several batteries and no Uno, the first one
-placed is the reference, and one whose loop never reaches it is the floating
-supply the schematic already refuses, said in strips.
+like the parts and tied to the battery's minus pin itself, not to a hole.
+So the reference holds even with the minus lead in the air, and that lead is
+still reported as floating, since that check reads legs, not nets. The ground
+exists only in the lowered schematic, never in the document, so a battery on
+a schematic is untouched and still needs a ground drawn. The board says so on
+the strip the lead is in ("0 V: BT1 -"). With several batteries and no Uno,
+the first one placed is the reference. A battery whose minus net is joined to
+the reference by no part at all is a board check of its own ("BT2 is not
+connected to 0 V"): the compile does not catch it, since its ground check is
+for the whole drawing and the solver's gmin gives such a loop a value.
 
 **What compiles the same, and what does not.** The compile's "is not
 connected to anything" warning asks whether a pin's net runs through more than
@@ -385,7 +389,7 @@ lights them, as the issues box already does for a failed solve.
 | Mistake | How it is found | What it says |
 |---|---|---|
 | Part shorted by its own strip | Both legs of a two-pin part in the same strip | "Both legs of R1 are in strip 12 a-e, so no current goes through it." |
-| Part shorted by a jumper | Both pins of a two-pin part on one net, through different strips | "R1 is shorted: its legs are in 12 a-e and 20 a-e, and the jumper from c12 to c20 joins them." (the conductors on the path between the two legs) |
+| Part shorted through other conductors | Both pins of a two-pin part on one net, through different strips | "R1 is shorted: its legs are in 12 a-e and 20 a-e, and the jumper from c12 to c20 joins them." The path between the two legs is named as it is: a jumper, or a part's own joined legs ("S1's legs 1 and 2 join them"). |
 | Button turned the wrong way | A push button with a leg of each side in the same strip | "S1 is always closed: a leg of each side is in strip 12 a-e. Turn it a quarter turn." |
 | Floating leg | A leg in the air, or a net whose only conductor is one leg with nothing else in any of its strips | "D1's cathode is in strip 14 a-e and nothing else is." |
 | Jumper end one hole off | The same check, for a jumper end | "The jumper from top+3 ends in c11, where nothing else is. R1 is in c12." (the nearest occupied strip, when one is a hole away) |
