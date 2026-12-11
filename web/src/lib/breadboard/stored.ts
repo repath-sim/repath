@@ -162,8 +162,9 @@ export function breadboardRefusal(schematic: Schematic, breadboard: Breadboard):
  * The breadboard without what a part deleted from the drawing leaves behind:
  * what goes into a document, and what a new leg is checked against. The part
  * takes its placement with it. A jumper into a part that is gone goes too,
- * since the socket it was in is, and so does a placement with a leg in one.
- * Until then the editor keeps them, so undoing the delete finds them there.
+ * since the socket it was in is. A leg in such a socket is left out of its
+ * placement, which keeps its other legs and the holes they are in. Until
+ * then the editor keeps all of it, so undoing the delete finds it there.
  */
 export function keptBreadboard(schematic: Schematic, breadboard: Breadboard): Breadboard {
 	const ids = new Set(schematic.instances.map((instance) => instance.id));
@@ -171,9 +172,12 @@ export function keptBreadboard(schematic: Schematic, breadboard: Breadboard): Br
 	const there = (end: LegEnd) => !('on' in end) || boards.has(end.on) || ids.has(end.on);
 	return {
 		boards: breadboard.boards,
-		placements: breadboard.placements.filter(
-			(placement) => ids.has(placement.part) && Object.values(placement.legs).every(there)
-		),
+		placements: breadboard.placements
+			.filter((placement) => ids.has(placement.part))
+			.map((placement) => ({
+				...placement,
+				legs: Object.fromEntries(Object.entries(placement.legs).filter(([, end]) => there(end)))
+			})),
 		jumpers: breadboard.jumpers.filter((jumper) => there(jumper.from) && there(jumper.to))
 	};
 }
