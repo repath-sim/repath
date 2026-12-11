@@ -5051,7 +5051,8 @@ class AppState {
 					}
 					this.selection = ids;
 					if (step.op === 'delete') this.deleteSelection(route);
-					else if (step.op === 'rotate' && this.onBoard) {
+					// Locked or mid-drag, rotateSelection's own guards apply, as they did.
+					else if (step.op === 'rotate' && this.onBoard && !this.locked && !this.dragging) {
 						// A turn the board refuses stops the replay there, as any refused step does.
 						const refused = this.turnOnBoard();
 						if (refused) return stop(refused);

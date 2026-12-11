@@ -28,9 +28,43 @@
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 
-	/** Whether a box is near enough the table to index: a leg or jumper end in the air far off would cover the whole plane. */
+	/** The table and the margin around it where a part or jumper is still picked. */
+	const nearRegion = (r: Rect): Rect => {
+		const margin = 40 * PITCH;
+		return { x: r.x - margin, y: r.y - margin, w: r.w + 2 * margin, h: r.h + 2 * margin };
+	};
+
+	/** The part of a segment inside a rectangle, or null with none (Liang-Barsky). */
+	function clipSegment(a: Point, b: Point, r: Rect): [Point, Point] | null {
+		const dx = b.x - a.x;
+		const dy = b.y - a.y;
+		let t0 = 0;
+		let t1 = 1;
+		const edges: Array<[number, number]> = [
+			[-dx, a.x - r.x],
+			[dx, r.x + r.w - a.x],
+			[-dy, a.y - r.y],
+			[dy, r.y + r.h - a.y]
+		];
+		for (const [p, q] of edges) {
+			if (p === 0) {
+				if (q < 0) return null;
+				continue;
+			}
+			const t = q / p;
+			if (p < 0) t0 = Math.max(t0, t);
+			else t1 = Math.min(t1, t);
+			if (t0 > t1) return null;
+		}
+		return [
+			{ x: a.x + t0 * dx, y: a.y + t0 * dy },
+			{ x: a.x + t1 * dx, y: a.y + t1 * dy }
+		];
+	}
+
 	/** The longest piece of a jumper that is one item in the scene. */
 	const JUMPER_PIECE = 10 * PITCH;
+	/** Whether a box is near enough the table to index: a leg or jumper end in the air far off would cover the whole plane. */
 	const nearTable = (r: Rect, around: Rect) => {
 		const margin = 40 * PITCH;
 		return (
@@ -223,13 +257,15 @@
 				// rectangle it spans.
 				let piece = 0;
 				for (let i = 1; i < path.length; i++) {
-					const [a, b] = [path[i - 1], path[i]];
+					// Only the part near the table: a bend saved far away adds nothing.
+					const kept = clipSegment(path[i - 1], path[i], nearRegion(laid.bounds));
+					if (!kept) continue;
+					const [a, b] = kept;
 					const count = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / JUMPER_PIECE));
 					for (let k = 0; k < count; k++) {
 						const p = { x: a.x + ((b.x - a.x) * k) / count, y: a.y + ((b.y - a.y) * k) / count };
 						const q = { x: a.x + ((b.x - a.x) * (k + 1)) / count, y: a.y + ((b.y - a.y) * (k + 1)) / count };
 						const bounds = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) };
-						if (!nearTable(bounds, laid.bounds)) continue;
 						const hit = (at: Point, tolerance: number) => segmentDistance(at, p, q) <= tolerance;
 						items.push({ id: `${jumper.id}:${piece++}`, kind: 'jumper', bounds, z: 1, data: null, hit });
 					}
