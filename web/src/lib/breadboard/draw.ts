@@ -284,7 +284,9 @@ function drawJumper(painter: Painter, view: BreadboardView, jumper: Jumper): voi
 	const net = [jumper.from, jumper.to]
 		.map((end) => ('on' in end ? view.holeNet.get(holeKey(end.on, end.hole)) : undefined))
 		.find((n) => n !== undefined);
-	const lit = view.selection?.has(jumper.id) ? view.theme.accent : marked(view, net);
+	// The selection is a halo of its own, so a fault's colour on the jumper still shows.
+	if (view.selection?.has(jumper.id)) painter.polyline(points, { color: view.theme.accent, width: px(painter, 10.5) });
+	const lit = marked(view, net);
 	painter.polyline(points, { color: lit ?? '#15181d', width: px(painter, lit ? 7.5 : 6.5) });
 	painter.polyline(points, { color: JUMPER_INK[jumper.colour], width: px(painter, 4.5) });
 	for (const end of [from, to]) painter.circle(end, 2.2, { color: BOARD_COLOURS.leg });

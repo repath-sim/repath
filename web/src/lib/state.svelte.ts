@@ -1717,31 +1717,34 @@ class AppState {
 	 * its first leg, a flexible one with its legs swapped. All of them or none,
 	 * and the board says why when it is none.
 	 */
-	private turnOnBoard(): void {
+	private turnOnBoard(): string | null {
 		const breadboard = this.breadboard!;
 		const table = layTable(this.schematic, breadboard);
 		const chosen = new Set(this.selection);
-		const working: Breadboard = { ...breadboard, placements: [...breadboard.placements] };
-		const turned: Placement[] = [];
+		const turned: Array<{ part: Instance; next: Placement }> = [];
 		for (const placement of breadboard.placements) {
 			const part = chosen.has(placement.part) && this.schematic.instances.find((i) => i.id === placement.part);
 			const next = part && turnedPlacement(table, breadboard, placement, part);
-			if (!part || !next) continue;
+			if (part && next) turned.push({ part, next });
+		}
+		if (turned.length === 0) return null;
+		// Each against the others where they end up, not where they were.
+		const ids = new Map(turned.map(({ next }) => [next.part, next] as const));
+		const working: Breadboard = { ...breadboard, placements: breadboard.placements.map((p) => ids.get(p.part) ?? p) };
+		for (const { part, next } of turned) {
 			const refused = this.legsRefusal(part, next, working);
 			if (refused) {
 				this.sayOnBoard(refused);
-				return;
+				return refused;
 			}
-			working.placements = working.placements.map((p) => (p.part === next.part ? next : p));
-			turned.push(next);
 		}
-		if (turned.length === 0) return;
 		this.trace.record({ op: 'rotate', ...this.selectionRef() });
 		this.checkpoint();
-		for (const next of turned) {
+		for (const { next } of turned) {
 			const at = breadboard.placements.findIndex((p) => p.part === next.part);
 			breadboard.placements[at] = $state.snapshot(next) as Placement;
 		}
+		return null;
 	}
 
 	/**
@@ -1760,7 +1763,10 @@ class AppState {
 	rotateSelection(route: RouteBetween = this.router()): void {
 		if (this.selection.length === 0 || this.dragging) return;
 		if (this.refuse()) return;
-		if (this.onBoard) return this.turnOnBoard();
+		if (this.onBoard) {
+			this.turnOnBoard();
+			return;
+		}
 		const chosen = new Set(this.selection);
 		const rotating = this.schematic.instances.filter((i) => chosen.has(i.id));
 		const turning = this.schematic.wires.filter((w) => chosen.has(w.id));
@@ -2711,6 +2717,8 @@ class AppState {
 			placements: [],
 			jumpers: []
 		};
+		// Fitted as any board that arrives is, wherever the last one was in view.
+		this.arrivals++;
 	}
 
 	/** Something the board refused, to be said beside it. */
@@ -2765,14 +2773,24 @@ class AppState {
 		return legs;
 	}
 
-	/** How a trace names a jumper: its two ends. */
+	/**
+	 * How a trace names a jumper: its two ends, and after a `#` which one of
+	 * those with the same ends it is, counting from 1, when it is not the first.
+	 */
 	private jumperRef(jumper: Jumper): JumperRef {
-		return `${this.endToken(jumper.from)}>${this.endToken(jumper.to)}`;
+		const ends = (j: Jumper) => `${this.endToken(j.from)}>${this.endToken(j.to)}`;
+		const name = ends(jumper);
+		const same = (this.breadboard?.jumpers ?? []).filter((j) => ends(j) === name);
+		const index = same.findIndex((j) => j.id === jumper.id);
+		return index > 0 ? `${name}#${index + 1}` : name;
 	}
 
-	/** The jumper a trace names, by its ends. */
+	/** The jumper a trace names, by its ends and its place among those with the same ends. */
 	private jumperByRef(ref: JumperRef): Jumper | undefined {
-		return this.breadboard?.jumpers.find((jumper) => this.jumperRef(jumper) === ref);
+		const [, name, index] = /^(.*?)(?:#(\d+))?$/.exec(ref)!;
+		const ends = (j: Jumper) => `${this.endToken(j.from)}>${this.endToken(j.to)}`;
+		const same = (this.breadboard?.jumpers ?? []).filter((j) => ends(j) === name);
+		return same[index ? Number(index) - 1 : 0];
 	}
 
 	/**
@@ -5033,7 +5051,11 @@ class AppState {
 					}
 					this.selection = ids;
 					if (step.op === 'delete') this.deleteSelection(route);
-					else if (step.op === 'rotate') this.rotateSelection(route);
+					else if (step.op === 'rotate' && this.onBoard) {
+						// A turn the board refuses stops the replay there, as any refused step does.
+						const refused = this.turnOnBoard();
+						if (refused) return stop(refused);
+					} else if (step.op === 'rotate') this.rotateSelection(route);
 					else {
 						this.beginMove();
 						this.applyMove(step.dx, step.dy, route);

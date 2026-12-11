@@ -30,6 +30,7 @@ import {
 	latticePoint,
 	movedPlacement,
 	pickAt,
+	sameEnd,
 	type Drop,
 	type Pick
 } from './edit';
@@ -148,6 +149,8 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 	let pointerAt: { world: Point; screen: Point; touch: boolean } | null = null;
 	/** Where the press was on screen: a drag is a move past a few pixels from it, however slow. */
 	let pressed: Point | null = null;
+	/** The board the gesture started on: an undo in the middle of one replaces it, and the gesture is dropped. */
+	let startedOn: Breadboard | null = null;
 	const dragged = (pointer: EditorPointer) =>
 		pointer.dragging ||
 		(pressed !== null && Math.hypot(pointer.screen.x - pressed.x, pointer.screen.y - pressed.y) > DRAG_PIXELS);
@@ -172,6 +175,17 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 		);
 	}
 
+	/** The part with a knob whose body is under a point: during a run the knob is what is reached for, not a leg under it. */
+	function knobAt(board: { table: Table; breadboard: Breadboard }, point: Point, ctx: ToolContext): Instance | null {
+		const placements = new Map(board.breadboard.placements.map((p) => [p.part, p] as const));
+		for (const instance of [...app.schematic.instances].reverse()) {
+			if (!knobOf(instance)) continue;
+			const body = partBody(board.table, placements.get(instance.id), instance);
+			if (body?.hit(point, ctx.tolerance)) return instance;
+		}
+		return null;
+	}
+
 	function reset(ctx: ToolContext) {
 		gesture = { mode: 'idle' };
 		ctx.invalidate('overlay');
@@ -185,10 +199,8 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 			gesture = { mode: 'press' };
 			return;
 		}
-		const under = pick(board, pointer.world, ctx);
-		if (under?.kind !== 'part') return;
-		app.selection = [under.part];
-		const part = app.schematic.instances.find((i) => i.id === under.part);
+		const part = knobAt(board, pointer.world, ctx);
+		if (part) app.selection = [part.id];
 		const knob = part && knobOf(part);
 		if (!part || !knob) return;
 		gesture = {
@@ -212,6 +224,7 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 			if (!board) return;
 			pointerAt = { world: pointer.world, screen: pointer.screen, touch: isTouch(pointer) };
 			pressed = pointer.screen;
+			startedOn = board.breadboard;
 			// The primary button or a finger; a right-click turns what it is on.
 			if (pointer.button === 2) {
 				const under = !app.locked && pick(board, pointer.world, ctx);
@@ -287,9 +300,14 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 			pointerAt = { world: pointer.world, screen: pointer.screen, touch: isTouch(pointer) };
 			const board = current(source);
 			if (!board || gesture.mode === 'idle' || gesture.mode === 'press') return;
+			if (gesture.mode !== 'turn' && board.breadboard !== startedOn) return reset(ctx);
 			if (gesture.mode === 'turn') {
 				const range = rangeOf(gesture.min, gesture.max);
 				const value = dragTo(gesture.from, pointer.screen.y - gesture.y, range, pointer.shift);
+				const id = gesture.part;
+				const now = app.schematic.instances.find((i) => i.id === id)?.params[gesture.key];
+				// Only a change is a step: the first one is the one undo goes back to.
+				if (now === value) return;
 				if (app.turn(gesture.part, gesture.key, value, gesture.first) === null) gesture.first = false;
 				return;
 			}
@@ -339,7 +357,8 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 			ctx.invalidate('overlay');
 			const board = current(source);
 			if (done.mode === 'press') return app.releaseButton();
-			if (!board) return;
+			// A cancelled pointer drops nothing, and nothing is dropped on a board an undo has replaced.
+			if (!board || pointer.native?.type === 'pointercancel' || board.breadboard !== startedOn) return;
 			switch (done.mode) {
 				case 'move':
 				case 'bend':
@@ -394,8 +413,7 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 			// A pot under the pointer during a run turns, a notch a step.
 			if (!app.locked || wheel.ctrl || gesture.mode !== 'idle') return false;
 			const board = current(source);
-			const under = board && pick(board, wheel.world, ctx);
-			const part = under?.kind === 'part' ? app.schematic.instances.find((i) => i.id === under.part) : undefined;
+			const part = board && knobAt(board, wheel.world, ctx);
 			const knob = part && knobOf(part);
 			if (!part || !knob) return false;
 			const value = wheelTo(Number(part.params[knob.key]), wheel.deltaY, rangeOf(knob.min, knob.max), wheel.shift);
@@ -428,7 +446,10 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 					const path = jumperPath(table, { ...jumper, ...preview });
 					if (path) drawJumperPreview(painter, path, JUMPER_INK[jumper.colour]);
 					const moved = preview[gesture.end];
-					markEnds(painter, view, [moved], refusedEnds(breadboard, [moved], null, jumper.id));
+					const refused = refusedEnds(breadboard, [moved], null, jumper.id);
+					// Both ends in one hole is refused on release too.
+					if (sameEnd(moved, preview[gesture.end === 'from' ? 'to' : 'from'])) refused.add(moved);
+					markEnds(painter, view, [moved], refused);
 					end = endPoint(table, moved);
 					break;
 				}

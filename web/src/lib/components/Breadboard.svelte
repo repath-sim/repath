@@ -12,7 +12,7 @@
 	import { CanvasEditor, type Painter, type Rect, type SceneItem, type SnapPoint, type Tool } from '$lib/canvas';
 	import { drawBreadboard, drawLive, drawTable, partBody, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
 	import { PITCH, stripOf } from '$lib/breadboard/board';
-	import { jumperPath, onBoard, onJumper } from '$lib/breadboard/edit';
+	import { jumperPath, onBoard, segmentDistance } from '$lib/breadboard/edit';
 	import { socketPrint } from '$lib/breadboard/footprints';
 	import type { Hovered } from '$lib/breadboard/hover';
 	import { endPoint, layTable } from '$lib/breadboard/table';
@@ -29,6 +29,8 @@
 	import { formatWithUnit } from '$lib/units';
 
 	/** Whether a box is near enough the table to index: a leg or jumper end in the air far off would cover the whole plane. */
+	/** The longest piece of a jumper that is one item in the scene. */
+	const JUMPER_PIECE = 10 * PITCH;
 	const nearTable = (r: Rect, around: Rect) => {
 		const margin = 40 * PITCH;
 		return (
@@ -217,11 +219,20 @@
 			for (const jumper of breadboard.jumpers) {
 				const path = jumperPath(laid, jumper);
 				if (!path) continue;
-				const xs = path.map((p) => p.x);
-				const ys = path.map((p) => p.y);
-				const bounds = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-				if (nearTable(bounds, laid.bounds)) {
-					items.push({ id: jumper.id, kind: 'jumper', bounds, z: 1, data: null, hit: (p, tolerance) => onJumper(path, p, tolerance) });
+				// In short pieces, so a long jumper indexes the cells along it, not the
+				// rectangle it spans.
+				let piece = 0;
+				for (let i = 1; i < path.length; i++) {
+					const [a, b] = [path[i - 1], path[i]];
+					const count = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / JUMPER_PIECE));
+					for (let k = 0; k < count; k++) {
+						const p = { x: a.x + ((b.x - a.x) * k) / count, y: a.y + ((b.y - a.y) * k) / count };
+						const q = { x: a.x + ((b.x - a.x) * (k + 1)) / count, y: a.y + ((b.y - a.y) * (k + 1)) / count };
+						const bounds = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) };
+						if (!nearTable(bounds, laid.bounds)) continue;
+						const hit = (at: Point, tolerance: number) => segmentDistance(at, p, q) <= tolerance;
+						items.push({ id: `${jumper.id}:${piece++}`, kind: 'jumper', bounds, z: 1, data: null, hit });
+					}
 				}
 				for (const at of [path[0], path[path.length - 1]]) points.push({ ...at, kind: 'wire-end', ownerId: jumper.id });
 			}

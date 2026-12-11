@@ -94,7 +94,9 @@ export function dropLegs(
 		const row = steps.reduce((sum, s) => sum + s.row, 0) / steps.length;
 		anchor = { x: at.x - col * PITCH, y: at.y - row * PITCH };
 	}
-	anchor = latticePoint(breadboard, anchor);
+	// Over a hole, from the hole itself: a second board need not sit on the first one's lattice.
+	const hole = holeAt(table, breadboard, anchor);
+	anchor = (hole && endPoint(table, hole)) ?? latticePoint(breadboard, anchor);
 	const points = steps.map((step) => ({ x: anchor.x + step.col * PITCH, y: anchor.y + step.row * PITCH }));
 	const legs: Record<string, LegEnd> = {};
 	footprint.legs.forEach((leg, i) => (legs[leg.name] = endAt(table, breadboard, points[i])));
@@ -164,7 +166,14 @@ export function bentPlacement(
 			target = { x: fixed.x + col * PITCH, y: fixed.y + row * PITCH };
 		}
 	}
-	return { ...placement, legs: { ...placement.legs, [leg]: endAt(table, breadboard, target) } };
+	const end = endAt(table, breadboard, target);
+	// The hole the point snaps to may be a little further than the point: the span is checked where the leg lands.
+	const landed = fixed && endPoint(table, end);
+	if (fixed && landed) {
+		const span = Math.hypot(landed.x - fixed.x, landed.y - fixed.y) / PITCH;
+		if (span > maxSpan + 1e-9 || span < minSpan - 1e-9) return null;
+	}
+	return { ...placement, legs: { ...placement.legs, [leg]: end } };
 }
 
 /**

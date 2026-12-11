@@ -202,10 +202,11 @@ const unquote = (token: string): string =>
 
 /**
  * A part's name inside an end, `U1.D13`, or a jumper, `top+3>U1.D13`: quoted
- * as a name is, and the dot and the arrow too, which separate there.
+ * as a name is, and the dot, the arrow and a jumper's `#` too, which
+ * separate there.
  */
 export const endName = (name: string): string =>
-	quote(name).replace(/[.>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+	quote(name).replace(/[.>#]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 /** A name read back out of an end. */
 export const readEndName = (token: string): string => unquote(token);
