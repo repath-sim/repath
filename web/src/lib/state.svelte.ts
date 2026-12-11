@@ -180,6 +180,7 @@ export const LOCKED_NOTE = 'Stop to edit.';
 
 /** What an edit to a board says with none shown. */
 const NO_BOARD = 'There is no breadboard here.';
+const MID_DRAG = 'Finish the drag first.';
 
 export interface ProbeInfo {
 	/** Stable handle: a grid point the net passes through. */
@@ -1461,7 +1462,9 @@ class AppState {
 	private stillPresent(ids: readonly string[]): string[] {
 		const present = new Set([
 			...this.schematic.instances.map((i) => i.id),
-			...this.schematic.wires.map((w) => w.id)
+			...this.schematic.wires.map((w) => w.id),
+			// A jumper is selected as a part is, on the board at the top level.
+			...(this.depth === 0 ? (this.breadboard?.jumpers ?? []) : []).map((j) => j.id)
 		]);
 		return ids.filter((id) => present.has(id));
 	}
@@ -2679,28 +2682,31 @@ class AppState {
 	}
 
 	/** Give a jumper another colour, which the next one drawn takes too. */
-	setJumperColour(id: string, colour: JumperColour): void {
-		if (this.refuse()) return;
+	setJumperColour(id: string, colour: JumperColour): string | null {
+		if (this.refuse()) return LOCKED_NOTE;
 		const jumper = this.breadboard?.jumpers.find((j) => j.id === id);
-		if (!jumper) return;
+		if (!jumper) return null;
 		this.jumperColour = colour;
-		if (jumper.colour === colour) return;
+		if (jumper.colour === colour) return null;
 		this.trace.record({ op: 'colour', jumper: this.jumperRef(jumper), colour });
 		this.checkpoint();
 		jumper.colour = colour;
+		return null;
 	}
 
 	/** Put a jumper's bends where `bends` says: corners for drawing only. */
-	setJumperBends(id: string, bends: readonly Point[]): void {
-		if (this.refuse() || this.dragging) return;
+	setJumperBends(id: string, bends: readonly Point[]): string | null {
+		if (this.refuse()) return LOCKED_NOTE;
+		if (this.dragging) return MID_DRAG;
 		const jumper = this.breadboard?.jumpers.find((j) => j.id === id);
-		if (!jumper) return;
+		if (!jumper) return null;
 		const was = jumper.bends ?? [];
-		if (was.length === bends.length && was.every((b, i) => b.x === bends[i].x && b.y === bends[i].y)) return;
+		if (was.length === bends.length && was.every((b, i) => b.x === bends[i].x && b.y === bends[i].y)) return null;
 		this.trace.record({ op: 'bends', jumper: this.jumperRef(jumper), points: bends.map((b) => ({ x: b.x, y: b.y })) });
 		this.checkpoint();
 		if (bends.length > 0) jumper.bends = bends.map((b) => ({ x: b.x, y: b.y }));
 		else delete jumper.bends;
+		return null;
 	}
 
 	/**
@@ -2708,7 +2714,7 @@ class AppState {
 	 * undone, as clearing is. Any block open for editing is left first.
 	 */
 	newBreadboard(): string | null {
-		if (this.dragging) return null;
+		if (this.dragging) return MID_DRAG;
 		// A run is stopped first, as the menus have it; a replay is told so.
 		if (this.refuse()) return LOCKED_NOTE;
 		while (this.depth > 0) this.leaveBlock();
@@ -4873,12 +4879,14 @@ class AppState {
 				case 'bends': {
 					const jumper = this.jumperByRef(step.jumper);
 					if (!jumper) return stop(`no jumper ${step.jumper}`);
-					if (step.op === 'bends') this.setJumperBends(jumper.id, step.points);
+					let refused: string | null;
+					if (step.op === 'bends') refused = this.setJumperBends(jumper.id, step.points);
 					else {
 						const colour = step.colour as JumperColour;
 						if (!JUMPER_COLOURS.includes(colour)) return stop(`no jumper colour ${step.colour}`);
-						this.setJumperColour(jumper.id, colour);
+						refused = this.setJumperColour(jumper.id, colour);
 					}
+					if (refused) return stop(refused);
 					break;
 				}
 				case 'import': {
