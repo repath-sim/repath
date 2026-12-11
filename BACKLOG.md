@@ -20,7 +20,7 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Area | Limitation | Impact |
 |---|---|---|
 | MOSFET | Shichman-Hodges (level 1) only, bulk tied to source | No body effect, no subthreshold conduction, no short-channel behaviour |
-| MOSFET | Gate capacitances are constant, not the bias-dependent Meyer model | Right for a datasheet's Ciss/Crss/Coss; a gate charge curve will not have its plateau in quite the right place |
+| MOSFET | The gate follows the Meyer model only when a `.model` card gives `TOX` with `W` and `L`; a part from the palette keeps constant gate capacitances | A palette part's gate charge curve has the same slope either side of its plateau |
 | Switch | AC stamp ignores the control-voltage dependence | Correct for a switch used as a switch, wrong for one used as a modulator |
 | Switch | A click during a sweep lands at the newest instant, never in the past | The run only goes forwards; to see an operation at a particular moment, schedule it and sweep through that moment |
 | Live edits | A value changed during a sweep — a resistance, a capacitance, an inductance, a source's level, a potentiometer's wiper or a variable capacitor's setting — lands at the newest instant, like a click on a switch, and everything solved before it stays as it was. A capacitor keeps its charge across the change and an inductor its flux, so turning a capacitance down raises the voltage across it, as on the bench. Anything else still starts the run again: a part or wire added, moved or removed, a type changed, a program loaded, the temperature, a source's frequency, timing or waveform shape, a resistor's temperature coefficients, a capacitor's initial voltage, a transformer's or fuse's values | Scrubbing back past an edit shows the samples solved with the old value, but the part's label and inspector show the value as it is now, since the drawing keeps one value per part. The edit instants are kept with the run (`retunes`), not in a `.repath` file, link or draft, so a reopened circuit starts from the newest values rather than replaying the turns. Left out of the versioned format on purpose: a document holds the circuit and how it is run, never a run — the samples and the switch operations are not in it either — and the retunes alone cannot replay one, since the drawing already holds the values they changed to and not the ones they changed from. Saving a run would mean a new format version carrying the starting netlist's values, the operations and the retunes together. A frequency changed live would make a sine's phase jump, which no real generator does, so it restarts on purpose |
@@ -154,10 +154,14 @@ because each step is what makes the next one worth having:
       same code over complex numbers. *What is left:* block triangular form
       (KLU's first step), which would let a circuit of independent pieces be
       factored piece by piece; nothing drawn by hand needs it yet.
-- [ ] **Meyer gate capacitance** on the MOSFET — the channel charge split that
+- [x] **Meyer gate capacitance** on the MOSFET — the channel charge split that
       makes `CGS` and `CGD` follow the operating region instead of sitting still.
       What a gate charge curve needs; the constant values are already enough for
-      Miller and for a switching time.
+      Miller and for a switching time. A card's `TOX` turns it on: `Cox·W·L` to
+      the bulk in cutoff, two thirds to the source in saturation, half each in
+      the linear region, with `CGSO`, `CGDO` and `CGBO` on top. *What is left:*
+      oxide data on the palette parts, so a part placed without a card gets it
+      too.
 - [x] **Convergence diagnostics** — when a solve fails, say *which node* and *which
       device* stopped converging, not just that it did. A singular matrix names
       the unknowns nothing pins down (two sources fighting, a coil across a
