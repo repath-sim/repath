@@ -5,7 +5,9 @@
  * The parts are the drawing's own instances; the breadboard only adds where
  * their legs are. Lowering is the way blocks are unfolded (`blocks.ts`):
  *
- * 1. Each hole is a point, from its board's place and its place on the board.
+ * 1. Each hole is a point, from its place on the board. Each board is lowered
+ *    to a region of its own, not to where it is drawn, so two boards drawn
+ *    over each other share no hole.
  * 2. Each strip ties its holes together, and each jumper ties its two ends.
  * 3. Each part is copied to a place of its own far off the board, and each
  *    leg in a hole ties the pin it is to that hole. Two legs on one pin tie
@@ -62,7 +64,7 @@ export interface Lowered {
 	schematic: Schematic;
 	/** Strips, jumpers and legs, as pairs of points that are one conductor. */
 	ties: Tie[];
-	/** Every hole and socket, by `holeKey`, and its point. */
+	/** Every hole and socket, by `holeKey`, and the point it is lowered to: not where it is drawn. */
 	holes: Map<string, Point>;
 	/** The battery whose minus is the 0 V reference, when the lowering had to choose one. */
 	reference: string | null;
@@ -74,9 +76,9 @@ export function holeKey(holder: string, hole: string): string {
 }
 
 /**
- * Where the parts are parked: well away from the board, and from where blocks
- * park their insides (at plus ten million), and far enough from each other
- * that no two pins can share a point.
+ * Where the parts and the boards are lowered to: away from where blocks park
+ * their insides (at plus ten million), parts and boards on lines of their own,
+ * and far enough from each other that no two of them can share a point.
  */
 const PARK = -1e7;
 const SPAN = 1e6;
@@ -95,8 +97,9 @@ export function lowerBreadboard(schematic: Schematic, breadboard: Breadboard): L
 	const holes = new Map<string, Point>();
 	const ties: Tie[] = [];
 
-	for (const board of breadboard.boards) {
-		for (const name of HOLES) holes.set(holeKey(board.id, name), holePoint(board, name)!);
+	breadboard.boards.forEach((board, index) => {
+		const origin: Board = { ...board, x: PARK - SPAN * index, y: PARK };
+		for (const name of HOLES) holes.set(holeKey(board.id, name), holePoint(origin, name)!);
 		for (const strip of STRIPS) {
 			for (let i = 1; i < strip.holes.length; i++) {
 				ties.push([
@@ -105,7 +108,7 @@ export function lowerBreadboard(schematic: Schematic, breadboard: Breadboard): L
 				]);
 			}
 		}
-	}
+	});
 
 	const instances: Instance[] = [];
 	const parked = new Map<string, Instance>();
