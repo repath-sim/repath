@@ -2565,7 +2565,7 @@ class AppState {
 	 */
 	plug(placement: Placement): string | null {
 		if (this.refuse()) return LOCKED_NOTE;
-		if (this.dragging) return null;
+		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
 		if (!breadboard || this.depth > 0) return NO_BOARD;
 		const part = this.schematic.instances.find((i) => i.id === placement.part);
@@ -2609,7 +2609,7 @@ class AppState {
 	 */
 	addToBoard(kind: string, legs: Record<string, LegEnd>, rotation: Rotation = 0): string | null {
 		if (this.refuse()) return LOCKED_NOTE;
-		if (this.dragging) return null;
+		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
 		if (!breadboard || this.depth > 0) return NO_BOARD;
 		if (!onBoard(kind)) return 'That part cannot go on a breadboard.';
@@ -2651,7 +2651,7 @@ class AppState {
 	/** Put a jumper from one hole to another, in the colour last chosen, as one step, or say why not. */
 	addJumper(from: LegEnd, to: LegEnd, colour: JumperColour = this.jumperColour): string | null {
 		if (this.refuse()) return LOCKED_NOTE;
-		if (this.dragging) return null;
+		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
 		if (!breadboard || this.depth > 0) return NO_BOARD;
 		const refused = this.jumperRefusal(breadboard, [from, to], null);
@@ -2667,7 +2667,7 @@ class AppState {
 	/** Move a jumper's ends, keeping its colour and bends, as one step, or say why not. */
 	moveJumper(id: string, from: LegEnd, to: LegEnd): string | null {
 		if (this.refuse()) return LOCKED_NOTE;
-		if (this.dragging) return null;
+		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
 		if (!breadboard || this.depth > 0) return NO_BOARD;
 		const jumper = breadboard.jumpers.find((j) => j.id === id);
