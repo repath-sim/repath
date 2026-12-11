@@ -32,7 +32,9 @@ export interface Table {
 	holders: Map<string, Point>;
 	/** Where each battery's body is centred. */
 	batteries: Map<string, Point>;
-	/** What a fit should take in: the boards, the holders and the batteries. */
+	/** Each board, holder and battery body, apart: what the scene indexes, so empty table between them costs nothing. */
+	areas: Rect[];
+	/** What a fit should take in: all of `areas`. */
 	bounds: Rect | null;
 }
 
@@ -58,11 +60,11 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 	const holes = new Map<string, Point>();
 	const holders = new Map<string, Point>();
 	const batteries = new Map<string, Point>();
-	let bounds: Rect | null = null;
+	const areas: Rect[] = [];
 
 	for (const board of breadboard.boards) {
 		for (const name of HOLES) holes.set(holeKey(board.id, name), holePoint(board, name)!);
-		bounds = union(bounds, { ...BOARD_BODY, x: board.x + BOARD_BODY.x, y: board.y + BOARD_BODY.y });
+		areas.push({ ...BOARD_BODY, x: board.x + BOARD_BODY.x, y: board.y + BOARD_BODY.y });
 	}
 
 	// Beside the first board, or about the origin with none.
@@ -87,7 +89,7 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 			const offset = socketOffset(instance, socket)!;
 			holes.set(holeKey(instance.id, socket), { x: at.x + offset.x, y: at.y + offset.y });
 		}
-		bounds = union(bounds, { ...shape.body, x: at.x + shape.body.x, y: at.y + shape.body.y });
+		areas.push({ ...shape.body, x: at.x + shape.body.x, y: at.y + shape.body.y });
 	}
 
 	const placed = new Set(breadboard.placements.map((placement) => placement.part));
@@ -97,7 +99,7 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 		const at = { x: first.x + along + BATTERY_BODY.w / 2, y: below + BATTERY_BODY.h / 2 };
 		along += BATTERY_BODY.w + GAP;
 		batteries.set(instance.id, at);
-		bounds = union(bounds, {
+		areas.push({
 			x: at.x - BATTERY_BODY.w / 2,
 			y: at.y - BATTERY_BODY.h / 2,
 			w: BATTERY_BODY.w,
@@ -105,7 +107,8 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 		});
 	}
 
-	return { holes, holders, batteries, bounds };
+	const bounds = areas.reduce<Rect | null>(union, null);
+	return { holes, holders, batteries, areas, bounds };
 }
 
 /** Where a leg or jumper end is drawn, or null for a hole that is not on the table. */

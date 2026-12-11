@@ -9,7 +9,7 @@
 	 */
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter } from '$lib/canvas';
-	import { drawBreadboard, drawLive, drawTable, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
+	import { buttonAt, drawBreadboard, drawLive, drawTable, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
 	import { PITCH, stripOf } from '$lib/breadboard/board';
 	import { socketPrint } from '$lib/breadboard/footprints';
 	import { createHoverTool, type Hovered } from '$lib/breadboard/hover';
@@ -73,7 +73,13 @@
 			hovered = next;
 			const net = next?.net ?? null;
 			if (net !== app.hoverNet) app.hoverNet = net;
-		}
+		},
+		press: (point) => {
+			if (!app.breadboard || !table) return;
+			const id = buttonAt(table, app.breadboard, app.schematic, point);
+			if (id) app.pressButton(id);
+		},
+		release: () => app.releaseButton()
 	});
 
 	/** The run at the playhead, as the live layer draws it; null with nothing live. */
@@ -88,6 +94,13 @@
 			overlayLayer: 'overlay',
 			gridSize: PITCH,
 			hitTolerance: 7,
+			// The hole that was under the pointer may not be once the view moves.
+			onViewportChange: () => {
+				if (!hovered) return;
+				hovered = null;
+				hoverVolts = null;
+				app.hoverNet = null;
+			},
 			render: {
 				table: (painter: Painter, e: CanvasEditor) => drawTable(painter, theme!, e.visibleBounds),
 				board: (painter: Painter) => {
@@ -129,9 +142,13 @@
 	// What a fit takes in: the boards and what sits beside them.
 	$effect(() => {
 		const active = editor;
-		const bounds = table?.bounds;
+		const areas = table?.areas;
 		if (!active) return;
-		active.scene.replaceAll(bounds ? [{ id: 'table', kind: 'table', bounds, z: 0, data: null }] : []);
+		// One item per area, so the empty table between two boards is not indexed;
+		// none can be picked, so a finger on the board pans it.
+		active.scene.replaceAll(
+			(areas ?? []).map((bounds, i) => ({ id: `area${i}`, kind: 'area', bounds, z: 0, data: null, hit: () => false }))
+		);
 		active.invalidate('board', 'dynamic');
 	});
 

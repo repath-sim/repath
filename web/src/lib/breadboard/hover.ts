@@ -1,6 +1,7 @@
 /**
  * The breadboard's one tool while it is read-only: hovering a hole lights the
- * whole net it is on, and says what the hole is.
+ * whole net it is on, and says what the hole is. During a run, a press on a
+ * push button holds it down until the pointer is let go.
  *
  * Kept apart from the component, and from the app, so it can be driven with
  * synthetic pointers as the schematic's tools are.
@@ -24,6 +25,10 @@ export interface HoverSource {
 	board(): { table: Table; breadboard: Breadboard; holeNet: ReadonlyMap<string, number> } | null;
 	/** Called when what is under the pointer changes, and with null when it leaves. */
 	hover(hovered: Hovered | null): void;
+	/** A press at a point: a push button there is held. */
+	press?(point: Point): void;
+	/** The press is over. */
+	release?(): void;
 }
 
 export function createHoverTool(source: HoverSource): Tool {
@@ -42,6 +47,15 @@ export function createHoverTool(source: HoverSource): Tool {
 			const found = board && hoverAt(board.table, board.breadboard, board.holeNet, pointer.world);
 			set(found ? { ...found, screen: pointer.screen } : null);
 			ctx.setCursor(found ? 'crosshair' : 'default');
+		},
+		pointerDown(pointer) {
+			source.press?.(pointer.world);
+		},
+		pointerUp() {
+			source.release?.();
+		},
+		cancel() {
+			source.release?.();
 		},
 		pointerLeave() {
 			set(null);

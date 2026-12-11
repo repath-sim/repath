@@ -92,6 +92,8 @@ const RESISTOR = { length: 2 * PITCH, width: 0.7 * PITCH };
 /** An LED's dome, 5 mm across, a little less so the holes by it still show. */
 const LED_RADIUS = 0.55 * PITCH;
 const DISC_RADIUS = 0.5 * PITCH;
+/** How far a push button's body reaches past its legs. */
+const BUTTON_PAD = 0.3 * PITCH;
 
 /** Screen pixels for a width in world units, since the painter strokes in pixels. */
 const px = (painter: Painter, world: number) => world * painter.viewport.scale;
@@ -397,11 +399,25 @@ const centre = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 /** A tactile push button: a square body over its four legs, the cap in the middle. */
 function drawButton(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null): void {
-	const body = around(legs, 0.3 * PITCH);
+	const body = around(legs, BUTTON_PAD);
 	painter.rect(body, { color: BOARD_COLOURS.button }, { color: fault ?? '#000000', width: fault ? 1.5 : 1 });
 	for (const leg of legs) painter.rect({ x: leg.x - 3, y: leg.y - 3, w: 6, h: 6 }, { color: BOARD_COLOURS.leg });
 	painter.circle(centre(body), buttonCap(body), { color: BOARD_COLOURS.cap }, { color: '#000000', width: 1 });
 	drawName(painter, instance.name, { x: body.x + body.w / 2, y: body.y + body.h + 0.45 * PITCH });
+}
+
+/** The push button whose body is under a point, by id, or null. */
+export function buttonAt(table: Table, breadboard: Breadboard, schematic: Schematic, point: Point): string | null {
+	const instances = new Map(schematic.instances.map((i) => [i.id, i] as const));
+	for (const placement of breadboard.placements) {
+		const instance = instances.get(placement.part);
+		if (instance?.kind !== 'pushbutton') continue;
+		const legs = legPoints(table, placement, instance);
+		if (!legs) continue;
+		const body = around(legs, BUTTON_PAD);
+		if (point.x >= body.x && point.x <= body.x + body.w && point.y >= body.y && point.y <= body.y + body.h) return instance.id;
+	}
+	return null;
 }
 
 /** The radius of a push button's cap, for a body of this size. */
@@ -461,7 +477,7 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		if (!legs) continue;
 		if (instance.kind === 'pushbutton') {
 			if (!live.pressed.has(instance.id)) continue;
-			const body = around(legs, 0.3 * PITCH);
+			const body = around(legs, BUTTON_PAD);
 			painter.circle(centre(body), buttonCap(body) * 0.8, { color: view.theme.accent }, { color: '#000000', width: 1 });
 			continue;
 		}
