@@ -983,9 +983,11 @@ pub struct MosfetModel {
     pub l: f64,
     /// Gate-source, gate-drain and drain-source capacitance, farads.
     ///
-    /// Held constant rather than followed through the channel's own charge, which
-    /// is how a datasheet gives them and how a switching calculation uses them:
-    /// `Ciss = cgs + cgd`, `Crss = cgd`, `Coss = cgd + cds`.
+    /// Constant. Without `tox` they are the whole gate, which is how a datasheet
+    /// gives it and how a switching calculation uses it:
+    /// `Ciss = cgs + cgd`, `Crss = cgd`, `Coss = cgd + cds`. With `tox` they are
+    /// the overlap capacitances only, SPICE's `CGSO·W` and `CGDO·W`, and the
+    /// channel's own charge comes on top of them.
     ///
     /// `cgd` is the one that does the damage. It bridges the gate to the drain, so
     /// turning the device on means dragging it across the whole output swing —
@@ -997,6 +999,24 @@ pub struct MosfetModel {
     pub cgd: f64,
     #[serde(default = "default_cds")]
     pub cds: f64,
+    /// Gate-bulk overlap capacitance, farads: SPICE's `CGBO·L`. The bulk is the
+    /// source here, so it sits across gate and source.
+    #[serde(default)]
+    pub cgb: f64,
+    /// Gate oxide thickness, metres. Zero means none given.
+    ///
+    /// With it the gate gets the Meyer model: the oxide capacitance `Cox·W·L`,
+    /// split between source, drain and bulk by the operating region. All of it
+    /// to the bulk in cutoff, two thirds to the source in saturation, half each
+    /// to source and drain with the channel fully on. That is what moves a gate
+    /// charge curve's slope after the plateau and puts the plateau in the right
+    /// place. It needs a real `w` and `l`, since their product sets the area.
+    #[serde(default)]
+    pub tox: f64,
+    /// Surface potential, volts. SPICE's `PHI`. Sets how far below the threshold
+    /// the gate charge moves from the bulk to the channel.
+    #[serde(default = "default_phi")]
+    pub phi: f64,
     /// Temperature this device is running at, in kelvin.
     #[serde(default = "default_tnom")]
     pub temp: f64,
@@ -1023,6 +1043,47 @@ fn default_tcv() -> f64 {
     -2e-3
 }
 
+fn default_phi() -> f64 {
+    0.6
+}
+
+/// Permittivity of silicon dioxide, F/m: 3.9 times that of free space.
+const EPS_OX: f64 = 3.9 * 8.854_187_8e-12;
+
+/// Intrinsic gate capacitances of the Meyer model, in the n-channel frame with
+/// `vds >= 0`: gate to source, gate to drain and gate to bulk.
+///
+/// `cox` is the whole oxide capacitance, `Cox·W·L`. The split is SPICE level 1's
+/// (`DEVqmeyer`), doubled, since SPICE stores half and averages two points.
+/// Every piece meets the next one at its boundary, so the capacitance is
+/// continuous through all five regions and Newton never sees it jump.
+fn meyer(cox: f64, vgst: f64, vds: f64, phi: f64) -> (f64, f64, f64) {
+    let phi = phi.max(1e-3);
+    if vgst <= -phi {
+        // Accumulation: the gate sees the bulk through the oxide and nothing else.
+        (0.0, 0.0, cox)
+    } else if vgst <= -0.5 * phi {
+        // Depletion: the bulk recedes as the depletion layer grows under the gate.
+        (0.0, 0.0, -vgst / phi * cox)
+    } else if vgst <= 0.0 {
+        // Weak inversion: the source starts to supply the channel.
+        let cgs = cox * (2.0 / 3.0 + 4.0 / 3.0 * vgst / phi);
+        (cgs, 0.0, -vgst / phi * cox)
+    } else if vds >= vgst {
+        // Saturation: the channel is pinched off at the drain, and the drain has
+        // no say in its charge.
+        (2.0 / 3.0 * cox, 0.0, 0.0)
+    } else {
+        // Linear: from two thirds and nothing at the edge of saturation to half
+        // each at zero drain-source voltage.
+        let a = 2.0 * vgst - vds;
+        let b = vgst - vds;
+        let cgs = 2.0 / 3.0 * cox * (1.0 - b * b / (a * a));
+        let cgd = 2.0 / 3.0 * cox * (1.0 - vgst * vgst / (a * a));
+        (cgs, cgd, 0.0)
+    }
+}
+
 impl Default for MosfetModel {
     fn default() -> Self {
         // Capacitances in the range a small discrete MOSFET quotes — tens of
@@ -1039,6 +1100,9 @@ impl Default for MosfetModel {
             cgs: default_cgs(),
             cgd: default_cgd(),
             cds: default_cds(),
+            cgb: 0.0,
+            tox: 0.0,
+            phi: default_phi(),
             temp: TNOM,
             tnom: TNOM,
             tcv: default_tcv(),
@@ -1076,6 +1140,13 @@ impl MosfetModel {
         let ratio = (self.temp.max(1.0) / self.tnom.max(1.0)).max(1e-9);
         self.kp * ratio.powf(-1.5) * (self.w / self.l.max(1e-12))
     }
+
+    /// The whole oxide capacitance under the gate, `Cox·W·L`, farads. Zero when
+    /// the model gives no oxide, which leaves the gate to the constant values.
+    #[inline]
+    fn oxide(&self) -> f64 {
+        if self.tox > 0.0 { EPS_OX / self.tox * self.w.max(0.0) * self.l.max(0.0) } else { 0.0 }
+    }
 }
 
 /// Three-terminal MOSFET with the bulk tied to the source, which is how they are
@@ -1094,8 +1165,13 @@ pub struct Mosfet {
     op_gds: f64,
     op_drain: NodeId,
     op_source: NodeId,
-    /// The three terminal capacitances. Unlike the channel, these stay on the
-    /// terminals as drawn: the oxide does not move when the bias reverses.
+    /// Terminal voltages at the operating point, drain, gate and source, for the
+    /// gate capacitances AC analysis sees.
+    op_v: [f64; 3],
+    /// The three terminal capacitances. These stay on the terminals as drawn,
+    /// not on the channel's resolved drain and source: the overlap does not
+    /// move when the bias reverses. The channel's share does, and is added to
+    /// whichever terminal is acting as the source.
     q_gs: ChargeBranch,
     q_gd: ChargeBranch,
     q_ds: ChargeBranch,
@@ -1160,18 +1236,41 @@ impl Mosfet {
             op_gds: 0.0,
             op_drain: d,
             op_source: s,
+            op_v: [0.0; 3],
             q_gs: ChargeBranch::default(),
             q_gd: ChargeBranch::default(),
             q_ds: ChargeBranch::default(),
         }
     }
 
-    /// The terminal pairs the capacitances sit across, in the real frame. No
-    /// polarity normalization: a constant capacitance does not care which way
-    /// round it is, so the channel type never enters.
-    fn terminal_pairs(&self) -> [(NodeId, NodeId, f64); 3] {
+    /// The terminal pairs the capacitances sit across, in the real frame, and
+    /// their values with the terminals at `vd`, `vg` and `vs`.
+    ///
+    /// The overlaps are constant and never care which way round the device is.
+    /// The channel's share does: it is worked out in the n-channel frame with the
+    /// lower of drain and source as the source, then handed back to the real
+    /// terminals. The bulk's share lands on the real source, which is where the
+    /// bulk is tied.
+    fn capacitances(&self, vd: f64, vg: f64, vs: f64) -> [(NodeId, NodeId, f64); 3] {
         let m = &self.model;
-        [(self.g, self.s, m.cgs), (self.g, self.d, m.cgd), (self.d, self.s, m.cds)]
+        let (mut cgs, mut cgd) = (m.cgs + m.cgb, m.cgd);
+        let cox = m.oxide();
+        if cox > 0.0 {
+            let sign = m.channel.sign();
+            let (vd, vg, vs) = (vd * sign, vg * sign, vs * sign);
+            let swapped = vd < vs;
+            let (vhi, vlo) = if swapped { (vs, vd) } else { (vd, vs) };
+            let (c_lo, c_hi, c_bulk) = meyer(cox, vg - vlo - m.threshold(), vhi - vlo, m.phi);
+            let (c_s, c_d) = if swapped { (c_hi, c_lo) } else { (c_lo, c_hi) };
+            cgs += c_s + c_bulk;
+            cgd += c_d;
+        }
+        [(self.g, self.s, cgs), (self.g, self.d, cgd), (self.d, self.s, m.cds)]
+    }
+
+    /// The same, at the terminal voltages a context holds.
+    fn capacitances_in(&self, voltage: impl Fn(NodeId) -> f64) -> [(NodeId, NodeId, f64); 3] {
+        self.capacitances(voltage(self.d), voltage(self.g), voltage(self.s))
     }
 
     /// Current into each terminal from the net outside: drain, gate, source.
@@ -1303,8 +1402,11 @@ impl Element for Mosfet {
 
         // The terminal capacitances. In cutoff these are the only thing joining the
         // gate to anything at all, which is exactly right: it is how charge reaches
-        // a gate that is not conducting yet.
-        let pairs = self.terminal_pairs();
+        // a gate that is not conducting yet. Taken at this iterate's bias, the way
+        // the junction capacitances of the diode and the BJT are.
+        let real = [ctx.voltage(self.d), ctx.voltage(self.g), ctx.voltage(self.s)];
+        self.op_v = real;
+        let pairs = self.capacitances(real[0], real[1], real[2]);
         for (branch, &(p, n, c)) in
             [&mut self.q_gs, &mut self.q_gd, &mut self.q_ds].into_iter().zip(pairs.iter())
         {
@@ -1319,7 +1421,7 @@ impl Element for Mosfet {
     }
 
     fn accept(&mut self, ctx: &AcceptCtx) {
-        let pairs = self.terminal_pairs();
+        let pairs = self.capacitances_in(|n| ctx.voltage(n));
         for (branch, &(p, n, c)) in
             [&mut self.q_gs, &mut self.q_gd, &mut self.q_ds].into_iter().zip(pairs.iter())
         {
@@ -1335,6 +1437,7 @@ impl Element for Mosfet {
     fn reset(&mut self) {
         self.op_gm = 0.0;
         self.op_gds = 0.0;
+        self.op_v = [0.0; 3];
         self.q_gs.reset();
         self.q_gd.reset();
         self.q_ds.reset();
@@ -1362,7 +1465,8 @@ impl Element for Mosfet {
         // The terminal capacitances, on the terminals as drawn. `cgd` is what makes
         // this worth having: bridging input to output, it is the Miller capacitance
         // and it sets the corner frequency of the stage.
-        for (p, n, c) in self.terminal_pairs() {
+        let [vd, vg, vs] = self.op_v;
+        for (p, n, c) in self.capacitances(vd, vg, vs) {
             sys.add_admittance(node_index(p), node_index(n), C64::imaginary(ctx.omega * c));
         }
         self.body.ac_stamp(sys, ctx);
@@ -1407,7 +1511,7 @@ impl Element for Mosfet {
         let branches = [&self.q_gs, &self.q_gd, &self.q_ds];
         branches
             .into_iter()
-            .zip(self.terminal_pairs())
+            .zip(self.capacitances_in(|n| ctx.voltage(n)))
             .map(|(branch, (p, n, c))| {
                 branch.trial_timestep(ctx.voltage(p) - ctx.voltage(n), c, ctx)
             })
@@ -2032,6 +2136,206 @@ mod tests {
         let op = m.evaluate(3.0, 5.0);
         // beta/2 * (vgs-vto)^2 = (1e-4 * 10)/2 * 4 = 2e-3
         assert!((op.ids - 2e-3).abs() < 1e-12, "got {}", op.ids);
+    }
+
+    /// A model with one nanofarad of oxide under the gate and small overlaps,
+    /// sized so the numbers below are easy to check by hand.
+    fn meyer_model() -> MosfetModel {
+        let (w, l) = (0.1, 100e-6);
+        MosfetModel {
+            vto: 2.0,
+            kp: 2e-5,
+            lambda: 0.0,
+            w,
+            l,
+            cgs: 100e-12,
+            cgd: 20e-12,
+            cds: 20e-12,
+            tox: EPS_OX * w * l / 1e-9,
+            ..MosfetModel::nmos()
+        }
+    }
+
+    /// Gate-source and gate-drain capacitance with the source grounded.
+    fn gate_caps(m: &Mosfet, vgs: f64, vds: f64) -> (f64, f64) {
+        let [(_, _, cgs), (_, _, cgd), _] = m.capacitances(vds, vgs, 0.0);
+        (cgs, cgd)
+    }
+
+    fn close(a: f64, b: f64, rel: f64) -> bool {
+        (a - b).abs() <= rel * b.abs().max(1e-18)
+    }
+
+    #[test]
+    fn meyer_splits_the_oxide_by_region() {
+        let m = Mosfet::new("M1", 1, 2, 0, meyer_model());
+        let cox = m.model.oxide();
+        assert!(close(cox, 1e-9, 1e-9), "oxide is {cox}");
+        let (ov_s, ov_d) = (100e-12, 20e-12);
+
+        // Accumulation: the whole oxide to the bulk, which is the source.
+        let (cgs, cgd) = gate_caps(&m, 0.0, 5.0);
+        assert!(close(cgs, ov_s + cox, 1e-12) && close(cgd, ov_d, 1e-12), "{cgs} {cgd}");
+
+        // Saturation: two thirds to the source, none to the drain.
+        let (cgs, cgd) = gate_caps(&m, 4.0, 5.0);
+        assert!(close(cgs, ov_s + 2.0 / 3.0 * cox, 1e-12), "{cgs}");
+        assert!(close(cgd, ov_d, 1e-12), "{cgd}");
+
+        // Linear at zero drain-source voltage: half each.
+        let (cgs, cgd) = gate_caps(&m, 5.0, 0.0);
+        assert!(close(cgs, ov_s + 0.5 * cox, 1e-12), "{cgs}");
+        assert!(close(cgd, ov_d + 0.5 * cox, 1e-12), "{cgd}");
+
+        // Between threshold and half a surface potential below it the gate sees
+        // less than at either end: the dip in a C-V curve.
+        let (dip, _) = gate_caps(&m, 2.0 - 0.3, 5.0);
+        assert!(close(dip, ov_s + 0.5 * cox, 1e-12), "{dip}");
+    }
+
+    #[test]
+    fn meyer_has_no_step_between_regions() {
+        // Newton linearizes the stamp around each iterate. A capacitance that
+        // jumped at a region boundary would make two iterates either side of it
+        // disagree by the whole step, and the solve would chatter there.
+        //
+        // Zero drain-source voltage is left out. There the saturation voltage and
+        // the drain voltage meet at threshold, and the model goes from all of the
+        // channel on the source to half each across a width of nothing. SPICE's
+        // Meyer has the same corner; it only matters for a device switching on
+        // with no voltage across it, where both halves sit on the same voltage.
+        let m = Mosfet::new("M1", 1, 2, 0, meyer_model());
+        let h = 1e-4;
+        for i in 0..=80 {
+            let vgs = -1.0 + 0.1 * i as f64;
+            for j in 1..=60 {
+                let vds = 0.1 * j as f64;
+                let (a_s, a_d) = gate_caps(&m, vgs, vds);
+                for (dg, dd) in [(h, 0.0), (0.0, h)] {
+                    let (b_s, b_d) = gate_caps(&m, vgs + dg, vds + dd);
+                    assert!(
+                        (a_s - b_s).abs() < 2e-12 && (a_d - b_d).abs() < 2e-12,
+                        "step at vgs {vgs}, vds {vds}: {a_s} -> {b_s}, {a_d} -> {b_d}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn meyer_follows_the_terminal_acting_as_source() {
+        // Drain below source: the channel's source end is the drain terminal, so
+        // its two thirds belong there. The bulk's share stays on the source.
+        let m = Mosfet::new("M1", 1, 2, 3, meyer_model());
+        let cox = m.model.oxide();
+        let [(_, _, cgs), (_, _, cgd), _] = m.capacitances(0.0, 4.0, 5.0);
+        // vg - vlo = 4, vhi - vlo = 5: saturated, with the drain as source.
+        assert!(close(cgd, 20e-12 + 2.0 / 3.0 * cox, 1e-12), "{cgd}");
+        assert!(close(cgs, 100e-12, 1e-12), "{cgs}");
+
+        // And a P-channel part is the same device mirrored.
+        let p = Mosfet::new("M2", 1, 2, 0, MosfetModel { channel: Channel::P, ..meyer_model() });
+        let [(_, _, cgs), (_, _, cgd), _] = p.capacitances(-5.0, -4.0, 0.0);
+        assert!(close(cgs, 100e-12 + 2.0 / 3.0 * cox, 1e-12), "{cgs}");
+        assert!(close(cgd, 20e-12, 1e-12), "{cgd}");
+    }
+
+    #[test]
+    fn without_an_oxide_the_gate_capacitances_stay_constant() {
+        let model = MosfetModel { cgb: 3e-12, ..MosfetModel::nmos() };
+        let m = Mosfet::new("M1", 1, 2, 0, model);
+        for (vgs, vds) in [(0.0, 5.0), (4.0, 5.0), (5.0, 0.1), (5.0, -0.1), (-3.0, 2.0)] {
+            let [(_, _, cgs), (_, _, cgd), (_, _, cds)] = m.capacitances(vds, vgs, 0.0);
+            assert_eq!(cgs, model.cgs + model.cgb);
+            assert_eq!(cgd, model.cgd);
+            assert_eq!(cds, model.cds);
+        }
+    }
+
+    /// The gate charge test circuit: a constant current into the gate, a
+    /// constant current load on the drain clamped to the supply by a diode.
+    /// Returns time, gate voltage and drain voltage.
+    fn gate_charge(model: MosfetModel, stop: f64) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+        use crate::circuit::Circuit;
+        use crate::elements::{CurrentSource, VoltageSource, Waveform};
+        use crate::solver::{Simulator, TransientConfig};
+
+        let mut c = Circuit::new();
+        let (vdd, d, g) = (c.node("vdd"), c.node("d"), c.node("g"));
+        let gnd = Circuit::GROUND;
+        c.add(Box::new(VoltageSource::dc("VDD", vdd, gnd, 10.0)));
+        c.add(Box::new(CurrentSource::new("ILOAD", vdd, d, Waveform::Dc { value: 10e-3 })));
+        let clamp = DiodeModel { cj0: 0.0, tt: 0.0, ..DiodeModel::default() };
+        c.add(Box::new(Diode::new("DCLAMP", d, vdd, clamp)));
+        let drive = Waveform::Pulse {
+            v1: 0.0,
+            v2: 1e-3,
+            delay: 100e-9,
+            rise: 1e-9,
+            fall: 1e-9,
+            width: 1.0,
+            period: 0.0,
+        };
+        c.add(Box::new(CurrentSource::new("IG", gnd, g, drive)));
+        c.add(Box::new(Mosfet::new("M1", d, g, gnd, model)));
+
+        let mut cfg = TransientConfig::new(stop);
+        cfg.max_step = stop / 2000.0;
+        let r = Simulator::default().transient(&mut c, cfg).expect("gate charge run");
+        let vg = r.signal(r.index_of("v(g)").unwrap());
+        let vd = r.signal(r.index_of("v(d)").unwrap());
+        (r.time, vg, vd)
+    }
+
+    /// First time `y` crosses `level`, interpolated.
+    fn crossing(t: &[f64], y: &[f64], level: f64) -> f64 {
+        let above = y[0] > level;
+        let i = y.iter().position(|&v| (v > level) != above).expect("never crosses");
+        let f = (level - y[i - 1]) / (y[i] - y[i - 1]);
+        t[i - 1] + f * (t[i] - t[i - 1])
+    }
+
+    fn at(t: &[f64], y: &[f64], time: f64) -> f64 {
+        let i = t.iter().position(|&s| s >= time).unwrap().max(1);
+        let f = (time - t[i - 1]) / (t[i] - t[i - 1]);
+        y[i - 1] + f * (y[i] - y[i - 1])
+    }
+
+    #[test]
+    fn a_gate_charge_curve_has_its_miller_plateau() {
+        let ig = 1e-3;
+        let (t, vg, vd) = gate_charge(meyer_model(), 12e-6);
+
+        // The plateau: the drain falls from 9 V to 1 V while the gate holds
+        // where the device carries the load, a volt above threshold. A little
+        // more, since the channel also discharges the drain on the way down.
+        let (t1, t2) = (crossing(&t, &vd, 9.0), crossing(&t, &vd, 1.0));
+        let (g1, g2) = (at(&t, &vg, t1), at(&t, &vg, t2));
+        assert!(g1 > 3.0 && g1 < 3.15, "plateau starts at {g1} V");
+        assert!((g2 - g1).abs() < 0.05, "gate moves {g1} -> {g2} V on the plateau");
+
+        // Slope below the plateau, in saturation: two thirds of the oxide plus
+        // the overlaps. Above it, with the channel fully on: all of the oxide.
+        let slope = |lo: f64, hi: f64| (hi - lo) / (crossing(&t, &vg, hi) - crossing(&t, &vg, lo));
+        let before = slope(2.2, 2.6);
+        let after = slope(6.0, 8.0);
+        let c_before = ig / before;
+        let c_after = ig / after;
+        assert!(close(c_before, 120e-12 + 2.0 / 3.0 * 1e-9, 0.03), "{c_before:e} F before");
+        assert!(close(c_after, 120e-12 + 1e-9, 0.03), "{c_after:e} F after");
+
+        // With the same overlaps and no oxide, the slope does not change across the
+        // plateau, and the plateau is shorter: only the overlap is dragged across
+        // it. With the oxide, the channel's drain half fills in as the drain
+        // reaches the linear region, before the gate can leave the plateau.
+        let flat = MosfetModel { tox: 0.0, ..meyer_model() };
+        let (tc, vgc, vdc) = gate_charge(flat, 3e-6);
+        let slope_c =
+            |lo: f64, hi: f64| (hi - lo) / (crossing(&tc, &vgc, hi) - crossing(&tc, &vgc, lo));
+        assert!(close(slope_c(2.2, 2.6), slope_c(6.0, 8.0), 0.03));
+        let q_meyer = ig * (t2 - t1);
+        let q_flat = ig * (crossing(&tc, &vdc, 1.0) - crossing(&tc, &vdc, 9.0));
+        assert!(q_meyer > 1.1 * q_flat, "plateau charge {q_meyer:e} C against {q_flat:e} C");
     }
 
     #[test]

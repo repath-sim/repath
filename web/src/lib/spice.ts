@@ -242,7 +242,8 @@ export function bjtFromCard(card: ModelCard): Applied {
  * The overlap capacitances are given per metre of gate width, so they only mean
  * anything alongside a `W`. Without one there is no way to turn them into
  * farads, and guessing a width to make the multiplication work would be
- * inventing the number rather than reading it.
+ * inventing the number rather than reading it. `TOX` and `CGBO` need the
+ * length too, for the same reason. A `TOX` turns on the Meyer gate charge.
  */
 export function mosfetFromCard(card: ModelCard): Applied {
 	const applied = take(card.params, MOSFET, (out, params) => {
@@ -272,6 +273,30 @@ export function mosfetFromCard(card: ModelCard): Applied {
 			if (perMetre === undefined) continue;
 			out[ours] = perMetre * w;
 			used.add(spice);
+		}
+		// The oxide is a capacitance per square metre of gate and the bulk overlap
+		// one per metre of length, so both need the length as well.
+		const l = params.get('L');
+		if (l === undefined || l <= 0) return used;
+		const cgbo = params.get('CGBO');
+		if (cgbo !== undefined) {
+			out.cgb = cgbo * l;
+			used.add('CGBO');
+		}
+		const tox = params.get('TOX');
+		if (tox !== undefined && tox > 0) {
+			out.tox = tox;
+			used.add('TOX');
+			const phi = params.get('PHI');
+			if (phi !== undefined && phi > 0) {
+				out.phi = phi;
+				used.add('PHI');
+			}
+			// With the channel's own charge modelled, `cgs` and `cgd` are only the
+			// overlaps. One the card does not give is SPICE's zero, not the whole
+			// gate a part's preset describes.
+			out.cgs ??= 0;
+			out.cgd ??= 0;
 		}
 		return used;
 	});
@@ -625,7 +650,10 @@ const SPICE_MOSFET = {
 	l: SPICE_DEFAULT_SIZE,
 	cgs: 0,
 	cgd: 0,
-	cds: 0
+	cds: 0,
+	cgb: 0,
+	tox: 0,
+	phi: 0.6
 };
 
 /**
