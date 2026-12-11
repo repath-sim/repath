@@ -24,7 +24,7 @@ fully on adds the whole oxide to the gate. A part without oxide data on its
 card, and every part placed from the palette, keeps its constant gate
 capacitances, so existing drawings run as before.
 
-[#PR](https://github.com/repath-sim/repath/pull/PR)
+[#118](https://github.com/repath-sim/repath/pull/118)
 
 ---
 
