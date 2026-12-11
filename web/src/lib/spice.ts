@@ -595,12 +595,11 @@ function sized(card: ModelCard, element: { w?: number; l?: number }): ModelCard 
 	const params = new Map(card.params);
 	if (element.w !== undefined) params.set('W', element.w);
 	if (element.l !== undefined) params.set('L', element.l);
-	// A size given on one side only is that size beside SPICE's default for the
-	// other, `DEFW` and `DEFL` of 100 µm — not a reason to throw both away.
-	if (params.has('W') !== params.has('L')) {
-		if (!params.has('W')) params.set('W', SPICE_DEFAULT_SIZE);
-		if (!params.has('L')) params.set('L', SPICE_DEFAULT_SIZE);
-	}
+	// A size not given is SPICE's default, `DEFW` and `DEFL` of 100 µm, on either
+	// side or both. It is the size the device is built with, so it is also what
+	// the overlaps and the oxide are scaled by.
+	if (!params.has('W')) params.set('W', SPICE_DEFAULT_SIZE);
+	if (!params.has('L')) params.set('L', SPICE_DEFAULT_SIZE);
 	return { ...card, params };
 }
 
