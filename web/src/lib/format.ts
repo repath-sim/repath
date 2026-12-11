@@ -15,6 +15,8 @@
  */
 
 import type { Schematic } from './schematic/model';
+import type { Breadboard } from './breadboard/lower';
+import { readBreadboard } from './breadboard/stored';
 import type { SpectrumSettings } from './spectrum';
 import type { TriggerSettings } from './trigger';
 
@@ -61,6 +63,8 @@ export interface SharedCircuit {
 	stopTime: number;
 	probes?: string[];
 	settings?: CircuitSettings;
+	/** Present for a circuit built on a breadboard: where its parts' legs and its jumpers are. */
+	breadboard?: Breadboard;
 }
 
 /** One block open for editing: its id, and its insides as they stand. */
@@ -85,7 +89,7 @@ export interface EditorState {
 export const FORMAT = 'repath';
 
 /** The version this build writes, and the newest it reads. */
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 export interface RepathDocument {
 	format: typeof FORMAT;
@@ -94,6 +98,11 @@ export interface RepathDocument {
 	stopTime: number;
 	probes: string[];
 	settings: CircuitSettings;
+	/**
+	 * Present for a circuit built on a breadboard. Its parts are the drawing's
+	 * own instances, whose places on the schematic then mean nothing yet.
+	 */
+	breadboard?: Breadboard;
 	editor?: EditorState;
 }
 
@@ -165,8 +174,17 @@ function migrate_v1_to_v2(doc: Raw): Raw {
 	};
 }
 
+/**
+ * v3 can hold a breadboard. A v2 document is a v3 one without one, so nothing
+ * changes; the version moves so that a v2 build, which would drop the board
+ * and show a pile of unwired parts, refuses a v3 document instead.
+ */
+function migrate_v2_to_v3(doc: Raw): Raw {
+	return { ...doc, version: 3 };
+}
+
 /** `MIGRATIONS[n]` turns a version-n document into a version n+1 one. */
-export const MIGRATIONS: readonly Migration[] = [migrate_v0_to_v1, migrate_v1_to_v2];
+export const MIGRATIONS: readonly Migration[] = [migrate_v0_to_v1, migrate_v1_to_v2, migrate_v2_to_v3];
 
 /** Which version a document says it is; one that says nothing is v0. */
 export function versionOf(raw: Raw): number {
@@ -204,6 +222,7 @@ export function migrate(raw: unknown, what = 'file'): RepathDocument {
 		stopTime: typeof stopTime === 'number' && Number.isFinite(stopTime) && stopTime > 0 ? stopTime : 1e-3,
 		probes: Array.isArray(doc.probes) ? doc.probes.filter((p): p is string => typeof p === 'string') : [],
 		settings: isObject(doc.settings) ? (doc.settings as CircuitSettings) : {},
+		...(doc.breadboard !== undefined ? { breadboard: readBreadboard(doc.breadboard, what) } : {}),
 		...(isObject(doc.editor) ? { editor: readEditor(doc.editor) } : {})
 	};
 }
@@ -225,6 +244,7 @@ export function toDocument(circuit: SharedCircuit, editor?: EditorState): Repath
 		stopTime: circuit.stopTime,
 		probes: circuit.probes ?? [],
 		settings: circuit.settings ?? {},
+		...(circuit.breadboard ? { breadboard: circuit.breadboard } : {}),
 		...(editor ? { editor } : {})
 	};
 }

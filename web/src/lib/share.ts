@@ -33,6 +33,7 @@ import {
 	type CircuitSettings,
 	type SharedCircuit
 } from './format';
+import type { Breadboard, Jumper, LegEnd, Placement } from './breadboard/lower';
 
 export type { CircuitSettings, SharedCircuit } from './format';
 
@@ -215,6 +216,88 @@ function unpackInstance(
 	});
 }
 
+/**
+ * A breadboard as it travels. A leg or jumper end in a hole is its holder and
+ * the hole's name: a board by its id, a part by its index among the parts, as
+ * a probe is. One in the air is where it is. Jumper ids are minted again on
+ * the far side, as wire ids are.
+ */
+type TravellingEnd = [string | number, string] | [number, number];
+type TravellingBreadboard = {
+	b: Array<[string, number, number]>;
+	p: Array<[number, Record<string, TravellingEnd>, number]>;
+	j: Array<[TravellingEnd, TravellingEnd, string, number[]?]>;
+};
+
+function packBreadboard(breadboard: Breadboard, at: ReadonlyMap<string, number>): TravellingBreadboard {
+	const end = (e: LegEnd): TravellingEnd => ('on' in e ? [at.get(e.on) ?? e.on, e.hole] : [e.x, e.y]);
+	return {
+		// Only the 830 with unbroken rails exists yet, so a board is where it is.
+		b: breadboard.boards.map((board) => [board.id, board.x, board.y]),
+		p: breadboard.placements.flatMap((placement): TravellingBreadboard['p'] => {
+			const index = at.get(placement.part);
+			if (index === undefined) return [];
+			const legs = Object.fromEntries(Object.entries(placement.legs).map(([leg, e]) => [leg, end(e)]));
+			return [[index, legs, placement.rotation]];
+		}),
+		j: breadboard.jumpers.map((jumper) => {
+			const packed: TravellingBreadboard['j'][number] = [end(jumper.from), end(jumper.to), jumper.colour];
+			if (jumper.bends && jumper.bends.length > 0) packed.push(jumper.bends.flatMap((p) => [p.x, p.y]));
+			return packed;
+		})
+	};
+}
+
+/**
+ * A travelling breadboard as the document has it, its parts pointed at the
+ * ids they have just been given. Only the shape is checked here; what the
+ * board holds is checked by `migrate`, and against the drawing where it opens.
+ */
+function unpackBreadboard(raw: unknown, instances: readonly Instance[], id: () => string): Breadboard {
+	if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Damaged('its breadboard');
+	const data = raw as Record<string, unknown>;
+	for (const key of ['b', 'p', 'j'] as const) {
+		if (data[key] !== undefined && !Array.isArray(data[key])) throw new Damaged('its breadboard');
+	}
+	const end = (packed: unknown): LegEnd => {
+		if (!Array.isArray(packed) || packed.length !== 2) throw new Damaged('an end on the breadboard');
+		const [holder, second] = packed;
+		if (isFiniteNumber(holder) && isFiniteNumber(second)) return { x: holder, y: second };
+		if (typeof second !== 'string') throw new Damaged('an end on the breadboard');
+		if (typeof holder === 'string') return { on: holder, hole: second };
+		const part = Number.isInteger(holder) ? instances[holder] : undefined;
+		if (!part) throw new Damaged('an end on the breadboard');
+		return { on: part.id, hole: second };
+	};
+	const boards = ((data.b ?? []) as unknown[]).map((packed) => {
+		if (!Array.isArray(packed) || typeof packed[0] !== 'string') throw new Damaged('a board');
+		return { id: packed[0], x: packed[1], y: packed[2], size: '830', rails: 'continuous' };
+	});
+	const placements = ((data.p ?? []) as unknown[]).map((packed) => {
+		if (!Array.isArray(packed) || typeof packed[1] !== 'object' || packed[1] === null || Array.isArray(packed[1])) {
+			throw new Damaged('a part on the breadboard');
+		}
+		const part = Number.isInteger(packed[0]) ? instances[packed[0]] : undefined;
+		if (!part) throw new Damaged('a part on the breadboard');
+		const legs = Object.fromEntries(Object.entries(packed[1] as object).map(([leg, e]) => [leg, end(e)]));
+		return { part: part.id, legs, rotation: packed[2] } as Placement;
+	});
+	const jumpers = ((data.j ?? []) as unknown[]).map((packed) => {
+		if (!Array.isArray(packed)) throw new Damaged('a jumper');
+		const [from, to, colour, flat] = packed;
+		const jumper = { id: id(), from: end(from), to: end(to), colour } as Jumper;
+		if (flat !== undefined) {
+			if (!Array.isArray(flat) || flat.length % 2 !== 0 || !flat.every(isFiniteNumber)) throw new Damaged('a jumper');
+			jumper.bends = [];
+			for (let i = 0; i < flat.length; i += 2) jumper.bends.push({ x: flat[i], y: flat[i + 1] });
+		}
+		return jumper;
+	});
+	// Where a board is, its colour and how a part is turned are left as they
+	// came, for `migrate` to refuse with the rest of a document.
+	return { boards, placements, jumpers } as Breadboard;
+}
+
 function compact(circuit: SharedCircuit): unknown {
 	// Probes name a pin by *which* instance rather than by its id, because ids are
 	// exactly what does not travel: they are dropped here and minted again on the
@@ -248,7 +331,9 @@ function compact(circuit: SharedCircuit): unknown {
 		}),
 		// The settings, added the way probes were: absent in an older link, and
 		// ignored by an older build.
-		s: circuit.settings
+		s: circuit.settings,
+		// Only on a circuit built on a breadboard, so no other link grows.
+		...(circuit.breadboard ? { d: packBreadboard(circuit.breadboard, at) } : {})
 	};
 }
 
@@ -404,6 +489,7 @@ function expand(raw: unknown): SharedCircuit {
 		p?: Array<string | [number, string]>;
 		g?: Array<[string, number[]]>;
 		s?: unknown;
+		d?: unknown;
 	};
 	// Every link so far has said which version it is; one that does not is
 	// treated as the oldest there is, and walked up like any other.
@@ -443,6 +529,7 @@ function expand(raw: unknown): SharedCircuit {
 	registerBlocks({ instances: [], wires: [], blocks });
 
 	const instances = (data.i ?? []).map((packed) => unpackInstance(packed, id()));
+	const breadboard = data.d === undefined ? undefined : unpackBreadboard(data.d, instances, id);
 
 	// Unpacked into the document it was written as, then brought up to date.
 	const doc = migrate(
@@ -470,11 +557,18 @@ function expand(raw: unknown): SharedCircuit {
 						members: members.map((index) => instances[index]?.id).filter((m) => m !== undefined)
 					}))
 					.filter((group) => group.members.length > 0)
-			}
+			},
+			...(breadboard ? { breadboard } : {})
 		},
 		'link'
 	);
-	return { schematic: doc.schematic, stopTime: doc.stopTime, probes: doc.probes, settings: doc.settings };
+	return {
+		schematic: doc.schematic,
+		stopTime: doc.stopTime,
+		probes: doc.probes,
+		settings: doc.settings,
+		...(doc.breadboard ? { breadboard: doc.breadboard } : {})
+	};
 }
 
 /** Encode a circuit into a URL fragment (without the leading `#`). */
