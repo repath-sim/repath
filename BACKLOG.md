@@ -275,6 +275,11 @@ because each step is what makes the next one worth having:
 
 ### Editor
 
+- [ ] **Circuits on a breadboard** — parts plugged into an 830-hole board and
+      wired with jumpers, simulated by the same engine, with the beginner's
+      mistakes shown on the strips. Then a schematic made from a board, then
+      both kept in step. Design and first pull requests in
+      [docs/design/breadboard.md](docs/design/breadboard.md).
 - [ ] **Text labels, and net names that join** — free text anywhere on the
       drawing, and a name that makes two distant points one net so a wire does not
       have to cross the page. A probe already names a signal for the scope; what
