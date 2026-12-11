@@ -254,8 +254,9 @@ export class LineIndex<T extends Point> {
 
 /**
  * `ties` are pairs of points that are one conductor without a wire between
- * them: how an unfolded block's port reaches the pins inside it. Nothing on
- * the drawing itself needs them.
+ * them: how an unfolded block's port reaches the pins inside it, and how a
+ * breadboard's strips, jumpers and legs reach each other. Nothing on the
+ * drawing itself needs them.
  */
 export function buildConnectivity(
 	schematic: Schematic,
@@ -339,10 +340,12 @@ export function buildConnectivity(
 		return net;
 	};
 
-	// Pins first and then wire corners, each point once: the order the nets are
-	// numbered in.
+	// Pins first, then wire corners, then the ends of ties, each point once:
+	// the order the nets are numbered in. Tie ends come last so a drawing's
+	// nets keep their indices; on a breadboard every hole is only a tie end,
+	// and without them here an empty strip would have no net to look up.
 	const seen = new Uint8Array(points.size);
-	for (const n of [...pinPoint, ...wirePoints.map((p) => p.n)]) {
+	for (const n of [...pinPoint, ...wirePoints.map((p) => p.n), ...tied.flat()]) {
 		if (seen[n]) continue;
 		seen[n] = 1;
 		ensure(n).points.push(points.key(n));
