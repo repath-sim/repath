@@ -8,7 +8,7 @@
 	 * hit test live in `$lib/breadboard`, where they are tested without a browser.
 	 */
 	import { untrack } from 'svelte';
-	import { CanvasEditor, type Painter } from '$lib/canvas';
+	import { CanvasEditor, type Painter, type Rect } from '$lib/canvas';
 	import { buttonAt, buttonBodies, drawBreadboard, drawLive, drawTable, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
 	import { PITCH, stripOf } from '$lib/breadboard/board';
 	import { socketPrint } from '$lib/breadboard/footprints';
@@ -20,10 +20,14 @@
 	import { prepareFlow, rescale, sampleFlow, sampleIndexAt } from '$lib/schematic/flow';
 	import { burnoutsById } from '$lib/schematic/led';
 	import { logicFamily } from '$lib/schematic/logic';
-	import { SINGLE_CONTACTS } from '$lib/schematic/model';
+	import { SINGLE_CONTACTS, type Point } from '$lib/schematic/model';
 	import { netLabel } from '$lib/schematic/nets';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
+
+	/** The largest push button body put in the scene, in world units. */
+	const MAX_BUTTON = 10 * PITCH;
+	const inside = (r: Rect, p: Point) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
 	let host = $state<HTMLDivElement | null>(null);
 	let editor = $state.raw<CanvasEditor | null>(null);
@@ -150,7 +154,11 @@
 		const buttons = app.breadboard && table ? buttonBodies(table, app.breadboard, app.schematic) : [];
 		active.scene.replaceAll([
 			...(areas ?? []).map((bounds, i) => ({ id: `area${i}`, kind: 'area', bounds, z: 0, data: null, hit: () => false })),
-			...buttons.map(({ id, body }) => ({ id, kind: 'button', bounds: body, z: 1, data: null }))
+			// A button with its legs spread across the table is pressed by mouse alone:
+			// indexing a body that size would walk every cell of the space between.
+			...buttons
+				.filter(({ body }) => body.w <= MAX_BUTTON && body.h <= MAX_BUTTON)
+				.map(({ id, body }) => ({ id, kind: 'button', bounds: body, z: 1, data: null, hit: (p: Point) => inside(body, p) }))
 		]);
 		active.invalidate('board', 'dynamic');
 	});

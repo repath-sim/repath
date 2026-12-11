@@ -49,7 +49,8 @@ export function createHoverTool(source: HoverSource): Tool {
 			ctx.setCursor(found ? 'crosshair' : 'default');
 		},
 		pointerDown(pointer) {
-			source.press?.(pointer.world);
+			// The primary button or a finger; a right-click is not a press.
+			if (pointer.button === 0) source.press?.(pointer.world);
 		},
 		pointerUp() {
 			source.release?.();
