@@ -9,7 +9,7 @@
 	 */
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter } from '$lib/canvas';
-	import { buttonAt, drawBreadboard, drawLive, drawTable, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
+	import { buttonAt, buttonBodies, drawBreadboard, drawLive, drawTable, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
 	import { PITCH, stripOf } from '$lib/breadboard/board';
 	import { socketPrint } from '$lib/breadboard/footprints';
 	import { createHoverTool, type Hovered } from '$lib/breadboard/hover';
@@ -145,10 +145,13 @@
 		const areas = table?.areas;
 		if (!active) return;
 		// One item per area, so the empty table between two boards is not indexed;
-		// none can be picked, so a finger on the board pans it.
-		active.scene.replaceAll(
-			(areas ?? []).map((bounds, i) => ({ id: `area${i}`, kind: 'area', bounds, z: 0, data: null, hit: () => false }))
-		);
+		// none can be picked, so a finger on the board pans it. A push button can,
+		// so a finger on one presses it at once rather than waiting to see if it pans.
+		const buttons = app.breadboard && table ? buttonBodies(table, app.breadboard, app.schematic) : [];
+		active.scene.replaceAll([
+			...(areas ?? []).map((bounds, i) => ({ id: `area${i}`, kind: 'area', bounds, z: 0, data: null, hit: () => false })),
+			...buttons.map(({ id, body }) => ({ id, kind: 'button', bounds: body, z: 1, data: null }))
+		]);
 		active.invalidate('board', 'dynamic');
 	});
 

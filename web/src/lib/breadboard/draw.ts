@@ -406,18 +406,25 @@ function drawButton(painter: Painter, instance: Instance, legs: readonly Point[]
 	drawName(painter, instance.name, { x: body.x + body.w / 2, y: body.y + body.h + 0.45 * PITCH });
 }
 
-/** The push button whose body is under a point, by id, or null. */
-export function buttonAt(table: Table, breadboard: Breadboard, schematic: Schematic, point: Point): string | null {
+/** Each push button's body, by id, in the order they are drawn. */
+export function buttonBodies(table: Table, breadboard: Breadboard, schematic: Schematic): Array<{ id: string; body: Rect }> {
 	const instances = new Map(schematic.instances.map((i) => [i.id, i] as const));
+	const bodies: Array<{ id: string; body: Rect }> = [];
 	for (const placement of breadboard.placements) {
 		const instance = instances.get(placement.part);
 		if (instance?.kind !== 'pushbutton') continue;
 		const legs = legPoints(table, placement, instance);
-		if (!legs) continue;
-		const body = around(legs, BUTTON_PAD);
-		if (point.x >= body.x && point.x <= body.x + body.w && point.y >= body.y && point.y <= body.y + body.h) return instance.id;
+		if (legs) bodies.push({ id: instance.id, body: around(legs, BUTTON_PAD) });
 	}
-	return null;
+	return bodies;
+}
+
+/** The push button whose body is under a point, by id, or null: the one drawn last where two overlap. */
+export function buttonAt(table: Table, breadboard: Breadboard, schematic: Schematic, point: Point): string | null {
+	const found = buttonBodies(table, breadboard, schematic).findLast(
+		({ body }) => point.x >= body.x && point.x <= body.x + body.w && point.y >= body.y && point.y <= body.y + body.h
+	);
+	return found?.id ?? null;
 }
 
 /** The radius of a push button's cap, for a body of this size. */
