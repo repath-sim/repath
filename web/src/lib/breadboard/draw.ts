@@ -406,7 +406,14 @@ function drawButton(painter: Painter, instance: Instance, legs: readonly Point[]
 	drawName(painter, instance.name, { x: body.x + body.w / 2, y: body.y + body.h + 0.45 * PITCH });
 }
 
-/** Each push button's body, by id, in the order they are drawn. */
+/**
+ * The largest push button body that can be pressed. Only legs spread across
+ * the table make one larger, and a body that size is no button to aim at:
+ * it would also have the scene index every cell of the table it covers.
+ */
+const MAX_BUTTON = 10 * PITCH;
+
+/** Each push button's body that can be pressed, by id, in the order they are drawn. */
 export function buttonBodies(table: Table, breadboard: Breadboard, schematic: Schematic): Array<{ id: string; body: Rect }> {
 	const instances = new Map(schematic.instances.map((i) => [i.id, i] as const));
 	const bodies: Array<{ id: string; body: Rect }> = [];
@@ -414,7 +421,8 @@ export function buttonBodies(table: Table, breadboard: Breadboard, schematic: Sc
 		const instance = instances.get(placement.part);
 		if (instance?.kind !== 'pushbutton') continue;
 		const legs = legPoints(table, placement, instance);
-		if (legs) bodies.push({ id: instance.id, body: around(legs, BUTTON_PAD) });
+		const body = legs && around(legs, BUTTON_PAD);
+		if (body && body.w <= MAX_BUTTON && body.h <= MAX_BUTTON) bodies.push({ id: instance.id, body });
 	}
 	return bodies;
 }

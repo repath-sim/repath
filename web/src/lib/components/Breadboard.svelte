@@ -25,8 +25,6 @@
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 
-	/** The largest push button body put in the scene, in world units. */
-	const MAX_BUTTON = 10 * PITCH;
 	const inside = (r: Rect, p: Point) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
 	let host = $state<HTMLDivElement | null>(null);
@@ -154,11 +152,7 @@
 		const buttons = app.breadboard && table ? buttonBodies(table, app.breadboard, app.schematic) : [];
 		active.scene.replaceAll([
 			...(areas ?? []).map((bounds, i) => ({ id: `area${i}`, kind: 'area', bounds, z: 0, data: null, hit: () => false })),
-			// A button with its legs spread across the table is pressed by mouse alone:
-			// indexing a body that size would walk every cell of the space between.
-			...buttons
-				.filter(({ body }) => body.w <= MAX_BUTTON && body.h <= MAX_BUTTON)
-				.map(({ id, body }) => ({ id, kind: 'button', bounds: body, z: 1, data: null, hit: (p: Point) => inside(body, p) }))
+			...buttons.map(({ id, body }) => ({ id, kind: 'button', bounds: body, z: 1, data: null, hit: (p: Point) => inside(body, p) }))
 		]);
 		active.invalidate('board', 'dynamic');
 	});
@@ -166,6 +160,18 @@
 	$effect(() => {
 		void [app.hoverNet, faultNets, faultParts, compiled, drawnText(app.schematic)];
 		editor?.invalidate('board', 'dynamic');
+	});
+
+	// Another circuit, by undo or anything else, has other nets: the hovered
+	// hole's net index is from the old one, so it goes until the pointer moves.
+	$effect(() => {
+		void compiled;
+		untrack(() => {
+			if (!hovered) return;
+			hovered = null;
+			hoverVolts = null;
+			app.hoverNet = null;
+		});
 	});
 
 	// A board arrives whole, so it is fitted, as the schematic fits a drawing.
@@ -255,9 +261,12 @@
 				if (text !== hoverVolts) hoverVolts = text;
 				active.invalidate('dynamic');
 				lastPlayback = time;
-			} else if (live) {
-				live = null;
-				active.invalidate('dynamic');
+			} else {
+				if (hoverVolts !== null) hoverVolts = null;
+				if (live) {
+					live = null;
+					active.invalidate('dynamic');
+				}
 			}
 			frame = requestAnimationFrame(step);
 		};
