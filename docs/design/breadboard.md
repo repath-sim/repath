@@ -118,13 +118,12 @@ fifty: 830.
   with one empty place between groups. On many real boards they are offset by
   half a pitch. Keeping them on the lattice keeps snapping simple; nobody
   plugs a part across a rail and a column, so nothing electrical changes.
-- **Split rails** are a board setting: `continuous` (default) or `split`,
-  where each rail is two halves with a gap at the middle. Some real boards are
-  split, and "my rail stops halfway" is a classic bug worth being able to
-  show. The board draws the break the way they print it: a gap in the red or
-  blue line.
-- **Sizes.** The 830 board first. A 400-hole half board (30 columns, same
-  rows) is the same code with another column count, and can come later.
+- **Continuous rails only, in stage 1.** Some real boards split each rail in
+  two at the middle, and "my rail stops halfway" is a classic bug worth
+  showing. It comes later, as a board setting drawn the way those boards
+  print it: a gap in the red or blue line.
+- **The 830 board only, in stage 1.** A 400-hole half board (30 columns, same
+  rows) is the same code with another column count, and comes later.
 
 ### Names
 
@@ -134,8 +133,7 @@ what the editor shows on hover and what an error says.
 - Terminal hole: row letter and column, `c12`.
 - Strip: `12 a-e` or `12 f-j`.
 - Rail hole: side, sign and place, `top+7`, `bottom-23`.
-- Rail: `top +`, `bottom -`; a split rail's halves are `top + left` and
-  `top + right`.
+- Rail: `top +`, `bottom -`.
 
 Names survive a board being moved, are short in a share link and are what
 someone would say out loud.
@@ -237,7 +235,7 @@ interface RepathDocument {
 	schematic: Schematic;
 	/** Present for a circuit built on a breadboard. */
 	breadboard?: {
-		boards: Array<{ id: string; x: number; y: number; size: '830'; rails: 'continuous' | 'split' }>;
+		boards: Array<{ id: string; x: number; y: number; size: '830' }>;
 		placements: Placement[];
 		jumpers: Jumper[];
 	};
@@ -263,6 +261,8 @@ would ignore the field and show a pile of unwired parts with no warning.
 That is the half-read document the format exists to refuse, so this is a new
 version: `migrate_v2_to_v3` is the identity (a v2 document is a v3 one with no
 breadboard), and a v2 build refuses a v3 document with the usual reason.
+Every saved document is written as format 3, with a board or not, as the
+format always writes its current version.
 
 ## From holes to a netlist
 
@@ -271,8 +271,7 @@ blocks are unfolded:
 
 1. **Holes get points.** Each hole is a point in breadboard space, from its
    board's position and its lattice place. The Uno's sockets are points too.
-2. **Strips are ties.** Each strip ties its five holes, each rail its fifty
-   (each half of a split rail its twenty-five).
+2. **Strips are ties.** Each strip ties its five holes, each rail its fifty.
 3. **Jumpers are ties**, from one end's point to the other's.
 4. **Parts are parked.** Each instance is copied to a place of its own far off
    the board, in a region apart from the one blocks park in, so no two pins can
@@ -392,7 +391,6 @@ lights them, as the issues box already does for a failed solve.
 | Jumper end one hole off | The same check, for a jumper end | "The jumper from top+3 ends in c11, where nothing else is. R1 is in c12." (the nearest occupied strip, when one is a hole away) |
 | LED the wrong way round | During a run, the LED's cathode above its anode by more than 1 V at the instant shown | "D1 is the wrong way round: its long leg is at 0 V and its short leg at 5 V." |
 | Rail not powered | A rail with legs in it and no path to a source or the Uno's power pins | "The bottom + rail is not connected to anything that powers it." |
-| Split rail | A split rail whose two halves both have legs in them and are not joined | "The top + rail is split at column 32. The right half is not connected to the left." |
 | Two legs in one hole | Refused while editing, never stored | "c12 already has R1's leg in it." |
 
 The existing diagnostics need no rewording to land on the board:
@@ -454,9 +452,9 @@ Risks:
 - **Power and ground.** Ground symbols are safe to scatter: they are only the
   reference. A supply symbol is not: each one is its own ideal source
   (Known limitations, "Supply"), so drawing the 5 V net with supply symbols
-  would change the circuit. Until "net names that join" (Should, Editor)
-  exists, the 5 V net has to be drawn as wires, which is the hardest part of
-  any auto layout. Doing that item first makes stage 2 much easier.
+  would change the circuit. So "net names that join" (Should, Editor) is
+  built before stage 2: with it the 5 V net is a name on each pin rather than
+  wires across the page, which is the hardest part of any auto layout.
 - **Readability.** Generated schematics are seldom good. A small circuit is
   the case where they can be; past twenty or thirty parts the result is shown
   as it comes, and that is a known limitation, not a goal.
@@ -500,14 +498,14 @@ go in the private suite (`tests/`); this says what kind each step needs, not
 what they are.
 
 1. **Board geometry, footprints and lowering. No UI.**
-   `web/src/lib/breadboard/`: the 830 board (holes, names, strips, both rail
-   settings), the footprints of the first part set and the Uno's sockets, and
+   `web/src/lib/breadboard/`: the 830 board (holes, names, strips,
+   rails), the footprints of the first part set and the Uno's sockets, and
    `lowerBreadboard` returning the schematic, the ties and `holeNet`.
    `compileSchematic` accepts outside ties, and `buildConnectivity` indexes
    tie ends; the lowering adds the battery's ground.
    *Tests:* unit tests in Node. 830 holes, 126 strips of five, four rails of
-   fifty; `c12` and `e12` one net, `e12` and `f12` not; a split rail is two
-   nets; every hole has a net in `holeNet`, empty strips included. A battery
+   fifty; `c12` and `e12` one net, `e12` and `f12` not;
+   every hole has a net in `holeNet`, empty strips included. A battery
    board compiles with no "No ground" error, and a battery on a schematic
    still gets it. Two jumpers into two GND sockets are both accepted. A board with a battery, a resistor and an LED lowers to the same
    `pinPartition` as the same circuit drawn as a schematic, and its solved
@@ -551,18 +549,20 @@ what they are.
 Steps 1 and 2 hold the decisions that are hard to change later (the model,
 the names, the format), so they are where review is worth most.
 
-## Open questions
+## Decisions
 
-1. Shared instances: is it acceptable that a breadboard document keeps its
-   parts in `schematic.instances`, with schematic positions that mean nothing
-   until stage 2?
-2. Format 3 for every saved document, or only for one with a board? Every one
-   is simpler and matches how the format works; it also means a stale tab
-   refuses a new link even when it has no board.
-3. Power without an Uno: the battery with flying leads, the plug-in
-   breadboard power module (5 V and 3.3 V onto the rails), or both?
-4. Is the split rail worth having in stage 1, or the 400-hole board?
-5. Should "net names that join" be done before stage 2, since it is what
-   makes a generated schematic readable?
-6. Does the scope's probe go on the board in stage 1 (a clip on a hole), or
-   do traces stay named after nets until later?
+The maintainer's answers to the questions this design first left open.
+
+1. **Shared instances.** A breadboard document keeps its parts in
+   `schematic.instances`. Their schematic positions mean nothing until
+   stage 2.
+2. **Format 3 for every document.** Every saved document is written as
+   format 3, with a board or not; `migrate_v2_to_v3` is the identity. A
+   stale tab refuses a new link even when it has no board, as with format 2.
+3. **Power without an Uno** is the battery with flying leads in stage 1. The
+   plug-in breadboard power module (5 V and 3.3 V onto the rails) comes later.
+4. **No split rails and no 400-hole board** in stage 1. Both come later.
+5. **"Net names that join" comes before stage 2**, since it is what makes a
+   generated schematic readable.
+6. **No scope probes on the board** in stage 1. Traces stay named after nets
+   until a probe can clip on a hole, later.
