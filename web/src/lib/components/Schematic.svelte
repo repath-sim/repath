@@ -484,7 +484,10 @@
 		return () => {
 			created.destroy();
 			editor = null;
-			if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__repath;
+			// Only its own: switching between the board and the schematic mounts the
+			// other view before this one is gone, and its handle is already there.
+			const handle = window as unknown as Record<string, { editor?: unknown } | undefined>;
+			if (import.meta.env.DEV && handle.__repath?.editor === created) delete handle.__repath;
 		};
 	});
 
