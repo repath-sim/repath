@@ -130,6 +130,15 @@ import {
 } from './schematic/model';
 import { elbow, rerouteMoved, routeWire, type RouteBetween } from './schematic/route';
 import { compileSchematic, type CompileResult } from './schematic/netlist';
+import {
+	compileBreadboard,
+	plugRefusal,
+	type Breadboard,
+	type CompiledBreadboard,
+	type Placement
+} from './breadboard/lower';
+import { footprintOf } from './breadboard/footprints';
+import { breadboardRefusal, keptBreadboard, rekeyBreadboard } from './breadboard/stored';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
 import { joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
 import {
@@ -275,6 +284,11 @@ interface Bond {
 interface HistoryEntry {
 	document: string;
 	/**
+	 * The breadboard, for a circuit built on one. It belongs to the document
+	 * as a whole, whichever level is open, and goes back with every step.
+	 */
+	breadboard?: string;
+	/**
 	 * The probes picked on this level, which are as much the document as its
 	 * parts: a file keeps them. Held apart from the drawing, so undo put back a
 	 * renamed port without the probe on it, which went on following the new
@@ -331,6 +345,7 @@ const HISTORY_BYTES = 8 * 1024 * 1024;
 function sameState(a: HistoryEntry, b: HistoryEntry): boolean {
 	return (
 		a.document === b.document &&
+		a.breadboard === b.breadboard &&
 		a.probes.length === b.probes.length &&
 		a.probes.every((probe, k) => probe === b.probes[k])
 	);
@@ -338,7 +353,7 @@ function sameState(a: HistoryEntry, b: HistoryEntry): boolean {
 
 /** What a step on the undo stack holds, against `HISTORY_BYTES`: its drawing and the other levels it changed. */
 function entryBytes(entry: HistoryEntry): number {
-	let bytes = entry.document.length;
+	let bytes = entry.document.length + (entry.breadboard?.length ?? 0);
 	for (const probe of entry.probes) bytes += probe.length;
 	for (const level of entry.levels ?? []) bytes += level?.length ?? 0;
 	return bytes;
@@ -470,6 +485,14 @@ class AppState {
 	 * menu away and the palette is already open, which is invitation enough.
 	 */
 	schematic = $state<Schematic>({ instances: [], wires: [] });
+	/**
+	 * Where the parts are plugged in, for a circuit built on a breadboard; null
+	 * for one that is only drawn. The parts are the drawing's own instances, so
+	 * a name or a value changed in the inspector is changed on the board. While
+	 * there is one, the circuit is compiled from the board, not from where its
+	 * parts are drawn.
+	 */
+	breadboard = $state<Breadboard | null>(null);
 	#tool = $state<Tool>({ mode: 'select' });
 	/**
 	 * What a press on the drawing does. While the run locks the drawing only
@@ -883,7 +906,7 @@ class AppState {
 			...this.schematic,
 			instances: this.schematic.instances.map((i) => (i.id === instance.id ? { ...i, params } : i))
 		};
-		const next = compileSchematic(schematic, this.temperature + 273.15, this.sample, this.logicFamily);
+		const next = this.compileCircuit(schematic);
 		return next.netlist !== null && liveChanges(now, next.netlist) !== null;
 	}
 
@@ -1144,7 +1167,29 @@ class AppState {
 	 */
 	private gesture: Step | null = null;
 
-	compiled = $derived(compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily));
+	/**
+	 * Compile a drawing as the circuit is run: from the breadboard when the
+	 * document has one, from the drawing otherwise. `root` says whether the
+	 * drawing is the document's own, which is the one the board is built of;
+	 * the inside of a block on its own is compiled as drawn.
+	 */
+	private compileCircuit(schematic: Schematic, seed = this.sample, root = this.depth === 0): CompileResult {
+		const breadboard = root ? this.breadboard : null;
+		const kelvin = this.temperature + 273.15;
+		if (breadboard) return compileBreadboard(schematic, breadboard, kelvin, seed, this.logicFamily).compiled;
+		return compileSchematic(schematic, kelvin, seed, this.logicFamily);
+	}
+
+	/** The breadboard compiled, with where each hole's net is; null with no board, or with a block open. */
+	compiledBreadboard = $derived.by((): CompiledBreadboard | null => {
+		if (!this.breadboard || this.depth > 0) return null;
+		return compileBreadboard(this.schematic, this.breadboard, this.temperature + 273.15, this.sample, this.logicFamily);
+	});
+
+	compiled = $derived(
+		this.compiledBreadboard?.compiled ??
+			compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily)
+	);
 
 	/**
 	 * The whole circuit compiled, wherever the editor stands.
@@ -1158,9 +1203,7 @@ class AppState {
 	circuit = $derived.by((): CompileResult => {
 		if (this.depth === 0) return this.compiled;
 		const { level, definitions } = this.wholeDrawing();
-		return withKinds(definitions, () =>
-			compileSchematic(level.schematic, this.temperature + 273.15, this.sample, this.logicFamily)
-		);
+		return withKinds(definitions, () => this.compileCircuit(level.schematic, this.sample, true));
 	});
 
 	/** Probes placed on the drawing, in the order they were put there. */
@@ -1259,6 +1302,7 @@ class AppState {
 	private snapshot(around = false): HistoryEntry {
 		return {
 			document: JSON.stringify($state.snapshot(this.schematic)),
+			...(this.breadboard ? { breadboard: JSON.stringify($state.snapshot(this.breadboard)) } : {}),
 			probes: [...this.probes],
 			selection: [...this.selection],
 			...(around
@@ -1410,6 +1454,7 @@ class AppState {
 		this.future.push(now);
 		this.historyChanged();
 		this.schematic = adopt(JSON.parse(previous.document) as Schematic);
+		this.breadboard = previous.breadboard ? (JSON.parse(previous.breadboard) as Breadboard) : null;
 		this.probes = [...previous.probes];
 		if (previous.around) this.restoreAround(previous.around);
 		// Put the selection back too: undoing a nudge and finding nothing selected
@@ -1429,6 +1474,7 @@ class AppState {
 		this.historyChanged();
 		this.historyBytes += entryBytes(now);
 		this.schematic = adopt(JSON.parse(next.document) as Schematic);
+		this.breadboard = next.breadboard ? (JSON.parse(next.breadboard) as Breadboard) : null;
 		this.probes = [...next.probes];
 		if (next.around) this.restoreAround(next.around);
 		this.selection = this.stillPresent(next.selection);
@@ -2433,6 +2479,44 @@ class AppState {
 	}
 
 	/**
+	 * Put a part's legs where `placement` says, as one step, or say why not:
+	 * a hole that is not there or already has something in it, a leg the part
+	 * does not have. A part already on the board is moved, so its own legs do
+	 * not stand in its way. The gestures that call this come with the board's
+	 * editor; this is the edit they make.
+	 */
+	plug(placement: Placement): string | null {
+		if (this.refuse()) return LOCKED_NOTE;
+		if (this.dragging) return null;
+		const breadboard = this.breadboard;
+		if (!breadboard || this.depth > 0) return 'There is no breadboard here.';
+		const part = this.schematic.instances.find((i) => i.id === placement.part);
+		if (!part) return null;
+		const footprint = footprintOf(part.kind);
+		if (!footprint) return `${part.name} cannot go on a breadboard.`;
+		const legs = new Set(footprint.legs.map((leg) => leg.name));
+		// What a deleted part left behind is not in the way, as it is not in a saved file.
+		const kept = keptBreadboard(this.schematic, breadboard);
+		const others = { ...kept, placements: kept.placements.filter((p) => p.part !== part.id) };
+		const used = new Set<string>();
+		for (const [leg, end] of Object.entries(placement.legs)) {
+			if (!legs.has(leg)) return `${part.name} has no leg ${leg}.`;
+			if (!('on' in end)) continue;
+			const refused = plugRefusal(this.schematic, others, end);
+			if (refused) return refused;
+			const key = `${end.on}:${end.hole}`;
+			if (used.has(key)) return `Two of ${part.name}'s legs are in ${end.hole}.`;
+			used.add(key);
+		}
+		this.checkpoint();
+		const copy = structuredClone($state.snapshot(placement)) as Placement;
+		const at = breadboard.placements.findIndex((p) => p.part === part.id);
+		if (at < 0) breadboard.placements.push(copy);
+		else breadboard.placements[at] = copy;
+		return null;
+	}
+
+	/**
 	 * Put one of a part's labels `offset` away from where it would sit on its
 	 * own. Called on every frame of a drag; `first` is the frame that starts it,
 	 * which is the one that costs an undo step.
@@ -3427,6 +3511,8 @@ class AppState {
 			subcircuits: this.schematic.subcircuits,
 			blocks: this.schematic.blocks
 		};
+		// The board is the document's own drawing's: clearing a block's inside leaves it.
+		if (this.depth === 0) this.breadboard = null;
 		this.selection = [];
 		this.probes = [];
 		// An empty sheet has nothing to keep in step with: an edit after this
@@ -3865,7 +3951,7 @@ class AppState {
 
 	/** The nets `autoProbe` would plot. */
 	private interestingProbes(): string[] {
-		const compiled = compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily);
+		const compiled = this.compileCircuit(this.schematic);
 		const chosen: string[] = [];
 		// A board's SDA and A4 are one net through two points of one part, with no
 		// wire: wired as far as the points go, and not what anybody wants plotted.
@@ -3919,6 +4005,7 @@ class AppState {
 			const schematic = example.build();
 			this.checkpoint(true);
 			this.schematic = schematic;
+			this.breadboard = null;
 			this.tidyWires();
 			this.stopTime = example.stopTime;
 			this.exampleId = example.id;
@@ -3953,6 +4040,7 @@ class AppState {
 			this.future = [];
 			this.historyBytes = 0;
 			this.schematic = adopt(circuit.schematic);
+			this.breadboard = circuit.breadboard ?? null;
 			this.settleBlocks();
 			this.tidyWires();
 			// Asked once here, so a part the catalog does not know throws now,
@@ -3988,6 +4076,7 @@ class AppState {
 	private replaceDocument(install: () => void): void {
 		const before = {
 			schematic: this.schematic,
+			breadboard: this.breadboard,
 			probes: this.probes,
 			selection: this.selection,
 			past: [...this.past],
@@ -4013,6 +4102,7 @@ class AppState {
 			this.depth = before.depth;
 			for (const frame of this.outside) adopt(frame.schematic);
 			this.schematic = adopt(before.schematic);
+			this.breadboard = before.breadboard;
 			this.probes = before.probes;
 			this.selection = before.selection;
 			this.stopTime = before.stopTime;
@@ -4103,8 +4193,15 @@ class AppState {
 			schematic: level.schematic,
 			stopTime: this.stopTime,
 			probes: [...level.probes],
-			settings: this.settings()
+			settings: this.settings(),
+			...this.breadboardField(level.schematic)
 		});
+	}
+
+	/** The breadboard as it goes into a document with this drawing, as a field to spread in; nothing without one. */
+	private breadboardField(schematic: Schematic): { breadboard?: Breadboard } {
+		if (!this.breadboard) return {};
+		return { breadboard: keptBreadboard(schematic, $state.snapshot(this.breadboard) as Breadboard) };
 	}
 
 	/**
@@ -4165,8 +4262,11 @@ class AppState {
 
 	private openParsed(
 		schematic: Schematic,
-		parsed: { stopTime?: number; probes?: string[]; settings?: CircuitSettings }
+		parsed: { stopTime?: number; probes?: string[]; settings?: CircuitSettings; breadboard?: Breadboard }
 	): void {
+		// Asked of the board as the file has it, before anything is re-keyed.
+		const refused = parsed.breadboard && breadboardRefusal(schematic, parsed.breadboard);
+		if (refused) throw new Error(`Cannot open the file: ${refused}`);
 		// Definitions before instances, because the loop below asks the catalog what
 		// every part is and an imported one would not be there yet.
 		const subcircuits = schematic.subcircuits ?? [];
@@ -4218,6 +4318,7 @@ class AppState {
 		this.future = [];
 		this.historyBytes = 0;
 		this.schematic = { instances, wires, subcircuits, blocks, groups };
+		this.breadboard = parsed.breadboard ? rekeyBreadboard(parsed.breadboard, remap, freshId) : null;
 		this.settleBlocks();
 		this.tidyWires();
 		const stopTime = parsed.stopTime;
@@ -4268,7 +4369,13 @@ class AppState {
 		}
 		return $state.snapshot(
 			toDocument(
-				{ schematic: root.schematic, stopTime: this.stopTime, probes: root.probes, settings: this.settings() },
+				{
+					schematic: root.schematic,
+					stopTime: this.stopTime,
+					probes: root.probes,
+					settings: this.settings(),
+					...this.breadboardField(root.schematic)
+				},
 				{ exampleId: this.exampleId, channels: this.channels, levels: open }
 			)
 		) as DraftDocument;
@@ -4299,6 +4406,7 @@ class AppState {
 		this.future = [];
 		this.historyBytes = 0;
 		this.schematic = adopt(doc.schematic);
+		this.breadboard = doc.breadboard ?? null;
 		this.probes = doc.probes;
 		this.exampleId = editor?.exampleId ?? '';
 		this.stopTime = doc.stopTime;
@@ -4334,7 +4442,11 @@ class AppState {
 		const whole = this.toDocument().schematic;
 		const looped = selfContained(whole);
 		if (looped) throw new Error(`${looped} is placed inside itself.`);
-		void compileSchematic(whole, this.temperature + 273.15, this.sample, this.logicFamily);
+		if (this.breadboard) {
+			const refused = breadboardRefusal(whole, this.breadboard);
+			if (refused) throw new Error(refused);
+		}
+		void this.compileCircuit(whole, this.sample, true);
 		void this.compiled;
 	}
 
@@ -4683,7 +4795,7 @@ class AppState {
 			// way to stop it — until the last one was done.
 			await new Promise((resolve) => setTimeout(resolve, 0));
 			if (generation !== this.runGeneration) return;
-			const compiled = compileSchematic(this.schematic, this.temperature + 273.15, seed, this.logicFamily);
+			const compiled = this.compileCircuit(this.schematic, seed);
 			if (!compiled.netlist) continue;
 			let run;
 			try {
