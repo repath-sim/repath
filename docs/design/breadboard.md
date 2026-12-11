@@ -282,9 +282,14 @@ blocks are unfolded:
 5. **The Uno's sockets tie to its pins.** Its own `joined` list then does the
    rest, as on the schematic.
 6. **Compile as now.** `compileSchematic` takes the lowered schematic and the
-   ties. The only change to it is accepting ties from outside as well as from
-   `unfoldBlocks`; the cache signature already covers them, since it is made
-   from the nets they shape.
+   ties. It changes in two small ways. It accepts ties from outside as well as
+   from `unfoldBlocks`; the cache signature already covers them, since it is
+   made from the nets they shape. And `buildConnectivity` puts the ends of
+   every tie into `netOfPoint` and the nets' `points`. Today only pin
+   positions and wire corners go there (`nets.ts`), so a hole that is only a
+   tie end, which on a board is every hole, would have no net to look up. A
+   strip with nothing in it is then a net of five points and no pins, which is
+   harmless: it has no node and is never handed to the engine.
 
 The lowering also returns `holeNet`: hole, by holder and name, to net index,
 read from `connectivity.netOfPoint`. Every result keyed by net is mapped onto
@@ -293,8 +298,12 @@ the board through it.
 **The reference.** A schematic is refused without a ground symbol or a supply
 terminal. A bench has neither; 0 V is wherever the black probe goes. On a
 board, the Uno's GND is already a reference pin (`reference: true`). With no
-Uno, the battery's minus is taken as 0 V, and the board says so on that rail
-("0 V: BT1 -"). Two batteries with neither minus on a reference is the floating
+Uno, the lowering adds a ground symbol of its own: a `ground` instance, parked
+like the parts and tied to the hole the battery's minus lead is in. It exists
+only in the lowered schematic, never in the document, so a battery on a
+schematic is untouched and still needs a ground drawn. The board says so on
+that rail ("0 V: BT1 -"). With several batteries and no Uno, the first one
+placed is the reference, and one whose loop never reaches it is the floating
 supply the schematic already refuses, said in strips.
 
 **What compiles the same, and what does not.** The compile's "is not
@@ -376,7 +385,8 @@ lights them, as the issues box already does for a failed solve.
 
 | Mistake | How it is found | What it says |
 |---|---|---|
-| Part shorted by its own strip | Both pins of a two-pin part on one net | "Both legs of R1 are in strip 12 a-e, so no current goes through it." |
+| Part shorted by its own strip | Both legs of a two-pin part in the same strip | "Both legs of R1 are in strip 12 a-e, so no current goes through it." |
+| Part shorted by a jumper | Both pins of a two-pin part on one net, through different strips | "R1 is shorted: its legs are in 12 a-e and 20 a-e, and the jumper from c12 to c20 joins them." (the conductors on the path between the two legs) |
 | Button turned the wrong way | A push button with a leg of each side in the same strip | "S1 is always closed: a leg of each side is in strip 12 a-e. Turn it a quarter turn." |
 | Floating leg | A leg in the air, or a net whose only conductor is one leg with nothing else in any of its strips | "D1's cathode is in strip 14 a-e and nothing else is." |
 | Jumper end one hole off | The same check, for a jumper end | "The jumper from top+3 ends in c11, where nothing else is. R1 is in c12." (the nearest occupied strip, when one is a hole away) |
@@ -400,8 +410,12 @@ The existing diagnostics need no rewording to land on the board:
 
 The Uno sits beside the board, never on it, as on a desk. It is drawn from its
 existing `BoardShape` art, and its header places are sockets: holes a jumper
-end goes into, named as printed (`13`, `5V`, `GND`, `A0`).
+end goes into, shown as printed (`13`, `5V`, `GND`, `A0`).
 
+- A socket is stored by its catalog pin name (`D13`, `GND`, `GND2`, `GND3`),
+  never by its print. Three sockets are printed `GND`; stored by print, two
+  jumpers in two of them would be one socket and the second would be refused
+  as taken. The print is looked up in `silkscreen` for showing.
 - A socket is the Uno's pin, so a jumper into `13` joins the strip at its
   other end to the chip's PB5, through the board's own copper as now.
 - The three GND sockets are one net, from `joined`, as on the schematic.
@@ -428,8 +442,12 @@ schematic `x`, `y`, `rotation` and the wires.
   drawing about.
 - **Read-only.** The generated schematic is a view, not an editable drawing.
   "Open as schematic" copies it into a new, ordinary schematic document.
-- **Checked.** The generated schematic and the board must have the same
-  `pinPartition`. A generated schematic that differs is a bug, never shown.
+- **Checked.** The generated schematic and the lowered board must group the
+  document's own instances' pins into the same nets: `pinPartition` over those
+  pins only. Ground symbols are left out of that comparison, since the
+  lowering adds one for a battery and the layout adds as many as it draws;
+  instead, the net holding the reference is checked to be the same net in
+  both. A generated schematic that fails either check is a bug, never shown.
 
 Risks:
 
@@ -485,10 +503,13 @@ what they are.
    `web/src/lib/breadboard/`: the 830 board (holes, names, strips, both rail
    settings), the footprints of the first part set and the Uno's sockets, and
    `lowerBreadboard` returning the schematic, the ties and `holeNet`.
-   `compileSchematic` accepts outside ties.
+   `compileSchematic` accepts outside ties, and `buildConnectivity` indexes
+   tie ends; the lowering adds the battery's ground.
    *Tests:* unit tests in Node. 830 holes, 126 strips of five, four rails of
    fifty; `c12` and `e12` one net, `e12` and `f12` not; a split rail is two
-   nets. A board with a battery, a resistor and an LED lowers to the same
+   nets; every hole has a net in `holeNet`, empty strips included. A battery
+   board compiles with no "No ground" error, and a battery on a schematic
+   still gets it. Two jumpers into two GND sockets are both accepted. A board with a battery, a resistor and an LED lowers to the same
    `pinPartition` as the same circuit drawn as a schematic, and its solved
    current through the engine (wasm) matches hand analysis,
    (V - Vf) / R. The push button's pairs join their strips. The Uno's Blink on
