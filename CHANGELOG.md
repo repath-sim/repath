@@ -22,7 +22,9 @@ the gate charge curve now looks like the one on a datasheet: a Miller plateau
 where the drain falls, and a shallower slope after it, because the channel
 fully on adds the whole oxide to the gate. A part without oxide data on its
 card, and every part placed from the palette, keeps its constant gate
-capacitances, so existing drawings run as before.
+capacitances. One exception: a card with `CGBO`, `W` and `L` now adds
+`CGBO·L` across gate and source even without `TOX`, where before `CGBO` was
+ignored, so such a drawing can switch a little slower than it did.
 
 [#118](https://github.com/repath-sim/repath/pull/118)
 

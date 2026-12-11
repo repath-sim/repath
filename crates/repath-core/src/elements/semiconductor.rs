@@ -218,9 +218,33 @@ struct ChargeBranch {
     /// about how much went past.
     q: f64,
     charge: Trace,
+    /// Capacitance at the last accepted timepoint, for a branch that integrates
+    /// with the mean of both ends. `None` until one has been accepted.
+    c_last: Option<f64>,
 }
 
 impl ChargeBranch {
+    /// The capacitance to integrate a step with: the mean of this end's and the
+    /// last accepted one's.
+    ///
+    /// For a capacitance that moves with the bias. Taken at one end only, the
+    /// charge is a rectangle-rule integral of `C(v)`: a gate driven up through a
+    /// region and back down again ends with charge it never had. The mean is the
+    /// trapezoidal rule, which brings a piecewise-linear `C(v)` back exactly. It
+    /// is SPICE's way with the Meyer capacitances. Outside the time domain there
+    /// is no step, and the capacitance is this point's.
+    fn mean(&self, c: f64, transient: bool) -> f64 {
+        match self.c_last {
+            Some(last) if transient => 0.5 * (c + last),
+            _ => c,
+        }
+    }
+
+    /// Remember the capacitance at the point just accepted, for `mean`.
+    fn settle(&mut self, c: f64) {
+        self.c_last = Some(c);
+    }
+
     fn terms(&self, c: f64, integration: Integration, dt: f64) -> (f64, f64) {
         match integration {
             Integration::BackwardEuler => {
@@ -1050,38 +1074,50 @@ fn default_phi() -> f64 {
 /// Permittivity of silicon dioxide, F/m: 3.9 times that of free space.
 const EPS_OX: f64 = 3.9 * 8.854_187_8e-12;
 
+/// Floor on the saturation voltage in the Meyer split, volts. ngspice's
+/// `MAGIC_VDS`.
+///
+/// Without it the linear region shrinks to nothing as the gate reaches
+/// threshold, and the drain's share goes from none to half across zero volts of
+/// drain-source bias.
+const MEYER_VDSAT_MIN: f64 = 0.025;
+
 /// Intrinsic gate capacitances of the Meyer model, in the n-channel frame with
 /// `vds >= 0`: gate to source, gate to drain and gate to bulk.
 ///
-/// `cox` is the whole oxide capacitance, `Cox·W·L`. The split is SPICE level 1's
-/// (`DEVqmeyer`), doubled, since SPICE stores half and averages two points.
-/// Every piece meets the next one at its boundary, so the capacitance is
-/// continuous through all five regions and Newton never sees it jump.
+/// `cox` is the whole oxide capacitance, `Cox·W·L`. The split is ngspice's
+/// `DEVqmeyer`, doubled, since SPICE stores half. Every piece meets the next one
+/// at its boundary, and at zero drain-source voltage source and drain get the
+/// same share, so the capacitance stays continuous when the two swap roles.
 fn meyer(cox: f64, vgst: f64, vds: f64, phi: f64) -> (f64, f64, f64) {
     let phi = phi.max(1e-3);
-    if vgst <= -phi {
+    // The channel's share with the drain pinched off, and the bulk's.
+    let (channel, cgb) = if vgst <= -phi {
         // Accumulation: the gate sees the bulk through the oxide and nothing else.
-        (0.0, 0.0, cox)
+        (0.0, cox)
     } else if vgst <= -0.5 * phi {
         // Depletion: the bulk recedes as the depletion layer grows under the gate.
-        (0.0, 0.0, -vgst / phi * cox)
+        (0.0, -vgst / phi * cox)
     } else if vgst <= 0.0 {
         // Weak inversion: the source starts to supply the channel.
-        let cgs = cox * (2.0 / 3.0 + 4.0 / 3.0 * vgst / phi);
-        (cgs, 0.0, -vgst / phi * cox)
-    } else if vds >= vgst {
-        // Saturation: the channel is pinched off at the drain, and the drain has
-        // no say in its charge.
-        (2.0 / 3.0 * cox, 0.0, 0.0)
+        (cox * (2.0 / 3.0 + 4.0 / 3.0 * vgst / phi), -vgst / phi * cox)
     } else {
-        // Linear: from two thirds and nothing at the edge of saturation to half
-        // each at zero drain-source voltage.
-        let a = 2.0 * vgst - vds;
-        let b = vgst - vds;
-        let cgs = 2.0 / 3.0 * cox * (1.0 - b * b / (a * a));
-        let cgd = 2.0 / 3.0 * cox * (1.0 - vgst * vgst / (a * a));
-        (cgs, cgd, 0.0)
+        // Strong inversion: two thirds of the oxide, all of it on the source.
+        (2.0 / 3.0 * cox, 0.0)
+    };
+    let vdsat = vgst.max(MEYER_VDSAT_MIN);
+    if channel == 0.0 || vds >= vdsat {
+        // Saturation: the drain has no say in the channel's charge.
+        return (channel, 0.0, cgb);
     }
+    // Linear: from all of it on the source at the edge of saturation to three
+    // quarters of it on each side at zero drain-source voltage. In strong
+    // inversion that is half the oxide each.
+    let a = 2.0 * vdsat - vds;
+    let b = vdsat - vds;
+    let cgs = channel * (1.0 - b * b / (a * a));
+    let cgd = channel * (1.0 - vdsat * vdsat / (a * a));
+    (cgs, cgd, cgb)
 }
 
 impl Default for MosfetModel {
@@ -1407,10 +1443,11 @@ impl Element for Mosfet {
         let real = [ctx.voltage(self.d), ctx.voltage(self.g), ctx.voltage(self.s)];
         self.op_v = real;
         let pairs = self.capacitances(real[0], real[1], real[2]);
+        let transient = ctx.mode == Mode::Transient && ctx.dt > 0.0;
         for (branch, &(p, n, c)) in
             [&mut self.q_gs, &mut self.q_gd, &mut self.q_ds].into_iter().zip(pairs.iter())
         {
-            let (geq, ieq) = branch.companion(c, ctx);
+            let (geq, ieq) = branch.companion(branch.mean(c, transient), ctx);
             sys.add_conductance(node_index(p), node_index(n), geq);
             sys.add_current(node_index(p), node_index(n), -ieq);
         }
@@ -1422,10 +1459,12 @@ impl Element for Mosfet {
 
     fn accept(&mut self, ctx: &AcceptCtx) {
         let pairs = self.capacitances_in(|n| ctx.voltage(n));
+        let transient = ctx.mode == Mode::Transient && ctx.dt > 0.0;
         for (branch, &(p, n, c)) in
             [&mut self.q_gs, &mut self.q_gd, &mut self.q_ds].into_iter().zip(pairs.iter())
         {
-            branch.accept(ctx.voltage(p) - ctx.voltage(n), c, ctx);
+            branch.accept(ctx.voltage(p) - ctx.voltage(n), branch.mean(c, transient), ctx);
+            branch.settle(c);
         }
         self.body.accept(ctx);
     }
@@ -1513,6 +1552,7 @@ impl Element for Mosfet {
             .into_iter()
             .zip(self.capacitances_in(|n| ctx.voltage(n)))
             .map(|(branch, (p, n, c))| {
+                let c = branch.mean(c, ctx.mode == Mode::Transient && ctx.dt > 0.0);
                 branch.trial_timestep(ctx.voltage(p) - ctx.voltage(n), c, ctx)
             })
             .fold(self.body.trial_timestep(ctx), f64::min)
@@ -2199,19 +2239,16 @@ mod tests {
         // jumped at a region boundary would make two iterates either side of it
         // disagree by the whole step, and the solve would chatter there.
         //
-        // Zero drain-source voltage is left out. There the saturation voltage and
-        // the drain voltage meet at threshold, and the model goes from all of the
-        // channel on the source to half each across a width of nothing. SPICE's
-        // Meyer has the same corner; it only matters for a device switching on
-        // with no voltage across it, where both halves sit on the same voltage.
+        // Negative drain-source voltages are included: there the drain acts as
+        // the source, and the two have to agree at zero.
         let m = Mosfet::new("M1", 1, 2, 0, meyer_model());
         let h = 1e-4;
         for i in 0..=80 {
             let vgs = -1.0 + 0.1 * i as f64;
-            for j in 1..=60 {
+            for j in -60..=60 {
                 let vds = 0.1 * j as f64;
                 let (a_s, a_d) = gate_caps(&m, vgs, vds);
-                for (dg, dd) in [(h, 0.0), (0.0, h)] {
+                for (dg, dd) in [(h, 0.0), (0.0, h), (0.0, -h)] {
                     let (b_s, b_d) = gate_caps(&m, vgs + dg, vds + dd);
                     assert!(
                         (a_s - b_s).abs() < 2e-12 && (a_d - b_d).abs() < 2e-12,
@@ -2238,6 +2275,36 @@ mod tests {
         let [(_, _, cgs), (_, _, cgd), _] = p.capacitances(-5.0, -4.0, 0.0);
         assert!(close(cgs, 100e-12 + 2.0 / 3.0 * cox, 1e-12), "{cgs}");
         assert!(close(cgd, 20e-12, 1e-12), "{cgd}");
+    }
+
+    #[test]
+    fn gate_charge_comes_back_after_a_round_trip() {
+        // Up through depletion and back down, two steps each way. With the
+        // capacitance at one end of each step only, it ended 75 pC away from
+        // where it started.
+        let mut m = Mosfet::new("M1", 1, 2, 0, meyer_model());
+        let mut accept = |vg: f64, mode: Mode, time: f64| {
+            let x = [5.0, vg];
+            m.accept(&AcceptCtx {
+                mode,
+                integration: Integration::Trapezoidal,
+                time,
+                dt: 1e-6,
+                x: &x,
+            });
+            m.q_gs.q
+        };
+        let start = accept(1.4, Mode::OperatingPoint, 0.0);
+        accept(1.55, Mode::Transient, 1e-6);
+        let top = accept(1.7, Mode::Transient, 2e-6);
+        accept(1.55, Mode::Transient, 3e-6);
+        let end = accept(1.4, Mode::Transient, 4e-6);
+
+        // The bulk's share falls linearly from 1 nF to 0.5 nF over the ramp,
+        // and the 100 pF overlap sits under it: 0.225 nC and 0.03 nC.
+        let exact = 0.225e-9 + 0.03e-9;
+        assert!(close(top - start, exact, 1e-9), "{:e} C going up", top - start);
+        assert!((end - start).abs() < 1e-21, "{:e} C left after the round trip", end - start);
     }
 
     #[test]
