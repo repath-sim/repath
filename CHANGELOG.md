@@ -22,9 +22,12 @@ the gate charge curve now looks like the one on a datasheet: a Miller plateau
 where the drain falls, and a shallower slope after it, because the channel
 fully on adds the whole oxide to the gate. A part without oxide data on its
 card, and every part placed from the palette, keeps its constant gate
-capacitances. One exception: a card with `CGBO`, `W` and `L` now adds
-`CGBO·L` across gate and source even without `TOX`, where before `CGBO` was
-ignored, so such a drawing can switch a little slower than it did.
+capacitances. Two exceptions, both overlaps that used to be ignored and are
+now read as SPICE reads them: a card with `CGBO`, `W` and `L` adds `CGBO·L`
+across gate and source even without `TOX`, and a MOSFET inside a pasted
+subcircuit with no `W` or `L` anywhere now takes SPICE's default 100 µm for
+its `CGSO`, `CGDO` and `CGBO`. Such a drawing can switch a little slower than
+it did; remove those parameters from the card to get the old result.
 
 [#118](https://github.com/repath-sim/repath/pull/118)
 
