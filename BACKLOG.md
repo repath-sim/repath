@@ -284,7 +284,11 @@ because each step is what makes the next one worth having:
       mistakes shown on the strips. Then a schematic made from a board, then
       both kept in step; "net names that join" below comes before that
       second stage. Design and first pull requests in
-      [docs/design/breadboard.md](docs/design/breadboard.md).
+      [docs/design/breadboard.md](docs/design/breadboard.md). *Open after
+      editing (#123):* the Uno and a battery body are laid out beside the
+      board, not moved by hand; a trace with an undo past New breadboard,
+      Clear circuit or an opened example does not replay, as the trace starts
+      again at each of them.
 - [ ] **Text labels, and net names that join** — free text anywhere on the
       drawing, and a name that makes two distant points one net so a wire does not
       have to cross the page. A probe already names a signal for the scope; what

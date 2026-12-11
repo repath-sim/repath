@@ -108,8 +108,8 @@ export function clearAndReport(app: App): void {
 
 /** Start again on an empty breadboard, as one step. */
 export function newBreadboardAndReport(app: App): void {
-	app.newBreadboard();
-	toasts.show('New breadboard. Ctrl+Z to undo.');
+	const refused = app.newBreadboard();
+	toasts.show(refused ?? 'New breadboard. Ctrl+Z to undo.');
 }
 
 export async function copyStepsAndReport(app: App): Promise<void> {

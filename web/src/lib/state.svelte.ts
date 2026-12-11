@@ -2707,8 +2707,10 @@ class AppState {
 	 * Start a new circuit on an empty breadboard, as one step that can be
 	 * undone, as clearing is. Any block open for editing is left first.
 	 */
-	newBreadboard(): void {
-		if (this.dragging) return;
+	newBreadboard(): string | null {
+		if (this.dragging) return null;
+		// A run is stopped first, as the menus have it; a replay is told so.
+		if (this.refuse()) return LOCKED_NOTE;
 		while (this.depth > 0) this.leaveBlock();
 		this.clear();
 		this.trace.record({ op: 'breadboard' });
@@ -2719,6 +2721,7 @@ class AppState {
 		};
 		// Fitted as any board that arrives is, wherever the last one was in view.
 		this.arrivals++;
+		return null;
 	}
 
 	/** Something the board refused, to be said beside it. */
@@ -4820,9 +4823,11 @@ class AppState {
 				case 'clear':
 					this.clear();
 					break;
-				case 'breadboard':
-					this.newBreadboard();
+				case 'breadboard': {
+					const refused = this.newBreadboard();
+					if (refused) return stop(refused);
 					break;
+				}
 				case 'add': {
 					try {
 						definitionOf(step.kind);
