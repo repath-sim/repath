@@ -10,6 +10,7 @@ import { defaultParams, definitionOf } from './schematic/model';
 import { SEGMENTS } from './schematic/led';
 import { intelHex } from './schematic/firmware';
 import type { Analysis } from './format';
+import type { Breadboard, JumperColour, LegEnd } from './breadboard/lower';
 
 export interface Example {
 	id: string;
@@ -23,6 +24,8 @@ export interface Example {
 	/** The DC sweep, for the ones meant to be looked at as a curve against a source. */
 	dcSweep?: { source?: string; start: number; stop: number; step: number; currents?: string[] };
 	build: () => Schematic;
+	/** Where the parts are plugged in, for a circuit built on a breadboard: given what `build` just made. */
+	breadboard?: (schematic: Schematic) => Breadboard;
 }
 
 let counter = 0;
@@ -60,6 +63,32 @@ function build(parts: Placed[], wires: Array<[number, number, number, number]>):
 				{ x: x2, y: y2 }
 			]
 		}))
+	};
+}
+
+/** The one board a breadboard example is built on. */
+const BOARD = 'board';
+
+const hole = (name: string): LegEnd => ({ on: BOARD, hole: name });
+
+/**
+ * A breadboard for parts `build` made, found by name: each part's legs by
+ * hole name, and jumpers as two holes and a colour.
+ */
+function plugged(
+	schematic: Schematic,
+	legs: Record<string, Record<string, string>>,
+	jumpers: Array<[string, string, JumperColour]>
+): Breadboard {
+	const id = (name: string) => schematic.instances.find((i) => i.name === name)!.id;
+	return {
+		boards: [{ id: BOARD, x: 0, y: 0, size: '830', rails: 'continuous' }],
+		placements: Object.entries(legs).map(([name, ends]) => ({
+			part: id(name),
+			legs: Object.fromEntries(Object.entries(ends).map(([leg, at]) => [leg, hole(at)])),
+			rotation: 0
+		})),
+		jumpers: jumpers.map(([from, to, colour]) => ({ id: nextId(), from: hole(from), to: hole(to), colour }))
 	};
 }
 
@@ -2345,6 +2374,35 @@ export const EXAMPLES: Example[] = [
 					[300, 180, 300, 320],
 					[300, 180, 370, 180],
 					[300, 320, 370, 320]
+				]
+			)
+	},
+	{
+		id: 'breadboard-led',
+		name: 'LED on a breadboard',
+		description:
+			'A 9 V battery lights an LED through 470 Ω, on a breadboard. Hover a hole to see what it connects to.',
+		stopTime: 1e-3,
+		build: () =>
+			build(
+				[
+					{ kind: 'battery', name: 'BT1', x: 0, y: 0 },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 470, tolerance: 5 } },
+					{ kind: 'led', name: 'D1', x: 0, y: 0, params: { colour: 'red' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					BT1: { plus: 'bottom+2', minus: 'bottom-2' },
+					R1: { a: 'b10', b: 'b14' },
+					D1: { anode: 'c14', cathode: 'c16' }
+				},
+				[
+					['bottom+7', 'a10', 'red'],
+					['a16', 'bottom-12', 'black']
 				]
 			)
 	}

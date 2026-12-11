@@ -113,6 +113,31 @@ export function holeOffset(name: string): Point | null {
 	return { x: (railColumn(place.place) - 1) * PITCH, y: RAIL_Y[place.side][place.sign] * PITCH };
 }
 
+/**
+ * The hole nearest a place on the board, from its top-left corner hole, or
+ * null where none is within half a pitch: the inverse of `holeOffset`.
+ */
+export function holeAtOffset(offset: Point): string | null {
+	const column = Math.round(offset.x / PITCH) + 1;
+	const line = Math.round(offset.y / PITCH);
+	const dx = offset.x - (column - 1) * PITCH;
+	const dy = offset.y - line * PITCH;
+	if (Math.hypot(dx, dy) > PITCH / 2 || column < 1 || column > COLUMNS) return null;
+	const row = ROWS.find((r) => ROW_Y[r] === line);
+	if (row) return terminalName(row, column);
+	for (const side of ['top', 'bottom'] as const) {
+		for (const sign of ['+', '-'] as const) {
+			if (RAIL_Y[side][sign] !== line) continue;
+			// A column between two groups of five has no rail hole over it.
+			const index = column - RAIL_FIRST;
+			const place = index - Math.floor(index / (RAIL_GROUP + 1)) + 1;
+			if (index < 0 || index % (RAIL_GROUP + 1) === RAIL_GROUP || place > RAIL_HOLES) return null;
+			return railName(side, sign, place);
+		}
+	}
+	return null;
+}
+
 /** The strip a hole is in, as printed for a person: `12 a-e`, `12 f-j`, `top +`. */
 export function stripOf(name: string): string | null {
 	const place = parseHole(name);

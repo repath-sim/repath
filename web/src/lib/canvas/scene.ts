@@ -33,6 +33,9 @@ export interface SceneItem<T = unknown> {
 	hit?: (point: Vec2, tolerance: number) => boolean;
 }
 
+/** Cells along an axis before a key repeats: a key keeps sixteen bits of each. */
+const CYCLE = 0x10000;
+
 /** Default hash cell, in world units. Roughly a few components across. */
 const DEFAULT_CELL = 128;
 
@@ -62,8 +65,15 @@ export class Scene {
 		const y0 = Math.floor(bounds.y / this.cell);
 		const x1 = Math.floor((bounds.x + bounds.w) / this.cell);
 		const y1 = Math.floor((bounds.y + bounds.h) / this.cell);
-		for (let cx = x0; cx <= x1; cx++) {
-			for (let cy = y0; cy <= y1; cy++) yield this.key(cx, cy);
+		// A key keeps sixteen bits of each cell coordinate, so cells repeat every
+		// 65536 of them: counting from the first one's place in that cycle visits
+		// the same keys, and ends, where a coordinate past 2^53 never moves on.
+		const columns = Math.min(x1 - x0, CYCLE - 1);
+		const rows = Math.min(y1 - y0, CYCLE - 1);
+		const cx0 = x0 % CYCLE;
+		const cy0 = y0 % CYCLE;
+		for (let i = 0; i <= columns; i++) {
+			for (let j = 0; j <= rows; j++) yield this.key(cx0 + i, cy0 + j);
 		}
 	}
 
