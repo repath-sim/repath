@@ -29,7 +29,7 @@ import {
 } from './chips';
 import { DEFAULT_CLOCK, MCU_FALLING, MCU_RISING, PORT_PULL_UP_OHMS } from './chips-mcu';
 import { USB_SERIAL_OHMS, usbSerialName } from './serial';
-import { unfoldBlocks } from './blocks';
+import { unfoldBlocks, type Tie } from './blocks';
 import { pinLabel } from './nets';
 import { parseContents } from './memory';
 import { DEFAULT_FAMILY, logicFamily } from './logic';
@@ -409,17 +409,23 @@ function compileSignature(
 	return parts.join('\n');
 }
 
+/**
+ * `ties` are conductors the drawing does not show, joined to the ones the
+ * blocks' unfolding adds: a lowered breadboard's strips, jumpers and legs.
+ * The cache needs nothing for them, since it is keyed on the nets they shape.
+ */
 export function compileSchematic(
 	sheet: Schematic,
 	temperature = 300.15,
 	seed = 0,
-	family = DEFAULT_FAMILY
+	family = DEFAULT_FAMILY,
+	ties: readonly Tie[] = []
 ): CompileResult {
 	// Blocks are unfolded before anything else looks: from here on the drawing
 	// is flat, with the insides of every block in it under `B1.` names and the
 	// boxes themselves still standing where their pins are.
 	const unfolded = unfoldBlocks(sheet);
-	const connectivity = buildConnectivity(unfolded.schematic, unfolded.ties);
+	const connectivity = buildConnectivity(unfolded.schematic, [...unfolded.ties, ...ties]);
 	const signature = compileSignature(sheet, unfolded.schematic, connectivity, temperature, seed, family);
 	if (lastCompile?.signature === signature) return { ...lastCompile.result, connectivity };
 	const result = compileFresh(sheet, temperature, seed, family, unfolded, connectivity);
