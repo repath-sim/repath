@@ -5,7 +5,7 @@
  * canvas asks you to already know how to use it.
  */
 
-import type { Instance, Schematic } from './schematic/model';
+import type { Instance, Point, Schematic } from './schematic/model';
 import { defaultParams, definitionOf } from './schematic/model';
 import { SEGMENTS } from './schematic/led';
 import { intelHex } from './schematic/firmware';
@@ -72,15 +72,53 @@ const BOARD = 'board';
 const hole = (name: string): LegEnd => ({ on: BOARD, hole: name });
 
 /**
+ * Bends that take a jumper from an Uno header past the board's edge, along
+ * it and into its hole, one lane each. The headers are level with the rails,
+ * so a straight jumper from a socket runs over the sockets beside it. The Uno
+ * is laid out with these sockets where the lanes start (`layTable`): D13 at
+ * (-440, 2), D2 at (-200, 2), 5V at (-360, 358), GND at (-340, 358) and A0
+ * at (-260, 358). The lanes of one example nest, so no two of them cross.
+ */
+const OVER_D13_TO_11: Point[] = [
+	{ x: -440, y: -60 },
+	{ x: 200, y: -60 }
+];
+const OVER_D2_TO_17: Point[] = [
+	{ x: -200, y: -60 },
+	{ x: 320, y: -60 }
+];
+const OVER_D13_TO_27: Point[] = [
+	{ x: -440, y: -80 },
+	{ x: 520, y: -80 }
+];
+const UNDER_A0: Point[] = [
+	{ x: -260, y: 380 },
+	{ x: 140, y: 380 }
+];
+const UNDER_GND: Point[] = [
+	{ x: -340, y: 400 },
+	{ x: 160, y: 400 }
+];
+const UNDER_5V: Point[] = [
+	{ x: -360, y: 420 },
+	{ x: 200, y: 420 }
+];
+
+/**
  * A breadboard for parts `build` made, found by name: each part's legs by
- * hole name, and jumpers as two holes and a colour.
+ * hole name, and jumpers as two ends, a colour and any bends. A jumper end
+ * is a hole, or a socket of an Uno as its name and the pin: `U1.D13`.
  */
 function plugged(
 	schematic: Schematic,
 	legs: Record<string, Record<string, string>>,
-	jumpers: Array<[string, string, JumperColour]>
+	jumpers: Array<[from: string, to: string, colour: JumperColour, bends?: Point[]]>
 ): Breadboard {
 	const id = (name: string) => schematic.instances.find((i) => i.name === name)!.id;
+	const end = (at: string): LegEnd => {
+		const dot = at.indexOf('.');
+		return dot < 0 ? hole(at) : { on: id(at.slice(0, dot)), hole: at.slice(dot + 1) };
+	};
 	return {
 		boards: [{ id: BOARD, x: 0, y: 0, size: '830', rails: 'continuous' }],
 		placements: Object.entries(legs).map(([name, ends]) => ({
@@ -88,7 +126,13 @@ function plugged(
 			legs: Object.fromEntries(Object.entries(ends).map(([leg, at]) => [leg, hole(at)])),
 			rotation: 0
 		})),
-		jumpers: jumpers.map(([from, to, colour]) => ({ id: nextId(), from: hole(from), to: hole(to), colour }))
+		jumpers: jumpers.map(([from, to, colour, bends]) => ({
+			id: nextId(),
+			from: end(from),
+			to: end(to),
+			colour,
+			...(bends ? { bends: bends.map((bend) => ({ ...bend })) } : {})
+		}))
 	};
 }
 
@@ -396,6 +440,96 @@ const KNOB_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: st
 	[[0xcffe], 'rjmp period'],
 	[[0x9ab0], 'sbi  TIFR1, TOV1      ; a one clears it'],
 	[[0xcfde], 'rjmp loop']
+];
+
+/**
+ * The program the button example runs, assembled by hand the same way: what
+ * the Arduino Button sketch does. D13 is on while D2 reads high, which the
+ * button does by joining D2 to 5V; the pull-down holds D2 low when it is up.
+ */
+const BUTTON_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0x9a25], 'sbi  DDRB, 5          ; D13 an output'],
+	[[0x994a], 'loop: sbic PIND, 2    ; D2 high: D13 on'],
+	[[0x9a2d], 'sbi  PORTB, 5'],
+	[[0x9b4a], 'sbis PIND, 2          ; D2 low: D13 off'],
+	[[0x982d], 'cbi  PORTB, 5'],
+	[[0xcffb], 'rjmp loop']
+];
+
+/**
+ * The program the potentiometer example runs, assembled by hand the same way:
+ * what the Arduino AnalogReadSerial sketch does, with a longer pause. It reads
+ * A0 and sends the reading, 0 to 1023, as decimal text and a CR LF at 9600
+ * baud, about ten times a second.
+ *
+ * The digits come from subtracting 1000, 100, 10 and 1 as often as each goes
+ * in, with no division; a leading zero is not sent, the units always are. The
+ * pause is 8 passes of 50 000 · 4 cycles, 100 ms at 16 MHz, on top of the
+ * conversion and the bytes.
+ */
+const POT_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe008], 'ldi  r16, hi8(RAMEND) ; the stack at the top of RAM'],
+	[[0xbf0e], 'out  SPH, r16'],
+	[[0xef0f], 'ldi  r16, lo8(RAMEND)'],
+	[[0xbf0d], 'out  SPL, r16'],
+	[[0xe400], 'ldi  r16, 0x40        ; AVCC the reference, A0 the input'],
+	[[0x9300, 0x007c], 'sts  ADMUX, r16'],
+	[[0xe807], 'ldi  r16, 0x87        ; converter on, its clock 16 MHz / 128'],
+	[[0x9300, 0x007a], 'sts  ADCSRA, r16'],
+	[[0xe607], 'ldi  r16, 103         ; 9600 baud at 16 MHz'],
+	[[0x9300, 0x00c4], 'sts  UBRR0L, r16'],
+	[[0xe008], 'ldi  r16, 0x08'],
+	[[0x9300, 0x00c1], 'sts  UCSR0B, r16      ; transmitter on'],
+	[[0xec07], 'loop: ldi r16, 0xC7   ; start a conversion'],
+	[[0x9300, 0x007a], 'sts  ADCSRA, r16'],
+	[[0x9100, 0x007a], 'wait: lds r16, ADCSRA'],
+	[[0xfd06], 'sbrc r16, ADSC        ; until it is done'],
+	[[0xcffc], 'rjmp wait'],
+	[[0x9180, 0x0078], 'lds  r24, ADCL        ; low byte first'],
+	[[0x9190, 0x0079], 'lds  r25, ADCH'],
+	[[0x2744], 'clr  r20              ; no digit sent yet'],
+	[[0xee68], 'ldi  r22, lo8(1000)'],
+	[[0xe073], 'ldi  r23, hi8(1000)'],
+	[[0xd014], 'rcall digit'],
+	[[0xe664], 'ldi  r22, 100'],
+	[[0xe070], 'ldi  r23, 0'],
+	[[0xd011], 'rcall digit'],
+	[[0xe06a], 'ldi  r22, 10'],
+	[[0xd00f], 'rcall digit'],
+	[[0xe041], 'ldi  r20, 1           ; the units, even a 0'],
+	[[0xe061], 'ldi  r22, 1'],
+	[[0xd00c], 'rcall digit'],
+	[[0xe00d], "ldi  r16, '\\r'"],
+	[[0xd018], 'rcall send'],
+	[[0xe00a], "ldi  r16, '\\n'"],
+	[[0xd016], 'rcall send'],
+	[[0xe028], 'ldi  r18, 8'],
+	[[0xe5a0], 'pause: ldi r26, lo8(50000)'],
+	[[0xecb3], 'ldi  r27, hi8(50000)'],
+	[[0x9711], 'tick: sbiw r26, 1'],
+	[[0xf7f1], 'brne tick'],
+	[[0x952a], 'dec  r18'],
+	[[0xf7d1], 'brne pause'],
+	[[0xcfdd], 'rjmp loop'],
+	[[0xe300], "digit: ldi r16, '0'   ; r25:r24 less r23:r22, as often as it goes"],
+	[[0x1786], 'count: cp r24, r22'],
+	[[0x0797], 'cpc  r25, r23'],
+	[[0xf020], 'brlo show'],
+	[[0x1b86], 'sub  r24, r22'],
+	[[0x0b97], 'sbc  r25, r23'],
+	[[0x9503], 'inc  r16'],
+	[[0xcff9], 'rjmp count'],
+	[[0x3300], "show: cpi r16, '0'    ; a leading zero is not sent"],
+	[[0xf419], 'brne put'],
+	[[0x2344], 'tst  r20'],
+	[[0xf409], 'brne put'],
+	[[0x9508], 'ret'],
+	[[0xe041], 'put: ldi r20, 1'],
+	[[0x9110, 0x00c0], 'send: lds r17, UCSR0A'],
+	[[0xff15], 'sbrs r17, UDRE0       ; wait for room to send'],
+	[[0xcffc], 'rjmp send'],
+	[[0x9300, 0x00c6], 'sts  UDR0, r16'],
+	[[0x9508], 'ret']
 ];
 
 export const EXAMPLES: Example[] = [
@@ -2396,13 +2530,126 @@ export const EXAMPLES: Example[] = [
 			plugged(
 				schematic,
 				{
-					BT1: { plus: 'bottom+2', minus: 'bottom-2' },
+					BT1: { plus: 'bottom+1', minus: 'bottom-4' },
 					R1: { a: 'b10', b: 'b14' },
 					D1: { anode: 'c14', cathode: 'c16' }
 				},
 				[
 					['bottom+7', 'a10', 'red'],
 					['a16', 'bottom-12', 'black']
+				]
+			)
+	},
+	{
+		id: 'breadboard-uno-blink',
+		name: 'Uno blink on a breadboard',
+		description:
+			'The Arduino Uno blink program on a breadboard. Pin 13 lights an LED through 330 Ω, and the L LED with it. It blinks once a second.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(BLINK_PROGRAM.flatMap(([words]) => words)) }
+					},
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 330, tolerance: 5 } },
+					{ kind: 'led', name: 'D1', x: 0, y: 0, params: { colour: 'red' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					R1: { a: 'h11', b: 'h15' },
+					D1: { anode: 'f15', cathode: 'e15' }
+				},
+				[
+					['U1.D13', 'j11', 'yellow', OVER_D13_TO_11],
+					['a15', 'bottom-11', 'black'],
+					['U1.GND', 'bottom-6', 'black', UNDER_GND]
+				]
+			)
+	},
+	{
+		id: 'breadboard-uno-button',
+		name: 'Uno button on a breadboard',
+		description:
+			'The Arduino Button sketch on a breadboard. The button joins pin 2 to 5V, and 10 kΩ pulls pin 2 down when it is released. The pin 13 LED is on while the button is held.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(BUTTON_PROGRAM.flatMap(([words]) => words)) }
+					},
+					{ kind: 'pushbutton', name: 'S1', x: 0, y: 0 },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 10e3, tolerance: 5 } },
+					{ kind: 'resistor', name: 'R2', x: 0, y: 0, params: { resistance: 330, tolerance: 5 } },
+					{ kind: 'led', name: 'D1', x: 0, y: 0, params: { colour: 'red' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					S1: { '1': 'f15', '2': 'e15', '3': 'f17', '4': 'e17' },
+					R1: { a: 'c17', b: 'c21' },
+					R2: { a: 'h27', b: 'h31' },
+					D1: { anode: 'f31', cathode: 'e31' }
+				},
+				[
+					['U1.5V', 'bottom+8', 'red', UNDER_5V],
+					['U1.GND', 'bottom-6', 'black', UNDER_GND],
+					['bottom+11', 'a15', 'red'],
+					['U1.D2', 'j17', 'green', OVER_D2_TO_17],
+					['a21', 'bottom-16', 'black'],
+					['U1.D13', 'j27', 'yellow', OVER_D13_TO_27],
+					['a31', 'bottom-25', 'black']
+				]
+			)
+	},
+	{
+		id: 'breadboard-uno-pot',
+		name: 'Uno potentiometer on a breadboard',
+		description:
+			'The Arduino AnalogReadSerial sketch on a breadboard. The Uno reads the potentiometer on A0 and sends the reading, 0 to 1023, on serial about ten times a second. Turn the knob while it runs.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(POT_PROGRAM.flatMap(([words]) => words)) }
+					},
+					{ kind: 'potentiometer', name: 'RV1', x: 0, y: 0, params: { position: 0.3 } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					RV1: { a: 'c6', wiper: 'c8', b: 'c10' }
+				},
+				[
+					['U1.5V', 'bottom+8', 'red', UNDER_5V],
+					['U1.GND', 'bottom-6', 'black', UNDER_GND],
+					['U1.A0', 'a8', 'yellow', UNDER_A0],
+					['a6', 'bottom-4', 'black'],
+					['bottom+7', 'a10', 'red']
 				]
 			)
 	}
