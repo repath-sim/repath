@@ -309,7 +309,11 @@ because each step is what makes the next one worth having:
       of one name are one rail on every sheet, named after their voltage when
       not named by hand (#126). A label named GND is on ground. *Open:* opening
       a box whose label meets a namesake outside is refused with the advice to
-      move the parts clear, where renaming is what helps.
+      move the parts clear, where renaming is what helps. A paste inside a
+      block that would join two rails elsewhere is refused (#127), but a wire
+      drawn or a supply renamed or set to a new voltage inside a block is not
+      checked: it can join two rails of the drawing with no warning, as the
+      same edit on the drawing can.
 - [ ] **Text labels** — free text anywhere on the drawing, joining nothing.
 - [ ] **Buses** for digital, with `d[7:0]` notation.
 - [ ] **Align and distribute** on a multi-selection.
