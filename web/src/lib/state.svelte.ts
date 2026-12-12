@@ -36,6 +36,7 @@ import {
 	currentCandidates,
 	dcSweepValues,
 	pickSweepSource,
+	sweptRail,
 	sweepSources
 } from './dc-sweep';
 import { DEFAULT_TRIGGER, compactTrigger, readTrigger, type TriggerSettings } from './trigger';
@@ -75,6 +76,7 @@ import {
 	followPorts,
 	interior,
 	joinedByBoxing,
+	splitByBoxing,
 	outgrownPins,
 	planBlock,
 	reattachCopies,
@@ -95,6 +97,7 @@ import {
 	blockOf,
 	GRID,
 	defaultParams,
+	freshLabelName,
 	definitionFor,
 	definitionOf,
 	CONTACTS,
@@ -147,7 +150,7 @@ import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
 import { layTable } from './breadboard/table';
 import { findMistakes, reversedLeds, type BoardMistake } from './breadboard/mistakes';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
-import { joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
+import { bridgedByPaste, joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
 import {
 	buildConnectivity,
 	netLabel,
@@ -1306,7 +1309,10 @@ class AppState {
 	/** The sources on the drawing a DC sweep can turn. */
 	dcSources = $derived(sweepSources(this.schematic, this.compiled.netlist));
 	/** The one it does turn. */
-	dcSwept = $derived(pickSweepSource(this.dcSources, this.dcSource));
+	dcSwept = $derived.by(() => {
+		const wanted = sweptRail(this.schematic, this.dcSources, this.dcSource);
+		return wanted === null ? null : pickSweepSource(this.dcSources, wanted);
+	});
 	/** The values the sweep would solve at, or why it cannot. */
 	dcPlan = $derived(dcSweepValues(this.dcStart, this.dcStop, this.dcStep));
 	/** The parts whose current a DC sweep could plot. */
@@ -1575,6 +1581,10 @@ class AppState {
 			rotation,
 			params: defaultParams(kind)
 		};
+		// A new label is named for itself, so it joins nothing until it is
+		// renamed or copied, and what it is called is on the drawing. Never a
+		// name already in use: that would join it by accident.
+		if (kind === 'label') instance.params.net = freshLabelName(this.schematic.instances, instance.name);
 		this.trace.record({ op: 'place', kind, x, y, rotation });
 		this.schematic.instances.push(instance);
 		this.makeRoomFor(instance);
@@ -3133,13 +3143,15 @@ class AppState {
 		const plan = planBlock(this.schematic, memberIds);
 		if (!plan) return null;
 
+		// Taken before the name is chosen: choosing it can drop an unused block
+		// of that name, and a refusal below has to put that back too.
+		const was = this.snapshot();
+		const wasJoined = flatConnectivity(this.schematic);
+		this.checkpoint();
 		const name = this.freeBlockName(
 			this.selectedGroup?.name ?? nextBlockName(this.schematic.blocks ?? [])
 		);
 		this.trace.record({ op: 'box', parts: members.map((i) => i.name), name });
-		const was = this.snapshot();
-		const wasJoined = flatConnectivity(this.schematic);
-		this.checkpoint();
 
 		const block: BlockDef = {
 			id: freshId(),
@@ -3191,10 +3203,10 @@ class AppState {
 		// seen from outside. Checked rather than trusted, and undone rather
 		// than warned about. The parts inside kept their ids under the box's.
 		const prefix = `${placed.id}/`;
-		const joined = joinedByBoxing(wasJoined, this.schematic, (id) =>
-			id === placed.id ? null : id.startsWith(prefix) ? id.slice(prefix.length) : id
-		);
+		const sameAs = (id: string) => (id === placed.id ? null : id.startsWith(prefix) ? id.slice(prefix.length) : id);
+		const joined = joinedByBoxing(wasJoined, this.schematic, sameAs);
 		if (this.refuseJoin(joined, was, 'Boxing these up')) return null;
+		if (this.refuseSplit(splitByBoxing(wasJoined, this.schematic, sameAs), was, 'Boxing these up')) return null;
 		this.tidyWires();
 		this.selection = [placed.id];
 		return block;
@@ -3211,6 +3223,19 @@ class AppState {
 		registerBlocks(this.schematic);
 		this.withdrawCheckpoint(was);
 		this.notice = `${what} would put ${joined[0]} on the same net as ${joined[1]}. Move them clear first.`;
+		return true;
+	}
+
+	/**
+	 * Put the drawing back as it was before an edit that would have parted
+	 * `split[0]` from `split[1]`, which a name had joined, and say so.
+	 */
+	private refuseSplit(split: [string, string] | null, was: HistoryEntry, what: string): boolean {
+		if (!split) return false;
+		this.schematic = adopt(JSON.parse(was.document) as Schematic);
+		registerBlocks(this.schematic);
+		this.withdrawCheckpoint(was);
+		this.notice = `${what} would part ${split[0]} from ${split[1]}: a label's name does not reach into a block. Wire them first.`;
 		return true;
 	}
 
@@ -3254,15 +3279,17 @@ class AppState {
 			opened.push(...this.open(placed, block, route, wasCalled));
 		}
 		// Opening a box must not change what is joined to what either.
-		const joined = joinedByBoxing(wasJoined, this.schematic, (id) => {
+		const sameAs = (id: string) => {
 			for (const [now, before] of wasCalled) {
 				if (id === now) return before;
 				if (id.startsWith(`${now}/`)) return `${before}/${id.slice(now.length + 1)}`;
 			}
 			return id;
-		});
+		};
+		const joined = joinedByBoxing(wasJoined, this.schematic, sameAs);
 		const what = boxes.length === 1 ? 'Opening the box up' : 'Opening the boxes up';
 		if (this.refuseJoin(joined, was, what)) return;
+		if (this.refuseSplit(splitByBoxing(wasJoined, this.schematic, sameAs), was, what)) return;
 		this.tidyWires();
 		this.selection = this.withGroups(opened);
 	}
@@ -4041,15 +4068,22 @@ class AppState {
 		// One part on its own is placed rather than pasted: dropped on a wire it
 		// goes in series, and on a pin it joins it, as placing it does.
 		const lone = instances.length === 1 && wires.length === 0;
-		const page = buildConnectivity(this.schematic);
-		const clip = buildConnectivity({ ...lookup, instances, wires });
+		// Without names: a pasted label meeting its namesakes is what it is for.
+		const page = buildConnectivity(this.schematic, [], { names: false });
+		// With block insides too: a name inside a pasted block reaches the page.
+		const pageNamed = flatConnectivity(this.schematic);
+		const clip = buildConnectivity({ ...lookup, instances, wires }, [], { names: false });
 
 		const was = this.snapshot();
 		this.checkpoint();
 		let joined: [string, string] | null = null;
 		for (const { dx, dy } of offsets) {
 			const copyOf = this.pasteAt(dx, dy, reached);
-			joined = lone ? null : joinedByPaste(page, clip, buildConnectivity(this.schematic), copyOf, dx, dy);
+			// A lone part meets what it lands on as placing it would, but a block
+			// can still carry two names that join two nets of the page.
+			joined =
+				(lone ? null : joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy)) ??
+				bridgedByPaste(pageNamed, flatConnectivity(this.schematic));
 			if (!joined) return;
 			this.schematic = adopt(JSON.parse(was.document) as Schematic);
 		}

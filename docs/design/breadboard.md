@@ -458,11 +458,16 @@ schematic `x`, `y`, `rotation` and the wires.
 Risks:
 
 - **Power and ground.** Ground symbols are safe to scatter: they are only the
-  reference. A supply symbol is not: each one is its own ideal source
-  (Known limitations, "Supply"), so drawing the 5 V net with supply symbols
-  would change the circuit. So "net names that join" (Should, Editor) is
-  built before stage 2: with it the 5 V net is a name on each pin rather than
-  wires across the page, which is the hardest part of any auto layout.
+  reference. A supply symbol is not: it is a source, and the 5 V net of a
+  board is already held by the Uno's regulator or the battery, so a supply
+  symbol on it would be a second source across the first. Net labels are
+  what the layout uses instead (#126): every label of one name on a sheet is
+  one net, so the 5 V net is a label named `5V` on each pin rather than
+  wires across the page, which is the hardest part of any auto layout. A
+  label named `GND` is on ground, and could stand for the ground symbols
+  too. Labels join on their own sheet only, never into or out of a block,
+  which a generated schematic does not have. Labels are the layout's, not
+  the document's instances, so the check above already leaves them out.
 - **Readability.** Generated schematics are seldom good. A small circuit is
   the case where they can be; past twenty or thirty parts the result is shown
   as it comes, and that is a known limitation, not a goal.
@@ -571,6 +576,7 @@ The maintainer's answers to the questions this design first left open.
    plug-in breadboard power module (5 V and 3.3 V onto the rails) comes later.
 4. **No split rails and no 400-hole board** in stage 1. Both come later.
 5. **"Net names that join" comes before stage 2**, since it is what makes a
-   generated schematic readable.
+   generated schematic readable. Done in #126, as net labels; see "Power and
+   ground" under stage 2.
 6. **No scope probes on the board** in stage 1. Traces stay named after nets
    until a probe can clip on a hole, later.

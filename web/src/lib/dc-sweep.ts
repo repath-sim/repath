@@ -8,7 +8,9 @@
  * current worth plotting.
  */
 
+import { unfoldBlocks } from './schematic/blocks';
 import type { Instance, Schematic } from './schematic/model';
+import { buildConnectivity, pinKey } from './schematic/nets';
 
 /** Most points one sweep solves. The engine refuses more, with the same number. */
 export const MAX_DC_POINTS = 5000;
@@ -91,6 +93,30 @@ export function sweepSources(schematic: Schematic, netlist: unknown): SweepSourc
  */
 export function pickSweepSource(sources: SweepSource[], wanted: string): SweepSource | null {
 	return sources.find((s) => s.name === wanted) ?? sources[0] ?? null;
+}
+
+/**
+ * The source to turn when the one asked for is a supply that is not built
+ * because it shares its net with another: the supply that holds that net,
+ * however the two joined — a wire, its name, or labels. Falling through to
+ * the first source on the drawing would turn something else altogether, so
+ * where the holder sits inside a block, out of the sweep's reach, it is null:
+ * nothing to turn. Anything else is asked for as it is.
+ */
+export function sweptRail(schematic: Schematic, sources: SweepSource[], wanted: string): string | null {
+	if (sources.some((s) => s.name === wanted)) return wanted;
+	const asked = schematic.instances.find((i) => i.name === wanted && i.kind === 'supply');
+	if (!asked) return wanted;
+	const unfolded = unfoldBlocks(schematic);
+	const connectivity = buildConnectivity(unfolded.schematic, unfolded.ties);
+	const net = connectivity.netOfPin.get(pinKey(asked.id, 'v'));
+	if (net === undefined) return wanted;
+	// The compile builds the first supply on a net, in this order.
+	const holder = unfolded.schematic.instances.find(
+		(i) => i.kind === 'supply' && connectivity.netOfPin.get(pinKey(i.id, 'v')) === net
+	);
+	if (!holder || holder.id === asked.id) return wanted;
+	return sources.some((s) => s.name === holder.name) ? holder.name : null;
 }
 
 /** Parts that carry no current of their own to plot. */

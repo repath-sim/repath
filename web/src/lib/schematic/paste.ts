@@ -119,6 +119,28 @@ export function joinedByPaste(
 	return null;
 }
 
+/**
+ * Two nets of the page that a paste made one by name; or null.
+ *
+ * A pasted label meeting its namesake joins on purpose, which is why the
+ * check above leaves names out. But a pasted net carrying two names would
+ * join two of the page's nets to each other without touching either, and
+ * nothing on the page says so. `page` and `after` are with names.
+ */
+export function bridgedByPaste(page: Connectivity, after: Connectivity): [string, string] | null {
+	for (const net of after.nets) {
+		let first: { index: number; what: string } | null = null;
+		for (const ref of net.pins) {
+			const index = page.netOfPin.get(pinKey(ref.instance.id, ref.pin.name));
+			if (index === undefined) continue;
+			const what = `${ref.instance.name}.${ref.pin.name}`;
+			if (!first) first = { index, what };
+			else if (index !== first.index) return [first.what, what];
+		}
+	}
+	return null;
+}
+
 /** Block definitions with the imported parts they place renamed, for the ids a paste had to change. */
 export function renameSubcircuitKinds(blocks: readonly BlockDef[], renamed: ReadonlyMap<string, string>): BlockDef[] {
 	if (renamed.size === 0) return [...blocks];

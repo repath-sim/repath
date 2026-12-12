@@ -34,6 +34,7 @@ import {
 	GRID,
 	isKnownKind,
 	MARKERS,
+	netNameOf,
 	pinPosition,
 	pointKey,
 	portFlow,
@@ -547,6 +548,44 @@ export function joinedByBoxing(
 			} else if (index !== was) {
 				return [first, name];
 			}
+		}
+	}
+	return null;
+}
+
+/**
+ * Two pins on one net by a name before boxing up, or opening a box, that are
+ * on two after it; or null.
+ *
+ * A label's name reaches only its own sheet, so a label boxed up leaves its
+ * namesakes outside, and one let out of a box meets the drawing's. A port
+ * planted for the net carries a wire, not a name, so that is a connection
+ * lost without a word unless it is looked for. Only nets a name was part of
+ * are asked about: those are the ones boxing can cut.
+ */
+export function splitByBoxing(
+	before: Connectivity,
+	after: Schematic,
+	sameAs: (id: string) => string | null
+): [string, string] | null {
+	const named = new Set(
+		before.nets
+			.filter((net) => net.pins.some((ref) => netNameOf(ref.instance) !== null))
+			.map((net) => net.index)
+	);
+	if (named.size === 0) return null;
+	const seen = new Map<number, { net: number; name: string }>();
+	for (const net of flatConnectivity(after).nets) {
+		for (const ref of net.pins) {
+			if (ref.instance.kind === 'port') continue;
+			const id = sameAs(ref.instance.id);
+			if (id === null) continue;
+			const was = before.netOfPin.get(pinKey(id, ref.pin.name));
+			if (was === undefined || !named.has(was)) continue;
+			const name = `${ref.instance.name}.${ref.pin.name}`;
+			const first = seen.get(was);
+			if (!first) seen.set(was, { net: net.index, name });
+			else if (first.net !== net.index) return [first.name, name];
 		}
 	}
 	return null;

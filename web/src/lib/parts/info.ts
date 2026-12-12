@@ -81,8 +81,12 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: '0 V reference for all voltages',
 		keywords: ['gnd', '0v', 'earth', 'common', 'reference']
 	},
+	label: {
+		description: 'Joins every point with the same name, with no wire',
+		keywords: ['net label', 'net name', 'name', 'tag', 'flag', 'global', 'connect', 'join']
+	},
 	supply: {
-		description: 'Fixed voltage rail (VCC, +5 V)',
+		description: 'Fixed voltage rail (VCC, +5 V); one net per name',
 		keywords: ['vcc', 'vdd', 'rail', 'power', 'battery', 'dc', '+5v']
 	},
 	vsource: {
