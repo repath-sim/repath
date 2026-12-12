@@ -24,7 +24,7 @@
 	// An entry that goes while hovered gets no pointerleave: its mark goes with it.
 	$effect(() => {
 		const hovered = app.hoverMistake;
-		if (hovered !== null && !mistakes.some((m) => m.message === hovered)) app.hoverMistake = null;
+		if (hovered !== null && !mistakes.some((m) => m.id === hovered)) app.hoverMistake = null;
 	});
 	const burnouts = $derived(app.burnouts);
 	const leds = $derived(burnouts.filter((b) => b.kind === 'led').length);
@@ -144,10 +144,10 @@
 			<span class="ml-auto font-mono text-3xs font-normal opacity-70">{mistakes.length}</span>
 		</h3>
 		<ul class="m-0 flex list-none flex-col gap-1 p-0 text-2xs leading-snug text-strong">
-			{#each mistakes.slice(0, SHOWN) as mistake, i (`${i}:${mistake.message}`)}
+			{#each mistakes.slice(0, SHOWN) as mistake (mistake.id)}
 				<li
-					class="rounded-sm {app.hoverMistake === mistake.message ? 'bg-hover' : ''}"
-					onpointerenter={() => (app.hoverMistake = mistake.message)}
+					class="rounded-sm {app.hoverMistake === mistake.id ? 'bg-hover' : ''}"
+					onpointerenter={() => (app.hoverMistake = mistake.id)}
 					onpointerleave={() => (app.hoverMistake = null)}
 				>
 					{#if mistake.select}

@@ -1229,7 +1229,9 @@ class AppState {
 			});
 		}
 		const before = this.reversed;
-		const same = found.length === before.length && found.every((m, i) => m.message === before[i].message);
+		// The same LEDs, saying the same, in the same strips: a leg moved to a strip on the same net is not the same.
+		const sign = (m: BoardMistake) => `${m.id}|${m.message}|${m.strips.join(',')}`;
+		const same = found.length === before.length && found.every((m, i) => sign(m) === sign(before[i]));
 		return same ? before : (this.reversed = found);
 	});
 
@@ -1246,7 +1248,7 @@ class AppState {
 		return replaced.size === 0 ? all : all.filter((warning) => !replaced.has(warning));
 	});
 
-	/** The board mistake whose entry is under the pointer, by its message: lit on the board. */
+	/** The board mistake whose entry is under the pointer, by its id: lit on the board. */
 	hoverMistake = $state<string | null>(null);
 
 	/**

@@ -16,9 +16,14 @@ import { pinKey, type Connectivity } from '../schematic/nets';
 import { formatWithUnit } from '../units';
 import { PITCH, holeAtOffset, holeOffset, railName, stripOf, type Sign, type Side } from './board';
 import { footprintOf, socketPrint } from './footprints';
-import { holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
+import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 
 export interface BoardMistake {
+	/**
+	 * Which finding this is, unique on the board and the same while it lasts,
+	 * whatever its message says: what the issues box keys and hovers by.
+	 */
+	id: string;
 	/** What is wrong and where, for the issues box. */
 	message: string;
 	/** The strips it is about, by `stripKey`: marked on the board. */
@@ -271,7 +276,8 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 		for (const leg of footprint.legs) {
 			const end = placement.legs[leg.name];
 			const node = end && nodeOf(plugged, end);
-			if (end && !('on' in end)) air.push(leg.name);
+			// A leg with no end stored, as one left in a socket of a deleted Uno, is out of any hole too.
+			if (!end || !('on' in end)) air.push(leg.name);
 			if (!node) continue;
 			const entry = pins.get(leg.pin) ?? { legs: [], nodes: [] };
 			entry.legs.push(leg.name);
@@ -288,8 +294,8 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 		const [one, two] = names.map((name) => pins.get(name));
 		if (!one || !two) continue;
 		const shared = one.nodes.find((node) => two.nodes.includes(node));
-		const sameNet =
-			connectivity.netOfPin.get(pinKey(part.id, names[0])) === connectivity.netOfPin.get(pinKey(part.id, names[1]));
+		const net = connectivity.netOfPin.get(pinKey(part.id, names[0]));
+		const sameNet = net !== undefined && net === connectivity.netOfPin.get(pinKey(part.id, names[1]));
 		const replaces = sameNet ? shortedWarning(part.name) : undefined;
 		if (shared) {
 			const where = inStrip(plugged, shared);
@@ -299,7 +305,7 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 					: part.kind === 'battery'
 						? `Both leads of ${part.name} are in ${where}. This shorts the battery.`
 						: `Both legs of ${part.name} are in ${where}, so no current goes through it.`;
-			mistakes.push({ message, strips: [shared], marks: [part.id], select: part.id, replaces });
+			mistakes.push({ id: `short:${part.id}`, message, strips: [shared], marks: [part.id], select: part.id, replaces });
 			continue;
 		}
 		if (!sameNet) continue;
@@ -323,14 +329,15 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			const id = step.link.kind === 'jumper' ? step.link.jumper.id : step.link.part.id;
 			if (!marks.includes(id)) marks.push(id);
 		}
-		mistakes.push({ message: `${lead} ${where}${how}`, strips: [start, end], marks, select: part.id, replaces });
+		const message = `${lead} ${where}${how}`;
+		mistakes.push({ id: `short:${part.id}`, message, strips: [start, end], marks, select: part.id, replaces });
 	}
 
 	// Floating legs: one in the air, or a pin whose strips have nothing else in them.
 	for (const { part, pins, air } of placed) {
 		for (const leg of air) {
 			const message = `${legName(part, leg)} is not plugged in.`;
-			mistakes.push({ message, strips: [], marks: [part.id], select: part.id });
+			mistakes.push({ id: `air:${part.id}:${leg}`, message, strips: [], marks: [part.id], select: part.id });
 		}
 		for (const [pin, { legs, nodes }] of pins) {
 			const alone = nodes.every(
@@ -344,7 +351,7 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 				legs.length === 1
 					? `${legName(part, legs[0])} is in ${inStrip(plugged, nodes[0])} and nothing else is.`
 					: `${part.name}'s ${legsWord(part)} ${listed(legs)} are in ${strips}, and nothing else is.`;
-			mistakes.push({ message, strips: nodes, marks: [part.id], select: part.id });
+			mistakes.push({ id: `alone:${part.id}:${pin}`, message, strips: nodes, marks: [part.id], select: part.id });
 		}
 	}
 
@@ -355,7 +362,8 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			['to', 'from']
 		] as const;
 		if (!('on' in jumper.from) && !('on' in jumper.to)) {
-			mistakes.push({ message: 'A jumper is not plugged in.', strips: [], marks: [jumper.id], select: jumper.id });
+			const message = 'A jumper is not plugged in.';
+			mistakes.push({ id: `air:${jumper.id}`, message, strips: [], marks: [jumper.id], select: jumper.id });
 			continue;
 		}
 		for (const [near, far] of ends) {
@@ -363,6 +371,7 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			const other = holeName(plugged, jumper[far]);
 			if (!('on' in end)) {
 				mistakes.push({
+					id: `air:${jumper.id}:${near}`,
 					message: `One end of the jumper from ${other} is not plugged in.`,
 					strips: [],
 					marks: [jumper.id],
@@ -374,6 +383,7 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			if (!node || isSocket(plugged, node) || occupants(node).length > 1) continue;
 			const beside = besideHole(plugged, end, node);
 			mistakes.push({
+				id: `alone:${jumper.id}:${near}`,
 				message: `The jumper from ${other} ends in ${end.hole}, where nothing else is.${beside ? ` ${beside}` : ''}`,
 				strips: [node],
 				marks: [jumper.id],
@@ -398,11 +408,14 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			const rail = `${side} ${sign}`;
 			const node = stripKey(id, rail);
 			const inRail = occupants(node);
-			// A rail with no leg in it feeds nothing, and a leg alone in one is said as a floating leg.
-			if (inRail.length < 2 || !inRail.some((o) => o.kind === 'leg')) continue;
+			// A leg or a jumper end alone in a rail is said as that. Otherwise the
+			// rail matters when a part is on its net, in it or through a jumper.
+			if (inRail.length < 2) continue;
 			const net = board.holeNet.get(holeKey(id, railName(side, sign, 1)));
 			if (net === undefined || powered.has(reached(net))) continue;
+			if (!connectivity.nets[net]?.pins.some((ref) => ref.instance.id !== LOWERED_GROUND)) continue;
 			mistakes.push({
+				id: `rail:${node}`,
 				message: `The ${rail} rail is not connected to anything that powers it.`,
 				strips: [node],
 				marks: [],
@@ -420,6 +433,7 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 		const target = find(minus);
 		if (connectivity.nets.some((net) => net.isGround && find(net.index) === target)) continue;
 		mistakes.push({
+			id: `ground:${part.id}`,
 			message: `${part.name} is not connected to 0 V.`,
 			strips: pins.get('minus')?.nodes ?? [],
 			marks: [part.id],
@@ -495,6 +509,7 @@ export function reversedLeds(
 			.filter((node): node is string => !!node);
 		const where = `its long leg is at ${volts(low)} and its short leg at ${volts(high)}`;
 		mistakes.push({
+			id: `reversed:${part.id}`,
 			message: `${part.name} is the wrong way round: ${where}.`,
 			strips,
 			marks: [part.id],

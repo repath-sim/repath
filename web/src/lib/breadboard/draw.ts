@@ -41,7 +41,7 @@ export interface BreadboardView {
 	selection?: ReadonlySet<string>;
 	/** The mistakes on the board: their strips, parts and jumpers marked. */
 	mistakes?: readonly BoardMistake[];
-	/** The mistake whose entry is under the pointer, by its message: marked in the accent. */
+	/** The mistake whose entry is under the pointer, by its id: marked in the accent. */
 	hoverMistake?: string | null;
 }
 
@@ -164,7 +164,7 @@ function mistakeColour(view: BreadboardView, has: (mistake: BoardMistake) => boo
 	let colour: string | null = null;
 	for (const mistake of view.mistakes ?? []) {
 		if (!has(mistake)) continue;
-		if (mistake.message === view.hoverMistake) return view.theme.accent;
+		if (mistake.id === view.hoverMistake) return view.theme.accent;
 		colour = view.theme.warn;
 	}
 	return colour;
