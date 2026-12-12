@@ -76,7 +76,7 @@ import {
 	followPorts,
 	interior,
 	joinedByBoxing,
-	landedPin,
+	landedPins,
 	splitByBoxing,
 	outgrownPins,
 	planBlock,
@@ -1578,8 +1578,11 @@ class AppState {
 			this.notice = `Cannot put ${block.name} here: it would be inside itself.`;
 			return null;
 		}
-		// Only a port can join anything outside, and only inside a block.
+		// Only a port can join anything outside, and only inside a block. A pin
+		// that had already landed before is said on leaving, not held against
+		// this port.
 		const was = kind === 'port' && this.outside.length > 0 ? this.snapshot() : null;
+		const landedBefore = was ? this.landedNames() : null;
 		this.checkpoint();
 		const instance: Instance = {
 			id: freshId(),
@@ -1598,7 +1601,7 @@ class AppState {
 		this.makeRoomFor(instance);
 		// A port inside a block is a new pin on every copy, and one landing on a
 		// wire outside would join it there with nothing said.
-		const landed = was ? this.newPinLanding() : null;
+		const landed = landedBefore ? this.newlyLanded(landedBefore) : null;
 		if (was && landed) {
 			this.schematic = adopt(JSON.parse(was.document) as Schematic);
 			this.selection = this.stillPresent(was.selection);
@@ -3260,8 +3263,8 @@ class AppState {
 	}
 
 	/**
-	 * A pin that a port added inside the open block would put on something
-	 * outside it on the way out, with what it lands on; or null.
+	 * The pins that ports added inside the open block would put on something
+	 * outside it on the way out, each with what it lands on.
 	 *
 	 * Each copy of the block gets the new pin when the block is left, and a
 	 * wire outside that already ended where it lands would be joined to it
@@ -3269,17 +3272,27 @@ class AppState {
 	 * it, the copies' wires re-attached first. Only the innermost block: a
 	 * port added further out is asked about when that block is left.
 	 */
-	private newPinLanding(): [string, string] | null {
+	private newPinLandings(): Array<[string, string]> {
 		const frame = this.outside.at(-1);
-		if (!frame) return null;
+		if (!frame) return [];
 		const had = new Set(blockPorts(frame.editing).map((port) => port.instance));
 		const fresh = blockPorts({ ...frame.editing, instances: this.schematic.instances, wires: this.schematic.wires })
 			.filter((port) => !had.has(port.instance))
 			.map((port) => port.name);
-		if (fresh.length === 0) return null;
+		if (fresh.length === 0) return [];
 		const { level, definitions } = this.wholeDrawing();
 		const added = new Map([[BLOCK_PREFIX + frame.editing.id, new Set(fresh)]]);
-		return withKinds(definitions, () => landedPin(level.schematic, added));
+		return withKinds(definitions, () => landedPins(level.schematic, added));
+	}
+
+	/** The pins already landed on something, by name: what an edit is not to blame for. */
+	private landedNames(): Set<string> {
+		return new Set(this.newPinLandings().map(([pin]) => pin));
+	}
+
+	/** A pin that landed on something since `before` was taken, with what it landed on; or null. */
+	private newlyLanded(before: ReadonlySet<string>): [string, string] | null {
+		return this.newPinLandings().find(([pin]) => !before.has(pin)) ?? null;
 	}
 
 	/**
@@ -3524,7 +3537,7 @@ class AppState {
 		// Placing a port is refused where its pin would land on something, but
 		// moving one inside, or turning it round, can still put its pin there.
 		// Leaving is never refused: what landed is said instead.
-		const landed = this.newPinLanding();
+		const landed = this.newPinLandings()[0];
 		this.ascend();
 		if (landed) this.notice = `${landed[0]} landed on ${landed[1]} and is on its net now. Check the wiring there.`;
 	}
@@ -4128,6 +4141,7 @@ class AppState {
 
 		// A pasted port inside a block is a new pin on every copy of it.
 		const ports = this.outside.length > 0 && instances.some((i) => i.kind === 'port');
+		const landedBefore = ports ? this.landedNames() : null;
 
 		const was = this.snapshot();
 		this.checkpoint();
@@ -4141,7 +4155,7 @@ class AppState {
 				(lone ? null : joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy)) ??
 				bridgedByPaste(pageNamed, flatConnectivity(this.schematic)) ??
 				(docNamed && bridgedByPaste(docNamed, flatConnectivity(this.whole)));
-			landed = !joined && ports ? this.newPinLanding() : null;
+			landed = !joined && landedBefore ? this.newlyLanded(landedBefore) : null;
 			if (!joined && !landed) return;
 			this.schematic = adopt(JSON.parse(was.document) as Schematic);
 		}

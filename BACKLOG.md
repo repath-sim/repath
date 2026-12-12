@@ -311,6 +311,9 @@ because each step is what makes the next one worth having:
       a block cannot join two nets outside it with nothing said (#127, #129).
       *Open:* opening a box whose label meets a namesake outside is refused
       with the advice to move the parts clear, where renaming is what helps.
+      A pin that moves on the box — its port turned round or reordered — has
+      its own wire re-routed, but is not checked against a wire end already
+      where it lands.
 - [ ] **Text labels** — free text anywhere on the drawing, joining nothing.
 - [ ] **Buses** for digital, with `d[7:0]` notation.
 - [ ] **Align and distribute** on a multi-selection.

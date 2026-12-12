@@ -297,8 +297,8 @@ export function reattachCopies(
 }
 
 /**
- * A new pin on a placed block that lands on something already there — a
- * wire, or another part's pin — named with what it lands on; or null.
+ * Every new pin on a placed block that lands on something already there — a
+ * wire, or another part's pin — each named with what it lands on.
  *
  * A port added inside a block is a new pin on every copy of it, and where
  * that pin comes down is decided by the port's place in its column, not by
@@ -308,10 +308,11 @@ export function reattachCopies(
  * are searched, so the catalog must already draw the copies with their new
  * pins.
  */
-export function landedPin(
+export function landedPins(
 	drawing: Schematic,
 	added: ReadonlyMap<string, ReadonlySet<string>>
-): [string, string] | null {
+): Array<[string, string]> {
+	const landed: Array<[string, string]> = [];
 	for (const sheet of [drawing, ...(drawing.blocks ?? []).map((block) => interior(block, drawing))]) {
 		if (!sheet.instances.some((i) => added.has(i.kind))) continue;
 		const connectivity = buildConnectivity(sheet, [], { names: false });
@@ -327,14 +328,14 @@ export function landedPin(
 					(ref) => ref.instance.id !== placed.id || ref.pin.name !== pin.name
 				);
 				const at = pinPosition(placed, pin);
-				return [
+				landed.push([
 					`${placed.name}.${pin.name}`,
 					other ? `${other.instance.name}.${other.pin.name}` : `the wire at ${at.x}, ${at.y}`
-				];
+				]);
 			}
 		}
 	}
-	return null;
+	return landed;
 }
 
 /**
