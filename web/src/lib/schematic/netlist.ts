@@ -438,7 +438,7 @@ export function compileSchematic(
 	const connectivity = buildConnectivity(unfolded.schematic, [...unfolded.ties, ...ties]);
 	const signature = compileSignature(sheet, unfolded.schematic, connectivity, temperature, seed, family);
 	if (lastCompile?.signature === signature) return { ...lastCompile.result, connectivity };
-	const result = compileFresh(sheet, temperature, seed, family, unfolded, connectivity);
+	const result = compileFresh(sheet, temperature, seed, family, unfolded, connectivity, ties);
 	lastCompile = { signature, result };
 	return result;
 }
@@ -449,7 +449,8 @@ function compileFresh(
 	seed: number,
 	family: string,
 	unfolded: ReturnType<typeof unfoldBlocks>,
-	connectivity: Connectivity
+	connectivity: Connectivity,
+	ties: readonly Tie[] = []
 ): CompileResult {
 	const schematic = unfolded.schematic;
 	const errors: string[] = [];
@@ -587,11 +588,42 @@ function compileFresh(
 	for (const instance of schematic.instances) {
 		if (instance.kind === 'supply') railCount.set(netNameOf(instance)!, (railCount.get(netNameOf(instance)!) ?? 0) + 1);
 	}
-	const sharedRails = new Set(
-		schematic.instances
-			.filter((i) => i.kind === 'supply' && (railCount.get(netNameOf(i)!) ?? 0) > 1)
-			.map((i) => i.name)
+	// By the rail a supply holds, not its own name: one of a unique name wired
+	// to a shared one carries that rail's remote loads all the same.
+	const supplyNet = (instance: Instance) => connectivity.netOfPin.get(pinKey(instance.id, 'v'));
+	const supplies = schematic.instances.filter((i) => i.kind === 'supply');
+	const sharedNets = new Set(
+		supplies.filter((i) => (railCount.get(netNameOf(i)!) ?? 0) > 1).map(supplyNet)
 	);
+	const sharedRails = new Set(supplies.filter((i) => sharedNets.has(supplyNet(i))).map((i) => i.name));
+	// Each wire run, alone, was held at the voltage of its first supply before
+	// names joined. A run a name now holds at another voltage would change
+	// without a word, so that is refused; a disagreement inside one run is
+	// the old warning below. Said once per net.
+	const nameClash = new Set<number>();
+	if (supplies.length > 1) {
+		const runs = buildConnectivity(schematic, [...unfolded.ties, ...ties], { names: false });
+		const holder = new Map<number, { name: string; volts: number }>();
+		const runHolder = new Map<number, { name: string; volts: number }>();
+		for (const instance of supplies) {
+			const net = supplyNet(instance);
+			const run = runs.netOfPin.get(pinKey(instance.id, 'v'));
+			if (net === undefined || run === undefined || connectivity.nets[net].isGround) continue;
+			const here = { name: instance.name, volts: num(instance, 'voltage', 5) };
+			if (!holder.has(net)) holder.set(net, here);
+			if (runHolder.has(run)) continue;
+			runHolder.set(run, here);
+			const first = holder.get(net)!;
+			const refused =
+				clashing.has(`${first.name}\u0000${here.name}`) || clashing.has(`${here.name}\u0000${first.name}`);
+			if (first.volts !== here.volts && !refused && !nameClash.has(net)) {
+				nameClash.add(net);
+				errors.push(
+					`${here.name} is set to ${here.volts} V, but a name joins it to ${first.name} at ${first.volts} V. Set one voltage, or rename one.`
+				);
+			}
+		}
+	}
 	// A label that joins nothing is most often a name typed two ways.
 	const namesakes = new Map<string, number>();
 	const named = (instance: Instance) => `${sheetOf(instance.id)}\u0000${netNameOf(instance)}`;
@@ -631,9 +663,7 @@ function compileFresh(
 	);
 	let unpoweredChips = 0;
 	/** Nets already held at a voltage by a supply symbol, by net index. */
-	const railed = new Map<number, { name: string; volts: number; rail: string }>();
-	/** Nets refused for two rails wired together, said once each. */
-	const wiredClash = new Set<number>();
+	const railed = new Map<number, { name: string; volts: number }>();
 
 	/**
 	 * Every powered package with logic inside: its supply legs, and the digital
@@ -1347,26 +1377,15 @@ function compileFresh(
 				if (already) {
 					const refused =
 						clashing.has(`${already.name}\u0000${name}`) || clashing.has(`${name}\u0000${already.name}`);
-					// Where either is a rail by name elsewhere too, the first one's
-					// voltage would reach the other's namesakes as well, which were at
-					// their own voltage before names joined. Refused rather than warned.
-					const elsewhere =
-						(railCount.get(netNameOf(instance)!) ?? 0) > 1 || (railCount.get(already.rail) ?? 0) > 1;
-					if (already.volts !== volts && !refused && elsewhere) {
-						// Once per net: the namesakes it reaches are the same conflict.
-						if (wiredClash.has(index!)) break;
-						wiredClash.add(index!);
-						errors.push(
-							`${name} and ${already.name} are wired together but set to ${volts} V and ${already.volts} V, and one is a rail by name elsewhere. Wire them apart, or set one voltage.`
-						);
-					} else if (already.volts !== volts && !refused) {
+					// Refused above where a name carries the disagreement past this run.
+					if (already.volts !== volts && !refused && !nameClash.has(index!)) {
 						warnings.push(
 							`${name} and ${already.name} are on the same net but set to ${volts} V and ${already.volts} V. Using ${already.volts} V.`
 						);
 					}
 					break;
 				}
-				if (index !== undefined) railed.set(index, { name, volts, rail: netNameOf(instance)! });
+				if (index !== undefined) railed.set(index, { name, volts });
 				components.push({
 					type: 'voltage_source',
 					name,

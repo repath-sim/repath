@@ -8,7 +8,9 @@
  * current worth plotting.
  */
 
-import { netNameOf, type Instance, type Schematic } from './schematic/model';
+import { flatConnectivity } from './schematic/blocks';
+import type { Instance, Schematic } from './schematic/model';
+import { pinKey } from './schematic/nets';
 
 /** Most points one sweep solves. The engine refuses more, with the same number. */
 export const MAX_DC_POINTS = 5000;
@@ -95,17 +97,23 @@ export function pickSweepSource(sources: SweepSource[], wanted: string): SweepSo
 
 /**
  * The source to turn when the one asked for is a supply that is not built
- * because it shares its rail with another: the supply that holds that rail.
- * Falling through to the first source on the drawing would turn something
- * else altogether. Anything else is asked for as it is.
+ * because it shares its net with another: the built supply on that net,
+ * however it got there — a wire, its name, or labels. Falling through to the
+ * first source on the drawing would turn something else altogether.
+ * Anything else is asked for as it is.
  */
 export function sweptRail(schematic: Schematic, sources: SweepSource[], wanted: string): string {
 	if (sources.some((s) => s.name === wanted)) return wanted;
 	const asked = schematic.instances.find((i) => i.name === wanted && i.kind === 'supply');
 	if (!asked) return wanted;
-	const rail = netNameOf(asked);
+	const connectivity = flatConnectivity(schematic);
+	const net = connectivity.netOfPin.get(pinKey(asked.id, 'v'));
+	if (net === undefined) return wanted;
 	const holder = schematic.instances.find(
-		(i) => i.kind === 'supply' && netNameOf(i) === rail && sources.some((s) => s.name === i.name)
+		(i) =>
+			i.kind === 'supply' &&
+			sources.some((s) => s.name === i.name) &&
+			connectivity.netOfPin.get(pinKey(i.id, 'v')) === net
 	);
 	return holder?.name ?? wanted;
 }

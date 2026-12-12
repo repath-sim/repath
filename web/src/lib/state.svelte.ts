@@ -4067,7 +4067,8 @@ class AppState {
 		const lone = instances.length === 1 && wires.length === 0;
 		// Without names: a pasted label meeting its namesakes is what it is for.
 		const page = buildConnectivity(this.schematic, [], { names: false });
-		const pageNamed = buildConnectivity(this.schematic);
+		// With block insides too: a name inside a pasted block reaches the page.
+		const pageNamed = flatConnectivity(this.schematic);
 		const clip = buildConnectivity({ ...lookup, instances, wires }, [], { names: false });
 
 		const was = this.snapshot();
@@ -4078,7 +4079,7 @@ class AppState {
 			joined = lone
 				? null
 				: (joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy) ??
-					bridgedByPaste(pageNamed, buildConnectivity(this.schematic)));
+					bridgedByPaste(pageNamed, flatConnectivity(this.schematic)));
 			if (!joined) return;
 			this.schematic = adopt(JSON.parse(was.document) as Schematic);
 		}
