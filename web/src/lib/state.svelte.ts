@@ -96,6 +96,7 @@ import {
 	blockOf,
 	GRID,
 	defaultParams,
+	freshLabelName,
 	definitionFor,
 	definitionOf,
 	CONTACTS,
@@ -1577,8 +1578,9 @@ class AppState {
 			params: defaultParams(kind)
 		};
 		// A new label is named for itself, so it joins nothing until it is
-		// renamed or copied, and what it is called is on the drawing.
-		if (kind === 'label') instance.params.net = instance.name;
+		// renamed or copied, and what it is called is on the drawing. Never a
+		// name already in use: that would join it by accident.
+		if (kind === 'label') instance.params.net = freshLabelName(this.schematic.instances, instance.name);
 		this.trace.record({ op: 'place', kind, x, y, rotation });
 		this.schematic.instances.push(instance);
 		this.makeRoomFor(instance);

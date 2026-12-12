@@ -580,6 +580,18 @@ function compileFresh(
 			);
 		}
 	}
+	// A supply that shares its name carries the whole rail's current, not
+	// what goes through the pin of a block it sits in: counted there, a load
+	// outside fed by name would be reported as crossing the box's edge.
+	const railCount = new Map<string, number>();
+	for (const instance of schematic.instances) {
+		if (instance.kind === 'supply') railCount.set(netNameOf(instance)!, (railCount.get(netNameOf(instance)!) ?? 0) + 1);
+	}
+	const sharedRails = new Set(
+		schematic.instances
+			.filter((i) => i.kind === 'supply' && (railCount.get(netNameOf(i)!) ?? 0) > 1)
+			.map((i) => i.name)
+	);
 	// A label that joins nothing is most often a name typed two ways.
 	const namesakes = new Map<string, number>();
 	const named = (instance: Instance) => `${sheetOf(instance.id)}\u0000${netNameOf(instance)}`;
@@ -614,7 +626,9 @@ function compileFresh(
 	const devices: unknown[] = [];
 	/** Crossings between the domains inside a chip, joined to the automatic ones below. */
 	const chipBridges: unknown[] = [];
-	const portFlow = new Map<string, PortInjection[]>(unfolded.portFlow);
+	const portFlow = new Map<string, PortInjection[]>(
+		[...unfolded.portFlow].map(([id, entries]) => [id, entries.filter((entry) => !sharedRails.has(entry.element))])
+	);
 	let unpoweredChips = 0;
 	/** Nets already held at a voltage by a supply symbol, by net index. */
 	const railed = new Map<number, { name: string; volts: number }>();

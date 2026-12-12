@@ -20,7 +20,16 @@
 
 import type { TransientRun } from '$lib/engine';
 import { levelAt } from '$lib/transitions';
-import { chipOf, definitionOf, pointKey, wireSegments, type Point, type Schematic } from './model';
+import {
+	chipOf,
+	definitionOf,
+	netNameOf,
+	pointKey,
+	wireSegments,
+	type Instance,
+	type Point,
+	type Schematic
+} from './model';
 import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
 import { BARS, DIGITS, SEGMENTS } from './led';
 import { CURRENT_FLOOR } from './animate';
@@ -437,10 +446,28 @@ export function prepareFlow(
 	// Where each net meets a ground pin, in the order the parts were placed,
 	// and then where it meets a name: found once for the drawing rather than
 	// by every net going through every part.
+	//
+	// A label counts only where a namesake on its net makes it a way in: one
+	// whose name nothing else on the net shares joins nothing, and rooting a
+	// run there would send the run's current out along a dead end.
+	const namesakes = new Map<string, number>();
+	const nameKey = (instance: Instance) => {
+		const pin = instancePins(instance)[0];
+		const net = pin ? connectivity.netOfPoint.get(pointKey(pin.at.x, pin.at.y)) : undefined;
+		return `${net}\u0000${netNameOf(instance)}`;
+	};
+	for (const instance of schematic.instances) {
+		if (NAMED.has(instance.kind) && netNameOf(instance) !== null) {
+			namesakes.set(nameKey(instance), (namesakes.get(nameKey(instance)) ?? 0) + 1);
+		}
+	}
+	const joins = (instance: Instance) =>
+		instance.kind === 'supply' || (netNameOf(instance) !== null && (namesakes.get(nameKey(instance)) ?? 0) > 1);
 	const groundsByNet = new Map<number, string[]>();
 	const namesByNet = new Map<number, string[]>();
 	for (const instance of schematic.instances) {
-		const into = instance.kind === 'ground' ? groundsByNet : NAMED.has(instance.kind) ? namesByNet : null;
+		const into =
+			instance.kind === 'ground' ? groundsByNet : NAMED.has(instance.kind) && joins(instance) ? namesByNet : null;
 		if (!into) continue;
 		for (const { at } of instancePins(instance)) {
 			const key = pointKey(at.x, at.y);

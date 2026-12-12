@@ -39,7 +39,6 @@ import {
 	matrixLegY
 } from './max7219';
 import { SERVO_BODY, SERVO_KIND, SERVO_LEG_X, SERVO_LEGS, SERVO_SCALE, SERVO_SHAFT, servoLegY } from './servo';
-import { formatWithUnit } from '$lib/units';
 
 /** Snap resolution, in schematic units. All pins sit on multiples of this. */
 export const GRID = 10;
@@ -2363,15 +2362,16 @@ export const labelAcross = (instance: Instance) =>
  * The name a part joins nets by, or null for one that joins nothing by name.
  *
  * A label is named by hand, and an empty one joins nothing. A supply is named
- * by hand or after its voltage as it is printed, without the space: `5V`,
- * `3.3V`. Spaces are not part of any name, so `5 V` typed on a label is `5V`.
+ * by hand or after its voltage, in volts and in full: `5V`, `3.3V`, `0.5V`.
+ * Not as it is printed, which rounds to four figures and would make 5 V and
+ * 5.0001 V one rail. Spaces are not part of any name, so `5 V` is `5V`.
  */
 export function netNameOf(instance: Instance): string | null {
 	if (instance.kind !== 'label' && instance.kind !== 'supply') return null;
 	const typed = String(instance.params.net ?? '').replace(/\s+/g, '');
 	if (typed || instance.kind === 'label') return typed || null;
 	const volts = Number(instance.params.voltage ?? 5);
-	return formatWithUnit(Number.isFinite(volts) ? volts : 5, 'V').replace(/\s+/g, '');
+	return `${Number.isFinite(volts) ? volts : 5}V`;
 }
 
 /** Whether a name is the ground's, which a label puts its net on. */
@@ -2985,6 +2985,21 @@ export function pinAxis(instance: Instance, pin: PinDef): 'x' | 'y' {
 		Math.abs(pin.x) >= Math.abs(pin.y) ? { x: 1, y: 0 } : { x: 0, y: 1 };
 	const turned = rotatePoint(facing.x, facing.y, instance.rotation);
 	return Math.abs(turned.x) >= Math.abs(turned.y) ? 'x' : 'y';
+}
+
+/**
+ * A new label's name: its designator, unless a label or supply already goes
+ * by that, in which case the next `NET` number free as both.
+ */
+export function freshLabelName(instances: Instance[], designator: string): string {
+	const taken = new Set(instances.map(netNameOf).filter((name): name is string => name !== null));
+	if (!taken.has(designator)) return designator;
+	const used = new Set(instances.map((i) => i.name));
+	const prefix = definitionOf('label').prefix;
+	for (let n = 1; ; n++) {
+		const candidate = `${prefix}${n}`;
+		if (!taken.has(candidate) && !used.has(candidate)) return candidate;
+	}
 }
 
 /** Next free reference designator for a kind, e.g. `R3`. */
