@@ -1,8 +1,8 @@
 # Circuits on a breadboard
 
 **Status: stage 1 is done** (#120 to #125, the six steps under "Stage 1, PR
-by PR"). Stages 2 and 3 are not started; what is left is in
-[BACKLOG.md](../../BACKLOG.md).
+by PR"). Stage 2 is under way, step by step as "Stage 2, PR by PR" sets out.
+Stage 3 is not started; what is left is in [BACKLOG.md](../../BACKLOG.md).
 
 Written for review before any of it was built. Every claim about the code as
 it stands is about `main` at the time of writing, with the file it comes from;
@@ -445,7 +445,8 @@ schematic `x`, `y`, `rotation` and the wires.
   circuits a board holds.
 - **Stable.** Generated again on every board edit, keeping the place of every
   part that was already placed, so one more resistor does not throw the whole
-  drawing about.
+  drawing about. (Changed when stage 2 started: generated whole, in the
+  board's order, and stored nowhere. See "Stage 2, PR by PR".)
 - **Read-only.** The generated schematic is a view, not an editable drawing.
   "Open as schematic" copies it into a new, ordinary schematic document.
 - **Checked.** The generated schematic and the lowered board must group the
@@ -561,6 +562,142 @@ what they are.
 
 Steps 1 and 2 hold the decisions that are hard to change later (the model,
 the names, the format), so they are where review is worth most.
+
+## Stage 2, PR by PR
+
+Written when stage 2 started, after "Net names that join" (#126). Where it
+differs from the section above, this is what was decided; the decisions are
+listed at the end of it, under "Decided for stage 2".
+
+### How it is seen
+
+A document with a board gets a switch over the canvas: **Board** and
+**Schematic**. The board is what opens, as now. The switch is a way of looking,
+not part of the document: it is not saved, not undone, and a document opens on
+its board.
+
+The schematic is **read-only**. A part can be selected, which selects it in the
+inspector as on the board, and the inspector edits it there; during a run a
+button is pressed and a knob turned on the schematic as on the board, and a
+net lit on hover. Nothing can be moved, wired, placed or deleted on it, and the
+palette says so while it is shown. That is the design's "a view, not an
+editable drawing", and it is what keeps one source of truth: every change is
+made on the board.
+
+**The run is the board's.** What is compiled and run does not change with the
+view: it is the board, as in stage 1. The schematic is drawn from the same
+`CompileResult`, mapped through its pins the way the board is mapped through
+`holeNet`: each net of the drawing is the board's net that holds the same
+pins, which the check below makes one to one. So switching views mid-run
+changes nothing but the picture, the scope keeps its traces, and an LED that
+blinks on the board blinks in the drawing. Compiling the drawing instead
+would have been simpler and would restart the run on every switch, with the
+scope's traces renamed after the labels.
+
+### The layout
+
+`generateSchematic` (`breadboard/schematic.ts`) draws the board's netlist the
+way a person draws a small circuit by hand. It routes nothing: every wire is a
+straight line put down on purpose, so no wire can run through a part.
+
+- **Sources on the left.** The Uno, as its own schematic symbol, then any
+  battery, upright with + at the top.
+- **The Uno's connections are labels.** Each header pin in use gets a label
+  named after the pin (`D13`, `A0`, `5V`), on a short lead, and so does the
+  place in the circuit it joins. Drawn as wires, every connection would have
+  to find its way round a symbol 500 units wide, and they cross. The leads
+  step out further from right to left along each header, so no label sits on
+  its neighbour's lead. Of pins that are one copper, like the three GND, only
+  the one a jumper is in is marked.
+- **Supplies are labels, ground is ground symbols.** The 5 V net is a `5V`
+  label on each pin it reaches; a battery's + is named after its voltage, `9V`.
+  Never a supply symbol: the Uno or the battery already holds that net, and a
+  supply symbol would be a second source across it. A ground symbol is only the
+  reference, so one goes under every pin on 0 V.
+- **Rows, left to right.** The rest is drawn in rows, each along one
+  horizontal line, in the order the signal goes. A part between two signal
+  nets sits on the line. A part from a signal net to a supply stands on it,
+  the supply's label above; a part to ground hangs below it, a ground symbol
+  under it. So a pull-down reads as it is drawn in any textbook: `5V`, the
+  button, the junction where `D2` comes in, the resistor, ground. A
+  potentiometer between a supply and ground stands beside the line with its
+  wiper on it.
+- **What the line cannot carry is joined by name.** A second branch from one
+  net starts a row of its own with a label of that net's name, and so does a
+  connection back to a net already drawn. Names the layout makes up are `N1`,
+  `N2`, never a name the document's own parts join by.
+- **In the board's order.** Rows, and parts along a row, are taken left to
+  right as they sit on the board, so the drawing reads in the order the board
+  was built, and the same board always gives the same drawing.
+- **Beside the Uno**, the rows stand level with its middle.
+
+**Made again, whole, every time; stored nowhere.** The section above wanted
+each part kept where it was as the board changes. That needs the drawing's
+places stored, in the instances' `x` and `y` that a board document leaves
+unused, and patched on each board edit: a second geometry to keep in step
+with the first, in every undo and every old document, for a drawing nobody can
+edit. Generated from the board alone, the drawing cannot be stale, an old
+document needs nothing, and nothing changes in the format. Stability comes from
+the layout itself: rows follow the board's own order, so a part added at the
+right of the board goes at the end, and one added in the middle moves only the
+parts after it in its row. Kept places come back if stage 3 makes the drawing
+editable, where they are a person's work and have to be kept.
+
+### Checked against the board
+
+On the document's own pins, as the section above says: `circuitPartition`
+groups the document's instances' pins by net, with every net on 0 V as one
+group marked so, for the board's connectivity and the drawing's. They must be
+equal. Ground symbols are not joined into one net by the connectivity, only by
+the netlist, so the 0 V group is how "the same net holds the reference in
+both" is checked; the ground the lowering adds for a battery, and the labels
+and ground symbols the layout adds, are left out as they are not the
+document's. `generatedMismatch` returns why they differ, and a drawing that
+fails is not shown: the view says it could not be drawn, and that is a bug.
+
+### Steps
+
+1. **The layout and the check. No UI.** `generateSchematic`,
+   `circuitPartition`, `generatedMismatch`, and this plan.
+   *Tests:* each of the four examples drawn puts the document's pins on the
+   board's nets and the same ones on 0 V; draws its supplies as labels and no
+   supply symbol; its labels and ground symbols are the ones a person would
+   draw (`5V` on the Uno and on S1, `D2` and `D13` at both ends, a ground under
+   the Uno's GND only); compiles on its own with no error or warning; and runs
+   the LED at the board's current, which is hand analysis's. The document is
+   not changed, its parts are the same but for their place, and the drawing
+   is the same every time. Four hundred boards built at random, Uno or
+   battery, legs in the air, both legs in one strip, jumpers to sockets, all
+   pass the same check, with no symbol on another, no wire through a symbol
+   and every point on the grid. A drawing with a wire taken away, or a ground
+   symbol, is caught.
+2. **The view.** The Board and Schematic switch, the read-only schematic with
+   the run mapped onto it, selection shared with the inspector, operating
+   parts during a run, hover. CHANGELOG entry.
+   *Tests:* the map from the drawing's nets to the board's is one to one and
+   gives every net's voltage as on the board; a selection made on one view is
+   the selection on the other; nothing on the schematic view edits the
+   document; the switch is not in the document or in undo. A browser check
+   that opens each board example, switches to the schematic, runs it and
+   reads the lit LED, and back.
+3. **Open as schematic.** Copies the drawing into a new, ordinary schematic
+   document, as one step that can be undone: the labels and ground symbols
+   become its own parts, the board is gone. BACKLOG: stage 2 ticked, with what
+   is left.
+   *Tests:* the copy has no board, compiles to the same partition and runs the
+   same; undo returns to the board; a copy of a copy is the same drawing.
+
+### Decided for stage 2
+
+1. **A switch, Board and Schematic, not two panes.** The canvas is the one
+   thing on a phone's screen; side by side has no room there.
+2. **Read-only.** Every change is made on the board, until stage 3.
+3. **The board is what runs**, and the drawing is mapped onto its results, so
+   a switch never restarts a run.
+4. **Generated whole, stored nowhere**, in place of "keeping the place of every
+   part": no format change, nothing to go stale. Order follows the board.
+5. **Labels for the Uno's pins and for supplies, ground symbols for 0 V**, and
+   only straight wires, along rows.
 
 ## Decisions
 
