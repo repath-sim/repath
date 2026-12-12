@@ -82,6 +82,10 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Canvas | Labels are placed per part, with no collision avoidance between them | Two parts a symbol's width apart can have a name and a reading land on each other |
 | Editor | Deleting heals a gap only for a two-pin part wired on both sides | Anything with three pins leaves stubs, since no pairing is obviously right |
 | Editor | History still stores whole-document snapshots | Bounded now (100 entries or 8 MB, whichever comes first) but not a delta log |
+| Breadboard | The rail holes sit on the same 0.1 in lattice as the columns, where many real boards set them half a pitch over; the rails run unbroken end to end, and there is only the 830-hole board | Nothing electrical changes, since nothing is plugged across a rail and a column. A board whose rails stop halfway, the classic "my rail is dead past the middle", cannot be built yet |
+| Breadboard | No current dots on the board: the conductors are strips and jumpers, not wires, and the dots are spread along wire segments | Current is read on a part or a jumper by hover and in the inspector, and the schematic still animates it |
+| Breadboard | The scope's traces are named after nets; no probe clips onto a hole | A board's signals are plotted by what they join (`U1.A0 · RV1.wiper`), not by a name chosen for them |
+| Breadboard | The Uno and a battery's body are laid out beside the board, not placed by hand; jumpers from the Uno's headers in the examples carry bends that assume that layout | Neither can be moved out of the way. A change to where the Uno is laid out moves its sockets out from under the examples' bends, which still connect but no longer run neatly round the board |
 | Router | Widening the search box is a fixed ladder (12 then 40 cells) | An obstacle wider than 40 cells is still routed through rather than around |
 | Blocks | A box that grows wider (a longer name, a longer port name) grows over whatever stands beside it | The wires follow the pins; a part under the box has to be moved out by hand. A longer name only grows the box downward, under the ports, for the same reason |
 | Subcircuit | An `X` line inside a definition is reported, not expanded | A subcircuit built out of other subcircuits imports as its outer layer only |
@@ -279,16 +283,27 @@ because each step is what makes the next one worth having:
 
 ### Editor
 
-- [ ] **Circuits on a breadboard** — parts plugged into an 830-hole board and
-      wired with jumpers, simulated by the same engine, with the beginner's
-      mistakes shown on the strips. Then a schematic made from a board, then
-      both kept in step; "net names that join" below comes before that
-      second stage. Design and first pull requests in
-      [docs/design/breadboard.md](docs/design/breadboard.md). *Open after
-      editing (#123):* the Uno and a battery body are laid out beside the
-      board, not moved by hand; a trace with an undo past New breadboard,
-      Clear circuit or an opened example does not replay, as the trace starts
-      again at each of them.
+- [x] **Circuits on a breadboard, stage 1** — parts plugged into an 830-hole
+      board and wired with jumpers, the Uno beside it, simulated by the same
+      engine, with the beginner's mistakes shown on the strips and four
+      examples (#120 to #125). Design in
+      [docs/design/breadboard.md](docs/design/breadboard.md). *Open:* a trace
+      with an undo past New breadboard, Clear circuit or an opened example
+      does not replay, as the trace starts again at each of them.
+- [ ] **A schematic made from a board** (stage 2 of the breadboard design) —
+      drawn from the board's netlist, kept stable as the board is edited,
+      read-only, and checked against the board's own partition before it is
+      shown. "Net names that join" below comes first: with it the 5 V net is
+      a name on each pin, not wires across the page.
+- [ ] **Board and schematic kept in step** (stage 3) — a part added in one
+      view appears unplaced in the other; a connection one has and the other
+      lacks is drawn as a dashed line until someone wires it, never wired for
+      them.
+- [ ] **More on the board** — split rails as a board setting, the 400-hole
+      board, the plug-in power module (5 V and 3.3 V onto the rails), DIP
+      chips straddling the channel (each footprint from the chip's pin
+      layout), the Nano, a scope probe clipped onto a hole, current dots
+      along strips and jumpers, and the Uno and battery moved by hand.
 - [ ] **Text labels, and net names that join** — free text anywhere on the
       drawing, and a name that makes two distant points one net so a wire does not
       have to cross the page. A probe already names a signal for the scope; what

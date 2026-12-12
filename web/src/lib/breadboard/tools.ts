@@ -200,9 +200,17 @@ export function createBoardTool(source: BoardSource = {}): Tool {
 			return;
 		}
 		const part = knobAt(board, pointer.world, ctx);
-		if (part) app.selection = [part.id];
 		const knob = part && knobOf(part);
-		if (!part || !knob) return;
+		if (!part || !knob) {
+			// Anything else is picked to be read, as on the schematic: the Uno for its serial output.
+			const under = pick(board, pointer.world, ctx);
+			if (under?.kind === 'part' || under?.kind === 'leg') app.selection = [under.part];
+			else if (under?.kind === 'jumper' || under?.kind === 'jumper-end' || under?.kind === 'bend') {
+				app.selection = [under.jumper];
+			} else app.selection = [];
+			return;
+		}
+		app.selection = [part.id];
 		gesture = {
 			mode: 'turn',
 			part: part.id,

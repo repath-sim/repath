@@ -35,6 +35,8 @@ schematic, both domains, no converters placed by hand.</sub>
   circuits actually solve.
 - **You can watch it work.** Wires coloured by voltage and current animated along
   them, derived from the simulation rather than decorated on top of it.
+- **On a breadboard too.** Plug parts into an 830-hole board, wire them with
+  jumpers to an Arduino Uno, and run it; the board names the beginner's mistakes.
 - **Shareable.** The whole circuit fits in a URL, so a link is a working circuit.
 
 ## Contents

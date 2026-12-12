@@ -11,6 +11,60 @@ early entries point at those instead.
 
 ---
 
+## 12 December 2026 — Circuits on a breadboard
+
+**Build a circuit on a breadboard, the way it goes together on the bench,
+and run it.** File, New breadboard gives an 830-hole board with its four
+rails. The palette then offers what plugs in: resistors, LEDs, ceramic
+capacitors, push buttons, potentiometers, a 9 V battery on flying leads,
+and an Arduino Uno that sits beside the board. Drop a part and its legs go
+into the holes under it, with the strips they join lit before you let go.
+Drag it to move it, drag a leg end to bend that leg, press R to turn it.
+Drag from a hole to draw a jumper, choose its colour in the inspector, and
+double-click it to put a bend in it. A resistor shows its value in colour
+bands. Every edit goes into the trace by hole name (`plug R1 c12 c16`), so a
+board can be reported and replayed like a drawing.
+
+**The board runs on the same engine as a schematic, and shows the run where
+it happens.** Strips are tinted with their voltage, LEDs glow and burn out,
+the Uno's L and ON LEDs light, a button is held with a press and a pot turned
+with a drag. Hover a hole and everything it connects to lights up, with the
+hole's name, the net and its voltage. During a run a click picks a part or a
+jumper to read in the inspector, the Uno with its serial output among them.
+With no Uno on the board, the battery's minus lead is 0 V, as the black probe
+would be.
+
+**The board says what is wrong, in its own words.** Both legs of a part in
+one strip, a part shorted through a jumper, a push button turned the wrong
+way, a leg alone in its strip or not plugged in, a jumper one hole off, a
+rail that nothing powers, a battery with no path to 0 V and an LED the wrong
+way round are listed under "Check the board" in the issues box: "Both legs of
+R1 are in strip 12 a-e, so no current goes through it." Each one is marked on
+its strips; hover it to light it, click it to select the part. A failed run
+marks the strips of the nets it names.
+
+**Four examples to start from:** an LED on a battery, and the Arduino Uno
+with an LED blinking on pin 13, a button with a pull-down lighting that LED,
+and a potentiometer on A0 whose reading goes to the serial monitor as you
+turn it.
+
+Files and links are now written as format 3. A board needs it, and a build
+from before it would open a board as a pile of unwired parts, so an older
+tab refuses every new link and asks for a reload, as it did for format 2.
+
+Not yet: a schematic made from a board, current dots on the board, split
+rails, the 400-hole board, the power module, chips on the board and scope
+probes on a hole. Traces are named after nets until then.
+
+[#120](https://github.com/repath-sim/repath/pull/120),
+[#121](https://github.com/repath-sim/repath/pull/121),
+[#122](https://github.com/repath-sim/repath/pull/122),
+[#123](https://github.com/repath-sim/repath/pull/123),
+[#124](https://github.com/repath-sim/repath/pull/124),
+[#125](https://github.com/repath-sim/repath/pull/125)
+
+---
+
 ## 11 December 2026 — A MOSFET gate that charges like a real one
 
 **A MOSFET whose `.model` card gives an oxide thickness now has a gate that

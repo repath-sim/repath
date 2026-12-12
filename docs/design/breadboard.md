@@ -1,8 +1,12 @@
 # Circuits on a breadboard
 
-Design, for review before any of it is built. Nothing here exists in the code
-yet; every claim about the code as it stands is about `main` at the time of
-writing, with the file it comes from.
+**Status: stage 1 is done** (#120 to #125, the six steps under "Stage 1, PR
+by PR"). Stages 2 and 3 are not started; what is left is in
+[BACKLOG.md](../../BACKLOG.md).
+
+Written for review before any of it was built. Every claim about the code as
+it stands is about `main` at the time of writing, with the file it comes from;
+the code under `web/src/lib/breadboard/` is now the reference for stage 1.
 
 ## Why
 
