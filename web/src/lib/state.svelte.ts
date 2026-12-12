@@ -36,6 +36,7 @@ import {
 	currentCandidates,
 	dcSweepValues,
 	pickSweepSource,
+	sweptRail,
 	sweepSources
 } from './dc-sweep';
 import { DEFAULT_TRIGGER, compactTrigger, readTrigger, type TriggerSettings } from './trigger';
@@ -149,7 +150,7 @@ import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
 import { layTable } from './breadboard/table';
 import { findMistakes, reversedLeds, type BoardMistake } from './breadboard/mistakes';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
-import { joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
+import { bridgedByPaste, joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
 import {
 	buildConnectivity,
 	netLabel,
@@ -1308,7 +1309,7 @@ class AppState {
 	/** The sources on the drawing a DC sweep can turn. */
 	dcSources = $derived(sweepSources(this.schematic, this.compiled.netlist));
 	/** The one it does turn. */
-	dcSwept = $derived(pickSweepSource(this.dcSources, this.dcSource));
+	dcSwept = $derived(pickSweepSource(this.dcSources, sweptRail(this.schematic, this.dcSources, this.dcSource)));
 	/** The values the sweep would solve at, or why it cannot. */
 	dcPlan = $derived(dcSweepValues(this.dcStart, this.dcStop, this.dcStep));
 	/** The parts whose current a DC sweep could plot. */
@@ -3139,13 +3140,15 @@ class AppState {
 		const plan = planBlock(this.schematic, memberIds);
 		if (!plan) return null;
 
+		// Taken before the name is chosen: choosing it can drop an unused block
+		// of that name, and a refusal below has to put that back too.
+		const was = this.snapshot();
+		const wasJoined = flatConnectivity(this.schematic);
+		this.checkpoint();
 		const name = this.freeBlockName(
 			this.selectedGroup?.name ?? nextBlockName(this.schematic.blocks ?? [])
 		);
 		this.trace.record({ op: 'box', parts: members.map((i) => i.name), name });
-		const was = this.snapshot();
-		const wasJoined = flatConnectivity(this.schematic);
-		this.checkpoint();
 
 		const block: BlockDef = {
 			id: freshId(),
@@ -4064,6 +4067,7 @@ class AppState {
 		const lone = instances.length === 1 && wires.length === 0;
 		// Without names: a pasted label meeting its namesakes is what it is for.
 		const page = buildConnectivity(this.schematic, [], { names: false });
+		const pageNamed = buildConnectivity(this.schematic);
 		const clip = buildConnectivity({ ...lookup, instances, wires }, [], { names: false });
 
 		const was = this.snapshot();
@@ -4073,7 +4077,8 @@ class AppState {
 			const copyOf = this.pasteAt(dx, dy, reached);
 			joined = lone
 				? null
-				: joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy);
+				: (joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy) ??
+					bridgedByPaste(pageNamed, buildConnectivity(this.schematic)));
 			if (!joined) return;
 			this.schematic = adopt(JSON.parse(was.document) as Schematic);
 		}

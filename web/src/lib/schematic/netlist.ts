@@ -631,7 +631,9 @@ function compileFresh(
 	);
 	let unpoweredChips = 0;
 	/** Nets already held at a voltage by a supply symbol, by net index. */
-	const railed = new Map<number, { name: string; volts: number }>();
+	const railed = new Map<number, { name: string; volts: number; rail: string }>();
+	/** Nets refused for two rails wired together, said once each. */
+	const wiredClash = new Set<number>();
 
 	/**
 	 * Every powered package with logic inside: its supply legs, and the digital
@@ -1345,14 +1347,26 @@ function compileFresh(
 				if (already) {
 					const refused =
 						clashing.has(`${already.name}\u0000${name}`) || clashing.has(`${name}\u0000${already.name}`);
-					if (already.volts !== volts && !refused) {
+					// Where either is a rail by name elsewhere too, the first one's
+					// voltage would reach the other's namesakes as well, which were at
+					// their own voltage before names joined. Refused rather than warned.
+					const elsewhere =
+						(railCount.get(netNameOf(instance)!) ?? 0) > 1 || (railCount.get(already.rail) ?? 0) > 1;
+					if (already.volts !== volts && !refused && elsewhere) {
+						// Once per net: the namesakes it reaches are the same conflict.
+						if (wiredClash.has(index!)) break;
+						wiredClash.add(index!);
+						errors.push(
+							`${name} and ${already.name} are wired together but set to ${volts} V and ${already.volts} V, and one is a rail by name elsewhere. Wire them apart, or set one voltage.`
+						);
+					} else if (already.volts !== volts && !refused) {
 						warnings.push(
 							`${name} and ${already.name} are on the same net but set to ${volts} V and ${already.volts} V. Using ${already.volts} V.`
 						);
 					}
 					break;
 				}
-				if (index !== undefined) railed.set(index, { name, volts });
+				if (index !== undefined) railed.set(index, { name, volts, rail: netNameOf(instance)! });
 				components.push({
 					type: 'voltage_source',
 					name,

@@ -23,6 +23,7 @@ import { levelAt } from '$lib/transitions';
 import {
 	chipOf,
 	definitionOf,
+	isGroundName,
 	netNameOf,
 	pointKey,
 	wireSegments,
@@ -466,8 +467,9 @@ export function prepareFlow(
 	const groundsByNet = new Map<number, string[]>();
 	const namesByNet = new Map<number, string[]>();
 	for (const instance of schematic.instances) {
-		const into =
-			instance.kind === 'ground' ? groundsByNet : NAMED.has(instance.kind) && joins(instance) ? namesByNet : null;
+		// A label named GND is a ground symbol, namesake or not.
+		const grounding = instance.kind === 'ground' || (instance.kind === 'label' && isGroundName(netNameOf(instance) ?? ''));
+		const into = grounding ? groundsByNet : NAMED.has(instance.kind) && joins(instance) ? namesByNet : null;
 		if (!into) continue;
 		for (const { at } of instancePins(instance)) {
 			const key = pointKey(at.x, at.y);

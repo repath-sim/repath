@@ -8,7 +8,7 @@
  * current worth plotting.
  */
 
-import type { Instance, Schematic } from './schematic/model';
+import { netNameOf, type Instance, type Schematic } from './schematic/model';
 
 /** Most points one sweep solves. The engine refuses more, with the same number. */
 export const MAX_DC_POINTS = 5000;
@@ -91,6 +91,23 @@ export function sweepSources(schematic: Schematic, netlist: unknown): SweepSourc
  */
 export function pickSweepSource(sources: SweepSource[], wanted: string): SweepSource | null {
 	return sources.find((s) => s.name === wanted) ?? sources[0] ?? null;
+}
+
+/**
+ * The source to turn when the one asked for is a supply that is not built
+ * because it shares its rail with another: the supply that holds that rail.
+ * Falling through to the first source on the drawing would turn something
+ * else altogether. Anything else is asked for as it is.
+ */
+export function sweptRail(schematic: Schematic, sources: SweepSource[], wanted: string): string {
+	if (sources.some((s) => s.name === wanted)) return wanted;
+	const asked = schematic.instances.find((i) => i.name === wanted && i.kind === 'supply');
+	if (!asked) return wanted;
+	const rail = netNameOf(asked);
+	const holder = schematic.instances.find(
+		(i) => i.kind === 'supply' && netNameOf(i) === rail && sources.some((s) => s.name === i.name)
+	);
+	return holder?.name ?? wanted;
 }
 
 /** Parts that carry no current of their own to plot. */
