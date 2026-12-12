@@ -145,6 +145,7 @@ import { footprintOf, type Footprint } from './breadboard/footprints';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard, rekeyBreadboard } from './breadboard/stored';
 import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
 import { layTable } from './breadboard/table';
+import { findMistakes, reversedLeds, type BoardMistake } from './breadboard/mistakes';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
 import { joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
 import {
@@ -1204,6 +1205,49 @@ class AppState {
 		this.compiledBreadboard?.compiled ??
 			compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily)
 	);
+
+	/** The mistakes on the board that show without a run: shorts, floating legs, rails nothing powers. */
+	private boardChecks = $derived.by((): BoardMistake[] => {
+		const board = this.compiledBreadboard;
+		return board && this.breadboard ? findMistakes(this.schematic, this.breadboard, board) : [];
+	});
+
+	/** The last LEDs found the wrong way round, kept while the same, so the list does not change every frame. */
+	private reversed: BoardMistake[] = [];
+
+	/** LEDs the wrong way round at the instant the run shows. */
+	private runChecks = $derived.by((): BoardMistake[] => {
+		const board = this.compiledBreadboard;
+		const run = this.result;
+		let found: BoardMistake[] = [];
+		if (board && this.breadboard && run && this.analysis === 'transient') {
+			const at = sampleIndexAt(run.time, this.playbackTime);
+			found = reversedLeds(this.schematic, this.breadboard, board, (net) => {
+				const node = board.compiled.names.get(net)?.analog;
+				if (!node) return undefined;
+				return node === 'gnd' ? 0 : run.signals.get(`v(${node})`)?.[at];
+			});
+		}
+		const before = this.reversed;
+		const same = found.length === before.length && found.every((m, i) => m.message === before[i].message);
+		return same ? before : (this.reversed = found);
+	});
+
+	/** What is wrong on the board, in its own words: what the issues box lists and the board marks. */
+	boardMistakes = $derived([...this.boardChecks, ...this.runChecks]);
+
+	/**
+	 * The compile's warnings, less those a board mistake says better: a short
+	 * is said in strips and jumpers there, not as a wire crossing a part.
+	 */
+	warnings = $derived.by((): string[] => {
+		const replaced = new Set(this.boardMistakes.flatMap((m) => (m.replaces ? [m.replaces] : [])));
+		const all = this.compiled.warnings;
+		return replaced.size === 0 ? all : all.filter((warning) => !replaced.has(warning));
+	});
+
+	/** The board mistake whose entry is under the pointer, by its message: lit on the board. */
+	hoverMistake = $state<string | null>(null);
 
 	/**
 	 * The whole circuit compiled, wherever the editor stands.

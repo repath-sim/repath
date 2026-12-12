@@ -4,8 +4,8 @@
  *
  * The board and the parts have the colours they have on a desk, whatever the
  * theme: a white board, red and blue rail lines, a resistor's bands. What the
- * editor adds to them — a net lit on hover, a net a failed solve blames — is
- * in the theme's colours, as on the schematic.
+ * editor adds to them — a net lit on hover, a net a failed solve blames, a
+ * mistake on the board — is in the theme's colours, as on the schematic.
  */
 
 import type { Rect, Vec2 } from '../canvas/geometry';
@@ -21,6 +21,7 @@ import { BAND_INK, resistorBands, type BandColour } from './bands';
 import { COLUMNS, HOLES, PITCH, ROWS, STRIPS, holeOffset, stripOf, type Board, type Strip } from './board';
 import { footprintOf } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type JumperColour, type LegEnd, type Placement } from './lower';
+import { stripKey, type BoardMistake } from './mistakes';
 import { BATTERY_BODY, BOARD_BODY, endPoint, type Table } from './table';
 import { segmentDistance, type Body } from './edit';
 
@@ -38,6 +39,10 @@ export interface BreadboardView {
 	faultParts: ReadonlySet<string>;
 	/** Parts and jumpers selected, by id: outlined in the theme's accent. */
 	selection?: ReadonlySet<string>;
+	/** The mistakes on the board: their strips, parts and jumpers marked. */
+	mistakes?: readonly BoardMistake[];
+	/** The mistake whose entry is under the pointer, by its message: marked in the accent. */
+	hoverMistake?: string | null;
 }
 
 /** The run at the instant shown, for the live layer. */
@@ -154,12 +159,34 @@ export function drawBreadboard(painter: Painter, view: BreadboardView): void {
 	}
 }
 
-/** What a net is drawn in where the editor marks it: lit on hover, or blamed by a failed solve. */
-function marked(view: BreadboardView, net: number | undefined): string | null {
-	if (net === undefined) return null;
-	if (net === view.hoverNet) return view.theme.accent;
-	if (view.faultNets.has(net)) return view.theme.danger;
-	return null;
+/** What the mistakes that `has` picks are marked in: the accent for the one hovered, else the warning colour. */
+function mistakeColour(view: BreadboardView, has: (mistake: BoardMistake) => boolean): string | null {
+	let colour: string | null = null;
+	for (const mistake of view.mistakes ?? []) {
+		if (!has(mistake)) continue;
+		if (mistake.message === view.hoverMistake) return view.theme.accent;
+		colour = view.theme.warn;
+	}
+	return colour;
+}
+
+/**
+ * What a strip is drawn in where the editor marks it, by its net and its
+ * `stripKey`: lit on hover, blamed by a failed solve, or named by a mistake.
+ */
+function marked(view: BreadboardView, net: number | undefined, strip: string): string | null {
+	if (net !== undefined && net === view.hoverNet) return view.theme.accent;
+	const mistake = mistakeColour(view, (m) => m.strips.includes(strip));
+	if (mistake === view.theme.accent) return mistake;
+	if (net !== undefined && view.faultNets.has(net)) return view.theme.danger;
+	return mistake;
+}
+
+/** What a part or a jumper is outlined in: blamed by a failed solve, or named by a mistake. */
+function partMark(view: BreadboardView, id: string): string | null {
+	const mistake = mistakeColour(view, (m) => m.marks.includes(id));
+	if (mistake === view.theme.accent) return mistake;
+	return view.faultParts.has(id) ? view.theme.danger : mistake;
 }
 
 function drawBoard(painter: Painter, view: BreadboardView, board: Board): void {
@@ -203,16 +230,19 @@ function drawBoard(painter: Painter, view: BreadboardView, board: Board): void {
 		painter.text(String(column), at(column - 1, 14.9), print);
 	}
 
-	// A strip on a marked net is outlined whole: what is connected to this.
+	// A marked strip is outlined whole: what is connected to this, or what is wrong.
+	const colours = new Map<string, string>();
 	for (const strip of STRIPS) {
-		const colour = marked(view, view.holeNet.get(holeKey(board.id, strip.holes[0])));
-		if (colour) outlineStrip(painter, board, strip, colour);
+		const colour = marked(view, view.holeNet.get(holeKey(board.id, strip.holes[0])), stripKey(board.id, strip.name));
+		if (!colour) continue;
+		outlineStrip(painter, board, strip, colour);
+		for (const hole of strip.holes) colours.set(hole, colour);
 	}
 
 	const half = HOLE_SIZE / 2;
 	for (const name of HOLES) {
 		const offset = holeOffset(name)!;
-		const colour = marked(view, view.holeNet.get(holeKey(board.id, name))) ?? BOARD_COLOURS.hole;
+		const colour = colours.get(name) ?? BOARD_COLOURS.hole;
 		painter.rect(
 			{ x: board.x + offset.x - half, y: board.y + offset.y - half, w: HOLE_SIZE, h: HOLE_SIZE },
 			{ color: colour }
@@ -221,6 +251,8 @@ function drawBoard(painter: Painter, view: BreadboardView, board: Board): void {
 }
 
 const STRIP_BY_NAME = new Map(STRIPS.map((strip) => [strip.name, strip] as const));
+/** The strip each hole is in, by name. */
+const STRIP_OF = new Map(STRIPS.flatMap((strip) => strip.holes.map((hole) => [hole, strip.name] as const)));
 
 function outlineStrip(painter: Painter, board: Board, strip: Strip, colour: string, width = 1.5): void {
 	const first = holeOffset(strip.holes[0])!;
@@ -255,7 +287,7 @@ export function markEnd(painter: Painter, view: BreadboardView, end: LegEnd, col
 function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, at: Point): void {
 	const { theme } = view;
 	const scale = painter.viewport.scale;
-	const colour = view.faultParts.has(instance.id) ? theme.danger : theme.symbol;
+	const colour = partMark(view, instance.id) ?? theme.symbol;
 	const paths = symbolPaths(instance.kind, instance.params, 0);
 	painter.transformed(at, 0, () => {
 		painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
@@ -271,7 +303,7 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 	}
 	for (const [key, socket] of view.table.holes) {
 		if (!key.startsWith(`${instance.id}:`)) continue;
-		const lit = marked(view, view.holeNet.get(key));
+		const lit = marked(view, view.holeNet.get(key), key);
 		if (lit) painter.rect({ x: socket.x - 4, y: socket.y - 4, w: 8, h: 8 }, { color: lit });
 	}
 }
@@ -286,7 +318,9 @@ function drawJumper(painter: Painter, view: BreadboardView, jumper: Jumper): voi
 		.find((n) => n !== undefined);
 	// The selection is a halo of its own, so a fault's colour on the jumper still shows.
 	if (view.selection?.has(jumper.id)) painter.polyline(points, { color: view.theme.accent, width: px(painter, 10.5) });
-	const lit = marked(view, net);
+	// Lit with its net on hover, named by a mistake, or on a net a failed solve blames.
+	const blamed = net !== undefined && view.faultNets.has(net) ? view.theme.danger : null;
+	const lit = net !== undefined && net === view.hoverNet ? view.theme.accent : (partMark(view, jumper.id) ?? blamed);
 	painter.polyline(points, { color: lit ?? '#15181d', width: px(painter, lit ? 7.5 : 6.5) });
 	painter.polyline(points, { color: JUMPER_INK[jumper.colour], width: px(painter, 4.5) });
 	for (const end of [from, to]) painter.circle(end, 2.2, { color: BOARD_COLOURS.leg });
@@ -307,7 +341,7 @@ function drawName(painter: Painter, text: string, at: Point, colour: string = BO
 export function drawPart(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance): void {
 	const legs = legPoints(view.table, placement, instance);
 	if (!legs) return;
-	const fault = view.faultParts.has(instance.id) ? view.theme.danger : null;
+	const fault = partMark(view, instance.id);
 	switch (instance.kind) {
 		case 'resistor':
 		case 'capacitor':
@@ -573,7 +607,7 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 			for (const name of HOLES) {
 				const net = view.holeNet.get(holeKey(board.id, name));
 				// A marked net keeps its mark: it is what someone is looking at.
-				if (net === undefined || live.floating.has(net) || marked(view, net)) continue;
+				if (net === undefined || live.floating.has(net) || marked(view, net, stripKey(board.id, STRIP_OF.get(name)!))) continue;
 				const volts = live.netVoltage.get(net);
 				if (volts === undefined) continue;
 				const offset = holeOffset(name)!;

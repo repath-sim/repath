@@ -97,7 +97,9 @@
 			hoverNet: app.hoverNet,
 			faultNets,
 			faultParts,
-			selection
+			selection,
+			mistakes: app.boardMistakes,
+			hoverMistake: app.hoverMistake
 		};
 	}
 
@@ -281,7 +283,7 @@
 	});
 
 	$effect(() => {
-		void [app.hoverNet, faultNets, faultParts, compiled, selection, drawnText(app.schematic)];
+		void [app.hoverNet, faultNets, faultParts, compiled, selection, drawnText(app.schematic), app.boardMistakes, app.hoverMistake];
 		editor?.invalidate('board', 'dynamic');
 	});
 

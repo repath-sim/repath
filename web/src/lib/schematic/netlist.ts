@@ -410,6 +410,14 @@ function compileSignature(
 }
 
 /**
+ * What the compile says of a part with every pin on one net. A breadboard
+ * says it better, in strips and jumpers, and leaves this one out.
+ */
+export function shortedWarning(name: string): string {
+	return `${name} is shorted out: all pins are on the same net. A wire probably crosses it.`;
+}
+
+/**
  * `ties` are conductors the drawing does not show, joined to the ones the
  * blocks' unfolding adds: a lowered breadboard's strips, jumpers and legs.
  * The cache needs nothing for them, since it is keyed on the nets they shape.
@@ -540,9 +548,7 @@ function compileFresh(
 				def.pins.map((pin) => connectivity.netOfPin.get(pinKey(instance.id, pin.name)))
 			);
 			if (nets.size === 1 && !nets.has(undefined)) {
-				warnings.push(
-					`${instance.name} is shorted out: all pins are on the same net. A wire probably crosses it.`
-				);
+				warnings.push(shortedWarning(instance.name));
 			}
 		}
 	}

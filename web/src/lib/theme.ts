@@ -33,7 +33,8 @@ export const CANVAS_PALETTE = {
 	selection: '#ffd400',
 	labelStrong: '#cdd5e2',
 	labelDim: '#8a93a6',
-	danger: '#ff6b7a'
+	danger: '#ff6b7a',
+	warn: '#ffb066'
 } as const;
 
 /** The custom property each canvas colour is read from. */
@@ -49,7 +50,8 @@ export const CANVAS_TOKENS: Record<keyof typeof CANVAS_PALETTE, string> = {
 	selection: '--selection',
 	labelStrong: '--label-strong',
 	labelDim: '--label-dim',
-	danger: '--danger'
+	danger: '--danger',
+	warn: '--warn'
 };
 
 /**

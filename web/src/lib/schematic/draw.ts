@@ -54,6 +54,8 @@ export interface Theme {
 	labelDim: string;
 	/** For showing that something is not going to be accepted. */
 	danger: string;
+	/** For a mistake worth a look, which still runs: what the issues box says it in. */
+	warn: string;
 }
 
 const FALLBACK: Theme = CANVAS_PALETTE;
