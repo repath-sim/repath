@@ -236,11 +236,13 @@ function reach(connectivity: Connectivity, schematic: Schematic, skip: string | 
 		return i;
 	};
 	for (const instance of schematic.instances) {
-		// A board's pins are not one conductor: what it joins inside, its GND
-		// pins, is one net already, and the rest are driven or do nothing.
-		if (instance.id === skip || chipOf(instance.kind)?.board) continue;
+		if (instance.id === skip) continue;
+		// A board's supplies, ground, driven ports and pulled-up pins are all
+		// held against its 0 V; VIN and AREF are held by nothing, and join nothing.
+		const board = chipOf(instance.kind)?.board ? boardSources(instance.kind) : null;
 		const nets = definitionFor(instance)
-			.pins.map((pin) => connectivity.netOfPin.get(pinKey(instance.id, pin.name)))
+			.pins.filter((pin) => !board || board.has(pin.name))
+			.map((pin) => connectivity.netOfPin.get(pinKey(instance.id, pin.name)))
 			.filter((net): net is number => net !== undefined);
 		for (const net of nets.slice(1)) parent[find(net)] = find(nets[0]);
 	}
@@ -249,8 +251,8 @@ function reach(connectivity: Connectivity, schematic: Schematic, skip: string | 
 
 /**
  * The pins of a board on its cable, as the Uno is, that can power a rail:
- * its supplies and ground, and the port pins its program drives. Not VIN,
- * AREF or RESET, which drive nothing.
+ * its supplies and ground, the port pins its program drives, and a pin it
+ * pulls up, as RESET. Not VIN or AREF, which nothing on the board holds.
  */
 function boardSources(kind: string): ReadonlySet<string> {
 	const chip = chipOf(kind);
@@ -263,6 +265,7 @@ function boardSources(kind: string): ReadonlySet<string> {
 	for (const block of chip.blocks ?? []) {
 		for (const port of block.ports ?? []) pins.add(block.legs?.[port] ?? port);
 	}
+	for (const pin of Object.keys(chip.pullUps ?? {})) pins.add(pin);
 	for (const group of chip.joined ?? []) if (group.some((pin) => pins.has(pin))) group.forEach((pin) => pins.add(pin));
 	return pins;
 }
