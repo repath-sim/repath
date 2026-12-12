@@ -435,14 +435,21 @@ const RAIL_WARNING = /^(.+?) and (.+?)( are on the same net but set to .+ V and 
  * wire drawn or a voltage set in here can put it on a net held at another
  * voltage outside — which the same edit on the drawing would have reported.
  * The whole drawing names a part inside a copy under the copy's name
- * (`B1.PWR1`); one the inside already reports under its own name is left out.
+ * (`B1.PWR1`); a warning about two parts of one copy that the inside already
+ * gives under their own names is left out.
  */
 export function railWarningsBeyond(inside: readonly string[], whole: readonly string[]): string[] {
 	const said = new Set(inside);
-	const own = (name: string) => name.slice(name.lastIndexOf('.') + 1);
+	const copy = (name: string) => name.slice(0, name.lastIndexOf('.') + 1);
 	return whole.filter((warning) => {
 		const match = RAIL_WARNING.exec(warning);
-		return match !== null && !said.has(`${own(match[1])} and ${own(match[2])}${match[3]}`);
+		if (match === null) return false;
+		// The same two parts only when both are in one copy: a supply outside
+		// that shares a name with one inside is another part.
+		const [, first, second, rest] = match;
+		const prefix = copy(first);
+		if (prefix === '' || copy(second) !== prefix) return true;
+		return !said.has(`${first.slice(prefix.length)} and ${second.slice(prefix.length)}${rest}`);
 	});
 }
 

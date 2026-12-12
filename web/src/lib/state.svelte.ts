@@ -1594,7 +1594,6 @@ class AppState {
 		// renamed or copied, and what it is called is on the drawing. Never a
 		// name already in use: that would join it by accident.
 		if (kind === 'label') instance.params.net = freshLabelName(this.schematic.instances, instance.name);
-		this.trace.record({ op: 'place', kind, x, y, rotation });
 		this.schematic.instances.push(instance);
 		this.makeRoomFor(instance);
 		// A port inside a block is a new pin on every copy, and one landing on a
@@ -1607,6 +1606,8 @@ class AppState {
 			this.notice = `Not placed: ${landed[0]} would be on the same net as ${landed[1]}. ${CLEAR_OUTSIDE}`;
 			return null;
 		}
+		// Written down once placed: a replay stops at a step that is refused.
+		this.trace.record({ op: 'place', kind, x, y, rotation });
 		this.selection = [instance.id];
 		return instance;
 	}
