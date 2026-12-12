@@ -14,8 +14,13 @@ import { rectExpand, type Painter, type Rect, type Vec2 } from '$lib/canvas';
 import { formatWithUnit } from '$lib/units';
 import { ledInk, ledRating } from './led';
 import {
+	clippedName,
 	definitionFor,
 	definitionOf,
+	LABEL_TAG,
+	labelAcross,
+	MARKERS,
+	netNameOf,
 	portFlow,
 	rotatePoint,
 	wireStart,
@@ -411,8 +416,12 @@ function valueLabel(instance: Instance): string | null {
 			return formatWithUnit(ledRating(instance), 'A');
 		case 'clock':
 			return formatWithUnit(Number(p.frequency), 'Hz');
-		case 'supply':
-			return formatWithUnit(Number(p.voltage), 'V');
+		// A supply named by hand wears the name too, since that is what joins it.
+		case 'supply': {
+			const volts = formatWithUnit(Number(p.voltage), 'V');
+			const typed = String(p.net ?? '').trim();
+			return typed ? `${typed} ${volts}` : volts;
+		}
 		// The one setting that decides whether a sketch finds it.
 		case 'lcd1602':
 			return String(p.address ?? '0x27');
@@ -490,7 +499,7 @@ export interface PartLabel {
  * names on the symbol and are not here: those are not labels to move.
  */
 export function partLabels(instance: Instance): PartLabel[] {
-	if (instance.kind === 'ground' || instance.kind === 'probe' || instance.kind === 'port') return [];
+	if (MARKERS.has(instance.kind) || instance.kind === 'ground') return [];
 	const def = definitionFor(instance);
 	// Measured off what is actually drawn, rotation included, rather than one
 	// number for every part. A single default has to suit the tallest symbol,
@@ -800,7 +809,9 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 		const paths = symbolPaths(
 			instance.kind,
 			live === undefined
-				? instance.params
+				? labelAcross(instance)
+					? { ...instance.params, across: true }
+					: instance.params
 				: instance.kind === 'toggle'
 					? { ...instance.params, state: live ? 'high' : 'low' }
 					: instance.kind === SERVO_KIND
@@ -856,6 +867,25 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 				baseline: place.baseline,
 				minSize: 6
 			});
+			continue;
+		}
+
+		// A label wears its name in its tag; one with no name, its designator, dim.
+		if (showLabels && instance.kind === 'label') {
+			const name = netNameOf(instance);
+			const { box } = labelAcross(instance) ? LABEL_TAG.across : LABEL_TAG.along;
+			const centre = rotatePoint(box.x + box.w / 2, 0, instance.rotation);
+			painter.text(
+				clippedName(name ?? instance.name, LABEL_TAG.chars),
+				{ x: instance.x + centre.x, y: instance.y + centre.y },
+				{
+					size: Math.min(8 * scale, 12),
+					color: name === null ? theme.labelDim : theme.labelStrong,
+					align: 'center',
+					baseline: 'middle',
+					minSize: 5
+				}
+			);
 			continue;
 		}
 

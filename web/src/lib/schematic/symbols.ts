@@ -14,6 +14,7 @@
 import {
 	BLOCK_PREFIX,
 	BLOCK_PORT_WIDTH,
+	LABEL_TAG,
 	blockNameLines,
 	clippedName,
 	definitionOf,
@@ -197,6 +198,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 			return `toggle:${String(params.state ?? 'low')}`;
 		case 'port':
 			return `port:${String(params.flow ?? 'in')}`;
+		case 'label':
+			return `label:${params.across ? 'across' : 'along'}`;
 		case 'potentiometer':
 			return `potentiometer:${wiperStep(params)}`;
 		case SERVO_KIND:
@@ -1062,6 +1065,7 @@ export function symbolGeometry(
 	else if (kind === 'spdt') geometry = changeoverSymbol(String(params.start ?? 'open'));
 	else if (kind === 'toggle') geometry = toggleSymbol(String(params.state ?? 'low'));
 	else if (kind === 'port') geometry = portSymbol(String(params.flow ?? 'in'));
+	else if (kind === 'label') geometry = labelSymbol(!!params.across);
 	else if (kind === 'potentiometer') geometry = potentiometer(wiperStep(params), standard);
 	else if (kind === SERVO_KIND) geometry = servoSymbol(params.horn !== 'live');
 	else if (GATES.has(kind)) {
@@ -1217,6 +1221,15 @@ function portSymbol(flow: string): SymbolGeometry {
 		shapes: [path(out ? 'M0 -8 H34 L40 0 L34 8 H0 Z' : 'M-40 -8 H-6 L0 0 L-6 8 H-40 Z')],
 		labels: []
 	};
+}
+
+/**
+ * A tag on a stalk, the name written in it: square-ended, so it is not taken
+ * for a port's arrow. `across` for a label turned upright (`LABEL_TAG`).
+ */
+function labelSymbol(across: boolean): SymbolGeometry {
+	const tag = across ? LABEL_TAG.across : LABEL_TAG.along;
+	return { shapes: [path(`M0 0 H${tag.stalk}`), { kind: 'rect', ...tag.box }], labels: [] };
 }
 
 /** SVG `d` for a shape, so the palette can render one element per shape. */

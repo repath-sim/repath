@@ -434,25 +434,29 @@ export function prepareFlow(
 		}
 	}
 
-	// Where each net meets a ground pin, in the order the parts were placed:
-	// found once for the drawing rather than by every net going through every part.
+	// Where each net meets a ground pin, in the order the parts were placed,
+	// and then where it meets a name: found once for the drawing rather than
+	// by every net going through every part.
 	const groundsByNet = new Map<number, string[]>();
+	const namesByNet = new Map<number, string[]>();
 	for (const instance of schematic.instances) {
-		if (instance.kind !== 'ground') continue;
+		const into = instance.kind === 'ground' ? groundsByNet : NAMED.has(instance.kind) ? namesByNet : null;
+		if (!into) continue;
 		for (const { at } of instancePins(instance)) {
 			const key = pointKey(at.x, at.y);
 			const net = connectivity.netOfPoint.get(key);
 			if (net === undefined) continue;
-			const list = groundsByNet.get(net);
+			const list = into.get(net);
 			if (list) list.push(key);
-			else groundsByNet.set(net, [key]);
+			else into.set(net, [key]);
 		}
 	}
 
 	const plans: NetPlan[] = [];
 	for (const [netIndex, segments] of segmentsByNet) {
 		const injections = injectionsByNet.get(netIndex) ?? new Map();
-		const steps = planNet(segments, injections, groundsByNet.get(netIndex) ?? []);
+		const anchors = [...(groundsByNet.get(netIndex) ?? []), ...(namesByNet.get(netIndex) ?? [])];
+		const steps = planNet(segments, injections, anchors);
 		if (steps.length > 0) plans.push({ steps, injections });
 	}
 
@@ -561,18 +565,23 @@ export function rescale(context: FlowContext, run: TransientRun, from: number, t
 	context.currentScale = averages[Math.floor((averages.length - 1) * SCALE_PERCENTILE)];
 }
 
+/** Parts whose name joins wires that do not touch: a net can be several runs of wire. */
+const NAMED = new Set(['label', 'supply']);
+
 /**
- * Breadth-first spanning tree of one net's wires, returned leaves-first.
+ * Breadth-first spanning trees of one net's wires, returned leaves-first.
  *
- * Rooted at a ground pin where there is one: ground is where any imbalance
- * belongs, since it is the return path the rest of the circuit is measured
- * against.
+ * A net is one run of wire, or several joined by names. Each run gets its
+ * own tree, rooted at a ground pin where it has one: ground is where any
+ * imbalance belongs, since it is the return path the rest of the circuit is
+ * measured against. Failing that at a label or supply, since the current a
+ * run takes from its namesakes arrives there.
  */
 function planNet(
 	segments: NetSegment[],
 	injections: Map<string, Injection[]>,
-	/** The net's ground pins, as point keys. */
-	grounds: readonly string[]
+	/** The net's ground pins, then its labels' and supplies' pins, as point keys. */
+	anchors: readonly string[]
 ): PlanStep[] {
 	const adjacency = new Map<string, Array<{ to: string; segmentId: string; forward: boolean }>>();
 	const link = (from: string, to: string, segmentId: string, forward: boolean) => {
@@ -591,28 +600,28 @@ function planNet(
 	}
 	if (adjacency.size === 0) return [];
 
-	let root: string | null = grounds.find((key) => adjacency.has(key)) ?? null;
-	root ??= adjacency.keys().next().value ?? null;
-	if (!root) return [];
-
 	const order: PlanStep[] = [];
-	const seen = new Set<string>([root]);
-	const queue: PlanStep[] = [{ point: root, parent: null, segmentId: null, reversed: false }];
-
-	for (let next = 0; next < queue.length; next++) {
-		const step = queue[next];
-		order.push(step);
-		for (const edge of adjacency.get(step.point) ?? []) {
-			if (seen.has(edge.to)) continue;
-			seen.add(edge.to);
-			// `forward` means the wire runs step.point -> edge.to. Current flowing
-			// from the child up to the parent therefore runs against it.
-			queue.push({
-				point: edge.to,
-				parent: step.point,
-				segmentId: edge.segmentId,
-				reversed: edge.forward
-			});
+	const seen = new Set<string>();
+	const roots = [...anchors.filter((key) => adjacency.has(key)), ...adjacency.keys()];
+	for (const root of roots) {
+		if (seen.has(root)) continue;
+		seen.add(root);
+		const queue: PlanStep[] = [{ point: root, parent: null, segmentId: null, reversed: false }];
+		for (let next = 0; next < queue.length; next++) {
+			const step = queue[next];
+			order.push(step);
+			for (const edge of adjacency.get(step.point) ?? []) {
+				if (seen.has(edge.to)) continue;
+				seen.add(edge.to);
+				// `forward` means the wire runs step.point -> edge.to. Current flowing
+				// from the child up to the parent therefore runs against it.
+				queue.push({
+					point: edge.to,
+					parent: step.point,
+					segmentId: edge.segmentId,
+					reversed: edge.forward
+				});
+			}
 		}
 	}
 

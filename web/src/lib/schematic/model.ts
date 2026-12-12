@@ -39,6 +39,7 @@ import {
 	matrixLegY
 } from './max7219';
 import { SERVO_BODY, SERVO_KIND, SERVO_LEG_X, SERVO_LEGS, SERVO_SCALE, SERVO_SHAFT, servoLegY } from './servo';
+import { formatWithUnit } from '$lib/units';
 
 /** Snap resolution, in schematic units. All pins sit on multiples of this. */
 export const GRID = 10;
@@ -86,6 +87,12 @@ export interface ParamDef {
 	max?: number;
 	/** Refuse exactly zero, for quantities a zero would make degenerate. */
 	nonZero?: boolean;
+	/**
+	 * Left out of a new part until it is set. For a value whose default is to
+	 * say nothing, so a document from before it existed and one from after
+	 * read the same, and a link is not made longer by it.
+	 */
+	unset?: boolean;
 	/**
 	 * Kept out of the ordinary list of fields, because a text box is not a value.
 	 *
@@ -1442,12 +1449,13 @@ export const CATALOG: ComponentDef[] = [
 		/**
 		 * The other half of the ground symbol: a rail, without the wire back to it.
 		 *
-		 * Every supply symbol is its own ideal source referred to ground, rather
-		 * than a name that ties distant points into one net. For an ideal source
-		 * the two are the same circuit — each point is held at the same voltage
-		 * either way — and this one does not need a naming scheme to work. What it
-		 * costs is that each symbol carries its own current, so three of them on
-		 * one rail is three currents rather than one.
+		 * A supply symbol is a name as well as a source: every one with the same
+		 * name, anywhere in the drawing and inside any block, is one net held by
+		 * one source (`netNameOf`). Unnamed, it is named after its voltage, so
+		 * three 5 V symbols are one 5 V rail carrying one current. Before names
+		 * joined, each symbol was its own ideal source; for an ideal source that
+		 * is the same voltage at every point, so no drawing reads differently,
+		 * but a rail drawn as symbols was as many nets as it had symbols.
 		 */
 		kind: 'supply',
 		box: { x: -12, y: -18, w: 24, h: 28 },
@@ -1461,6 +1469,42 @@ export const CATALOG: ComponentDef[] = [
 				label: 'Voltage',
 				unit: 'V',
 				default: 5
+			},
+			{
+				key: 'net',
+				label: 'Name',
+				unit: '',
+				default: '',
+				description: 'Supplies and labels with the same name are one net. Empty: the voltage, as 5V.',
+				unset: true
+			}
+		]
+	},
+	{
+		/**
+		 * A name that joins: every label with the same name on one sheet is one
+		 * net, as if a wire ran between them. A label also joins a supply of its
+		 * name on its sheet, and one named GND is on ground.
+		 *
+		 * The sheet is the drawing, or the inside of one placed block: a name
+		 * does not reach in or out of a block, since a port is the way through
+		 * a block's edge. Like a probe it carries nothing and the engine never
+		 * builds it.
+		 */
+		kind: 'label',
+		box: { x: 0, y: -8, w: 46, h: 16 },
+		label: 'Net label',
+		group: 'passive',
+		prefix: 'NET',
+		pins: [analog('p', 0, 0)],
+		params: [
+			{
+				key: 'net',
+				label: 'Name',
+				unit: '',
+				default: '',
+				description: 'Labels with the same name are one net.',
+				unset: true
 			}
 		]
 	},
@@ -2298,7 +2342,48 @@ export const SINGLE_CONTACTS = new Set(['switch', 'pushbutton']);
  * Parts that are a name attached to a point: they join a net without making
  * it anything, carry nothing, and the engine never builds them.
  */
-export const MARKERS = new Set(['probe', 'port']);
+export const MARKERS = new Set(['probe', 'port', 'label']);
+
+/**
+ * A label's tag, in its own frame: a stalk from the pin, then a box the name
+ * is written in. Turned upright the box goes across the stalk instead of
+ * along it, so the name, which is always written across the page, fits.
+ */
+export const LABEL_TAG = {
+	along: { stalk: 6, box: { x: 6, y: -7, w: 40, h: 14 } },
+	across: { stalk: 10, box: { x: 10, y: -20, w: 14, h: 40 } },
+	chars: 7
+};
+
+/** Whether a label is turned upright, with its tag across its stalk. */
+export const labelAcross = (instance: Instance) =>
+	instance.kind === 'label' && (instance.rotation === 90 || instance.rotation === 270);
+
+/**
+ * The name a part joins nets by, or null for one that joins nothing by name.
+ *
+ * A label is named by hand, and an empty one joins nothing. A supply is named
+ * by hand or after its voltage as it is printed, without the space: `5V`,
+ * `3.3V`. Spaces are not part of any name, so `5 V` typed on a label is `5V`.
+ */
+export function netNameOf(instance: Instance): string | null {
+	if (instance.kind !== 'label' && instance.kind !== 'supply') return null;
+	const typed = String(instance.params.net ?? '').replace(/\s+/g, '');
+	if (typed || instance.kind === 'label') return typed || null;
+	const volts = Number(instance.params.voltage ?? 5);
+	return formatWithUnit(Number.isFinite(volts) ? volts : 5, 'V').replace(/\s+/g, '');
+}
+
+/** Whether a name is the ground's, which a label puts its net on. */
+export const isGroundName = (name: string) => name.toUpperCase() === 'GND';
+
+/**
+ * The sheet an instance is on: '' for the drawing, the placed block's id path
+ * for a part unfolded out of one (`B7/` for `B7/R1`, `B7/B2/` inside that).
+ */
+export function sheetOf(id: string): string {
+	return id.slice(0, id.lastIndexOf('/') + 1);
+}
 
 export type PortFlow = 'in' | 'out';
 
@@ -2525,6 +2610,12 @@ const PORT_OUT: ComponentDef = {
 	box: { x: 0, y: -8, w: 40, h: 16 }
 };
 
+/** A label turned upright: the same part, with its tag across the stalk. */
+const LABEL_ACROSS: ComponentDef = {
+	...(CATALOG.find((d) => d.kind === 'label') as ComponentDef),
+	box: { x: 0, y: -20, w: 24, h: 40 }
+};
+
 /**
  * What a *placed* part looks like, which is not always what its kind says.
  *
@@ -2538,6 +2629,7 @@ export function definitionFor(instance: Instance): ComponentDef {
 	const base = definitionOf(instance.kind);
 	// A port's flag hangs off whichever side of its pin the signal comes from.
 	if (instance.kind === 'port') return portFlow(instance) === 'out' ? PORT_OUT : base;
+	if (instance.kind === 'label') return labelAcross(instance) ? LABEL_ACROSS : base;
 	if (!WIDE_GATES.has(instance.kind)) return base;
 
 	const count = gateInputCount(instance.params);
@@ -2851,7 +2943,7 @@ export function migrateInstance(instance: Instance): Instance {
 
 export function defaultParams(kind: string): Record<string, number | string> {
 	const params: Record<string, number | string> = {};
-	for (const p of definitionOf(kind).params) params[p.key] = p.default;
+	for (const p of definitionOf(kind).params) if (!p.unset) params[p.key] = p.default;
 	return params;
 }
 

@@ -141,7 +141,7 @@
 	{#if essential.length > 0}
 		<div class="flex flex-col gap-2.5">
 			{#each essential as param (instance.id + ':' + param.key)}
-				<ParamField id={instance.id} {param} value={instance.params[param.key]} />
+				<ParamField id={instance.id} {param} value={instance.params[param.key] ?? param.default} />
 			{/each}
 		</div>
 	{/if}
@@ -166,7 +166,7 @@
 					{/if}
 				{/snippet}
 				{#each advanced as param (instance.id + ':' + param.key)}
-					<ParamField id={instance.id} {param} value={instance.params[param.key]} />
+					<ParamField id={instance.id} {param} value={instance.params[param.key] ?? param.default} />
 				{/each}
 			</Disclosure>
 		</section>

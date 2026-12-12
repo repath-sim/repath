@@ -75,6 +75,7 @@ import {
 	followPorts,
 	interior,
 	joinedByBoxing,
+	splitByBoxing,
 	outgrownPins,
 	planBlock,
 	reattachCopies,
@@ -1575,6 +1576,9 @@ class AppState {
 			rotation,
 			params: defaultParams(kind)
 		};
+		// A new label is named for itself, so it joins nothing until it is
+		// renamed or copied, and what it is called is on the drawing.
+		if (kind === 'label') instance.params.net = instance.name;
 		this.trace.record({ op: 'place', kind, x, y, rotation });
 		this.schematic.instances.push(instance);
 		this.makeRoomFor(instance);
@@ -3191,10 +3195,10 @@ class AppState {
 		// seen from outside. Checked rather than trusted, and undone rather
 		// than warned about. The parts inside kept their ids under the box's.
 		const prefix = `${placed.id}/`;
-		const joined = joinedByBoxing(wasJoined, this.schematic, (id) =>
-			id === placed.id ? null : id.startsWith(prefix) ? id.slice(prefix.length) : id
-		);
+		const sameAs = (id: string) => (id === placed.id ? null : id.startsWith(prefix) ? id.slice(prefix.length) : id);
+		const joined = joinedByBoxing(wasJoined, this.schematic, sameAs);
 		if (this.refuseJoin(joined, was, 'Boxing these up')) return null;
+		if (this.refuseSplit(splitByBoxing(wasJoined, this.schematic, sameAs), was, 'Boxing these up')) return null;
 		this.tidyWires();
 		this.selection = [placed.id];
 		return block;
@@ -3211,6 +3215,19 @@ class AppState {
 		registerBlocks(this.schematic);
 		this.withdrawCheckpoint(was);
 		this.notice = `${what} would put ${joined[0]} on the same net as ${joined[1]}. Move them clear first.`;
+		return true;
+	}
+
+	/**
+	 * Put the drawing back as it was before an edit that would have parted
+	 * `split[0]` from `split[1]`, which a name had joined, and say so.
+	 */
+	private refuseSplit(split: [string, string] | null, was: HistoryEntry, what: string): boolean {
+		if (!split) return false;
+		this.schematic = adopt(JSON.parse(was.document) as Schematic);
+		registerBlocks(this.schematic);
+		this.withdrawCheckpoint(was);
+		this.notice = `${what} would part ${split[0]} from ${split[1]}: a label's name does not reach into a block. Wire them first.`;
 		return true;
 	}
 
@@ -3254,15 +3271,17 @@ class AppState {
 			opened.push(...this.open(placed, block, route, wasCalled));
 		}
 		// Opening a box must not change what is joined to what either.
-		const joined = joinedByBoxing(wasJoined, this.schematic, (id) => {
+		const sameAs = (id: string) => {
 			for (const [now, before] of wasCalled) {
 				if (id === now) return before;
 				if (id.startsWith(`${now}/`)) return `${before}/${id.slice(now.length + 1)}`;
 			}
 			return id;
-		});
+		};
+		const joined = joinedByBoxing(wasJoined, this.schematic, sameAs);
 		const what = boxes.length === 1 ? 'Opening the box up' : 'Opening the boxes up';
 		if (this.refuseJoin(joined, was, what)) return;
+		if (this.refuseSplit(splitByBoxing(wasJoined, this.schematic, sameAs), was, what)) return;
 		this.tidyWires();
 		this.selection = this.withGroups(opened);
 	}
@@ -4041,15 +4060,18 @@ class AppState {
 		// One part on its own is placed rather than pasted: dropped on a wire it
 		// goes in series, and on a pin it joins it, as placing it does.
 		const lone = instances.length === 1 && wires.length === 0;
-		const page = buildConnectivity(this.schematic);
-		const clip = buildConnectivity({ ...lookup, instances, wires });
+		// Without names: a pasted label meeting its namesakes is what it is for.
+		const page = buildConnectivity(this.schematic, [], { names: false });
+		const clip = buildConnectivity({ ...lookup, instances, wires }, [], { names: false });
 
 		const was = this.snapshot();
 		this.checkpoint();
 		let joined: [string, string] | null = null;
 		for (const { dx, dy } of offsets) {
 			const copyOf = this.pasteAt(dx, dy, reached);
-			joined = lone ? null : joinedByPaste(page, clip, buildConnectivity(this.schematic), copyOf, dx, dy);
+			joined = lone
+				? null
+				: joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy);
 			if (!joined) return;
 			this.schematic = adopt(JSON.parse(was.document) as Schematic);
 		}

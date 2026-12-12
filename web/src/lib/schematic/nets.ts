@@ -13,8 +13,11 @@ import {
 	chipOf,
 	definitionFor,
 	definitionOf,
+	isGroundName,
+	netNameOf,
 	pinPosition,
 	pointKey,
+	sheetOf,
 	simplifyPath,
 	wireSegments,
 	type Instance,
@@ -136,6 +139,12 @@ export interface Connectivity {
 	netOfPoint: Map<string, number>;
 	/** `${instanceId}:${pinName}` -> index into `nets`. */
 	netOfPin: Map<string, number>;
+	/**
+	 * Pins, as `pinKey`s, that touch nothing on the drawing: no other pin and
+	 * no wire. Said apart from the nets because a name joins a label in mid-air
+	 * to its namesakes, and it is still in mid-air.
+	 */
+	lone?: ReadonlySet<string>;
 }
 
 export function pinKey(instanceId: string, pinName: string): string {
@@ -257,10 +266,16 @@ export class LineIndex<T extends Point> {
  * them: how an unfolded block's port reaches the pins inside it, and how a
  * breadboard's strips, jumpers and legs reach each other. Nothing on the
  * drawing itself needs them.
+ *
+ * Names join too (`netNameOf`): every label of one name on a sheet, with the
+ * supplies of that name there, and every supply of one name anywhere. A
+ * check for joins an edit made by accident asks without them (`names:
+ * false`), since a name joins on purpose wherever it lands.
  */
 export function buildConnectivity(
 	schematic: Schematic,
-	ties: ReadonlyArray<readonly [Point, Point]> = []
+	ties: ReadonlyArray<readonly [Point, Point]> = [],
+	{ names = true }: { names?: boolean } = {}
 ): Connectivity {
 	// Every distinct point gets a small integer, and the union-find runs on an
 	// array of those. It ran on the text keys once, through a map, and on a page
@@ -318,6 +333,50 @@ export function buildConnectivity(
 		for (const point of touchPoints.inside(segment.a, segment.b)) set.union(point.n, start);
 	}
 
+	// Pins first, then wire corners, then the ends of ties, each point once:
+	// the order the nets are numbered in. Tie ends come last so a drawing's
+	// nets keep their indices; on a breadboard every hole is only a tie end,
+	// and without them here an empty strip would have no net to look up.
+	const listed: number[] = [];
+	const seen = new Uint8Array(points.size);
+	for (const n of [...pinPoint, ...wirePoints.map((p) => p.n), ...tied.flat()]) {
+		if (seen[n]) continue;
+		seen[n] = 1;
+		listed.push(n);
+	}
+
+	// What touches what on the drawing, counted before any name joins it: a
+	// pin is alone when its conductor has no other pin and no other point.
+	const pinsOn = new Map<number, number>();
+	const pointsOn = new Map<number, number>();
+	for (const n of pinPoint) pinsOn.set(set.find(n), (pinsOn.get(set.find(n)) ?? 0) + 1);
+	for (const n of listed) pointsOn.set(set.find(n), (pointsOn.get(set.find(n)) ?? 0) + 1);
+	const lone = new Set<string>();
+	pins.forEach((ref, i) => {
+		const root = set.find(pinPoint[i]);
+		if ((pinsOn.get(root) ?? 0) < 2 && (pointsOn.get(root) ?? 0) < 2) {
+			lone.add(pinKey(ref.instance.id, ref.pin.name));
+		}
+	});
+
+	if (names) {
+		// Each name is one conductor, met first at its first pin. A label's
+		// reaches its own sheet; a supply's reaches every sheet, as the rail
+		// it stands for does, and also its sheet's labels of that name.
+		const first = new Map<string, number>();
+		const join = (key: string, n: number) => {
+			const was = first.get(key);
+			if (was === undefined) first.set(key, n);
+			else set.union(was, n);
+		};
+		pins.forEach((ref, i) => {
+			const name = netNameOf(ref.instance);
+			if (name === null) return;
+			join(`label\u0000${sheetOf(ref.instance.id)}\u0000${name}`, pinPoint[i]);
+			if (ref.instance.kind === 'supply') join(`supply\u0000${name}`, pinPoint[i]);
+		});
+	}
+
 	const byRoot = new Map<number, Net>();
 	const netOfPoint = new Map<string, number>();
 	const netOfPin = new Map<string, number>();
@@ -340,22 +399,17 @@ export function buildConnectivity(
 		return net;
 	};
 
-	// Pins first, then wire corners, then the ends of ties, each point once:
-	// the order the nets are numbered in. Tie ends come last so a drawing's
-	// nets keep their indices; on a breadboard every hole is only a tie end,
-	// and without them here an empty strip would have no net to look up.
-	const seen = new Uint8Array(points.size);
-	for (const n of [...pinPoint, ...wirePoints.map((p) => p.n), ...tied.flat()]) {
-		if (seen[n]) continue;
-		seen[n] = 1;
-		ensure(n).points.push(points.key(n));
-	}
+	for (const n of listed) ensure(n).points.push(points.key(n));
 
 	const probed = new Set<Net>();
 	pins.forEach((ref, i) => {
 		const net = ensure(pinPoint[i]);
 		net.pins.push(ref);
 		if (ref.instance.kind === 'ground' || ref.pin.reference) net.isGround = true;
+		// A label named GND is the ground symbol written as a word.
+		else if (names && ref.instance.kind === 'label' && isGroundName(netNameOf(ref.instance) ?? '')) {
+			net.isGround = true;
+		}
 		// A probe is a name attached to a point, not a part on the net. Deciding
 		// here that its pin makes the net analog would mean that clipping one onto
 		// a gate output conjures an analog node, a bridge to drive it and — since
@@ -364,10 +418,10 @@ export function buildConnectivity(
 		//
 		// A port is the same kind of thing with even less to say: what a block's
 		// terminal is gets read off the rest of the net, so the port itself
-		// must not colour it.
+		// must not colour it. Nor must a label, which only joins.
 		else if (ref.pin.domain === 'analog') {
 			if (ref.instance.kind === 'probe') probed.add(net);
-			else if (ref.instance.kind !== 'port') net.hasAnalog = true;
+			else if (ref.instance.kind !== 'port' && ref.instance.kind !== 'label') net.hasAnalog = true;
 		} else {
 			// A microcontroller's port pin is both, and its net needs both halves:
 			// a way for the pin to drive the node and a way to read it back.
@@ -395,7 +449,7 @@ export function buildConnectivity(
 		for (const ref of net.pins) netOfPin.set(pinKey(ref.instance.id, ref.pin.name), index);
 	});
 
-	return { nets, netOfPoint, netOfPin };
+	return { nets, netOfPoint, netOfPin, lone };
 }
 
 /**
@@ -987,6 +1041,16 @@ export function netLabel(net: Net, fallback: string): string {
 	if (net.isGround) return 'GND';
 	if (net.pins.length === 0) return fallback;
 
+	// A name somebody gave the net is the best name it has: a label's, or a
+	// supply's typed one. A supply named only by its voltage is not, as two
+	// rails at 5 V on one net would read alike.
+	const given = net.pins
+		.filter((ref) => ref.instance.kind === 'label' || (ref.instance.kind === 'supply' && String(ref.instance.params.net ?? '').trim()))
+		.map((ref) => netNameOf(ref.instance))
+		.filter((name): name is string => name !== null)
+		.sort();
+	if (given.length > 0) return given[0];
+
 	// A pin that drives says more about a net than one that merely sits on it.
 	const rank = (ref: PinRef) => {
 		const kind = ref.instance.kind;
@@ -1062,6 +1126,7 @@ const NO_DC_PATH = new Set([
 	'cccs',
 	'probe',
 	'port',
+	'label',
 	'lcd1602',
 	'max7219',
 	'servo'

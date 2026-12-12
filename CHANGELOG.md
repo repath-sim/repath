@@ -11,6 +11,39 @@ early entries point at those instead.
 
 ---
 
+## 12 December 2026 — Net labels, and supplies that join by name
+
+**Join two points with a name instead of a wire.** The palette has a net
+label. Put one on a pin, give it a name in the inspector, and every label of
+that name on the drawing is the same net, as if a wire ran between them: a
+clock, a bus line or a 5 V rail no longer has to be drawn across the page. A
+new label is named for itself (`NET1`) and joins nothing until it is renamed
+or copied. A label named GND is on ground. The net takes the label's name in
+the scope's signal list. A label that joins nothing is reported, since that
+is most often a name typed two ways.
+
+**Supply symbols of one name are one rail.** Every supply named `VCC` is one
+net held by one source, and a supply with no name is named after its voltage,
+so three 5 V symbols are one 5 V rail rather than three. Two supplies of one
+name at two voltages are refused, naming both: "PWR1 and PWR2 are both named
+VCC but set to 5 V and 3.3 V." A label of the same name joins the supply.
+
+**A name stays on its own sheet.** The inside of a block is a sheet of its
+own: a label in it joins only the labels in the same copy of the block, and
+a port is still the way through the box's edge. Boxing up a label whose
+namesake stays outside is refused, since the box would cut the net. Supplies
+are the exception, as the rail they stand for reaches everywhere.
+
+Drawings from before read as they did, with one difference: supplies at the
+same voltage in different places are now one net with one source. Every
+point is at the voltage it was at, so a run gives the same answer, but the
+scope lists that rail once, and the rail's current is read at the first of
+its symbols.
+
+[#126](https://github.com/repath-sim/repath/pull/126)
+
+---
+
 ## 12 December 2026 — Circuits on a breadboard
 
 **Build a circuit on a breadboard, the way it goes together on the bench,

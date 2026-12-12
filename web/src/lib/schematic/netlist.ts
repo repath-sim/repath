@@ -33,7 +33,7 @@ import { unfoldBlocks, type Tie } from './blocks';
 import { pinLabel } from './nets';
 import { parseContents } from './memory';
 import { DEFAULT_FAMILY, logicFamily } from './logic';
-import { definitionFor, subcircuitOf, type Instance, type Schematic } from './model';
+import { definitionFor, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
 import {
 	buildConnectivity,
 	floatingLogicInputs,
@@ -364,6 +364,7 @@ const NO_DC_PATH = new Set([
 	'cccs',
 	'probe',
 	'port',
+	'label',
 	LCD_KIND,
 	MATRIX_KIND,
 	SERVO_KIND
@@ -406,6 +407,7 @@ function compileSignature(
 				net.pins.map((ref) => `${ref.instance.id}:${ref.pin.name}`).join(',')
 		);
 	}
+	parts.push(`lone|${[...(connectivity.lone ?? [])].sort().join(',')}`);
 	return parts.join('\n');
 }
 
@@ -529,7 +531,10 @@ function compileFresh(
 				? !net ||
 					(net.pins.every((ref) => ref.instance.id === instance.id || ref.instance.id.startsWith(`${instance.id}/`)) &&
 						!net.points.some((key) => drawnPoints.has(key)))
-				: !net || (net.pins.length < 2 && net.points.length < 2);
+				: !net ||
+					(connectivity.lone
+						? connectivity.lone.has(pinKey(instance.id, pin.name))
+						: net.pins.length < 2 && net.points.length < 2);
 			if (alone) {
 				warnings.push(`${pinLabel(instance.name, pin.name)} is not connected to anything.`);
 			}
@@ -550,6 +555,43 @@ function compileFresh(
 			if (nets.size === 1 && !nets.has(undefined)) {
 				warnings.push(shortedWarning(instance.name));
 			}
+		}
+	}
+
+	// ---- names ------------------------------------------------------------
+	// Supplies of one name are one rail, so one voltage. Two that disagree
+	// cannot both be right, and picking one would run a circuit nobody drew.
+	const rails = new Map<string, { name: string; volts: number }>();
+	/** Pairs of supplies refused here, so the same-net warning below does not repeat them. */
+	const clashing = new Set<string>();
+	for (const instance of schematic.instances) {
+		if (instance.kind !== 'supply') continue;
+		const net = netNameOf(instance)!;
+		const volts = num(instance, 'voltage', 5);
+		const first = rails.get(net);
+		if (isGroundName(net)) {
+			errors.push(`${instance.name} is named ${net}, the name of ground. Rename it.`);
+		} else if (!first) {
+			rails.set(net, { name: instance.name, volts });
+		} else if (first.volts !== volts) {
+			clashing.add(`${first.name}\u0000${instance.name}`);
+			errors.push(
+				`${first.name} and ${instance.name} are both named ${net} but set to ${first.volts} V and ${volts} V. Set one voltage, or rename one.`
+			);
+		}
+	}
+	// A label that joins nothing is most often a name typed two ways.
+	const namesakes = new Map<string, number>();
+	const named = (instance: Instance) => `${sheetOf(instance.id)}\u0000${netNameOf(instance)}`;
+	for (const instance of schematic.instances) {
+		if (netNameOf(instance) !== null) namesakes.set(named(instance), (namesakes.get(named(instance)) ?? 0) + 1);
+	}
+	for (const instance of schematic.instances) {
+		if (instance.kind !== 'label') continue;
+		const net = netNameOf(instance);
+		if (net === null) warnings.push(`${instance.name} has no name, so it joins nothing.`);
+		else if (!isGroundName(net) && namesakes.get(named(instance)) === 1) {
+			warnings.push(`${instance.name} is the only point named ${net}, so it joins nothing.`);
 		}
 	}
 
@@ -1266,12 +1308,16 @@ function compileFresh(
 			// A port is the same from in here: the box's pin is tied to it, and
 			// the tie is the whole of what it does.
 			case 'port':
+			// A label's name has already joined its net; that is all it does.
+			case 'label':
 				break;
 			case 'supply': {
 				const index = connectivity.netOfPin.get(pinKey(instance.id, 'v'));
 				const net = index === undefined ? undefined : connectivity.nets[index];
 				const volts = num(instance, 'voltage', 5);
 				if (net?.isGround) {
+					// Named GND, it has been refused for that already.
+					if (isGroundName(netNameOf(instance)!)) break;
 					errors.push(
 						`${name} is on the ground net: it cannot be ${volts} V and 0 V.`
 					);
@@ -1283,7 +1329,9 @@ function compileFresh(
 				// saying, because one of the two numbers on the drawing is a lie.
 				const already = index === undefined ? undefined : railed.get(index);
 				if (already) {
-					if (already.volts !== volts) {
+					const refused =
+						clashing.has(`${already.name}\u0000${name}`) || clashing.has(`${name}\u0000${already.name}`);
+					if (already.volts !== volts && !refused) {
 						warnings.push(
 							`${name} and ${already.name} are on the same net but set to ${volts} V and ${already.volts} V. Using ${already.volts} V.`
 						);
