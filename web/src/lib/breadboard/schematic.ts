@@ -130,6 +130,13 @@ export function generateSchematic(
 	// here, or the drawing would join what the board keeps apart.
 	const taken = new Set(parts.map(netNameOf).filter((name): name is string => name !== null));
 	const names = new Map<number, string>();
+	/** A name made up for a net: `N1`, `N2`, never one already taken. */
+	let auto = 1;
+	const madeUp = (): string => {
+		let candidate = `N${auto++}`;
+		while (taken.has(candidate)) candidate = `N${auto++}`;
+		return candidate;
+	};
 	const name = (net: number, wanted: string, fallback: string) => {
 		if (names.has(net) || isGround(net)) return;
 		// Spaces taken out, as `netNameOf` reads a label: two names that differ
@@ -140,7 +147,7 @@ export function generateSchematic(
 		for (let n = 2; taken.has(unique); n++) unique = `${chosen}${n}`;
 		// A label prints so many characters: a longer name is cut, and two cut
 		// alike would read as one net. It takes a made-up name instead.
-		if (unique.length > LABEL_TAG.chars) return;
+		if (unique.length > LABEL_TAG.chars) unique = madeUp();
 		taken.add(unique);
 		names.set(net, unique);
 	};
@@ -396,12 +403,10 @@ export function generateSchematic(
 		if (!joinedByName.has(run.net) || run.labelled) continue;
 		run.row.splice(run.index, 0, { kind: 'tap', net: run.net });
 	}
-	let auto = 1;
 	const netName = (net: number): string => {
 		if (isGround(net)) return 'GND';
 		if (!names.has(net)) {
-			let candidate = `N${auto++}`;
-			while (taken.has(candidate)) candidate = `N${auto++}`;
+			const candidate = madeUp();
 			taken.add(candidate);
 			names.set(net, candidate);
 		}
