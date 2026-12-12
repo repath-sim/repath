@@ -18,10 +18,11 @@ import { chipOf, type Instance, type Point, type Schematic } from '../schematic/
 import { symbolGeometry } from '../schematic/symbols';
 import { formatWithUnit } from '../units';
 import { BAND_INK, resistorBands, type BandColour } from './bands';
-import { COLUMNS, HOLES, PITCH, ROWS, STRIPS, holeOffset, type Board } from './board';
+import { COLUMNS, HOLES, PITCH, ROWS, STRIPS, holeOffset, stripOf, type Board, type Strip } from './board';
 import { footprintOf } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type JumperColour, type LegEnd, type Placement } from './lower';
 import { BATTERY_BODY, BOARD_BODY, endPoint, type Table } from './table';
+import { segmentDistance, type Body } from './edit';
 
 export interface BreadboardView {
 	schematic: Schematic;
@@ -35,6 +36,8 @@ export interface BreadboardView {
 	/** What the last failed solve blames. */
 	faultNets: ReadonlySet<number>;
 	faultParts: ReadonlySet<string>;
+	/** Parts and jumpers selected, by id: outlined in the theme's accent. */
+	selection?: ReadonlySet<string>;
 }
 
 /** The run at the instant shown, for the live layer. */
@@ -135,6 +138,20 @@ export function drawBreadboard(painter: Painter, view: BreadboardView): void {
 		const instance = instances.get(placement.part);
 		if (instance) drawPart(painter, view, placement, instance);
 	}
+	if (!view.selection?.size) return;
+	const placements = new Map(view.breadboard.placements.map((p) => [p.part, p] as const));
+	for (const id of view.selection) {
+		const instance = instances.get(id);
+		const body = instance && partBody(view.table, placements.get(id), instance);
+		if (!body) continue;
+		const pad = 0.2 * PITCH;
+		const { x, y, w, h } = body.bounds;
+		painter.rect({ x: x - pad, y: y - pad, w: w + 2 * pad, h: h + 2 * pad }, undefined, {
+			color: view.theme.accent,
+			width: 1.5,
+			dash: [4, 3]
+		});
+	}
 }
 
 /** What a net is drawn in where the editor marks it: lit on hover, or blamed by a failed solve. */
@@ -189,17 +206,7 @@ function drawBoard(painter: Painter, view: BreadboardView, board: Board): void {
 	// A strip on a marked net is outlined whole: what is connected to this.
 	for (const strip of STRIPS) {
 		const colour = marked(view, view.holeNet.get(holeKey(board.id, strip.holes[0])));
-		if (!colour) continue;
-		const first = holeOffset(strip.holes[0])!;
-		const last = holeOffset(strip.holes[strip.holes.length - 1])!;
-		const pad = 0.42 * PITCH;
-		const x = board.x + Math.min(first.x, last.x) - pad;
-		const y = board.y + Math.min(first.y, last.y) - pad;
-		painter.rect(
-			{ x, y, w: Math.abs(last.x - first.x) + 2 * pad, h: Math.abs(last.y - first.y) + 2 * pad },
-			undefined,
-			{ color: colour, width: 1.5 }
-		);
+		if (colour) outlineStrip(painter, board, strip, colour);
 	}
 
 	const half = HOLE_SIZE / 2;
@@ -211,6 +218,37 @@ function drawBoard(painter: Painter, view: BreadboardView, board: Board): void {
 			{ color: colour }
 		);
 	}
+}
+
+const STRIP_BY_NAME = new Map(STRIPS.map((strip) => [strip.name, strip] as const));
+
+function outlineStrip(painter: Painter, board: Board, strip: Strip, colour: string, width = 1.5): void {
+	const first = holeOffset(strip.holes[0])!;
+	const last = holeOffset(strip.holes[strip.holes.length - 1])!;
+	const pad = 0.42 * PITCH;
+	const x = board.x + Math.min(first.x, last.x) - pad;
+	const y = board.y + Math.min(first.y, last.y) - pad;
+	painter.rect(
+		{ x, y, w: Math.abs(last.x - first.x) + 2 * pad, h: Math.abs(last.y - first.y) + 2 * pad },
+		undefined,
+		{ color: colour, width }
+	);
+}
+
+/**
+ * Mark where an end would go, while a part or a jumper is being dragged: the
+ * whole strip a hole is in, so where it connects is seen before it is let go,
+ * or the socket alone. `colour` is the theme's accent, or its danger colour
+ * for a hole that would refuse it.
+ */
+export function markEnd(painter: Painter, view: BreadboardView, end: LegEnd, colour: string): void {
+	const at = endPoint(view.table, end);
+	if (!at || !('on' in end)) return;
+	const board = view.breadboard.boards.find((b) => b.id === end.on);
+	const strip = board && STRIP_BY_NAME.get(stripOf(end.hole) ?? '');
+	if (board && strip) outlineStrip(painter, board, strip, colour, 2);
+	const half = HOLE_SIZE;
+	painter.rect({ x: at.x - half, y: at.y - half, w: 2 * half, h: 2 * half }, undefined, { color: colour, width: 2 });
 }
 
 /** A part that holds sockets, as an Uno does: its board art, as the schematic draws it, unturned. */
@@ -246,6 +284,8 @@ function drawJumper(painter: Painter, view: BreadboardView, jumper: Jumper): voi
 	const net = [jumper.from, jumper.to]
 		.map((end) => ('on' in end ? view.holeNet.get(holeKey(end.on, end.hole)) : undefined))
 		.find((n) => n !== undefined);
+	// The selection is a halo of its own, so a fault's colour on the jumper still shows.
+	if (view.selection?.has(jumper.id)) painter.polyline(points, { color: view.theme.accent, width: px(painter, 10.5) });
 	const lit = marked(view, net);
 	painter.polyline(points, { color: lit ?? '#15181d', width: px(painter, lit ? 7.5 : 6.5) });
 	painter.polyline(points, { color: JUMPER_INK[jumper.colour], width: px(painter, 4.5) });
@@ -263,7 +303,8 @@ function drawName(painter: Painter, text: string, at: Point, colour: string = BO
 	painter.text(text, at, { size: Math.min(9 * scale, 13), color: colour, baseline: 'middle', minSize: 6, weight: '600' });
 }
 
-function drawPart(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance): void {
+/** A part drawn over its legs: also what a part being placed or dragged is drawn as. */
+export function drawPart(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance): void {
 	const legs = legPoints(view.table, placement, instance);
 	if (!legs) return;
 	const fault = view.faultParts.has(instance.id) ? view.theme.danger : null;
@@ -440,11 +481,71 @@ function buttonCap(body: Rect): number {
 	return Math.min(body.w, body.h) * 0.3;
 }
 
+/** The radius of a trimmer's round body. */
+const POT_RADIUS = 1.3 * PITCH;
+
+const boxBody = (bounds: Rect): Body => ({
+	bounds,
+	hit: (p, tolerance) =>
+		p.x >= bounds.x - tolerance &&
+		p.x <= bounds.x + bounds.w + tolerance &&
+		p.y >= bounds.y - tolerance &&
+		p.y <= bounds.y + bounds.h + tolerance
+});
+
+/** A round body at `at`, and the legs from it, which are as good a handle. */
+const roundBody = (at: Point, radius: number, legs: readonly Point[]): Body => ({
+	bounds: around([at, ...legs], radius),
+	hit: (p, tolerance) =>
+		Math.hypot(p.x - at.x, p.y - at.y) <= radius + tolerance ||
+		legs.some((leg) => segmentDistance(p, at, leg) <= tolerance)
+});
+
+/**
+ * A part's body where it is drawn, for the hit test and the selection: the
+ * board of a part that holds sockets, or the body over a placed part's legs.
+ * Null for a part that is neither.
+ */
+export function partBody(table: Table, placement: Placement | undefined, instance: Instance): Body | null {
+	const holder = table.holders.get(instance.id);
+	const shape = chipOf(instance.kind)?.board?.body;
+	if (holder && shape) return boxBody({ ...shape, x: holder.x + shape.x, y: holder.y + shape.y });
+	const legs = placement && legPoints(table, placement, instance);
+	if (!legs) return null;
+	switch (instance.kind) {
+		case 'resistor': {
+			const [a, b] = legs;
+			const span = Math.hypot(b.x - a.x, b.y - a.y);
+			if (span < RESISTOR.length + 0.2 * PITCH) return roundBody(a, RESISTOR.width / 2, [b]);
+			const r = RESISTOR.width / 2;
+			return {
+				bounds: around([a, b], r),
+				hit: (p, tolerance) => segmentDistance(p, a, b) <= r + tolerance
+			};
+		}
+		case 'led':
+			return roundBody(middle(legs[0], legs[1]), LED_RADIUS, legs);
+		case 'capacitor':
+			return roundBody(middle(legs[0], legs[1]), DISC_RADIUS, legs);
+		case 'battery': {
+			const at = table.batteries.get(instance.id);
+			if (!at) return null;
+			const { w, h } = BATTERY_BODY;
+			return boxBody({ x: at.x - w / 2, y: at.y - h / 2, w, h });
+		}
+		case 'pushbutton':
+			return boxBody(around(legs, BUTTON_PAD));
+		case 'potentiometer':
+			return roundBody(centre(around(legs, 0)), POT_RADIUS, []);
+	}
+	return null;
+}
+
 /** A trimmer: a round body over its three legs, the knob turned to where the wiper is. */
 function drawPot(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null): void {
 	const box = around(legs, 0);
 	const at = centre(box);
-	const radius = 1.3 * PITCH;
+	const radius = POT_RADIUS;
 	drawLegs(painter, at, legs);
 	painter.circle(at, radius, { color: BOARD_COLOURS.trimmer }, { color: fault ?? '#1d3c6c', width: fault ? 1.5 : 1 });
 	painter.circle(at, radius * 0.55, { color: BOARD_COLOURS.knob });

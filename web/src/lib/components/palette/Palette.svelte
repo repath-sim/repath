@@ -227,10 +227,12 @@
 						<!--
 							Dragging off a pin already draws a wire, so this is here for the one
 							thing that cannot start: a branch off the middle of an existing wire.
+							On a board it is the jumper: a finger on an empty hole pans the board
+							until a jumper is in the hand.
 						-->
 						<PartTile
-							label="Wire"
-							title="Draw a wire, or branch off a wire (W)"
+							label={app.onBoard ? 'Jumper' : 'Wire'}
+							title={app.onBoard ? 'Draw a jumper from a hole to a hole (W)' : 'Draw a wire, or branch off a wire (W)'}
 							active={app.tool.mode === 'wire'}
 							disabled={app.locked}
 							onclick={wire}
@@ -291,7 +293,7 @@
 						promise about a gesture the palette does not explain. Imported is
 						always there, because it is also the way in.
 					-->
-					{#if shelf.length > 0 || section.id === 'imported'}
+					{#if shelf.length > 0 || (section.id === 'imported' && !app.onBoard)}
 						<Disclosure
 							open={!folded.has(section.id)}
 							onOpenChange={() => toggleShelf(section.id)}

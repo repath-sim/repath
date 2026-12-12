@@ -3,6 +3,7 @@
 	import { Button } from '$lib/ui';
 	import { app } from '$lib/state.svelte';
 	import CircuitIssues from './CircuitIssues.svelte';
+	import JumperPanel from './JumperPanel.svelte';
 	import NameField from './NameField.svelte';
 	import PartPanel from './PartPanel.svelte';
 	import { hint, sectionTitle } from './styles';
@@ -17,6 +18,7 @@
 	const count = $derived(app.selectedInstances.length);
 	const parts = $derived(app.schematic.instances.filter((i) => i.kind !== 'port').length);
 	const wires = $derived(app.schematic.wires.length);
+	const jumpers = $derived(app.onBoard ? (app.breadboard?.jumpers.length ?? 0) : 0);
 
 	const kbd = 'rounded border border-border px-1 font-mono text-3xs text-strong';
 </script>
@@ -47,6 +49,8 @@
 				<Boxes /> Box up <kbd class="font-mono text-3xs text-muted">B</kbd>
 			</Button>
 		</div>
+	{:else if app.selectedJumper}
+		<JumperPanel jumper={app.selectedJumper} />
 	{:else if instance}
 		{#key instance.id}
 			<PartPanel {instance} />
@@ -78,10 +82,18 @@
 					<div class="font-mono text-base text-fg" data-testid="part-count">{parts}</div>
 					<div class="text-3xs text-muted">{parts === 1 ? 'part' : 'parts'}</div>
 				</div>
-				<div class="rounded-md border border-border bg-canvas px-2 py-1.5">
-					<div class="font-mono text-base text-fg" data-testid="wire-count">{wires}</div>
-					<div class="text-3xs text-muted">{wires === 1 ? 'wire' : 'wires'}</div>
-				</div>
+				<!-- A board has no wires: its jumpers are what joins one strip to another. -->
+				{#if app.onBoard}
+					<div class="rounded-md border border-border bg-canvas px-2 py-1.5">
+						<div class="font-mono text-base text-fg" data-testid="jumper-count">{jumpers}</div>
+						<div class="text-3xs text-muted">{jumpers === 1 ? 'jumper' : 'jumpers'}</div>
+					</div>
+				{:else}
+					<div class="rounded-md border border-border bg-canvas px-2 py-1.5">
+						<div class="font-mono text-base text-fg" data-testid="wire-count">{wires}</div>
+						<div class="text-3xs text-muted">{wires === 1 ? 'wire' : 'wires'}</div>
+					</div>
+				{/if}
 			</div>
 		</section>
 
@@ -91,8 +103,15 @@
 			<ul class="m-0 flex list-none flex-col gap-1 p-0 text-3xs text-muted">
 				<li><kbd class={kbd}>/</kbd> find part</li>
 				<li><kbd class={kbd}>Ctrl</kbd>+<kbd class={kbd}>K</kbd> find part or command</li>
-				<li>Drag from a pin: draw wire</li>
-				<li><kbd class={kbd}>R</kbd> rotate · <kbd class={kbd}>Shift</kbd>-click: place again</li>
+				{#if app.onBoard}
+					<li>Drag from a hole: jumper</li>
+					<li>Drag a leg end: bend · drag a part: move</li>
+					<li>Double-click a jumper: bend</li>
+					<li><kbd class={kbd}>R</kbd> rotate · <kbd class={kbd}>Del</kbd> delete</li>
+				{:else}
+					<li>Drag from a pin: draw wire</li>
+					<li><kbd class={kbd}>R</kbd> rotate · <kbd class={kbd}>Shift</kbd>-click: place again</li>
+				{/if}
 				<li><kbd class={kbd}>Space</kbd> run/pause · <kbd class={kbd}>F</kbd> fit to screen</li>
 			</ul>
 		</section>

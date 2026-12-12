@@ -106,6 +106,12 @@ export function clearAndReport(app: App): void {
 	toasts.show('Circuit cleared. Ctrl+Z to undo.');
 }
 
+/** Start again on an empty breadboard, as one step. */
+export function newBreadboardAndReport(app: App): void {
+	const refused = app.newBreadboard();
+	toasts.show(refused ?? 'New breadboard. Ctrl+Z to undo.');
+}
+
 export async function copyStepsAndReport(app: App): Promise<void> {
 	const count = await copySteps(app);
 	if (count !== null) toasts.show(`Copied ${count} step${count === 1 ? '' : 's'}`);

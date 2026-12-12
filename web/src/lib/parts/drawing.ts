@@ -1,6 +1,7 @@
 import { BLOCK_PREFIX, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
 import { blockPorts } from '$lib/schematic/blocks';
 import type { App } from '$lib/state.svelte';
+import { onBoard } from '$lib/breadboard/edit';
 import { BUILT_IN, type PartEntry } from './library';
 
 /**
@@ -37,8 +38,12 @@ export function drawingParts(app: App): PartEntry[] {
 	return [...blocks, ...imported];
 }
 
-/** Every part that can be placed right now. */
+/**
+ * Every part that can be placed right now. On a breadboard that is only the
+ * parts that have a shape to plug in, and the Uno, which sits beside it.
+ */
 export function allParts(app: App): PartEntry[] {
+	if (app.onBoard) return BUILT_IN.filter((part) => onBoard(part.kind));
 	return [...BUILT_IN, ...drawingParts(app)];
 }
 

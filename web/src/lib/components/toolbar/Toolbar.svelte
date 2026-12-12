@@ -4,6 +4,7 @@
 		Eraser,
 		FileDown,
 		FolderOpen,
+		Grid3x3,
 		ListOrdered,
 		Redo2,
 		Search,
@@ -13,7 +14,14 @@
 	import { Button, Menu, MenuGroup, MenuItem, MenuSeparator, ToolbarSeparator } from '$lib/ui';
 	import { overflowHint } from '$lib/ui/overflow';
 	import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
-	import { clearAndReport, copyStepsAndReport, openFromFile, saveToFile, shareAndReport } from '$lib/document';
+	import {
+		clearAndReport,
+		copyStepsAndReport,
+		newBreadboardAndReport,
+		openFromFile,
+		saveToFile,
+		shareAndReport
+	} from '$lib/document';
 	import { app } from '$lib/state.svelte';
 	import AnalysisControls from './AnalysisControls.svelte';
 	import DocumentControls from './DocumentControls.svelte';
@@ -99,6 +107,7 @@
 		{#snippet more()}<Ellipsis />{/snippet}
 		<Menu label={more} bare size="icon" variant="ghost" aria-label="File, share and edit" title="File, share and edit">
 			<MenuItem onAction={() => shareAndReport(app, share)}><Share2 /> Copy link</MenuItem>
+			<MenuItem onAction={() => newBreadboardAndReport(app)} disabled={app.locked}><Grid3x3 /> New breadboard</MenuItem>
 			<MenuItem onAction={() => saveToFile(app)}><FileDown /> Save to file</MenuItem>
 			<MenuItem onAction={() => openFromFile(app)}><FolderOpen /> Open file…</MenuItem>
 			<MenuItem onAction={() => copyStepsAndReport(app)}><ListOrdered /> Copy edit steps</MenuItem>
