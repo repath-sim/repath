@@ -131,6 +131,9 @@ export function generateSchematic(
 	const names = new Map<number, string>();
 	const name = (net: number, wanted: string, fallback: string) => {
 		if (names.has(net) || isGround(net)) return;
+		// Spaces taken out, as `netNameOf` reads a label: two names that differ
+		// only in them would join two nets the board keeps apart.
+		[wanted, fallback] = [wanted, fallback].map((text) => text.replace(/\s+/g, ''));
 		const chosen = !taken.has(wanted) ? wanted : fallback;
 		let unique = chosen;
 		for (let n = 2; taken.has(unique); n++) unique = `${chosen}${n}`;
@@ -252,7 +255,7 @@ export function generateSchematic(
 	const laid = new Set<number>();
 	/** Where each net's run on a row begins, and whether a label already names it there. */
 	const runs: Array<{ row: Item[]; index: number; net: number; labelled: boolean }> = [];
-	const branches: Array<{ net: number; part: Instance }> = [];
+	const branches: Array<{ net: number; part: Instance; side?: boolean }> = [];
 
 	const across = (row: Item[], net: number, part: Instance) => {
 		placed.add(part.id);
@@ -283,15 +286,17 @@ export function generateSchematic(
 			row.push({ kind: 'slot', net, standing: standing[i], hanging: hanging[i] });
 		}
 		up.forEach((p) => placed.add(p.id));
-		const beside = free(sides.get(net));
-		for (const part of beside) {
-			row.push({ kind: 'side', net, part });
-			placed.add(part.id);
+		// One part beside the line, at its end; any more each end a row of their own.
+		const [beside, ...besides] = free(sides.get(net));
+		if (beside) {
+			row.push({ kind: 'side', net, part: beside });
+			placed.add(beside.id);
 		}
+		for (const part of besides) branches.push({ net, part, side: true });
 		const next = free(acrosses.get(net));
 		if (next.length === 0) return;
 		// A part beside the line takes the end of it: anything further goes on a row of its own.
-		const [first, ...more] = beside.length > 0 ? [undefined, ...next] : next;
+		const [first, ...more] = beside ? [undefined, ...next] : next;
 		for (const part of more) branches.push({ net, part: part! });
 		if (first) across(row, net, first);
 	};
@@ -343,13 +348,16 @@ export function generateSchematic(
 		if (headerNet(root)) row.push({ kind: 'start', net: root });
 		lay(row, root);
 		while (branches.length > 0) {
-			const { net, part: next } = branches.shift()!;
+			const { net, part: next, side } = branches.shift()!;
 			if (placed.has(next.id)) continue;
 			const branch: Item[] = [{ kind: 'start', net }];
 			rows.push(branch);
 			joinedByName.add(net);
 			runs.push({ row: branch, index: 1, net, labelled: true });
-			across(branch, net, next);
+			if (side) {
+				branch.push({ kind: 'side', net, part: next });
+				placed.add(next.id);
+			} else across(branch, net, next);
 		}
 	}
 	function headerNet(net: number): boolean {
