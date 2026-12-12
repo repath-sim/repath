@@ -14,7 +14,18 @@
 	 * opposite problem, and belongs in the same list.
 	 */
 	const SHOWN = 6;
-	const warnings = $derived(app.compiled.warnings);
+	const warnings = $derived(app.warnings);
+	/**
+	 * What is wrong on the breadboard, in its strips and holes. Each is marked
+	 * on the board; hovering one here marks it in the accent, as hovering a
+	 * net a failed solve names lights it, and a click selects what it is about.
+	 */
+	const mistakes = $derived(app.boardMistakes);
+	// An entry that goes while hovered gets no pointerleave: its mark goes with it.
+	$effect(() => {
+		const hovered = app.hoverMistake;
+		if (hovered !== null && !mistakes.some((m) => m.id === hovered)) app.hoverMistake = null;
+	});
 	const burnouts = $derived(app.burnouts);
 	const leds = $derived(burnouts.filter((b) => b.kind === 'led').length);
 	const fuses = $derived(burnouts.length - leds);
@@ -123,6 +134,36 @@
 			{#if leds > 0}Add a series resistor.{/if}
 			{#if fuses > 0}Find the overcurrent before you fit a larger fuse.{/if}
 		</p>
+	</section>
+{/if}
+
+{#if mistakes.length > 0}
+	<section class="flex flex-col gap-1.5 rounded-md border border-warn/30 bg-warn/5 p-2" aria-label="Board mistakes">
+		<h3 class="m-0 flex items-center gap-1.5 text-2xs font-semibold text-warn">
+			<TriangleAlert class="size-3.5" /> Check the board
+			<span class="ml-auto font-mono text-3xs font-normal opacity-70">{mistakes.length}</span>
+		</h3>
+		<ul class="m-0 flex list-none flex-col gap-1 p-0 text-2xs leading-snug text-strong">
+			{#each mistakes.slice(0, SHOWN) as mistake (mistake.id)}
+				<li
+					class="rounded-sm {app.hoverMistake === mistake.id ? 'bg-hover' : ''}"
+					onpointerenter={() => (app.hoverMistake = mistake.id)}
+					onpointerleave={() => (app.hoverMistake = null)}
+				>
+					{#if mistake.select}
+						<Pressable
+							class="cursor-pointer border-0 bg-transparent p-0 text-left text-strong hover:underline"
+							onclick={() => (app.selection = [mistake.select!])}>{mistake.message}</Pressable
+						>
+					{:else}
+						{mistake.message}
+					{/if}
+				</li>
+			{/each}
+			{#if mistakes.length > SHOWN}
+				<li class="text-muted">+{mistakes.length - SHOWN} more</li>
+			{/if}
+		</ul>
 	</section>
 {/if}
 
