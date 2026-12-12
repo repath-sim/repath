@@ -4072,6 +4072,10 @@ class AppState {
 		const page = buildConnectivity(this.schematic, [], { names: false });
 		// With block insides too: a name inside a pasted block reaches the page.
 		const pageNamed = flatConnectivity(this.schematic);
+		// Inside a block, with the whole document as well: a supply's name is a
+		// rail on every sheet, so two names wired together here would join two
+		// rails of the drawing, or of another block, that this sheet never shows.
+		const docNamed = this.outside.length > 0 ? flatConnectivity(this.whole) : null;
 		const clip = buildConnectivity({ ...lookup, instances, wires }, [], { names: false });
 
 		const was = this.snapshot();
@@ -4083,7 +4087,8 @@ class AppState {
 			// can still carry two names that join two nets of the page.
 			joined =
 				(lone ? null : joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy)) ??
-				bridgedByPaste(pageNamed, flatConnectivity(this.schematic));
+				bridgedByPaste(pageNamed, flatConnectivity(this.schematic)) ??
+				(docNamed && bridgedByPaste(docNamed, flatConnectivity(this.whole)));
 			if (!joined) return;
 			this.schematic = adopt(JSON.parse(was.document) as Schematic);
 		}

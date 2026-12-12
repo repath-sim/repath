@@ -32,7 +32,9 @@ VCC but set to 5 V and 3.3 V." A label of the same name joins the supply.
 own: a label in it joins only the labels in the same copy of the block, and
 a port is still the way through the box's edge. Boxing up a label whose
 namesake stays outside is refused, since the box would cut the net. Supplies
-are the exception, as the rail they stand for reaches everywhere.
+are the exception, as the rail they stand for reaches everywhere. So a paste
+inside a block is refused when its supplies would join two rails of the
+drawing or of another block, as one on the drawing is.
 
 Drawings from before read as they did, with one difference: supplies at the
 same voltage in different places are now one net with one source. Every
@@ -40,7 +42,7 @@ point is at the voltage it was at, so a run gives the same answer, but the
 scope lists that rail once, and the rail's current is read at the first of
 its symbols.
 
-[#126](https://github.com/repath-sim/repath/pull/126)
+[#126](https://github.com/repath-sim/repath/pull/126), [#127](https://github.com/repath-sim/repath/pull/127)
 
 ---
 
