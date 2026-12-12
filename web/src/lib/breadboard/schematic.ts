@@ -33,13 +33,13 @@
  * a bug in this file, and is not shown.
  */
 
-import { chipOf, defaultParams, definitionFor, pinPosition, rotatePoint } from '../schematic/model';
+import { chipOf, defaultParams, definitionFor, LABEL_TAG, pinPosition, rotatePoint } from '../schematic/model';
 import type { Instance, PinDef, Point, Rotation, Schematic, Wire } from '../schematic/model';
 import { buildConnectivity, pinKey, type Connectivity } from '../schematic/nets';
 import { instanceBounds } from '../schematic/scene';
 import { netNameOf } from '../schematic/model';
-import { holePoint } from './board';
 import { lowerBreadboard, type Breadboard, type LegEnd } from './lower';
+import { endPoint, layTable } from './table';
 
 /** What the drawing adds is known by this prefix: never an id a document gives a part. */
 export const GENERATED = 'generated-';
@@ -111,13 +111,14 @@ export function generateSchematic(
 	const netOf = (part: Instance, pin: PinDef) => connectivity.netOfPin.get(pinKey(part.id, pin.name)) ?? -1;
 	const isGround = (net: number) => connectivity.nets[net]?.isGround ?? false;
 
-	// Where each part is on the board, left to right, for the order of rows and slots.
+	// Where each part is on the table, left to right, for the order of rows and
+	// slots: by its holes, on a board or in the Uno's sockets alike.
+	const table = layTable(schematic, breadboard);
 	const boardX = new Map<string, number>();
 	for (const placement of breadboard.placements) {
 		let x = Infinity;
 		for (const end of Object.values(placement.legs)) {
-			const board = 'on' in end ? breadboard.boards.find((b) => b.id === end.on) : undefined;
-			const at = board && 'on' in end ? holePoint(board, end.hole) : null;
+			const at = 'on' in end ? endPoint(table, end) : null;
 			if (at) x = Math.min(x, at.x);
 		}
 		boardX.set(placement.part, x);
@@ -137,6 +138,9 @@ export function generateSchematic(
 		const chosen = !taken.has(wanted) ? wanted : fallback;
 		let unique = chosen;
 		for (let n = 2; taken.has(unique); n++) unique = `${chosen}${n}`;
+		// A label prints so many characters: a longer name is cut, and two cut
+		// alike would read as one net. It takes a made-up name instead.
+		if (unique.length > LABEL_TAG.chars) return;
 		taken.add(unique);
 		names.set(net, unique);
 	};
@@ -450,7 +454,9 @@ export function generateSchematic(
 	};
 	/** What goes on a pin whose net is not drawn as a wire: a ground symbol under it, else a label. */
 	const attach = (at: Point, direction: Direction, net: number) => {
-		if (net < 0) return;
+		// A pin alone on its net is left open, as on the board: a label there
+		// would join nothing, and be what a compile warns of instead of the pin.
+		if (net < 0 || (!isGround(net) && (connectivity.nets[net]?.pins.length ?? 0) < 2)) return;
 		if (isGround(net) && direction === 'down') ground(at);
 		else label(at, direction, net);
 	};
@@ -709,11 +715,13 @@ export function generateSchematic(
  */
 export function circuitPartition(connectivity: Connectivity, parts: ReadonlySet<string>): string {
 	const byNet = new Map<string, string[]>();
-	for (const [pin, net] of connectivity.netOfPin) {
-		if (!parts.has(pin.slice(0, pin.lastIndexOf(':')))) continue;
-		const key = connectivity.nets[net]?.isGround ? '0V' : String(net);
-		if (!byNet.has(key)) byNet.set(key, []);
-		byNet.get(key)!.push(pin);
+	for (const net of connectivity.nets) {
+		const key = net.isGround ? '0V' : String(net.index);
+		for (const ref of net.pins) {
+			if (!parts.has(ref.instance.id)) continue;
+			if (!byNet.has(key)) byNet.set(key, []);
+			byNet.get(key)!.push(pinKey(ref.instance.id, ref.pin.name));
+		}
 	}
 	return [...byNet.entries()]
 		.map(([key, pins]) => `${key === '0V' ? '0V: ' : ''}${pins.sort().join(' ')}`)
