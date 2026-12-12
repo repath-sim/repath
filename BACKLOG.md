@@ -313,7 +313,9 @@ because each step is what makes the next one worth having:
       block that would join two rails elsewhere is refused (#127), but a wire
       drawn or a supply renamed or set to a new voltage inside a block is not
       checked: it can join two rails of the drawing with no warning, as the
-      same edit on the drawing can.
+      same edit on the drawing can. Nor is a port added inside a block,
+      placed or pasted: each copy gets a new pin on the way out, and a wire
+      outside that ends where it lands is joined to it.
 - [ ] **Text labels** — free text anywhere on the drawing, joining nothing.
 - [ ] **Buses** for digital, with `d[7:0]` notation.
 - [ ] **Align and distribute** on a multi-selection.
