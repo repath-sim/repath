@@ -1309,7 +1309,10 @@ class AppState {
 	/** The sources on the drawing a DC sweep can turn. */
 	dcSources = $derived(sweepSources(this.schematic, this.compiled.netlist));
 	/** The one it does turn. */
-	dcSwept = $derived(pickSweepSource(this.dcSources, sweptRail(this.schematic, this.dcSources, this.dcSource)));
+	dcSwept = $derived.by(() => {
+		const wanted = sweptRail(this.schematic, this.dcSources, this.dcSource);
+		return wanted === null ? null : pickSweepSource(this.dcSources, wanted);
+	});
 	/** The values the sweep would solve at, or why it cannot. */
 	dcPlan = $derived(dcSweepValues(this.dcStart, this.dcStop, this.dcStep));
 	/** The parts whose current a DC sweep could plot. */
@@ -4076,10 +4079,11 @@ class AppState {
 		let joined: [string, string] | null = null;
 		for (const { dx, dy } of offsets) {
 			const copyOf = this.pasteAt(dx, dy, reached);
-			joined = lone
-				? null
-				: (joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy) ??
-					bridgedByPaste(pageNamed, flatConnectivity(this.schematic)));
+			// A lone part meets what it lands on as placing it would, but a block
+			// can still carry two names that join two nets of the page.
+			joined =
+				(lone ? null : joinedByPaste(page, clip, buildConnectivity(this.schematic, [], { names: false }), copyOf, dx, dy)) ??
+				bridgedByPaste(pageNamed, flatConnectivity(this.schematic));
 			if (!joined) return;
 			this.schematic = adopt(JSON.parse(was.document) as Schematic);
 		}

@@ -436,9 +436,16 @@ export function compileSchematic(
 	// boxes themselves still standing where their pins are.
 	const unfolded = unfoldBlocks(sheet);
 	const connectivity = buildConnectivity(unfolded.schematic, [...unfolded.ties, ...ties]);
-	const signature = compileSignature(sheet, unfolded.schematic, connectivity, temperature, seed, family);
+	// The runs of wire alone, which the rail check reads: a jumper between two
+	// runs a name already joins changes nothing else the signature sees.
+	const supplies = unfolded.schematic.instances.filter((i) => i.kind === 'supply');
+	const runs =
+		supplies.length > 1 ? buildConnectivity(unfolded.schematic, [...unfolded.ties, ...ties], { names: false }) : null;
+	const signature =
+		compileSignature(sheet, unfolded.schematic, connectivity, temperature, seed, family) +
+		(runs ? `\nruns|${supplies.map((i) => runs.netOfPin.get(pinKey(i.id, 'v'))).join(',')}` : '');
 	if (lastCompile?.signature === signature) return { ...lastCompile.result, connectivity };
-	const result = compileFresh(sheet, temperature, seed, family, unfolded, connectivity, ties);
+	const result = compileFresh(sheet, temperature, seed, family, unfolded, connectivity, runs);
 	lastCompile = { signature, result };
 	return result;
 }
@@ -450,7 +457,7 @@ function compileFresh(
 	family: string,
 	unfolded: ReturnType<typeof unfoldBlocks>,
 	connectivity: Connectivity,
-	ties: readonly Tie[] = []
+	runs: Connectivity | null
 ): CompileResult {
 	const schematic = unfolded.schematic;
 	const errors: string[] = [];
@@ -601,8 +608,7 @@ function compileFresh(
 	// without a word, so that is refused; a disagreement inside one run is
 	// the old warning below. Said once per net.
 	const nameClash = new Set<number>();
-	if (supplies.length > 1) {
-		const runs = buildConnectivity(schematic, [...unfolded.ties, ...ties], { names: false });
+	if (runs) {
 		const holder = new Map<number, { name: string; volts: number }>();
 		const runHolder = new Map<number, { name: string; volts: number }>();
 		for (const instance of supplies) {
