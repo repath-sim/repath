@@ -236,7 +236,9 @@ function reach(connectivity: Connectivity, schematic: Schematic, skip: string | 
 		return i;
 	};
 	for (const instance of schematic.instances) {
-		if (instance.id === skip) continue;
+		// A board's pins are not one conductor: what it joins inside, its GND
+		// pins, is one net already, and the rest are driven or do nothing.
+		if (instance.id === skip || chipOf(instance.kind)?.board) continue;
 		const nets = definitionFor(instance)
 			.pins.map((pin) => connectivity.netOfPin.get(pinKey(instance.id, pin.name)))
 			.filter((net): net is number => net !== undefined);
@@ -245,14 +247,30 @@ function reach(connectivity: Connectivity, schematic: Schematic, skip: string | 
 	return find;
 }
 
-/** A part that can power a rail: a battery, a supply, the reference, or a board on its cable as the Uno is. */
-function powers(instance: Instance): boolean {
-	return (
-		instance.kind === 'battery' ||
-		instance.kind === 'supply' ||
-		instance.kind === 'ground' ||
-		chipOf(instance.kind)?.board !== undefined
-	);
+/**
+ * The pins of a board on its cable, as the Uno is, that can power a rail:
+ * its supplies and ground, and the port pins its program drives. Not VIN,
+ * AREF or RESET, which drive nothing.
+ */
+function boardSources(kind: string): ReadonlySet<string> {
+	const chip = chipOf(kind);
+	const pins = new Set<string>();
+	if (!chip?.board) return pins;
+	if (chip.power) {
+		for (const rail of Object.keys(chip.power.rails)) pins.add(rail);
+		pins.add(chip.power.ground);
+	}
+	for (const block of chip.blocks ?? []) {
+		for (const port of block.ports ?? []) pins.add(block.legs?.[port] ?? port);
+	}
+	for (const group of chip.joined ?? []) if (group.some((pin) => pins.has(pin))) group.forEach((pin) => pins.add(pin));
+	return pins;
+}
+
+/** Can this pin power a rail: a battery's, a supply's, the reference, or a board's that drives? */
+function powers(instance: Instance, pin: string): boolean {
+	if (instance.kind === 'battery' || instance.kind === 'supply' || instance.kind === 'ground') return true;
+	return boardSources(instance.kind).has(pin);
 }
 
 /**
@@ -396,7 +414,7 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 	const reached = reach(connectivity, board.lowered.schematic, null);
 	const powered = new Set<number>();
 	for (const net of connectivity.nets) {
-		if (net.isGround || net.pins.some((ref) => powers(ref.instance))) powered.add(reached(net.index));
+		if (net.isGround || net.pins.some((ref) => powers(ref.instance, ref.pin.name))) powered.add(reached(net.index));
 	}
 	for (const id of plugged.boards) {
 		for (const [side, sign] of [
