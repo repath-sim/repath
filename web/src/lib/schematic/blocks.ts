@@ -297,6 +297,47 @@ export function reattachCopies(
 }
 
 /**
+ * A new pin on a placed block that lands on something already there — a
+ * wire, or another part's pin — named with what it lands on; or null.
+ *
+ * A port added inside a block is a new pin on every copy of it, and where
+ * that pin comes down is decided by the port's place in its column, not by
+ * anyone looking at the drawing outside. A wire that already ended there
+ * would be joined to it with nothing said. `added` maps a block's kind to
+ * the names of its new pins. The drawing and the inside of every block in it
+ * are searched, so the catalog must already draw the copies with their new
+ * pins.
+ */
+export function landedPin(
+	drawing: Schematic,
+	added: ReadonlyMap<string, ReadonlySet<string>>
+): [string, string] | null {
+	for (const sheet of [drawing, ...(drawing.blocks ?? []).map((block) => interior(block, drawing))]) {
+		if (!sheet.instances.some((i) => added.has(i.kind))) continue;
+		const connectivity = buildConnectivity(sheet, [], { names: false });
+		for (const placed of sheet.instances) {
+			const fresh = added.get(placed.kind);
+			if (!fresh) continue;
+			for (const pin of definitionFor(placed).pins) {
+				const key = pinKey(placed.id, pin.name);
+				if (!fresh.has(pin.name) || connectivity.lone?.has(key)) continue;
+				const index = connectivity.netOfPin.get(key);
+				if (index === undefined) continue;
+				const other = connectivity.nets[index].pins.find(
+					(ref) => ref.instance.id !== placed.id || ref.pin.name !== pin.name
+				);
+				const at = pinPosition(placed, pin);
+				return [
+					`${placed.name}.${pin.name}`,
+					other ? `${other.instance.name}.${other.pin.name}` : `the wire at ${at.x}, ${at.y}`
+				];
+			}
+		}
+	}
+	return null;
+}
+
+/**
  * Where the wires to a placed block may have been left by a narrower box.
  *
  * The body grew to fit the block's name. Before it did, it was sized for the
