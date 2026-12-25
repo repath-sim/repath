@@ -2,7 +2,7 @@
  * The run on a board at the playhead: what `LiveBoard` holds, read from the
  * app once a frame.
  *
- * Both views of the board show the same run, the flat one with `drawLive`
+ * Both views of the board show the same run, the flat one with `drawVoltages` and `drawLive`
  * and the 3D one with its pieces. They take it from here, so the two cannot
  * come to differ in what is lit.
  */

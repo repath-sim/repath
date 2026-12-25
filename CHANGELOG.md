@@ -15,6 +15,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 25 December 2026 — Jumpers lie over the holes
+
+**On the flat breadboard, a jumper covers the holes it passes over.** While the
+circuit ran, the coloured holes showed through the jumpers and the parts, as if
+these went under the board.
+([#180](https://github.com/repath-sim/repath/pull/180))
+
 ### 23 December 2026 — A debugger for the sketch
 
 **Stop an Arduino sketch at a line, and the whole circuit stops with it.** After

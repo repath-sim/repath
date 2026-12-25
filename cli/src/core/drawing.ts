@@ -4,7 +4,7 @@
  * Nothing here knows how a canvas is made: that is the host's to say.
  */
 
-import { drawBreadboard, drawModules, drawTable } from '$lib/breadboard/draw';
+import { BOARD_LAYERS, drawTable } from '$lib/breadboard/draw';
 import { COLUMNS, holeOffset, PITCH } from '$lib/breadboard/board';
 import { layTable } from '$lib/breadboard/table';
 import { rectFromBounds, type Rect } from '$lib/canvas/geometry';
@@ -62,8 +62,7 @@ export function pictureOf(circuit: Circuit, size: { width: number; height: numbe
 					faultParts: new Set<string>(),
 					mistakes: circuit.board.mistakes
 				};
-				drawBreadboard(painter, board);
-				drawModules(painter, board, null);
+				for (const draw of Object.values(BOARD_LAYERS)) draw(painter, board, null);
 				return;
 			}
 			drawSchematic(

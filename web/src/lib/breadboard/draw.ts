@@ -116,9 +116,30 @@ export function drawTable(painter: Painter, theme: Theme, visible: Rect): void {
 	painter.rect(visible, { color: theme.background });
 }
 
-/** The boards, the Uno, the jumpers and the parts. */
-export function drawBreadboard(painter: Painter, view: BreadboardView): void {
+/**
+ * What the board is painted in, bottom first, each on a canvas of its own. The
+ * voltages change all through a run but lie on the board, under the jumpers and
+ * the parts, which cover holes: they cannot go on top with the rest of the run.
+ */
+export const BOARD_LAYERS: Readonly<
+	Record<'board' | 'voltages' | 'parts' | 'dynamic', (painter: Painter, view: BreadboardView, live: LiveBoard | null) => void>
+> = {
+	board: drawBoards,
+	voltages: (painter, view, live) => live && drawVoltages(painter, view, live),
+	parts: drawParts,
+	dynamic: (painter, view, live) => {
+		drawModules(painter, view, live);
+		if (live) drawLive(painter, view, live);
+	}
+};
+
+/** The bare boards. */
+export function drawBoards(painter: Painter, view: BreadboardView): void {
 	for (const board of view.breadboard.boards) drawBoard(painter, view, board);
+}
+
+/** What is on the boards and beside them: the Uno, the jumpers and the parts. */
+export function drawParts(painter: Painter, view: BreadboardView): void {
 	for (const [id, at] of view.table.holders) {
 		const instance = view.schematic.instances.find((i) => i.id === id);
 		if (instance) drawHolder(painter, view, instance, at);
@@ -261,7 +282,7 @@ function modulePaths(kind: string, module: Module): SymbolPaths {
  * What the modules beside the board show, at the instant shown: with no run,
  * a servo's horn where every servo starts.
  */
-export function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | null): void {
+function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | null): void {
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
 	for (const [id, at] of view.table.holders) {
 		const instance = instances.get(id);
@@ -657,29 +678,31 @@ function drawTo92(painter: Painter, instance: Instance, print: string, legs: rea
 	drawName(painter, instance.name, { x: at.x, y: at.y + radius + 0.45 * PITCH });
 }
 
-/**
- * The run on the board: each hole tinted with its net's voltage, the LEDs lit
- * by their current or burnt, the Uno's own LEDs, and a button held down.
- */
-export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard): void {
-	if (live.showVoltage) {
-		const half = HOLE_SIZE / 2;
-		for (const board of view.breadboard.boards) {
-			for (const name of HOLES) {
-				const net = view.holeNet.get(holeKey(board.id, name));
-				// A marked net keeps its mark: it is what someone is looking at.
-				if (net === undefined || live.floating.has(net) || marked(view, net, stripKey(board.id, STRIP_OF.get(name)!))) continue;
-				const volts = live.netVoltage.get(net);
-				if (volts === undefined) continue;
-				const offset = holeOffset(name)!;
-				painter.rect(
-					{ x: board.x + offset.x - half, y: board.y + offset.y - half, w: HOLE_SIZE, h: HOLE_SIZE },
-					{ color: voltageColour(volts, live.voltageRange) }
-				);
-			}
+/** Each hole tinted with its net's voltage. */
+export function drawVoltages(painter: Painter, view: BreadboardView, live: LiveBoard): void {
+	if (!live.showVoltage) return;
+	const half = HOLE_SIZE / 2;
+	for (const board of view.breadboard.boards) {
+		for (const name of HOLES) {
+			const net = view.holeNet.get(holeKey(board.id, name));
+			// A marked net keeps its mark: it is what someone is looking at.
+			if (net === undefined || live.floating.has(net) || marked(view, net, stripKey(board.id, STRIP_OF.get(name)!))) continue;
+			const volts = live.netVoltage.get(net);
+			if (volts === undefined) continue;
+			const offset = holeOffset(name)!;
+			painter.rect(
+				{ x: board.x + offset.x - half, y: board.y + offset.y - half, w: HOLE_SIZE, h: HOLE_SIZE },
+				{ color: voltageColour(volts, live.voltageRange) }
+			);
 		}
 	}
+}
 
+/**
+ * The run on the parts: the LEDs lit by their current or burnt, the Uno's own
+ * LEDs, and a button held down.
+ */
+export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard): void {
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);

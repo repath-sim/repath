@@ -11,7 +11,7 @@
 	import { say as inLanguage, t } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter, type Rect, type SceneItem, type SnapPoint, type Tool } from '$lib/canvas';
-	import { drawBreadboard, drawLive, drawModules, drawTable, partBody, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
+	import { BOARD_LAYERS, drawTable, partBody, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
 	import { PITCH, stripOf } from '$lib/breadboard/board';
 	import { jumperPath, onBoard, segmentDistance } from '$lib/breadboard/edit';
 	import { socketPrint } from '$lib/breadboard/footprints';
@@ -156,8 +156,15 @@
 		if (!host) return;
 		theme = readTheme(host);
 		setCurrentTheme(theme);
+		const painted = Object.entries(BOARD_LAYERS).map(([layer, draw]) => {
+			const paint = (painter: Painter) => {
+				const shown = view();
+				if (shown) draw(painter, shown, live);
+			};
+			return [layer, paint] as const;
+		});
 		const created = new CanvasEditor(host, {
-			layers: ['table', 'board', 'dynamic', 'overlay'],
+			layers: ['table', ...painted.map(([layer]) => layer), 'overlay'],
 			overlayLayer: 'overlay',
 			gridSize: PITCH,
 			hitTolerance: 7,
@@ -170,16 +177,7 @@
 			},
 			render: {
 				table: (painter: Painter, e: CanvasEditor) => drawTable(painter, theme!, e.visibleBounds),
-				board: (painter: Painter) => {
-					const shown = view();
-					if (shown) drawBreadboard(painter, shown);
-				},
-				dynamic: (painter: Painter) => {
-					const shown = view();
-					if (!shown) return;
-					drawModules(painter, shown, live);
-					if (live) drawLive(painter, shown, live);
-				},
+				...Object.fromEntries(painted),
 				overlay: () => {}
 			}
 		});
@@ -278,12 +276,12 @@
 		}
 		active.scene.replaceAll(items);
 		active.snap.rebuild(points);
-		active.invalidate('board', 'dynamic', 'overlay');
+		active.invalidate('board', 'voltages', 'parts', 'dynamic', 'overlay');
 	});
 
 	$effect(() => {
 		void [app.hoverNet, faultNets, faultParts, compiled, selection, drawnText(app.schematic), app.boardMistakes, app.hoverMistake];
-		editor?.invalidate('board', 'dynamic');
+		editor?.invalidate('board', 'voltages', 'parts', 'dynamic');
 	});
 
 	// Another circuit, by undo or anything else, has other nets: the hovered
@@ -310,7 +308,7 @@
 		if (!active || typeof document === 'undefined' || !document.fonts) return;
 		let alive = true;
 		void document.fonts.load('12px "Geist Mono Variable"').then(() => {
-			if (alive) active.invalidate('board', 'dynamic');
+			if (alive) active.invalidate('board', 'voltages', 'parts', 'dynamic');
 		});
 		return () => (alive = false);
 	});
@@ -325,7 +323,7 @@
 			untrack(() => {
 				if (live) {
 					live = null;
-					active.invalidate('dynamic');
+					active.invalidate('voltages', 'dynamic');
 				}
 				hoverVolts = null;
 			});
@@ -341,12 +339,12 @@
 				const volts = net === null ? undefined : sampled.netVoltage.get(net);
 				const text = volts === undefined || sampled.floating.has(net!) ? null : formatWithUnit(volts, 'V');
 				if (text !== hoverVolts) hoverVolts = text;
-				active.invalidate('dynamic');
+				active.invalidate('voltages', 'dynamic');
 			} else {
 				if (hoverVolts !== null) hoverVolts = null;
 				if (live) {
 					live = null;
-					active.invalidate('dynamic');
+					active.invalidate('voltages', 'dynamic');
 				}
 			}
 			frame = requestAnimationFrame(step);
@@ -355,7 +353,7 @@
 		return () => {
 			cancelAnimationFrame(frame);
 			live = null;
-			editor?.invalidate('dynamic');
+			editor?.invalidate('voltages', 'dynamic');
 		};
 	});
 
