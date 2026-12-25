@@ -282,7 +282,7 @@ function modulePaths(kind: string, module: Module): SymbolPaths {
  * What the modules beside the board show, at the instant shown: with no run,
  * a servo's horn where every servo starts.
  */
-export function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | null): void {
+function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | null): void {
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
 	for (const [id, at] of view.table.holders) {
 		const instance = instances.get(id);
