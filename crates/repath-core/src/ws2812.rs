@@ -306,6 +306,9 @@ impl DigitalDevice for Ws2812 {
             if let Some(fell) = self.fell {
                 let left = fell + RESET - ctx.now;
                 if left > ROUNDING { self.wake_in(ctx, left) } else { self.show(ctx.now) }
+            } else if self.passing {
+                // DIN is held high, and DOUT with it for as long as there is a supply.
+                if self.rose.is_none() { self.cut_short(ctx) } else { self.wake_in(ctx, RESET) }
             }
         }
     }
@@ -583,10 +586,19 @@ mod tests {
         line = line.pulse(20e-3, 1e-3);
         for back in [f64::INFINITY, rise + 12e-3] {
             let off = |t: f64| t > rise && t < back;
-            let domain = strips(line.clone(), &[1, 1], |t| if off(t) { 0.0 } else { 5.0 });
-            let dout = led(&domain, "LED0").dout;
-            assert_eq!(domain.state(dout), Logic::Low, "supply back at {back}");
+            // With DIN low again, and with DIN still high.
+            for short in [0.0, 5e-3] {
+                let mut line = line.clone();
+                line.now -= short;
+                let domain = strips(line, &[1, 1], |t| if off(t) { 0.0 } else { 5.0 });
+                let dout = led(&domain, "LED0").dout;
+                assert_eq!(domain.state(dout), Logic::Low, "supply back at {back}, {short}");
+            }
         }
+        // With its supply it holds DOUT high for as long as DIN is.
+        line.now -= 5e-3;
+        let domain = strips(line, &[1, 1], |_| 5.0);
+        assert_eq!(domain.state(led(&domain, "LED0").dout), Logic::High);
     }
 
     fn supplied() -> TransientResult {
