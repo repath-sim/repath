@@ -13,6 +13,7 @@ import type { Point, Schematic } from '../../schematic/model';
 import { edges } from '../bodies';
 import { holeKey, type Breadboard } from '../lower';
 import { bodiesOn, placeOf } from '../room';
+import { thin } from './curve';
 import { apexRise, heightAt, highAt, JUMPER_RADIUS, SLEEVE, wireSamples, type Rise } from './models/jumper';
 import type { Piece } from './pieces';
 import { MM, type Vec3 } from './space';
@@ -492,7 +493,8 @@ export function overBodies(path: Vec3[], radius: number, bodies: Obstacles, own:
 	const up = [...needs];
 	for (let i = 1; i < up.length; i++) up[i] = Math.max(up[i], up[i - 1] - LEG.slope * (along[i] - along[i - 1]));
 	for (let i = up.length - 2; i >= 0; i--) up[i] = Math.max(up[i], up[i + 1] - LEG.slope * (along[i + 1] - along[i]));
-	return points.map((p, i): Vec3 => (i === 0 || i === points.length - 1 ? p : [p[0], Math.max(p[1], up[i]), p[2]]));
+	// Only the points its shape needs: a leg's tube is as many triangles as it has points.
+	return thin(points.map((p, i): Vec3 => (i === 0 || i === points.length - 1 ? p : [p[0], Math.max(p[1], up[i]), p[2]])));
 }
 
 /** How far a point is from an outline, less than none inside it, and the unit way out of it from there. */

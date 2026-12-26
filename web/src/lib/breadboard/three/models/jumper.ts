@@ -69,8 +69,6 @@ const ARCH_STEPS = 96;
 const PLAN_STEPS = 128;
 /** Enough to tell what a bent wire passes over. */
 const SAMPLE_STEPS = 32;
-/** A wire led to one side is seen bending from over the board too: it takes finer pieces than an arch. */
-const BENT_TURN = (7 * Math.PI) / 180;
 
 /** A wire seen from above, how far along it each of its points is, and which of them each bend pulls. */
 function plan(from: Vec3, to: Vec3, bends: readonly Point[], steps = PLAN_STEPS): { points: Vec3[]; along: number[]; pulls: number[] } {
@@ -135,7 +133,7 @@ export function wirePath(from: Vec3, to: Vec3, bends: readonly Point[] = [], ris
 		return [a[0] + (b[0] - a[0]) * f, heightAt(from, to, rise, t), a[2] + (b[2] - a[2]) * f];
 	});
 	// The top of the arch is a point of it, however straight it is there.
-	return [from, ...thin(points, new Set([ARCH_STEPS / 2]), bends.length > 0 ? BENT_TURN : undefined), to];
+	return [from, ...thin(points, new Set([ARCH_STEPS / 2])), to];
 }
 
 /** How close to the snap and to what it climbs a long lead leaves the table. */
