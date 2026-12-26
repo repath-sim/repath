@@ -272,12 +272,12 @@ export class Acquisition {
 	}
 
 	/** Stop the sweep before each of these instructions of a microcontroller. */
-	setBreakpoints(name: string, words: Uint16Array): void {
+	setBreakpoints(name: string, words: Uint32Array): void {
 		this.run.setBreakpoints(name, words);
 	}
 
 	/** Stop the sweep once, at one of `targets`; see `LiveRun.setStep`. */
-	setStep(name: string, targets: Uint16Array | null, interrupts = false): void {
+	setStep(name: string, targets: Uint32Array | null, interrupts = false): void {
 		this.run.setStep(name, targets, interrupts);
 	}
 

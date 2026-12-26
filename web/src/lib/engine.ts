@@ -256,6 +256,8 @@ export async function runTransient(
 export interface SerialByte {
 	time: number;
 	byte: number;
+	/** Which USART of a chip with several, by its number; left out for the first. */
+	port?: number;
 }
 
 /**
@@ -540,7 +542,7 @@ export class LiveRun {
 	}
 
 	/** Stop the run before each of these instructions of a chip, by word address. */
-	setBreakpoints(name: string, words: Uint16Array): void {
+	setBreakpoints(name: string, words: Uint32Array): void {
 		if (!this.freed) this.simulation.setBreakpoints(name, words);
 	}
 
@@ -548,7 +550,7 @@ export class LiveRun {
 	 * Stop the run once, at the first of `targets` a chip gets to: word addresses, each
 	 * followed by the lowest stack pointer to stop there with. Null gives the step up.
 	 */
-	setStep(name: string, targets: Uint16Array | null, interrupts = false): void {
+	setStep(name: string, targets: Uint32Array | null, interrupts = false): void {
 		if (this.freed) return;
 		if (targets) this.simulation.setStep(name, targets, interrupts);
 		else this.simulation.clearStep(name);

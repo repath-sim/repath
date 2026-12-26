@@ -108,7 +108,7 @@ class Debugger implements DebugListener {
 	private arm(run: Acquisition, chip: Chip): void {
 		const name = this.nameOf(chip);
 		const stops = chip.breakpoints.flatMap((line) => chip.program.stopsOn(line));
-		if (name) run.setBreakpoints(name, Uint16Array.from(new Set(stops.map((stop) => stop.address / 2))));
+		if (name) run.setBreakpoints(name, Uint32Array.from(new Set(stops.map((stop) => stop.address / 2))));
 	}
 
 	// -- What the runs say ---------------------------------------------------
@@ -236,7 +236,7 @@ class Debugger implements DebugListener {
 
 	private send(name: string, id: string, targets: Target[], interrupts: boolean): void {
 		this.step = { id, targets };
-		this.run!.setStep(name, Uint16Array.from(targets.flatMap((t) => [t.address / 2, t.floor])), interrupts);
+		this.run!.setStep(name, Uint32Array.from(targets.flatMap((t) => [t.address / 2, t.floor])), interrupts);
 		if (app.playing) return;
 		this.leave();
 		this.stepping = true;

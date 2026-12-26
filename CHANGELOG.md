@@ -15,6 +15,26 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — Sketches run twice as fast
+
+**An Arduino takes about half the time to simulate.** Before each instruction the
+engine asked every part of the chip if it had an interrupt to serve. It now asks
+only after something happened that could make one. What a sketch does is the same,
+to the cycle. A circuit where most of the work is in its analog parts gains less.
+
+The engine can also run the ATmega2560 of an Arduino Mega, all 256 KB of its
+flash. The board is not in the palette yet.
+([#189](https://github.com/repath-sim/repath/pull/189))
+
+### 26 December 2026 — The scope draws only what happened
+
+**A busy logic lane no longer shows a signal that is not there.** Where a net
+switches faster than the screen can show, its lane is now a solid band with no
+line over it: the line that was there read as a slow square wave. A lane also
+stops where the run has got to, as the traces above it do, and with the plot
+split each name has a line of its own instead of lying across its trace.
+([#191](https://github.com/repath-sim/repath/pull/191))
+
 ### 26 December 2026 — Nothing plugs in under a part
 
 **A hole that a part is over now takes nothing.** A potentiometer, a push button

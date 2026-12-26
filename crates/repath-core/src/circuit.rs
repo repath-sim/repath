@@ -584,10 +584,10 @@ impl Circuit {
         let buses: Vec<(String, bool)> = (self.digital.devices().enumerate())
             .filter_map(|(index, device)| {
                 let mcu = device.as_any().downcast_ref::<Mcu>()?;
-                let seen = mcu.i2c_nets().any(|net| {
+                let seen = mcu.i2c_nets().into_iter().any(|net| {
                     nets.contains(&net) || self.digital.listeners(net).iter().any(|&d| d != index)
                 });
-                Some((mcu.name.clone(), seen))
+                Some((mcu.name().to_owned(), seen))
             })
             .collect();
         for (name, seen) in buses {
@@ -598,7 +598,7 @@ impl Circuit {
     /// Stop a microcontroller, and with it the circuit, before each of these
     /// instructions, by word address: a debugger's breakpoints, in place of the
     /// ones it had. Returns whether there is such a microcontroller.
-    pub fn set_breakpoints(&mut self, name: &str, words: Vec<u16>) -> bool {
+    pub fn set_breakpoints(&mut self, name: &str, words: Vec<u32>) -> bool {
         self.debug(name, |mcu, ctx| mcu.set_breakpoints(ctx, words))
     }
 
@@ -611,7 +611,7 @@ impl Circuit {
     /// Give up every step under way: one chip has stopped, and the steps of the
     /// others were for a run that ended there.
     pub fn end_steps(&mut self) {
-        let names: Vec<String> = self.mcus().map(|mcu| mcu.name.clone()).collect();
+        let names: Vec<String> = self.mcus().map(|mcu| mcu.name().to_owned()).collect();
         for name in names {
             self.set_step(&name, None);
         }
@@ -627,7 +627,7 @@ impl Circuit {
     /// The registers and memory of a microcontroller at `time`, an instant the
     /// digital side stands at.
     pub fn snapshot(&self, name: &str, time: f64) -> Option<Snapshot> {
-        self.mcus().find(|mcu| mcu.name == name).map(|mcu| mcu.snapshot(time))
+        self.mcus().find(|mcu| mcu.name() == name).map(|mcu| mcu.snapshot(time))
     }
 
     fn mcus(&self) -> impl Iterator<Item = &Mcu> {
