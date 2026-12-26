@@ -74,6 +74,18 @@ import {
 	ULTRASONIC_LEGS,
 	ultrasonicLegX
 } from './ultrasonic';
+import {
+	PIXEL_BOARD,
+	PIXEL_LEGS,
+	PIXEL_LEG_X,
+	PIXEL_OUT_X,
+	PIXELS_KIND,
+	type PixelParams,
+	pixelCount,
+	pixelLegY,
+	pixelShape,
+	symbolPixels
+} from './ws2812';
 import { MOTOR_RADIUS } from './motor';
 
 export type Shape =
@@ -213,6 +225,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 			return `label:${params.across ? 'across' : 'along'}`;
 		case 'potentiometer':
 			return `potentiometer:${wiperStep(params)}`;
+		case PIXELS_KIND:
+			return `${kind}:${pixelShape(params as PixelParams)}:${pixelCount(params as PixelParams)}`;
 		case SERVO_KIND:
 			return `servo:${params.horn === 'live' ? 'live' : 'rest'}`;
 		case 'and':
@@ -1142,6 +1156,7 @@ export function symbolGeometry(
 	else if (kind === 'label') geometry = labelSymbol(!!params.across);
 	else if (kind === 'potentiometer') geometry = potentiometer(wiperStep(params), standard);
 	else if (kind === ULTRASONIC_KIND) geometry = ultrasonicSymbol();
+	else if (kind === PIXELS_KIND) geometry = pixelsSymbol(params as PixelParams);
 	else if (kind === SERVO_KIND) geometry = servoSymbol(params.horn !== 'live');
 	else if (GATES.has(kind)) {
 		geometry = gate(kind, gateInputCount(params as Record<string, number | string>), standard);
@@ -1183,6 +1198,33 @@ function ultrasonicSymbol(): SymbolGeometry {
 				fine: true
 			}))
 		]
+	};
+}
+
+/** Addressable LEDs from the front. What lights them is painted on the live layer. */
+function pixelsSymbol(params: PixelParams): SymbolGeometry {
+	const { spots, radius } = symbolPixels(params);
+	const right = PIXEL_BOARD.x + PIXEL_BOARD.w;
+	const label = (text: string, x: number, y: number, anchor: 'start' | 'end') => ({ x, y: y + 0.5, text, size: 5, anchor, fine: true });
+	return {
+		shapes: [
+			rectShape(PIXEL_BOARD),
+			...spots.map(({ x, y }) => ({ kind: 'circle' as const, cx: x, cy: y, r: radius })),
+			...PIXEL_LEGS.map((_, i) => path(`M${PIXEL_LEG_X} ${pixelLegY(i)} H${PIXEL_BOARD.x}`)),
+			path(`M${right} 0 H${PIXEL_OUT_X}`)
+		],
+		labels: [
+			...PIXEL_LEGS.map((leg, i) => label(leg, PIXEL_BOARD.x + 2, pixelLegY(i), 'start')),
+			label('DOUT', right - 2, 0, 'end')
+		],
+		icon: {
+			shapes: [
+				{ kind: 'rect', x: -34, y: -14, w: 68, h: 28 },
+				...[-21, 0, 21].map((cx) => ({ kind: 'circle' as const, cx, cy: 0, r: 6 })),
+				path('M-44 -8 H-34 M-44 0 H-34 M-44 8 H-34 M34 0 H44')
+			],
+			labels: []
+		}
 	};
 }
 

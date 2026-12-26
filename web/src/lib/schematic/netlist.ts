@@ -27,6 +27,16 @@ import {
 	sensorVoltage
 } from './temperature';
 import { MOTOR_KIND, motorComponents } from './motor';
+import {
+	PIXEL_HIGH,
+	PIXEL_LEGS,
+	PIXEL_LOW,
+	PIXEL_QUIESCENT,
+	PIXEL_SUPPLY,
+	PIXELS_KIND,
+	pixelCount,
+	pixelsDevice
+} from './ws2812';
 import { ULTRASONIC_KIND, ULTRASONIC_SUPPLY_CURRENT, ultrasonicDeviceName, VOLTS_PER_CM } from './ultrasonic';
 import {
 	analogTerminals,
@@ -380,7 +390,8 @@ const NO_DC_PATH = new Set([
 	MATRIX_KIND,
 	SERVO_KIND,
 	TEMPERATURE_KIND,
-	ULTRASONIC_KIND
+	ULTRASONIC_KIND,
+	PIXELS_KIND
 ]);
 
 /** The last compile, and what it was a compile of. */
@@ -1998,6 +2009,48 @@ function compileFresh(
 				);
 				break;
 			}
+			// The engine's `ws2812` on DIN and DOUT, and what it draws from its supply
+			// under the part's own name: how much is for the colours it is sent.
+			case PIXELS_KIND: {
+				const unpowered = chipUnpowered(instance, schematic, connectivity);
+				if (unpowered) {
+					unpoweredChips++;
+					warnings.push(later('{name} is not powered: {reason} Its LEDs stay dark.', { name, reason: unpowered }));
+					break;
+				}
+				const legNet = (leg: string) => connectivity.netOfPin.get(pinKey(instance.id, leg));
+				const [high, low] = [restingVolts(legNet('VCC')), restingVolts(legNet('GND'))];
+				if (high !== undefined && low !== undefined) {
+					const volts = high - low;
+					if (volts < PIXEL_SUPPLY.least || volts > PIXEL_SUPPLY.most) {
+						warnings.push(
+							later('{name} has a {volts} V supply and needs {least} V to {most} V. Its LEDs stay dark.', {
+								name,
+								volts: Number(volts.toPrecision(3)),
+								least: PIXEL_SUPPLY.least,
+								most: PIXEL_SUPPLY.most
+							})
+						);
+					}
+				}
+				const [firstComponent, firstDevice] = [components.length, devices.length];
+				const [plus, minus] = [analogOf(instance, 'VCC'), analogOf(instance, 'GND')];
+				const count = pixelCount(instance.params);
+				components.push({ type: 'supply_current', name, plus, minus, current: count * PIXEL_QUIESCENT });
+				devices.push({
+					type: 'ws2812',
+					name: pixelsDevice(name),
+					count,
+					din: digitalOf(instance, 'DIN'),
+					dout: digitalOf(instance, 'DOUT'),
+					plus,
+					minus,
+					draws: name,
+					wake: `wake_${instance.id}`
+				});
+				closeSupply(instance, [...PIXEL_LEGS, 'DOUT'], 'VCC', 'GND', null, firstComponent, firstDevice);
+				break;
+			}
 			// The engine's `servo`, reading the pulses on SIG, and its load on the
 			// supply as a resistor under the part's own name, so the current it
 			// draws reads off it like any part's. One with no supply never moves,
@@ -2574,6 +2627,15 @@ function compileFresh(
 		return { family: { ...base, v_ih: MCU_RISING * 5, v_il: MCU_FALLING * 5 } };
 	};
 
+	/** A net that only addressable LEDs read is read with their thresholds, shares of their own supply. */
+	const pixelThresholds = (net: Net): Record<string, unknown> | null => {
+		const readers = net.pins.filter((ref) => ref.pin.domain === 'digital' && ref.pin.direction !== 'out');
+		if (readers.length === 0 || readers.some((ref) => ref.instance.kind !== PIXELS_KIND)) return null;
+		const [supply, ground] = [nodeOf(readers[0].instance, 'VCC'), nodeOf(readers[0].instance, 'GND')];
+		if (!supply) return null;
+		return { family: { ...logicFamily(family), v_ih: PIXEL_HIGH, v_il: PIXEL_LOW }, reference: [supply, ground ?? 'gnd'] };
+	};
+
 	// ---- automatic bridges ----------------------------------------------
 	const bridges: unknown[] = [...chipBridges];
 	// A bridge is named after its net, and a part can be named anything —
@@ -2642,7 +2704,7 @@ function compileFresh(
 				node: entry.analog,
 				net: entry.readBack ?? entry.digital,
 				delay: 0,
-				...mcuThresholds(net)
+				...(pixelThresholds(net) ?? mcuThresholds(net))
 			});
 		}
 	}

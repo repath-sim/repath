@@ -12,7 +12,7 @@ import { PITCH } from '../../board';
 import { BOARD_COLOURS, HOLE_SIZE, lensInk } from '../../colours';
 import { socketsOf } from '../../footprints';
 import { holeKey } from '../../lower';
-import { holderShape, moduleOf } from '../../modules';
+import { PIXEL, holderShape, lookOf, moduleOf } from '../../modules';
 import { socketOffset } from '../../table';
 import { SKIN, moved, shadow, slab, upright, type HoleSet, type Piece, type PieceTexture } from '../pieces';
 import { MM, PCB_TOP, SOCKET_TOP } from '../space';
@@ -38,6 +38,31 @@ const HEADER_BEVEL = 0.25 * MM;
 
 /** One of a board's own lights: 1.6 mm by 0.8 mm, as a surface-mount LED is. */
 const LIGHT = { w: 12, d: 7, height: 0.7 * MM };
+
+/** A WS2812B: 5 mm square and 1.6 mm high, white, with a clear window in its top. */
+function pixelPieces({ x, y, turn }: { x: number; y: number; turn: number }, index: number, at: Point): Piece[] {
+	const height = 1.6 * MM;
+	// Clockwise as it is seen from above is backwards about the axis that points up.
+	const quaternion = [0, -Math.sin(turn / 2), 0, Math.cos(turn / 2)] as const;
+	return [
+		{
+			shape: 'box',
+			geometry: { size: [PIXEL.side, height, PIXEL.side], bevel: 0.15 * MM },
+			at: { position: [at.x + x, PCB_TOP + height / 2, at.y + y], quaternion },
+			material: 'plastic',
+			colour: '#eceef1'
+		},
+		{
+			shape: 'cylinder',
+			geometry: { radius: PIXEL.window, height: 0.2 * MM, sides: 16 },
+			at: { position: [at.x + x, PCB_TOP + height, at.y + y] },
+			material: 'lens',
+			role: 'lens',
+			light: String(index),
+			colour: '#cfcdbf'
+		}
+	];
+}
 
 /**
  * The corners of an outline given as SVG path data, from the few commands
@@ -89,7 +114,7 @@ export function headerRuns(instance: Instance): Array<{ x: number; y: number; co
 
 /** The blocks those runs are moulded in: each run, and with it any place beside it that has no socket, as the power header's first. */
 export function headerBlocks(instance: Instance): Array<{ x: number; y: number; count: number }> {
-	const blank = holderSheet(instance.kind).rows.flatMap(({ y, names }) => names.filter(({ name }) => isUnused(name)).map(({ x }) => ({ x, y })));
+	const blank = holderSheet(lookOf(instance)).rows.flatMap(({ y, names }) => names.filter(({ name }) => isUnused(name)).map(({ x }) => ({ x, y })));
 	return headerRuns(instance).map((run) => {
 		const block = { ...run };
 		const at = (x: number) => blank.some((place) => place.y === run.y && Math.abs(place.x - x) < 1e-6);
@@ -158,7 +183,7 @@ export function holderSheet(kind: string): { top: Rect; rows: Array<{ y: number;
 
 /** The outside of a run of sockets, with its pins' names on it: what is printed on the board by them is behind it from there. */
 function nameStrip(instance: Instance, run: { x: number; y: number; count: number }): Piece[] {
-	const sheet = holderSheet(instance.kind);
+	const sheet = holderSheet(lookOf(instance));
 	const row = sheet.rows.findIndex((r) => r.y === run.y);
 	if (row < 0) return [];
 	const side = Math.sign(run.y) || 1;
@@ -168,7 +193,7 @@ function nameStrip(instance: Instance, run: { x: number; y: number; count: numbe
 	// Its left edge as it is read, along the strip as `PinName.along` is. Never read backwards: that mirrors the letters.
 	const start = side > 0 ? left - sheet.top.x : sheet.top.x + sheet.top.w - left - width;
 	const texture: PieceTexture = {
-		name: holderPrint(instance.kind),
+		name: holderPrint(lookOf(instance)),
 		region: [start / sheet.top.w, v(row), (start + width) / sheet.top.w, v(row + 1)]
 	};
 	return [
@@ -184,21 +209,23 @@ function nameStrip(instance: Instance, run: { x: number; y: number; count: numbe
 
 /** Points round a screw hole. */
 const HOLE_SIDES = 12;
+/** And round the middle of a ring, by its radius: a screw hole's twelve are plain to see there. */
+const holeSides = (radius: number) => Math.max(HOLE_SIDES, Math.round(radius / 3));
 
 export function holderPieces(instance: Instance, at: Point): Piece[] {
-	const shape = holderShape(instance.kind);
+	const shape = holderShape(lookOf(instance));
 	if (!shape) return [];
-	const outline = holderOutline(instance.kind);
+	const outline = holderOutline(lookOf(instance));
 	const pieces: Piece[] = [];
 	if (outline.length >= 3) {
 		const box = boundsOf(outline);
-		const holes = mountingHoles(instance.kind).map(({ x, y, radius }) =>
-			Array.from({ length: HOLE_SIDES }, (_, i) => {
-				const angle = (i / HOLE_SIDES) * 2 * Math.PI;
+		const holes = mountingHoles(lookOf(instance)).map(({ x, y, radius }) =>
+			Array.from({ length: holeSides(radius) }, (_, i) => {
+				const angle = (i / holeSides(radius)) * 2 * Math.PI;
 				return { x: x + radius * Math.cos(angle), y: y + radius * Math.sin(angle) };
 			})
 		);
-		const sheet = holderSheet(instance.kind);
+		const sheet = holderSheet(lookOf(instance));
 		pieces.push(shadow(at.x + box.x, at.y + box.y, box.w, box.h, SHADOW_MARGIN));
 		pieces.push({
 			shape: 'extrude',
@@ -206,14 +233,14 @@ export function holderPieces(instance: Instance, at: Point): Piece[] {
 				outline,
 				depth: PCB_TOP,
 				...(holes.length > 0 ? { holes } : {}),
-				texture: { name: holderPrint(instance.kind), region: [0, 0, 1, sheet.top.h / sheet.height] }
+				texture: { name: holderPrint(lookOf(instance)), region: [0, 0, 1, sheet.top.h / sheet.height] }
 			},
 			at: { position: [at.x, 0, at.y] },
 			material: 'print',
-			colour: moduleOf(instance.kind)?.colour ?? BOARD_COLOURS.pcb
+			colour: moduleOf(lookOf(instance))?.colour ?? BOARD_COLOURS.pcb
 		});
 	}
-	for (const thing of standingOn(instance.kind)) for (const piece of thing.pieces) pieces.push(moved(piece, [at.x, PCB_TOP, at.y]));
+	for (const thing of standingOn(lookOf(instance))) for (const piece of thing.pieces) pieces.push(moved(piece, [at.x, PCB_TOP, at.y]));
 	for (const light of shape.lights) {
 		pieces.push({
 			...slab(at.x + light.x - LIGHT.w / 2, at.y + light.y - LIGHT.d / 2, LIGHT.w, LIGHT.d, PCB_TOP, PCB_TOP + LIGHT.height, lensInk(light.colour), 0.12 * MM),
@@ -222,6 +249,7 @@ export function holderPieces(instance: Instance, at: Point): Piece[] {
 			light: light.name
 		});
 	}
+	for (const [i, pixel] of (moduleOf(lookOf(instance))?.pixels ?? []).entries()) pieces.push(...pixelPieces(pixel, i, at));
 	for (const run of headerBlocks(instance)) {
 		pieces.push(slab(at.x + run.x - PITCH / 2, at.y + run.y - PITCH / 2, run.count * PITCH, PITCH, PCB_TOP, SOCKET_TOP, BOARD_COLOURS.header, HEADER_BEVEL));
 		for (const strip of nameStrip(instance, run)) pieces.push(moved(strip, [at.x, 0, at.y]));

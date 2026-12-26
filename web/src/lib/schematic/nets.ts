@@ -8,7 +8,7 @@
  */
 
 import { later } from '../i18n';
-import { positiveSupply } from './chips';
+import { mcuBlock, positiveSupply } from './chips';
 import {
 	SINGLE_CONTACTS,
 	chipOf,
@@ -1152,8 +1152,9 @@ function short(pin: string): string {
  * and a probe are high impedances by definition. A switch is not on this list:
  * it is an open circuit when it is open and a piece of wire when it is closed,
  * which is a fact about the moment rather than about the drawing. The LCD
- * module, the matrix, the servo and the sensors draw a current, but
- * as a load across their supply: none holds one leg at the other's level.
+ * module, the matrix, the addressable LEDs, the servo and the sensors draw a
+ * current, but as a load across their supply: none holds one leg at the
+ * other's level.
  */
 const NO_DC_PATH = new Set([
 	'capacitor',
@@ -1168,8 +1169,23 @@ const NO_DC_PATH = new Set([
 	'max7219',
 	'servo',
 	'temperature',
-	'ultrasonic'
+	'ultrasonic',
+	'ws2812'
 ]);
+
+/**
+ * Whether a pin is an output that holds its net all the time.
+ *
+ * One that can let go does not: a three-state output that is off leaves what is
+ * behind a resistor from it floating. A microcontroller's port pin counts, for
+ * the reason given in `floatingLogicInputs`.
+ */
+function alwaysDrives({ instance, pin }: PinRef): boolean {
+	if (pin.domain !== 'digital' || pin.direction === 'in' || instance.kind === 'tristate') return false;
+	const chip = chipOf(instance.kind);
+	if (chip && mcuBlock(chip)) return true;
+	return pin.direction === 'out' && !chip?.blocks.some((block) => block.kind === 'tristate' && block.output === pin.name);
+}
 
 /** One conductive route between two nets. `via` is a switch that has to be closed. */
 interface DcEdge {
@@ -1245,6 +1261,9 @@ export function floatingLogicInputs(
 	const GROUND = -1;
 	for (const net of connectivity.nets) {
 		if (net.isGround) join(net.index, GROUND);
+		// What a logic output drives is held, and so is an input behind a resistor
+		// from it: the 330 Ω before the first LED of a data line.
+		else if (net.pins.some(alwaysDrives)) join(net.index, GROUND);
 	}
 
 	for (const instance of schematic.instances) {

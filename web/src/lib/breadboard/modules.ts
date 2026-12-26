@@ -12,17 +12,20 @@
  */
 
 import type { BoardShape } from '../schematic/chips';
-import { chipOf } from '../schematic/model';
+import { chipOf, type Instance } from '../schematic/model';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_SHAFT } from '../schematic/servo';
 import { ULTRASONIC_KIND, ULTRASONIC_LEGS } from '../schematic/ultrasonic';
+import { PIXELS_KIND, pixelCount, pixelShape, ringSpots, type PixelShape } from '../schematic/ws2812';
 import { PITCH } from './board';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
 	face?: { x: number; y: number; scale: number };
+	/** Where each of its addressable LEDs is, the first one first, and how far it is turned clockwise. */
+	pixels?: ReadonlyArray<{ x: number; y: number; turn: number }>;
 	/** The colour of its circuit board, or of its plug, in 3D. */
 	colour: string;
 }
@@ -174,20 +177,107 @@ const RELAY: Module = {
 	art: { strokes: [box(-75, -61, 150, 122)], fills: [], print: [{ x: 0, y: -22, text: 'RELAY', size: 11 }] }
 };
 
+/** A WS2812B is 5 mm square, with a round window. */
+export const PIXEL = { side: 39, window: 15 };
+const PIXEL_COLOUR = '#17191d';
+const PIXEL_PINS = ['VCC', 'DIN', 'GND', 'DOUT'];
+
+const square = ({ x, y, turn }: { x: number; y: number; turn: number }, side: number) => {
+	const [c, s] = [(Math.cos(turn) * side) / 2, (Math.sin(turn) * side) / 2];
+	const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => `${(x + i * c - j * s).toFixed(1)} ${(y + i * s + j * c).toFixed(1)}`);
+	return `M${corners.join(' L')} Z`;
+};
+
+/**
+ * Addressable LEDs. A strip has them 6.35 mm apart, as an eight-LED stick does.
+ * A ring has them 7.7 mm apart round it, as the usual rings of 12, 16 and 24
+ * do, and a tab for the header, which those do not have.
+ */
+function pixelModule(shape: PixelShape, count: number): Module {
+	const row4 = { from: -2.6 * PITCH, to: 1.6 * PITCH };
+	const middle = -PITCH / 2;
+	const common = {
+		lead: 0,
+		silkscreen: Object.fromEntries(PIXEL_PINS.map((leg) => [leg, leg])),
+		lights: [],
+		colour: PIXEL_COLOUR
+	};
+	if (shape === 'strip') {
+		const pitch = 2.5 * PITCH;
+		const w = Math.max(count * pitch + 10, row4.to - row4.from);
+		const body = { x: middle - w / 2, y: -56, w, h: 120 };
+		const pixels = Array.from({ length: count }, (_, i) => ({ x: middle + (i - (count - 1) / 2) * pitch, y: -24, turn: 0 }));
+		return {
+			...common,
+			pins: row(PIXEL_PINS, 48),
+			body,
+			pixels,
+			art: { strokes: [boxOf(body), ...pixels.map((p) => square(p, PIXEL.side))], fills: [], print: [] }
+		};
+	}
+	const radius = Math.max((count * 60.6) / (2 * Math.PI), 48);
+	const [outer, inner] = [radius + 30, radius - 30];
+	const pixels = ringSpots(count, radius).map((spot) => ({ ...spot, x: spot.x + middle }));
+	const bottom = outer + 1.6 * PITCH;
+	// Round from one side of the tab to the other, in chords too short to see.
+	const half = (row4.to - row4.from) / 2;
+	const open = Math.asin(half / outer);
+	const steps = Math.max(24, Math.round(outer / 3));
+	const round = Array.from({ length: steps + 1 }, (_, i) => {
+		const angle = Math.PI / 2 + open + (i / steps) * 2 * (Math.PI - open);
+		return `${(middle + outer * Math.cos(angle)).toFixed(1)} ${(outer * Math.sin(angle)).toFixed(1)}`;
+	});
+	return {
+		...common,
+		pins: row(PIXEL_PINS, bottom - 0.8 * PITCH),
+		body: { x: middle - outer, y: -outer, w: 2 * outer, h: outer + bottom },
+		pixels,
+		art: {
+			strokes: [
+				`M${round.join(' L')} L${middle + half} ${bottom} L${middle - half} ${bottom} Z`,
+				// A hole too small for the LEDs to stand round is left out.
+				...(inner > 20 ? [circle(middle, 0, inner)] : []),
+				...pixels.map((p) => square(p, PIXEL.side))
+			],
+			fills: [],
+			print: []
+		}
+	};
+}
+
 const MODULES: Readonly<Record<string, Module>> = {
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
 	[ULTRASONIC_KIND]: ULTRASONIC,
 	[LCD_KIND]: LCD,
 	[MATRIX_KIND]: MATRIX,
-	[SERVO_KIND]: SERVO
+	[SERVO_KIND]: SERVO,
+	[PIXELS_KIND]: pixelModule('strip', 8)
 };
 
 /** The kinds of module that go beside a breadboard. */
 export const MODULE_KINDS: readonly string[] = Object.keys(MODULES);
 
-/** How a module of this kind is, beside a breadboard, or undefined for a part that is not one. */
+const pixelModules = new Map<string, Module>();
+
+/**
+ * What a part looks like, as `moduleOf` and `holderShape` take it: its kind,
+ * and with it what else decides its shape, for a part that has more than one.
+ */
+export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string {
+	return kind === PIXELS_KIND ? `${kind}-${pixelShape(params)}-${pixelCount(params)}` : kind;
+}
+
+/** How a module of this look is, beside a breadboard, or undefined for a part that is not one. A kind alone is as it is new. */
 export function moduleOf(kind: string): Module | undefined {
+	const known = pixelModules.get(kind);
+	if (known) return known;
+	const [, shape, count] = /^ws2812-(strip|ring)-(\d+)$/.exec(kind) ?? [];
+	if (shape) {
+		const made = pixelModule(shape as PixelShape, Number(count));
+		pixelModules.set(kind, made);
+		return made;
+	}
 	return Object.hasOwn(MODULES, kind) ? MODULES[kind] : undefined;
 }
 

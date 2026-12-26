@@ -73,6 +73,7 @@ export class BoardRun {
 			time,
 			displays: app.lcdHistory,
 			matrices: app.matrixHistory,
+			pixels: app.pixelHistory,
 			servos: app.servoHistory,
 			pressed,
 			showVoltage: app.showVoltage,

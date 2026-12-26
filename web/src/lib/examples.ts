@@ -15,6 +15,7 @@ import {
 	BUTTON_SKETCH,
 	COUNT_SKETCH,
 	DISTANCE_SKETCH,
+	RING_SKETCH,
 	KNOB_SKETCH,
 	MATRIX_SKETCH,
 	MELODY_SKETCH,
@@ -131,6 +132,11 @@ const OVER_TO_TRIG: Point[] = [
 const OVER_TO_ECHO: Point[] = [
 	{ x: -380, y: -50 },
 	{ x: 140, y: -50 }
+];
+/** Pin 6 to a ring of LEDs, which is over the board. */
+const OVER_D6_TO_2: Point[] = [
+	{ x: -280, y: -50 },
+	{ x: 20, y: -50 }
 ];
 /** Pin 9 and the ground beside pin 13 to a transistor under a motor. */
 const OVER_D9_TO_3: Point[] = [
@@ -706,6 +712,106 @@ const DISTANCE_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source
 	[[0x9300, 0x00c6], 'sts  UDR0, r16'],
 	[[0x9508], 'ret'],
 	[[0x6f6e, 0x6520, 0x6863, 0x006f], 'text: .asciz "no echo"']
+];
+
+/**
+ * The program the ring example runs, assembled by hand the same way: 12
+ * WS2812B LEDs on D6 (PD6), three bytes each from 0x0100 on, in the order they
+ * are sent. Each time round every byte is halved, the next LED gets a colour of
+ * the wheel, and all of them are sent, then 80 ms go by.
+ *
+ * A bit is 20 cycles, 1.25 µs: high for 5 of them for a 0 and for 10 for a 1,
+ * which are times the datasheet allows.
+ */
+const RING_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe008], 'start: ldi r16, 0x08  ; the stack at RAMEND, 0x08FF'],
+	[[0xbf0e], 'out  SPH, r16'],
+	[[0xef0f], 'ldi  r16, 0xFF'],
+	[[0xbf0d], 'out  SPL, r16'],
+	[[0x9a56], 'sbi  DDRD, 6          ; pin 6 an output, low'],
+	[[0xe400], 'ldi  r16, 0x40        ; PORTD with pin 6 high'],
+	[[0x2711], 'clr  r17              ; and low'],
+	[[0x2755], 'clr  r21              ; the next LED\'s place in the bytes'],
+	[[0x2766], 'clr  r22              ; its hue'],
+	[[0xe0a0], 'ldi  r26, 0x00        ; X: the bytes'],
+	[[0xe0b1], 'ldi  r27, 0x01'],
+	[[0xe244], 'ldi  r20, 36'],
+	[[0x931d], 'clear: st X+, r17'],
+	[[0x954a], 'dec  r20'],
+	[[0xf7e9], 'brne clear'],
+	[[0xe0a0], 'loop: ldi r26, 0x00'],
+	[[0xe244], 'ldi  r20, 36'],
+	[[0x912c], 'fade: ld r18, X       ; each byte to half'],
+	[[0x9526], 'lsr  r18'],
+	[[0x932d], 'st   X+, r18'],
+	[[0x954a], 'dec  r20'],
+	[[0xf7d9], 'brne fade'],
+	[[0x2fa5], 'mov  r26, r21'],
+	[[0x2f26], 'mov  r18, r22         ; which third of the wheel'],
+	[[0x3525], 'cpi  r18, 85'],
+	[[0xf048], 'brlo red'],
+	[[0x5525], 'subi r18, 85'],
+	[[0x3525], 'cpi  r18, 85'],
+	[[0xf058], 'brlo green'],
+	[[0x5525], 'subi r18, 85'],
+	[[0xd01c], 'rcall ramps           ; blue to red'],
+	[[0x931d], 'st   X+, r17'],
+	[[0x937d], 'st   X+, r23'],
+	[[0x938c], 'st   X, r24'],
+	[[0xc009], 'rjmp sent'],
+	[[0xd017], 'red: rcall ramps      ; red to green'],
+	[[0x937d], 'st   X+, r23'],
+	[[0x938d], 'st   X+, r24'],
+	[[0x931c], 'st   X, r17'],
+	[[0xc004], 'rjmp sent'],
+	[[0xd012], 'green: rcall ramps    ; green to blue'],
+	[[0x938d], 'st   X+, r24'],
+	[[0x931d], 'st   X+, r17'],
+	[[0x937c], 'st   X, r23'],
+	[[0xe0a0], 'sent: ldi r26, 0x00'],
+	[[0xd013], 'rcall send'],
+	[[0x5f5d], 'subi r21, -3          ; the next LED, and round'],
+	[[0x3254], 'cpi  r21, 36'],
+	[[0xf409], 'brne on'],
+	[[0x2755], 'clr  r21'],
+	[[0x5f6b], 'on: subi r22, -5      ; the next hue'],
+	[[0xe045], 'ldi  r20, 5           ; 5 times 16 ms'],
+	[[0xe080], 'wait: ldi r24, 0x00   ; 64000 times 4 cycles'],
+	[[0xef9a], 'ldi  r25, 0xFA'],
+	[[0x9701], 'tick: sbiw r24, 1'],
+	[[0xf7f1], 'brne tick'],
+	[[0x954a], 'dec  r20'],
+	[[0xf7d1], 'brne wait'],
+	[[0xcfd4], 'rjmp loop'],
+	[[0x2f72], 'ramps: mov r23, r18   ; r23 = 3 p, r24 = 255 - 3 p'],
+	[[0x0f77], 'lsl  r23'],
+	[[0x0f72], 'add  r23, r18'],
+	[[0x2f87], 'mov  r24, r23'],
+	[[0x9580], 'com  r24'],
+	[[0x9508], 'ret'],
+	[[0xe244], 'send: ldi r20, 36'],
+	[[0x912d], 'ld   r18, X+'],
+	[[0xe038], 'ldi  r19, 8'],
+	[[0xb90b], 'bit: out PORTD, r16   ; high'],
+	[[0x0f22], 'lsl  r18'],
+	[[0x0000], 'nop'],
+	[[0x0000], 'nop'],
+	[[0xf008], 'brcs one'],
+	[[0xb91b], 'out  PORTD, r17       ; low after 5 cycles for a 0'],
+	[[0xc000], 'one: rjmp .+0'],
+	[[0xc000], 'rjmp .+0'],
+	[[0xb91b], 'out  PORTD, r17       ; and after 10 for a 1'],
+	[[0x953a], 'dec  r19'],
+	[[0xf021], 'breq next'],
+	[[0xc000], 'rjmp .+0'],
+	[[0xc000], 'rjmp .+0'],
+	[[0x0000], 'nop'],
+	[[0xcff1], 'rjmp bit'],
+	[[0x912d], 'next: ld r18, X+'],
+	[[0xe038], 'ldi  r19, 8'],
+	[[0x954a], 'dec  r20'],
+	[[0xf769], 'brne bit'],
+	[[0x9508], 'ret']
 ];
 
 /**
@@ -3105,6 +3211,40 @@ export const EXAMPLES: Example[] = [
 				['U2.GND', 'top-6', 'black'],
 				['U1.D9', 'U2.TRIG', 'orange', OVER_TO_TRIG],
 				['U1.D10', 'U2.ECHO', 'green', OVER_TO_ECHO]
+			])
+	},
+	{
+		id: 'breadboard-uno-ring',
+		name: 'Uno LED ring on a breadboard',
+		description:
+			'12 WS2812B colour LEDs in a ring, all on pin 6. A light goes round with a tail behind it, and its colour changes. The first LED takes 24 bits and passes the rest on. The bits are 1.25 µs each: put a probe on pin 6 and zoom in to see them.',
+		stopTime: 2,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(RING_PROGRAM.flatMap(([words]) => words)), sketch: RING_SKETCH }
+					},
+					{ kind: 'ws2812', name: 'PX1', x: 0, y: 0, params: { count: 12, shape: 'ring' } },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 330, tolerance: 5 } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(schematic, { R1: { a: 'h2', b: 'h6' } }, [
+				['U1.5V', 'bottom+8', 'red', UNDER_5V],
+				['U1.GND', 'bottom-6', 'black', UNDER_GND],
+				// The rails along the top get theirs from the ones along the bottom.
+				['bottom+13', 'top+13', 'red'],
+				['bottom-14', 'top-14', 'black'],
+				['U1.D6', 'j2', 'green', OVER_D6_TO_2],
+				['j6', 'PX1.DIN', 'green'],
+				['PX1.VCC', 'top+3', 'red'],
+				['PX1.GND', 'top-8', 'black']
 			])
 	},
 	{

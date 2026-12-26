@@ -12,11 +12,12 @@ import type { Rect, Vec2 } from '../canvas/geometry';
 import type { Painter } from '../canvas/painter';
 import { voltageColour } from '../schematic/animate';
 import { labelPlacement, labelPosition, symbolPaths, type SymbolPaths, type Theme } from '../schematic/draw';
-import { CHAR, CRACK, drawBoardLights, drawFace, drawLight, writeSpeed } from '../schematic/dynamic';
+import { CHAR, CRACK, drawBoardLights, drawFace, drawLight, drawPixel, pixelsAt, writeSpeed } from '../schematic/dynamic';
 import { MOTOR_KIND } from '../schematic/motor';
 import type { LcdFrame } from '../schematic/lcd';
 import { ledColour, ledInk, lightLevel, type Burnout } from '../schematic/led';
 import type { MatrixFrame } from '../schematic/max7219';
+import type { PixelFrame } from '../schematic/ws2812';
 import { chipOf, type Instance, type Point, type Schematic } from '../schematic/model';
 import type { ServoFrame } from '../schematic/servo';
 import { boardSymbol, symbolGeometry } from '../schematic/symbols';
@@ -27,7 +28,7 @@ import { diodeCase } from './diode';
 import { footprintOf } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
-import { holderShape, moduleOf, type Module } from './modules';
+import { PIXEL, holderShape, lookOf, moduleOf, type Module } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK } from './colours';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
@@ -65,9 +66,10 @@ export interface LiveBoard {
 	segmentCurrent: ReadonlyMap<string, number>;
 	burnouts: ReadonlyMap<string, Burnout>;
 	time: number;
-	/** What the LCDs, the LED matrices and the servos of the run have shown, by name. */
+	/** What the LCDs, the LED matrices, the addressable LEDs and the servos of the run have shown, by name. */
 	displays: ReadonlyMap<string, readonly LcdFrame[]>;
 	matrices: ReadonlyMap<string, readonly MatrixFrame[]>;
+	pixels?: ReadonlyMap<string, readonly PixelFrame[]>;
 	servos: ReadonlyMap<string, readonly ServoFrame[]>;
 	/** Push buttons held down at this instant. */
 	pressed: ReadonlySet<string>;
@@ -286,8 +288,19 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
 	for (const [id, at] of view.table.holders) {
 		const instance = instances.get(id);
-		const face = instance && moduleOf(instance.kind)?.face;
-		if (!instance || !face) continue;
+		const module = instance && moduleOf(lookOf(instance));
+		if (!instance || !module) continue;
+		if (module.pixels) {
+			const colours = live && pixelsAt(live, instance.name);
+			for (const [i, spot] of module.pixels.entries()) {
+				const middle = { x: at.x + spot.x, y: at.y + spot.y };
+				painter.circle(middle, PIXEL.window, undefined, { color: view.theme.symbol, width: 1 });
+				if (colours) drawPixel(painter, middle, colours[i] ?? 0, PIXEL.window);
+			}
+			continue;
+		}
+		const { face } = module;
+		if (!face) continue;
 		if (instance.kind === MOTOR_KIND) {
 			// Text is placed on the screen and not in a part's frame, so it is told its own size.
 			const sensed = live?.segmentCurrent.get(`${id}:speed`);
@@ -314,8 +327,8 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 	const { theme } = view;
 	const scale = painter.viewport.scale;
 	const colour = partMark(view, instance.id) ?? theme.symbol;
-	const module = moduleOf(instance.kind);
-	const paths = module ? modulePaths(instance.kind, module) : symbolPaths(instance.kind, instance.params, 0);
+	const module = moduleOf(lookOf(instance));
+	const paths = module ? modulePaths(lookOf(instance), module) : symbolPaths(instance.kind, instance.params, 0);
 	painter.transformed(at, 0, () => {
 		painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
 		if (paths.hasFill) painter.fillPath(paths.fill, { color: colour });
@@ -592,7 +605,7 @@ const roundBody = (at: Point, radius: number, legs: readonly Point[]): Body => (
  */
 export function partBody(table: Table, placement: Placement | undefined, instance: Instance): Body | null {
 	const holder = table.holders.get(instance.id);
-	const shape = holderShape(instance.kind)?.body;
+	const shape = holderShape(lookOf(instance))?.body;
 	if (holder && shape) return boxBody({ ...shape, x: holder.x + shape.x, y: holder.y + shape.y });
 	const legs = placement && legPoints(table, placement, instance);
 	if (!legs) return null;

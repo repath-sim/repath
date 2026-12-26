@@ -50,6 +50,15 @@ import {
 	ULTRASONIC_LEGS,
 	ultrasonicLegX
 } from './ultrasonic';
+import {
+	PIXEL_BOARD,
+	PIXEL_LEGS,
+	PIXEL_LEG_X,
+	PIXEL_OUT_X,
+	PIXELS_KIND,
+	PIXELS_MOST,
+	pixelLegY
+} from './ws2812';
 import { SERVO_BODY, SERVO_KIND, SERVO_LEG_X, SERVO_LEGS, SERVO_SCALE, SERVO_SHAFT, servoLegY } from './servo';
 
 /** Snap resolution, in schematic units. All pins sit on multiples of this. */
@@ -2029,6 +2038,48 @@ export const CATALOG: ComponentDef[] = [
 			digitalOut('DOUT', MATRIX_OUT_X, 0)
 		],
 		params: []
+	},
+	{
+		/**
+		 * WS2812B addressable LEDs: one, a strip or a ring, each LED's DOUT in the
+		 * next one's DIN. VCC, DIN and GND at one end and DOUT at the other, for
+		 * more of them. The colours are painted from the run (`ws2812.ts`).
+		 */
+		kind: PIXELS_KIND,
+		box: { x: PIXEL_LEG_X, y: PIXEL_BOARD.y, w: PIXEL_OUT_X - PIXEL_LEG_X, h: PIXEL_BOARD.h },
+		body: PIXEL_BOARD,
+		label: 'Addressable LEDs (WS2812B)',
+		group: 'modules',
+		prefix: 'PX',
+		pins: [
+			...PIXEL_LEGS.map((leg, i) =>
+				leg === 'DIN' ? digitalIn(leg, PIXEL_LEG_X, pixelLegY(i)) : analog(leg, PIXEL_LEG_X, pixelLegY(i))
+			),
+			digitalOut('DOUT', PIXEL_OUT_X, 0)
+		],
+		params: [
+			{
+				key: 'count',
+				label: 'LEDs',
+				unit: '',
+				default: 8,
+				min: 1,
+				max: PIXELS_MOST,
+				plain: true,
+				step: 1,
+				description: 'For more, connect DOUT to the DIN of the next part.'
+			},
+			{
+				key: 'shape',
+				label: 'Shape',
+				unit: '',
+				default: 'strip',
+				choices: [
+					{ value: 'strip', label: 'Strip' },
+					{ value: 'ring', label: 'Ring' }
+				]
+			}
+		]
 	},
 	{
 		/**

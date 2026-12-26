@@ -43,6 +43,7 @@ pub mod servo;
 pub mod solver;
 pub mod spi;
 pub mod ultrasonic;
+pub mod ws2812;
 
 /// Everything you need to build and run a circuit.
 pub mod prelude {

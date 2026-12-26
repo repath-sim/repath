@@ -25,6 +25,7 @@ import {
 } from './engine';
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
+import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
 import type { ServoFrame } from './schematic/servo';
 
@@ -74,6 +75,17 @@ export interface DebugListener {
 const MAX_FRAME = 0.05;
 
 /**
+ * Longest stretch of wall clock a run may be late by and still make up.
+ *
+ * What costs the engine most can come in bursts: a strip of LEDs is sent
+ * hundreds of edges in a millisecond, then nothing for eighty. The frames with
+ * the edges run out of their share, and the easy ones after them have time to
+ * spare. A run that is slow all the time is past this at once, and stays slow
+ * motion.
+ */
+const MOST_LATE = 0.1;
+
+/**
  * Wall-clock milliseconds a frame may spend inside the engine.
  *
  * Half of a sixty-hertz frame, leaving the other half for drawing what came
@@ -115,6 +127,8 @@ export class Acquisition {
 	private run: LiveRun;
 	private frame: number | null = null;
 	private lastWall = 0;
+	/** Simulated seconds that frames before this one were asked for and had no time to solve. */
+	private owed = 0;
 	/** Simulated time this sweep stops at, for a single-shot capture. */
 	private limit: number | null = null;
 	/**
@@ -186,6 +200,7 @@ export class Acquisition {
 		if (this.limit === null) this.single = false;
 		this.halted = false;
 		this.lastWall = performance.now();
+		this.owed = 0;
 		this.frame = requestAnimationFrame(this.step);
 	}
 
@@ -258,6 +273,11 @@ export class Acquisition {
 		return this.run.max7219State(name);
 	}
 
+	/** What addressable LEDs show right now, by the name of their engine device. */
+	ws2812State(device: string): PixelFrame | null {
+		return this.run.ws2812State(device);
+	}
+
 	/** What a buzzer has played since its `from`-th tone. */
 	buzzerState(name: string, from: number): BuzzerState | null {
 		return this.run.buzzerState(name, from);
@@ -299,10 +319,13 @@ export class Acquisition {
 		this.lastWall = now;
 
 		const asked = wall * this.host.rate();
-		const target = this.run.time + asked;
+		// No more of it than is a tenth of a second at the speed the run has now.
+		const target = this.run.time + asked + Math.min(this.owed, MOST_LATE * this.host.rate());
 		const until = this.limit === null ? target : Math.min(target, this.limit);
 
 		const from = this.run.time;
+		// Where this frame ends: for one a debugger stopped, where it would have.
+		const end = this.unfinished.at(-1)?.until ?? until;
 		const budget =
 			this.stepsPerMs === null ? OPENING_BUDGET : Math.max(LEAST_BUDGET, this.stepsPerMs * ENGINE_MS);
 		this.run.setFrameBudget(budget);
@@ -357,8 +380,12 @@ export class Acquisition {
 		// cannot be solved this fast reads as slow motion, which is what it is.
 		const advanced = this.run.time - from;
 		if (asked > 0) {
-			// Eased, because a single slow frame is not a verdict on the run.
-			this.keeping = this.keeping * 0.8 + Math.min(advanced / asked, 1) * 0.2;
+			const most = MOST_LATE * this.host.rate();
+			this.owed = Math.min(Math.max(end - this.run.time, 0), most);
+			// Late by less than can be made up is not slow. Eased, because a single
+			// slow frame is not a verdict on the run.
+			const kept = this.owed < most ? 1 : Math.min(advanced / asked, 1);
+			this.keeping = this.keeping * 0.8 + kept * 0.2;
 		}
 
 		// What the host does with the samples — reading a display's state, a

@@ -38,6 +38,8 @@ struct Scheduled {
     at: f64,
     element: usize,
     change: Retune,
+    /// Decided by the run itself, through `draw_by`, and so gone with it.
+    decided: bool,
 }
 
 /// Everything the simulator is asked to solve.
@@ -54,6 +56,8 @@ pub struct Circuit {
     built: bool,
     /// Retunes not yet reached, in the order they fall due.
     retunes: Vec<Scheduled>,
+    /// Supply currents a digital device decides: the device, and the element.
+    draws: Vec<(usize, usize)>,
 }
 
 impl Circuit {
@@ -362,6 +366,15 @@ impl Circuit {
             adc.reset();
         }
         self.digital.reset();
+        self.retunes.retain(|r| !r.decided);
+        for &(device, element) in &self.draws {
+            if let Some(amps) = self.digital.draw(device)
+                && let Some(draw) =
+                    (*self.elements[element]).as_any_mut().downcast_mut::<SupplyCurrent>()
+            {
+                draw.current = amps;
+            }
+        }
     }
 
     /// Put every analog element back to where it started, and nothing else.
@@ -458,8 +471,37 @@ impl Circuit {
         // After everything due at the same instant or earlier, so two edits at
         // one instant apply in the order they were made.
         let index = self.retunes.partition_point(|r| r.at <= at);
-        self.retunes.insert(index, Scheduled { at, element, change });
+        self.retunes.insert(index, Scheduled { at, element, change, decided: false });
         true
+    }
+
+    /// Let the digital device added as `device` decide what the supply current
+    /// `name` draws. False when there is no supply current by that name, or another
+    /// device has it already: each sets all of it, so two would undo each other.
+    pub fn draw_by(&mut self, device: usize, name: &str) -> bool {
+        let found = self.elements.iter().position(|e| e.name() == name);
+        let Some(element) = found.filter(|&e| (*self.elements[e]).as_any().is::<SupplyCurrent>())
+        else {
+            return false;
+        };
+        if self.draws.iter().any(|&(_, taken)| taken == element) {
+            return false;
+        }
+        self.draws.push((device, element));
+        true
+    }
+
+    /// Take the changes of current the digital side has decided on, each as a
+    /// retune at its own instant: a corner, like any other.
+    pub(crate) fn absorb_draws(&mut self) {
+        for k in 0..self.draws.len() {
+            let (device, element) = self.draws[k];
+            for (at, amps) in self.digital.take_draws(device) {
+                let index = self.retunes.partition_point(|r| r.at <= at);
+                let change = Retune::Current(amps);
+                self.retunes.insert(index, Scheduled { at, element, change, decided: true });
+            }
+        }
     }
 
     /// When the next retune falls due, if any is waiting.
@@ -582,6 +624,57 @@ mod tests {
         assert_eq!(c.apply_retunes(1.0), vec![0]);
         let draw = (*c.elements[0]).as_any().downcast_ref::<SupplyCurrent>().unwrap();
         assert_eq!(draw.current, 0.0);
+    }
+
+    /// Draws 1 mA, and decides on 5 mA at 1 s.
+    #[derive(Debug)]
+    struct Drawing(Vec<(f64, f64)>);
+
+    impl crate::digital::DigitalDevice for Drawing {
+        fn name(&self) -> &str {
+            "D"
+        }
+        fn kind(&self) -> &'static str {
+            "drawing"
+        }
+        fn input_nets(&self) -> &[crate::digital::NetId] {
+            &[]
+        }
+        fn output_nets(&self) -> &[crate::digital::NetId] {
+            &[]
+        }
+        fn evaluate(&mut self, _: &mut crate::digital::EvalCtx) {}
+        fn draw(&self) -> Option<f64> {
+            Some(1e-3)
+        }
+        fn take_draws(&mut self) -> Vec<(f64, f64)> {
+            std::mem::take(&mut self.0)
+        }
+    }
+
+    #[test]
+    fn a_change_of_current_a_run_decided_on_is_not_left_for_the_next() {
+        let mut c = Circuit::new();
+        let n = c.node("n");
+        c.add(Box::new(SupplyCurrent::new("draw", n, 0, 1e-3)));
+        let device = c.add_device(Box::new(Drawing(vec![(1.0, 5e-3)])));
+        assert!(c.draw_by(device, "draw"));
+        c.absorb_draws();
+        assert!(c.retune("draw", Retune::Current(2e-3), 3.0));
+        assert_eq!(c.next_retune(), Some(1.0));
+        c.reset();
+        assert_eq!(c.next_retune(), Some(3.0), "the caller's own stays");
+    }
+
+    #[test]
+    fn two_devices_cannot_decide_one_current() {
+        let mut c = Circuit::new();
+        let n = c.node("n");
+        c.add(Box::new(SupplyCurrent::new("draw", n, 0, 1e-3)));
+        let first = c.add_device(Box::new(Drawing(Vec::new())));
+        let second = c.add_device(Box::new(Drawing(Vec::new())));
+        assert!(c.draw_by(first, "draw"));
+        assert!(!c.draw_by(second, "draw"));
     }
 
     #[test]

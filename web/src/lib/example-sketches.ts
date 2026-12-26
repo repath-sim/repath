@@ -196,6 +196,39 @@ void loop() {
   delay(100);
 }`;
 
+export const RING_SKETCH = `// Ring: a light goes round 12 WS2812B LEDs on pin 6, with a tail behind it. Its colour changes slowly.
+#include <Adafruit_NeoPixel.h>
+
+const int COUNT = 12;
+Adafruit_NeoPixel ring(COUNT, 6, NEO_GRB + NEO_KHZ800);
+
+int head = 0;
+byte hue = 0;
+
+// Red, to green, to blue, and to red again.
+uint32_t wheel(byte p) {
+  if (p < 85) return ring.Color(255 - 3 * p, 3 * p, 0);
+  p -= 85;
+  if (p < 85) return ring.Color(0, 255 - 3 * p, 3 * p);
+  p -= 85;
+  return ring.Color(3 * p, 0, 255 - 3 * p);
+}
+
+void setup() {
+  ring.begin();
+}
+
+void loop() {
+  // Each LED to half of what it was. The library keeps the bytes in the order they are sent.
+  byte *level = ring.getPixels();
+  for (int i = 0; i < 3 * COUNT; i++) level[i] /= 2;
+  ring.setPixelColor(head, wheel(hue));
+  ring.show();
+  head = (head + 1) % COUNT;
+  hue += 5;
+  delay(80);
+}`;
+
 export const THERMOMETER_SKETCH = `// Thermometer: a TMP36 on A0, 500 mV at 0 degrees C and 10 mV more for each degree.
 
 void setup() {

@@ -699,6 +699,7 @@
 					burnouts: burnoutMap,
 					displays: app.lcdHistory,
 					matrices: app.matrixHistory,
+					pixels: app.pixelHistory,
 					buzzers: app.buzzerTracks,
 					servos: app.servoHistory,
 					ink: theme!.symbol,
