@@ -3504,7 +3504,7 @@ export const EXAMPLES: Example[] = [
 			plugged(
 				schematic,
 				{
-					RV1: { a: 'c6', wiper: 'c8', b: 'c10' }
+					RV1: { a: 'd6', wiper: 'd8', b: 'd10' }
 				},
 				[
 					['U1.5V', 'bottom+8', 'red', UNDER_5V],
@@ -3540,7 +3540,7 @@ export const EXAMPLES: Example[] = [
 			plugged(
 				schematic,
 				{
-					RV1: { a: 'c6', wiper: 'c8', b: 'c10' }
+					RV1: { a: 'd6', wiper: 'd8', b: 'd10' }
 				},
 				[
 					['U1.5V', 'bottom+8', 'red', UNDER_5V],
@@ -3785,7 +3785,7 @@ export const EXAMPLES: Example[] = [
 			plugged(
 				schematic,
 				{
-					RV1: { a: 'c6', wiper: 'c8', b: 'c10' }
+					RV1: { a: 'd6', wiper: 'd8', b: 'd10' }
 				},
 				[
 					['U1.5V', 'bottom+8', 'red', UNDER_5V],
@@ -3869,7 +3869,7 @@ export const EXAMPLES: Example[] = [
 				schematic,
 				{
 					U1: across('ic:ArduinoNano', 'h', 'd', 5),
-					RV1: { a: 'c23', wiper: 'c25', b: 'c27' },
+					RV1: { a: 'e23', wiper: 'e25', b: 'e27' },
 					R1: { a: 'h24', b: 'h28' },
 					D1: { anode: 'f28', cathode: 'e28' }
 				},
