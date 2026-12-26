@@ -13,7 +13,7 @@ import { later } from '../i18n';
 import { contactControl, restingContact } from './contacts';
 import { BARS, DIGITS, ledDiodeModel, ledRating, SEGMENTS } from './led';
 import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey } from './model';
-import { LCD_KIND, LCD_LEGS, lcdAddress } from './lcd';
+import { LCD_KIND, LCD_LEGS, LCD_PULL_UP, lcdAddress } from './lcd';
 import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
 import { LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
 import { BUZZER_KIND, PIEZO_CAPACITANCE, buzzerDevice, piezoResistance } from './buzzer';
@@ -1990,6 +1990,16 @@ function compileFresh(
 					break;
 				}
 				const lcdDevice = devices.length;
+				const before = components.length;
+				// The backpack's pull-ups, where a line is solved anyway. On a net with
+				// logic alone there is nothing to solve: the engine holds it high itself.
+				for (const line of ['SDA', 'SCL']) {
+					const index = connectivity.netOfPin.get(pinKey(instance.id, line));
+					const node = index === undefined ? undefined : names.get(index)?.analog;
+					if (node) {
+						components.push({ type: 'resistor', name: `${name}:${line}`, a: analogOf(instance, 'VCC'), b: node, resistance: LCD_PULL_UP });
+					}
+				}
 				devices.push({
 					type: 'i2c_lcd',
 					name,
@@ -2003,7 +2013,7 @@ function compileFresh(
 					'VCC',
 					'GND',
 					LCD_SUPPLY_CURRENT,
-					components.length,
+					before,
 					lcdDevice
 				);
 				warnOffBus(instance);

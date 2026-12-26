@@ -122,7 +122,8 @@ const PB5: u32 = 5;
 const PORT_MASK: [u8; 3] = [0xFF, 0x7F, 0xFF];
 
 /// SDA and SCL: PC4 and PC5.
-const TWI_PINS: u32 = 3 << 12;
+const PC4: u32 = 12;
+const TWI_PINS: u32 = 3 << PC4;
 
 /// Which compare output drives which pin: (timer, channel, pin).
 const COMPARE_PINS: [(usize, usize, u32); 6] =
@@ -152,12 +153,18 @@ pub struct PinOutputs {
     pub level: u32,
     /// Pins with the internal pull-up on.
     pub pullup: u32,
+    /// SDA and SCL of a drawn bus, let go and held high: by a port pull-up, or
+    /// by the resistors an LCD's backpack carries. What a net with no analog
+    /// side shows, there being no resistor on it to do that.
+    pub held_up: u32,
 }
 
 impl PinOutputs {
     /// Whether anything in `watch` differs between the two.
     pub fn differs(&self, other: &Self, watch: &Watch) -> bool {
-        let drive = (self.driven ^ other.driven) | (self.level ^ other.level);
+        let drive = (self.driven ^ other.driven)
+            | (self.level ^ other.level)
+            | (self.held_up ^ other.held_up);
         drive & watch.drive != 0 || (self.pullup ^ other.pullup) & watch.pullup != 0
     }
 }
@@ -489,6 +496,10 @@ pub struct Machine {
     last_miso_read: Option<u64>,
     /// The latest cycle the TWI looked at what holds SDA and SCL high.
     last_twi_read: Option<u64>,
+    /// SDA and SCL, each as last seen let go: not high, or held low by something
+    /// else.
+    twi_unpulled: u32,
+    twi_held: u32,
     /// Whether, at any time since [`Self::begin_speculation`], the SPI was a
     /// master with SS an input: then SS going low would have stopped it.
     ss_seen: bool,
@@ -592,6 +603,8 @@ impl Machine {
             last_input_read: None,
             last_miso_read: None,
             last_twi_read: None,
+            twi_unpulled: 0,
+            twi_held: 0,
             ss_seen: false,
             store_lands: 1,
             irq_armed_seen: false,
@@ -622,6 +635,7 @@ impl Machine {
         fresh.data[0x100..].copy_from_slice(&self.data[0x100..]);
         fresh.eeprom.cells = self.eeprom.cells;
         fresh.twi.bus = std::mem::take(&mut self.twi.bus);
+        fresh.twi.draw(self.twi.drawn(), cycle);
         fresh.inputs = self.inputs;
         fresh.mcusr = self.mcusr | cause;
         // While WDRF is set WDE is too: a watchdog reset leaves the watchdog
@@ -634,6 +648,7 @@ impl Machine {
         fresh.last_input_read = self.last_input_read;
         fresh.last_miso_read = self.last_miso_read;
         fresh.last_twi_read = self.last_twi_read;
+        (fresh.twi_unpulled, fresh.twi_held) = (self.twi_unpulled, self.twi_held);
         fresh.ss_seen = self.ss_seen;
         fresh.irq_armed_seen = self.irq_armed_seen;
         fresh.rx_seen = self.rx_seen;
@@ -694,6 +709,12 @@ impl Machine {
         self.twi.bus.set_power(index, on);
     }
 
+    /// Show what the TWI does on SDA and SCL, or stop showing it.
+    pub fn draw_i2c(&mut self, on: bool) {
+        self.twi.draw(on, self.cycle);
+        self.refresh_next_event();
+    }
+
     pub(super) fn fetch(&self, pc: u16) -> u16 {
         self.flash[usize::from(pc & PC_MASK)]
     }
@@ -749,6 +770,22 @@ impl Machine {
                 out.pullup |= bit;
             }
         }
+        // Switched on, the TWI has PC4 and PC5 whatever DDRC says: it pulls
+        // each low or lets it go, and PORTC's pull-ups stay.
+        if self.twi.enabled() {
+            let low = self.twi.low();
+            out.driven = (out.driven & !TWI_PINS)
+                | u32::from(low.sda) << PC4
+                | u32::from(low.scl) << (PC4 + 1);
+            out.level &= !TWI_PINS;
+            if !pull_ups_off {
+                out.pullup |= u32::from(self.port[1] & 0x30) << 8;
+            }
+            if self.twi.drawn() {
+                let up = if self.twi.bus.has_pull_ups() { TWI_PINS } else { out.pullup };
+                out.held_up = up & TWI_PINS & !out.driven;
+            }
+        }
         // The receiver makes RXD an input whatever DDRD says, its pull-up
         // still PORTD0's.
         if self.usart.receiving() {
@@ -772,7 +809,7 @@ impl Machine {
     /// The level each pin reads as, all three ports.
     fn pin_bits(&self) -> u32 {
         let out = self.outputs();
-        let own = out.level | out.pullup;
+        let own = out.level | (out.pullup & !out.driven);
         (self.inputs.high & !self.inputs.floating) | (own & self.inputs.floating)
     }
 
@@ -1247,13 +1284,19 @@ impl Machine {
             self.usart.event(at, &mut self.serial);
         }
         if self.twi.next_event() <= at {
-            if self.twi.bus.needs_pull_ups() {
+            if !self.twi.bus.is_empty() {
                 self.last_twi_read = Some(at);
                 let out = self.outputs();
                 let PinLevels { high, floating } = self.inputs;
-                // What the port drives, the TWI takes over: it says nothing of what holds the line.
-                let held = (high & !floating) | (out.pullup & floating) | out.driven;
-                self.twi.bus.set_floating(held & TWI_PINS != TWI_PINS);
+                let up = (high & !floating) | (out.pullup & floating);
+                // A line this pulls low says nothing: the last word on it stands.
+                let looked = TWI_PINS & !out.driven;
+                self.twi_unpulled = (self.twi_unpulled & !looked) | (!up & looked);
+                self.twi_held = (self.twi_held & !looked) | (!high & !floating & looked);
+                // A backpack's resistors are on the lines whether or not anything draws them.
+                let floating = !self.twi.bus.has_pull_ups() && self.twi_unpulled != 0;
+                self.twi.bus.set_floating(floating);
+                self.twi.bus.set_held(self.twi_held != 0);
             }
             if self.twi.event(at as f64 / self.frequency) {
                 self.note_at(at, Peripheral::I2c);
@@ -1442,7 +1485,7 @@ impl Machine {
                     break;
                 }
                 // The same for what holds SDA and SCL.
-                if at >= limit && self.twi.next_event() == at && self.twi.bus.needs_pull_ups() {
+                if at >= limit && self.twi.next_event() == at && !self.twi.bus.is_empty() {
                     break;
                 }
                 // A conversion cannot finish without what it sampled, and only

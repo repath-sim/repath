@@ -15,6 +15,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — I²C on the wires
+
+**The scope shows what an LCD or an OLED is being sent.** Put a probe on SDA or
+SCL, set the window to 10 ms or less, and it draws the START, the address, each
+byte and its acknowledge, the repeated START and the STOP, at the speed the
+sketch set with `Wire.setClock`. The module's acknowledge and the bytes read back
+from it are on the wire too. They were two flat lines, held high. The sketch runs
+as before, to the cycle, and a line that something else holds low now gets no
+address answered. Each edge takes time to solve: an OLED that redraws all the
+time runs much slower while you look at it this closely.
+
 ### 26 December 2026 — A DHT22 wired the wrong way
 
 **A DHT22 with its VCC on ground holds its data wire low,** as the module does:

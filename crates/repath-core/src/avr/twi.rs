@@ -1,19 +1,39 @@
 //! The TWI — the AVR's I2C — as the master of a bus of I2C devices.
 //!
 //! The devices are the ones the netlist found wired to this chip's SDA and
-//! SCL (`i2c::Bus`), and each transfer is handed to them whole, at the instant
-//! its bits are over (see `i2c` for why not bit by bit). An address nobody has
-//! goes unanswered, as on a bus with nothing on it: with the pull-ups holding
-//! SDA high, the address and every data byte after it are NACKed, and a byte
-//! clocked in reads as all ones. The master's state machine is modelled far
-//! enough to give the answers in the status codes of the datasheet's tables,
-//! at the time they would come, so that the Arduino `Wire` library —
-//! interrupt-driven, waiting on TWINT — sees what it would on a board.
+//! SCL (`i2c::Bus`), and each byte is handed to them whole, at the instant
+//! its bits are over (see `i2c` for why they do not listen on the wires).
+//! An address nobody has goes unanswered, as on a bus with nothing on it: with
+//! the pull-ups holding SDA high, the address and every data byte after it are
+//! NACKed, and a byte clocked in reads as all ones. The master's state machine
+//! is modelled far enough to give the answers in the status codes of the
+//! datasheet's tables, at the time they would come, so that the Arduino `Wire`
+//! library — interrupt-driven, waiting on TWINT — sees what it would on a
+//! board.
+//!
+//! When something looks at SDA and SCL, the transfer is drawn on them as well:
+//! open-drain edges at the rate TWBR and TWPS set, with the device's
+//! acknowledge and the bytes it sends pulled by the chip's pins on its behalf.
+//! Each START, STOP and byte takes its whole SCL periods either way, and the
+//! edges inside them keep the set-up and hold times of the datasheet's table
+//! 28-7 up to 400 kHz, with a program that answers TWINT by interrupt, as
+//! `Wire` does:
+//!
+//! - a bit: SDA changes as its period starts, a quarter period after SCL fell;
+//!   SCL is let go a quarter period and a cycle in, which makes it low for the
+//!   longer half, and pulled low at three quarters;
+//! - after the acknowledge, SDA is let go as the byte ends, SCL staying low for
+//!   as long as TWINT is set;
+//! - START: SDA falls at a quarter period and SCL at three quarters; after a
+//!   STOP asked for with it, half a period later, leaving the bus free long
+//!   enough. A repeated one lets SCL go an eighth in, SDA falls at three fifths
+//!   and SCL at its end;
+//! - STOP: SDA is pulled low, SCL let go at a quarter and SDA at three
+//!   quarters.
 //!
 //! Not modelled: the slave modes (nothing could address this chip),
-//! arbitration, clock stretching (no device here stretches), and the bus on
-//! the pins. SDA and SCL stay whatever the port makes them, which after
-//! `Wire.begin()` is two pull-ups: the idle bus, not the transfer's waveform.
+//! arbitration, clock stretching (no device here stretches) and how long the
+//! lines take to rise.
 
 use crate::i2c::Bus;
 
@@ -39,6 +59,18 @@ const DATA_IN_ACK: u8 = 0x50;
 const DATA_IN_NACK: u8 = 0x58;
 const NO_INFO: u8 = 0xF8;
 
+/// SDA and SCL: which of them the bus has pulled low, by the master or by the
+/// device it talks to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Lines {
+    pub sda: bool,
+    pub scl: bool,
+}
+
+const fn pulled(sda: bool, scl: bool) -> Lines {
+    Lines { sda, scl }
+}
+
 /// Where the master stands on the bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -54,7 +86,11 @@ enum Phase {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Start { repeated: bool },
+    /// `after_stop`: with TWSTO set too, a STOP goes first.
+    Start {
+        repeated: bool,
+        after_stop: bool,
+    },
     Stop,
     Byte,
 }
@@ -74,6 +110,14 @@ pub struct Twi {
     phase: Phase,
     /// What the bus is doing, and the cycle it is done.
     action: Option<(Action, u64)>,
+    /// The cycle the action began.
+    began: u64,
+    /// Whether SDA and SCL show the transfer.
+    drawn: bool,
+    /// The next change on them in the action under way, counted from its start.
+    change: u8,
+    /// What is pulled low, kept up between actions whether drawn or not.
+    low: Lines,
     /// The devices on the bus.
     pub bus: Bus,
     /// The address that acknowledged the last SLA, until the next START or
@@ -91,6 +135,10 @@ impl Twi {
             control: 0,
             phase: Phase::Idle,
             action: None,
+            began: 0,
+            drawn: false,
+            change: 0,
+            low: Lines::default(),
             bus: Bus::default(),
             selected: None,
         }
@@ -116,7 +164,98 @@ impl Twi {
     }
 
     pub fn next_event(&self) -> u64 {
-        self.action.map_or(u64::MAX, |(_, at)| at)
+        let Some((_, done)) = self.action else { return u64::MAX };
+        self.next_change().map_or(done, |(at, _)| at.min(done))
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.control & TWEN != 0
+    }
+
+    /// Whether SDA and SCL show the transfers.
+    pub fn drawn(&self) -> bool {
+        self.drawn
+    }
+
+    /// Show the transfers on SDA and SCL from cycle `now` on, or stop. Nothing
+    /// else changes: what the program sees and what the devices get is the same.
+    pub fn draw(&mut self, on: bool, now: u64) {
+        self.drawn = on;
+        let Some((action, _)) = self.action else { return };
+        self.change = 0;
+        while let Some((at, low)) = self.change_of(action, self.change)
+            && self.began + at <= now
+        {
+            self.low = low;
+            self.change += 1;
+        }
+    }
+
+    /// What the bus pulls low right now; nothing while it is not drawn.
+    pub fn low(&self) -> Lines {
+        if self.drawn { self.low } else { Lines::default() }
+    }
+
+    fn next_change(&self) -> Option<(u64, Lines)> {
+        let (action, _) = self.action.filter(|_| self.drawn)?;
+        let (at, low) = self.change_of(action, self.change)?;
+        Some((self.began + at, low))
+    }
+
+    /// Whether SDA is low in bit `k` of a byte, the ninth being its acknowledge.
+    fn sda_low(&self, k: u64) -> bool {
+        let zero = |byte: u8| byte >> (7 - k) & 1 == 0;
+        match (self.phase, k) {
+            (Phase::Receive, 8) => self.control & TWEA != 0,
+            // Reading a device changes nothing and takes no time.
+            (Phase::Receive, _) => zero(self.selected.map_or(0xFF, |a| self.bus.read(a, 0.0))),
+            (Phase::Address, 8) => self.bus.answers(self.data >> 1),
+            (_, 8) => self.selected.is_some_and(|a| self.bus.answers(a)),
+            _ => zero(self.data),
+        }
+    }
+
+    /// The `n`th change on the lines in `action`: cycles from its start, and
+    /// what is pulled low from then on. The module's documentation has the times.
+    fn change_of(&self, action: Action, n: u8) -> Option<(u64, Lines)> {
+        let t = self.bit_cycles();
+        let stop = [
+            (0, pulled(true, true)),
+            (t / 4, pulled(true, false)),
+            (3 * t / 4, pulled(false, false)),
+        ];
+        let n = usize::from(n);
+        match action {
+            Action::Stop => stop.get(n).copied(),
+            Action::Start { repeated: true, .. } => [
+                (0, pulled(false, true)),
+                (t / 8, pulled(false, false)),
+                (3 * t / 5, pulled(true, false)),
+                (t, pulled(true, true)),
+            ]
+            .get(n)
+            .copied(),
+            Action::Start { after_stop, .. } => {
+                let first = if after_stop { stop.len() } else { 0 };
+                if n < first {
+                    return stop.get(n).copied();
+                }
+                let falls = if after_stop { t + t / 2 } else { t / 4 };
+                [(falls, pulled(true, false)), (falls + t / 2, pulled(true, true))]
+                    .get(n - first)
+                    .copied()
+            }
+            Action::Byte if n < 27 => {
+                let k = n as u64 / 3;
+                let sda = self.sda_low(k);
+                Some(match n % 3 {
+                    0 => (k * t, pulled(sda, true)),
+                    1 => (k * t + t / 4 + 1, pulled(sda, false)),
+                    _ => (k * t + 3 * t / 4, pulled(sda, true)),
+                })
+            }
+            Action::Byte => (n == 27).then_some((9 * t, pulled(false, true))),
+        }
     }
 
     /// TWDR can be written only while TWINT is set, between two actions;
@@ -150,6 +289,7 @@ impl Twi {
             self.control &= !TWSTO;
             self.phase = Phase::Idle;
             self.action = None;
+            self.low = Lines::default();
             self.selected = None;
             return;
         }
@@ -163,12 +303,15 @@ impl Twi {
             self.control &= !TWSTO;
         }
         // Timed as whole SCL periods: a START or a STOP as one, a byte as its
-        // eight bits and the acknowledge. The real conditions take a fraction
-        // of a period more or less, set by the setup and hold times; a few
-        // microseconds either way in a 100 kHz transfer.
+        // eight bits and the acknowledge. The silicon's conditions take a
+        // fraction of a period more or less; a few microseconds either way in a
+        // 100 kHz transfer.
         let (action, bits) = match (v & TWSTA != 0, self.control & TWSTO != 0) {
             // STOP then START is a fresh START, not a repeated one.
-            (true, stop) => (Action::Start { repeated: held && !stop }, if stop { 2 } else { 1 }),
+            (true, stop) => (
+                Action::Start { repeated: held && !stop, after_stop: stop },
+                if stop { 2 } else { 1 },
+            ),
             (false, true) => (Action::Stop, 1),
             (false, false) if held => (Action::Byte, 9),
             // Not holding the bus and not asked to take it: nothing to do.
@@ -178,15 +321,35 @@ impl Twi {
             }
         };
         self.action = Some((action, at + bits * self.bit_cycles()));
+        self.began = at;
+        self.change = 0;
     }
 
-    /// The action under way finishes: now is its [`Self::next_event`], `time`
-    /// seconds into the run. Whether it was an address nobody answered.
+    /// Now is [`Self::next_event`], `time` seconds into the run: a change on
+    /// the lines, or the action under way finishing. Whether it was an address
+    /// nobody answered.
     pub fn event(&mut self, time: f64) -> bool {
-        let Some((action, _)) = self.action.take() else { return false };
+        let now = self.next_event();
+        let Some((action, done)) = self.action else { return false };
+        if let Some((at, low)) = self.next_change()
+            && at <= now
+        {
+            self.low = low;
+            self.change += 1;
+        }
+        if now < done {
+            return false;
+        }
+        self.action = None;
+        // Where the lines rest: a START leaves both low, a byte SCL.
+        self.low = match action {
+            Action::Start { .. } => pulled(true, true),
+            Action::Byte => pulled(false, true),
+            Action::Stop => pulled(false, false),
+        };
         let mut unanswered = false;
         self.status = match action {
-            Action::Start { repeated } => {
+            Action::Start { repeated, .. } => {
                 self.control &= !TWSTO;
                 self.phase = Phase::Address;
                 self.selected = None;
@@ -252,9 +415,12 @@ mod tests {
     /// TWSR and TWCR then.
     fn step(twi: &mut Twi, control: u8, at: u64) -> (u64, u8, u8) {
         twi.write_control(control, at);
-        let done = twi.next_event();
+        let mut done = twi.next_event();
         assert_ne!(done, u64::MAX, "nothing started");
-        twi.event(0.0);
+        while twi.next_event() != u64::MAX {
+            done = twi.next_event();
+            twi.event(0.0);
+        }
         (done, twi.status() & 0xF8, twi.control())
     }
 
@@ -401,5 +567,163 @@ mod tests {
         assert_eq!(status, DATA_NACK);
         let lcd = twi.bus.targets[0].as_lcd().unwrap();
         assert_eq!(lcd.version(), 0, "the module at 0x27 was never written");
+    }
+
+    /// Let the bus do what `control` asks at `at`, and every change it makes to
+    /// the lines, then the cycle it finished.
+    fn traced(twi: &mut Twi, control: u8, at: u64, lines: &mut Vec<(u64, Lines)>) -> u64 {
+        twi.write_control(control, at);
+        let mut done = at;
+        while twi.next_event() != u64::MAX {
+            done = twi.next_event();
+            twi.event(0.0);
+            if lines.last().is_none_or(|&(_, low)| low != twi.low()) {
+                lines.push((done, twi.low()));
+            }
+        }
+        done
+    }
+
+    /// When each step of an exchange finished, with its status.
+    type Seen = Vec<(u64, u8)>;
+
+    /// START, SLA+W for an LCD, a data byte, repeated START, SLA+R, a byte read
+    /// and NACKed, STOP and another START: the cycle each step finished with its
+    /// status, and the changes on the lines.
+    fn exchange(twbr: u8, twps: u8, draw: bool) -> (Seen, Vec<(u64, Lines)>) {
+        let mut twi = Twi::new();
+        twi.bit_rate = twbr;
+        twi.prescaler = twps;
+        twi.bus.targets.push(Target::Lcd(LcdModule::new("LCD1", 0x27)));
+        twi.draw(draw, 0);
+        let go = TWINT | TWEN;
+        let script = [
+            (go | TWSTA, None),
+            (go, Some(0x27 << 1)),
+            (go, Some(0b1010_0101)),
+            (go | TWSTA, None),
+            (go, Some(0x27 << 1 | 1)),
+            (go, None),
+            (go | TWSTO | TWSTA, None),
+        ];
+        let (mut finished, mut lines, mut at) = (Vec::new(), Vec::new(), 100);
+        for (control, data) in script {
+            if let Some(data) = data {
+                twi.write_data(data);
+            }
+            let done = traced(&mut twi, control, at, &mut lines);
+            finished.push((done, twi.status() & 0xF8));
+            // As soon as a program answers TWINT by interrupt.
+            at = done + 40;
+        }
+        finished.push((u64::from(twi.data), 0));
+        (finished, lines)
+    }
+
+    /// What a decoder reads off the two lines: `S`, `P`, and each byte with
+    /// its acknowledge.
+    fn decode(lines: &[(u64, Lines)]) -> Vec<String> {
+        let (mut heard, mut bits) = (Vec::new(), Vec::new());
+        let mut was = Lines::default();
+        for &(_, low) in lines {
+            if !low.scl && !was.scl && low.sda != was.sda {
+                bits.clear();
+                heard.push(if low.sda { "S" } else { "P" }.to_string());
+            } else if was.scl && !low.scl {
+                bits.push(u16::from(!low.sda));
+                if bits.len() == 9 {
+                    let byte = bits.iter().take(8).fold(0, |byte, bit| byte << 1 | bit);
+                    heard.push(format!("{byte:02X}{}", if bits[8] == 0 { '+' } else { '-' }));
+                    bits.clear();
+                }
+            }
+            was = low;
+        }
+        heard
+    }
+
+    #[test]
+    fn a_transfer_drawn_on_the_lines_reads_back_and_takes_the_same_time() {
+        for (twbr, twps) in [(72, 0), (12, 0), (2, 0), (0, 0), (18, 1), (255, 3)] {
+            let (seen, none) = exchange(twbr, twps, false);
+            assert!(none.iter().all(|&(_, low)| low == Lines::default()), "nothing drawn");
+            let (drawn, lines) = exchange(twbr, twps, true);
+            assert_eq!(seen, drawn, "TWBR {twbr}, TWPS {twps}: what the program sees");
+            let read = format!("{:02X}-", drawn.last().unwrap().0);
+            assert_eq!(decode(&lines), ["S", "4E+", "A5+", "S", "4F+", &read, "P", "S"]);
+            assert!(lines.is_sorted_by(|a, b| a.0 < b.0), "one change at a time");
+        }
+    }
+
+    /// The datasheet's table 28-7 at 16 MHz, in cycles, at the two speeds
+    /// `Wire` is run at.
+    #[test]
+    fn the_edges_keep_the_set_up_and_hold_times() {
+        // (TWBR, tHD;STA, tLOW, tHIGH, tSU;STA, tSU;DAT, tSU;STO, tBUF) in µs.
+        for (twbr, hold, low, high, again, data, stop, free) in
+            [(72, 4.0, 4.7, 4.0, 4.7, 0.25, 4.0, 4.7), (12, 0.6, 1.3, 0.6, 0.6, 0.1, 0.6, 1.3)]
+        {
+            let (_, lines) = exchange(twbr, 0, true);
+            let (mut was, mut scl_at, mut sda_at, mut stopped) = (Lines::default(), 0, 0, None);
+            let mut started = None;
+            for (at, now) in lines {
+                let since = |then: u64| (at - then) as f64 / 16.0;
+                if now.scl != was.scl {
+                    if now.scl {
+                        if let Some(start) = started.take() {
+                            assert!(since(start) >= hold, "tHD;STA {}", since(start));
+                        } else {
+                            assert!(since(scl_at) >= high, "tHIGH {}", since(scl_at));
+                        }
+                    } else {
+                        assert!(since(scl_at) >= low, "tLOW {}", since(scl_at));
+                        assert!(since(sda_at) >= data, "tSU;DAT {}", since(sda_at));
+                    }
+                    scl_at = at;
+                }
+                if now.sda != was.sda {
+                    assert_eq!(now.scl, was.scl, "one line at a time");
+                    if !now.scl && now.sda {
+                        // A START, repeated or after a STOP.
+                        match stopped.take() {
+                            Some(stop) => assert!(since(stop) >= free, "tBUF {}", since(stop)),
+                            None if scl_at > 0 => {
+                                assert!(since(scl_at) >= again, "tSU;STA {}", since(scl_at));
+                            }
+                            None => {}
+                        }
+                        started = Some(at);
+                    } else if !now.scl {
+                        assert!(since(scl_at) >= stop, "tSU;STO {}", since(scl_at));
+                        stopped = Some(at);
+                    }
+                    sda_at = at;
+                }
+                was = now;
+            }
+        }
+    }
+
+    /// Looked at half way through a byte, the lines are where they would have
+    /// been had they been drawn all along.
+    #[test]
+    fn drawing_can_start_in_the_middle_of_a_byte() {
+        let started = |draw: bool| {
+            let mut twi = Twi::new();
+            twi.bit_rate = 72;
+            twi.draw(draw, 0);
+            step(&mut twi, TWINT | TWEN | TWSTA, 0);
+            twi.write_data(0x5A);
+            twi.write_control(TWINT | TWEN, 1000);
+            twi
+        };
+        let mut always = started(true);
+        while always.next_event() <= 1700 {
+            always.event(0.0);
+        }
+        let mut late = started(false);
+        late.draw(true, 1700);
+        assert_eq!(late.low(), always.low());
+        assert_eq!(late.next_event(), always.next_event());
     }
 }

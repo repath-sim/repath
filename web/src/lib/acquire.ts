@@ -16,6 +16,7 @@
 import { Capture } from './capture';
 import {
 	EngineError,
+	I2C_DRAWN_STEP,
 	LiveRun,
 	type LogicState,
 	type McuSnapshot,
@@ -47,6 +48,8 @@ export interface AcquisitionHost {
 	onError(message: string, failure?: SolveFailure | null): void;
 	/** Simulated seconds per second of wall clock. */
 	rate(): number;
+	/** The signals on the scope, by node or net name. None where there is no scope. */
+	watched?(): readonly string[];
 }
 
 /**
@@ -129,6 +132,8 @@ export class Acquisition {
 	private run: LiveRun;
 	private frame: number | null = null;
 	private lastWall = 0;
+	/** The signals the engine was last told are being looked at. */
+	private watching = '';
 	/** Simulated seconds that frames before this one were asked for and had no time to solve. */
 	private owed = 0;
 	/** Simulated time this sweep stops at, for a single-shot capture. */
@@ -184,6 +189,17 @@ export class Acquisition {
 			this.run.nodeCount
 		);
 		this.capture.add(this.run.first);
+		this.follow();
+	}
+
+	/** Tell the engine what the scope looks at, if that changed: a probe goes in mid-run. */
+	private follow(): void {
+		// Within rounding of the step: a window of 10 ms is one.
+		const signals = (this.fine <= I2C_DRAWN_STEP * 1.001 && this.host.watched?.()) || [];
+		const key = signals.join();
+		if (key === this.watching) return;
+		this.watching = key;
+		this.run.watch(signals);
 	}
 
 	/** Simulated seconds reached. */
@@ -330,6 +346,7 @@ export class Acquisition {
 		const wall = Math.min((now - this.lastWall) / 1000, MAX_FRAME);
 		this.lastWall = now;
 
+		this.follow();
 		const asked = wall * this.host.rate();
 		// No more of it than is a tenth of a second at the speed the run has now.
 		const target = this.run.time + asked + Math.min(this.owed, MOST_LATE * this.host.rate());

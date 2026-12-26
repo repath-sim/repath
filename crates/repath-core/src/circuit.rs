@@ -571,6 +571,30 @@ impl Circuit {
             .act_on(name, at, |port: &mut crate::avr::UsbSerial, ctx| port.send(ctx, bytes, baud))
     }
 
+    /// Say which signals somebody is looking at, by node or net name. A
+    /// microcontroller draws its I²C transfers on SDA and SCL only when one of
+    /// them is among these, or another device reads them: an edge costs a
+    /// solve, and a frame of an OLED is some twenty-five thousand. The program,
+    /// its timing and what the devices get do not depend on it.
+    pub fn watch(&mut self, signals: &[String]) {
+        let mut nets: Vec<NetId> =
+            signals.iter().filter_map(|name| self.net_lookup.get(name).copied()).collect();
+        let watched = |node| self.node_name(node).is_some_and(|n| signals.iter().any(|s| s == n));
+        nets.extend(self.dacs.iter().filter(|dac| watched(dac.node)).map(|dac| dac.net));
+        let buses: Vec<(String, bool)> = (self.digital.devices().enumerate())
+            .filter_map(|(index, device)| {
+                let mcu = device.as_any().downcast_ref::<Mcu>()?;
+                let seen = mcu.i2c_nets().any(|net| {
+                    nets.contains(&net) || self.digital.listeners(net).iter().any(|&d| d != index)
+                });
+                Some((mcu.name.clone(), seen))
+            })
+            .collect();
+        for (name, seen) in buses {
+            self.digital.debug(&name, |mcu: &mut Mcu, ctx| mcu.draw_i2c(ctx, seen));
+        }
+    }
+
     /// Stop a microcontroller, and with it the circuit, before each of these
     /// instructions, by word address: a debugger's breakpoints, in place of the
     /// ones it had. Returns whether there is such a microcontroller.

@@ -5695,7 +5695,9 @@ class AppState {
 						this.fail(message, failure);
 						this.playing = false;
 					},
-					rate: () => this.playbackRate
+					rate: () => this.playbackRate,
+					watched: () =>
+						this.activeProbes.flatMap((p) => [p.analog, p.digital].filter((s) => s !== undefined))
 				});
 				this.acquiring = acquiring;
 				this.capture = acquiring.capture;

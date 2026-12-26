@@ -88,7 +88,7 @@ impl LcdModule {
 
     /// The port as read: P4–P7 pulled down where the controller, mid-read,
     /// drives D4–D7 low.
-    pub fn read(&mut self, _time: f64) -> u8 {
+    pub fn read(&self, _time: f64) -> u8 {
         let outside = self.lcd.output().map_or(0xFF, |data| data | 0x0F);
         self.expander.read(outside)
     }

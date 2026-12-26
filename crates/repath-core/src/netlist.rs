@@ -846,6 +846,8 @@ impl Netlist {
             self.add_bridge(&mut circuit, bridge);
         }
 
+        // With nobody looking yet: a bus another device reads is drawn from the start.
+        circuit.watch(&[]);
         circuit.build();
         Ok(circuit)
     }

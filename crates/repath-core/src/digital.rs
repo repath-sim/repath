@@ -1145,6 +1145,11 @@ impl DigitalDomain {
         self.resolved.get(net).copied().unwrap_or(Logic::Unknown)
     }
 
+    /// The devices, by the order they were added, that have `net` as an input.
+    pub fn listeners(&self, net: NetId) -> &[usize] {
+        self.fanout.get(net).map_or(&[], Vec::as_slice)
+    }
+
     /// Register a device and wire up its driver slots and fanout.
     pub fn add_device(&mut self, device: Box<dyn DigitalDevice>) -> usize {
         let index = self.devices.len();
