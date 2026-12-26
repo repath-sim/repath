@@ -299,6 +299,12 @@ impl Simulation {
         }
     }
 
+    /// The signals being looked at, by node or net name, from now on: an I²C
+    /// bus among them is drawn on its wires. See `Circuit::watch`.
+    pub fn watch(&mut self, signals: Vec<String>) {
+        self.circuit.watch(&signals);
+    }
+
     /// How far the live run has got, in seconds.
     #[wasm_bindgen(js_name = liveTime)]
     pub fn live_time(&self) -> f64 {

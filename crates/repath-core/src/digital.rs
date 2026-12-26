@@ -232,6 +232,11 @@ pub trait DigitalDevice: std::fmt::Debug + Send + AsAny {
     fn input_nets(&self) -> &[NetId];
     /// Nets this device drives, in the order `EvalCtx::drive` indexes them.
     fn output_nets(&self) -> &[NetId];
+    /// Which of those outputs are pull-ups: they give the net its level only
+    /// while nothing else drives it.
+    fn weak_outputs(&self) -> &[usize] {
+        &[]
+    }
 
     /// Called once before time starts. Clocks schedule their first edge here;
     /// combinational parts publish their initial output.
@@ -1018,6 +1023,8 @@ pub struct Unsettled {
 struct Net {
     name: String,
     drivers: Vec<DriverId>,
+    /// Pull-ups, heard only while every driver has let go.
+    pulls: Vec<DriverId>,
     resolved: Logic,
 }
 
@@ -1125,7 +1132,12 @@ impl DigitalDomain {
 
     pub fn add_net(&mut self, name: impl Into<String>) -> NetId {
         let id = self.nets.len();
-        self.nets.push(Net { name: name.into(), drivers: Vec::new(), resolved: Logic::HighZ });
+        self.nets.push(Net {
+            name: name.into(),
+            drivers: Vec::new(),
+            pulls: Vec::new(),
+            resolved: Logic::HighZ,
+        });
         self.resolved.push(Logic::HighZ);
         self.fanout.push(Vec::new());
         self.watched.push(false);
@@ -1145,6 +1157,11 @@ impl DigitalDomain {
         self.resolved.get(net).copied().unwrap_or(Logic::Unknown)
     }
 
+    /// The devices, by the order they were added, that have `net` as an input.
+    pub fn listeners(&self, net: NetId) -> &[usize] {
+        self.fanout.get(net).map_or(&[], Vec::as_slice)
+    }
+
     /// Register a device and wire up its driver slots and fanout.
     pub fn add_device(&mut self, device: Box<dyn DigitalDevice>) -> usize {
         let index = self.devices.len();
@@ -1154,7 +1171,8 @@ impl DigitalDomain {
             let id = DriverId(base + i);
             self.driver_values.push(Logic::HighZ);
             if let Some(n) = self.nets.get_mut(*net) {
-                n.drivers.push(id);
+                let weak = device.weak_outputs().contains(&i);
+                if weak { &mut n.pulls } else { &mut n.drivers }.push(id);
             }
         }
         for net in device.input_nets() {
@@ -1598,10 +1616,14 @@ impl DigitalDomain {
     }
 
     fn resolve(&self, net: NetId) -> Logic {
-        self.nets[net]
-            .drivers
-            .iter()
-            .fold(Logic::HighZ, |acc, d| acc.resolve(self.driver_values[d.0]))
+        let combine = |of: &[DriverId]| {
+            of.iter().fold(Logic::HighZ, |acc, d| acc.resolve(self.driver_values[d.0]))
+        };
+        let net = &self.nets[net];
+        match combine(&net.drivers) {
+            Logic::HighZ => combine(&net.pulls),
+            driven => driven,
+        }
     }
 
     pub fn reset(&mut self) {

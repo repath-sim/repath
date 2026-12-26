@@ -14,6 +14,7 @@ import {
 	runDcSweep,
 	runFrequencySweep,
 	runTransient,
+	I2C_DRAWN_STEP,
 	type DcSweepRun,
 	type FrequencyRun,
 	type McuNotice,
@@ -5563,6 +5564,9 @@ class AppState {
 		// moves it on, and a sweep that finds it moved stops: its band would be
 		// drawn around a circuit that is no longer the one on screen.
 		const generation = this.runGeneration;
+		// The samples draw what the nominal run drew, or an I²C transfer would
+		// widen the band from its lows to samples that left the lines high.
+		const watched = this.stopTime / 200 <= I2C_DRAWN_STEP * 1.001 ? this.watchedSignals() : [];
 
 		const time = nominal.time;
 		const low = new Map<string, Float64Array>();
@@ -5583,7 +5587,7 @@ class AppState {
 			if (!compiled.netlist) continue;
 			let run;
 			try {
-				run = await runTransient(compiled.netlist, this.stopTime, this.stopTime / 400);
+				run = await runTransient(compiled.netlist, this.stopTime, this.stopTime / 400, watched);
 			} catch {
 				// A draw that will not solve is worth knowing about, but it is not
 				// worth losing the samples that did: a corner of the tolerance box
@@ -5603,6 +5607,11 @@ class AppState {
 		}
 		if (generation !== this.runGeneration) return;
 		this.envelope = { time, low, high };
+	}
+
+	/** The nodes and nets under a probe, by name. */
+	private watchedSignals(): string[] {
+		return this.activeProbes.flatMap((p) => [p.analog, p.digital].filter((s) => s !== undefined));
 	}
 
 	/** Moved on by `discardRun`, so work belonging to a discarded run can tell. */
@@ -5695,7 +5704,8 @@ class AppState {
 						this.fail(message, failure);
 						this.playing = false;
 					},
-					rate: () => this.playbackRate
+					rate: () => this.playbackRate,
+					watched: () => this.watchedSignals()
 				});
 				this.acquiring = acquiring;
 				this.capture = acquiring.capture;

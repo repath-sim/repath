@@ -1,6 +1,6 @@
 /** Runs in time: levels, averages, frequencies, what lit, what was printed, what burned out. */
 
-import { LiveRun, type Burst, type DigitalTransition, type LogicState, type PartFailure } from '$lib/engine';
+import { I2C_DRAWN_STEP, LiveRun, type Burst, type DigitalTransition, type LogicState, type PartFailure } from '$lib/engine';
 import { measure, measureBurst, measureLogic, valueAt } from '$lib/measure';
 import { unsimulatedMessage } from '$lib/schematic/chips-mcu';
 import { partOf } from '$lib/schematic/culprits';
@@ -102,6 +102,15 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 	}
 	try {
 		run.setFrameBudget(SLICE);
+		// An I²C bus is drawn on its wires only when one of them is measured, and
+		// the step is fine enough to show it.
+		if (step <= I2C_DRAWN_STEP) {
+			run.watch(
+				signals.flatMap((s) =>
+					s.kind === 'logic' ? [s.net] : s.kind === 'current' ? [] : [s.plus, s.minus].filter((n) => n !== null)
+				)
+			);
+		}
 		if (!works.every((work) => work(run))) throw new Error('The engine refused an action.');
 		const trace = new Trace(run, signals, leds);
 		const reason = follow(circuit, run, trace, stop, shouldStop);

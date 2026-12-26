@@ -47,6 +47,9 @@ export function lcdAddress(value: unknown): number {
 
 // ---- geometry ------------------------------------------------------------
 
+/** What the backpack pulls SDA and SCL up with, ohms. */
+export const LCD_PULL_UP = 4700;
+
 /** The header on the backpack, top to bottom, as printed beside its pins. */
 export const LCD_LEGS = ['GND', 'VCC', 'SDA', 'SCL'] as const;
 /** Where the legs end, left of the board. */
