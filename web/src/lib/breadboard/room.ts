@@ -5,10 +5,10 @@
 
 import { later } from '../i18n';
 import type { Instance, Point, Schematic } from '../schematic/model';
-import { holePoint, PITCH } from './board';
-import { bodyOn, clash, clearance, covers, type Body } from './bodies';
+import { holePoint } from './board';
+import { bodyOn, clash, covers, type Body } from './bodies';
 import { footprintOf } from './footprints';
-import { holeKey, type Breadboard, type LegEnd, type Placement } from './lower';
+import type { Breadboard, LegEnd, Placement } from './lower';
 
 /** Where an end is on the table: its hole on a board, or its place in the air. Null in a socket or in no hole. */
 export function placeOf(breadboard: Breadboard, end: LegEnd): Point | null {
@@ -40,53 +40,6 @@ export function bodiesOn(schematic: Schematic, breadboard: Breadboard): Array<{ 
 export function partOver(schematic: Schematic, breadboard: Breadboard, end: LegEnd): Instance | null {
 	const at = 'on' in end ? placeOf(breadboard, end) : null;
 	return (at && bodiesOn(schematic, breadboard).find(({ body }) => covers(body, at))?.part) || null;
-}
-
-/** A jumper's sleeve, 2.4 mm thick from 1 mm over its hole to 6 mm over it. */
-const MM = PITCH / 2.54;
-const SLEEVE = { radius: 1.2 * MM, top: 6 * MM, give: 1.2 * MM };
-
-/**
- * How far to one side of its hole each jumper's sleeve stands, by `holeKey`:
- * a hole beside a body takes a pin but not the sleeve over it, which leans
- * away, and pushes the sleeve beside it if it must. Those that stand straight
- * are left out.
- */
-export function sleeveLeans(schematic: Schematic, breadboard: Breadboard): Map<string, Point> {
-	const plugs = breadboard.jumpers
-		.flatMap((jumper) => [jumper.from, jumper.to])
-		.flatMap((end) => {
-			const hole = 'on' in end ? placeOf(breadboard, end) : null;
-			return hole && 'on' in end ? [{ key: holeKey(end.on, end.hole), hole, x: 0, y: 0 }] : [];
-		});
-	const bodies = bodiesOn(schematic, breadboard).filter(({ body }) => body.from < SLEEVE.top);
-	const push = (plug: (typeof plugs)[number], x: number, y: number) => {
-		const lean = Math.hypot(plug.x + x, plug.y + y);
-		const scale = Math.min(1, SLEEVE.give / (lean || 1));
-		[plug.x, plug.y] = [(plug.x + x) * scale, (plug.y + y) * scale];
-	};
-	// A few times round: one that moved can come up against another.
-	for (let round = 0; round < 3; round++) {
-		for (const plug of plugs) {
-			const at = () => ({ x: plug.hole.x + plug.x, y: plug.hole.y + plug.y });
-			for (const { body } of bodies) {
-				for (const outline of body.outlines) {
-					const near = clearance(outline, at());
-					if (near.by < SLEEVE.radius) push(plug, near.x * (SLEEVE.radius - near.by), near.y * (SLEEVE.radius - near.by));
-				}
-			}
-			for (const other of plugs) {
-				const [x, y] = [plug.hole.x + plug.x - other.hole.x - other.x, plug.hole.y + plug.y - other.hole.y - other.y];
-				const apart = Math.hypot(x, y);
-				// The one that has not moved gives way.
-				const gives = Math.hypot(plug.x, plug.y) <= Math.hypot(other.x, other.y);
-				if (other !== plug && gives && apart > 0 && apart < 2 * SLEEVE.radius) {
-					push(plug, (x / apart) * (2 * SLEEVE.radius - apart), (y / apart) * (2 * SLEEVE.radius - apart));
-				}
-			}
-		}
-	}
-	return new Map(plugs.filter((p) => Math.hypot(p.x, p.y) > 0.05 * MM).map(({ key, x, y }) => [key, { x, y }]));
 }
 
 /**

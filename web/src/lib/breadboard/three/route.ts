@@ -1,0 +1,568 @@
+/**
+ * Keeping wires and legs out of what is in their way on the 3D board: a jumper
+ * arches higher over what is under it, or bows to one side of a wire it runs
+ * along; a bare leg is pushed up over a body it crosses; and a sleeve in a
+ * hole right beside a body leans away from it.
+ *
+ * The obstacles are the pieces the scene is drawn with, taken as their shapes
+ * seen from above and how high each goes. Nothing here changes the document.
+ */
+
+import { Quaternion, Vector3 } from 'three';
+import type { Point, Schematic } from '../../schematic/model';
+import { edges } from '../bodies';
+import { holeKey, type Breadboard } from '../lower';
+import { bodiesOn, placeOf } from '../room';
+import { apexRise, heightAt, highAt, JUMPER_RADIUS, SLEEVE, wireSamples, type Rise } from './models/jumper';
+import type { Piece } from './pieces';
+import { MM, type Vec3 } from './space';
+
+/** A sleeve is this thick, and may stand so far to the side of its hole. */
+const PLUG = { radius: 1.2 * MM, give: 1.2 * MM };
+
+/** The air left between a wire and what it goes over. */
+const GAP = 0.2 * MM;
+
+/**
+ * A thing in the way: a box, or a round bar from one place to another, seen
+ * from above; and the heights it is between.
+ */
+export interface Obstacle {
+	owner: string;
+	x0: number;
+	z0: number;
+	x1: number;
+	z1: number;
+	/** How thick the bar is from its middle; null for a box. */
+	radius: number | null;
+	bottom: number;
+	top: number;
+	/** Taken away: still in the index, and in nothing's way. */
+	gone?: boolean;
+}
+
+/** How far a thing can be from a place that asks about it, and the side of a square of the index. */
+const REACH = 1.7 * MM;
+const CELL = 2 * MM;
+
+const cell = (x: number, z: number) => (Math.floor(x / CELL) + 4096) * 16384 + Math.floor(z / CELL) + 4096;
+
+/** Whether a place is within `reach` of what an obstacle covers, seen from above. */
+function near({ x0, z0, x1, z1, radius }: Obstacle, x: number, z: number, reach: number): boolean {
+	// Most are nowhere near: that is seen before anything is worked out.
+	const margin = reach + (radius ?? 0);
+	if (x < Math.min(x0, x1) - margin || x > Math.max(x0, x1) + margin || z < Math.min(z0, z1) - margin || z > Math.max(z0, z1) + margin) return false;
+	if (radius === null) return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) < reach;
+	const [dx, dz] = [x1 - x0, z1 - z0];
+	const long = dx * dx + dz * dz;
+	const t = long > 0 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / long)) : 0;
+	return Math.hypot(x - x0 - t * dx, z - z0 - t * dz) < reach + radius;
+}
+
+/** What is in the way, by where it is. */
+export class Obstacles {
+	private readonly cells = new Map<number, Obstacle[]>();
+	private readonly owned = new Map<string, Obstacle[]>();
+
+	add(obstacles: readonly Obstacle[]): void {
+		for (const obstacle of obstacles) {
+			const own = this.owned.get(obstacle.owner);
+			if (own) own.push(obstacle);
+			else this.owned.set(obstacle.owner, [obstacle]);
+			const margin = (obstacle.radius ?? 0) + REACH;
+			const [left, right] = [Math.min(obstacle.x0, obstacle.x1) - margin, Math.max(obstacle.x0, obstacle.x1) + margin];
+			const [up, down] = [Math.min(obstacle.z0, obstacle.z1) - margin, Math.max(obstacle.z0, obstacle.z1) + margin];
+			for (let x = Math.floor(left / CELL); x <= Math.floor(right / CELL); x++) {
+				for (let z = Math.floor(up / CELL); z <= Math.floor(down / CELL); z++) {
+					const key = cell(x * CELL, z * CELL);
+					const held = this.cells.get(key);
+					if (held) held.push(obstacle);
+					else this.cells.set(key, [obstacle]);
+				}
+			}
+		}
+	}
+
+	/** Takes away all of one owner's. */
+	remove(owner: string): void {
+		for (const obstacle of this.owned.get(owner) ?? []) obstacle.gone = true;
+		this.owned.delete(owner);
+	}
+
+	/** Whose things are within `reach` of a place. */
+	owners(x: number, z: number, reach: number): string[] {
+		return (this.cells.get(cell(x, z)) ?? []).filter((o) => !o.gone && near(o, x, z, reach)).map((o) => o.owner);
+	}
+
+	/** Whether anything but `skip`'s own is within `reach` of a place, between two heights. */
+	meets(x: number, z: number, reach: number, low: number, high: number, skip: string): boolean {
+		return (this.cells.get(cell(x, z)) ?? []).some((o) => o.top > low && o.bottom < high && o.owner !== skip && !o.gone && near(o, x, z, reach));
+	}
+
+	/**
+	 * The highest of what is within `reach` of a place and starts under
+	 * `under`, but for `skip`'s own; -Infinity with nothing there.
+	 */
+	top(x: number, z: number, reach: number, skip?: string, under = Infinity): number {
+		let top = -Infinity;
+		for (const obstacle of this.cells.get(cell(x, z)) ?? []) {
+			if (obstacle.top > top && obstacle.bottom < under && obstacle.owner !== skip && !obstacle.gone && near(obstacle, x, z, reach)) top = obstacle.top;
+		}
+		return top;
+	}
+}
+
+const bar = (owner: string, a: Vec3, b: Vec3, radius: number, bottom: number, top: number): Obstacle => ({ owner, x0: a[0], z0: a[2], x1: b[0], z1: b[2], radius, bottom, top });
+
+/** A part's or a holder's pieces as obstacles. A flat face, and the soft shadow under a thing, are in nothing's way. */
+export function obstaclesOf(owner: string, pieces: readonly Piece[]): Obstacle[] {
+	const out: Obstacle[] = [];
+	const turn = new Quaternion();
+	const point = new Vector3();
+	for (const piece of pieces) {
+		if (piece.material === 'shadow' || piece.shape === 'quad') continue;
+		const [x, y, z] = piece.at.position;
+		turn.set(...(piece.at.quaternion ?? ([0, 0, 0, 1] as const)));
+		/** A point of the piece's own frame, in the scene. */
+		const place = (px: number, py: number, pz: number): Vec3 => {
+			point.set(px, py, pz).applyQuaternion(turn);
+			return [x + point.x, y + point.y, z + point.z];
+		};
+		/** A round thing about the piece's up axis, from one height of it to another. */
+		const round = (radius: number, low: number, high: number) => {
+			const [a, b] = [place(0, low, 0), place(0, high, 0)];
+			// Lying down, its side is what is highest; standing, its end.
+			const lying = Math.hypot(b[0] - a[0], b[2] - a[2]) > Math.abs(b[1] - a[1]);
+			const [from, to] = lying ? [a, b] : [b, b];
+			const side = lying ? radius : 0;
+			out.push(bar(owner, from, to, radius, Math.min(a[1], b[1]) - side, Math.max(a[1], b[1]) + side));
+		};
+		/** A box between two corners of the piece's own frame. */
+		const box = (low: Vec3, high: Vec3) => {
+			const box: Obstacle = { owner, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, radius: null, bottom: Infinity, top: -Infinity };
+			for (let i = 0; i < 8; i++) {
+				const [px, py, pz] = place(i & 1 ? high[0] : low[0], i & 2 ? high[1] : low[1], i & 4 ? high[2] : low[2]);
+				[box.x0, box.x1] = [Math.min(box.x0, px), Math.max(box.x1, px)];
+				[box.z0, box.z1] = [Math.min(box.z0, pz), Math.max(box.z1, pz)];
+				[box.bottom, box.top] = [Math.min(box.bottom, py), Math.max(box.top, py)];
+			}
+			out.push(box);
+		};
+		switch (piece.shape) {
+			case 'box': {
+				const [w, h, d] = piece.geometry.size;
+				box([-w / 2, -h / 2, -d / 2], [w / 2, h / 2, d / 2]);
+				break;
+			}
+			case 'cylinder':
+				round(piece.geometry.radius, -piece.geometry.height / 2, piece.geometry.height / 2);
+				break;
+			case 'lathe': {
+				const heights = piece.geometry.profile.map((p) => p.y);
+				round(Math.max(...piece.geometry.profile.map((p) => p.x)), Math.min(...heights), Math.max(...heights));
+				break;
+			}
+			case 'sphere': {
+				const [sx, sy, sz] = piece.geometry.squash ?? [1, 1, 1];
+				const { radius, dome } = piece.geometry;
+				out.push(bar(owner, [x, y, z], [x, y, z], radius * Math.max(sx, sz), dome ? y : y - radius * sy, y + radius * sy));
+				break;
+			}
+			case 'extrude': {
+				const xs = piece.geometry.outline.map((p) => p.x);
+				const zs = piece.geometry.outline.map((p) => p.y);
+				box([Math.min(...xs), 0, Math.min(...zs)], [Math.max(...xs), piece.geometry.depth, Math.max(...zs)]);
+				break;
+			}
+			case 'tube': {
+				const { path, radius } = piece.geometry;
+				for (let i = 1; i < path.length; i++) {
+					const [a, b] = [path[i - 1], path[i]];
+					out.push(bar(owner, a, b, radius, Math.min(a[1], b[1]) - radius, Math.max(a[1], b[1]) + radius));
+				}
+				break;
+			}
+		}
+	}
+	return out;
+}
+
+/** A jumper to be drawn, between where its sleeves stand. */
+export interface Wire {
+	id: string;
+	from: Vec3;
+	to: Vec3;
+	bends: readonly Point[];
+}
+
+/** The way a wire goes: how much higher than its plain arch, and the bends it is drawn with. */
+export interface Route {
+	rise: Rise;
+	bends: readonly Point[];
+}
+
+/** A way for a wire while it is being laid, with the places along it. */
+interface Laying extends Route {
+	samples: ReturnType<typeof wireSamples>;
+}
+
+/** How far apart the places a wire is looked at are. */
+const STEP = 0.7 * MM;
+
+/** Lower on the arch than this, the wire is by one of its ends: it goes straight up higher there before it leans over. */
+const NEAR = 0.6;
+
+/** The most a wire goes up: at an end, and at the top of its arch; and how far its top stays over a raised end. */
+const MOST = { end: 20 * MM, top: 25 * MM, head: 3 * MM };
+
+/**
+ * How high a wire has to go to be over what is along its way. What starts
+ * higher than `under` says for a place along it, it goes under.
+ */
+function riseOver({ id, from, to }: Wire, samples: Laying['samples'], obstacles: Obstacles, under?: (t: number) => number): Rise {
+	const needs = samples.map(({ x, z, t }, i) => {
+		// The place at the very end is where the pin goes in: the sleeve's lean sees to what is there.
+		if (i === 0 || i === samples.length - 1) return -Infinity;
+		return obstacles.top(x, z, JUMPER_RADIUS + GAP, id, under?.(t)) + JUMPER_RADIUS + GAP;
+	});
+	// The part of the arch that is over a place, taken a step nearer its end: the lower of the two.
+	const low = (i: number) => (samples[i].t < 0.5 ? samples[i - 1].t : samples[i + 1].t);
+	const rise = { from: 0, to: 0, top: 0 };
+	needs.forEach((need, i) => {
+		if (need === -Infinity || highAt(low(i)) >= NEAR) return;
+		const [side, end] = samples[i].t < 0.5 ? (['from', from] as const) : (['to', to] as const);
+		rise[side] = Math.min(Math.max(rise[side], need - end[1] - SLEEVE), MOST.end);
+	});
+	const plain = Math.max(from[1], to[1]) + apexRise(Math.hypot(to[0] - from[0], to[2] - from[2]));
+	const [left, right] = [from[1] + SLEEVE + rise.from, to[1] + SLEEVE + rise.to];
+	let top = Math.max(plain, rise.from > 0 ? left + MOST.head : 0, rise.to > 0 ? right + MOST.head : 0);
+	needs.forEach((need, i) => {
+		const height = need === -Infinity ? 0 : highAt(low(i));
+		if (height < NEAR) return;
+		const foot = samples[i].t < 0.5 ? left : right;
+		top = Math.max(top, foot + (need - foot) / height);
+	});
+	rise.top = Math.min(top - plain, MOST.top);
+	return rise;
+}
+
+/** How long one bar along a wire is at most, and how far the wire in it may rise or be off it. */
+const BAR = { long: 2.5 * MM, rise: 0.6 * MM, off: 0.15 * MM };
+
+/** A routed wire as obstacles: bars along it, each as high as the highest of the wire in it. */
+function obstaclesAlong({ id, from, to }: Wire, { rise, samples }: Laying): Obstacle[] {
+	const heights = samples.map(({ t }) => heightAt(from, to, rise, t));
+	const out: Obstacle[] = [];
+	// Straight up over a sleeve, where it goes higher before it leans over.
+	for (const [end, up] of [
+		[from, rise.from],
+		[to, rise.to]
+	] as const) {
+		if (up > 0) out.push(bar(id, end, end, JUMPER_RADIUS, end[1] + SLEEVE, end[1] + SLEEVE + up + JUMPER_RADIUS));
+	}
+	let start = 0;
+	let [low, high] = [heights[0], heights[0]];
+	for (let i = 1; i < samples.length; i++) {
+		[low, high] = [Math.min(low, heights[i]), Math.max(high, heights[i])];
+		// Goes on while the next place is still near the bar's line, level and short of its length.
+		const next = samples[i + 1];
+		if (next) {
+			const a = samples[start];
+			const long = Math.hypot(next.x - a.x, next.z - a.z);
+			const off = long > 0 ? Math.abs((samples[i].x - a.x) * (next.z - a.z) - (samples[i].z - a.z) * (next.x - a.x)) / long : 0;
+			if (long <= BAR.long && off <= BAR.off && Math.max(high, heights[i + 1]) - Math.min(low, heights[i + 1]) <= BAR.rise) continue;
+		}
+		const [a, b] = [samples[start], samples[i]];
+		out.push({ owner: id, x0: a.x, z0: a.z, x1: b.x, z1: b.z, radius: JUMPER_RADIUS, bottom: low - JUMPER_RADIUS, top: high + JUMPER_RADIUS });
+		start = i;
+		[low, high] = [heights[i], heights[i]];
+	}
+	return out;
+}
+
+/** How far a wire bows to clear one it runs along: the point it is pulled towards. */
+const BOW = 4 * MM;
+
+/** A point to pull a wire to one side with, `by` from the middle of it. */
+function aside({ from, to }: Wire, by: number): Point {
+	const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
+	const length = Math.hypot(dx, dz) || 1;
+	return { x: (from[0] + to[0]) / 2 - (dz / length) * by, y: (from[2] + to[2]) / 2 + (dx / length) * by };
+}
+
+/**
+ * The wires that run along an earlier one, over some of its length, each with
+ * a bend that takes it to one side. Only one with no bend of its own.
+ */
+function bows(wires: readonly Wire[]): Map<string, Point> {
+	const out = new Map<string, Point>();
+	const straight = wires.filter((wire) => wire.bends.length === 0);
+	straight.forEach((wire, i) => {
+		const [dx, dz] = [wire.to[0] - wire.from[0], wire.to[2] - wire.from[2]];
+		const length = Math.hypot(dx, dz);
+		if (length === 0) return;
+		const [ux, uz] = [dx / length, dz / length];
+		/** How far along this wire's line a point is, and how far to its side. */
+		const on = (p: Vec3) => ({ along: (p[0] - wire.from[0]) * ux + (p[2] - wire.from[2]) * uz, off: (p[2] - wire.from[2]) * ux - (p[0] - wire.from[0]) * uz });
+		for (const other of straight.slice(0, i)) {
+			if (out.has(other.id)) continue;
+			const [a, b] = [on(other.from), on(other.to)];
+			const beside = Math.max(Math.abs(a.off), Math.abs(b.off)) < 2 * JUMPER_RADIUS + GAP;
+			const shared = Math.min(length, Math.max(a.along, b.along)) - Math.max(0, Math.min(a.along, b.along));
+			if (!beside || shared < 3 * MM) continue;
+			out.set(wire.id, aside(wire, BOW));
+			break;
+		}
+	});
+	return out;
+}
+
+/**
+ * The order wires are laid in, each over those before it: one that passes over
+ * another's hole goes over that one, and of the rest the shorter is under.
+ */
+function order(wires: readonly Wire[], routes: ReadonlyMap<string, readonly Point[]>): Wire[] {
+	const ends = new Obstacles();
+	for (const { id, from, to } of wires) ends.add([bar(id, from, from, 0, 0, 1), bar(id, to, to, 0, 0, 1)]);
+	const reach = 2 * JUMPER_RADIUS + GAP;
+	/** For each wire, those it has to be over. */
+	const over = new Map<string, Set<string>>();
+	for (const { id, from, to } of wires) {
+		const under = new Set<string>();
+		for (const { x, z, t } of wireSamples(from, to, routes.get(id)!, STEP)) {
+			if (highAt(t) < NEAR) continue;
+			for (const other of ends.owners(x, z, reach)) if (other !== id) under.add(other);
+		}
+		over.set(id, under);
+	}
+	const span = ({ from, to }: Wire) => Math.hypot(to[0] - from[0], to[2] - from[2]);
+	const waiting = [...wires].sort((a, b) => span(a) - span(b));
+	const laid = new Set<string>();
+	const out: Wire[] = [];
+	while (waiting.length > 0) {
+		// The shortest with nothing still to go under it; the shortest of all where they go round in a ring.
+		const free = waiting.findIndex((wire) => [...over.get(wire.id)!].every((other) => laid.has(other)));
+		const [wire] = waiting.splice(Math.max(free, 0), 1);
+		laid.add(wire.id);
+		out.push(wire);
+	}
+	return out;
+}
+
+/** How much of a routed wire is still in something: the places along it, and up from its two ends, that are. */
+function blocked({ id, from, to }: Wire, { rise, samples }: Laying, obstacles: Obstacles): number {
+	let met = 0;
+	for (let i = 1; i < samples.length - 1; i++) {
+		const { x, z, t } = samples[i];
+		const height = heightAt(from, to, rise, t);
+		if (obstacles.meets(x, z, JUMPER_RADIUS, height - JUMPER_RADIUS, height + JUMPER_RADIUS, id)) met++;
+	}
+	for (const [end, up] of [
+		[from, rise.from],
+		[to, rise.to]
+	] as const) {
+		const foot = end[1] + SLEEVE;
+		if (up > 0 && obstacles.meets(end[0], end[2], JUMPER_RADIUS, foot + JUMPER_RADIUS, foot + up, id)) met++;
+	}
+	return met;
+}
+
+/** How far to each side a wire that is in something is tried. */
+const ASIDE = [BOW, -BOW, 2 * BOW, -2 * BOW];
+
+/** What a wire is seen to be over: its two sleeves and its length. */
+function laid(wire: Wire, route: Laying): Obstacle[] {
+	const { id, from, to } = wire;
+	return [
+		bar(id, from, from, PLUG.radius, from[1], from[1] + SLEEVE),
+		bar(id, to, to, PLUG.radius, to[1], to[1] + SLEEVE),
+		...obstaclesAlong(wire, route)
+	];
+}
+
+/**
+ * The way one jumper goes over `obstacles`: higher, and if that does not take
+ * it out of everything and nothing has bent it, to one side or the other. With
+ * the way it went `before`, it goes under what passes over it, not over.
+ */
+export function routeWire(wire: Wire, obstacles: Obstacles): Route {
+	const { rise, bends } = lay(wire, obstacles);
+	return { rise, bends };
+}
+
+/** The way over `obstacles` with some bends, however much it is still in. */
+function over(wire: Wire, bends: readonly Point[], obstacles: Obstacles, under?: (t: number) => number): Laying {
+	const samples = wireSamples(wire.from, wire.to, bends, STEP);
+	return { rise: riseOver(wire, samples, obstacles, under), bends, samples };
+}
+
+function lay(wire: Wire, obstacles: Obstacles, before?: Laying): Laying {
+	const { from, to } = wire;
+	const under = before && ((t: number) => heightAt(from, to, before.rise, t) + JUMPER_RADIUS);
+	const way = (bends: readonly Point[]) => over(wire, bends, obstacles, under);
+	let best = way(before?.bends ?? wire.bends);
+	let met = blocked(wire, best, obstacles);
+	// A wire someone has bent goes where they led it.
+	if (met === 0 || wire.bends.length > 0) return best;
+	for (const by of ASIDE) {
+		const route = way([aside(wire, by)]);
+		const still = blocked(wire, route, obstacles);
+		if (still < met) [best, met] = [route, still];
+		if (met === 0) break;
+	}
+	return best;
+}
+
+/**
+ * What `lay` makes of the parts and jumpers, or what it made last time of the
+ * same ones: turning a knob draws the board again, with nothing moved.
+ */
+export function remembered(wires: readonly Wire[], solids: readonly Obstacle[], lay: () => Laid): Laid {
+	const key = JSON.stringify([wires, solids]);
+	if (last?.key !== key) last = { key, laid: lay() };
+	return last.laid;
+}
+
+/** The jumpers' ways, and everything that is over the board with them in it. */
+export interface Laid {
+	routes: Map<string, Route>;
+	obstacles: Obstacles;
+}
+
+let last: { key: string; laid: Laid } | null = null;
+
+/**
+ * The way each jumper goes, over `obstacles` and over one another; `obstacles`
+ * is added their sleeves and wires, for what is held over the board later.
+ */
+export function routeWires(wires: readonly Wire[], obstacles: Obstacles): Map<string, Route> {
+	const bowed = bows(wires);
+	const bends = new Map(wires.map((wire) => [wire.id, bowed.has(wire.id) ? [bowed.get(wire.id)!] : wire.bends]));
+	for (const { id, from, to } of wires) {
+		obstacles.add([bar(id, from, from, PLUG.radius, from[1], from[1] + SLEEVE), bar(id, to, to, PLUG.radius, to[1], to[1] + SLEEVE)]);
+	}
+	const routes = new Map<string, Laying>();
+	const laying = order(wires, bends);
+	for (const wire of laying) {
+		// One that bows beside another has its way; the rest find theirs.
+		const route = bowed.has(wire.id) ? over(wire, bends.get(wire.id)!, obstacles) : lay(wire, obstacles);
+		routes.set(wire.id, route);
+		obstacles.add(obstaclesAlong(wire, route));
+	}
+	// Two that each pass over the other's end: the one laid first only now sees what it is in.
+	for (const wire of laying) {
+		const route = routes.get(wire.id)!;
+		const met = blocked(wire, route, obstacles);
+		if (met === 0) continue;
+		const again = lay(wire, obstacles, route);
+		if (blocked(wire, again, obstacles) >= met) continue;
+		routes.set(wire.id, again);
+		obstacles.remove(wire.id);
+		obstacles.add(laid(wire, again));
+	}
+	return new Map([...routes].map(([id, { rise, bends }]) => [id, { rise, bends }]));
+}
+
+/** How steeply a leg climbs to what it goes over, and how near its holes it is left alone. */
+const LEG = { slope: 6, hole: 0.6 * MM, step: 0.4 * MM };
+
+/** A leg's path, up over the bodies it crosses. Its ends stay in their places. */
+export function overBodies(path: Vec3[], radius: number, bodies: Obstacles, own: string): Vec3[] {
+	const points: Vec3[] = [path[0]];
+	const along = [0];
+	for (let i = 1; i < path.length; i++) {
+		const [a, b] = [path[i - 1], path[i]];
+		const flat = Math.hypot(b[0] - a[0], b[2] - a[2]);
+		const steps = Math.max(1, Math.ceil(flat / LEG.step));
+		const before = along[along.length - 1];
+		for (let k = 1; k <= steps; k++) {
+			points.push([a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps, a[2] + ((b[2] - a[2]) * k) / steps]);
+			along.push(before + (flat * k) / steps);
+		}
+	}
+	const total = along[along.length - 1];
+	const needs = points.map((p, i) => {
+		if (along[i] < LEG.hole || along[i] > total - LEG.hole) return -Infinity;
+		// A body the leg runs into: one that starts over its head, it goes under.
+		const top = bodies.top(p[0], p[2], radius + GAP, own, p[1] + radius) + radius + GAP;
+		return top > p[1] ? top : -Infinity;
+	});
+	if (needs.every((need) => need === -Infinity)) return path;
+	// Up to each and down again, no steeper than a leg bends: from one side, then the other.
+	const up = [...needs];
+	for (let i = 1; i < up.length; i++) up[i] = Math.max(up[i], up[i - 1] - LEG.slope * (along[i] - along[i - 1]));
+	for (let i = up.length - 2; i >= 0; i--) up[i] = Math.max(up[i], up[i + 1] - LEG.slope * (along[i + 1] - along[i]));
+	return points.map((p, i): Vec3 => (i === 0 || i === points.length - 1 ? p : [p[0], Math.max(p[1], up[i]), p[2]]));
+}
+
+/** How far a point is from an outline, less than none inside it, and the unit way out of it from there. */
+function clearance(outline: readonly Point[], sides: ReturnType<typeof edges>, p: Point): { by: number; x: number; y: number } {
+	let out = -Infinity;
+	let side = sides[0];
+	for (const edge of sides) {
+		const past = p.x * edge.x + p.y * edge.y - edge.at;
+		if (past > out) [out, side] = [past, edge];
+	}
+	if (out <= 0) return { by: out, x: side.x, y: side.y };
+	// Outside it: from the nearest point of its edge, which past a corner is the corner.
+	let best = { by: Infinity, x: side.x, y: side.y };
+	outline.forEach((a, i) => {
+		const b = outline[(i + 1) % outline.length];
+		const [dx, dy] = [b.x - a.x, b.y - a.y];
+		const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+		const [x, y] = [p.x - a.x - t * dx, p.y - a.y - t * dy];
+		const by = Math.hypot(x, y);
+		if (by < best.by) best = { by, x: by > 1e-9 ? x / by : side.x, y: by > 1e-9 ? y / by : side.y };
+	});
+	return best;
+}
+
+/**
+ * How far to one side of its hole each jumper's sleeve stands, by `holeKey`:
+ * a hole beside a body takes a pin but not the sleeve over it, which leans
+ * away, and pushes the sleeve beside it if it must. Those that stand straight
+ * are left out.
+ */
+export function sleeveLeans(schematic: Schematic, breadboard: Breadboard): Map<string, Point> {
+	const plugs = breadboard.jumpers
+		.flatMap((jumper) => [jumper.from, jumper.to])
+		.flatMap((end) => {
+			const hole = 'on' in end ? placeOf(breadboard, end) : null;
+			return hole && 'on' in end ? [{ key: holeKey(end.on, end.hole), hole, x: 0, y: 0 }] : [];
+		});
+	// Each body's outlines that reach down to a sleeve, with their edges and the box they are in.
+	const outlines = bodiesOn(schematic, breadboard)
+		.filter(({ body }) => body.from < SLEEVE)
+		.flatMap(({ body }) => body.outlines)
+		.map((outline) => {
+			const xs = outline.map((p) => p.x);
+			const ys = outline.map((p) => p.y);
+			return { outline, sides: edges(outline), x0: Math.min(...xs) - PLUG.radius, x1: Math.max(...xs) + PLUG.radius, y0: Math.min(...ys) - PLUG.radius, y1: Math.max(...ys) + PLUG.radius };
+		});
+	const push = (plug: (typeof plugs)[number], x: number, y: number) => {
+		const scale = Math.min(1, PLUG.give / (Math.hypot(plug.x + x, plug.y + y) || 1));
+		[plug.x, plug.y] = [(plug.x + x) * scale, (plug.y + y) * scale];
+	};
+	// A few times round: one that moved can come up against another.
+	for (let round = 0; round < 3; round++) {
+		for (const plug of plugs) {
+			for (const { outline, sides, x0, x1, y0, y1 } of outlines) {
+				const at = { x: plug.hole.x + plug.x, y: plug.hole.y + plug.y };
+				if (at.x < x0 || at.x > x1 || at.y < y0 || at.y > y1) continue;
+				const near = clearance(outline, sides, at);
+				if (near.by < PLUG.radius) push(plug, near.x * (PLUG.radius - near.by), near.y * (PLUG.radius - near.by));
+			}
+			for (const other of plugs) {
+				const x = plug.hole.x + plug.x - other.hole.x - other.x;
+				const y = plug.hole.y + plug.y - other.hole.y - other.y;
+				if (other === plug || Math.abs(x) >= 2 * PLUG.radius || Math.abs(y) >= 2 * PLUG.radius) continue;
+				const apart = Math.hypot(x, y);
+				// The one that has not moved gives way.
+				if (apart > 0 && apart < 2 * PLUG.radius && Math.hypot(plug.x, plug.y) <= Math.hypot(other.x, other.y)) {
+					push(plug, (x / apart) * (2 * PLUG.radius - apart), (y / apart) * (2 * PLUG.radius - apart));
+				}
+			}
+		}
+	}
+	return new Map(plugs.filter((p) => Math.hypot(p.x, p.y) > 0.05 * MM).map(({ key, x, y }) => [key, { x, y }]));
+}

@@ -55,7 +55,7 @@ function stretch(from: Station, to: Station): Vec3[] {
 }
 
 /** The points of a path that its shape needs: those marked to be kept, and one wherever it has turned enough. */
-export function thin(points: readonly Vec3[], keep: ReadonlySet<number> = new Set()): Vec3[] {
+export function thin(points: readonly Vec3[], keep: ReadonlySet<number> = new Set(), turn = TURN): Vec3[] {
 	const out: Vec3[] = [points[0]];
 	let turned = 0;
 	let gone = 0;
@@ -67,7 +67,7 @@ export function thin(points: readonly Vec3[], keep: ReadonlySet<number> = new Se
 		turned += Math.acos(Math.min(Math.max(dot(way, next), -1), 1));
 		way = next;
 		// How far a chord is off an arc: an eighth of its length by its turn.
-		if (turned < TURN && (gone * turned) / 8 < OFF && !keep.has(i)) continue;
+		if (turned < turn && (gone * turned) / 8 < OFF && !keep.has(i)) continue;
 		out.push(points[i]);
 		turned = 0;
 		gone = 0;
