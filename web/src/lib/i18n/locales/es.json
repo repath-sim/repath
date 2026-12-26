@@ -915,6 +915,7 @@
 		"The blink program works a 5 V relay. Pin 13 gives 15 mA through 270 Ω to an NPN, and the NPN the 70 mA that the coil needs. The contact lights the LED once a second. The diode takes the current of the coil when the NPN opens: take it out to see the spike.": "El programa de parpadeo acciona un relé de 5 V. El pin 13 da 15 mA a través de 270 Ω a un NPN, y el NPN los 70 mA que necesita la bobina. El contacto enciende el LED una vez por segundo. El diodo conduce la corriente de la bobina cuando el NPN se abre: quítelo para ver el pico.",
 		"The bottom {sign} rail is not connected to anything that powers it.": "El riel inferior {sign} no está conectado a nada que lo alimente.",
 		"The carry ripples here. The real part has look-ahead carry, so its carry out is faster.": "Aquí el acarreo se propaga en serie. El componente real usa acarreo anticipado, así que su salida de acarreo es más rápida.",
+		"The circuit has too many parts once its blocks are opened up. The limit is {limit}. Nothing was opened.": "El circuito tiene demasiadas partes al desplegar sus bloques. El límite es {limit}. No se abrió nada.",
 		"The circuit is empty. Add a part or open an example.": "El circuito está vacío. Agregue un componente o abra un ejemplo.",
 		"The clock changed while compiling. Compile again.": "El reloj cambió durante la compilación. Compile de nuevo.",
 		"The compiled program is empty.": "El programa compilado está vacío.",
