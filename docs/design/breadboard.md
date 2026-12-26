@@ -433,8 +433,9 @@ end goes into, shown as printed (`13`, `5V`, `GND`, `A0`).
   `boards.ts`; the Uno sits on the same lattice as the board.
 - Its sketch, firmware, serial monitor and caveat are the inspector's, as now.
 
-The Nano, which plugs into a board like a DIP, is a later footprint; it is not
-needed to show the Uno lesson.
+The Nano plugs into the board instead. Its `BoardShape` says so (`plugs`), and
+then its pins are legs of a rigid footprint worked out from the same places, not
+sockets: a row on each side of the channel, 0.6 in apart.
 
 ## Modules beside the board
 

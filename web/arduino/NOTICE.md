@@ -9,3 +9,9 @@
 | Adafruit Unified Sensor | 1.2.0, unmodified; without its examples | Apache-2.0, in `LICENSE.txt` beside it | https://github.com/adafruit/Adafruit_Sensor, commit 4c9ff123f3e11636b0dce56b35ed7096da159b30 |
 | DHT sensor library | 1.4.7, unmodified; without its examples | MIT, in `license.txt` beside it | https://github.com/adafruit/DHT-sensor-library, commit f7d625462e6033f373e51f8c67f88fc429535b47 |
 | LiquidCrystal_I2C | repath's own | MIT | https://github.com/repath-sim/repath |
+
+# Board files added by repath
+
+| File | Version | Licence | From |
+| --- | --- | --- | --- |
+| `variants/eightanaloginputs/pins_arduino.h`, the pins of a Nano | Arduino AVR Boards 1.8.8, unmodified | LGPL-2.1-or-later, as the Arduino core in the release | https://github.com/arduino/ArduinoCore-avr/tree/1.8.8/variants/eightanaloginputs |

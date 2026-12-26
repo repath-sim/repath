@@ -23,9 +23,10 @@ void loop() {
 	import { compilerLoaded, compilerSupported, compileSketch, TOOLCHAIN_RELEASE_URL } from '$lib/arduino/compile';
 	import { say, t } from '$lib/i18n';
 	import { Button, TextArea } from '$lib/ui';
+	import { mcuBlock } from '$lib/schematic/chips';
 	import { DEFAULT_CLOCK, FLASH_BYTES } from '$lib/schematic/chips-mcu';
 	import { readFirmware } from '$lib/schematic/firmware';
-	import type { Instance } from '$lib/schematic/model';
+	import { chipOf, type Instance } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
 	import { hint, problem, sectionTitle } from './styles';
 
@@ -240,7 +241,8 @@ void loop() {
 					if (!controller.signal.aborted) downloading = stage === 'download';
 				},
 				controller.signal,
-				targetClock
+				targetClock,
+				mcuBlock(chipOf(target.kind)!)?.target
 			);
 			if (!stillSelected()) return;
 			const { bytes, problem: invalid } = readFirmware(body.hex, FLASH_BYTES);

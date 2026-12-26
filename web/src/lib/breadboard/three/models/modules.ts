@@ -17,7 +17,7 @@ import { BOARD_COLOURS } from '../../colours';
 import { DHT_CASE_AT, OLED_PANEL, moduleOf, onFace } from '../../modules';
 import { slab, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP } from '../space';
-import type { Standing } from './uno';
+import type { Standing } from './soldered';
 
 type Rectangle = { x: number; y: number; w: number; h: number };
 

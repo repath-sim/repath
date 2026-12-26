@@ -104,6 +104,22 @@ export interface PinDef {
 	node?: boolean;
 	/** The drawing's reference, as a ground symbol's pin is: the GND of a board on USB. */
 	reference?: boolean;
+	/** The axis its lead runs along, where its place does not say: see `pinFacing`. */
+	faces?: 'x' | 'y';
+}
+
+/**
+ * Which way a pin's lead points, out from the body, before rotation.
+ *
+ * The dominant axis of its offset from the body origin. Nearly every pin in the
+ * catalog sits at the end of a lead running along one axis — a MOSFET's drain at
+ * (10, -30) hangs off the top, an op-amp input at (-30, -10) off the left — so
+ * the larger component says which way it faces. A long board's end pins do not,
+ * and say it themselves.
+ */
+export function pinFacing(pin: Pick<PinDef, 'x' | 'y' | 'faces'>): Point {
+	const sideways = pin.faces ? pin.faces === 'x' : Math.abs(pin.x) >= Math.abs(pin.y);
+	return sideways ? { x: Math.sign(pin.x), y: 0 } : { x: 0, y: Math.sign(pin.y) };
 }
 
 export interface ParamDef {
@@ -2849,6 +2865,11 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 			const leg = mcuLeg(chip, mcu!, name);
 			if (leg !== undefined) analogLegs.add(leg);
 		}
+		// An input that is on no port is analog and nothing else, as a Nano's A6 is.
+		for (const name of converter.inputs) {
+			const leg = mcu!.ports?.includes(name) ? undefined : mcuLeg(chip, mcu!, name);
+			if (leg !== undefined) analogLegs.add(leg);
+		}
 	}
 	for (const leg of Object.keys(chip.power?.rails ?? {})) analogLegs.add(leg);
 	if (chip.power) analogLegs.add(chip.power.ground);
@@ -2877,6 +2898,8 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 			if ((sameAs.get(pin.name) ?? pin.name) === chip.power.ground) pin.reference = true;
 		}
 	}
+
+	if (chip.board?.faces) for (const pin of pins) pin.faces = chip.board.faces;
 
 	const half = chipReach(chip.layout.length);
 	const body = chip.board?.body ?? {
@@ -3346,8 +3369,7 @@ export function isParamVisible(param: ParamDef, params: Record<string, number | 
  * than where it runs.
  */
 export function pinAxis(instance: Instance, pin: PinDef): 'x' | 'y' {
-	const facing =
-		Math.abs(pin.x) >= Math.abs(pin.y) ? { x: 1, y: 0 } : { x: 0, y: 1 };
+	const facing = pinFacing(pin);
 	const turned = rotatePoint(facing.x, facing.y, instance.rotation);
 	return Math.abs(turned.x) >= Math.abs(turned.y) ? 'x' : 'y';
 }

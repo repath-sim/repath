@@ -16,7 +16,7 @@ import {
 } from '$lib/breadboard/board';
 import { turnStep } from '$lib/breadboard/edit';
 import { FOOTPRINTS, footprintOf, type Footprint } from '$lib/breadboard/footprints';
-import { holderShape } from '$lib/breadboard/modules';
+import { circuitBoard } from '$lib/breadboard/modules';
 import { BUILT_IN } from '$lib/parts/library';
 import type { Point, Rotation } from '$lib/schematic/model';
 import type { Fault } from './faults';
@@ -77,9 +77,11 @@ export function besides(hole: string): string[] {
 export function bodyOf(footprint: Footprint, holes: readonly string[]): Rect {
 	const spots = holes.map(spotOf);
 	const wide = footprint.shape.kind === 'rigid' && spots.every((p) => p.y === spots[0].y) ? 1 : 0;
+	// A Nano is longer than its rows, by its USB socket at one end and its screw holes at the other.
+	const longer = isLong(footprint) ? 2 : 0;
 	return {
-		left: Math.min(...spots.map((p) => p.x)),
-		right: Math.max(...spots.map((p) => p.x)),
+		left: Math.min(...spots.map((p) => p.x)) - longer,
+		right: Math.max(...spots.map((p) => p.x)) + longer,
 		top: Math.min(...spots.map((p) => p.y)) - wide,
 		bottom: Math.max(...spots.map((p) => p.y)) + wide
 	};
@@ -139,7 +141,7 @@ const stepFrom = (hole: string, step: { col: number; row: number }): string | nu
 /** The types that go on a breadboard, the ones with sockets beside it included. */
 export const ON_BOARD: readonly string[] = [
 	...Object.keys(FOOTPRINTS),
-	...BUILT_IN.map(({ kind }) => kind).filter((kind) => holderShape(kind))
+	...BUILT_IN.map(({ kind }) => kind).filter((kind) => circuitBoard(kind))
 ];
 
 /** How a type goes on a breadboard, in words. */
@@ -152,19 +154,25 @@ export function sitting(kind: string): string {
 	}
 	const { legs, shape } = footprint;
 	const names = legs.map(({ name, pin }) => (name === pin ? name : `${name} (pin ${pin})`)).join(', ');
-	if (shape.kind === 'rigid') return `Legs ${names}. They do not bend. ${example(footprint, 'e10')}`;
+	if (shape.kind === 'rigid') return `Legs ${names}. They do not bend. ${isLong(footprint) ? 'It lies across the channel. ' : ''}${example(footprint, isLong(footprint) ? 'h10' : 'e10')}`;
 	const reach = Number.isFinite(shape.maxSpan) ? `${shape.minSpan} to ${shape.maxSpan} holes apart` : 'any distance apart';
 	return `Legs ${names}, ${reach}.`;
 }
 
+const isLong = ({ shape }: Footprint) => shape.kind === 'rigid' && Boolean(shape.long);
+
 const FREE = 'Give one leg only, and the rest are found.';
 
 /** Where the other legs of a part that do not bend are, with the first in `hole`. */
-function example({ legs, shape }: Footprint, hole: string | undefined): string {
+function example(footprint: Footprint, hole: string | undefined): string {
 	if (hole === undefined) return FREE;
+	const { legs, shape } = footprint;
 	const steps = shape.kind === 'rigid' ? shape.at : [];
-	const rest = legs.slice(1).map((leg, i) => ({ leg: leg.name, hole: stepFrom(hole, steps[i + 1]) }));
+	let rest = legs.slice(1).map((leg, i) => ({ leg: leg.name, hole: stepFrom(hole, steps[i + 1]) }));
 	if (rest.some((other) => !other.hole)) return FREE;
+	// Two rows of fifteen: their ends say it.
+	const row = legs.length / 2;
+	if (isLong(footprint)) rest = [rest[row - 2], rest[row - 1], rest[2 * row - 2]];
 	return `With ${legs[0].name} in ${hole}: ${rest.map((other) => `${other.leg} in ${other.hole}`).join(', ')}.`;
 }
 

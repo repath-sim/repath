@@ -2,7 +2,8 @@
 
 import { DEFAULT_CLOCK, FLASH_BYTES } from '$lib/schematic/chips-mcu';
 import { readFirmware } from '$lib/schematic/firmware';
-import type { Instance } from '$lib/schematic/model';
+import { mcuBlock, type SketchTarget } from '$lib/schematic/chips';
+import { chipOf, type Instance } from '$lib/schematic/model';
 import { withParams, type Circuit } from './circuit';
 import { choices, refuse } from './faults';
 
@@ -26,11 +27,11 @@ export function programsIn({ parts }: Circuit): Record<string, ProgramOf> {
 }
 
 /** The microcontroller meant: the one named, or the only one there is. */
-export function chipToProgram({ parts }: Circuit, name?: string): { name: string; clock: number } {
+export function chipToProgram({ parts }: Circuit, name?: string): { name: string; clock: number; target?: SketchTarget } {
 	const chips = parts.filter(isProgrammable);
 	const names = chips.map((chip) => chip.name);
 	if (chips.length === 0) {
-		refuse({ code: 'no_chip', at: 'part', message: 'Nothing here runs a program. Add an ic:ArduinoUno or an ic:ATmega328P first.' });
+		refuse({ code: 'no_chip', at: 'part', message: 'Nothing here runs a program. Add an ic:ArduinoUno, an ic:ArduinoNano or an ic:ATmega328P first.' });
 	}
 	const chip = name === undefined && chips.length === 1 ? chips[0] : chips.find((other) => other.name === name);
 	if (!chip) {
@@ -42,7 +43,8 @@ export function chipToProgram({ parts }: Circuit, name?: string): { name: string
 			...(name === undefined ? { valid: names } : choices(name, names))
 		});
 	}
-	return { name: chip!.name, clock: Number(chip!.params.frequency ?? DEFAULT_CLOCK) };
+	const def = chipOf(chip!.kind);
+	return { name: chip!.name, clock: Number(chip!.params.frequency ?? DEFAULT_CLOCK), target: def && mcuBlock(def)?.target };
 }
 
 /** Put a program in a chip. Nothing else of the document changes. */

@@ -37,6 +37,7 @@ const TABLES = {
 	'lib/schematic/chips-analog.ts': { say: ['label', 'description', 'caveat'] },
 	'lib/schematic/chips-mcu.ts': { say: ['label', 'description', 'caveat'] },
 	'lib/schematic/chips-memory.ts': { say: ['label', 'description', 'caveat'] },
+	'lib/schematic/boards.ts': { say: ['description', 'caveat'] },
 	'lib/schematic/led.ts': { say: ['label'], beside: ['value'] },
 	'lib/schematic/serial.ts': { say: ['label'] },
 	'lib/schematic/symbols.ts': { say: ['description'], beside: ['value'] },

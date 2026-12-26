@@ -2,29 +2,33 @@
  * A part that holds sockets, as an Uno does, as pieces: its circuit board
  * raised from the outline the flat view draws, with that drawing printed on
  * it, a header over each run of sockets with its pins' names on its side,
- * what stands on the board, and the board's own lights.
+ * what stands on the board, and the board's own lights. One that plugs in, as
+ * a Nano does, is the same on two rows of pins in place of the sockets.
  */
 
 import type { Rect, Vec2 } from '../../../canvas/geometry';
-import { isUnused } from '../../../schematic/chips';
+import { isUnused, type BoardShape } from '../../../schematic/chips';
 import { chipOf, type Instance, type Point } from '../../../schematic/model';
 import { PITCH } from '../../board';
 import { BOARD_COLOURS, HOLE_SIZE, lensInk } from '../../colours';
-import { socketsOf } from '../../footprints';
+import { boardPlace, pinHole, socketsOf } from '../../footprints';
 import { holeKey } from '../../lower';
-import { PIXEL, holderShape, lookOf, moduleOf } from '../../modules';
+import { PIXEL, circuitBoard, lookOf, moduleOf } from '../../modules';
 import { socketOffset } from '../../table';
-import { SKIN, moved, shadow, slab, upright, type HoleSet, type Piece, type PieceTexture } from '../pieces';
+import { SKIN, moved, shadow, slab, turned, upright, type HoleSet, type Piece, type PieceTexture } from '../pieces';
 import { MM, PCB_TOP, SOCKET_TOP } from '../space';
 import { SHADOW_MARGIN } from './board';
 import { MODULE_STANDING } from './modules';
-import { UNO_STANDING, type Standing } from './uno';
+import { NANO_STANDING } from './nano';
+import type { LegPoint } from './parts';
+import type { Standing } from './soldered';
+import { UNO_STANDING } from './uno';
 
 /** The texture a board's print is painted to, by the kind of board. */
 export const holderPrint = (kind: string) => `holder-print/${kind}`;
 
 /** What stands on each kind of board, by the chip's id. */
-const STANDING: Readonly<Record<string, readonly Standing[]>> = { ArduinoUno: UNO_STANDING };
+const STANDING: Readonly<Record<string, readonly Standing[]>> = { ArduinoUno: UNO_STANDING, ArduinoNano: NANO_STANDING };
 
 /** What stands on a board of this kind, besides its headers. */
 export function standingOn(kind: string): readonly Standing[] {
@@ -40,7 +44,7 @@ const HEADER_BEVEL = 0.25 * MM;
 const LIGHT = { w: 12, d: 7, height: 0.7 * MM };
 
 /** A WS2812B: 5 mm square and 1.6 mm high, white, with a clear window in its top. */
-function pixelPieces({ x, y, turn }: { x: number; y: number; turn: number }, index: number, at: Point): Piece[] {
+function pixelPieces({ x, y, turn }: { x: number; y: number; turn: number }, index: number): Piece[] {
 	const height = 1.6 * MM;
 	// Clockwise as it is seen from above is backwards about the axis that points up.
 	const quaternion = [0, -Math.sin(turn / 2), 0, Math.cos(turn / 2)] as const;
@@ -48,14 +52,14 @@ function pixelPieces({ x, y, turn }: { x: number; y: number; turn: number }, ind
 		{
 			shape: 'box',
 			geometry: { size: [PIXEL.side, height, PIXEL.side], bevel: 0.15 * MM },
-			at: { position: [at.x + x, PCB_TOP + height / 2, at.y + y], quaternion },
+			at: { position: [x, PCB_TOP + height / 2, y], quaternion },
 			material: 'plastic',
 			colour: '#eceef1'
 		},
 		{
 			shape: 'cylinder',
 			geometry: { radius: PIXEL.window, height: 0.2 * MM, sides: 16 },
-			at: { position: [at.x + x, PCB_TOP + height, at.y + y] },
+			at: { position: [x, PCB_TOP + height, y] },
 			material: 'lens',
 			role: 'lens',
 			light: String(index),
@@ -129,7 +133,7 @@ export function headerBlocks(instance: Instance): Array<{ x: number; y: number; 
 
 /** The outline of a kind of board, from its art, about its centre; empty for a part that is not one. */
 export function holderOutline(kind: string): Vec2[] {
-	const outline = outlineOf(holderShape(kind)?.art.strokes[0] ?? '');
+	const outline = outlineOf(circuitBoard(kind)?.art.strokes[0] ?? '');
 	return outline.length >= 3 ? outline : [];
 }
 
@@ -145,7 +149,7 @@ export function boundsOf(outline: readonly Vec2[]): Rect {
 /** The holes through a kind of board that a screw goes in: the circles its art draws with nothing standing on them. */
 export function mountingHoles(kind: string): Array<{ x: number; y: number; radius: number }> {
 	const covered = (x: number, y: number) => standingOn(kind).some(({ box }) => x > box[0] && x < box[2] && y > box[1] && y < box[3]);
-	return (holderShape(kind)?.art.strokes ?? []).flatMap((stroke) => {
+	return (circuitBoard(kind)?.art.strokes ?? []).flatMap((stroke) => {
 		// A circle in the art is two half turns from one side of it and back, and no more than that.
 		const n = /^M(\S+) (\S+) A(\S+) \3 0 0 0 (\S+) \2 A\3 \3 0 0 0 \1 \2$/.exec(stroke)?.slice(1).map(Number);
 		return n && !covered((n[0] + n[3]) / 2, n[1]) ? [{ x: (n[0] + n[3]) / 2, y: n[1], radius: n[2] }] : [];
@@ -169,11 +173,12 @@ export const NAME_STRIP = 34;
  * circuit board, then for each row of sockets a strip of its pins' names.
  */
 export function holderSheet(kind: string): { top: Rect; rows: Array<{ y: number; names: PinName[] }>; height: number } {
-	const shape = holderShape(kind);
+	const shape = circuitBoard(kind);
 	const outline = holderOutline(kind);
 	const top = outline.length > 0 ? boundsOf(outline) : { x: 0, y: 0, w: 1, h: 1 };
 	const rows = new Map<number, PinName[]>();
-	for (const [name, tip] of Object.entries(shape?.pins ?? {})) {
+	// A board on pins has no header to print them on.
+	for (const [name, tip] of Object.entries(shape?.plugs ? {} : (shape?.pins ?? {}))) {
 		const y = tip.y - Math.sign(tip.y) * (shape?.lead ?? 0);
 		const along = y > 0 ? tip.x - top.x : top.x + top.w - tip.x;
 		rows.set(y, [...(rows.get(y) ?? []), { name, x: tip.x, text: shape?.silkscreen[name] ?? '', along }]);
@@ -212,13 +217,11 @@ const HOLE_SIDES = 12;
 /** And round the middle of a ring, by its radius: a screw hole's twelve are plain to see there. */
 const holeSides = (radius: number) => Math.max(HOLE_SIDES, Math.round(radius / 3));
 
-export function holderPieces(instance: Instance, at: Point): Piece[] {
-	const shape = holderShape(lookOf(instance));
-	if (!shape) return [];
+/** A circuit board with what is on it, about its centre and with its underside at no height. */
+function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 	const outline = holderOutline(lookOf(instance));
 	const pieces: Piece[] = [];
 	if (outline.length >= 3) {
-		const box = boundsOf(outline);
 		const holes = mountingHoles(lookOf(instance)).map(({ x, y, radius }) =>
 			Array.from({ length: holeSides(radius) }, (_, i) => {
 				const angle = (i / holeSides(radius)) * 2 * Math.PI;
@@ -226,7 +229,6 @@ export function holderPieces(instance: Instance, at: Point): Piece[] {
 			})
 		);
 		const sheet = holderSheet(lookOf(instance));
-		pieces.push(shadow(at.x + box.x, at.y + box.y, box.w, box.h, SHADOW_MARGIN));
 		pieces.push({
 			shape: 'extrude',
 			geometry: {
@@ -235,26 +237,66 @@ export function holderPieces(instance: Instance, at: Point): Piece[] {
 				...(holes.length > 0 ? { holes } : {}),
 				texture: { name: holderPrint(lookOf(instance)), region: [0, 0, 1, sheet.top.h / sheet.height] }
 			},
-			at: { position: [at.x, 0, at.y] },
+			at: { position: [0, 0, 0] },
 			material: 'print',
 			colour: moduleOf(lookOf(instance))?.colour ?? BOARD_COLOURS.pcb
 		});
 	}
-	for (const thing of standingOn(lookOf(instance))) for (const piece of thing.pieces) pieces.push(moved(piece, [at.x, PCB_TOP, at.y]));
+	for (const thing of standingOn(lookOf(instance))) for (const piece of thing.pieces) pieces.push(moved(piece, [0, PCB_TOP, 0]));
 	for (const light of shape.lights) {
 		pieces.push({
-			...slab(at.x + light.x - LIGHT.w / 2, at.y + light.y - LIGHT.d / 2, LIGHT.w, LIGHT.d, PCB_TOP, PCB_TOP + LIGHT.height, lensInk(light.colour), 0.12 * MM),
+			...slab(light.x - LIGHT.w / 2, light.y - LIGHT.d / 2, LIGHT.w, LIGHT.d, PCB_TOP, PCB_TOP + LIGHT.height, lensInk(light.colour), 0.12 * MM),
 			material: 'lens',
 			role: 'lens',
 			light: light.name
 		});
 	}
-	for (const [i, pixel] of (moduleOf(lookOf(instance))?.pixels ?? []).entries()) pieces.push(...pixelPieces(pixel, i, at));
+	for (const [i, pixel] of (moduleOf(lookOf(instance))?.pixels ?? []).entries()) pieces.push(...pixelPieces(pixel, i));
+	return pieces;
+}
+
+/** The shadow under a board, on the table or on what it is plugged into. */
+function shadowUnder(kind: string): Piece[] {
+	const outline = holderOutline(kind);
+	if (outline.length === 0) return [];
+	const { x, y, w, h } = boundsOf(outline);
+	return [shadow(x, y, w, h, SHADOW_MARGIN)];
+}
+
+export function holderPieces(instance: Instance, at: Point): Piece[] {
+	const kind = lookOf(instance);
+	const shape = circuitBoard(kind);
+	if (!shape) return [];
+	const pieces = [...shadowUnder(kind), ...bareBoard(instance, shape)].map((piece) => moved(piece, [at.x, 0, at.y]));
 	for (const run of headerBlocks(instance)) {
 		pieces.push(slab(at.x + run.x - PITCH / 2, at.y + run.y - PITCH / 2, run.count * PITCH, PITCH, PCB_TOP, SOCKET_TOP, BOARD_COLOURS.header, HEADER_BEVEL));
 		for (const strip of nameStrip(instance, run)) pieces.push(moved(strip, [at.x, 0, at.y]));
 	}
 	return pieces;
+}
+
+/** The plastic a row of pins is held in, under the board it is soldered to. */
+const PIN_STRIP = 2.5 * MM;
+
+/** A board that is plugged in: on its two strips of pins, over the holes its legs are in. */
+export function pluggedPieces(instance: Instance, legs: readonly LegPoint[]): Piece[] {
+	const kind = lookOf(instance);
+	const shape = circuitBoard(kind);
+	if (!shape || legs.length < 2) return [];
+	const { at, rotation } = boardPlace(legs.map((leg) => ({ x: leg.at[0], y: leg.at[2] })));
+	const surface = Math.max(...legs.map((leg) => leg.at[1]));
+	const rows = new Map<number, number[]>();
+	for (const { name } of legs) {
+		const hole = pinHole(shape, name);
+		if (hole) rows.set(hole.y, [...(rows.get(hole.y) ?? []), hole.x]);
+	}
+	const strips = [...rows].map(([y, xs]) => {
+		const x = Math.min(...xs) - PITCH / 2;
+		return slab(x, y - PITCH / 2, Math.max(...xs) + PITCH / 2 - x, PITCH, 0, PIN_STRIP, BOARD_COLOURS.header, HEADER_BEVEL);
+	});
+	return [...shadowUnder(kind), ...strips, ...bareBoard(instance, shape).map((piece) => moved(piece, [0, PIN_STRIP, 0]))].map((piece) =>
+		moved(turned(piece, rotation), [at.x, surface, at.y])
+	);
 }
 
 /** The part's sockets, each a mark on the top of its header. */

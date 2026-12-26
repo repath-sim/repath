@@ -2,6 +2,7 @@
 
 import { later } from '../i18n';
 import { assets } from '$app/paths';
+import type { SketchTarget } from '../schematic/chips';
 import { explain } from './messages';
 import { prepareArduinoSketch, sketchIncludes } from './sketch';
 
@@ -13,6 +14,8 @@ export interface CompileRequest {
 	source: string;
 	/** The chip's clock frequency in Hz, passed as F_CPU. */
 	fCpu: number;
+	/** The board it is for, where that is not an Uno. */
+	target?: SketchTarget;
 }
 
 export interface CompiledSketch {
@@ -84,7 +87,7 @@ function stop() {
 }
 
 /**
- * Compiles `sketch` for an ATmega328P at `fCpu` Hz and resolves with its Intel
+ * Compiles `sketch` for `target`, an Uno unless given, at `fCpu` Hz and resolves with its Intel
  * HEX and what the debugger needs, or rejects with the compiler's messages. `onStage` hears 'download' when
  * this Compile is the one fetching the compiler, and 'compile' once it is
  * building. A job still waiting its turn when `signal` aborts is dropped, so a
@@ -94,7 +97,8 @@ export function compileSketch(
 	sketch: string,
 	onStage?: (stage: 'download' | 'compile') => void,
 	signal?: AbortSignal,
-	fCpu = 16_000_000
+	fCpu = 16_000_000,
+	target?: SketchTarget
 ): Promise<CompiledSketch> {
 	const includes = sketchIncludes(sketch);
 	const source = prepareArduinoSketch(sketch);
@@ -156,7 +160,7 @@ export function compileSketch(
 				};
 				current.addEventListener('message', listen);
 				current.addEventListener('error', fail);
-				current.postMessage({ id, base: COMPILER_URL(), source, fCpu: clock } satisfies CompileRequest);
+				current.postMessage({ id, base: COMPILER_URL(), source, fCpu: clock, target } satisfies CompileRequest);
 			})
 	);
 	queue = job.catch(() => {});

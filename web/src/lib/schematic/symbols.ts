@@ -24,7 +24,7 @@ import {
 	SUBCIRCUIT_PREFIX
 } from './model';
 import { BARS, DIGITS, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
-import { CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, rotatePoint, type Rotation } from './model';
+import { CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Rotation } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chips';
 import { chipIcon } from './chip-icon';
 import {
@@ -1106,18 +1106,17 @@ export function boardSymbol(board: BoardShape): SymbolGeometry {
 	for (const [name, tip] of Object.entries(board.pins)) {
 		// Inward from the tip along the axis the pin faces, the same rule the
 		// router reads a pin's direction by.
-		const sideways = Math.abs(tip.x) >= Math.abs(tip.y);
-		const inward = sideways ? { x: -Math.sign(tip.x), y: 0 } : { x: 0, y: -Math.sign(tip.y) };
-		const hole = { x: tip.x + inward.x * board.lead, y: tip.y + inward.y * board.lead };
+		const out = pinFacing({ ...tip, faces: board.faces });
+		const hole = { x: tip.x - out.x * board.lead, y: tip.y - out.y * board.lead };
 		// The power header's first place is a hole with nothing behind it.
 		if (!isUnused(name)) shapes.push(path(`M${tip.x} ${tip.y} L${hole.x} ${hole.y}`));
 		shapes.push(path(`M${hole.x - 2.5} ${hole.y - 2.5} h5 v5 h-5 Z`, true));
 		const text = board.silkscreen[name];
 		if (text) {
-			const inset = board.staggered?.includes(name) ? 25 : 16;
+			const inset = board.staggered?.includes(name) ? 25 : (board.inset ?? 16);
 			labels.push({
-				x: hole.x + inward.x * inset,
-				y: hole.y + inward.y * inset,
+				x: hole.x - out.x * inset,
+				y: hole.y - out.y * inset,
 				text,
 				size: 7,
 				anchor: 'middle',

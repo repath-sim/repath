@@ -236,7 +236,7 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
-		const lights = item.kind === 'holder' ? chipOf(instance.kind)?.board?.lights : undefined;
+		const lights = chipOf(instance.kind)?.board?.lights;
 		if (!lights) continue;
 		item.pieces.forEach((piece, i) => {
 			if (piece.role !== 'lens' || !piece.light) return;

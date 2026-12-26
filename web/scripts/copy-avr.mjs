@@ -247,12 +247,19 @@ async function main() {
 		}
 	}
 
+	// The pins_arduino.h of each board whose variant the release leaves out, under variants/<name>/.
+	const variants = readdirSync(join(web, 'arduino', 'variants'))
+		.sort()
+		.map((name) => `${name}/pins_arduino.h`);
+	for (const file of variants) cpSync(join(web, 'arduino', 'variants', file), join(out, 'variants', file));
+
 	// What the release's notice cannot say: whose those libraries are.
 	appendFileSync(join(out, 'NOTICE.md'), `\n${readFileSync(join(web, 'arduino', 'NOTICE.md'), 'utf8')}`);
 
 	const listing = {
 		release: `repath-sim/avr-toolchain-wasm@${RELEASE_TAG}`,
 		libraries,
+		variants,
 		tools
 	};
 
