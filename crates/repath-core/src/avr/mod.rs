@@ -983,7 +983,8 @@ impl std::fmt::Debug for Mcu {
 impl Mcu {
     /// A chip with `firmware` in its flash — a byte image from address zero, at
     /// most [`Model::flash_bytes`]; anything past that is dropped — clocked at
-    /// `frequency`. `wake` is a net nobody else drives.
+    /// `frequency`. `pins` are `model`'s own, from its [`Model::pin`]: a number is
+    /// another pin on another chip. `wake` is a net nobody else drives.
     pub fn new(
         model: Model,
         name: impl Into<String>,
