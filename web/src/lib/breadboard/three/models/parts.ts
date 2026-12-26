@@ -19,6 +19,7 @@ import { capacitorCode, digitLabel, label, voltageGlyphs } from '../labels';
 import { SKIN, shadow, slab, turnTo, upright, type Piece, type Quat } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import { SHADOW_MARGIN } from './board';
+import { pluggedPieces } from './holder';
 import { leadPath, plugPieces, wireTube } from './jumper';
 
 /** A leg's end in the scene: on its hole, or on the surface under an end in the air. */
@@ -688,5 +689,5 @@ export function partPieces(instance: Instance, legs: readonly LegPoint[], site: 
 		case 'battery':
 			return battery(instance, legs, site);
 	}
-	return [];
+	return pluggedPieces(instance, legs);
 }

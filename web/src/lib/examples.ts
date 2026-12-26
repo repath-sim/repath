@@ -7,7 +7,7 @@
 
 import { shelve } from './example-shelf';
 import type { Instance, Point, Rotation, Schematic } from './schematic/model';
-import { defaultParams, definitionOf, DIODE_PRESETS } from './schematic/model';
+import { chipOf, defaultParams, definitionOf, DIODE_PRESETS } from './schematic/model';
 import { SEGMENTS } from './schematic/led';
 import { intelHex } from './schematic/firmware';
 import {
@@ -15,6 +15,7 @@ import {
 	BUTTON_SKETCH,
 	COUNT_SKETCH,
 	CLIMATE_SKETCH,
+	DIMMER_SKETCH,
 	DISTANCE_SKETCH,
 	RING_SKETCH,
 	KNOB_SKETCH,
@@ -180,6 +181,13 @@ const OVER_D9_TO_SERVO: Point[] = [
 	{ x: -360, y: -60 },
 	{ x: 120, y: -60 }
 ];
+
+/** The holes of a board that plugs in, from its two rows and its first column. */
+function across(kind: string, top: string, bottom: string, column: number): Record<string, string> {
+	const { layout } = chipOf(kind)!;
+	const half = layout.length / 2;
+	return Object.fromEntries(layout.map((pin, i) => [pin, i < half ? `${top}${column + i}` : `${bottom}${column + i - half}`]));
+}
 
 /**
  * A breadboard for parts `build` made, found by name: each part's legs by
@@ -532,6 +540,35 @@ const BUTTON_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: 
 	[[0x9b4a], 'sbis PIND, 2          ; D2 low: D13 off'],
 	[[0x982d], 'cbi  PORTB, 5'],
 	[[0xcffb], 'rjmp loop']
+];
+
+/**
+ * The program the Nano example runs, assembled by hand the same way: what
+ * `analogWrite(9, analogRead(A7) / 4)` does every 10 ms. Timer 1 makes the
+ * 490 Hz PWM of the Arduino core on D9, and each reading is its next duty.
+ */
+const DIMMER_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0x9a21], 'sbi  DDRB, 1          ; D9 an output'],
+	[[0xe801], 'ldi  r16, 0x81        ; D9 from timer 1, 8 bits phase correct'],
+	[[0x9300, 0x0080], 'sts  TCCR1A, r16'],
+	[[0xe003], 'ldi  r16, 0x03        ; its clock 16 MHz / 64'],
+	[[0x9300, 0x0081], 'sts  TCCR1B, r16'],
+	[[0xe607], 'ldi  r16, 0x67        ; AVCC the reference, A7 the input, the top 8 bits in ADCH'],
+	[[0x9300, 0x007c], 'sts  ADMUX, r16'],
+	[[0xec07], 'ldi  r16, 0xC7        ; converter on, its clock 16 MHz / 128'],
+	[[0x2722], 'clr  r18'],
+	[[0x9300, 0x007a], 'loop: sts ADCSRA, r16 ; start a conversion'],
+	[[0x9110, 0x007a], 'wait: lds r17, ADCSRA'],
+	[[0xfd16], 'sbrc r17, ADSC        ; until it is done'],
+	[[0xcffc], 'rjmp wait'],
+	[[0x9110, 0x0079], 'lds  r17, ADCH'],
+	[[0x9320, 0x0089], 'sts  OCR1AH, r18      ; high byte first'],
+	[[0x9310, 0x0088], 'sts  OCR1AL, r17'],
+	[[0xe4a0], 'ldi  r26, lo8(40000)  ; 40 000 passes of 4 cycles, 10 ms'],
+	[[0xe9bc], 'ldi  r27, hi8(40000)'],
+	[[0x9711], 'pause: sbiw r26, 1'],
+	[[0xf7f1], 'brne pause'],
+	[[0xcfef], 'rjmp loop']
 ];
 
 /**
@@ -3803,6 +3840,48 @@ export const EXAMPLES: Example[] = [
 					['a7', 'bottom-5', 'black']
 				],
 				{ U2: 180 }
+			)
+	},
+	{
+		id: 'breadboard-nano-dimmer',
+		name: 'Nano dimmer on a breadboard',
+		description:
+			'The Arduino Nano plugs into the breadboard, so the full circuit is on it and all the jumpers are short. The potentiometer is on A7, an analog input that an Uno does not have, and sets the brightness of the LED on pin 9. Turn the knob while it runs.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoNano',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(DIMMER_PROGRAM.flatMap(([words]) => words)), sketch: DIMMER_SKETCH }
+					},
+					{ kind: 'potentiometer', name: 'RV1', x: 0, y: 0, params: { position: 0.3 } },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 330, tolerance: 5 } },
+					{ kind: 'led', name: 'D1', x: 0, y: 0, params: { colour: 'red' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					U1: across('ic:ArduinoNano', 'h', 'd', 5),
+					RV1: { a: 'c23', wiper: 'c25', b: 'c27' },
+					R1: { a: 'h24', b: 'h28' },
+					D1: { anode: 'f28', cathode: 'e28' }
+				},
+				[
+					['a16', 'bottom+12', 'red'],
+					['a18', 'bottom-14', 'black'],
+					['j8', 'j24', 'yellow'],
+					['b15', 'b25', 'green'],
+					['a23', 'bottom-18', 'black'],
+					['a27', 'bottom+21', 'red'],
+					['a28', 'bottom-22', 'black']
+				]
 			)
 	}
 ];

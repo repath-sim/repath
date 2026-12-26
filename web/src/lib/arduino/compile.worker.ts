@@ -1,4 +1,4 @@
-// Compiles an Arduino sketch for the ATmega328P in the browser using
+// Compiles an Arduino sketch for an Uno or another board in the browser using
 // repath-sim/avr-toolchain-wasm, served from static/avr by scripts/copy-avr.mjs.
 // The page loads none of it: this worker starts on the first Compile and
 // fetches what it needs then.
@@ -16,6 +16,8 @@ import { tooBig } from './messages';
 interface Manifest {
 	version: string;
 	libraries: string[];
+	/** The pins_arduino.h files of the boards the release has none for. */
+	variants?: string[];
 	/** The file name of each tool served under another, as `avr-gxx` for `avr-g++`: see copy-avr.mjs. */
 	tools?: Record<string, string>;
 }
@@ -137,7 +139,7 @@ function loadManifest(): Promise<Manifest> {
 
 function loadRuntime(): Promise<ToolchainRuntime> {
 	runtime ??= (async () => {
-		const { version, libraries: libraryPaths = [], tools: renamed = {} } = await loadManifest();
+		const { version, libraries: libraryPaths = [], variants = [], tools: renamed = {} } = await loadManifest();
 		const [toolchainMod, tarMod, arduinoMod] = await Promise.all([
 			loadModule<{
 				createToolchain: (options: { tools: Record<string, unknown>; install: Map<string, Uint8Array> }) => Toolchain;
@@ -153,7 +155,7 @@ function loadRuntime(): Promise<ToolchainRuntime> {
 			}>('runtime/arduino.mjs', version)
 		]);
 
-		const [toolEntries, installBytes, arduinoBytes, libraryEntries] = await Promise.all([
+		const [toolEntries, installBytes, arduinoBytes, libraryEntries, variantEntries] = await Promise.all([
 			Promise.all(
 				toolchainMod.TOOLS.map(async (name) => {
 					const file = Object.hasOwn(renamed, name) ? renamed[name] : name;
@@ -177,6 +179,9 @@ function loadRuntime(): Promise<ToolchainRuntime> {
 				libraryPaths.map(
 					async (path) => [`${arduinoMod.LIBRARIES_ROOT}/${path}`, await fetchBytes(`libraries/${path}`, version)] as const
 				)
+			),
+			Promise.all(
+				variants.map(async (path) => [`${arduinoMod.ARDUINO_ROOT}/variants/${path}`, await fetchBytes(`variants/${path}`, version)] as const)
 			)
 		]);
 
@@ -186,6 +191,7 @@ function loadRuntime(): Promise<ToolchainRuntime> {
 			install: tarMod.readTar(installBytes, toolchainMod.PREFIX)
 		});
 		const arduino = tarMod.readTar(arduinoBytes, arduinoMod.ARDUINO_ROOT);
+		for (const [path, bytes] of variantEntries) arduino.set(path, bytes);
 		const libraries = new Map<string, Uint8Array>(libraryEntries);
 		return {
 			toolchain,
@@ -201,14 +207,15 @@ function loadRuntime(): Promise<ToolchainRuntime> {
 	return loading;
 }
 
-async function compile({ source, fCpu }: CompileRequest, progress: (stage: 'download' | 'compile') => void) {
+async function compile({ source, fCpu, target }: CompileRequest, progress: (stage: 'download' | 'compile') => void) {
 	const fresh = !downloaded;
 	if (fresh) progress('download');
 	const loaded = await loadRuntime();
 	downloaded = true;
 	progress('compile');
 
-	const board: Board = { ...loaded.uno, fCpu: `${fCpu}L` };
+	const { name, ...build } = target ?? { name: undefined };
+	const board: Board = { ...loaded.uno, ...build, fCpu: `${fCpu}L` };
 	// The build hands back the .hex alone. The last tool it runs makes that from the ELF
 	// file, which also says what line of the sketch each instruction is from.
 	let elf: Uint8Array | undefined;
@@ -226,7 +233,7 @@ async function compile({ source, fCpu }: CompileRequest, progress: (stage: 'down
 		cache: loaded.cache
 	});
 	if (!result.ok || !result.hex) {
-		throw new Error(tooBig(result.log) ?? (result.log.trim() || 'Compiling failed.'));
+		throw new Error(tooBig(result.log, name) ?? (result.log.trim() || 'Compiling failed.'));
 	}
 	return { hex: result.hex, elf, diagnostics: result.log };
 }

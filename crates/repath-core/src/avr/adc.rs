@@ -46,13 +46,17 @@ pub const TEMPERATURE_CHANNEL: u8 = 0x08;
 /// anywhere from 1.0 V to 1.2 V, which is why a sketch that cares calibrates.
 pub const BANDGAP: f64 = 1.1;
 
+/// The converter's inputs on pins, ADC0 to ADC7.
+pub const CHANNELS: usize = 8;
+
 /// What a conversion can be asked to measure, as it was at its
 /// sample-and-hold instant: volts from circuit ground on each ADC pin, and on
 /// the three legs that set the reference and the ground it is measured from.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AnalogLevels {
-    /// ADC0 to ADC5, which are PC0 to PC5.
-    pub channels: [f64; 6],
+    /// ADC0 to ADC5, which are PC0 to PC5, then ADC6 and ADC7, which are pins
+    /// of the surface-mount packages only and read as ground on the DIP.
+    pub channels: [f64; CHANNELS],
     pub aref: f64,
     pub avcc: f64,
     pub agnd: f64,
@@ -62,10 +66,8 @@ impl AnalogLevels {
     /// The conversion's result with ADMUX at `admux`.
     pub fn convert(&self, admux: u8) -> u16 {
         let input = match admux & 0x0F {
-            ch @ 0..=5 => self.channels[usize::from(ch)] - self.agnd,
-            // ADC6 and ADC7 are bonded out only on the surface-mount
-            // packages; on the DIP there is nothing there. The temperature
-            // sensor is not modelled, and the device says so.
+            ch @ 0..=7 => self.channels[usize::from(ch)] - self.agnd,
+            // The temperature sensor is not modelled, and the device says so.
             0x0E => BANDGAP,
             _ => 0.0,
         };
@@ -286,7 +288,12 @@ mod tests {
     const AVCC: u8 = 0x40;
 
     fn levels(a0: f64) -> AnalogLevels {
-        AnalogLevels { channels: [a0, 0.0, 0.0, 0.0, 0.0, 0.0], aref: 0.0, avcc: 5.0, agnd: 0.0 }
+        AnalogLevels {
+            channels: [a0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            aref: 0.0,
+            avcc: 5.0,
+            agnd: 0.0,
+        }
     }
 
     /// Enabled at prescaler 128, with ADMUX on AVCC and ADC0.
@@ -318,7 +325,7 @@ mod tests {
     #[test]
     fn the_reference_and_channel_come_from_admux() {
         let v = AnalogLevels {
-            channels: [0.5, 1.0, 0.0, 0.0, 0.0, 4.0],
+            channels: [0.5, 1.0, 0.0, 0.0, 0.0, 4.0, 2.0, 3.0],
             aref: 3.3,
             avcc: 5.0,
             agnd: 0.0,
@@ -331,6 +338,9 @@ mod tests {
         assert_eq!(v.convert(0x01), 310);
         // ADC5 at 4 V against 5 V: 819.2.
         assert_eq!(v.convert(0x45), 819);
+        // ADC6 and ADC7, of the surface-mount packages: 409.6 and 614.4.
+        assert_eq!(v.convert(0x46), 409);
+        assert_eq!(v.convert(0x47), 614);
         // The bandgap as the input against AVCC: 1.1 · 1024 / 5 = 225.28; GND.
         assert_eq!(v.convert(0x4E), 225);
         assert_eq!(v.convert(0x4F), 0);
@@ -412,7 +422,7 @@ mod tests {
         adc.write_mux(AVCC | 1, 1010);
         adc.write_mux(AVCC | 2, 1030);
         let v = AnalogLevels {
-            channels: [0.0, 1.0, 2.0, 0.0, 0.0, 0.0],
+            channels: [0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             avcc: 5.0,
             ..Default::default()
         };

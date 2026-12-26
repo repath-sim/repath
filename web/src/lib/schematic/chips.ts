@@ -106,11 +106,24 @@ export interface ChipBlock {
 	legs?: Readonly<Record<string, string>>;
 	/** The engine's name for the chip, where the part is not named for it: a board. */
 	model?: string;
+	/** What a sketch for it is compiled for, where that is not an Uno. */
+	target?: SketchTarget;
 	/**
 	 * What runs before the program after every reset, by the engine's name:
 	 * `optiboot` on an Uno. Absent, nothing does, as on a bare chip.
 	 */
 	bootloader?: string;
+}
+
+/** A board as the Arduino core has it: the names its boards.txt gives the compiler. */
+export interface SketchTarget {
+	/** What a message calls it. */
+	name: string;
+	mcu: string;
+	/** `build.board`, which a sketch sees as `ARDUINO_AVR_NANO`. */
+	board: string;
+	/** `build.variant`: the folder its pins_arduino.h is in. */
+	variant: string;
 }
 
 /**
@@ -230,8 +243,17 @@ export interface BoardShape {
 	pins: Readonly<Record<string, { x: number; y: number }>>;
 	/** From a pin's tip in to the hole it comes out of, along its axis. */
 	lead: number;
+	/** The way every pin faces, on a board so long that its end pins are further along than out. */
+	faces?: 'x' | 'y';
+	/**
+	 * It has pins underneath in place of sockets, so it plugs into a breadboard
+	 * as a chip does. Absent, it lies beside one and jumpers go into it.
+	 */
+	plugs?: boolean;
 	/** What the silkscreen prints by each pin, just inside its hole. */
 	silkscreen: Readonly<Record<string, string>>;
+	/** From a hole in to the middle of its print, 16 unless said. */
+	inset?: number;
 	/** Pins whose print is set a line further in, where two long ones side by side would touch. */
 	staggered?: readonly string[];
 	/** The board itself, which is what a click selects. */

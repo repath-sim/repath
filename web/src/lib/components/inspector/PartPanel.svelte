@@ -20,7 +20,7 @@
 		type Instance
 	} from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
-	import { footprintOf } from '$lib/breadboard/footprints';
+	import { footprintOf, turnOf } from '$lib/breadboard/footprints';
 	import { formatWithUnit } from '$lib/units';
 	import PartIcon from '../palette/PartIcon.svelte';
 	import BlockPanel from './BlockPanel.svelte';
@@ -349,7 +349,7 @@
 				class="flex-1"
 				disabled={app.locked || (app.onBoard && !footprintOf(instance.kind))}
 				onclick={() => app.rotateSelection()}
-				title={app.onBoard ? t('Turn a quarter turn, or swap the legs') : t('Rotate 90°; wires follow')}
+				title={!app.onBoard ? t('Rotate 90°; wires follow') : turnOf(instance.kind) === 180 ? t('Turn end for end') : t('Turn a quarter turn, or swap the legs')}
 			>
 				<RotateCw /> {t('Rotate')} <kbd class="font-mono text-3xs text-muted">R</kbd>
 			</Button>

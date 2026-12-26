@@ -11,7 +11,9 @@
  * turning it a quarter turn on the board is the mistake it is on the bench.
  */
 
-import { definitionFor, type Instance } from '../schematic/model';
+import type { BoardShape } from '../schematic/chips';
+import { chipOf, definitionFor, pinFacing, type Instance, type Point, type Rotation } from '../schematic/model';
+import { PITCH } from './board';
 import { holderShape, lookOf } from './modules';
 
 /** One place on the hole lattice, in pitches from a part's first leg; `row` grows down the board. */
@@ -25,10 +27,12 @@ export interface Footprint {
 	legs: ReadonlyArray<{ name: string; pin: string }>;
 	/**
 	 * Rigid: the legs keep fixed offsets, one per leg. Flexible: each leg goes
-	 * where it is put, its ends between the spans apart, in pitches.
+	 * where it is put, its ends between the spans apart, in pitches. Long: it
+	 * only fits along the board, so it is held by its middle and turned end for
+	 * end, as a Nano is.
 	 */
 	shape:
-		| { kind: 'rigid'; at: readonly LatticeStep[] }
+		| { kind: 'rigid'; at: readonly LatticeStep[]; long?: boolean }
 		| { kind: 'flexible'; minSpan: number; maxSpan: number };
 }
 
@@ -101,9 +105,56 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	}
 };
 
+const boardFootprints = new Map<string, Footprint>();
+
+/** A board that plugs in: a leg under each of its pins, by the pin's name. */
+function boardFootprint(kind: string): Footprint | undefined {
+	const known = boardFootprints.get(kind);
+	if (known) return known;
+	const chip = chipOf(kind);
+	const shape = chip?.board;
+	if (!chip || !shape?.plugs) return undefined;
+	const places = chip.layout.map((name) => pinHole(shape, name)!);
+	const [first] = places;
+	const made: Footprint = {
+		legs: chip.layout.map((name) => ({ name, pin: name })),
+		shape: { kind: 'rigid', long: true, at: places.map(({ x, y }) => ({ col: (x - first.x) / PITCH, row: (y - first.y) / PITCH })) }
+	};
+	boardFootprints.set(kind, made);
+	return made;
+}
+
 /** How a part of this kind sits in holes, or undefined if it cannot go on a board. */
 export function footprintOf(kind: string): Footprint | undefined {
-	return Object.hasOwn(FOOTPRINTS, kind) ? FOOTPRINTS[kind] : undefined;
+	return Object.hasOwn(FOOTPRINTS, kind) ? FOOTPRINTS[kind] : boardFootprint(kind);
+}
+
+/** How far a turn of a part of this kind takes it: a long one has no use for a quarter. */
+export const turnOf = (kind: string): Rotation => {
+	const shape = footprintOf(kind)?.shape;
+	return shape?.kind === 'rigid' && shape.long ? 180 : 90;
+};
+
+/** Where one of a circuit board's pins is on it, from its centre: its tip, moved in by the lead. Null for a pin it has not. */
+export function pinHole(board: BoardShape, name: string): Point | null {
+	const tip = board.pins[name];
+	if (!tip) return null;
+	const out = pinFacing({ ...tip, faces: board.faces });
+	return { x: tip.x - out.x * board.lead, y: tip.y - out.y * board.lead };
+}
+
+/**
+ * Where a board that is plugged in is: the middle of its legs, and how it is
+ * turned, read off its first two, which are side by side.
+ */
+export function boardPlace(legs: readonly Point[]): { at: Point; rotation: Rotation } {
+	const xs = legs.map((p) => p.x);
+	const ys = legs.map((p) => p.y);
+	const quarters = Math.round(Math.atan2(legs[1].y - legs[0].y, legs[1].x - legs[0].x) / (Math.PI / 2));
+	return {
+		at: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
+		rotation: (((quarters + 4) % 4) * 90) as Rotation
+	};
 }
 
 /**

@@ -376,7 +376,7 @@ function plug(wired: Wired, ask: BoardAsk, given: ReadonlySet<string>): Breadboa
 		faults.push({
 			code: 'no_ground',
 			at: battery ? `parts.${battery.name}.pins.minus` : 'parts',
-			message: `On a breadboard, ${GROUND} is the GND of an Uno or the minus of a battery. ${battery ? `Put ${battery.name}.minus on ${GROUND}.` : 'Add one of them.'}`
+			message: `On a breadboard, ${GROUND} is the GND of an Uno or a Nano, or the minus of a battery. ${battery ? `Put ${battery.name}.minus on ${GROUND}.` : 'Add one of them.'}`
 		});
 	}
 	if (faults.length > 0) throw new Refusal(faults);

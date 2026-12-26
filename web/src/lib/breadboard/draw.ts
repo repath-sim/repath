@@ -19,17 +19,17 @@ import { ledColour, ledInk, lightLevel, type Burnout } from '../schematic/led';
 import type { MatrixFrame } from '../schematic/max7219';
 import type { OledFrame } from '../schematic/oled';
 import type { PixelFrame } from '../schematic/ws2812';
-import { chipOf, type Instance, type Point, type Schematic } from '../schematic/model';
+import { chipOf, transformPoint, type Instance, type Point, type Rotation, type Schematic } from '../schematic/model';
 import type { ServoFrame } from '../schematic/servo';
 import { boardSymbol, symbolGeometry } from '../schematic/symbols';
 import { formatWithUnit } from '../units';
 import { BAND_INK, resistorBands, type BandColour } from './bands';
 import { COLUMNS, HOLES, PITCH, STRIPS, holeOffset, stripOf, type Board, type Strip } from './board';
 import { diodeCase } from './diode';
-import { footprintOf } from './footprints';
+import { boardPlace, footprintOf } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
-import { PIXEL, holderShape, lookOf, moduleOf, type Module } from './modules';
+import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf, type Module } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK } from './colours';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
@@ -413,6 +413,62 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 		case 'nmos':
 			return drawTo92(painter, instance, instance.kind.toUpperCase(), legs, fault);
 	}
+	if (circuitBoard(instance.kind)) drawPlugged(painter, instance, legs, fault);
+}
+
+const pluggedPaths = new Map<string, { board: Path2D; stroke: Path2D; fill: Path2D }>();
+
+/** A board on its pins, as a Nano is: opaque, for it covers the holes between its rows. */
+function drawPlugged(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null): void {
+	const { kind } = instance;
+	const shape = circuitBoard(kind)!;
+	let paths = pluggedPaths.get(kind);
+	if (!paths) {
+		const [outline, ...strokes] = shape.art.strokes;
+		paths = { board: new Path2D(outline), stroke: new Path2D(), fill: new Path2D() };
+		for (const d of strokes) paths.stroke.addPath(new Path2D(d));
+		for (const d of shape.art.fills) paths.fill.addPath(new Path2D(d));
+		for (const { x, y } of shape.lights) paths.stroke.addPath(new Path2D(`M${x - 6} ${y - 3.5} h12 v7 h-12 Z`));
+		pluggedPaths.set(kind, paths);
+	}
+	const { board, stroke, fill } = paths;
+	const { at, rotation } = boardPlace(legs);
+	const scale = painter.viewport.scale;
+	const silk = { color: BOARD_COLOURS.silk };
+	painter.transformed(at, rotation, () => {
+		painter.fillPath(board, { color: BOARD_COLOURS.pcb });
+		painter.strokePath(board, { color: fault ?? '#0f4a4d', width: fault ? 2 : 1 });
+		// What reaches out over the edge covers holes too: the USB socket.
+		painter.fillPath(stroke, { color: BOARD_COLOURS.pcb });
+		painter.strokePath(stroke, { ...silk, width: 1 });
+		painter.fillPath(fill, silk);
+	});
+	for (const leg of legs) painter.circle(leg, 2.5, { color: BOARD_COLOURS.leg });
+	for (const label of symbolGeometry(kind, instance.params).labels) {
+		const place = labelPosition(label, rotation);
+		painter.text(
+			label.text,
+			{ x: at.x + place.x, y: at.y + place.y },
+			{ size: Math.min((label.size ?? 11) * scale, 15), ...silk, ...labelPlacement(label.anchor, 0), minSize: 5 }
+		);
+	}
+	// On the board, by its title: the strips beside it are where the jumpers go.
+	const title = shape.art.print[0];
+	const place = transformPoint(title.x, title.y + 0.9 * PITCH, rotation, false);
+	drawName(painter, instance.name, { x: at.x + place.x, y: at.y + place.y }, BOARD_COLOURS.silk);
+}
+
+/** The box over a plugged board, its USB socket too. */
+function pluggedBounds(body: Rect, legs: readonly Point[]): Rect {
+	const { at, rotation } = boardPlace(legs);
+	const corners = [
+		{ x: body.x, y: body.y },
+		{ x: body.x + body.w, y: body.y + body.h }
+	].map((p) => {
+		const turned = transformPoint(p.x, p.y, rotation, false);
+		return { x: at.x + turned.x, y: at.y + turned.y };
+	});
+	return around(corners, 0);
 }
 
 /** A resistor, a diode, an LED or a capacitor: a body between two legs. */
@@ -655,7 +711,8 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		case 'nmos':
 			return roundBody(centre(around(legs, 0)), TO92.radius, legs);
 	}
-	return null;
+	const plugged = circuitBoard(instance.kind)?.body;
+	return plugged ? boxBody(pluggedBounds(plugged, legs)) : null;
 }
 
 /** A trimmer: a round body over its three legs, the knob turned to where the wiper is. */
@@ -760,9 +817,17 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 	}
 
 	if (!live.showLight) return;
-	for (const [id, at] of view.table.holders) {
+	const lightBoard = (id: string, at: Point, rotation: Rotation) => {
 		const instance = instances.get(id);
 		const lights = instance && chipOf(instance.kind)?.board?.lights;
-		if (instance && lights) drawBoardLights(painter, live.segmentCurrent, { ...instance, ...at, rotation: 0 }, lights);
+		if (instance && lights) drawBoardLights(painter, live.segmentCurrent, { ...instance, ...at, rotation, mirrored: false }, lights);
+	};
+	for (const [id, at] of view.table.holders) lightBoard(id, at, 0);
+	for (const placement of view.breadboard.placements) {
+		const instance = instances.get(placement.part);
+		const legs = instance && circuitBoard(instance.kind) && legPoints(view.table, placement, instance);
+		if (!legs) continue;
+		const { at, rotation } = boardPlace(legs);
+		lightBoard(placement.part, at, rotation);
 	}
 }

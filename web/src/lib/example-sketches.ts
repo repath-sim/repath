@@ -35,6 +35,18 @@ void loop() {
   }
 }`;
 
+/** An LED dimmed by a potentiometer, on the analog input that only a Nano has. */
+export const DIMMER_SKETCH = `// Dimmer: the potentiometer on A7 sets the brightness of the LED on pin 9.
+// An Uno has no A7.
+
+void setup() {
+}
+
+void loop() {
+  analogWrite(9, analogRead(A7) / 4);   // 0-1023 in, 0-255 out
+  delay(10);
+}`;
+
 /** A MAX7219 8×8 matrix on the SPI, with LedControl's set-up words written directly. */
 export const MATRIX_SKETCH = `// A MAX7219 8x8 matrix on the SPI: DIN on 11, CLK on 13, CS on 10.
 // Shows a smiley and a heart, half a second each.
