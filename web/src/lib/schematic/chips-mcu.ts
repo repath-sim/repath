@@ -59,7 +59,7 @@ const UNSIMULATED: Readonly<Record<string, () => string>> = {
 	temperature: () => t('Temperature sensor not simulated: a conversion reads 0 V.'),
 	'adc-trigger':
 		() => t('ADC auto-trigger not simulated: only free-running mode works. Triggered conversions never start.'),
-	i2c: () => t('No device answered the I²C address. Wire.endTransmission() returns 2, Wire.requestFrom() returns 0. Check the address (usually 0x27 or 0x3F), SDA on A4 and SCL on A5.'),
+	i2c: () => t('No device answered the I²C address. Wire.endTransmission() returns 2, Wire.requestFrom() returns 0. Check the address (usually 0x27, 0x3F or 0x3C), SDA on A4 and SCL on A5.'),
 	spi: () => t('SPI slave mode not simulated: SCK and MOSI stop, SPI.transfer() never returns. Cause: the program set slave mode, or D10 (SS, PB2) was a low input in master mode. SPI.begin() makes D10 an output: keep it an output, or hold it high.'),
 	comparator: () => t('Analog comparator not simulated: its output reads 0 and it never interrupts.')
 };
@@ -134,6 +134,6 @@ export const MCU_CHIPS: readonly ChipDef[] = [
 		optional: [...PORTS, 'RESET', 'AREF'],
 		boardNames: ARDUINO_NAMES,
 		caveat:
-			"Runs a sketch compiled in the inspector, or the .hex the Arduino IDE exports: the CPU, the pins and their pull-ups, interrupts, the three timers, serial in and out — type to it in the inspector — the EEPROM, erased at the start of every run, the watchdog, which resets the chip or wakes it from sleep, and analogRead(), which measures A0 to A5 against AVCC, AREF or the internal 1.1 V when its conversion samples. I²C reaches only the LCD modules wired to A4 and A5; SPI is a master on the pins, clocking D13 and D11 and reading D12, so a scope or a shift register sees every bit; a sketch that uses SPI as a slave is told so while it runs. AVCC is the converter's supply and reference, so analogRead() needs it wired, as on the real chip; the clock is set in the inspector rather than by a crystal on PB6 and PB7."
+			"Runs a sketch compiled in the inspector, or the .hex the Arduino IDE exports: the CPU, the pins and their pull-ups, interrupts, the three timers, serial in and out — type to it in the inspector — the EEPROM, erased at the start of every run, the watchdog, which resets the chip or wakes it from sleep, and analogRead(), which measures A0 to A5 against AVCC, AREF or the internal 1.1 V when its conversion samples. I²C reaches only the LCD and OLED modules wired to A4 and A5; SPI is a master on the pins, clocking D13 and D11 and reading D12, so a scope or a shift register sees every bit; a sketch that uses SPI as a slave is told so while it runs. AVCC is the converter's supply and reference, so analogRead() needs it wired, as on the real chip; the clock is set in the inspector rather than by a crystal on PB6 and PB7."
 	}
 ];

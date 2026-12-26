@@ -15,6 +15,26 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — A graphic display
+
+**A 128×64 OLED with an SSD1306,** the 0.96 inch module on I²C, is in the
+palette, in white, in blue, or with a yellow band over the blue. It takes the
+commands Adafruit's library sends and those of the libraries that draw a page or
+a window at a time: addressing, start line, offset, which way up, contrast,
+inversion and scrolling. It is dark until the program switches its charge pump
+and the display on, and it does not answer at the wrong address, on the wrong
+supply or with nothing to hold SDA and SCL high. The more dots are lit, the more
+current it draws.
+
+**The displays show their picture on the 3D breadboard too:** the OLED, the 16×2
+LCD and the LED matrix, which were dark there.
+
+**A sketch can include `Adafruit_SSD1306.h` and `Adafruit_GFX.h`,** Adafruit's own
+libraries, versions 2.5.18 and 2.0.1, in the app and through the MCP server. *Uno
+OLED voltmeter on a breadboard*, in the examples, uses them: a knob, the volts it
+gives, and the last 128 measurements as bars.
+([#183](https://github.com/repath-sim/repath/pull/183))
+
 ### 26 December 2026 — Humidity and temperature
 
 **A DHT22, also sold as the AM2302,** is in the palette. A sketch holds its data

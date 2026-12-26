@@ -60,6 +60,15 @@ import {
 	dhtLegX
 } from './dht22';
 import {
+	OLED_ADDRESSES,
+	OLED_BOARD,
+	OLED_COLOURS,
+	OLED_KIND,
+	OLED_LEG_Y,
+	OLED_LEGS,
+	oledLegX
+} from './oled';
+import {
 	PIXEL_BOARD,
 	PIXEL_LEGS,
 	PIXEL_LEG_X,
@@ -262,7 +271,8 @@ export const READS_ITS_FACE: ReadonlySet<string> = new Set([
 	'display7x4',
 	'bargraph',
 	'lcd1602',
-	'max7219'
+	'max7219',
+	'ssd1306'
 ]);
 
 export interface Point {
@@ -2019,6 +2029,51 @@ export const CATALOG: ComponentDef[] = [
 				choices: [...LCD_ADDRESSES],
 				description:
 					'Set by the A0–A2 jumpers. Must match the program; usually 0x27 or 0x3F.'
+			}
+		]
+	},
+	{
+		/**
+		 * A 128×64 OLED with an SSD1306 on I²C. The pull-ups on SDA and SCL are
+		 * resistors in the circuit, as they are on the module, so both always have
+		 * a node. What it shows is painted from the run (`oled.ts`).
+		 */
+		kind: OLED_KIND,
+		box: { x: OLED_BOARD.x, y: OLED_LEG_Y, w: OLED_BOARD.w, h: OLED_BOARD.y + OLED_BOARD.h - OLED_LEG_Y },
+		body: OLED_BOARD,
+		label: '128×64 OLED (SSD1306)',
+		group: 'modules',
+		prefix: 'OLED',
+		pins: OLED_LEGS.map((leg, i) =>
+			leg === 'SDA' || leg === 'SCL'
+				? { ...digitalBoth(leg, oledLegX(i), OLED_LEG_Y), node: true }
+				: analog(leg, oledLegX(i), OLED_LEG_Y)
+		),
+		params: [
+			{
+				key: 'address',
+				label: 'I²C address',
+				unit: '',
+				default: OLED_ADDRESSES[0],
+				choices: OLED_ADDRESSES.map((value) => ({ value, label: value })),
+				description: 'Set by a resistor on the back. Must match the program.'
+			},
+			{
+				key: 'pull_up',
+				label: 'Pull-ups on SDA and SCL',
+				unit: '',
+				default: 'module',
+				choices: [
+					{ value: 'module', label: '4.7 kΩ on the module' },
+					{ value: 'none', label: 'None on the module' }
+				]
+			},
+			{
+				key: 'colour',
+				label: 'Colour',
+				unit: '',
+				default: 'white',
+				choices: [...OLED_COLOURS]
 			}
 		]
 	},

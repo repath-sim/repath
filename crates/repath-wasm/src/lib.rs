@@ -508,6 +508,47 @@ impl Simulation {
         serde_json::to_string(&state).map_err(to_js_error)
     }
 
+    /// What an OLED module is doing, as JSON, or `null` if there is none by that name:
+    /// `{ time, look, powered, on, pump, contrast }`.
+    ///
+    /// `look` is a string that is another one whenever `oledPixels` gives another
+    /// picture. `time` is the instant this is as of. `on` and `pump` are what the
+    /// program asked for: it is dark without both.
+    #[wasm_bindgen(js_name = oledState)]
+    pub fn oled_state(&self, name: &str) -> Result<String, JsError> {
+        #[derive(Serialize)]
+        struct State {
+            time: f64,
+            look: String,
+            powered: bool,
+            on: bool,
+            pump: bool,
+            contrast: u8,
+        }
+        let state = repath_core::i2c::find_oled(&self.circuit.digital, name, self.live_time());
+        let state = state.map(|(oled, time)| {
+            let look = oled.look(time);
+            State {
+                time,
+                look: format!("{}/{}/{}", look.version, look.lit, look.steps),
+                powered: oled.powered(),
+                on: oled.on(),
+                pump: oled.pump(),
+                contrast: oled.contrast(),
+            }
+        });
+        serde_json::to_string(&state).map_err(to_js_error)
+    }
+
+    /// The dots an OLED module has lit, or nothing if there is none by that name: 8
+    /// lines of 128 bytes, each byte eight dots down with the top one as bit 0.
+    #[wasm_bindgen(js_name = oledPixels)]
+    pub fn oled_pixels(&self, name: &str) -> Vec<u8> {
+        repath_core::i2c::find_oled(&self.circuit.digital, name, self.live_time())
+            .map(|(oled, time)| oled.pixels(time).to_vec())
+            .unwrap_or_default()
+    }
+
     /// What a MAX7219 lights, as JSON, or `null` if there is none by that
     /// name: `{ time, version, lit, duty, registers }`.
     ///

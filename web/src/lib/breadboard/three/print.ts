@@ -28,8 +28,8 @@ export const TEXTURE_LIMIT = 4096;
 /** How much larger the names by an Uno's pins are than on the flat board, for the same reason. */
 const PIN_PRINT = 1.12;
 
-/** A canvas over a rectangle of the table, and a painter in table units on it. */
-function sheet(over: Rect, limit: number): { canvas: HTMLCanvasElement; painter: Painter } {
+/** A canvas over a rectangle of the table or of a symbol, and a painter in its units on it. */
+export function sheet(over: Rect, limit = TEXTURE_LIMIT): { canvas: HTMLCanvasElement; painter: Painter } {
 	const scale = Math.min(DETAIL, limit / over.w, limit / over.h);
 	const canvas = document.createElement('canvas');
 	canvas.width = Math.round(over.w * scale);

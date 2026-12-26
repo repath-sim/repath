@@ -50,6 +50,16 @@ import {
 	DHT_VOLTS_PER_UNIT,
 	dhtDevice
 } from './dht22';
+import {
+	OLED_ASLEEP,
+	OLED_KIND,
+	OLED_LEGS,
+	OLED_PULL_UP,
+	OLED_SUPPLY,
+	OLED_SUPPLY_SLACK,
+	oledAddress,
+	oledDevice
+} from './oled';
 import { ULTRASONIC_KIND, ULTRASONIC_SUPPLY_CURRENT, ultrasonicDeviceName, VOLTS_PER_CM } from './ultrasonic';
 import {
 	analogTerminals,
@@ -405,7 +415,8 @@ const NO_DC_PATH = new Set([
 	TEMPERATURE_KIND,
 	ULTRASONIC_KIND,
 	PIXELS_KIND,
-	DHT_KIND
+	DHT_KIND,
+	OLED_KIND
 ]);
 
 /** The last compile, and what it was a compile of. */
@@ -1318,6 +1329,42 @@ function compileFresh(
 		devices.push({ type: 'usb_serial', name, output: line });
 	}
 
+	/** The logic net a leg is on, or null for one on none. */
+	const logicNet = (instance: Instance, leg: string): string | null => {
+		const index = connectivity.netOfPin.get(pinKey(instance.id, leg));
+		return (index !== undefined && names.get(index)?.digital) || null;
+	};
+
+	/** Says why a display is on no I²C bus, if it is on none. The engine works out which one from the nets. */
+	const warnOffBus = (instance: Instance): void => {
+		const { name } = instance;
+		const netOf = (part: Instance, pin: string) => connectivity.netOfPin.get(pinKey(part.id, pin));
+		const [sda, scl] = [netOf(instance, 'SDA'), netOf(instance, 'SCL')];
+		// The chips and boards that can be its master, with the legs their
+		// PC4 and PC5 come out on: on an Uno that is A4 and A5, which the
+		// board joins to its SDA and SCL pins, so either pair is one net.
+		const masters = schematic.instances.flatMap((part) => {
+			const chip = chipOf(part.kind);
+			const block = chip && mcuBlock(chip);
+			if (!chip || !block || !(block.ports ?? []).includes('PC4')) return [];
+			const data = mcuLeg(chip, block, 'PC4');
+			const clock = mcuLeg(chip, block, 'PC5');
+			return data && clock ? [{ part, data, clock }] : [];
+		});
+		const wired = (master: (typeof masters)[number], a: number | undefined, b: number | undefined) =>
+			a !== undefined &&
+			b !== undefined &&
+			netOf(master.part, master.data) === a &&
+			netOf(master.part, master.clock) === b;
+		if (masters.length === 0 || masters.some((master) => wired(master, sda, scl))) return;
+		const swapped = masters.find((master) => wired(master, scl, sda));
+		warnings.push(
+			swapped
+				? later('{name}: SDA and SCL are swapped. Connect SDA to {chip} A4 (PC4) and SCL to A5 (PC5).', { name, chip: swapped.part.name })
+				: later('{name} is not on an I²C bus. Connect SDA to A4 (PC4) and SCL to A5 (PC5), or to SDA and SCL on an Uno.', { name })
+		);
+	};
+
 	for (const instance of schematic.instances) {
 		const name = instance.name;
 
@@ -1942,19 +1989,13 @@ function compileFresh(
 					);
 					break;
 				}
-				const netOf = (part: Instance, pin: string) =>
-					connectivity.netOfPin.get(pinKey(part.id, pin));
-				const sda = netOf(instance, 'SDA');
-				const scl = netOf(instance, 'SCL');
-				const logic = (index: number | undefined) =>
-					(index !== undefined && names.get(index)?.digital) || null;
 				const lcdDevice = devices.length;
 				devices.push({
 					type: 'i2c_lcd',
 					name,
 					address: lcdAddress(instance.params.address),
-					sda: logic(sda),
-					scl: logic(scl)
+					sda: logicNet(instance, 'SDA'),
+					scl: logicNet(instance, 'SCL')
 				});
 				closeSupply(
 					instance,
@@ -1965,33 +2006,80 @@ function compileFresh(
 					components.length,
 					lcdDevice
 				);
-				// The chips and boards that can be its master, with the legs their
-				// PC4 and PC5 come out on: on an Uno that is A4 and A5, which the
-				// board joins to its SDA and SCL pins, so either pair is one net.
-				const masters = schematic.instances.flatMap((part) => {
-					const chip = chipOf(part.kind);
-					const block = chip && mcuBlock(chip);
-					if (!chip || !block || !(block.ports ?? []).includes('PC4')) return [];
-					const data = mcuLeg(chip, block, 'PC4');
-					const clock = mcuLeg(chip, block, 'PC5');
-					return data && clock ? [{ part, data, clock }] : [];
+				warnOffBus(instance);
+				break;
+			}
+			// The engine's `i2c_oled`, on the microcontroller's bus as the LCD is. It
+			// answers with a supply inside its limits, which two nets tell it, and with
+			// lines that something holds high: here the pull-ups on the module. What it
+			// draws is under the part's own name, by how many dots are lit.
+			case OLED_KIND: {
+				const legNet = (leg: string) => connectivity.netOfPin.get(pinKey(instance.id, leg));
+				const [high, low] = [restingVolts(legNet('VCC')), restingVolts(legNet('GND'))];
+				const plus = analogOf(instance, 'VCC');
+				const pullUps = () => {
+					if (str(instance, 'pull_up', 'module') === 'none') return;
+					for (const line of ['SDA', 'SCL']) {
+						components.push({ type: 'resistor', name: `${name}:${line}`, a: plus, b: analogOf(instance, line), resistance: OLED_PULL_UP });
+					}
+				};
+				const unpowered = chipUnpowered(instance, schematic, connectivity);
+				if (unpowered) {
+					unpoweredChips++;
+					warnings.push(
+						later('{name} is not powered: {reason} The screen stays dark and it does not answer on the bus.', { name, reason: unpowered })
+					);
+					// With only GND off, the lines are still pulled up, and with VCC on ground they are pulled down.
+					if (high !== undefined) pullUps();
+					break;
+				}
+				if (high !== undefined && low !== undefined) {
+					const volts = high - low;
+					if (volts < OLED_SUPPLY.least - OLED_SUPPLY_SLACK || volts > OLED_SUPPLY.most) {
+						warnings.push(
+							later('{name} has a {volts} V supply and needs {least} V to {most} V. It does not answer.', {
+								name,
+								volts: Number(volts.toPrecision(3)),
+								...OLED_SUPPLY
+							})
+						);
+					}
+				}
+				const [firstComponent, firstDevice] = [components.length, devices.length];
+				const minus = analogOf(instance, 'GND');
+				components.push({ type: 'supply_current', name, plus, minus, current: OLED_ASLEEP });
+				pullUps();
+				// Volts, and not shares of a supply: this is what is measured. They are to
+				// ground, so a module with its GND on another voltage has its supply copied there.
+				let measured = plus;
+				if (minus !== 'gnd') {
+					measured = `${name}__supply`;
+					components.push({ type: 'vcvs', name: `${name}:supply`, plus: measured, minus: 'gnd', control_plus: plus, control_minus: minus, gain: 1 });
+				}
+				const above = (limit: string, volts: number) => {
+					const net = `${limit}_${instance.id}`;
+					chipBridges.push({
+						direction: 'to_digital',
+						name: `${name}:${limit}`,
+						node: measured,
+						net,
+						delay: 0,
+						family: { ...logicFamily(family), v_ih: volts, v_il: volts - 0.05 }
+					});
+					return net;
+				};
+				devices.push({
+					type: 'i2c_oled',
+					name: oledDevice(name),
+					address: oledAddress(instance.params.address),
+					sda: logicNet(instance, 'SDA'),
+					scl: logicNet(instance, 'SCL'),
+					enough: above('enough', OLED_SUPPLY.least - OLED_SUPPLY_SLACK),
+					over: above('over', OLED_SUPPLY.most + 0.05),
+					draws: name
 				});
-				const wired = (
-					master: (typeof masters)[number],
-					a: number | undefined,
-					b: number | undefined
-				) =>
-					a !== undefined &&
-					b !== undefined &&
-					netOf(master.part, master.data) === a &&
-					netOf(master.part, master.clock) === b;
-				if (masters.length === 0 || masters.some((master) => wired(master, sda, scl))) break;
-				const swapped = masters.find((master) => wired(master, scl, sda));
-				warnings.push(
-					swapped
-						? later('{name}: SDA and SCL are swapped. Connect SDA to {chip} A4 (PC4) and SCL to A5 (PC5).', { name, chip: swapped.part.name })
-						: later('{name} is not on an I²C bus. Connect SDA to A4 (PC4) and SCL to A5 (PC5), or to SDA and SCL on an Uno.', { name })
-				);
+				closeSupply(instance, OLED_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
+				warnOffBus(instance);
 				break;
 			}
 			// The engine's `max7219`: an ordinary device on its three nets, so
@@ -2694,8 +2782,8 @@ function compileFresh(
 	const mcuThresholds = (net: Net): Record<string, unknown> => {
 		let mcu: { instance: Instance; chip: ChipDef } | null = null;
 		for (const ref of net.pins) {
-			// A DHT22 has a bridge of its own to read by.
-			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND) continue;
+			// A DHT22 has a bridge of its own to read by, and an OLED's bus is not simulated bit by bit.
+			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === OLED_KIND) continue;
 			const chip = chipOf(ref.instance.kind);
 			const block = chip && mcuBlock(chip);
 			const isPort =

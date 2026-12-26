@@ -1,18 +1,20 @@
 /**
  * What stands on the modules beside the board, in each one's own frame: `x`
  * and `z` from its centre, heights above the top of its circuit board. A
- * run does not show on these yet: a servo's horn is where every servo starts
- * and the displays are dark. Addressable LEDs do light, and are in `holder.ts`.
+ * run lights the displays: the stage paints what each shows on its piece with
+ * the role `screen`. A servo's horn stays where every servo starts. Addressable
+ * LEDs are in `holder.ts`.
  */
 
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
+import { OLED_GLASS, OLED_KIND } from '../../../schematic/oled';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schematic/servo';
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
 import { BOARD_COLOURS } from '../../colours';
-import { DHT_CASE_AT, moduleOf, onFace } from '../../modules';
+import { DHT_CASE_AT, OLED_PANEL, moduleOf, onFace } from '../../modules';
 import { slab, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP } from '../space';
 import type { Standing } from './uno';
@@ -30,8 +32,15 @@ function block(name: string, r: Rectangle, from: number, to: number, colour: str
 	};
 }
 
+/** The same for a display, whose top is what a run is shown on. */
+function screen(...of: Parameters<typeof block>): Standing {
+	const made = block(...of);
+	return { ...made, pieces: made.pieces.map((piece) => ({ ...piece, role: 'screen' as const })) };
+}
+
 const lcdFace = moduleOf(LCD_KIND)!.face!;
 const matrixFace = moduleOf(MATRIX_KIND)!.face!;
+const oledFace = moduleOf(OLED_KIND)!.face!;
 const servoFace = moduleOf(SERVO_KIND)!.face!;
 
 const servoCase = onFace(servoFace, SERVO_BODY);
@@ -94,11 +103,15 @@ function dht(): Standing[] {
 export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[LCD_KIND]: [
 		block('bezel', onFace(lcdFace, LCD_BEZEL), 0, 7 * MM, BOARD_COLOURS.chip),
-		block('glass', onFace(lcdFace, LCD_GLASS), 7 * MM, 7.2 * MM, '#22408f', 'gloss')
+		screen('glass', onFace(lcdFace, LCD_GLASS), 7 * MM, 7.2 * MM, '#22408f', 'gloss')
 	],
 	[MATRIX_KIND]: [
-		block('matrix', onFace(matrixFace, MATRIX_FACE), 0, 12 * MM, BOARD_COLOURS.chip, 'gloss'),
+		screen('matrix', onFace(matrixFace, MATRIX_FACE), 0, 12 * MM, BOARD_COLOURS.chip, 'gloss'),
 		block('driver', { x: -116, y: 104, w: 232, h: 44 }, 0, 4 * MM, BOARD_COLOURS.chip)
+	],
+	[OLED_KIND]: [
+		block('panel', OLED_PANEL, 0, 1.45 * MM, '#0d1014', 'gloss'),
+		screen('dots', onFace(oledFace, OLED_GLASS), 1.45 * MM, 1.5 * MM, '#07090c', 'gloss')
 	],
 	[SERVO_KIND]: servo(),
 	[DHT_KIND]: dht(),

@@ -2,7 +2,10 @@
 
 | Library | Version | Licence | From |
 | --- | --- | --- | --- |
+| Adafruit BusIO | 1.17.4, unmodified; the I²C and SPI device classes only | MIT, in `LICENSE` beside it | https://github.com/adafruit/Adafruit_BusIO, commit 3b8364267c3ee6e16bad91bc2101aefbd5b5915f |
+| Adafruit GFX Library | 2.0.1, unmodified; the core and its built-in font, laid flat out of `src/`; without the other fonts and the TFT and grey OLED classes | BSD-2-Clause, in `license.txt` beside it | https://github.com/adafruit/Adafruit-GFX-Library, commit 2f0b8dfb1ac8f1d8efefe6eca3d9b04dd8df4cf3 |
 | Adafruit NeoPixel | 1.16.0, unmodified; the files an Uno needs | LGPL-3.0-or-later, in `COPYING` beside it | https://github.com/adafruit/Adafruit_NeoPixel, commit 3a8bb927cfe1106f7c66856b18a5fbd7fedffa45 |
+| Adafruit SSD1306 | 2.5.18, unmodified; without its examples | BSD-3-Clause, in `license.txt` beside it | https://github.com/adafruit/Adafruit_SSD1306, commit 67dee7c809a9b1442362f1ba331cf4105e222526 |
 | Adafruit Unified Sensor | 1.2.0, unmodified; without its examples | Apache-2.0, in `LICENSE.txt` beside it | https://github.com/adafruit/Adafruit_Sensor, commit 4c9ff123f3e11636b0dce56b35ed7096da159b30 |
 | DHT sensor library | 1.4.7, unmodified; without its examples | MIT, in `license.txt` beside it | https://github.com/adafruit/DHT-sensor-library, commit f7d625462e6033f373e51f8c67f88fc429535b47 |
 | LiquidCrystal_I2C | repath's own | MIT | https://github.com/repath-sim/repath |

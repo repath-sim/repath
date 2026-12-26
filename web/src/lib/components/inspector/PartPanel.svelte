@@ -9,6 +9,7 @@
 	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { pinKey } from '$lib/schematic/nets';
 	import { DHT_KIND, DHT_SUPPLY } from '$lib/schematic/dht22';
+	import { OLED_COLUMNS, OLED_KIND, OLED_ROWS, OLED_SUPPLY, oledCount } from '$lib/schematic/oled';
 	import { PIXELS_KIND, PIXEL_SUPPLY } from '$lib/schematic/ws2812';
 	import { MAX_PULSE_US, MIN_PULSE_US, SERVO_KIND } from '$lib/schematic/servo';
 	import {
@@ -116,6 +117,13 @@
 
 	/** What a DHT22 last said, and why it did not answer when it did not. */
 	const dht = $derived(instance.kind === DHT_KIND ? app.dhtAt(instance.name) : null);
+
+	/** What an OLED shows, and why a dark one is dark. */
+	const oled = $derived.by(() => {
+		if (instance.kind !== OLED_KIND) return null;
+		const frame = app.oledAt(instance.name);
+		return frame && { ...frame, lit: oledCount(frame.pixels), current: app.currentThrough(instance.name) };
+	});
 
 	const takesCard = $derived(def.params.some((param) => param.key === 'spice'));
 	/** A memory somebody programs, whose contents are edited as text. */
@@ -275,6 +283,23 @@
 			{/if}
 			{#if dht.short > 0}
 				{t('Start too short: {count}. Hold DATA low for 0.8 ms.', { count: dht.short })}
+			{/if}
+		</p>
+	{/if}
+
+	{#if oled}
+		<p class="{hint} rounded-md border border-border bg-canvas px-2 py-1.5">
+			{#if !oled.powered}
+				{t('Dark: the supply is not {least} V to {most} V.', OLED_SUPPLY)}
+			{:else if !oled.on}
+				{t('Dark: the program did not switch the display on.')}
+			{:else if !oled.pump}
+				{t('Dark: the charge pump is off. Send 8Dh, 14h, then AFh.')}
+			{:else}
+				{t('{lit} of {count} dots on, contrast {contrast} of 255.', { lit: oled.lit, count: OLED_COLUMNS * OLED_ROWS, contrast: oled.contrast })}
+			{/if}
+			{#if oled.current !== null}
+				{t('{current} from VCC.', { current: formatWithUnit(Math.max(oled.current, 0), 'A') })}
 			{/if}
 		</p>
 	{/if}

@@ -280,6 +280,16 @@ pub trait DigitalDevice: std::fmt::Debug + Send + AsAny {
         Vec::new()
     }
 
+    /// The same two for a device with others in it, each on a supply of its own, by
+    /// the number of the one asked about.
+    fn draw_of(&self, _part: usize) -> Option<f64> {
+        self.draw()
+    }
+
+    fn take_draws_of(&mut self, _part: usize) -> Vec<(f64, f64)> {
+        self.take_draws()
+    }
+
     /// The instant a debugger has this device stopped at. The domain is not run
     /// past it until [`DigitalDomain::resume`], so that everything else in the
     /// circuit is stopped at that instant with it.
@@ -1218,14 +1228,14 @@ impl DigitalDomain {
         }
     }
 
-    /// What the device added as `index` draws from its supply, if its logic decides that.
-    pub fn draw(&self, index: usize) -> Option<f64> {
-        self.devices.get(index)?.draw()
+    /// What a part of the device added as `index` draws from its supply, if its logic decides that.
+    pub fn draw(&self, index: usize, part: usize) -> Option<f64> {
+        self.devices.get(index)?.draw_of(part)
     }
 
     /// The changes of that since they were last taken.
-    pub fn take_draws(&mut self, index: usize) -> Vec<(f64, f64)> {
-        self.devices.get_mut(index).map(|d| d.take_draws()).unwrap_or_default()
+    pub fn take_draws(&mut self, index: usize, part: usize) -> Vec<(f64, f64)> {
+        self.devices.get_mut(index).map(|d| d.take_draws_of(part)).unwrap_or_default()
     }
 
     /// Register an external driver — used by analog-to-digital bridges, which

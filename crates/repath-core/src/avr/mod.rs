@@ -55,7 +55,7 @@
 
 mod adc;
 #[cfg(test)]
-mod asm;
+pub(crate) mod asm;
 mod baud;
 mod cpu;
 mod debug;
@@ -73,7 +73,8 @@ use std::sync::Arc;
 
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
 use crate::element::NodeId;
-use crate::i2c::Bus;
+use crate::i2c::ssd1306::{self, Look};
+use crate::i2c::{Bus, Ssd1306};
 use adc::AnalogLevels;
 use debug::Traps;
 pub use debug::{Snapshot, Step};
@@ -281,6 +282,50 @@ impl Speculation {
     }
 }
 
+/// The supply of a device on the I2C bus: whether it is one, and what is drawn from it.
+#[derive(Debug)]
+struct I2cSupply {
+    /// The device, by its place on the bus.
+    target: usize,
+    enough: NetId,
+    over: NetId,
+    on: bool,
+    amps: f64,
+    /// What it showed when that was worked out, and when it is to be worked out again.
+    look: Look,
+    next: f64,
+    changes: Vec<(f64, f64)>,
+}
+
+impl I2cSupply {
+    fn new(target: usize, enough: NetId, over: NetId) -> Self {
+        Self {
+            target,
+            enough,
+            over,
+            on: false,
+            amps: ssd1306::ASLEEP,
+            look: Look::default(),
+            next: 0.0,
+            changes: Vec::new(),
+        }
+    }
+
+    fn follow(&mut self, oled: &Ssd1306, at: f64) {
+        let look = oled.look(at);
+        if look == self.look {
+            return;
+        }
+        self.look = look;
+        self.next = at + oled.frame();
+        let amps = oled.draws(at);
+        if amps != self.amps {
+            self.amps = amps;
+            self.changes.push((at, amps));
+        }
+    }
+}
+
 /// An ATmega328P as a digital device.
 pub struct Mcu {
     pub name: String,
@@ -319,6 +364,8 @@ pub struct Mcu {
     samples: Samples,
     /// The devices on its I2C bus as they power up, for each new run.
     i2c: Bus,
+    /// Those of them whose supply is in the circuit.
+    supplies: Vec<I2cSupply>,
     /// Whether an Uno's bootloader runs before the program.
     optiboot: bool,
     /// Where a debugger stops the program, if one does.
@@ -405,6 +452,7 @@ impl Mcu {
             analog: Vec::new(),
             samples: Samples::default(),
             i2c: Bus::default(),
+            supplies: Vec::new(),
             optiboot: false,
             traps: None,
             stopped: None,
@@ -431,6 +479,16 @@ impl Mcu {
         self
     }
 
+    /// The nets that say whether the supply of the device at `target` on its bus is
+    /// high enough, and whether it is too high.
+    pub fn with_i2c_supply(mut self, target: usize, enough: NetId, over: NetId) -> Self {
+        self.inputs.extend([enough, over]);
+        self.i2c.set_power(target, false);
+        self.committed.set_i2c_power(target, false);
+        self.supplies.push(I2cSupply::new(target, enough, over));
+        self
+    }
+
     /// The chip on an Uno, with Optiboot ahead of its program after every
     /// reset: see `Machine::set_optiboot`.
     pub fn with_optiboot(mut self) -> Self {
@@ -449,6 +507,12 @@ impl Mcu {
     /// nothing the domain sees, so it is not worth stopping a run for.
     pub fn i2c(&self) -> &Bus {
         self.committed.i2c()
+    }
+
+    /// Whether it is held in reset, or asleep with nothing of its own to wake it: it is
+    /// the same at every instant until an input changes.
+    pub fn is_idle(&self) -> bool {
+        self.speculation.is_none() && self.stopped.is_none()
     }
 
     /// The instant everything this chip reports is up to.
@@ -513,6 +577,9 @@ impl Mcu {
         self.fault = None;
         self.samples.taken.clear();
         self.stopped = None;
+        for supply in &mut self.supplies {
+            *supply = I2cSupply::new(supply.target, supply.enough, supply.over);
+        }
     }
 
     /// The cycle an instant falls in. A wake-up meant for cycle n arrives as
@@ -602,6 +669,59 @@ impl Mcu {
         if self.fault.is_none() {
             self.fault = self.committed.fault();
         }
+        let now = self.time_of(self.committed.cycle);
+        self.follow_draws(now, false);
+    }
+
+    /// What the devices on the bus draw from their supplies, as the committed machine
+    /// left them. Once for each picture their panel shows, which is what evens it out:
+    /// the bytes of a picture come ten to a millisecond. At once when `settled`: the
+    /// program is not going to change anything after this.
+    fn follow_draws(&mut self, now: f64, settled: bool) {
+        for supply in &mut self.supplies {
+            let Some(oled) = self.committed.i2c().targets[supply.target].as_oled() else {
+                continue;
+            };
+            if now < supply.next && !settled {
+                continue;
+            }
+            supply.follow(oled, now);
+        }
+    }
+
+    /// The same with the program asleep for good or held in reset, and a wake-up for
+    /// when a display lights by itself.
+    fn follow_settled(&mut self, ctx: &mut EvalCtx) {
+        self.follow_draws(ctx.now, true);
+        let lights = self.committed.i2c().targets.iter().filter_map(|t| t.as_oled()?.lights_at());
+        let next = lights.filter(|at| *at > ctx.now).fold(f64::INFINITY, f64::min);
+        if next.is_finite() {
+            self.wake_at(ctx, self.cycle_at(next) + 1);
+        }
+    }
+
+    /// A supply on the bus came or went. Nothing else is done to the program, which
+    /// finds out when it is not answered.
+    fn switch_supplies(&mut self, ctx: &mut EvalCtx, now: u64) {
+        let on = |supply: &I2cSupply| {
+            ctx.read(supply.enough) == Logic::High && ctx.read(supply.over) != Logic::High
+        };
+        let changed: Vec<(usize, bool)> = (self.supplies.iter().enumerate())
+            .filter_map(|(i, supply)| (on(supply) != supply.on).then_some((i, !supply.on)))
+            .collect();
+        if changed.is_empty() {
+            return;
+        }
+        if !self.in_reset {
+            self.speculation = None;
+            self.chunk = MIN_CHUNK;
+            self.catch_up(ctx, now);
+        }
+        for (i, on) in changed {
+            self.supplies[i].on = on;
+            self.committed.set_i2c_power(self.supplies[i].target, on);
+        }
+        self.follow_draws(ctx.now, true);
     }
 
     fn adopt(&mut self, ctx: &mut EvalCtx, speculation: Speculation) {
@@ -635,6 +755,7 @@ impl Mcu {
             // that, and an input re-evaluates the device anyway.
             if stop == Stop::Idle && machine.progress() == before {
                 self.speculation = None;
+                self.follow_settled(ctx);
                 return;
             }
             let speculation = Speculation::new(machine, stop);
@@ -812,6 +933,7 @@ impl DigitalDevice for Mcu {
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
         let now = self.cycle_at(ctx.now);
         let (levels, reset_low) = self.sample(ctx);
+        self.switch_supplies(ctx, now);
 
         if reset_low {
             if !self.in_reset {
@@ -826,6 +948,7 @@ impl DigitalDevice for Mcu {
                 self.publish(ctx, now);
             }
             self.sampled = Some(levels);
+            self.follow_settled(ctx);
             return;
         }
         if self.in_reset {
@@ -883,6 +1006,14 @@ impl DigitalDevice for Mcu {
             let now = self.cycle_at(ctx.now);
             self.speculate(ctx, now);
         }
+    }
+
+    fn draw_of(&self, part: usize) -> Option<f64> {
+        self.supplies.get(part).map(|supply| supply.amps)
+    }
+
+    fn take_draws_of(&mut self, part: usize) -> Vec<(f64, f64)> {
+        self.supplies.get_mut(part).map(|s| std::mem::take(&mut s.changes)).unwrap_or_default()
     }
 
     fn analog_nodes(&self) -> &[usize] {

@@ -39,7 +39,8 @@ import { mixColour } from './inks';
 import { insetHalfExtent, type InsetBox } from './inset';
 import { LABELS } from './labels';
 import { aimKey, keyLight, roomLight } from './light';
-import { LENS_GAIN, type Glow, type LiveLook } from './live';
+import type { Painter } from '../../canvas/painter';
+import { LENS_GAIN, type Glow, type LiveLook, type Screen } from './live';
 import { TINT } from './marks';
 import {
 	glowMaterial,
@@ -57,7 +58,7 @@ import {
 import { concat, merge, partsOf, type Merged, type Part } from './merge';
 import { BOARD_PRINT } from './models/board';
 import type { HoleSet, Piece } from './pieces';
-import { boardPrintCanvas, holderPrintCanvas, labelCanvas } from './print';
+import { boardPrintCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
 import type { BoardScene } from './scene';
 import { farthestFirst, type Vec3 } from './space';
 
@@ -126,6 +127,14 @@ interface Glass {
 	material: MeshStandardMaterial;
 	shine: Material;
 	look: LightLook;
+}
+
+/** A display the run shows something on: the face it is painted on, and which picture is there now. */
+interface Shown {
+	key: string;
+	painter: Painter;
+	texture: CanvasTexture;
+	mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
 }
 
 /** How a named texture is painted, or null for a name that is not one. */
@@ -250,6 +259,7 @@ export class Stage {
 	private extrasOwned: Array<{ dispose(): void }> = [];
 	private extrasKey = '';
 	private glow: DataTexture | null = null;
+	private readonly screens = new Map<string, Shown>();
 	private readonly flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 	private readonly sprites: Sprite[] = [];
 	private readonly pools: Mesh[] = [];
@@ -477,6 +487,8 @@ export class Stage {
 		this.sprites.forEach((sprite, i) => (sprite.visible = i < facing.length));
 		this.pools.forEach((pool, i) => (pool.visible = i < lying.length));
 
+		this.showScreens(look?.screens ?? []);
+
 		const extras = look?.extras ?? [];
 		const key = extras.map((piece) => `${piece.shape}:${piece.at.position.join(',')}:${piece.shape === 'tube' ? piece.geometry.path[0].join(',') : ''}`).join('|');
 		if (key !== this.extrasKey) {
@@ -500,6 +512,37 @@ export class Stage {
 		const out = new Uint8Array(4);
 		gl.readPixels(Math.round(x * ratio), gl.drawingBufferHeight - 1 - Math.round(y * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
 		return [out[0], out[1], out[2]];
+	}
+
+	/** Each display's picture on its glass, painted again only when it is another. */
+	private showScreens(screens: readonly Screen[]): void {
+		for (const [id, shown] of this.screens) if (!screens.some((screen) => screen.id === id)) this.dropScreen(id, shown);
+		for (const { id, at, width, depth, over, key, paint } of screens) {
+			let shown = this.screens.get(id);
+			if (!shown) {
+				const { canvas, painter } = sheet(over);
+				const texture = new CanvasTexture(canvas);
+				texture.colorSpace = SRGBColorSpace;
+				texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+				// Its own light, as it is painted: not toned with what the room lights.
+				const mesh = new Mesh(this.flat, new MeshBasicMaterial({ map: texture, toneMapped: false }));
+				mesh.position.set(...at);
+				mesh.scale.set(width, 1, depth);
+				this.lights.add(mesh);
+				this.screens.set(id, (shown = { key: '', painter, texture, mesh }));
+			}
+			if (shown.key === key) continue;
+			shown.key = key;
+			paint(shown.painter);
+			shown.texture.needsUpdate = true;
+		}
+	}
+
+	private dropScreen(id: string, { mesh, texture }: Shown): void {
+		this.lights.remove(mesh);
+		mesh.material.dispose();
+		texture.dispose();
+		this.screens.delete(id);
 	}
 
 	/** The glow at a place in the list that faces the camera, made the first time it is asked for. */
@@ -697,6 +740,7 @@ export class Stage {
 		this.extrasOwned = [];
 		this.extrasKey = '';
 		for (const glow of [...this.sprites, ...this.pools]) glow.visible = false;
+		for (const [id, shown] of this.screens) this.dropScreen(id, shown);
 	}
 
 	/** A mesh of the board, freed with it. It is never far enough out of view to be worth asking. */

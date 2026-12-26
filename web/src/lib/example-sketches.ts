@@ -274,3 +274,31 @@ void loop() {
   Serial.println(celsius, 1);
   delay(100);
 }`;
+
+export const VOLTMETER_SKETCH = `// Voltmeter: A0 on a 128x64 OLED, with the last 128 measurements under it.
+#include <Adafruit_SSD1306.h>
+
+Adafruit_SSD1306 display(128, 64, &Wire);
+byte bars[128];
+
+void setup() {
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  display.setTextSize(3);
+  display.setTextColor(SSD1306_WHITE);
+}
+
+void loop() {
+  int reading = analogRead(A0);
+  memmove(bars, bars + 1, 127);
+  bars[127] = 1 + reading * 40L / 1024;
+
+  display.clearDisplay();
+  display.setCursor(0, 0);
+  display.print(reading * 5.0 / 1024, 2);
+  display.print(" V");
+  for (int x = 0; x < 128; x++) {
+    display.drawFastVLine(x, 64 - bars[x], bars[x], SSD1306_WHITE);
+  }
+  display.display();
+  delay(20);
+}`;
