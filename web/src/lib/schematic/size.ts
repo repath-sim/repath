@@ -81,8 +81,8 @@ const field = (value: unknown, key: string): unknown =>
 function sheetOf(raw: unknown): Sheet {
 	return {
 		kinds: list(field(raw, 'instances')).map((part) => String(field(part, 'kind'))),
-		// Wires were two points once, with no list of them.
-		corners: list(field(raw, 'wires')).reduce<number>((sum, wire) => sum + Math.max(list(field(wire, 'points')).length, 1), 0)
+		// A wire was its two ends once, with no list of points: it still opens as two.
+		corners: list(field(raw, 'wires')).reduce<number>((sum, wire) => sum + Math.max(list(field(wire, 'points')).length, 2), 0)
 	};
 }
 

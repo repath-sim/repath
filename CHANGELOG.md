@@ -22,6 +22,7 @@ link of a few hundred characters open as a million parts, and a reload opened it
 again. repath now counts the parts first, and says so when there are more than it
 can open. Files, embeds and the command line do the same. Your own draft always
 opens, whatever its size.
+([#188](https://github.com/repath-sim/repath/pull/188))
 
 ### 26 December 2026 — I²C on the wires
 
