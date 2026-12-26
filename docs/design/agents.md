@@ -229,7 +229,7 @@ Ten. A test of the list was whether two of them could be confused.
 | `write_circuit` | Create a circuit, or replace one whole |
 | `edit_circuit` | Change part of one |
 | `read_circuit` | The circuit as its description, with its checks and revision |
-| `program_chip` | Put a sketch or a HEX file on an Uno or an ATmega328P |
+| `program_chip` | Put a sketch or a HEX file on an Uno, a Nano or an ATmega328P |
 | `simulate` | Run it and measure: `transient`, `ac` or `dc`; work its buttons and knobs; hold it to limits |
 | `render_circuit` | A PNG of the schematic or the breadboard |
 | `share_link` | A link that opens the circuit in the app |

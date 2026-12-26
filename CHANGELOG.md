@@ -27,6 +27,24 @@ address answered. Each edge takes time to solve: an OLED that redraws all the
 time runs much slower while you look at it this closely.
 ([#186](https://github.com/repath-sim/repath/pull/186))
 
+### 26 December 2026 — An Arduino Nano
+
+**An Arduino Nano is in the palette, and it plugs into the breadboard.** Its two
+rows of pins go in on each side of the channel, so each pin has free holes beside
+it and a circuit needs no board next to it and no long jumpers. It turns end for
+end, and the board says so when some of its pins are off the end.
+
+**It has eight analog inputs.** A6 and A7 are analog only, as on the real one:
+`analogRead(A7)` works, and they are not digital pins. A sketch is compiled
+for the Nano, with its own `pins_arduino.h`, and a sketch for the Uno runs on it
+with no change. The `.hex` file, the serial monitor, the debugger, a link, an
+embed and the MCP server work as they do with the Uno.
+
+**It is drawn on the flat board and modelled in 3D,** with its L and PWR lights.
+*Nano dimmer on a breadboard*, in the examples, has the full circuit on the
+board: a knob on A7 sets the brightness of an LED on pin 9.
+([#185](https://github.com/repath-sim/repath/pull/185))
+
 ### 26 December 2026 — A DHT22 wired the wrong way
 
 **A DHT22 with its VCC on ground holds its data wire low,** as the module does:

@@ -2317,7 +2317,11 @@ pub(super) mod tests {
 
     /// Levels with ADC0 at `volts` and AVCC at 5 V.
     fn on_adc0(volts: f64) -> AnalogLevels {
-        AnalogLevels { channels: [volts, 0.0, 0.0, 0.0, 0.0, 0.0], avcc: 5.0, ..Default::default() }
+        AnalogLevels {
+            channels: [volts, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            avcc: 5.0,
+            ..Default::default()
+        }
     }
 
     /// `analogRead()` as the Arduino core has it, cut down: ADMUX, ADSC, wait

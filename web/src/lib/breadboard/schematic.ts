@@ -33,11 +33,12 @@
  * a bug in this file, and is not shown.
  */
 
-import { chipOf, defaultParams, definitionFor, LABEL_TAG, pinPosition, rotatePoint, transformPoint } from '../schematic/model';
+import { chipOf, defaultParams, definitionFor, LABEL_TAG, pinFacing, pinPosition, rotatePoint, transformPoint } from '../schematic/model';
 import type { Instance, PinDef, Point, Rotation, Schematic, Wire } from '../schematic/model';
 import { buildConnectivity, pinKey, type Connectivity } from '../schematic/nets';
 import { instanceBounds } from '../schematic/scene';
 import { netNameOf } from '../schematic/model';
+import { stripOf } from './board';
 import { lowerBreadboard, type Breadboard, type LegEnd } from './lower';
 import { moduleOf } from './modules';
 import { endPoint, layTable } from './table';
@@ -118,12 +119,22 @@ export function generateSchematic(
 		}
 		across.set(placement.part, x);
 	}
+	const boards = new Set(schematic.instances.filter(isBoard).map(({ id }) => id));
 	const plugged = new Set<string>();
 	const mark = (end: LegEnd) => {
 		if ('on' in end) plugged.add(pinKey(end.on, end.hole));
 	};
 	for (const placement of breadboard.placements) Object.values(placement.legs).forEach(mark);
 	for (const jumper of breadboard.jumpers) [jumper.from, jumper.to].forEach(mark);
+	// A board that plugs in has a pin in use where something else is in the pin's strip.
+	const busy = new Map<string, number>();
+	const strip = (end: LegEnd | undefined) => (end && 'on' in end ? `${end.on}:${stripOf(end.hole)}` : '');
+	const ends = [...breadboard.placements.flatMap((p) => Object.values(p.legs)), ...breadboard.jumpers.flatMap((j) => [j.from, j.to])];
+	for (const end of ends) busy.set(strip(end), (busy.get(strip(end)) ?? 0) + 1);
+	for (const { part, legs } of breadboard.placements) {
+		if (!boards.has(part)) continue;
+		for (const [pin, end] of Object.entries(legs)) if ('on' in end && busy.get(strip(end))! > 1) plugged.add(pinKey(part, pin));
+	}
 	return arrangeSchematic(schematic, connectivity, { across, plugged });
 }
 
@@ -511,7 +522,8 @@ export function arrangeSchematic(
 	};
 	/** The way a placed part's pin points, out from the part. */
 	const facing = (part: Instance, pin: PinDef): Direction => {
-		const p = transformPoint(pin.x, pin.y, part.rotation, part.mirrored);
+		const out = pinFacing(pin);
+		const p = transformPoint(out.x, out.y, part.rotation, part.mirrored);
 		if (Math.abs(p.x) >= Math.abs(p.y)) return p.x < 0 ? 'left' : 'right';
 		return p.y < 0 ? 'up' : 'down';
 	};

@@ -34,7 +34,7 @@ import {
 	type Drop,
 	type Pick
 } from './edit';
-import { footprintOf } from './footprints';
+import { footprintOf, turnOf } from './footprints';
 import { createHoverTool, type Hovered } from './hover';
 import { plugRefusal, type Breadboard, type LegEnd, type Placement } from './lower';
 import { drawPreview, type BoardPreview, type PreviewEnd } from './preview';
@@ -525,7 +525,7 @@ export function createBoardPlaceTool(kind: string, source: BoardSource = {}): Bo
 	const rigid = footprintOf(kind)?.shape.kind === 'rigid';
 
 	const turn = () => {
-		if (rigid) rotation = ((rotation + 90) % 360) as Rotation;
+		if (rigid) rotation = ((rotation + turnOf(kind)) % 360) as Rotation;
 		else swapped = !swapped;
 	};
 

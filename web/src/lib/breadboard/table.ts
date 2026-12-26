@@ -13,7 +13,7 @@
 import type { Rect } from '../canvas/geometry';
 import type { Instance, Point, Schematic } from '../schematic/model';
 import { COLUMNS, HOLES, PITCH, holeAtOffset, holePoint, type Board } from './board';
-import { socketsOf } from './footprints';
+import { pinHole, socketsOf } from './footprints';
 import { holeKey, type Breadboard, type LegEnd } from './lower';
 import { holderShape, lookOf, moduleOf } from './modules';
 
@@ -51,11 +51,7 @@ export interface Table {
 /** Where a header pin's socket is on a board-holding part: its pin, moved in from the edge by the lead. */
 export function socketOffset(instance: Instance, socket: string): Point | null {
 	const board = holderShape(lookOf(instance));
-	const tip = board?.pins[socket];
-	if (!board || !tip) return null;
-	const sideways = Math.abs(tip.x) >= Math.abs(tip.y);
-	const inward = sideways ? { x: -Math.sign(tip.x), y: 0 } : { x: 0, y: -Math.sign(tip.y) };
-	return { x: tip.x + inward.x * board.lead, y: tip.y + inward.y * board.lead };
+	return board ? pinHole(board, socket) : null;
 }
 
 const union = (a: Rect | null, b: Rect): Rect => {

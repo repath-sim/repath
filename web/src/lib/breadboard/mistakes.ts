@@ -18,7 +18,7 @@ import { formatWithUnit } from '../units';
 import { PITCH, holeAtOffset, holeOffset, railName, stripOf, type Sign, type Side } from './board';
 import { footprintOf, socketPrint } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
-import { moduleOf } from './modules';
+import { circuitBoard, moduleOf } from './modules';
 
 export interface BoardMistake {
 	/**
@@ -126,17 +126,17 @@ function plug(schematic: Schematic, breadboard: Breadboard): Plugged {
 		if (from && to && from !== to) plugged.links.push({ kind: 'jumper', jumper, a: from, b: to });
 	}
 
-	// A board's pins that are one copper, as the Uno's three GND pins are.
+	// A board's pins that are one copper, as the Uno's three GND pins are: its
+	// sockets, or the strips its own pins are in.
+	const placements = new Map(breadboard.placements.map((placement) => [placement.part, placement] as const));
 	for (const instance of schematic.instances) {
+		const legs = circuitBoard(instance.kind)?.plugs ? placements.get(instance.id)?.legs ?? {} : null;
+		const nodeAt = (pin: string) => (legs ? legs[pin] && nodeOf(plugged, legs[pin]) : stripKey(instance.id, pin));
 		for (const group of chipOf(instance.kind)?.joined ?? []) {
+			const a = nodeAt(group[0]);
 			for (const other of group.slice(1)) {
-				plugged.links.push({
-					kind: 'pins',
-					part: instance,
-					names: [group[0], other],
-					a: stripKey(instance.id, group[0]),
-					b: stripKey(instance.id, other)
-				});
+				const b = nodeAt(other);
+				if (a && b && a !== b) plugged.links.push({ kind: 'pins', part: instance, names: [group[0], other], a, b });
 			}
 		}
 	}
@@ -402,11 +402,19 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 
 	// Floating legs: one in the air, or a pin whose strips have nothing else in them.
 	for (const { part, pins, air } of placed) {
+		// A Nano off the end of a board is one mistake, not one for each of its pins, and it needs nothing on most of them.
+		if (air.length > 0 && circuitBoard(part.kind)) {
+			const message = later('{part} has pins in no hole. Move it along the board.', { part: part.name });
+			mistakes.push({ id: `air:${part.id}`, message, strips: [], marks: [part.id], select: part.id });
+			continue;
+		}
+		const optional = chipOf(part.kind)?.optional ?? [];
 		for (const leg of air) {
 			const message = later('{leg} is not plugged in.', { leg: legName(part, leg) });
 			mistakes.push({ id: `air:${part.id}:${leg}`, message, strips: [], marks: [part.id], select: part.id });
 		}
 		for (const [pin, { legs, nodes }] of pins) {
+			if (optional.includes(pin)) continue;
 			const alone = nodes.every(
 				(node) =>
 					!isSocket(plugged, node) &&

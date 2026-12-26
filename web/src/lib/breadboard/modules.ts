@@ -327,7 +327,13 @@ export function moduleOf(kind: string): Module | undefined {
 	return Object.hasOwn(MODULES, kind) ? MODULES[kind] : undefined;
 }
 
-/** The shape of a part that lies beside the board and holds sockets: an Uno's, or a module's. */
-export function holderShape(kind: string): BoardShape | undefined {
+/** The shape of a part that is a circuit board: an Uno's, a Nano's, or a module's. */
+export function circuitBoard(kind: string): BoardShape | undefined {
 	return chipOf(kind)?.board ?? moduleOf(kind);
+}
+
+/** The shape of one that lies beside the board and holds sockets: any but one that plugs in, as a Nano does. */
+export function holderShape(kind: string): BoardShape | undefined {
+	const shape = circuitBoard(kind);
+	return shape?.plugs ? undefined : shape;
 }

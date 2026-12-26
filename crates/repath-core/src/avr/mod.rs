@@ -158,6 +158,16 @@ impl Pin {
     }
 }
 
+/// The converter input of a leg that is nothing else: ADC6 and ADC7, which are
+/// on no port. Only the surface-mount packages have them, as on a Nano.
+pub fn analog_only(name: &str) -> Option<usize> {
+    match name {
+        "ADC6" => Some(6),
+        "ADC7" => Some(7),
+        _ => None,
+    }
+}
+
 /// The nets one pin reaches. A pin used both ways is given its output and,
 /// separately, a net that reads the level back; either may be absent.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -176,8 +186,8 @@ pub struct PinNets {
 /// The analog nodes the converter measures. A leg left out reads as ground.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AnalogPins {
-    /// ADC0 to ADC5: the nodes PC0 to PC5 are on.
-    pub channels: [Option<NodeId>; 6],
+    /// ADC0 to ADC5, the nodes PC0 to PC5 are on, then ADC6 and ADC7.
+    pub channels: [Option<NodeId>; adc::CHANNELS],
     pub aref: Option<NodeId>,
     pub avcc: Option<NodeId>,
     /// What the converter measures from.
@@ -1647,7 +1657,7 @@ mod tests {
             pins.push((pin("PD2"), PinNets { input: Some(pd2), ..Default::default() }));
             let wake = bench.net("wake");
             let analog = AnalogPins {
-                channels: [Some(1), None, None, None, None, None],
+                channels: [Some(1), None, None, None, None, None, None, None],
                 avcc: Some(2),
                 ..Default::default()
             };
@@ -1684,10 +1694,10 @@ mod tests {
                     _ => values.push((cycle, byte)),
                 }
             }
-            // Nine nodes are measured at each instant: ADC0 to ADC5, AREF,
+            // Eleven nodes are measured at each instant: ADC0 to ADC7, AREF,
             // AVCC, AGND.
-            assert!(asked.chunks(9).all(|c| c.iter().all(|t| *t == c[0])), "{asked:?}");
-            let instants: Vec<u64> = asked.chunks(9).map(|c| (c[0] * F).round() as u64).collect();
+            assert!(asked.chunks(11).all(|c| c.iter().all(|t| *t == c[0])), "{asked:?}");
+            let instants: Vec<u64> = asked.chunks(11).map(|c| (c[0] * F).round() as u64).collect();
             (values, instants)
         };
 

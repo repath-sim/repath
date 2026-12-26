@@ -14,7 +14,7 @@
  * one number would be wrong in both directions, and BACKLOG lists those parts.
  */
 
-import type { ChipDef } from './chips';
+import { mcuBlock, type ChipDef } from './chips';
 
 /** Amps, at 5 V with no load. */
 type Figure = number;
@@ -141,7 +141,7 @@ const isSeries74 = (id: string) => /^74/.test(id);
 export function quiescentCurrent(chip: ChipDef, family: string, clock?: number): number | null {
 	const known = BY_PART[chip.id];
 	if (known !== undefined) return known;
-	if (chip.id === 'ATmega328P' || chip.id === 'ArduinoUno') {
+	if (chip.id === 'ATmega328P' || mcuBlock(chip)?.model === 'atmega328p') {
 		return ATMEGA_PER_HERTZ * (clock ?? 16e6);
 	}
 	// Memories draw milliamps while selected and microamps while not; that is

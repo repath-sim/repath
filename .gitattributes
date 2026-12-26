@@ -10,3 +10,4 @@ web/arduino/libraries/Adafruit_NeoPixel/** -text -diff
 web/arduino/libraries/Adafruit_SSD1306/** -text -diff
 web/arduino/libraries/Adafruit_Unified_Sensor/** -text -diff
 web/arduino/libraries/DHT_sensor_library/** -text -diff
+web/arduino/variants/** -text -diff

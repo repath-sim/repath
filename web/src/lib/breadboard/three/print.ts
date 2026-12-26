@@ -12,7 +12,7 @@ import { labelPlacement } from '../../schematic/draw';
 import { boardSymbol, symbolGeometry } from '../../schematic/symbols';
 import { BOARD_COLOURS } from '../colours';
 import { PITCH } from '../board';
-import { holderShape, moduleOf } from '../modules';
+import { circuitBoard, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
 import { INKS } from './inks';
@@ -62,7 +62,7 @@ export function holderPrintCanvas(kind: string, limit = TEXTURE_LIMIT): HTMLCanv
 	const { canvas, painter } = sheet({ ...top, h: height }, limit);
 	const module = moduleOf(kind);
 	painter.rect(top, { color: module?.colour ?? BOARD_COLOURS.pcb });
-	const board = holderShape(kind);
+	const board = circuitBoard(kind);
 	if (!board) return canvas;
 	const ink = { color: BOARD_COLOURS.silk };
 	const scale = painter.viewport.scale;
@@ -163,5 +163,16 @@ export function labelCanvas(): HTMLCanvasElement {
 	ctx.fill();
 	ctx.fillStyle = '#a9aeb6';
 	fitted(ctx, 'ATmega328P', cx + cw / 2, cy + ch * 0.54, cw * 0.6, ch * 0.62, 600);
+
+	const [sx, sy, side] = LABEL_BOX.squareChip;
+	ctx.fillStyle = BOARD_COLOURS.chip;
+	ctx.fillRect(sx, sy, side, side);
+	ctx.fillStyle = INKS.black;
+	ctx.beginPath();
+	ctx.arc(sx + side * 0.12, sy + side * 0.88, side * 0.05, 0, 2 * Math.PI);
+	ctx.fill();
+	ctx.fillStyle = '#a9aeb6';
+	fitted(ctx, 'ATmega', sx + side / 2, sy + side * 0.4, side * 0.8, side * 0.2, 600);
+	fitted(ctx, '328P', sx + side / 2, sy + side * 0.62, side * 0.8, side * 0.2, 600);
 	return canvas;
 }

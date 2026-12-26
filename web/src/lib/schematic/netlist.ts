@@ -1259,6 +1259,14 @@ function compileFresh(
 			}
 			pins[port] = pin;
 		}
+		// An input of the converter on no port has a voltage to measure and nothing digital.
+		const inputs: Record<string, { analog: string }> = {};
+		for (const input of converter?.inputs ?? []) {
+			const leg = block.ports?.includes(input) ? undefined : mcuLeg(chip, block, input);
+			const index = leg !== undefined && wired(leg) ? connectivity.netOfPin.get(pinKey(instance.id, leg)) : undefined;
+			const node = index === undefined ? undefined : names.get(index)?.analog;
+			if (node) inputs[input] = { analog: node };
+		}
 		emitUsbSerial(instance, deviceName, pins, net, mcuLeg(chip, block, 'PD0'));
 		const reset = block.reset;
 		// On a board the converter's supply and reference come out on header
@@ -1273,7 +1281,7 @@ function compileFresh(
 			model: block.model ?? chip.id.toLowerCase(),
 			firmware,
 			frequency: num(instance, 'frequency', DEFAULT_CLOCK),
-			pins,
+			pins: { ...pins, ...inputs },
 			// Left unwired, reset is held off by its pull-up: the chip runs.
 			reset: reset && wired(reset) ? net(reset) : null,
 			wake: net('wake'),

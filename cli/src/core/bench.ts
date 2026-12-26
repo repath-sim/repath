@@ -56,6 +56,8 @@ const SIGNAL_COLOURS: readonly JumperColour[] = ['green', 'yellow', 'blue', 'ora
 const STRIP_HOLES: ReadonlyMap<string, readonly string[]> = new Map(STRIPS.map((strip) => [strip.name, strip.holes]));
 
 const isSocket = (end: End) => end.includes('.');
+const isBoard = ({ kind }: Instance) => Boolean(chipOf(kind)?.board);
+const within = (r: Rect, p: Point) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
 const isRail = (strip: string) => /^(top|bottom) /.test(strip);
 const partOf = (pin: string) => pin.slice(0, pin.indexOf('.'));
 const pinOf = (pin: string) => pin.slice(pin.indexOf('.') + 1);
@@ -85,6 +87,8 @@ class Bench {
 	private readonly carries = new Map<string, number>();
 	private readonly legsIn = new Map<string, number>();
 	private readonly bodies: Rect[] = [];
+	/** Holes under a board that is plugged in: nothing is put in one that nobody asked for. */
+	private readonly hidden = new Set<End>();
 	private readonly placed = new Map<string, { legs: Record<string, End | LegEnd>; rotation: Rotation }>();
 	private readonly jumpers: Array<{ from: End; to: End; colour: JumperColour } | Jumper> = [];
 	/** Conductors that are one with another: a child to its parent. */
@@ -134,8 +138,10 @@ class Bench {
 		}
 		if (faults.length > start) return;
 
-		// What was asked for first, then what is there and stays, then what may have to move.
-		const legged = [...this.instances.values()].filter((instance) => footprintOf(instance.kind));
+		// What was asked for first, then what is there and stays, then what may have to move. A board before the rest: they keep out from under it.
+		const legged = [...this.instances.values()]
+			.filter((instance) => footprintOf(instance.kind))
+			.sort((a, b) => Number(isBoard(b)) - Number(isBoard(a)));
 		const unsaid = legged.filter((instance) => !this.asked(instance));
 		const mayMove = (instance: Instance) => (ask.changed?.has(instance.name) ? 1 : 0);
 		const loose = unsaid.sort((a, b) => mayMove(a) - mayMove(b)).filter((instance) => !this.stays(instance));
@@ -155,7 +161,10 @@ class Bench {
 		}
 		this.keepJumpers();
 		const batteries = loose.filter((instance) => instance.kind === 'battery');
-		for (const instance of this.inOrder(loose.filter((i) => i.kind !== 'battery'))) this.settle(instance);
+		// A board first: it takes the most room, and the rest go by its pins.
+		const boards = loose.filter(isBoard);
+		for (const board of boards) this.settle(board);
+		for (const instance of this.inOrder(loose.filter((i) => i.kind !== 'battery' && !isBoard(i)))) this.settle(instance);
 		this.layRails(batteries);
 		for (const battery of batteries) this.plugLeads(battery);
 		this.wired.nets.forEach((_, net) => this.connect(net));
@@ -204,7 +213,7 @@ class Bench {
 			this.faults.push({ ...fault, at: `${at}.${leg}` });
 			return true;
 		}
-		const way = whole ? ways[0] : this.best(instance, ways);
+		const way = whole ? ways[0] : this.best(instance, ways, holes);
 		if (way) this.put(instance, way);
 		else {
 			this.faults.push({
@@ -283,20 +292,27 @@ class Bench {
 			const strip = stripOf(hole)!;
 			this.carries.set(strip, this.legNet(instance, leg));
 			this.legsIn.set(strip, (this.legsIn.get(strip) ?? 0) + 1);
-			// Two legs of one pin are joined inside the part.
-			const twin = byPin.get(leg.pin);
+			// Two legs of one pin are joined inside the part, and so are a board's pins of one copper.
+			const pin = chipOf(instance.kind)?.joined?.find((list) => list.includes(leg.pin))?.[0] ?? leg.pin;
+			const twin = byPin.get(pin);
 			if (twin) this.join(twin, strip);
-			byPin.set(leg.pin, strip);
+			byPin.set(pin, strip);
 		}
 		// A battery is beside the board: only its leads are on it.
-		if (instance.kind !== 'battery' && Object.keys(holes).length > 0) this.bodies.push(bodyOf(footprint, Object.values(holes)));
+		if (instance.kind !== 'battery' && Object.keys(holes).length > 0) {
+			const body = bodyOf(footprint, Object.values(holes));
+			this.bodies.push(body);
+			if (isBoard(instance)) {
+				for (const hole of [...STRIP_HOLES.values()].flat()) if (within(body, spotOf(hole))) this.hidden.add(hole);
+			}
+		}
 		this.placed.set(instance.name, { legs: { ...holes }, rotation });
 	}
 
 	/** Parts along the current: from what feeds them, each after the one it hangs from. */
 	private inOrder(parts: readonly Instance[]): Instance[] {
 		const netsOf = (part: Instance) => footprintOf(part.kind)!.legs.map((leg) => this.legNet(part, leg));
-		const fed = (net: number) => this.powers(net) || this.wired.nets[net].pins.some((pin) => this.sockets.has(pin));
+		const fed = (net: number) => this.powers(net) || this.wired.nets[net].pins.some((pin) => isBoard(this.instances.get(partOf(pin))!));
 		const order = new Set<Instance>();
 		const visit = (part: Instance): void => {
 			if (order.has(part)) return;
@@ -316,10 +332,12 @@ class Bench {
 		this.put(instance, best);
 	}
 
-	private best(instance: Instance, ways: readonly Way[]): Way | null {
+	/** The best of these ways, with no leg under a board but one that was asked for there. */
+	private best(instance: Instance, ways: readonly Way[], given: Holes = {}): Way | null {
 		let best: Way | null = null;
 		let least = Infinity;
 		for (const way of ways) {
+			if (Object.entries(way.holes).some(([leg, hole]) => !given[leg] && this.hidden.has(hole))) continue;
 			const cost = this.cost(instance, way.holes, least);
 			if (cost < least) [best, least] = [way, cost];
 		}
@@ -333,7 +351,10 @@ class Bench {
 		const body = bodyOf(footprint, ends);
 		// To the left, near the Uno, with room for a jumper to come in.
 		let cost = body.left * 0.1 + (body.left < 3 ? 1 : 0);
-		if (footprint.shape.kind === 'flexible') {
+		if (isBoard(instance)) {
+			// Across the channel with as many holes free on each side as there can be.
+			cost += Math.abs(body.top - 5.5) * 0.12;
+		} else if (footprint.shape.kind === 'flexible') {
 			const [, usual] = restingSteps(instance.kind)!;
 			const span = Math.hypot(body.right - body.left, body.bottom - body.top);
 			cost += Math.abs(span - Math.hypot(usual.col, usual.row)) * 0.25;
@@ -371,7 +392,8 @@ class Bench {
 		for (const end of this.taken.keys()) {
 			if (isSocket(end)) continue;
 			const p = spotOf(end);
-			if (p.x > body.left && p.x < body.right && p.y >= body.top && p.y <= body.bottom) return Infinity;
+			// A board hides the holes at its edge too.
+			if (isBoard(instance) ? within(body, p) : p.x > body.left && p.x < body.right && p.y >= body.top && p.y <= body.bottom) return Infinity;
 		}
 		return cost;
 	}
@@ -418,7 +440,7 @@ class Bench {
 			if (!byRoot.has(root)) byRoot.set(root, { nodes: new Set(), free: [] });
 			const piece = byRoot.get(root)!;
 			piece.nodes.add(node);
-			piece.free.push(...holes.filter((hole) => !this.taken.has(hole)));
+			piece.free.push(...holes.filter((hole) => !this.taken.has(hole) && !this.hidden.has(hole)));
 		};
 		for (const strip of this.stripsOn(net)) add(strip, STRIP_HOLES.get(strip)!);
 		for (const pin of this.wired.nets[net].pins) if (this.sockets.has(pin)) add(this.nodeOf(pin), [pin]);
@@ -489,8 +511,7 @@ class Bench {
 	}
 
 	private covered(hole: string): boolean {
-		const p = spotOf(hole);
-		return this.bodies.some((b) => p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom);
+		return this.bodies.some((body) => within(body, spotOf(hole)));
 	}
 
 	/** Add the jumpers that make a net one conductor, short ones first. */

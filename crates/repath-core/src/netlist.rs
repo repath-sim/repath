@@ -517,7 +517,9 @@ pub enum Device {
         #[serde(default = "default_mcu_frequency")]
         frequency: f64,
         /// Port pins by name — `PB5`, `PD2` — and the nets each reaches. A
-        /// pin left out is connected to nothing.
+        /// pin left out is connected to nothing. `ADC6` and `ADC7` are the
+        /// surface-mount packages' two converter inputs on no port: they have
+        /// an analog node and nothing digital.
         #[serde(default)]
         pins: BTreeMap<String, McuPinSpec>,
         /// Holds the chip in reset while low; absent, it runs.
@@ -1236,12 +1238,23 @@ impl Netlist {
                     ..Default::default()
                 };
                 for (pin_name, spec) in pins {
+                    if let Some(channel) = avr::analog_only(pin_name) {
+                        if spec.input.is_some() || spec.output.is_some() || spec.pullup.is_some() {
+                            return Err(NetlistError::BadTerminals {
+                                component: name.clone(),
+                                reason: format!("{pin_name} is an analog input only"),
+                            });
+                        }
+                        analog.channels[channel] = spec.analog.as_ref().map(|n| self.node(c, n));
+                        continue;
+                    }
                     let Some(pin) = Pin::parse(pin_name) else {
                         return Err(NetlistError::BadTerminals {
                             component: name.clone(),
                             reason: format!(
                                 "an ATmega328P has no pin '{pin_name}'; its port pins are \
-                                 PB0-PB7, PC0-PC5 and PD0-PD7"
+                                 PB0-PB7, PC0-PC5 and PD0-PD7, and its analog inputs \
+                                 ADC6 and ADC7"
                             ),
                         });
                     };

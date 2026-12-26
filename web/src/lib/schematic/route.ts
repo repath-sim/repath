@@ -28,6 +28,7 @@
 import { snapTo, type Vec2 } from '$lib/canvas';
 import {
 	definitionFor,
+	pinFacing,
 	pointKey,
 	transformPoint,
 	simplifyPath,
@@ -193,19 +194,6 @@ interface Obstacles {
 	leads: Map<number, { x: number; y: number }>;
 }
 
-/**
- * Which way a pin's lead points, before rotation.
- *
- * The dominant axis of its offset from the body origin. Every pin in the catalog
- * sits at the end of a lead running along one axis — a MOSFET's drain at
- * (10, -30) hangs off the top, an op-amp input at (-30, -10) off the left — so
- * the larger component says which way it faces.
- */
-function leadDirection(pin: { x: number; y: number }): { x: number; y: number } {
-	if (Math.abs(pin.x) >= Math.abs(pin.y)) return { x: Math.sign(pin.x), y: 0 };
-	return { x: 0, y: Math.sign(pin.y) };
-}
-
 /** The four ways a route may step, and the four cells that touch a cell. */
 const DIRECTIONS = [
 	[1, 0],
@@ -292,7 +280,7 @@ function buildObstacles(schematic: Schematic, options: RouteOptions, region?: Re
 			// Recorded for every instance, including any a drag is ignoring as
 			// obstacles: a part on the move still has leads that point somewhere,
 			// and the wire chasing it should still meet them end on.
-			const lead = leadDirection(pin);
+			const lead = pinFacing(pin);
 			const facing = transformPoint(lead.x, lead.y, instance.rotation, instance.mirrored);
 			obstacles.leads.set(at, { x: Math.round(facing.x), y: Math.round(facing.y) });
 			obstacles.touch.add(at);

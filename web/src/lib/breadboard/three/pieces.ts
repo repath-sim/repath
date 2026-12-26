@@ -88,6 +88,23 @@ export function moved(piece: Piece, by: Vec3): Piece {
 	return { ...piece, at: { ...piece.at, position: add(piece.at.position) } };
 }
 
+/** A piece turned about the scene's upright axis, clockwise as it is seen from above. No wire: those are made where they go. */
+export function turned(piece: Piece, degrees: number): Piece {
+	if (degrees === 0 || piece.shape === 'tube') return piece;
+	const angle = (degrees * Math.PI) / 180;
+	const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+	const [x, y, z] = piece.at.position;
+	const [half, w] = [-Math.sin(angle / 2), Math.cos(angle / 2)];
+	const [qx, qy, qz, qw] = piece.at.quaternion ?? [0, 0, 0, 1];
+	return {
+		...piece,
+		at: {
+			position: [x * cos - z * sin, y, x * sin + z * cos],
+			quaternion: [w * qx + half * qz, w * qy + half * qw, w * qz - half * qx, w * qw - half * qy]
+		}
+	};
+}
+
 /** What is drawn as one thing: a board, a part that holds sockets, a part, a jumper. */
 export interface SceneItem {
 	id: string;

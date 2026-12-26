@@ -11,7 +11,7 @@
 import type { Rect } from '../canvas/geometry';
 import type { Instance, Point, Rotation, Schematic } from '../schematic/model';
 import { PITCH, stripOf } from './board';
-import { footprintOf, type LatticeStep } from './footprints';
+import { footprintOf, turnOf, type LatticeStep } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { holderShape } from './modules';
 import { endPoint, holeAt, type Table } from './table';
@@ -74,8 +74,9 @@ export interface Drop {
  * Where the legs of a part of `kind` land when it is dropped at `at`. With a
  * mouse the first leg goes in the hole under the pointer. With a finger,
  * which hides that hole, the part's centre goes under it and each leg in the
- * hole nearest where it falls. `swapped` puts a flexible part's legs the
- * other way round, which is what turning one does.
+ * hole nearest where it falls; a long part is held so with a mouse too.
+ * `swapped` puts a flexible part's legs the other way round, which is what
+ * turning one does.
  */
 export function dropLegs(
 	table: Table,
@@ -90,7 +91,7 @@ export function dropLegs(
 	const steps = resting.map((step) => turnStep(step, options.rotation ?? 0));
 	if (options.swapped && footprint.shape.kind === 'flexible') steps.reverse();
 	let anchor = at;
-	if (options.fromCentre) {
+	if (options.fromCentre || turnOf(kind) === 180) {
 		const col = steps.reduce((sum, s) => sum + s.col, 0) / steps.length;
 		const row = steps.reduce((sum, s) => sum + s.row, 0) / steps.length;
 		anchor = { x: at.x - col * PITCH, y: at.y - row * PITCH };
@@ -179,7 +180,7 @@ export function bentPlacement(
 
 /**
  * A placement turned as `R` turns it: a rigid part a quarter turn about its
- * first leg, a flexible one with its two legs swapped. Null for a part with
+ * first leg, a long one end for end, a flexible one with its two legs swapped. Null for a part with
  * no footprint or a first leg with no place.
  */
 export function turnedPlacement(
@@ -201,13 +202,20 @@ export function turnedPlacement(
 	}
 	const shape = footprint.shape.at;
 	const first = placement.legs[footprint.legs[0].name];
-	const origin = first && endPoint(table, first);
-	if (!origin) return null;
-	const rotation = ((placement.rotation + 90) % 360) as Rotation;
+	const start = first && endPoint(table, first);
+	if (!start) return null;
+	const origin = { ...start };
+	const rotation = ((placement.rotation + turnOf(instance.kind)) % 360) as Rotation;
+	const steps = shape.map((step) => turnStep(step, rotation));
+	// A long part turns about its middle: its first leg goes where its last one was.
+	if (turnOf(instance.kind) === 180) {
+		const before = turnStep(shape[shape.length - 1], placement.rotation);
+		origin.x += before.col * PITCH;
+		origin.y += before.row * PITCH;
+	}
 	const legs: Record<string, LegEnd> = {};
 	footprint.legs.forEach((leg, i) => {
-		const step = turnStep(shape[i], rotation);
-		legs[leg.name] = endAt(table, breadboard, { x: origin.x + step.col * PITCH, y: origin.y + step.row * PITCH });
+		legs[leg.name] = endAt(table, breadboard, { x: origin.x + steps[i].col * PITCH, y: origin.y + steps[i].row * PITCH });
 	});
 	return { ...placement, legs, rotation };
 }

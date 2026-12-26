@@ -206,7 +206,7 @@ export const toolsOf = (files: Workspace): Tool[] => [
 		description: `Create a circuit file from named parts and what each pin is on. repath draws it. No coordinates.
 A pin is on a net name ("out") or on another pin ("U1.D13"). GND is 0 V, and every circuit needs it.
 Example: {"parts": {"V1": {"type": "vsource", "params": {"value": "9 V"}, "pins": {"plus": "vcc", "minus": "GND"}}, "R1": {"type": "resistor", "params": {"resistance": "4k7"}, "pins": {"a": "vcc", "b": "GND"}}}}
-For a breadboard, add "view": "breadboard". repath chooses the holes and the jumpers, or takes yours. These parts go on one: ${ON_BOARD.join(', ')}. 0 V is the GND of the Uno, or the minus of a battery.
+For a breadboard, add "view": "breadboard". repath chooses the holes and the jumpers, or takes yours. These parts go on one: ${ON_BOARD.join(', ')}. 0 V is the GND of the Uno or the Nano, or the minus of a battery.
 At most ${PART_LIMIT} parts. If anything is wrong, nothing is written and every fault is listed. Read the checks in the answer.`,
 		input: z.strictObject({
 			file: File,
@@ -278,7 +278,7 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 	tool({
 		name: 'program_chip',
 		title: 'Program an Arduino',
-		description: `Put a program in an Arduino Uno or an ATmega328P: an Arduino sketch, compiled here, or a compiled HEX file.
+		description: `Put a program in an Arduino Uno, an Arduino Nano or an ATmega328P: an Arduino sketch, compiled here, or a compiled HEX file.
 Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute. If the fault is still_compiling, make the same call again. If it does not compile, nothing is written and the fault has the compiler's messages.`,
 		input: z.strictObject({
 			file: File,
@@ -301,7 +301,7 @@ Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute. If the f
 			const chip = chipToProgram(readCircuit(before.text), part);
 			// The write below refuses a stale revision. No need to compile for that.
 			const stale = before.revision !== revision;
-			const compiled = sketch === undefined || stale ? null : await compile(sketch, chip.clock, signal, progress);
+			const compiled = sketch === undefined || stale ? null : await compile(sketch, chip, signal, progress);
 			let bytes = 0;
 			const stored = await files.write(file, revision, (text) => {
 				const made = program(readCircuit(text!), chip.name, { hex: compiled?.hex ?? hex ?? '', sketch });

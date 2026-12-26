@@ -9,9 +9,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { parentPort, Worker, workerData } from 'node:worker_threads';
 import { explain, tooBig } from '$lib/arduino/messages';
 import { prepareArduinoSketch, sketchIncludes } from '$lib/arduino/sketch';
+import type { SketchTarget } from '$lib/schematic/chips';
 import { refuse, Refusal } from '../core/faults';
 import { Kept } from './cache';
 
@@ -35,6 +37,8 @@ const FOLDERS = ['./avr', '../../web/static/avr'].map((folder) => fileURLToPath(
 interface Request {
 	source: string;
 	clock: number;
+	/** The board it is for, where that is not an Uno. */
+	target?: SketchTarget;
 }
 
 type Said = Reply | { step: string };
@@ -58,10 +62,10 @@ let latest: { request: Request; reply: Reply } | undefined;
 export type Progress = (step: string) => void;
 
 /** Build the Arduino core before anybody waits for it. What goes wrong is told to the first sketch. */
-export const warm = (clock: number): void => void compile(BLANK, clock).catch(() => {});
+export const warm = (clock: number): void => void compile(BLANK, { clock }).catch(() => {});
 
-/** Compile a sketch for an ATmega328P at `clock` hertz. Refuses with the compiler's own messages. */
-export async function compile(sketch: string, clock: number, signal?: AbortSignal, progress?: Progress): Promise<Compiled> {
+/** Compile a sketch for `target`, an Uno unless given, at `clock` hertz. Refuses with the compiler's own messages. */
+export async function compile(sketch: string, { clock, target }: { clock: number; target?: SketchTarget }, signal?: AbortSignal, progress?: Progress): Promise<Compiled> {
 	const folder = FOLDERS.find((at) => existsSync(join(at, 'manifest.json')));
 	if (!folder) {
 		return refuse({
@@ -72,8 +76,8 @@ export async function compile(sketch: string, clock: number, signal?: AbortSigna
 	}
 	const mine = queue.then(async () => {
 		signal?.throwIfAborted();
-		const request = { source: prepareArduinoSketch(sketch), clock };
-		if (latest?.request.source === request.source && latest.request.clock === clock) return latest.reply;
+		const request = { source: prepareArduinoSketch(sketch), clock, target };
+		if (latest && isDeepStrictEqual(latest.request, request)) return latest.reply;
 		const reply = await ask(folder, request);
 		latest = 'error' in reply ? undefined : { request, reply };
 		return reply;
@@ -87,7 +91,7 @@ export async function compile(sketch: string, clock: number, signal?: AbortSigna
 	return refuse({
 		code: 'does_not_compile',
 		at: 'sketch',
-		message: tooBig(log) ?? (explain(log, sketchIncludes(sketch)) || 'It does not compile.')
+		message: tooBig(log, target?.name) ?? (explain(log, sketchIncludes(sketch)) || 'It does not compile.')
 	});
 }
 
@@ -185,9 +189,10 @@ export function serveCompiler(): void {
 
 /** Start the compiler from the files the web app serves. The same as `compile.worker.ts` does, from a disk. */
 async function load(folder: string): Promise<(request: Request) => Reply> {
-	const { version, libraries, tools: renamed = {} } = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as {
+	const { version, libraries, variants = [], tools: renamed = {} } = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as {
 		version: string;
 		libraries: string[];
+		variants?: string[];
 		tools?: Record<string, string>;
 	};
 	const bytes = (path: string) => new Uint8Array(readFileSync(join(folder, version, path)));
@@ -207,6 +212,7 @@ async function load(folder: string): Promise<(request: Request) => Reply> {
 		install: tar.readTar(bytes('install.tar'), toolchain.PREFIX)
 	});
 	const core = tar.readTar(bytes('arduino.tar'), arduino.ARDUINO_ROOT);
+	for (const path of variants) core.set(`${arduino.ARDUINO_ROOT}/variants/${path}`, bytes(`variants/${path}`));
 	const own: Files = new Map(libraries.map((path) => [`${arduino.LIBRARIES_ROOT}/${path}`, bytes(`libraries/${path}`)]));
 	const cache = new Kept('core', version);
 	const watched = {
@@ -217,12 +223,13 @@ async function load(folder: string): Promise<(request: Request) => Reply> {
 			return chain.run(argv, options);
 		}
 	};
-	return ({ source, clock }) => {
+	return ({ source, clock, target }) => {
+		const { name: _, ...build } = target ?? { name: '' };
 		const { ok, hex, log } = arduino.buildSketch(watched, {
 			sketch: source,
 			arduino: core,
 			libraries: own,
-			board: { ...arduino.UNO, fCpu: `${clock}L` },
+			board: { ...arduino.UNO, ...build, fCpu: `${clock}L` },
 			cache
 		});
 		return ok && hex ? { ok: true, hex, log } : { ok: false, log };
