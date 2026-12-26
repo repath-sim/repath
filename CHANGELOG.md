@@ -25,6 +25,7 @@ from it are on the wire too. They were two flat lines, held high. The sketch run
 as before, to the cycle, and a line that something else holds low now gets no
 address answered. Each edge takes time to solve: an OLED that redraws all the
 time runs much slower while you look at it this closely.
+([#186](https://github.com/repath-sim/repath/pull/186))
 
 ### 26 December 2026 — A DHT22 wired the wrong way
 
