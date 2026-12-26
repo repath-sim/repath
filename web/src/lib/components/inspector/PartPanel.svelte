@@ -266,7 +266,7 @@
 			{#if !dht.powered}
 				{t('No answer: the supply is not {least} V to {most} V.', DHT_SUPPLY)}
 			{:else if dht.humidity === null}
-				{t('Not asked yet.')}
+				{t('No answer yet.')}
 			{:else}
 				{t('Last answer: {celsius} °C, {humidity} %. A change shows one answer later.', { celsius: dht.temperature ?? 0, humidity: dht.humidity })}
 			{/if}

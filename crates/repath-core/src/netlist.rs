@@ -630,6 +630,8 @@ pub enum Device {
         minus: String,
         /// The supply current among the components that is what it draws.
         draws: String,
+        /// A net of its own, for the device to wake itself with.
+        wake: String,
     },
 }
 
@@ -1292,11 +1294,21 @@ impl Netlist {
                 let device = c.add_device(Box::new(Ws2812::new(name, *count, wiring)));
                 drawn_by(c, name, device, draws)?;
             }
-            Device::Dht22 { name, sense, data, humidity, temperature, plus, minus, draws } => {
+            Device::Dht22 {
+                name,
+                sense,
+                data,
+                humidity,
+                temperature,
+                plus,
+                minus,
+                draws,
+                wake,
+            } => {
                 let supply = [self.node(c, plus), self.node(c, minus)];
                 let (humidity, temperature) = (self.node(c, humidity), self.node(c, temperature));
-                let (sense, data) = (c.net(sense), c.net(data));
-                let wiring = dht22::Wiring { sense, data, supply, humidity, temperature };
+                let (sense, data, wake) = (c.net(sense), c.net(data), c.net(wake));
+                let wiring = dht22::Wiring { sense, data, wake, supply, humidity, temperature };
                 let device = c.add_device(Box::new(Dht22::new(name, wiring)));
                 drawn_by(c, name, device, draws)?;
             }

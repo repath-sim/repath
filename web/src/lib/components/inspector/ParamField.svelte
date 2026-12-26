@@ -317,6 +317,6 @@
 	{#if refusal}
 		<span class={problemClass} role="alert">{say(refusal)}</span>
 	{:else if param.description}
-		<span class={hint}>{param.description}</span>
+		<span class={hint}>{tr(param.description)}</span>
 	{/if}
 </fieldset>

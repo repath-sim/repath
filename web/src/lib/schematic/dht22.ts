@@ -20,6 +20,8 @@ export const dhtPart = (device: string) => device.replace(/:sensor$/, '');
 /** The supply it works from, in volts, and what it draws at rest, in amps. */
 export const DHT_SUPPLY = { least: 3.3, most: 5.5 };
 export const DHT_STANDBY = 15e-6;
+/** How far under the least the engine still takes, as a 3.3 V supply sags a little. */
+export const DHT_SUPPLY_SLACK = 0.1;
 /** What it takes for a high and a low on DATA, as shares of its supply. */
 export const DHT_HIGH = 0.7;
 export const DHT_LOW = 0.3;

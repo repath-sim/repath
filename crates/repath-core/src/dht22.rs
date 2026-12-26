@@ -14,7 +14,7 @@
 //! - The end of a read starts the next measurement. A read gives the one made
 //!   after the read before it, so a sensor nobody asked for an hour answers with
 //!   what it was an hour ago.
-//! - Two seconds between reads. Sooner, the values may be wrong or the read fail:
+//! - Two seconds between reads, here from one answer to the next. Sooner, the values may be wrong or the read fail:
 //!   here it fails, and there is no answer.
 //! - 3.3 to 5.5 V. 15 µA at rest, 500 µA at work, 300 µA on average with a read
 //!   every 2 s.
@@ -35,6 +35,8 @@
 //! The humidity and the temperature are voltages on nodes nothing else is on, so
 //! that a hand can move them during a run. They reach the sensor at once: the
 //! 5 s and 10 s it takes to follow the air are not modelled, nor is its error.
+
+use std::collections::VecDeque;
 
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
 
@@ -113,6 +115,8 @@ pub struct Wiring {
     /// DATA as the sensor reads it, and as it drives it. One net where nothing analog is on it.
     pub sense: NetId,
     pub data: NetId,
+    /// A net nobody else drives, for the sensor to wake itself with.
+    pub wake: NetId,
     /// The analog nodes of the supply, plus and minus.
     pub supply: [usize; 2],
     pub humidity: usize,
@@ -122,8 +126,10 @@ pub struct Wiring {
 #[derive(Debug, Clone)]
 pub struct Dht22 {
     pub name: String,
-    sense: [NetId; 1],
-    data: [NetId; 1],
+    /// DATA as it is read, and the wake.
+    inputs: [NetId; 2],
+    /// DATA as it is driven, and the wake.
+    outputs: [NetId; 2],
     /// Supply plus and minus, humidity, temperature.
     nodes: [usize; 4],
     level: Logic,
@@ -131,7 +137,11 @@ pub struct Dht22 {
     fell: Option<f64>,
     /// When the last answer ends, or ended.
     until: f64,
-    /// When the start that was last answered began.
+    /// What is still to be done to DATA for an answer, and when. One edge at a time
+    /// is on its way, so that losing the supply stops the rest.
+    edges: VecDeque<(f64, Logic)>,
+    wake_level: Logic,
+    /// When DATA was let go of for the last answer.
     last: Option<f64>,
     /// When the supply came, while it is there.
     powered: Option<f64>,
@@ -149,15 +159,17 @@ pub struct Dht22 {
 
 impl Dht22 {
     pub fn new(name: impl Into<String>, wiring: Wiring) -> Self {
-        let Wiring { sense, data, supply: [plus, minus], humidity, temperature } = wiring;
+        let Wiring { sense, data, wake, supply: [plus, minus], humidity, temperature } = wiring;
         Self {
             name: name.into(),
-            sense: [sense],
-            data: [data],
+            inputs: [sense, wake],
+            outputs: [data, wake],
             nodes: [plus, minus, humidity, temperature],
             level: Logic::Unknown,
             fell: None,
             until: 0.0,
+            edges: VecDeque::new(),
+            wake_level: Logic::Low,
             last: None,
             powered: None,
             next_check: 0.0,
@@ -218,12 +230,12 @@ impl Dht22 {
             self.asked.short += 1;
             return self.changed(now);
         }
-        let rested = self.last.is_none_or(|last| fell - last >= INTERVAL - INTERVAL_SLACK);
+        let rested = self.last.is_none_or(|last| now - last >= INTERVAL - INTERVAL_SLACK);
         let Some(reading) = self.measured.filter(|_| rested) else {
             self.asked.soon += 1;
             return self.changed(now);
         };
-        self.last = Some(fell);
+        self.last = Some(now);
         self.asked.answered += 1;
         self.sent = Some(reading);
         self.changed(now);
@@ -236,8 +248,7 @@ impl Dht22 {
     fn answer(&mut self, ctx: &mut EvalCtx, reading: Reading) {
         let mut at = ctx.now + ANSWER_DELAY;
         let mut pulse = |low: f64, high: f64| {
-            ctx.drive_at(0, self.data[0], Logic::Low, at);
-            ctx.drive_at(0, self.data[0], Logic::HighZ, at + low);
+            self.edges.extend([(at, Logic::Low), (at + low, Logic::HighZ)]);
             at += low + high;
         };
         pulse(ANSWER_LOW, ANSWER_HIGH);
@@ -248,6 +259,27 @@ impl Dht22 {
         }
         pulse(BIT_LOW, 0.0);
         self.until = at;
+        self.wake_for_next(ctx);
+    }
+
+    fn wake_for_next(&mut self, ctx: &mut EvalCtx) {
+        if let Some(&(at, _)) = self.edges.front() {
+            self.wake_level = self.wake_level.invert();
+            ctx.drive_at(1, self.outputs[1], self.wake_level, at);
+        }
+    }
+
+    /// An edge of the answer is due.
+    fn next_edge(&mut self, ctx: &mut EvalCtx) {
+        let Some((_, state)) = self.edges.pop_front() else { return };
+        if self.powered.is_some() {
+            ctx.drive(0, self.outputs[0], state, 0.0);
+            self.wake_for_next(ctx);
+        } else {
+            ctx.drive(0, self.outputs[0], Logic::HighZ, 0.0);
+            self.edges.clear();
+            self.until = ctx.now;
+        }
     }
 }
 
@@ -269,19 +301,23 @@ impl DigitalDevice for Dht22 {
         "dht22"
     }
     fn input_nets(&self) -> &[NetId] {
-        &self.sense
+        &self.inputs
     }
     fn output_nets(&self) -> &[NetId] {
-        &self.data
+        &self.outputs
     }
 
     fn initialize(&mut self, ctx: &mut EvalCtx) {
-        ctx.drive(0, self.data[0], Logic::HighZ, 0.0);
+        ctx.drive(0, self.outputs[0], Logic::HighZ, 0.0);
+        ctx.drive(1, self.outputs[1], Logic::Low, 0.0);
         self.evaluate(ctx);
     }
 
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
-        let level = ctx.read(self.sense[0]);
+        if !self.edges.is_empty() && ctx.read(self.inputs[1]) == self.wake_level {
+            self.next_edge(ctx);
+        }
+        let level = ctx.read(self.inputs[0]);
         if level == self.level {
             return;
         }
@@ -302,8 +338,8 @@ impl DigitalDevice for Dht22 {
 
     fn reset(&mut self) {
         let [plus, minus, humidity, temperature] = self.nodes;
-        let ([sense], [data]) = (self.sense, self.data);
-        let wiring = Wiring { sense, data, supply: [plus, minus], humidity, temperature };
+        let ([sense, wake], [data, _]) = (self.inputs, self.outputs);
+        let wiring = Wiring { sense, data, wake, supply: [plus, minus], humidity, temperature };
         *self = Self::new(std::mem::take(&mut self.name), wiring);
     }
 
@@ -370,10 +406,10 @@ mod tests {
         air: Air,
     ) -> DigitalDomain {
         let mut domain = DigitalDomain::new();
-        let (sense, data) = (domain.add_net("sense"), domain.add_net("data"));
+        let [sense, data, wake] = ["sense", "data", "wake"].map(|net| domain.add_net(net));
         let flips = lows.iter().flat_map(|&(at, long)| [at, at + long]);
         domain.add_device(Box::new(LogicSource::new("SRC", sense, Logic::High).operated_at(flips)));
-        let wiring = Wiring { sense, data, supply: [1, 0], humidity: 2, temperature: 3 };
+        let wiring = Wiring { sense, data, wake, supply: [1, 0], humidity: 2, temperature: 3 };
         domain.add_device(Box::new(Dht22::new("U1", wiring)));
         domain.initialize();
         let node = |at: f64, node: usize| match node {
@@ -395,7 +431,7 @@ mod tests {
 
     /// When DATA was pulled low and let go again.
     fn pulls(domain: &mut DigitalDomain) -> Vec<(f64, f64)> {
-        let data = find(domain, "U1").unwrap().data[0];
+        let data = find(domain, "U1").unwrap().outputs[0];
         let edges: Vec<(f64, Logic)> = domain
             .take_log()
             .iter()
@@ -478,6 +514,26 @@ mod tests {
     }
 
     #[test]
+    fn the_two_seconds_are_from_answer_to_answer() {
+        // Held low for longer than that before the first one, and asked again at once.
+        let lows = [(1.5, 2.5), (4.01, START)];
+        let domain = asked(&lows, 4.1, |_| 5.0, |_| (50.0, 20.0));
+        let expected = Asked { answered: 1, short: 0, soon: 1 };
+        assert_eq!(find(&domain, "U1").unwrap().asked(), expected);
+    }
+
+    #[test]
+    fn an_answer_stops_when_the_supply_goes() {
+        // The answer is under way when the supply is looked at, at 1.51 s.
+        let volts = |t: f64| if t > 1.509 { 0.0 } else { 5.0 };
+        let mut domain = asked(&[(1.507, START)], 1.6, volts, |_| (50.0, 20.0));
+        assert!(!find(&domain, "U1").unwrap().powered());
+        let pulls = pulls(&mut domain);
+        assert!((5..41).contains(&pulls.len()), "{}", pulls.len());
+        assert!(pulls.last().unwrap().1 < 1.5102);
+    }
+
+    #[test]
     fn it_does_not_answer_in_the_first_second() {
         let mut domain = asked(&[(1e-3, START), (0.9, START)], 1.0, |_| 5.0, |_| (50.0, 20.0));
         assert!(pulls(&mut domain).is_empty());
@@ -556,7 +612,7 @@ mod tests {
             {"type":"logic_source","name":"LOW","output":"low","state":"low","flips":[]},
             {"type":"tri_state","name":"HOST","input":"low","enable":"on","output":"wire","delay":0},
             {"type":"dht22","name":"U1:sensor","sense":"seen","data":"wire","humidity":"rh","temperature":"t",
-             "plus":"vdd","minus":"gnd","draws":"U1"}],
+             "plus":"vdd","minus":"gnd","draws":"U1","wake":"wake"}],
            "bridges":[
             {"direction":"to_analog","name":"DA","net":"wire","node":"data"},
             {"direction":"to_digital","name":"AD","node":"data","net":"seen"}]}"#;

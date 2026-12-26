@@ -33,6 +33,7 @@ uses it with an LCD.
 **A wire that an open-drain or three-state output lets go of rises when it
 should.** With only a pull-up on it, the rise could come as late as the next step
 of the run.
+([#182](https://github.com/repath-sim/repath/pull/182))
 
 ### 26 December 2026 — Addressable LEDs
 
