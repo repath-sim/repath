@@ -24,6 +24,15 @@ makes for an agent keeps clear of them, and an older circuit that has one says
 so. The flat view draws the parts at their real sizes, so you can see which holes
 are covered. ([#0](https://github.com/repath-sim/repath/pull/0))
 
+### 26 December 2026 — A link that is too big is refused
+
+**A short link can no longer hang the tab.** Blocks inside blocks could make a
+link of a few hundred characters open as a million parts, and a reload opened it
+again. repath now counts the parts first, and says so when there are more than it
+can open. Files, embeds and the command line do the same. Your own draft always
+opens, whatever its size.
+([#188](https://github.com/repath-sim/repath/pull/188))
+
 ### 26 December 2026 — I²C on the wires
 
 **The scope shows what an LCD or an OLED is being sent.** Put a probe on SDA or
