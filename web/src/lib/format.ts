@@ -17,6 +17,7 @@
 import type { Schematic } from './schematic/model';
 import type { Breadboard } from './breadboard/lower';
 import { readBreadboard } from './breadboard/stored';
+import { documentMustFit } from './schematic/size';
 import { t } from './i18n';
 import type { SpectrumSettings } from './spectrum';
 import type { TriggerSettings } from './trigger';
@@ -255,6 +256,9 @@ export function migrate(raw: unknown, what = 'file'): RepathDocument {
 	if (!isObject(schematic) || !Array.isArray(schematic.instances)) {
 		throw notACircuit(what);
 	}
+	// A draft is what was on this screen, and nobody else can have made it: it
+	// comes back whatever its size, rather than keep somebody from their work.
+	if (what !== 'saved draft') documentMustFit(schematic);
 	const stopTime = doc.stopTime;
 	return {
 		format: FORMAT,

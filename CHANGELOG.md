@@ -15,6 +15,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — A link that is too big is refused
+
+**A short link can no longer hang the tab.** Blocks inside blocks could make a
+link of a few hundred characters open as a million parts, and a reload opened it
+again. repath now counts the parts first, and says so when there are more than it
+can open. Files, embeds and the command line do the same. Your own draft always
+opens, whatever its size.
+
 ### 26 December 2026 — I²C on the wires
 
 **The scope shows what an LCD or an OLED is being sent.** Put a probe on SDA or

@@ -23,6 +23,7 @@ import {
 } from './schematic/model';
 import { t } from './i18n';
 import { registerBlocks } from './schematic/blocks';
+import { mustFit, type Sheet } from './schematic/size';
 import { probePin } from './schematic/nets';
 import { compactTrigger, readTrigger } from './trigger';
 import { compactSpectrum, readSpectrum } from './spectrum';
@@ -499,6 +500,12 @@ function readSettings(raw: unknown): CircuitSettings {
 	return out;
 }
 
+/** What counts towards the size of a sheet, as it travels: a wire is its corners, flattened. */
+const sheetOf = (instances: readonly TravellingInstance[] = [], wires: readonly number[][] = []): Sheet => ({
+	kinds: instances.map(([kind]) => kind),
+	corners: wires.reduce((sum, wire) => sum + Math.max(wire.length / 2, 1), 0)
+});
+
 function expand(raw: unknown): SharedCircuit {
 	if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Damaged('not a circuit');
 	const data = raw as {
@@ -518,6 +525,12 @@ function expand(raw: unknown): SharedCircuit {
 	const found = typeof data.v === 'number' && Number.isInteger(data.v) && data.v >= 0 ? data.v : 0;
 	if (found > FORMAT_VERSION) throw new NewerFormatError(found, 'link');
 	check(data as Record<string, unknown>);
+
+	// Before its definitions are registered, which already reads what is in them.
+	mustFit(
+		sheetOf(data.i, data.w),
+		(data.b ?? []).map(([id, , instances, wires]) => ({ id, sheet: sheetOf(instances, wires) }))
+	);
 
 	// Every part is one the catalog knows or one the link defines, checked before
 	// anything is registered: registering first would put the link's definitions
