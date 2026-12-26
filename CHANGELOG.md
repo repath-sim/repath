@@ -15,6 +15,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — Sketches run twice as fast
+
+**An Arduino takes about half the time to simulate.** Before each instruction the
+engine asked every part of the chip if it had an interrupt to serve. It now asks
+only after something happened that could make one. What a sketch does is the same,
+to the cycle. A circuit where most of the work is in its analog parts gains less.
+
+The engine can also run the ATmega2560 of an Arduino Mega, all 256 KB of its
+flash. The board is not in the palette yet.
+([#189](https://github.com/repath-sim/repath/pull/189))
+
 ### 26 December 2026 — A link that is too big is refused
 
 **A short link can no longer hang the tab.** Blocks inside blocks could make a
