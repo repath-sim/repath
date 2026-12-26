@@ -250,6 +250,8 @@ export interface BoardShape {
 	 * as a chip does. Absent, it lies beside one and jumpers go into it.
 	 */
 	plugs?: boolean;
+	/** What of one that plugs in is over the breadboard, seen from above: the board, and what sticks out past it. */
+	over?: ReadonlyArray<{ x: number; y: number; w: number; h: number }>;
 	/** What the silkscreen prints by each pin, just inside its hole. */
 	silkscreen: Readonly<Record<string, string>>;
 	/** From a hole in to the middle of its print, 16 unless said. */

@@ -38,6 +38,7 @@ import { footprintOf, turnOf } from './footprints';
 import { createHoverTool, type Hovered } from './hover';
 import { plugRefusal, type Breadboard, type LegEnd, type Placement } from './lower';
 import { drawPreview, type BoardPreview, type PreviewEnd } from './preview';
+import { roomRefusal } from './room';
 import { keptBreadboard } from './stored';
 import { endPoint, holeAt, layTable, type Table } from './table';
 
@@ -98,16 +99,26 @@ function placed(breadboard: Breadboard, id: string): { instance: Instance; place
 	return instance && placement ? { instance, placement } : null;
 }
 
-/** Each end of `ends` that a hole would refuse, as the app would refuse it; `part` is the one being put there. */
-function refusedEnds(breadboard: Breadboard, ends: readonly LegEnd[], part: string | null, jumper: string | null): Set<LegEnd> {
+/**
+ * Each end of `ends` that a hole would refuse, as the app would refuse it;
+ * `part` is the one being put there: with every hole free for it and no room
+ * for its body, all of its ends are refused.
+ */
+function refusedEnds(
+	breadboard: Breadboard,
+	ends: readonly LegEnd[],
+	part: { instance: Instance; placement: Placement } | null,
+	jumper: string | null
+): Set<LegEnd> {
 	const kept = keptBreadboard(app.schematic, breadboard);
 	const others = {
 		...kept,
-		placements: kept.placements.filter((p) => p.part !== part),
+		placements: kept.placements.filter((p) => p.part !== part?.instance.id),
 		jumpers: kept.jumpers.filter((j) => j.id !== jumper)
 	};
 	const refused = new Set<LegEnd>();
 	for (const end of ends) if ('on' in end && plugRefusal(app.schematic, others, end)) refused.add(end);
+	if (refused.size === 0 && part && roomRefusal(app.schematic, others, part.instance, part.placement)) return new Set(ends);
 	return refused;
 }
 
@@ -450,7 +461,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 					const ends = Object.values(gesture.preview.legs);
 					preview = {
 						part: { instance: part.instance, placement: gesture.preview },
-						ends: previewEnds(ends, refusedEnds(breadboard, ends, gesture.part, null))
+						ends: previewEnds(ends, refusedEnds(breadboard, ends, { instance: part.instance, placement: gesture.preview }, null))
 					};
 					if (gesture.mode === 'bend') end = endPoint(table, gesture.preview.legs[gesture.leg]);
 					break;
@@ -613,7 +624,7 @@ export function createBoardPlaceTool(kind: string, source: BoardSource = {}): Bo
 			const ends = Object.values(dropped.legs);
 			return {
 				part: { instance: ghost, placement, table },
-				ends: previewEnds(ends, refusedEnds(board.breadboard, ends, null, null))
+				ends: previewEnds(ends, refusedEnds(board.breadboard, ends, { instance: ghost, placement }, null))
 			};
 		},
 
