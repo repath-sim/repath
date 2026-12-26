@@ -24,7 +24,7 @@ use crate::elements::{
     MosfetModel, OpAmp, OpAmpModel, Resistor, Supply, SupplyCurrent, Switch, SwitchModel,
     Transformer, Vccs, Vcvs, VoltageSource, Waveform,
 };
-use crate::i2c::{self, LcdModule, Target};
+use crate::i2c::{self, LcdModule, Ssd1306, Target};
 use crate::servo::Servo;
 use crate::spi::Max7219;
 use crate::ultrasonic::Ultrasonic;
@@ -556,6 +556,22 @@ pub enum Device {
         #[serde(default)]
         scl: Option<String>,
     },
+    /// A 128×64 OLED with an SSD1306. See `i2c::Ssd1306`. It is on a bus as an
+    /// `I2cLcd` is.
+    I2cOled {
+        name: String,
+        /// 0x3C or 0x3D.
+        address: u8,
+        #[serde(default)]
+        sda: Option<String>,
+        #[serde(default)]
+        scl: Option<String>,
+        /// Nets that are high while its supply is high enough, and while it is too high.
+        enough: String,
+        over: String,
+        /// The supply current among the components that is what it draws.
+        draws: String,
+    },
     /// A MAX7219 LED driver on its three wires, as on the 8×8 matrix
     /// modules. See `spi::Max7219`: an ordinary device on the nets, which
     /// the SPI's pins or anything else can clock.
@@ -635,9 +651,14 @@ pub enum Device {
     },
 }
 
-/// Has `device`, the one of `name`, decide the supply current named `draws`.
-fn drawn_by(c: &mut Circuit, name: &str, device: usize, draws: &str) -> Result<(), NetlistError> {
-    if c.draw_by(device, draws) {
+/// Has a part of a device, for `name`, decide the supply current named `draws`.
+fn drawn_by(
+    c: &mut Circuit,
+    name: &str,
+    (device, part): (usize, usize),
+    draws: &str,
+) -> Result<(), NetlistError> {
+    if c.draw_by_part(device, part, draws) {
         return Ok(());
     }
     let reason = format!("there is no supply current named {draws} that only it draws");
@@ -665,6 +686,7 @@ impl Device {
             | Device::Mcu { name, .. }
             | Device::UsbSerial { name, .. }
             | Device::I2cLcd { name, .. }
+            | Device::I2cOled { name, .. }
             | Device::Max7219 { name, .. }
             | Device::Buzzer { name, .. }
             | Device::Servo { name, .. }
@@ -853,10 +875,15 @@ impl Netlist {
                 {
                     Some(Target::Lcd(LcdModule::new(name, *address)))
                 }
+                Device::I2cOled { name, address, sda, scl, .. }
+                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master) =>
+                {
+                    Some(Target::Oled(Ssd1306::new(name, *address)))
+                }
                 _ => None,
             })
             .collect();
-        i2c::Bus { targets }
+        i2c::Bus::new(targets)
     }
 
     /// Refuse a current-controlled source whose controller is not a voltage
@@ -1236,13 +1263,31 @@ impl Netlist {
                 }
                 let reset = reset.as_ref().map(|n| c.net(n));
                 let wake = c.net(wake);
+                let bus = self.i2c_bus(name);
+                let mut supplies = Vec::new();
+                for (target, on) in bus.targets.iter().enumerate() {
+                    let oled = self.devices.iter().find_map(|device| match device {
+                        Device::I2cOled { name, enough, over, draws, .. } if name == on.name() => {
+                            Some((c.net(enough), c.net(over), draws))
+                        }
+                        _ => None,
+                    });
+                    supplies
+                        .extend(oled.map(|(enough, over, draws)| (target, enough, over, draws)));
+                }
                 let mut mcu = Mcu::new(name, &image, *frequency, &connected, reset, wake)
                     .with_analog(analog)
-                    .with_i2c(self.i2c_bus(name));
+                    .with_i2c(bus);
+                for &(target, enough, over, _) in &supplies {
+                    mcu = mcu.with_i2c_supply(target, enough, over);
+                }
                 if optiboot {
                     mcu = mcu.with_optiboot();
                 }
-                c.add_device(Box::new(mcu));
+                let device = c.add_device(Box::new(mcu));
+                for (part, (.., draws)) in supplies.iter().enumerate() {
+                    drawn_by(c, name, (device, part), draws)?;
+                }
             }
             Device::UsbSerial { name, output } => {
                 let out = c.net(output);
@@ -1259,6 +1304,18 @@ impl Netlist {
                 // where it can be looked at, as nothing ever spoke to it.
                 if self.i2c_master(sda.as_ref(), scl.as_ref()).is_none() {
                     let target = Target::Lcd(LcdModule::new(name, *address));
+                    c.add_device(Box::new(i2c::Unattached { target }));
+                }
+            }
+            Device::I2cOled { name, address, sda, scl, .. } => {
+                if !(0x3C..=0x3D).contains(address) {
+                    return Err(NetlistError::BadValue {
+                        component: name.clone(),
+                        reason: format!("an SSD1306 is at 0x3C or 0x3D, not {address:#x}"),
+                    });
+                }
+                if self.i2c_master(sda.as_ref(), scl.as_ref()).is_none() {
+                    let target = Target::Oled(Ssd1306::new(name, *address));
                     c.add_device(Box::new(i2c::Unattached { target }));
                 }
             }
@@ -1292,7 +1349,7 @@ impl Netlist {
                 let (din, dout, wake) = (c.net(din), c.net(dout), c.net(wake));
                 let wiring = ws2812::Wiring { din, dout, wake, supply };
                 let device = c.add_device(Box::new(Ws2812::new(name, *count, wiring)));
-                drawn_by(c, name, device, draws)?;
+                drawn_by(c, name, (device, 0), draws)?;
             }
             Device::Dht22 {
                 name,
@@ -1310,7 +1367,7 @@ impl Netlist {
                 let (sense, data, wake) = (c.net(sense), c.net(data), c.net(wake));
                 let wiring = dht22::Wiring { sense, data, wake, supply, humidity, temperature };
                 let device = c.add_device(Box::new(Dht22::new(name, wiring)));
-                drawn_by(c, name, device, draws)?;
+                drawn_by(c, name, (device, 0), draws)?;
             }
         }
         Ok(())

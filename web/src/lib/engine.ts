@@ -16,9 +16,13 @@ import init, {
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
 import type { DhtFrame } from './schematic/dht22';
+import type { OledFrame } from './schematic/oled';
 import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
 import type { ServoFrame } from './schematic/servo';
+
+/** The picture of an OLED that has not changed. */
+const NO_PIXELS = new Uint8Array(0);
 
 export type LogicState = 'low' | 'high' | 'unknown' | 'highz';
 
@@ -493,6 +497,17 @@ export class LiveRun {
 		} | null;
 		if (!state) return null;
 		return { time: state.time, version: state.version, lit: state.lit, duty: state.duty };
+	}
+
+	/**
+	 * What an OLED shows, by its engine device, or null when there is none. The
+	 * picture is a kilobyte, so it is asked for only when it is not the one
+	 * `shown` already.
+	 */
+	oledState(device: string, shown?: string): OledFrame | null {
+		if (this.freed) return null;
+		const state = JSON.parse(this.simulation.oledState(device)) as Omit<OledFrame, 'pixels'> | null;
+		return state && { ...state, pixels: state.look === shown ? NO_PIXELS : this.simulation.oledPixels(device) };
 	}
 
 	/** What a DHT22 has done, by its engine device, or null when there is none. */

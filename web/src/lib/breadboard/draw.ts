@@ -12,11 +12,12 @@ import type { Rect, Vec2 } from '../canvas/geometry';
 import type { Painter } from '../canvas/painter';
 import { voltageColour } from '../schematic/animate';
 import { labelPlacement, labelPosition, symbolPaths, type SymbolPaths, type Theme } from '../schematic/draw';
-import { CHAR, CRACK, drawBoardLights, drawFace, drawLight, drawPixel, pixelsAt, writeSpeed } from '../schematic/dynamic';
+import { CHAR, CRACK, drawBoardLights, drawFace, drawLight, drawPixel, pixelsAt, writeSpeed, type FaceView } from '../schematic/dynamic';
 import { MOTOR_KIND } from '../schematic/motor';
 import type { LcdFrame } from '../schematic/lcd';
 import { ledColour, ledInk, lightLevel, type Burnout } from '../schematic/led';
 import type { MatrixFrame } from '../schematic/max7219';
+import type { OledFrame } from '../schematic/oled';
 import type { PixelFrame } from '../schematic/ws2812';
 import { chipOf, type Instance, type Point, type Schematic } from '../schematic/model';
 import type { ServoFrame } from '../schematic/servo';
@@ -66,9 +67,10 @@ export interface LiveBoard {
 	segmentCurrent: ReadonlyMap<string, number>;
 	burnouts: ReadonlyMap<string, Burnout>;
 	time: number;
-	/** What the LCDs, the LED matrices, the addressable LEDs and the servos of the run have shown, by name. */
+	/** What the LCDs, the LED matrices, the OLEDs, the addressable LEDs and the servos of the run have shown, by name. */
 	displays: ReadonlyMap<string, readonly LcdFrame[]>;
 	matrices: ReadonlyMap<string, readonly MatrixFrame[]>;
+	oleds?: ReadonlyMap<string, readonly OledFrame[]>;
 	pixels?: ReadonlyMap<string, readonly PixelFrame[]>;
 	servos: ReadonlyMap<string, readonly ServoFrame[]>;
 	/** Push buttons held down at this instant. */
@@ -280,6 +282,23 @@ function modulePaths(kind: string, module: Module): SymbolPaths {
 	return paths;
 }
 
+/** What the modules show of a run, as `drawFace` reads it. */
+export function facesOf(live: LiveBoard | null, ink: string): FaceView {
+	return {
+		displays: live?.displays ?? new Map(),
+		matrices: live?.matrices,
+		oleds: live?.oleds,
+		servos: live?.servos ?? new Map(),
+		time: live?.time ?? 0,
+		ink,
+		selection: new Set<string>(),
+		selectionColour: ink
+	};
+}
+
+/** A module's part in its symbol's own frame: how it is turned on the schematic is nothing to the board. */
+export const uprightOf = (instance: Instance): Instance => ({ ...instance, x: 0, y: 0, rotation: 0, mirrored: false });
+
 /**
  * What the modules beside the board show, at the instant shown: with no run,
  * a servo's horn where every servo starts.
@@ -307,17 +326,8 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 			if (sensed !== undefined) writeSpeed(painter, sensed, { x: at.x + face.x, y: at.y + face.y }, 'center', view.theme.symbol, face.scale);
 			continue;
 		}
-		const faces = {
-			displays: live?.displays ?? new Map(),
-			matrices: live?.matrices,
-			servos: live?.servos ?? new Map(),
-			time: live?.time ?? 0,
-			ink: view.theme.symbol,
-			selection: new Set<string>(),
-			selectionColour: view.theme.accent
-		};
 		painter.enlarged({ x: at.x + face.x, y: at.y + face.y }, face.scale, () =>
-			drawFace(painter, faces, { ...instance, x: 0, y: 0, rotation: 0, mirrored: false })
+			drawFace(painter, facesOf(live, view.theme.symbol), uprightOf(instance))
 		);
 	}
 }

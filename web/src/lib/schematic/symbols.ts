@@ -74,6 +74,7 @@ import {
 	ULTRASONIC_LEGS,
 	ultrasonicLegX
 } from './ultrasonic';
+import { OLED_BOARD, OLED_DOTS, OLED_GLASS, OLED_KIND, OLED_LEG_Y, OLED_LEGS, oledLegX } from './oled';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
 	PIXEL_BOARD,
@@ -1158,6 +1159,7 @@ export function symbolGeometry(
 	else if (kind === 'potentiometer') geometry = potentiometer(wiperStep(params), standard);
 	else if (kind === ULTRASONIC_KIND) geometry = ultrasonicSymbol();
 	else if (kind === DHT_KIND) geometry = dhtSymbol();
+	else if (kind === OLED_KIND) geometry = oledSymbol();
 	else if (kind === PIXELS_KIND) geometry = pixelsSymbol(params as PixelParams);
 	else if (kind === SERVO_KIND) geometry = servoSymbol(params.horn !== 'live');
 	else if (GATES.has(kind)) {
@@ -1214,6 +1216,19 @@ function dhtSymbol(): SymbolGeometry {
 			...DHT_LEGS.map((_, i) => path(`M${dhtLegX(i)} ${DHT_LEG_Y} V${base}`))
 		],
 		labels: DHT_LEGS.map((leg, i) => ({ x: dhtLegX(i), y: base - 7, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
+	};
+}
+
+/** An OLED module from the front: the board, the glass and where the dots are in it, and the header over it. */
+function oledSymbol(): SymbolGeometry {
+	return {
+		shapes: [
+			rectShape(OLED_BOARD),
+			rectShape(OLED_GLASS),
+			rectShape(OLED_DOTS),
+			...OLED_LEGS.map((_, i) => path(`M${oledLegX(i)} ${OLED_LEG_Y} V${OLED_BOARD.y}`))
+		],
+		labels: OLED_LEGS.map((leg, i) => ({ x: oledLegX(i), y: OLED_BOARD.y + 9, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
 	};
 }
 

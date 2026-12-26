@@ -2,7 +2,7 @@
  * The run on the 3D board, from the same `LiveBoard` the flat view draws:
  * each hole tinted with its net's voltage, an LED's lens glowing by its
  * current or burnt, the Uno's own lights, addressable LEDs in their colours,
- * and a push button's cap held down.
+ * what each display shows, and a push button's cap held down.
  *
  * Pure, as the scene is: what changes is given as pieces and plain numbers,
  * and the stage applies them to what it has drawn already, with no board made
@@ -10,11 +10,13 @@
  */
 
 import { voltageColour } from '../../schematic/animate';
-import { CHAR, CRACK, pixelsAt } from '../../schematic/dynamic';
+import type { Rect } from '../../canvas/geometry';
+import type { Painter } from '../../canvas/painter';
+import { CHAR, CRACK, SCREENS, drawFace, pixelsAt, screenKey } from '../../schematic/dynamic';
 import { ledColour, lightLevel } from '../../schematic/led';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
-import type { LiveBoard } from '../draw';
+import { facesOf, uprightOf, type LiveBoard } from '../draw';
 import type { Breadboard } from '../lower';
 import { SKIN, pieceTriangles, type Piece } from './pieces';
 import type { BoardScene } from './scene';
@@ -34,12 +36,27 @@ export interface Glow {
 	flat: boolean;
 }
 
+/** What a display shows, laid on its glass. It gives off its own light: the room's does not change it. */
+export interface Screen {
+	id: string;
+	/** The middle of it, just off the glass, and how large it is. */
+	at: Vec3;
+	width: number;
+	depth: number;
+	/** The part of the symbol it is, which `paint` paints in the symbol's own units. */
+	over: Rect;
+	/** Another string whenever it is another picture. */
+	key: string;
+	paint(painter: Painter): void;
+}
+
 export interface LiveLook {
 	/** The pieces that are not as the scene has them, by item, then by place in its pieces. */
 	pieces: Map<string, Map<number, Piece>>;
 	/** The colour of each tinted hole, by `holeKey`. */
 	holes: Map<string, string>;
 	glows: Glow[];
+	screens: Screen[];
 	/** Drawn besides: the crack in a burnt LED. */
 	extras: Piece[];
 	/** How lit each light is, 0 for one that is not: `D1`, or `U1.L` for a board's own. */
@@ -104,7 +121,7 @@ function crack(top: Vec3, radius: number): Piece {
 
 /** The run at one instant, as what the 3D board changes to show it. */
 export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, live: LiveBoard): LiveLook {
-	const look: LiveLook = { pieces: new Map(), holes: new Map(), glows: [], extras: [], lit: new Map() };
+	const look: LiveLook = { pieces: new Map(), holes: new Map(), glows: [], screens: [], extras: [], lit: new Map() };
 
 	if (live.showVoltage) {
 		const boards = new Set(breadboard.boards.map((board) => board.id));
@@ -199,6 +216,26 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
+		if (item.kind === 'holder' && Object.hasOwn(SCREENS, instance.kind)) {
+			// Not gated on `showLight` either.
+			const faces = facesOf(live, '');
+			const key = screenKey(faces, instance);
+			const glass = item.pieces.find((piece) => piece.role === 'screen');
+			if (key === null || glass?.shape !== 'box') continue;
+			const [width, height, depth] = glass.geometry.size;
+			const [x, y, z] = glass.at.position;
+			look.screens.push({
+				id: instance.id,
+				at: [x, y + height / 2 + SKIN, z],
+				width,
+				depth,
+				over: SCREENS[instance.kind],
+				key: `${key}/${instance.params.colour ?? ''}`,
+				paint: (painter) => drawFace(painter, faces, uprightOf(instance))
+			});
+			continue;
+		}
+
 		const lights = item.kind === 'holder' ? chipOf(instance.kind)?.board?.lights : undefined;
 		if (!lights) continue;
 		item.pieces.forEach((piece, i) => {
@@ -231,9 +268,9 @@ export function livePieces(look: LiveLook, item: { id: string; pieces: readonly 
 	return changed ? item.pieces.map((piece, i) => changed.get(i) ?? piece) : [...item.pieces];
 }
 
-/** How many triangles the run adds to a frame: two a glow, the cracks, and each lit lens a second time, for its light. */
+/** How many triangles the run adds to a frame: two a glow and two a display, the cracks, and each lit lens a second time, for its light. */
 export function liveTriangles(look: LiveLook): number {
-	let count = 2 * look.glows.length;
+	let count = 2 * (look.glows.length + look.screens.length);
 	for (const piece of look.extras) count += pieceTriangles(piece);
 	for (const changed of look.pieces.values()) for (const piece of changed.values()) if (piece.emissive) count += pieceTriangles(piece);
 	return count;

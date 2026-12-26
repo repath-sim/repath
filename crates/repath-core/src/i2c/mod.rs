@@ -22,19 +22,23 @@
 //! its SDA and SCL are on the master's SDA and SCL (see `netlist`), only at its
 //! own address, and an address nobody has is NACKed as on an empty bus.
 //!
-//! Pull-ups: every device here is a module that carries its own, as the
-//! PCF8574 backpacks do (4.7 kΩ on SDA and SCL), so a bus with a device on it
-//! is a pulled-up bus. One without any device is the empty bus the TWI always
-//! modelled, held up by the port pull-ups `Wire.begin()` turns on.
+//! Pull-ups: an LCD's backpack carries its own (4.7 kΩ on SDA and SCL), so a bus
+//! with one on it is taken for a pulled-up bus. An OLED's are resistors in the
+//! circuit, which a module can be without: where the lines are not high when
+//! they are let go of, it does not answer. The port pull-ups `Wire.begin()` turns
+//! on do hold them high, and that they are too weak for a long or a fast bus is
+//! not modelled. A bus without any device is the empty one, held up by those.
 
 mod a00;
 pub mod hd44780;
 pub mod lcd;
 pub mod pcf8574;
+pub mod ssd1306;
 
 pub use hd44780::{Hd44780, Screen};
 pub use lcd::LcdModule;
 pub use pcf8574::Pcf8574;
+pub use ssd1306::Ssd1306;
 
 use crate::avr::Mcu;
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, NetId};
@@ -54,17 +58,40 @@ pub fn find_lcd<'a>(domain: &'a DigitalDomain, name: &str) -> Option<(&'a LcdMod
     })
 }
 
+/// The OLED module called `name`, and the instant its state is as of: `now` for one
+/// nobody can write to, on no bus or with its master asleep for good. It goes on
+/// by itself: its light comes a while after it is switched on, and a scroll moves.
+pub fn find_oled<'a>(
+    domain: &'a DigitalDomain,
+    name: &str,
+    now: f64,
+) -> Option<(&'a Ssd1306, f64)> {
+    if let Some(device) = domain.device(name)
+        && let Some(alone) = device.as_any().downcast_ref::<Unattached>()
+    {
+        return alone.target.as_oled().map(|oled| (oled, now));
+    }
+    domain.devices().find_map(|device| {
+        let mcu = device.as_any().downcast_ref::<Mcu>()?;
+        let oled = mcu.i2c().get(name)?.as_oled()?;
+        Some((oled, if mcu.is_idle() { now } else { mcu.committed_time() }))
+    })
+}
+
 /// A device the master can address.
 #[derive(Debug, Clone)]
 pub enum Target {
     /// A character LCD behind a PCF8574 backpack.
     Lcd(LcdModule),
+    /// A 128×64 OLED with an SSD1306.
+    Oled(Ssd1306),
 }
 
 impl Target {
     pub fn name(&self) -> &str {
         match self {
             Target::Lcd(lcd) => &lcd.name,
+            Target::Oled(oled) => &oled.name,
         }
     }
 
@@ -72,6 +99,22 @@ impl Target {
     pub fn address(&self) -> u8 {
         match self {
             Target::Lcd(lcd) => lcd.address(),
+            Target::Oled(oled) => oled.address(),
+        }
+    }
+
+    /// Whether it pulls SDA low for its address, on lines that are `floating` or not.
+    fn answers(&self, floating: bool) -> bool {
+        match self {
+            Target::Lcd(_) => true,
+            Target::Oled(oled) => oled.powered() && !floating,
+        }
+    }
+
+    /// Its address was on the bus: a transfer to it begins.
+    fn start(&mut self) {
+        if let Target::Oled(oled) = self {
+            oled.start();
         }
     }
 
@@ -80,6 +123,7 @@ impl Target {
     pub fn write(&mut self, byte: u8, time: f64) -> bool {
         match self {
             Target::Lcd(lcd) => lcd.write(byte, time),
+            Target::Oled(oled) => oled.write(byte, time),
         }
     }
 
@@ -87,12 +131,21 @@ impl Target {
     pub fn read(&mut self, time: f64) -> u8 {
         match self {
             Target::Lcd(lcd) => lcd.read(time),
+            Target::Oled(oled) => oled.read(),
         }
     }
 
     pub fn as_lcd(&self) -> Option<&LcdModule> {
         match self {
             Target::Lcd(lcd) => Some(lcd),
+            Target::Oled(_) => None,
+        }
+    }
+
+    pub fn as_oled(&self) -> Option<&Ssd1306> {
+        match self {
+            Target::Oled(oled) => Some(oled),
+            Target::Lcd(_) => None,
         }
     }
 }
@@ -101,16 +154,43 @@ impl Target {
 #[derive(Debug, Clone, Default)]
 pub struct Bus {
     pub targets: Vec<Target>,
+    /// Whether SDA or SCL is not high with nobody pulling it low, as the master last saw them.
+    floating: bool,
 }
 
 impl Bus {
+    pub fn new(targets: Vec<Target>) -> Self {
+        Self { targets, floating: false }
+    }
+
+    /// Whether what is on it depends on what holds the lines high.
+    pub fn needs_pull_ups(&self) -> bool {
+        !self.targets.is_empty() && self.targets.iter().all(|t| matches!(t, Target::Oled(_)))
+    }
+
+    pub fn set_floating(&mut self, floating: bool) {
+        self.floating = floating;
+    }
+
+    /// The supply of the device at `index` came or went.
+    pub fn set_power(&mut self, index: usize, on: bool) {
+        if let Some(Target::Oled(oled)) = self.targets.get_mut(index) {
+            oled.set_power(on);
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.targets.is_empty()
     }
 
     /// Whether anything answers to `address`.
     pub fn answers(&self, address: u8) -> bool {
-        self.targets.iter().any(|t| t.address() == address)
+        self.targets.iter().any(|t| t.address() == address && t.answers(self.floating))
+    }
+
+    /// A transfer to `address` begins.
+    pub fn start(&mut self, address: u8) {
+        self.targets.iter_mut().filter(|t| t.address() == address).for_each(Target::start);
     }
 
     /// A byte for whatever is at `address`: whether it was acknowledged. Two

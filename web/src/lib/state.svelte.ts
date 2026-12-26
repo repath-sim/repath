@@ -59,6 +59,7 @@ import { parseSubcircuits } from './spice';
 import { findBurnouts, type Burnout } from './schematic/led';
 import { LCD_HISTORY, frameAt, sameGlass, type LcdFrame } from './schematic/lcd';
 import { MATRIX_HISTORY, sameMatrix, type MatrixFrame } from './schematic/max7219';
+import { OLED_HISTORY, oledDevice, oledPart, type OledFrame } from './schematic/oled';
 import { DHT_HISTORY, dhtDevice, dhtPart, type DhtFrame } from './schematic/dht22';
 import { PIXEL_HISTORY, pixelsDevice, pixelsPart, samePixels, type PixelFrame } from './schematic/ws2812';
 import {
@@ -758,6 +759,9 @@ class AppState {
 	/** The same for each LED matrix, each frame timed at the change itself. */
 	matrixHistory = new Map<string, MatrixFrame[]>();
 	private matrixNames: string[] = [];
+	/** The same for each OLED. */
+	oledHistory = new Map<string, OledFrame[]>();
+	private oledNames: string[] = [];
 	/** The same for the addressable LEDs. */
 	pixelHistory = new Map<string, PixelFrame[]>();
 	private pixelNames: string[] = [];
@@ -5704,6 +5708,8 @@ class AppState {
 				this.lcdHistory = new Map();
 				this.matrixNames = devicesOfType(compiled.netlist, 'max7219');
 				this.matrixHistory = new Map();
+				this.oledNames = devicesOfType(compiled.netlist, 'i2c_oled').map(oledPart);
+				this.oledHistory = new Map();
 				this.pixelNames = devicesOfType(compiled.netlist, 'ws2812').map(pixelsPart);
 				this.pixelHistory = new Map();
 				this.dhtNames = devicesOfType(compiled.netlist, 'dht22').map(dhtPart);
@@ -5852,6 +5858,16 @@ class AppState {
 			if (history.length > MATRIX_HISTORY) history.splice(0, history.length - MATRIX_HISTORY);
 			this.matrixHistory.set(name, history);
 		}
+		for (const name of this.oledNames) {
+			const history = this.oledHistory.get(name) ?? [];
+			const last = history[history.length - 1];
+			const state = acquiring.oledState(oledDevice(name), last?.look);
+			if (!state || (last && last.look === state.look && last.powered === state.powered && last.on === state.on && last.pump === state.pump)) continue;
+			// The same picture with something else changed: the supply of a dark one, say.
+			history.push(last?.look === state.look ? { ...state, pixels: last.pixels } : state);
+			if (history.length > OLED_HISTORY) history.splice(0, history.length - OLED_HISTORY);
+			this.oledHistory.set(name, history);
+		}
 		for (const name of this.pixelNames) {
 			const state = acquiring.ws2812State(pixelsDevice(name));
 			if (!state) continue;
@@ -5926,6 +5942,12 @@ class AppState {
 		return frameAt(this.pixelHistory.get(name) ?? [], this.playbackTime);
 	}
 
+	/** What an OLED showed at the playback instant, or null with no run. Reactive as `servoAt` is. */
+	oledAt(name: string): OledFrame | null {
+		if (!this.result || this.analysis !== 'transient') return null;
+		return frameAt(this.oledHistory.get(name) ?? [], this.playbackTime);
+	}
+
 	/** What a DHT22 had done by the playback instant, or null with no run. Reactive as `servoAt` is. */
 	dhtAt(name: string): DhtFrame | null {
 		if (!this.result || this.analysis !== 'transient') return null;
@@ -5953,6 +5975,8 @@ class AppState {
 		this.lcdHistory = new Map();
 		this.matrixNames = [];
 		this.matrixHistory = new Map();
+		this.oledNames = [];
+		this.oledHistory = new Map();
 		this.pixelNames = [];
 		this.pixelHistory = new Map();
 		this.dhtNames = [];

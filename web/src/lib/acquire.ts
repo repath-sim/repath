@@ -26,6 +26,7 @@ import {
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
 import type { DhtFrame } from './schematic/dht22';
+import type { OledFrame } from './schematic/oled';
 import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
 import type { ServoFrame } from './schematic/servo';
@@ -272,6 +273,11 @@ export class Acquisition {
 	/** What a MAX7219 matrix lights right now. */
 	max7219State(name: string): MatrixFrame | null {
 		return this.run.max7219State(name);
+	}
+
+	/** What an OLED shows right now, without the picture where it is the one `shown`. */
+	oledState(device: string, shown?: string): OledFrame | null {
+		return this.run.oledState(device, shown);
 	}
 
 	/** What a DHT22 has done so far, by the name of its engine device. */

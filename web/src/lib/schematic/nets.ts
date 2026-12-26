@@ -1171,7 +1171,8 @@ const NO_DC_PATH = new Set([
 	'temperature',
 	'ultrasonic',
 	'ws2812',
-	'dht22'
+	'dht22',
+	'ssd1306'
 ]);
 
 /**
@@ -1278,6 +1279,13 @@ export function floatingLogicInputs(
 		if (instance.kind === 'dht22') {
 			const [supply, data] = [netOf(instance, 'VCC'), netOf(instance, 'DATA')];
 			if (supply !== undefined && data !== undefined) join(supply, data);
+		}
+		// An OLED module has one to SDA and one to SCL, unless it was set to have none.
+		if (instance.kind === 'ssd1306' && instance.params.pull_up !== 'none') {
+			for (const line of ['SDA', 'SCL']) {
+				const [supply, pulled] = [netOf(instance, 'VCC'), netOf(instance, line)];
+				if (supply !== undefined && pulled !== undefined) join(supply, pulled);
+			}
 		}
 		if (NO_DC_PATH.has(instance.kind)) continue;
 		// A supply terminal is a source with its far end on ground, so it ties its

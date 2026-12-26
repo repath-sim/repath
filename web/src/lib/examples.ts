@@ -22,7 +22,8 @@ import {
 	MELODY_SKETCH,
 	MOTOR_SKETCH,
 	POT_SKETCH,
-	THERMOMETER_SKETCH
+	THERMOMETER_SKETCH,
+	VOLTMETER_SKETCH
 } from './example-sketches';
 import type { Analysis } from './format';
 import type { Breadboard, JumperColour, LegEnd } from './breadboard/lower';
@@ -151,6 +152,15 @@ const OVER_TO_SDA: Point[] = [
 const OVER_TO_SCL: Point[] = [
 	{ x: -520, y: -68 },
 	{ x: 500, y: -68 }
+];
+/** The bus to an OLED, which is over the board. */
+const OVER_TO_OLED_SDA: Point[] = [
+	{ x: -500, y: -54 },
+	{ x: 100, y: -54 }
+];
+const OVER_TO_OLED_SCL: Point[] = [
+	{ x: -520, y: -68 },
+	{ x: 80, y: -68 }
 ];
 /** Pin 9 and the ground beside pin 13 to a transistor under a motor. */
 const OVER_D9_TO_3: Point[] = [
@@ -1031,6 +1041,216 @@ const CLIMATE_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source:
 	[[0x6554, 0x706d, 0x0020], 'warm: .asciz "Temp "'],
 	[[0x7548, 0x696d, 0x6964, 0x7974, 0x0020], 'damp: .asciz "Humidity "'],
 	[[0x6f4e, 0x6120, 0x736e, 0x6577, 0x0072], 'nothing: .asciz "No answer"']
+];
+
+/**
+ * The program the voltmeter example runs, assembled by hand the same way: the
+ * example's sketch in whole numbers. It measures A0, writes the volts on an
+ * SSD1306 by the TWI at 400 kHz, and under them draws the last 128 measurements
+ * as bars. The library keeps a picture in memory and sends it whole; here each
+ * byte is worked out as it goes.
+ */
+const VOLTMETER_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe008], 'start: ldi r16, 0x08  ; the stack at RAMEND, 0x08FF'],
+	[[0xbf0e], 'out  SPH, r16'],
+	[[0xef0f], 'ldi  r16, 0xFF'],
+	[[0xbf0d], 'out  SPL, r16'],
+	[[0xe00c], 'ldi  r16, 12          ; TWBR: 400 kHz at 16 MHz'],
+	[[0x9300, 0x00b8], 'sts  TWBR, r16'],
+	[[0xe400], 'ldi  r16, 0x40        ; ADMUX: A0 against AVCC'],
+	[[0x9300, 0x007c], 'sts  ADMUX, r16'],
+	[[0xe0c0], 'ldi  r28, 0x00        ; Y: the bars, none yet'],
+	[[0xe0d1], 'ldi  r29, 0x01'],
+	[[0xe820], 'ldi  r18, 128'],
+	[[0x2700], 'clr  r16'],
+	[[0x9309], 'wipe: st Y+, r16'],
+	[[0x952a], 'dec  r18'],
+	[[0xf7e9], 'brne wipe'],
+	[[0xe8e6], 'ldi  r30, lo8(begin)'],
+	[[0xe0f1], 'ldi  r31, hi8(begin)'],
+	[[0xe12a], 'ldi  r18, 26'],
+	[[0xd08f], 'rcall commands'],
+	[[0xec07], 'loop: ldi r16, 0xC7   ; ADCSRA: start, 125 kHz'],
+	[[0x9300, 0x007a], 'sts  ADCSRA, r16'],
+	[[0x9100, 0x007a], 'wait: lds r16, ADCSRA'],
+	[[0xfd06], 'sbrc r16, 6           ; until ADSC is clear'],
+	[[0xcffc], 'rjmp wait'],
+	[[0x9180, 0x0078], 'lds  r24, ADCL'],
+	[[0x9190, 0x0079], 'lds  r25, ADCH'],
+	[[0xe045], 'ldi  r20, 5           ; how high its bar is: reading * 40 / 1024 + 1'],
+	[[0x9f84], 'mul  r24, r20'],
+	[[0x01b0], 'movw r22, r0'],
+	[[0x9f94], 'mul  r25, r20'],
+	[[0x0d70], 'add  r23, r0'],
+	[[0x0f66], 'lsl  r22'],
+	[[0x1f77], 'rol  r23'],
+	[[0x9573], 'inc  r23'],
+	[[0xe0c0], 'ldi  r28, 0x00        ; the bars, one to the left'],
+	[[0xe0d1], 'ldi  r29, 0x01'],
+	[[0xe72f], 'ldi  r18, 127'],
+	[[0x8109], 'shift: ldd r16, Y+1'],
+	[[0x9309], 'st   Y+, r16'],
+	[[0x952a], 'dec  r18'],
+	[[0xf7e1], 'brne shift'],
+	[[0x8378], 'st   Y, r23'],
+	[[0xe74d], 'ldi  r20, 125         ; hundredths of a volt: (reading * 125 + 128) / 256'],
+	[[0x9f84], 'mul  r24, r20'],
+	[[0x01b0], 'movw r22, r0'],
+	[[0x9f94], 'mul  r25, r20'],
+	[[0xe010], 'ldi  r17, 0'],
+	[[0x0f66], 'lsl  r22              ; the half is in the carry'],
+	[[0x1d70], 'adc  r23, r0'],
+	[[0x1d11], 'adc  r17, r1'],
+	[[0xe8a0], 'ldi  r26, 0x80        ; X: the characters, each as where it is in the font'],
+	[[0xe0b1], 'ldi  r27, 0x01'],
+	[[0xe000], 'ldi  r16, 0'],
+	[[0x5674], 'hundreds: subi r23, 100'],
+	[[0x4010], 'sbci r17, 0'],
+	[[0xf010], 'brcs tenths'],
+	[[0x5f0b], 'subi r16, -5'],
+	[[0xcffb], 'rjmp hundreds'],
+	[[0x597c], 'tenths: subi r23, -100; one too many: put it back'],
+	[[0x930d], 'st   X+, r16'],
+	[[0xe302], 'ldi  r16, 50          ; the point'],
+	[[0x930d], 'st   X+, r16'],
+	[[0xe000], 'ldi  r16, 0'],
+	[[0x507a], 'tens: subi r23, 10'],
+	[[0xf010], 'brcs ones'],
+	[[0x5f0b], 'subi r16, -5'],
+	[[0xcffc], 'rjmp tens'],
+	[[0x5f76], 'ones: subi r23, -10'],
+	[[0x930d], 'st   X+, r16'],
+	[[0x2f07], 'mov  r16, r23'],
+	[[0x0f00], 'lsl  r16'],
+	[[0x0f00], 'lsl  r16'],
+	[[0x0f07], 'add  r16, r23'],
+	[[0x930d], 'st   X+, r16'],
+	[[0xe307], 'ldi  r16, 55          ; a space'],
+	[[0x930d], 'st   X+, r16'],
+	[[0xe30c], 'ldi  r16, 60          ; and a V'],
+	[[0x930c], 'st   X, r16'],
+	[[0xeae0], 'ldi  r30, lo8(window)'],
+	[[0xe0f1], 'ldi  r31, hi8(window)'],
+	[[0xe026], 'ldi  r18, 6'],
+	[[0xd04c], 'rcall commands'],
+	[[0xd05a], 'rcall open'],
+	[[0xe410], 'ldi  r17, 0x40        ; dots from here to the stop'],
+	[[0xd05e], 'rcall send'],
+	[[0xe030], 'ldi  r19, 0           ; the three pages of the characters'],
+	[[0xe8a0], 'page: ldi r26, 0x80'],
+	[[0xe0b1], 'ldi  r27, 0x01'],
+	[[0xe046], 'ldi  r20, 6'],
+	[[0x91ed], 'character: ld r30, X+'],
+	[[0xe0f0], 'ldi  r31, 0'],
+	[[0x55ea], 'subi r30, lo8(-(font))'],
+	[[0x4ffe], 'sbci r31, hi8(-(font))'],
+	[[0xe055], 'ldi  r21, 5'],
+	[[0x9165], 'column: lpm r22, Z+'],
+	[[0xd02d], 'rcall grow'],
+	[[0xd050], 'rcall thrice'],
+	[[0x955a], 'dec  r21'],
+	[[0xf7d9], 'brne column'],
+	[[0x2711], 'clr  r17              ; the gap to the next one'],
+	[[0xd04c], 'rcall thrice'],
+	[[0x954a], 'dec  r20'],
+	[[0xf791], 'brne character'],
+	[[0xe144], 'ldi  r20, 20          ; the rest of the page'],
+	[[0xd04a], 'rest: rcall send'],
+	[[0x954a], 'dec  r20'],
+	[[0xf7e9], 'brne rest'],
+	[[0x9533], 'inc  r19'],
+	[[0x3033], 'cpi  r19, 3'],
+	[[0xf741], 'brne page'],
+	[[0xe230], 'ldi  r19, 32          ; how many rows are under the page'],
+	[[0xe0c0], 'band: ldi r28, 0x00'],
+	[[0xe0d1], 'ldi  r29, 0x01'],
+	[[0xe840], 'ldi  r20, 128'],
+	[[0x9159], 'bar: ld r21, Y+'],
+	[[0x2711], 'clr  r17'],
+	[[0x1b53], 'sub  r21, r19         ; how many rows of the page it fills, from the bottom'],
+	[[0xf048], 'brcs drawn'],
+	[[0x3058], 'cpi  r21, 8'],
+	[[0xf008], 'brlo fill'],
+	[[0xe058], 'ldi  r21, 8'],
+	[[0x2355], 'fill: tst r21'],
+	[[0xf021], 'breq drawn'],
+	[[0x9408], 'sec'],
+	[[0x9517], 'ror  r17'],
+	[[0x955a], 'dec  r21'],
+	[[0xcffa], 'rjmp fill'],
+	[[0xd033], 'drawn: rcall send'],
+	[[0x954a], 'dec  r20'],
+	[[0xf781], 'brne bar'],
+	[[0x5038], 'subi r19, 8'],
+	[[0xf758], 'brcc band'],
+	[[0xd020], 'rcall close'],
+	[[0xe022], 'ldi  r18, 2           ; 20 ms'],
+	[[0xe4a0], 'pause: ldi r26, 0x40  ; 40000 times 4 cycles'],
+	[[0xe9bc], 'ldi  r27, 0x9C'],
+	[[0x9711], 'spin: sbiw r26, 1'],
+	[[0xf7f1], 'brne spin'],
+	[[0x952a], 'dec  r18'],
+	[[0xf7d1], 'brne pause'],
+	[[0xcf82], 'rjmp loop'],
+	[[0x2f06], 'grow: mov r16, r22    ; page r19 of r22 with each dot three rows tall, in r17'],
+	[[0x2f83], 'mov  r24, r19         ; rows to go through: 8, 16 or 24'],
+	[[0x9583], 'inc  r24'],
+	[[0x0f88], 'lsl  r24'],
+	[[0x0f88], 'lsl  r24'],
+	[[0x0f88], 'lsl  r24'],
+	[[0xe073], 'ldi  r23, 3'],
+	[[0x9516], 'row: lsr r17          ; the last eight stay'],
+	[[0xfd00], 'sbrc r16, 0'],
+	[[0x6810], 'ori  r17, 0x80'],
+	[[0x957a], 'dec  r23'],
+	[[0xf411], 'brne same'],
+	[[0xe073], 'ldi  r23, 3'],
+	[[0x9506], 'lsr  r16'],
+	[[0x958a], 'same: dec r24'],
+	[[0xf7b9], 'brne row'],
+	[[0x9508], 'ret'],
+	[[0xd00e], 'commands: rcall open  ; r18 bytes from flash at Z, as commands'],
+	[[0x2711], 'clr  r17'],
+	[[0xd012], 'rcall send'],
+	[[0x9115], 'next: lpm r17, Z+'],
+	[[0xd010], 'rcall send'],
+	[[0x952a], 'dec  r18'],
+	[[0xf7e1], 'brne next'],
+	[[0xe994], 'close: ldi r25, 0x94  ; TWCR: a stop'],
+	[[0x9390, 0x00bc], 'sts  TWCR, r25'],
+	[[0x9190, 0x00bc], 'stopping: lds r25, TWCR'],
+	[[0xfd94], 'sbrc r25, 4           ; until TWSTO is clear'],
+	[[0xcffc], 'rjmp stopping'],
+	[[0x9508], 'ret'],
+	[[0xea94], 'open: ldi r25, 0xA4   ; a start, and the display\'s address'],
+	[[0xd007], 'rcall ready'],
+	[[0xe718], 'ldi  r17, 0x78'],
+	[[0xc002], 'rjmp send'],
+	[[0xd001], 'thrice: rcall send'],
+	[[0xd000], 'rcall send'],
+	[[0x9310, 0x00bb], 'send: sts TWDR, r17   ; r17 on the bus'],
+	[[0xe894], 'ldi  r25, 0x84'],
+	[[0x9390, 0x00bc], 'ready: sts TWCR, r25'],
+	[[0x9190, 0x00bc], 'busy: lds r25, TWCR'],
+	[[0xff97], 'sbrs r25, 7           ; until TWINT'],
+	[[0xcffc], 'rjmp busy'],
+	[[0x9508], 'ret'],
+	[
+		[
+			0xd5ae, 0xa880, 0xd33f, 0x4000, 0x148d, 0x0020, 0xc8a1, 0x12da, 0xcf81, 0xf1d9, 0x40db, 0xa6a4,
+			0xaf2e
+		],
+		'begin: .byte     ; what Adafruit\'s begin() sends: 64 rows, the pump on, upright, on'
+	],
+	[[0x0022, 0x21ff, 0x7f00], 'window: .byte     ; every page, every column'],
+	[
+		[
+			0x513e, 0x4549, 0x003e, 0x7f42, 0x0040, 0x4972, 0x4949, 0x2146, 0x4941, 0x334d, 0x1418, 0x7f12,
+			0x2710, 0x4545, 0x3945, 0x4a3c, 0x4949, 0x4131, 0x1121, 0x0709, 0x4936, 0x4949, 0x4636, 0x4949,
+			0x1e29, 0x0000, 0x6060, 0x0000, 0x0000, 0x0000, 0x201f, 0x2040, 0x001f
+		],
+		'font: .byte     ; 0 to 9, a point, a space and V: five columns each, the top row as bit 0'
+	]
 ];
 
 /**
@@ -3502,6 +3722,49 @@ export const EXAMPLES: Example[] = [
 				['U1.SDA', 'LCD1.SDA', 'blue', OVER_TO_SDA],
 				['U1.SCL', 'LCD1.SCL', 'yellow', OVER_TO_SCL]
 			])
+	},
+	{
+		id: 'breadboard-uno-oled',
+		name: 'Uno OLED voltmeter on a breadboard',
+		description:
+			'A potentiometer on A0 and a 128×64 OLED on I²C. The sketch writes the voltage and draws the last 128 measurements under it. Turn the knob while it runs: the bars go left, one for each picture. The OLED draws more current when more dots are on.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(VOLTMETER_PROGRAM.flatMap(([words]) => words)), sketch: VOLTMETER_SKETCH }
+					},
+					{ kind: 'ssd1306', name: 'OLED1', x: 0, y: 0 },
+					{ kind: 'potentiometer', name: 'RV1', x: 0, y: 0, params: { position: 0.65 } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					RV1: { a: 'c6', wiper: 'c8', b: 'c10' }
+				},
+				[
+					['U1.5V', 'bottom+8', 'red', UNDER_5V],
+					['U1.GND', 'bottom-6', 'black', UNDER_GND],
+					['U1.A0', 'a8', 'yellow', UNDER_A0],
+					['a6', 'bottom-4', 'black'],
+					['bottom+7', 'a10', 'red'],
+					// The rails along the top get theirs from the ones along the bottom.
+					['bottom+49', 'top+49', 'red'],
+					['bottom-50', 'top-50', 'black'],
+					['OLED1.GND', 'top-1', 'black'],
+					['OLED1.VCC', 'top+3', 'red'],
+					['U1.SCL', 'OLED1.SCL', 'yellow', OVER_TO_OLED_SCL],
+					['U1.SDA', 'OLED1.SDA', 'blue', OVER_TO_OLED_SDA]
+				]
+			)
 	},
 	{
 		id: 'breadboard-uno-thermometer',

@@ -417,7 +417,7 @@
 				const source = { schematic: app.schematic, breadboard: app.breadboard, scene: shown, holeNet: board.holeNet };
 				const now = liveLook(source, live);
 				// What is shown, not the instant: a stopped run seeks to a time, and the next sample of it settles to other values.
-				const key = [live.time, [...now.lit], [...now.holes.values()].join(',')].join('|') + [...live.pressed];
+				const key = [live.time, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed];
 				if (key !== last) {
 					last = key;
 					active.setLive(now);

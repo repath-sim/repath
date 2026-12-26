@@ -17,6 +17,7 @@ import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
+import { OLED_GLASS, OLED_KIND, OLED_LEGS } from '../schematic/oled';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_SHAFT } from '../schematic/servo';
 import { ULTRASONIC_KIND, ULTRASONIC_LEGS } from '../schematic/ultrasonic';
 import { PIXELS_KIND, pixelCount, pixelShape, ringSpots, type PixelShape } from '../schematic/ws2812';
@@ -82,6 +83,28 @@ const MATRIX: Module = {
 		strokes: [box(-130, -200, 260, 400), boxOf(onFace(MATRIX_FACE_AT, MATRIX_FACE)), box(-116, 104, 232, 44)],
 		fills: [],
 		print: [{ x: 0, y: 126, text: 'MAX7219', size: 11 }]
+	}
+};
+
+/**
+ * A 0.96 inch OLED module, 27.3 mm by 27.8 mm, with the panel's 26.7 mm by 19.3 mm
+ * of glass on it. The dots are 21.7 mm across, which sets the scale.
+ */
+const OLED_FACE = { x: -10, y: -42, scale: 1.337 };
+export const OLED_PANEL = { x: -115, y: -101, w: 210, h: 152 };
+const OLED_BOARD_AT = { x: -117.5, y: -109.5, w: 215, h: 219 };
+const OLED: Module = {
+	pins: row(OLED_LEGS, 94),
+	lead: 0,
+	silkscreen: Object.fromEntries(OLED_LEGS.map((leg) => [leg, leg])),
+	body: OLED_BOARD_AT,
+	lights: [],
+	face: OLED_FACE,
+	colour: '#1d3f86',
+	art: {
+		strokes: [boxOf(OLED_BOARD_AT), boxOf(OLED_PANEL), boxOf(onFace(OLED_FACE, OLED_GLASS))],
+		fills: [],
+		print: []
 	}
 };
 
@@ -273,6 +296,7 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[DHT_KIND]: DHT,
 	[LCD_KIND]: LCD,
 	[MATRIX_KIND]: MATRIX,
+	[OLED_KIND]: OLED,
 	[SERVO_KIND]: SERVO,
 	[PIXELS_KIND]: pixelModule('strip', 8)
 };

@@ -136,6 +136,13 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'liquidcrystal_i2c', 'character display', 'display', 'text', 'screen'
 		]
 	},
+	ssd1306: {
+		description: '128×64 dots on I²C, 0.96 inch: GND, VCC, SCL, SDA',
+		keywords: [
+			'oled', 'ssd1306', '128x64', '0.96', 'i2c oled', 'oled i2c', 'adafruit ssd1306', 'gfx', 'graphic', 'graphics',
+			'display', 'screen', 'text', 'pixel'
+		]
+	},
 	max7219: {
 		description: '8×8 red LEDs over SPI: VCC, GND, DIN, CS, CLK. DOUT chains the next.',
 		keywords: [

@@ -455,6 +455,7 @@ function valueLabel(instance: Instance): string | null {
 		}
 		// The one setting that decides whether a sketch finds it.
 		case 'lcd1602':
+		case 'ssd1306':
 			return String(p.address ?? '0x27');
 		case 'spdt':
 		case 'pushbutton':

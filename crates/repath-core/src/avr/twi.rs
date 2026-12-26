@@ -208,6 +208,9 @@ impl Twi {
                     let read = self.data & 1 != 0;
                     let ack = self.bus.answers(address);
                     self.selected = ack.then_some(address);
+                    if ack {
+                        self.bus.start(address);
+                    }
                     unanswered = !ack;
                     self.phase = if read { Phase::Receive } else { Phase::Transmit };
                     match (read, ack) {

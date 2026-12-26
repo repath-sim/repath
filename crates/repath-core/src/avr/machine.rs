@@ -121,6 +121,9 @@ const PB5: u32 = 5;
 /// Bits that exist in each port. PC6 is RESET and there is no PC7.
 const PORT_MASK: [u8; 3] = [0xFF, 0x7F, 0xFF];
 
+/// SDA and SCL: PC4 and PC5.
+const TWI_PINS: u32 = 3 << 12;
+
 /// Which compare output drives which pin: (timer, channel, pin).
 const COMPARE_PINS: [(usize, usize, u32); 6] =
     [(0, 0, 22), (0, 1, 21), (1, 0, 1), (1, 1, 2), (2, 0, 3), (2, 1, 19)];
@@ -484,6 +487,8 @@ pub struct Machine {
     last_input_read: Option<u64>,
     /// The latest cycle the SPI sampled MISO at.
     last_miso_read: Option<u64>,
+    /// The latest cycle the TWI looked at what holds SDA and SCL high.
+    last_twi_read: Option<u64>,
     /// Whether, at any time since [`Self::begin_speculation`], the SPI was a
     /// master with SS an input: then SS going low would have stopped it.
     ss_seen: bool,
@@ -586,6 +591,7 @@ impl Machine {
             outputs_dirty: false,
             last_input_read: None,
             last_miso_read: None,
+            last_twi_read: None,
             ss_seen: false,
             store_lands: 1,
             irq_armed_seen: false,
@@ -627,6 +633,7 @@ impl Machine {
         fresh.noticed = self.noticed;
         fresh.last_input_read = self.last_input_read;
         fresh.last_miso_read = self.last_miso_read;
+        fresh.last_twi_read = self.last_twi_read;
         fresh.ss_seen = self.ss_seen;
         fresh.irq_armed_seen = self.irq_armed_seen;
         fresh.rx_seen = self.rx_seen;
@@ -680,6 +687,11 @@ impl Machine {
     /// chip.
     pub fn set_i2c(&mut self, bus: Bus) {
         self.twi.bus = bus;
+    }
+
+    /// The supply of the device at `index` on the bus came or went.
+    pub fn set_i2c_power(&mut self, index: usize, on: bool) {
+        self.twi.bus.set_power(index, on);
     }
 
     pub(super) fn fetch(&self, pc: u16) -> u16 {
@@ -848,6 +860,7 @@ impl Machine {
     pub fn begin_speculation(&mut self) {
         self.last_input_read = None;
         self.last_miso_read = None;
+        self.last_twi_read = None;
         self.ss_seen = self.ss_listening();
         self.irq_armed_seen = self.pin_irqs_armed();
         self.rx_seen = self.usart.receiving();
@@ -856,13 +869,15 @@ impl Machine {
     /// Whether this run would have gone differently had the pins in
     /// `changed` changed at `cycle`: it read a pin at or after it, a pin
     /// could have interrupted, the receiver was listening to RXD, the SPI
-    /// sampled MISO, or SS could have stopped the SPI's master.
+    /// sampled MISO, SS could have stopped the SPI's master, or the TWI looked at
+    /// what holds its lines high.
     pub fn depends_on_inputs_from(&self, cycle: u64, changed: u32) -> bool {
         self.irq_armed_seen
             || self.last_input_read.is_some_and(|at| at >= cycle)
             || self.rx_seen && changed & (1 << PD0) != 0
             || self.last_miso_read.is_some_and(|at| at >= cycle) && changed & (1 << PB4) != 0
             || self.ss_seen && changed & (1 << PB2) != 0
+            || self.last_twi_read.is_some_and(|at| at >= cycle) && changed & TWI_PINS != 0
     }
 
     /// CPU cycles a bit lasts at the rate the receiver is set to, while it is
@@ -1231,8 +1246,18 @@ impl Machine {
         if self.usart.next_event() <= at {
             self.usart.event(at, &mut self.serial);
         }
-        if self.twi.next_event() <= at && self.twi.event(at as f64 / self.frequency) {
-            self.note_at(at, Peripheral::I2c);
+        if self.twi.next_event() <= at {
+            if self.twi.bus.needs_pull_ups() {
+                self.last_twi_read = Some(at);
+                let out = self.outputs();
+                let PinLevels { high, floating } = self.inputs;
+                // What the port drives, the TWI takes over: it says nothing of what holds the line.
+                let held = (high & !floating) | (out.pullup & floating) | out.driven;
+                self.twi.bus.set_floating(held & TWI_PINS != TWI_PINS);
+            }
+            if self.twi.event(at as f64 / self.frequency) {
+                self.note_at(at, Peripheral::I2c);
+            }
         }
         if self.spi.next_event() <= at {
             let miso = self.spi.samples_next() && {

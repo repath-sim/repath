@@ -70,6 +70,7 @@ import {
 	type MatrixFrame
 } from './max7219';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
+import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
 import { SERVO_KIND, SERVO_START_ANGLE, hornPath, servoAt, type ServoFrame } from './servo';
 
@@ -97,6 +98,8 @@ export interface DynamicView {
 	displays: ReadonlyMap<string, readonly LcdFrame[]>;
 	/** What each LED matrix lit during the run, by name, oldest first. */
 	matrices?: ReadonlyMap<string, readonly MatrixFrame[]>;
+	/** What each OLED showed during the run, by name, oldest first. */
+	oleds?: ReadonlyMap<string, readonly OledFrame[]>;
 	/** What the addressable LEDs showed during the run, by name, oldest first. */
 	pixels?: ReadonlyMap<string, readonly PixelFrame[]>;
 	/** What each buzzer played during the run, by name. */
@@ -263,15 +266,37 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 /** What a module shows of a run: all its face needs, on the schematic or beside a breadboard. */
 export type FaceView = Pick<
 	DynamicView,
-	'displays' | 'matrices' | 'pixels' | 'servos' | 'time' | 'ink' | 'selection' | 'selectionColour'
+	'displays' | 'matrices' | 'oleds' | 'pixels' | 'servos' | 'time' | 'ink' | 'selection' | 'selectionColour'
 >;
 
-/** What a module shows at the playback instant: an LCD's text, a matrix's dots, a servo's horn. */
+/** What a module shows at the playback instant: a display's picture, a servo's horn. */
 export function drawFace(painter: Painter, view: FaceView, instance: Instance): void {
 	if (instance.kind === LCD_KIND) drawLcd(painter, view, instance);
 	else if (instance.kind === MATRIX_KIND) drawMatrix(painter, view, instance);
+	else if (instance.kind === OLED_KIND) drawOled(painter, view, instance);
 	else if (instance.kind === PIXELS_KIND) drawPixels(painter, view, instance);
 	else if (instance.kind === SERVO_KIND) drawServo(painter, view, instance);
+}
+
+/** The part of a display's symbol `drawFace` paints all of. */
+export const SCREENS: Readonly<Record<string, Rect>> = {
+	[LCD_KIND]: LCD_GLASS,
+	[MATRIX_KIND]: MATRIX_FACE,
+	[OLED_KIND]: OLED_GLASS
+};
+
+/** Another string whenever `drawFace` would paint another picture on a display, or null where it paints none. */
+export function screenKey(view: FaceView, { kind, name }: Instance): string | null {
+	if (kind === LCD_KIND) {
+		const frame = frameAt(view.displays.get(name) ?? [], view.time);
+		const blink = frame?.blink == null ? 0 : Math.floor(view.time / frame.blinkInterval) % 2;
+		return frame && `${frame.version}/${blink}`;
+	}
+	if (kind === MATRIX_KIND) {
+		const frame = frameAt(view.matrices?.get(name) ?? [], view.time);
+		return frame && String(frame.version);
+	}
+	return kind === OLED_KIND ? (frameAt(view.oleds?.get(name) ?? [], view.time)?.look ?? null) : null;
 }
 
 /** A motor's speed in r/min, to three figures, with a minus when it turns backwards. */
@@ -669,6 +694,7 @@ const LIT = new Set([
 	'fuse',
 	LCD_KIND,
 	MATRIX_KIND,
+	OLED_KIND,
 	PIXELS_KIND,
 	MOTOR_KIND,
 	BUZZER_KIND
@@ -725,6 +751,36 @@ function drawMatrix(painter: Painter, view: FaceView, instance: Instance): void 
 		painter.fillPath(off, { color: '#3d1716' });
 		// The lowest intensity is a thirty-second duty cycle, and still plainly lit.
 		painter.fillPath(on, { color: '#ff3a2e', alpha: 0.55 + 0.45 * Math.sqrt(frame.duty) });
+	});
+}
+
+/** The dots of each picture as something to fill, made once: a picture stays for many frames of the drawing. */
+const oledPaths = new WeakMap<OledFrame, Array<{ ink: string; dots: Path2D }>>();
+
+function oledDots(frame: OledFrame, colour: unknown): Array<{ ink: string; dots: Path2D }> {
+	const known = oledPaths.get(frame);
+	if (known) return known;
+	const bands = oledBands(colour).map((band) => ({ ...band, dots: new Path2D() }));
+	for (const { column, row, length } of oledRuns(frame.pixels)) {
+		bands.find((band) => row < band.to)?.dots.rect(OLED_DOTS.x + column, OLED_DOTS.y + row, length, 1);
+	}
+	oledPaths.set(frame, bands);
+	return bands;
+}
+
+/**
+ * An OLED as the run had it at the playback instant: what is not lit gives no
+ * light at all, so it is black. The lowest contrast is about half as bright
+ * as the highest. Not gated on `showLight`, for the same reason as the LCD.
+ */
+function drawOled(painter: Painter, view: FaceView, instance: Instance): void {
+	const frame = frameAt(view.oleds?.get(instance.name) ?? [], view.time);
+	if (!frame) return;
+	painter.placed(instance, () => {
+		painter.rect(OLED_GLASS, { color: '#07090c' });
+		for (const { ink, dots } of oledDots(frame, instance.params.colour)) {
+			painter.fillPath(dots, { color: ink, alpha: 0.6 + (0.4 * frame.contrast) / 255 });
+		}
 	});
 }
 

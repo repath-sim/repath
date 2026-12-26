@@ -43,8 +43,8 @@ interface PieceBase {
 	colour: string;
 	/** Set by the run: the light it gives off, as red, green and blue from 0. */
 	emissive?: Vec3;
-	/** A piece that moves or changes during a run: a button's cap, a pot's shaft, an LED's lens. */
-	role?: 'cap' | 'shaft' | 'lens';
+	/** A piece that moves or changes during a run: a button's cap, a pot's shaft, an LED's lens, a display's glass. */
+	role?: 'cap' | 'shaft' | 'lens' | 'screen';
 	/** For a lens that is one of a board's own lights: its name, `L` or `ON`. */
 	light?: string;
 	/** For a lens: it is seen through, in its colour. */
