@@ -392,7 +392,8 @@ class Bench {
 		for (const end of this.taken.keys()) {
 			if (isSocket(end)) continue;
 			const p = spotOf(end);
-			if (p.x > body.left && p.x < body.right && p.y >= body.top && p.y <= body.bottom) return Infinity;
+			// A board hides the holes at its edge too.
+			if (isBoard(instance) ? within(body, p) : p.x > body.left && p.x < body.right && p.y >= body.top && p.y <= body.bottom) return Infinity;
 		}
 		return cost;
 	}
