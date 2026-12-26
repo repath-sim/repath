@@ -384,6 +384,11 @@ export const ARDUINO_NANO: ChipDef = {
 		silkscreen: NANO_SILKSCREEN,
 		art: NANO_ART,
 		body: { x: -183, y: -71, w: 353, h: 142 },
+		// The circuit board, and its USB socket past one end.
+		over: [
+			{ x: -170, y: -71, w: 340, h: 142 },
+			{ x: -183, y: -30, w: 70, h: 60 }
+		],
 		lights: NANO_LIGHTS
 	},
 	caveat:

@@ -29,6 +29,7 @@ import type { Tie } from '../schematic/blocks';
 import { DEFAULT_FAMILY } from '../schematic/logic';
 import { HOLES, STRIPS, holePoint, parseHole, type Board } from './board';
 import { footprintOf, socketPrint, socketsOf } from './footprints';
+import { partOver } from './room';
 
 /** Where one leg's end is: in a hole on a board or a socket of the Uno, or in the air beside the board. */
 export type LegEnd = { on: string; hole: string } | { x: number; y: number };
@@ -208,8 +209,8 @@ export function compileBreadboard(
 
 /**
  * Why an end cannot go into a hole, or null when it can: a hole that is not
- * there, or one that already has something in it. One leg or jumper end per
- * hole, as on the bench; a socket is one hole however it is printed, so two
+ * there, one that already has something in it, or one that is under a part's
+ * body. One leg or jumper end per hole, as on the bench; a socket is one hole however it is printed, so two
  * jumpers into two sockets printed `GND` are two holes.
  */
 export function plugRefusal(
@@ -234,5 +235,6 @@ export function plugRefusal(
 	if (breadboard.jumpers.some((jumper) => same(jumper.from) || same(jumper.to))) {
 		return later('{hole} already has a jumper in it.', { hole: shown });
 	}
-	return null;
+	const over = partOver(schematic, breadboard, end);
+	return over ? later('{hole} is under {part}.', { hole: shown, part: over.name }) : null;
 }
