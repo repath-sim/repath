@@ -2029,8 +2029,8 @@ function compileFresh(
 					warnings.push(
 						later('{name} is not powered: {reason} The screen stays dark and it does not answer on the bus.', { name, reason: unpowered })
 					);
-					// With only GND off, the lines are still pulled up.
-					if (high !== undefined && high !== 0) pullUps();
+					// With only GND off, the lines are still pulled up, and with VCC on ground they are pulled down.
+					if (high !== undefined) pullUps();
 					break;
 				}
 				if (high !== undefined && low !== undefined) {
@@ -2046,15 +2046,22 @@ function compileFresh(
 					}
 				}
 				const [firstComponent, firstDevice] = [components.length, devices.length];
-				components.push({ type: 'supply_current', name, plus, minus: analogOf(instance, 'GND'), current: OLED_ASLEEP });
+				const minus = analogOf(instance, 'GND');
+				components.push({ type: 'supply_current', name, plus, minus, current: OLED_ASLEEP });
 				pullUps();
-				// Volts to ground, and not shares of a supply: this is what is measured.
+				// Volts, and not shares of a supply: this is what is measured. They are to
+				// ground, so a module with its GND on another voltage has its supply copied there.
+				let measured = plus;
+				if (minus !== 'gnd') {
+					measured = `${name}__supply`;
+					components.push({ type: 'vcvs', name: `${name}:supply`, plus: measured, minus: 'gnd', control_plus: plus, control_minus: minus, gain: 1 });
+				}
 				const above = (limit: string, volts: number) => {
 					const net = `${limit}_${instance.id}`;
 					chipBridges.push({
 						direction: 'to_digital',
 						name: `${name}:${limit}`,
-						node: plus,
+						node: measured,
 						net,
 						delay: 0,
 						family: { ...logicFamily(family), v_ih: volts, v_il: volts - 0.05 }

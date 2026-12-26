@@ -41,7 +41,7 @@ pub use pcf8574::Pcf8574;
 pub use ssd1306::Ssd1306;
 
 use crate::avr::Mcu;
-use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, NetId};
+use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
 
 /// The LCD module called `name`, wherever the netlist put it, and the instant
 /// its state is as of — `None` for one on no bus, which never changes.
@@ -199,7 +199,10 @@ impl Bus {
     /// the same thing.
     pub fn write(&mut self, address: u8, byte: u8, time: f64) -> bool {
         let mut ack = false;
-        for target in self.targets.iter_mut().filter(|t| t.address() == address) {
+        let floating = self.floating;
+        for target in
+            self.targets.iter_mut().filter(|t| t.address() == address && t.answers(floating))
+        {
             ack |= target.write(byte, time);
         }
         ack
@@ -209,7 +212,10 @@ impl Bus {
     /// zero from either wins, and with nothing there the pull-ups read ones.
     pub fn read(&mut self, address: u8, time: f64) -> u8 {
         let mut byte = 0xFF;
-        for target in self.targets.iter_mut().filter(|t| t.address() == address) {
+        let floating = self.floating;
+        for target in
+            self.targets.iter_mut().filter(|t| t.address() == address && t.answers(floating))
+        {
             byte &= target.read(time);
         }
         byte
@@ -220,13 +226,26 @@ impl Bus {
     }
 }
 
-/// A device whose SDA and SCL reach no microcontroller's TWI: powered, and
-/// never spoken to. It stays as it powered up — which, for an LCD module, is
-/// something to see: the backlight on and the first line of blocks of a
-/// controller nobody initialised.
+/// A device whose SDA and SCL reach no microcontroller's TWI: never spoken to.
+/// It stays as it powered up — which, for an LCD module, is something to see: the
+/// backlight on and the first line of blocks of a controller nobody initialised.
 #[derive(Debug)]
 pub struct Unattached {
-    pub target: Target,
+    target: Target,
+    /// For one whose supply is in the circuit: the nets that say whether it is high
+    /// enough, and whether it is too high.
+    supply: Vec<NetId>,
+}
+
+impl Unattached {
+    pub fn new(target: Target) -> Self {
+        Self { target, supply: Vec::new() }
+    }
+
+    pub fn with_supply(mut self, enough: NetId, over: NetId) -> Self {
+        self.supply = vec![enough, over];
+        self
+    }
 }
 
 impl DigitalDevice for Unattached {
@@ -237,10 +256,14 @@ impl DigitalDevice for Unattached {
         "i2c"
     }
     fn input_nets(&self) -> &[NetId] {
-        &[]
+        &self.supply
     }
     fn output_nets(&self) -> &[NetId] {
         &[]
     }
-    fn evaluate(&mut self, _ctx: &mut EvalCtx) {}
+    fn evaluate(&mut self, ctx: &mut EvalCtx) {
+        if let (Target::Oled(oled), &[enough, over]) = (&mut self.target, &self.supply[..]) {
+            oled.set_power(ctx.read(enough) == Logic::High && ctx.read(over) != Logic::High);
+        }
+    }
 }

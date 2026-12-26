@@ -1441,6 +1441,10 @@ impl Machine {
                 if at >= limit && self.spi.next_event() == at && self.spi.samples_next() {
                     break;
                 }
+                // The same for what holds SDA and SCL.
+                if at >= limit && self.twi.next_event() == at && self.twi.bus.needs_pull_ups() {
+                    break;
+                }
                 // A conversion cannot finish without what it sampled, and only
                 // the analog side knows that.
                 if self.adc.waiting(at) {

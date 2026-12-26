@@ -520,7 +520,7 @@ impl Ssd1306 {
         if steps == 0 || r.scroll.rows == 0 || row < top || row >= top + area {
             return Some(row);
         }
-        let by = (steps % ROWS as u64) as usize * usize::from(r.scroll.rows);
+        let by = (steps % area as u64) as usize * usize::from(r.scroll.rows);
         Some((top + (row - top + by) % area) % ROWS)
     }
 
@@ -566,7 +566,7 @@ mod tests {
     use super::*;
     use crate::avr::asm;
     use crate::digital::Logic;
-    use crate::i2c::find_oled;
+    use crate::i2c::{Bus, Target, find_oled};
     use crate::netlist::Netlist;
     use crate::solver::{Simulator, TransientConfig, TransientResult};
 
@@ -844,6 +844,11 @@ mod tests {
         let step = 2.0 * oled.frame();
         assert_eq!(dots(&oled, 1.0 + 1.1 * step), [(1, 15)]);
         assert_eq!(dots(&oled, 1.0 + 3.1 * step), [(3, 13)]);
+        // Also after more steps than the panel has rows: 70 are 22 round an area of 48.
+        commands(&mut oled, &[0x2E, 0xA3, 0, 48, 0x29, 0, 0, 7, 7, 1]);
+        let (from, _) = dots(&oled, 2.0)[0];
+        send(&mut oled, 0x00, &[0x2F], 2.0);
+        assert_eq!(dots(&oled, 2.0 + 70.1 * step), [((from + 70) % 128, 48 - 22)]);
     }
 
     #[test]
@@ -867,6 +872,17 @@ mod tests {
         port_pull_ups: bool,
         stop: f64,
     ) -> (End, TransientResult) {
+        then(volts, lines, port_pull_ups, stop, &[asm::rjmp(-1)])
+    }
+
+    /// The same, with what the program does after that.
+    fn then(
+        volts: &str,
+        lines: &str,
+        port_pull_ups: bool,
+        stop: f64,
+        end: &[u16],
+    ) -> (End, TransientResult) {
         let bytes = [0x78, 0x00, 0x8D, 0x14, 0xA5, 0xAF];
         let wait = [asm::lds(16, 0xBC)[0], 0x00BC, asm::sbrs(16, 7), asm::rjmp(-4)];
         let mut program = vec![asm::sbi(4, 0)];
@@ -883,7 +899,7 @@ mod tests {
         }
         // TWSR is 0x28 after an acknowledged byte, 0x30 after one that was not.
         program.extend([asm::lds(20, 0xB9)[0], 0x00B9, asm::sbrc(20, 3), asm::sbi(5, 0)]);
-        program.push(asm::rjmp(-1));
+        program.extend(end);
         let mut hex = String::new();
         for (i, words) in program.chunks(8).enumerate() {
             let mut record = vec![2 * words.len() as u8, 0, 16 * i as u8, 0];
@@ -980,5 +996,54 @@ mod tests {
         // On a steady supply it is lit to the end.
         let (end, _) = on_a_wire(FIVE, PULL_UPS, false, 0.12);
         assert_eq!(dots(&end.oled, end.time).len(), 8192);
+    }
+
+    #[test]
+    fn its_current_follows_a_program_that_sleeps_for_good() {
+        let sleep = [asm::ldi(16, 1), asm::sts(0x53, 16)[0], 0x0053, asm::sleep(), asm::rjmp(-2)];
+        let amps_at = |volts: &str, time: f64| {
+            let (_, run) = then(volts, PULL_UPS, false, 0.13, &sleep);
+            let amps = run.current_signal(run.element_index("U2").unwrap());
+            amps[run.time.iter().position(|&s| s >= time).unwrap()]
+        };
+        assert!((amps_at(FIVE, 0.09) - LOGIC).abs() < 1e-7);
+        assert!((amps_at(FIVE, 0.12) - current(1.0, 0x7F)).abs() < 1e-7);
+        // Switched off before it lit: it does not light, nor draw as if it did.
+        let gone = r#"{"type":"pwl","points":[[0,5],[0.05,5],[0.051,0],[0.06,0],[0.061,5]]}"#;
+        assert!((amps_at(gone, 0.12) - ASLEEP).abs() < 1e-7);
+    }
+
+    #[test]
+    fn a_byte_is_lost_when_the_lines_are_not_held() {
+        let mut bus = Bus::new(vec![Target::Oled(begun())]);
+        bus.start(0x3C);
+        assert!(bus.write(0x3C, 0x00, 0.0));
+        bus.set_floating(true);
+        assert!(!bus.write(0x3C, 0xAE, 0.0));
+        assert_eq!(bus.read(0x3C, 0.0), 0xFF);
+        assert!(bus.targets[0].as_oled().unwrap().on());
+    }
+
+    #[test]
+    fn one_on_no_bus_has_a_supply_or_not() {
+        for (volts, powered) in [("5", true), ("3", false), ("6", false)] {
+            let json = format!(
+                r#"{{"components":[
+                {{"type":"voltage_source","name":"VS","plus":"vdd","minus":"gnd","waveform":{{"type":"dc","value":{volts}}}}},
+                {{"type":"resistor","name":"R","a":"vdd","b":"gnd","resistance":1000}},
+                {{"type":"supply_current","name":"U2","plus":"vdd","minus":"gnd","current":0.000015}}],
+               "devices":[{{"type":"i2c_oled","name":"O","address":60,"enough":"enough","over":"over","draws":"U2"}}],
+               "bridges":[
+                {{"direction":"to_digital","name":"E","node":"vdd","net":"enough","family":
+                 {{"v_low":0,"v_high":5,"v_il":3.15,"v_ih":3.2,"r_out":50,"rise":1e-8,"fall":1e-8}}}},
+                {{"direction":"to_digital","name":"X","node":"vdd","net":"over","family":
+                 {{"v_low":0,"v_high":5,"v_il":5.5,"v_ih":5.55,"r_out":50,"rise":1e-8,"fall":1e-8}}}}]}}"#
+            );
+            let netlist: Netlist = serde_json::from_str(&json).unwrap();
+            let mut circuit = netlist.compile().unwrap();
+            Simulator::default().transient(&mut circuit, TransientConfig::new(1e-3)).unwrap();
+            let (oled, _) = find_oled(&circuit.digital, "O", 1e-3).unwrap();
+            assert_eq!(oled.powered(), powered, "{volts} V");
+        }
     }
 }

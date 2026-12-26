@@ -675,8 +675,8 @@ impl Mcu {
 
     /// What the devices on the bus draw from their supplies, as the committed machine
     /// left them. Once for each picture their panel shows, which is what evens it out:
-    /// the bytes of a picture come ten to a millisecond. At once when `settled`: nothing
-    /// is going to change after this.
+    /// the bytes of a picture come ten to a millisecond. At once when `settled`: the
+    /// program is not going to change anything after this.
     fn follow_draws(&mut self, now: f64, settled: bool) {
         for supply in &mut self.supplies {
             let Some(oled) = self.committed.i2c().targets[supply.target].as_oled() else {
@@ -686,9 +686,17 @@ impl Mcu {
                 continue;
             }
             supply.follow(oled, now);
-            if settled && let Some(at) = oled.lights_at().filter(|at| *at > now) {
-                supply.follow(oled, at);
-            }
+        }
+    }
+
+    /// The same with the program asleep for good or held in reset, and a wake-up for
+    /// when a display lights by itself.
+    fn follow_settled(&mut self, ctx: &mut EvalCtx) {
+        self.follow_draws(ctx.now, true);
+        let lights = self.committed.i2c().targets.iter().filter_map(|t| t.as_oled()?.lights_at());
+        let next = lights.filter(|at| *at > ctx.now).fold(f64::INFINITY, f64::min);
+        if next.is_finite() {
+            self.wake_at(ctx, self.cycle_at(next) + 1);
         }
     }
 
@@ -747,7 +755,7 @@ impl Mcu {
             // that, and an input re-evaluates the device anyway.
             if stop == Stop::Idle && machine.progress() == before {
                 self.speculation = None;
-                self.follow_draws(ctx.now, true);
+                self.follow_settled(ctx);
                 return;
             }
             let speculation = Speculation::new(machine, stop);
@@ -940,6 +948,7 @@ impl DigitalDevice for Mcu {
                 self.publish(ctx, now);
             }
             self.sampled = Some(levels);
+            self.follow_settled(ctx);
             return;
         }
         if self.in_reset {

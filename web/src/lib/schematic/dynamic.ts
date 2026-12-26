@@ -754,17 +754,17 @@ function drawMatrix(painter: Painter, view: FaceView, instance: Instance): void 
 	});
 }
 
-/** The dots of each picture as something to fill, made once: a picture stays for many frames of the drawing. */
-const oledPaths = new WeakMap<OledFrame, Array<{ ink: string; dots: Path2D }>>();
+/** The dots of each picture as something to fill, made once for a colour: a picture stays for many frames of the drawing. */
+const oledPaths = new WeakMap<OledFrame, { colour: unknown; bands: Array<{ ink: string; dots: Path2D }> }>();
 
 function oledDots(frame: OledFrame, colour: unknown): Array<{ ink: string; dots: Path2D }> {
 	const known = oledPaths.get(frame);
-	if (known) return known;
+	if (known && known.colour === colour) return known.bands;
 	const bands = oledBands(colour).map((band) => ({ ...band, dots: new Path2D() }));
 	for (const { column, row, length } of oledRuns(frame.pixels)) {
 		bands.find((band) => row < band.to)?.dots.rect(OLED_DOTS.x + column, OLED_DOTS.y + row, length, 1);
 	}
-	oledPaths.set(frame, bands);
+	oledPaths.set(frame, { colour, bands });
 	return bands;
 }
 

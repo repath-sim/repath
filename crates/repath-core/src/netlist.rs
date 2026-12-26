@@ -1304,10 +1304,10 @@ impl Netlist {
                 // where it can be looked at, as nothing ever spoke to it.
                 if self.i2c_master(sda.as_ref(), scl.as_ref()).is_none() {
                     let target = Target::Lcd(LcdModule::new(name, *address));
-                    c.add_device(Box::new(i2c::Unattached { target }));
+                    c.add_device(Box::new(i2c::Unattached::new(target)));
                 }
             }
-            Device::I2cOled { name, address, sda, scl, .. } => {
+            Device::I2cOled { name, address, sda, scl, enough, over, .. } => {
                 if !(0x3C..=0x3D).contains(address) {
                     return Err(NetlistError::BadValue {
                         component: name.clone(),
@@ -1316,7 +1316,9 @@ impl Netlist {
                 }
                 if self.i2c_master(sda.as_ref(), scl.as_ref()).is_none() {
                     let target = Target::Oled(Ssd1306::new(name, *address));
-                    c.add_device(Box::new(i2c::Unattached { target }));
+                    let (enough, over) = (c.net(enough), c.net(over));
+                    let alone = i2c::Unattached::new(target).with_supply(enough, over);
+                    c.add_device(Box::new(alone));
                 }
             }
             Device::Max7219 { name, din, clk, load, dout } => {
