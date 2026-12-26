@@ -84,6 +84,27 @@ export function scopeLayout(options: {
 	return at(available - shown * lane, lane, shown);
 }
 
+/** The room a split trace has: a band of the plot for itself, one under another. */
+export interface SplitBand {
+	top: number;
+	h: number;
+	/** Where its name is written, over the trace; null when there is no room for that, and it goes in the margin. */
+	name: number | null;
+}
+
+/** The least a band is for its name to have a line of its own in it. */
+const NAMED = 40;
+
+/** The band of the trace at `index` of `count`, with a line of `text` pixels for its name. */
+export function splitBand(plot: Rect, index: number, count: number, text: number): SplitBand {
+	const room = plot.h / count;
+	const top = plot.y + index * room;
+	// Short of the next band, so that the two do not run into each other.
+	const h = room * 0.9;
+	if (room < NAMED) return { top, h, name: null };
+	return { top: top + text, h: h - text, name: top + 1 };
+}
+
 /**
  * How wide the left margin has to be for the widest name in it.
  *

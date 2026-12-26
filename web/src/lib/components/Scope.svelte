@@ -2,12 +2,12 @@
 	import { t, tc, tn } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { measureBurst, measureLogic } from '$lib/measure';
-	import { firstAfter, levelAt } from '$lib/transitions';
-	import { DEPTH } from '$lib/capture';
+		import { DEPTH } from '$lib/capture';
 	import { logicFamily } from '$lib/schematic/logic';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
-	import { decimate, extent, ticks, timeLabel, visibleRange, wheelFactor } from '$lib/plot';
+	import { decimate, extent, laneShape, ticks, timeLabel, visibleRange, wheelFactor } from '$lib/plot';
+	import { levelAt } from '$lib/transitions';
 	import { advance, freshScan, pickFrame, resolveLevels, type TriggerScan } from '$lib/trigger';
 	import { spectrumSpan } from '$lib/spectrum';
 	import {
@@ -17,6 +17,7 @@
 		measureVisible,
 		playheadPixel,
 		scopeLayout,
+		splitBand,
 		settleReading
 	} from '$lib/plot-layout';
 	import { watchPixelRatio } from '$lib/canvas/pixel-ratio';
@@ -510,6 +511,19 @@
 		return measurer ? measurer.measureText(text).width : text.length * FONT_PX * 0.6;
 	}
 
+	/** Whether split traces are too close for a name over each: then it is in the margin. */
+	const namesInMargin = $derived.by(() => {
+		if (!separate || traces.length === 0) return false;
+		const { plot } = scopeLayout({
+			width: size.width,
+			height: size.height,
+			padding: { ...PADDING, left: LEFT_LEAST },
+			analog: true,
+			lanes: digitalTraces.length
+		});
+		return splitBand(plot, 0, traces.length, FONT_PX + 3).name === null;
+	});
+
 	/**
 	 * The left margin: wide enough for the volts and for the longest lane name.
 	 *
@@ -518,7 +532,8 @@
 	 */
 	const left = $derived(
 		marginFor(
-			digitalTraces.map((t) => t.label),
+			// A split trace with no room for its name over it has it in the margin too.
+			[...(namesInMargin ? traces.map((t) => t.label) : []), ...digitalTraces.map((t) => t.label)],
 			textWidth,
 			{ least: LEFT_LEAST, width: size.width }
 		)
@@ -570,11 +585,10 @@
 
 		// Where each trace lives and what it is scaled against. Shared, they all
 		// have the whole plot and one range; separated, a band each and their own.
-		const bandHeight = traces.length ? plot.h / traces.length : plot.h;
 		const bandOf = (index: number) =>
 			separate
-				? { top: plot.y + index * bandHeight, h: bandHeight * 0.86, span: lanes[index] }
-				: { top: plot.y, h: plot.h, span: range };
+				? { ...splitBand(plot, index, traces.length, FONT_PX + 3), span: lanes[index] }
+				: { top: plot.y, h: plot.h, span: range, name: null };
 		const mapY = (index: number, v: number) => {
 			const b = bandOf(index);
 			const t = traces[index];
@@ -673,25 +687,42 @@
 			}
 			ctx.stroke();
 
-			// Separated, each band carries its own two numbers in its own colour.
-			// A shared axis on the left would be describing only one of them.
-			if (separate) {
+		});
+
+		// Separated, each band carries its name and its own two numbers in its own
+		// colour: a shared axis on the left would be describing only one of them.
+		// Written outside the clip, where the numbers are.
+		ctx.restore();
+		if (separate) {
+			traces.forEach((trace, index) => {
 				const b = bandOf(index);
 				ctx.fillStyle = trace.colour;
 				ctx.textAlign = 'right';
+				if (b.name === null) {
+					ctx.textBaseline = 'middle';
+					ctx.fillText(fitLabel(trace.label, plot.x - 12, textWidth), plot.x - 8, b.top + b.h / 2);
+					return;
+				}
 				ctx.textBaseline = 'top';
 				ctx.fillText(formatWithUnit(b.span.hi, 'V', 3), plot.x - 8, b.top);
 				ctx.textBaseline = 'bottom';
 				ctx.fillText(formatWithUnit(b.span.lo, 'V', 3), plot.x - 8, b.top + b.h);
 				ctx.textAlign = 'left';
 				ctx.textBaseline = 'top';
-				ctx.fillText(trace.label, plot.x + 6, b.top + 2);
-			}
-		});
+				ctx.fillText(fitLabel(trace.label, plot.w - 12, textWidth), plot.x + 6, b.name);
+			});
+		}
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(plot.x, plot.y - 6, plot.w, plot.h + laneHeight + 12);
+		ctx.clip();
 
 		// Digital lanes below the analog plot.
 		const labels: Array<{ text: string; y: number }> = [];
 		ctx.lineWidth = 1.8;
+		// What the memory holds of the window.
+		const first = Math.max(from, run.time[0] ?? from);
+		const last = Math.min(to, run.time[run.time.length - 1] ?? from);
 		digitalTraces.slice(0, layout.shown).forEach((trace, index) => {
 			// Moved by its own knob, in half-lane steps, so two lanes can be laid
 			// over each other to compare edges — which is what moving a channel on a
@@ -699,45 +730,24 @@
 			const shift = trace.offset * lane * 0.5;
 			const top = plot.y + plot.h + index * lane + lane * 0.22 - shift;
 			const bottom = top + lane * 0.56;
-			ctx.strokeStyle = trace.colour;
-			ctx.beginPath();
-
 			const levelY = (state: string) =>
 				state === 'high' ? top : state === 'low' ? bottom : (top + bottom) / 2;
 
-			// Starting from what the net was at when the window opens — the last
-			// edge before it, or what it was already at when the memory opens: a
-			// net that has not changed in a while has no transition inside the
-			// window, and left to the events alone its lane would simply be empty.
-			// Only the edges inside the window are drawn; the memory holds every
-			// edge of a long sweep, and walking them all for each frame was a frame
-			// that grew for as long as the run went on.
-			let previousY = levelY(levelAt(trace.events, from, trace.opening));
-			ctx.moveTo(toX(from), previousY);
-
-			for (let i = firstAfter(trace.events, from); i < trace.events.length; i++) {
-				const event = trace.events[i];
-				if (event.time > to) break;
-				const x = toX(event.time);
-				const y = levelY(event.state);
-				ctx.lineTo(x, previousY);
-				ctx.lineTo(x, y);
-				previousY = y;
+			// A line where each edge can be seen, a band between the two levels where
+			// the net switched faster than that. Only what is in the window, and of
+			// that only what has been simulated: the line starts from what the net was
+			// already at, the last edge before it, and ends where the traces above do.
+			const shape = laneShape(trace.events, trace.bursts, first, last, toX, trace.opening);
+			ctx.strokeStyle = trace.colour;
+			ctx.beginPath();
+			for (const line of shape.lines) {
+				line.forEach(([x, state], i) => (i === 0 ? ctx.moveTo(x, levelY(state)) : ctx.lineTo(x, levelY(state))));
 			}
-			ctx.lineTo(toX(to), previousY);
 			ctx.stroke();
-
-			// Where the net was switching faster than a pixel: a band between the
-			// levels, which is what a scope shows of a signal it cannot resolve.
-			for (const burst of trace.bursts) {
-				const left = Math.max(toX(burst.from), plot.x);
-				const right = Math.min(toX(burst.to), plot.x + plot.w);
-				if (right <= left) continue;
-				ctx.globalAlpha = 0.45;
-				ctx.fillStyle = trace.colour;
-				ctx.fillRect(left, top, right - left, bottom - top);
-				ctx.globalAlpha = 1;
-			}
+			ctx.globalAlpha = 0.6;
+			ctx.fillStyle = trace.colour;
+			for (const [left, right] of shape.bands) ctx.fillRect(left, top, right - left, bottom - top);
+			ctx.globalAlpha = 1;
 
 			labels.push({ text: trace.label, y: (top + bottom) / 2 });
 		});
