@@ -2171,8 +2171,8 @@ function compileFresh(
 				if (unpowered) {
 					unpoweredChips++;
 					warnings.push(later('{name} is not powered: {reason} It does not answer.', { name, reason: unpowered }));
-					// With only GND off, DATA is still pulled up.
-					if (high !== undefined && high !== 0) pullUps();
+					// With only GND off, DATA is still pulled up, and with VCC on ground it is pulled down.
+					if (high !== undefined) pullUps();
 					break;
 				}
 				if (high !== undefined && low !== undefined) {

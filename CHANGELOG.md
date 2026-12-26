@@ -15,6 +15,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — A DHT22 wired the wrong way
+
+**A DHT22 with its VCC on ground holds its data wire low,** as the module does:
+its pull-ups are resistors to VCC, wherever that goes. They were left out of the
+circuit, so the pin that reads the wire could read it high.
+([#184](https://github.com/repath-sim/repath/pull/184))
+
 ### 26 December 2026 — A graphic display
 
 **A 128×64 OLED with an SSD1306,** the 0.96 inch module on I²C, is in the
