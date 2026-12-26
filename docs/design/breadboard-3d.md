@@ -36,9 +36,12 @@ one does. Where it only looks better, the flat one was enough.
 
 Three things do **not** change:
 
-- **Mechanical truth stays a non-goal.** No collisions, no physics, no legs
-  that bend under load, no part that falls out. Bodies may still pass through
-  each other. Only where a leg goes in matters.
+- **Mechanical truth stays a non-goal**, but for one rule. No physics, no legs
+  that bend under load, no part that falls out. What a bench never allows is
+  not allowed here either: a hole that a body is over takes no leg and no
+  jumper, and two bodies are not in the same place (`bodies.ts`, `room.ts`).
+  A body gives 1 mm on its legs. A hole right beside a body takes its pin, and
+  the sleeve leans away, as does a bare leg that passes over a plugged hole.
 - **No photographs and no photorealism.** No scanned textures, no ray traced
   shadows. Materials made in code, the colours the flat view already uses.
 - **Every part still needs a footprint**, and now a model as well.
@@ -845,8 +848,9 @@ Risks first:
   touch may need to snap to Top while a part is held.
 - **Two drawings of every part** is a standing cost, taken on knowingly (see
   "What becomes of the flat view").
-- **Bodies pass through each other.** In the flat view nobody sees it. In 3D
-  an LED standing in a resistor is plain. Still not solved here.
+- **Bodies take room.** Placing, moving and turning refuse what would put one
+  part in another, and a saved board that has it is told so as a mistake. A bare
+  leg or a jumper's wire can still pass through a body it crosses.
 - **`CanvasEditor`'s pointer code is moved** for step 6. It is delicate, and
   the schematic depends on it. The step changes no behaviour and has the
   schematic's tool and browser checks to say so.

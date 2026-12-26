@@ -31,6 +31,7 @@ import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } fr
 import { stripKey, type BoardMistake } from './mistakes';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf, type Module } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK } from './colours';
+import { BUTTON, DISC, LED, RESISTOR, TO92, TRIMMER, stands } from './bodies';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
 import { segmentDistance, type Body } from './edit';
@@ -79,12 +80,7 @@ export interface LiveBoard {
 	showLight: boolean;
 }
 
-/** A resistor's body, and the gap between the legs it needs to lie flat. */
-const RESISTOR = { length: 2 * PITCH, width: 0.7 * PITCH };
-/** An LED's dome, 5 mm across, a little less so the holes by it still show. */
-const LED_RADIUS = 0.55 * PITCH;
-const DISC_RADIUS = 0.5 * PITCH;
-/** How far a push button's body reaches past its legs. */
+/** How far past its legs a push button is pressed or picked. */
 const BUTTON_PAD = 0.3 * PITCH;
 
 /** Screen pixels for a width in world units, since the painter strokes in pixels. */
@@ -478,17 +474,17 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 	const mid = middle(a, b);
 	// Off to one side of the legs, square to them, so the name is not on the body.
 	const normal = span > 0 ? { x: -(b.y - a.y) / span, y: (b.x - a.x) / span } : { x: 0, y: -1 };
-	let reach = DISC_RADIUS;
+	let reach = DISC.radius;
 
 	if (instance.kind === 'resistor') {
 		// Shorter than its body, it stands up on its first leg.
-		const standing = span < RESISTOR.length + 0.2 * PITCH;
+		const standing = stands(span, RESISTOR.length);
 		const body = standing ? a : mid;
 		drawLegs(painter, body, standing ? [b] : [a, b]);
-		const length = standing ? RESISTOR.width : RESISTOR.length;
-		reach = standing ? RESISTOR.width / 2 : RESISTOR.width / 2 + 2;
+		const length = standing ? 2 * RESISTOR.radius : RESISTOR.length;
+		reach = standing ? RESISTOR.radius : RESISTOR.radius + 2;
 		painter.transformed(body, angle, () => {
-			const r = RESISTOR.width / 2;
+			const r = RESISTOR.radius;
 			const ink = { color: BOARD_COLOURS.resistor };
 			if (standing) {
 				painter.circle({ x: 0, y: 0 }, r, ink, { color: fault ?? '#9b8a68', width: 1 });
@@ -519,18 +515,25 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 		});
 	} else if (instance.kind === 'led') {
 		drawLegs(painter, mid, [a, b]);
-		reach = LED_RADIUS;
+		reach = LED.radius;
 		painter.transformed(mid, angle, () => {
 			const ink = ledInk(instance.params.colour);
-			painter.circle({ x: 0, y: 0 }, LED_RADIUS, { color: ink, alpha: 0.85 }, { color: fault ?? '#00000066', width: fault ? 1.5 : 1 });
+			painter.circle({ x: 0, y: 0 }, LED.radius, { color: ink, alpha: 0.85 }, { color: fault ?? '#00000066', width: fault ? 1.5 : 1 });
 			// The flat side of the rim, by the cathode.
-			const flat = LED_RADIUS * 0.8;
-			const chord = Math.sqrt(LED_RADIUS ** 2 - flat ** 2);
+			const flat = LED.radius * 0.8;
+			const chord = Math.sqrt(LED.radius ** 2 - flat ** 2);
 			painter.line({ x: flat, y: -chord }, { x: flat, y: chord }, { color: '#00000088', width: px(painter, 1.5) });
 		});
 	} else {
 		drawLegs(painter, mid, [a, b]);
-		painter.circle(mid, DISC_RADIUS, { color: BOARD_COLOURS.capacitor }, { color: fault ?? '#9a6420', width: fault ? 1.5 : 1 });
+		reach = DISC.thick / 2 + 2;
+		painter.transformed(mid, angle, () => {
+			const r = DISC.thick / 2;
+			const end = DISC.radius - r;
+			const edge = new Path2D(`M${-end} ${-r} H${end} A${r} ${r} 0 0 1 ${end} ${r} H${-end} A${r} ${r} 0 0 1 ${-end} ${-r} Z`);
+			painter.fillPath(edge, { color: BOARD_COLOURS.capacitor });
+			painter.strokePath(edge, { color: fault ?? '#9a6420', width: fault ? 1.5 : 1 });
+		});
 	}
 
 	const gap = reach + 0.45 * PITCH;
@@ -598,13 +601,25 @@ function around(points: readonly Point[], pad: number): Rect {
 
 const centre = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-/** A tactile push button: a square body over its four legs, the cap in the middle. */
+/** A square body's four corners' box, about the middle of some legs. */
+const squareOver = (legs: readonly Point[], side: number): Rect => around([centre(around(legs, 0))], side / 2);
+
+/** A tactile push button: a square body between its four legs, the cap in the middle. */
 function drawButton(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null): void {
-	const body = around(legs, BUTTON_PAD);
+	const body = squareOver(legs, BUTTON.side);
+	drawTucked(painter, body, legs);
 	painter.rect(body, { color: BOARD_COLOURS.button }, { color: fault ?? '#000000', width: fault ? 1.5 : 1 });
-	for (const leg of legs) painter.rect({ x: leg.x - 3, y: leg.y - 3, w: 6, h: 6 }, { color: BOARD_COLOURS.leg });
-	painter.circle(centre(body), buttonCap(body), { color: BOARD_COLOURS.cap }, { color: '#000000', width: 1 });
-	drawName(painter, instance.name, { x: body.x + body.w / 2, y: body.y + body.h + 0.45 * PITCH });
+	painter.circle(centre(body), BUTTON.cap.radius, { color: BOARD_COLOURS.cap }, { color: '#000000', width: 1 });
+	drawName(painter, instance.name, { x: body.x + body.w / 2, y: around(legs, 0).y + around(legs, 0).h + 0.75 * PITCH });
+}
+
+/** Legs that come out of a body's side: each from its hole to the nearest point of the body. */
+function drawTucked(painter: Painter, body: Rect, legs: readonly Point[]): void {
+	const clamp = (value: number, from: number, size: number) => Math.min(Math.max(value, from), from + size);
+	for (const leg of legs) {
+		painter.line(leg, { x: clamp(leg.x, body.x, body.w), y: clamp(leg.y, body.y, body.h) }, { color: BOARD_COLOURS.leg, width: px(painter, 2.5) });
+		painter.rect({ x: leg.x - 3, y: leg.y - 3, w: 6, h: 6 }, { color: BOARD_COLOURS.leg });
+	}
 }
 
 /**
@@ -635,17 +650,6 @@ export function buttonAt(table: Table, breadboard: Breadboard, schematic: Schema
 	);
 	return found?.id ?? null;
 }
-
-/** The radius of a push button's cap, for a body of this size. */
-function buttonCap(body: Rect): number {
-	return Math.min(body.w, body.h) * 0.3;
-}
-
-/** The radius of a trimmer's round body. */
-const POT_RADIUS = 1.3 * PITCH;
-
-/** A TO-92 case, 4.8 mm across: its radius, and how far its flat is from the middle. */
-const TO92 = { radius: 0.95 * PITCH, flat: 0.5 * PITCH };
 
 const boxBody = (bounds: Rect): Body => ({
 	bounds,
@@ -679,8 +683,8 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		case 'resistor': {
 			const [a, b] = legs;
 			const span = Math.hypot(b.x - a.x, b.y - a.y);
-			if (span < RESISTOR.length + 0.2 * PITCH) return roundBody(a, RESISTOR.width / 2, [b]);
-			const r = RESISTOR.width / 2;
+			if (stands(span, RESISTOR.length)) return roundBody(a, 2 * RESISTOR.radius / 2, [b]);
+			const r = RESISTOR.radius;
 			return {
 				bounds: around([a, b], r),
 				hit: (p, tolerance) => segmentDistance(p, a, b) <= r + tolerance
@@ -692,9 +696,9 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 			return { bounds: around([a, b], radius), hit: (p, tolerance) => segmentDistance(p, a, b) <= radius + tolerance };
 		}
 		case 'led':
-			return roundBody(middle(legs[0], legs[1]), LED_RADIUS, legs);
+			return roundBody(middle(legs[0], legs[1]), LED.radius, legs);
 		case 'capacitor':
-			return roundBody(middle(legs[0], legs[1]), DISC_RADIUS, legs);
+			return roundBody(middle(legs[0], legs[1]), DISC.radius, legs);
 		case 'battery': {
 			const at = table.batteries.get(instance.id);
 			if (!at) return null;
@@ -704,7 +708,7 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		case 'pushbutton':
 			return boxBody(around(legs, BUTTON_PAD));
 		case 'potentiometer':
-			return roundBody(centre(around(legs, 0)), POT_RADIUS, []);
+			return boxBody(squareOver(legs, TRIMMER.side));
 		case 'temperature':
 		case 'npn':
 		case 'pnp':
@@ -715,25 +719,25 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 	return plugged ? boxBody(pluggedBounds(plugged, legs)) : null;
 }
 
-/** A trimmer: a round body over its three legs, the knob turned to where the wiper is. */
+/** A trimmer: a square body over its three legs, the knob turned to where the wiper is. */
 function drawPot(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null): void {
-	const box = around(legs, 0);
-	const at = centre(box);
-	const radius = POT_RADIUS;
-	drawLegs(painter, at, legs);
-	painter.circle(at, radius, { color: BOARD_COLOURS.trimmer }, { color: fault ?? '#1d3c6c', width: fault ? 1.5 : 1 });
-	painter.circle(at, radius * 0.55, { color: BOARD_COLOURS.knob });
+	const body = squareOver(legs, TRIMMER.side);
+	const at = centre(body);
+	const radius = TRIMMER.shaft.radius;
+	drawTucked(painter, body, legs);
+	painter.rect(body, { color: BOARD_COLOURS.trimmer }, { color: fault ?? '#1d3c6c', width: fault ? 1.5 : 1 });
+	painter.circle(at, radius, { color: BOARD_COLOURS.knob });
 	// A quarter of a turn either side of straight up is the end of the track.
 	const axis = Math.atan2(legs[legs.length - 1].y - legs[0].y, legs[legs.length - 1].x - legs[0].x);
 	const position = Math.min(Math.max(Number(instance.params.position ?? 0.5), 0), 1);
 	const turn = axis - Math.PI / 2 + (position - 0.5) * 1.5 * Math.PI;
-	const slot = radius * 0.5;
+	const slot = radius * 0.9;
 	painter.line(
 		{ x: at.x - Math.cos(turn) * slot * 0.4, y: at.y - Math.sin(turn) * slot * 0.4 },
 		{ x: at.x + Math.cos(turn) * slot, y: at.y + Math.sin(turn) * slot },
 		{ color: '#1b1d21', width: px(painter, 2.5) }
 	);
-	drawName(painter, instance.name, { x: at.x, y: at.y + radius + 0.45 * PITCH });
+	drawName(painter, instance.name, { x: at.x, y: body.y + body.h + 0.45 * PITCH });
 }
 
 /** A TO-92 case from above: round behind, cut flat in front, over three legs in a row. */
@@ -792,14 +796,14 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		if (instance.kind === 'pushbutton') {
 			if (!live.pressed.has(instance.id)) continue;
 			const body = around(legs, BUTTON_PAD);
-			painter.circle(centre(body), buttonCap(body) * 0.8, { color: view.theme.accent }, { color: '#000000', width: 1 });
+			painter.circle(centre(body), BUTTON.cap.radius * 0.8, { color: view.theme.accent }, { color: '#000000', width: 1 });
 			continue;
 		}
 		const at = middle(legs[0], legs[1]);
 		const burn = live.burnouts.get(instance.id);
 		if (burn && live.time >= burn.time) {
 			// The failure is a fact about the circuit, not a lighting effect: drawn whatever the light toggle says.
-			painter.circle(at, LED_RADIUS, { color: CHAR }, { color: CRACK, width: 1 });
+			painter.circle(at, LED.radius, { color: CHAR }, { color: CRACK, width: 1 });
 			painter.polyline(
 				[
 					{ x: at.x - 6, y: at.y - 5 },

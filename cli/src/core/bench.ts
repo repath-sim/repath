@@ -9,7 +9,8 @@
  * It is greedy, and draws no lots: the same circuit gets the same board.
  */
 
-import { parseHole, PITCH, stripOf, STRIPS, type Board } from '$lib/breadboard/board';
+import { holePoint, parseHole, PITCH, stripOf, STRIPS, type Board } from '$lib/breadboard/board';
+import { bodyOn, clash, covers, type Body } from '$lib/breadboard/bodies';
 import { restingSteps } from '$lib/breadboard/edit';
 import { footprintOf, socketsOf } from '$lib/breadboard/footprints';
 import {
@@ -89,6 +90,9 @@ class Bench {
 	private readonly bodies: Rect[] = [];
 	/** Holes under a board that is plugged in: nothing is put in one that nobody asked for. */
 	private readonly hidden = new Set<End>();
+	/** The bodies over the board, and the holes each is over: those take nothing, asked for or not. */
+	private readonly solid: Array<{ name: string; body: Body }> = [];
+	private readonly under = new Map<End, string>();
 	private readonly placed = new Map<string, { legs: Record<string, End | LegEnd>; rotation: Rotation }>();
 	private readonly jumpers: Array<{ from: End; to: End; colour: JumperColour } | Jumper> = [];
 	/** Conductors that are one with another: a child to its parent. */
@@ -260,6 +264,8 @@ class Bench {
 			const there = this.taken.get(hole) ?? (used.has(hole) ? 'another of its legs' : undefined);
 			if (there) return { code: 'hole_taken', leg, message: `${hole} already has ${there} in it. One leg or jumper to a hole.` };
 			used.add(hole);
+			const over = this.under.get(hole);
+			if (over) return { code: 'hole_covered', leg, message: `${hole} is under ${over}. Nothing goes in it.` };
 			const strip = stripOf(hole)!;
 			const net = this.legNet(instance, { pin });
 			const own = mine.get(strip);
@@ -274,7 +280,44 @@ class Bench {
 			}
 			mine.set(strip, { net, pin });
 		}
-		return null;
+		return this.noRoomFor(instance, holes);
+	}
+
+	/** The body of a part with its legs in these holes; null until every leg has one. */
+	private solidOf(instance: Instance, holes: Holes): Body | null {
+		const legs = footprintOf(instance.kind)!.legs;
+		if (!legs.every(({ name }) => holes[name])) return null;
+		return bodyOn(instance, legs.map(({ name }) => holePoint(this.base, holes[name])!));
+	}
+
+	/** Why the body over these legs does not fit on the board, or null. */
+	private noRoomFor(instance: Instance, holes: Holes): (Fault & { leg: string }) | null {
+		const body = this.solidOf(instance, holes);
+		if (!body) return null;
+		const leg = footprintOf(instance.kind)!.legs[0].name;
+		for (const [end, what] of this.taken) {
+			if (isSocket(end) || !covers(body, holePoint(this.base, end)!)) continue;
+			return { code: 'hole_covered', leg, message: `The body of ${instance.name} would be over ${end}, which has ${what} in it.` };
+		}
+		const hit = this.solid.find((other) => clash(body, other.body));
+		return hit ? { code: 'bodies_clash', leg, message: `${instance.name} would hit ${hit.name}.` } : null;
+	}
+
+	/**
+	 * Whether putting a part there would leave a strip in use with no hole a
+	 * jumper can go in, its own strips among them.
+	 */
+	private shutsOff(instance: Instance, holes: Holes): boolean {
+		const body = this.solidOf(instance, holes);
+		const legs = new Set(Object.values(holes));
+		const mine = new Set([...legs].map((hole) => stripOf(hole)!));
+		for (const [strip, all] of STRIP_HOLES) {
+			if (isRail(strip) || (!mine.has(strip) && this.carried(strip) === undefined)) continue;
+			const free = all.filter((hole) => !this.taken.has(hole) && !this.under.has(hole) && !legs.has(hole));
+			if (free.length === 0) continue;
+			if (body && free.every((hole) => covers(body, holePoint(this.base, hole)!))) return true;
+		}
+		return false;
 	}
 
 	private somethingIn(strip: string): string {
@@ -304,6 +347,15 @@ class Bench {
 			this.bodies.push(body);
 			if (isBoard(instance)) {
 				for (const hole of [...STRIP_HOLES.values()].flat()) if (within(body, spotOf(hole))) this.hidden.add(hole);
+			}
+			const solid = this.solidOf(instance, holes);
+			if (solid) {
+				this.solid.push({ name: instance.name, body: solid });
+				for (const hole of [...STRIP_HOLES.values()].flat()) {
+					if (!covers(solid, holePoint(this.base, hole)!)) continue;
+					this.under.set(hole, instance.name);
+					this.hidden.add(hole);
+				}
 			}
 		}
 		this.placed.set(instance.name, { legs: { ...holes }, rotation });
@@ -364,7 +416,7 @@ class Bench {
 			// A button lies across the channel. On one side of it, its legs share strips.
 			cost += 3;
 		}
-		if (cost >= enough || this.trouble(instance, holes)) return Infinity;
+		if (cost >= enough || this.trouble(instance, holes) || this.shutsOff(instance, holes)) return Infinity;
 
 		const mine = new Set(ends.map((hole) => stripOf(hole)!));
 		for (const leg of footprint.legs) {
@@ -500,7 +552,7 @@ class Bench {
 		let least = Infinity;
 		for (const [strip, holes] of STRIP_HOLES) {
 			if (isRail(strip) || this.carried(strip) !== undefined) continue;
-			if (holes.some((hole) => this.taken.has(hole) || this.covered(hole))) continue;
+			if (holes.some((hole) => this.taken.has(hole) || this.hidden.has(hole) || this.covered(hole))) continue;
 			const p = spotOf(holes[2]);
 			const crowd = besides(holes[2]).filter((beside) => this.carried(beside) !== undefined).length;
 			const away = Math.hypot(p.x - from.x, p.y - from.y) + crowd * 2;
@@ -590,6 +642,11 @@ class Bench {
 			this.faults.push({ code: 'hole_taken', at, message: `${end} already has ${there} in it. One leg or jumper to a hole.` });
 			return null;
 		}
+		const over = this.under.get(end);
+		if (over) {
+			this.faults.push({ code: 'hole_covered', at, message: `${end} is under ${over}. Nothing goes in it.` });
+			return null;
+		}
 		this.taken.set(end, 'a jumper');
 		return end;
 	}
@@ -637,7 +694,7 @@ class Bench {
 		let kept = jumpers.filter(({ from, to }) =>
 			[from, to].every((end) => {
 				const name = nameOf(end);
-				return name === null ? !('on' in end) : !this.taken.has(name) && (!isSocket(name) || this.sockets.has(name));
+				return name === null ? !('on' in end) : !this.taken.has(name) && !this.under.has(name) && (!isSocket(name) || this.sockets.has(name));
 			})
 		);
 		// One whose leg is gone leads nowhere now. One that never led anywhere is somebody's own business.

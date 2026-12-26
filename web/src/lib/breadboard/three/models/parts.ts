@@ -10,6 +10,8 @@
 import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance, Point } from '../../../schematic/model';
 import { BAND_INK, resistorBands } from '../../bands';
+import * as bodies from '../../bodies';
+import { flangeOutline } from '../../bodies';
 import { BOARD_COLOURS, JUMPER_INK, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { BATTERY_BODY, batterySnaps } from '../../table';
@@ -36,13 +38,69 @@ export interface PartSite {
 	body?: Point;
 	/** How high the surface is under a table point: what a battery's lead lies on. */
 	ground?: (x: number, z: number) => number;
+	/** Where jumpers are plugged in: a bare leg that passes over one is pushed to its side. */
+	plugs?: readonly Point[];
 }
 
 /** A part's leg, 0.6 mm wire, and how round its bends are. */
 const LEG = { radius: 0.3 * MM, sides: 7, bend: 0.8 * MM };
 
-/** A resistor's body: 6.3 mm long and 2.4 mm thick at its ends, where the caps are under the lacquer, and a little less between them. */
-export const RESISTOR = { length: 6.3 * MM, radius: 1.2 * MM, waist: 0.98 * MM };
+/**
+ * How near the middle of a hole a leg can pass before the sleeve in it is in
+ * the way, how high that reaches, and how far along the leg the push lasts.
+ */
+const PLUG = { near: 1.5 * MM, top: 6 * MM, full: 1.4 * MM, gone: 2.6 * MM, end: 0.8 * MM, step: 0.4 * MM };
+
+/** A leg's path, bent round the jumpers in the holes it passes over, as a bare leg is pushed aside. Its ends stay. */
+function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
+	const foot = Math.min(path[0][1], path[path.length - 1][1]);
+	const points: Vec3[] = [path[0]];
+	for (let i = 1; i < path.length; i++) {
+		const [a, b] = [path[i - 1], path[i]];
+		const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / PLUG.step));
+		for (let k = 1; k <= steps; k++) points.push([a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps, a[2] + ((b[2] - a[2]) * k) / steps]);
+	}
+	// How far along the leg each point is, seen from above.
+	const along = [0];
+	for (let i = 1; i < points.length; i++) along.push(along[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][2] - points[i - 1][2]));
+	const total = along[along.length - 1];
+
+	const pushes = plugs.flatMap((plug) => {
+		let nearest: { at: number; by: number; x: number; z: number } | null = null;
+		let least = PLUG.near;
+		for (let i = 1; i < points.length; i++) {
+			const [a, b] = [points[i - 1], points[i]];
+			const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+			const length = Math.hypot(dx, dz);
+			if (length < 1e-9) continue;
+			const t = Math.max(0, Math.min(1, ((plug.x - a[0]) * dx + (plug.y - a[2]) * dz) / (length * length)));
+			const away = Math.hypot(plug.x - a[0] - t * dx, plug.y - a[2] - t * dz);
+			const at = along[i - 1] + t * length;
+			if (away >= least || at < PLUG.end || at > total - PLUG.end || a[1] - foot >= PLUG.top) continue;
+			least = away;
+			// To the side of the leg away from the hole: straight under it, to one.
+			const side = (plug.x - a[0]) * dz - (plug.y - a[2]) * dx > 0 ? -1 : 1;
+			nearest = { at, by: PLUG.near - away, x: (side * dz) / length, z: (-side * dx) / length };
+		}
+		return nearest ? [nearest] : [];
+	});
+	if (pushes.length === 0) return path;
+
+	return points.map((p, i): Vec3 => {
+		const held = Math.min(1, along[i] / PLUG.end, (total - along[i]) / PLUG.end);
+		let [x, z] = [0, 0];
+		// The most that any one hole asks: two side by side push once.
+		for (const push of pushes) {
+			const share = Math.min(1, Math.max(0, (PLUG.gone - Math.abs(along[i] - push.at)) / (PLUG.gone - PLUG.full)));
+			const by = push.by * share * Math.max(0, held);
+			if (by > Math.hypot(x, z)) [x, z] = [push.x * by, push.z * by];
+		}
+		return [p[0] + x, p[1], p[2] + z];
+	});
+}
+
+/** A resistor's body, thick at its ends, where the caps are under the lacquer, and a little less between them. */
+export const RESISTOR = { ...bodies.RESISTOR, waist: 0.98 * MM };
 /** Half of it, as distances from its middle and how thick it is there: rounded off at the tip. */
 const RESISTOR_HALF: ReadonlyArray<readonly [number, number]> = [
 	[1.3 * MM, RESISTOR.waist],
@@ -56,34 +114,18 @@ const RESISTOR_SIDES = 16;
 /** A band: how wide, where the first is from the end, and from one to the next. */
 const BAND = { width: 0.5 * MM, first: 1.25 * MM, step: 0.85 * MM, proud: 0.05 * MM };
 
-/** A 5 mm LED: its lens, the flange under it, and how far it stands clear of the board. */
-export const LED = {
-	radius: 2.5 * MM,
-	body: 5.1 * MM,
-	flange: { radius: 2.9 * MM, height: 1 * MM, flat: 2.4 * MM },
-	clear: 4 * MM,
-	/** Its legs, a tenth of an inch apart where they leave it. */
-	legs: 1.27 * MM,
-	/** How much shorter the cathode's leg is than the anode's. */
-	shorter: 2 * MM
-};
+/** A 5 mm LED, with its legs a tenth of an inch apart where they leave it, the cathode's the shorter. */
+export const LED = { ...bodies.LED, legs: 1.27 * MM, shorter: 2 * MM };
 /** As many round the lens as round the dome on it. */
 const LENS_SIDES = 24;
-const FLANGE_SIDES = 40;
 
-/** A ceramic disc, 5 mm across and 2 mm thick. */
-const DISC = { radius: 2.5 * MM, thick: 2 * MM, clear: 2 * MM, sides: 24 };
+const DISC = { ...bodies.DISC, sides: 24 };
 /** One digit of its code. */
 const DIGIT = { width: 0.86 * MM, height: 1.29 * MM };
 
-/** A tactile push button: a 6 mm square body 3.5 mm high, a plate on it, a cap that travels. */
-export const BUTTON = { side: 6 * MM, height: 3.5 * MM, clear: 0.3 * MM, plate: 0.3 * MM, cap: { radius: 1.75 * MM, height: 1.5 * MM } };
-
-/** A trimmer: a 9.5 mm square body 5 mm high, a shaft with a slot. */
-export const TRIMMER = { side: 9.5 * MM, height: 5 * MM, clear: 1 * MM, shaft: { radius: 3 * MM, height: 1.6 * MM }, slot: { length: 4.4 * MM, width: 0.8 * MM, height: 0.3 * MM } };
-
-/** A TO-92 case: 4.8 mm across, its front cut flat, standing on its three legs. */
-const TO92 = { radius: 2.4 * MM, flat: 1.25 * MM, height: 4.6 * MM, clear: 3 * MM, legs: 1.27 * MM };
+export const BUTTON = bodies.BUTTON;
+export const TRIMMER = { ...bodies.TRIMMER, slot: { length: 4.4 * MM, width: 0.8 * MM, height: 0.3 * MM } };
+const TO92 = { ...bodies.TO92, legs: 1.27 * MM };
 
 /** A 9 V block lying on the table is 17.5 mm high. */
 export const BATTERY_HEIGHT = 17.5 * MM;
@@ -91,6 +133,8 @@ export const BATTERY_HEIGHT = 17.5 * MM;
 const CASE = { bevel: 1.5 * MM, rim: 0.7 * MM, proud: 0.12 * MM };
 /** Its snaps, out of its end: the round stud is plus, the wide open one minus. */
 export const SNAP = { length: 2.6 * MM, plus: 2.9 * MM, minus: 4 * MM };
+
+export { flangeOutline };
 
 /** A leg through some points, its bends rounded. Closed at its ends when one of them is seen. */
 const leg = (points: readonly Vec3[], capped = false): Piece => ({
@@ -195,7 +239,7 @@ function axial(legs: readonly LegPoint[], { length, radius }: { length: number; 
 	const way = along(a, b);
 	const top = Math.max(a[1], b[1]);
 	// Too close for it to lie between them, it stands on its first leg, the other bent over to it.
-	if (way.span < length + 2 * MM) {
+	if (bodies.stands(way.span, length)) {
 		const foot = top + 1 * MM;
 		const head = foot + length;
 		const over = head + 1.5 * MM;
@@ -218,29 +262,6 @@ function axial(legs: readonly LegPoint[], { length, radius }: { length: number; 
 		...body(centre, direction),
 		{ ...shadow(centre[0] - length / 2, centre[2] - radius, length, 2 * radius, 1.6 * MM, top), at: { position: [centre[0], top + SKIN / 2, centre[2]], quaternion: facing(way.x, way.z) } }
 	];
-}
-
-/**
- * A circle with one side cut flat, as an LED's flange is by its cathode:
- * `flat` from the centre along a direction. The flat is one straight edge,
- * with no point along it.
- */
-export function flangeOutline(radius: number, flat: number, toward: { x: number; z: number }): Vec2[] {
-	const ring = Array.from({ length: FLANGE_SIDES }, (_, i) => {
-		const angle = (i / FLANGE_SIDES) * 2 * Math.PI;
-		const x = radius * Math.cos(angle);
-		const y = radius * Math.sin(angle);
-		const past = x * toward.x + y * toward.z - flat;
-		return past > 0 ? { x: x - past * toward.x, y: y - past * toward.z, cut: true } : { x, y, cut: false };
-	});
-	// Of the points moved onto the flat, only its two ends are corners.
-	const kept = ring.filter((point, i) => {
-		if (!point.cut) return true;
-		const before = ring[(i + ring.length - 1) % ring.length];
-		const after = ring[(i + 1) % ring.length];
-		return !before.cut || !after.cut;
-	});
-	return kept.map(({ x, y }) => ({ x, y }));
 }
 
 /** What is inside a lens: the cathode's post is the wide one with the cup that holds the die, the anode's the thin one beside it. */
@@ -668,6 +689,15 @@ function to92(legs: readonly LegPoint[]): Piece[] {
  * a kind with no model.
  */
 export function partPieces(instance: Instance, legs: readonly LegPoint[], site: PartSite = {}): Piece[] {
+	const pieces = modelled(instance, legs, site);
+	const { plugs = [] } = site;
+	if (plugs.length === 0 || instance.kind === 'battery') return pieces;
+	return pieces.map((piece) =>
+		piece.shape === 'tube' && piece.material === 'metal' ? { ...piece, geometry: { ...piece.geometry, path: giveWay(piece.geometry.path, plugs) } } : piece
+	);
+}
+
+function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite): Piece[] {
 	switch (instance.kind) {
 		case 'resistor':
 			return resistor(instance, legs);
