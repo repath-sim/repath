@@ -1053,6 +1053,7 @@
 		"Wiper position": "Posición del cursor",
 		"Wire": "Cable",
 		"XOR gives the sum, AND gives the carry. No carry input. Both switches start high: sum 0, carry 1. Click a switch to flip it.": "XOR da la suma, AND da el acarreo. Sin entrada de acarreo. Los dos interruptores empiezan en alto: suma 0, acarreo 1. Haga clic en un interruptor para cambiarlo.",
+		"Yellow and blue": "Amarillo y azul",
 		"Zener (1N4733A)": "Zener (1N4733A)",
 		"Zener regulator": "Regulador Zener",
 		"Zigzag resistors and shaped gates (IEEE 315)": "Resistores en zigzag y compuertas con forma propia (IEEE 315)",

@@ -138,8 +138,10 @@ class Bench {
 		}
 		if (faults.length > start) return;
 
-		// What was asked for first, then what is there and stays, then what may have to move.
-		const legged = [...this.instances.values()].filter((instance) => footprintOf(instance.kind));
+		// What was asked for first, then what is there and stays, then what may have to move. A board before the rest: they keep out from under it.
+		const legged = [...this.instances.values()]
+			.filter((instance) => footprintOf(instance.kind))
+			.sort((a, b) => Number(isBoard(b)) - Number(isBoard(a)));
 		const unsaid = legged.filter((instance) => !this.asked(instance));
 		const mayMove = (instance: Instance) => (ask.changed?.has(instance.name) ? 1 : 0);
 		const loose = unsaid.sort((a, b) => mayMove(a) - mayMove(b)).filter((instance) => !this.stays(instance));
@@ -211,7 +213,7 @@ class Bench {
 			this.faults.push({ ...fault, at: `${at}.${leg}` });
 			return true;
 		}
-		const way = whole ? ways[0] : this.best(instance, ways);
+		const way = whole ? ways[0] : this.best(instance, ways, holes);
 		if (way) this.put(instance, way);
 		else {
 			this.faults.push({
@@ -330,10 +332,12 @@ class Bench {
 		this.put(instance, best);
 	}
 
-	private best(instance: Instance, ways: readonly Way[]): Way | null {
+	/** The best of these ways, with no leg under a board but one that was asked for there. */
+	private best(instance: Instance, ways: readonly Way[], given: Holes = {}): Way | null {
 		let best: Way | null = null;
 		let least = Infinity;
 		for (const way of ways) {
+			if (Object.entries(way.holes).some(([leg, hole]) => !given[leg] && this.hidden.has(hole))) continue;
 			const cost = this.cost(instance, way.holes, least);
 			if (cost < least) [best, least] = [way, cost];
 		}
