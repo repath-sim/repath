@@ -20,7 +20,7 @@ then. Each group's date is the day its last entry reached `main`.
 **A jumper no longer goes through a part or through another wire.** In 3D it
 arches higher over what is under it, or bows a little to one side when height
 is not enough, and the leg of a resistor or a diode goes up over a part it
-crosses. ([#PR](https://github.com/repath-sim/repath/pull/PR))
+crosses. ([#192](https://github.com/repath-sim/repath/pull/192))
 
 ### 26 December 2026 — Sketches run twice as fast
 
