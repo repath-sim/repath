@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-use crate::avr::{self, AnalogPins, Mcu, Pin, PinNets, UsbSerial};
+use crate::avr::{self, AnalogPins, Mcu, Model, Pin, PinNets, UsbSerial};
 use crate::bridge::{LogicFamily, SupplyTap};
 use crate::buzzer::Buzzer;
 use crate::circuit::Circuit;
@@ -420,8 +420,9 @@ pub struct McuPinSpec {
     pub output: Option<String>,
     #[serde(default)]
     pub pullup: Option<String>,
-    /// The analog node the pin is on, for the converter to measure: PC0 to
-    /// PC5 only, which are ADC0 to ADC5.
+    /// The analog node the pin is on, for the converter to measure: only a pin
+    /// that is an input of it, PC0 to PC5 of an ATmega328P, PF0 to PF7 and PK0 to
+    /// PK7 of an ATmega2560.
     #[serde(default)]
     pub analog: Option<String>,
 }
@@ -508,7 +509,7 @@ pub enum Device {
     /// A microcontroller running a program. See `avr::Mcu`.
     Mcu {
         name: String,
-        /// Only `atmega328p` so far.
+        /// `atmega328p` or `atmega2560`.
         #[serde(default = "default_mcu_model")]
         model: String,
         /// The program, as the Intel HEX text a toolchain writes.
@@ -536,7 +537,7 @@ pub enum Device {
         #[serde(default)]
         agnd: Option<String>,
         /// What runs before the program after a reset: `optiboot`, an Uno's
-        /// bootloader, or nothing, a bare chip.
+        /// bootloader, `stk500v2`, a Mega 2560's, or nothing, a bare chip.
         #[serde(default)]
         bootloader: Option<String>,
     },
@@ -545,8 +546,9 @@ pub enum Device {
     UsbSerial { name: String, output: String },
     /// A 16×2 character LCD on an I2C backpack. See `i2c::LcdModule`.
     ///
-    /// It is on a microcontroller's bus when its SDA net is that chip's PC4
-    /// and its SCL net its PC5, as the input or the output side of the pin;
+    /// It is on a microcontroller's bus when its SDA net is on that chip's SDA pin,
+    /// PC4 or an ATmega2560's PD1, and its SCL net on its SCL, PC5 or PD0, as the
+    /// input or the output side of the pin;
     /// anywhere else nobody talks to it, and it stays as it powered up.
     I2cLcd {
         name: String,
@@ -668,10 +670,15 @@ fn drawn_by(
 }
 
 /// Whether `net` is one of the nets a microcontroller's `pin` reaches.
-fn reaches(pins: &BTreeMap<String, McuPinSpec>, pin: &str, net: Option<&String>) -> bool {
+fn reaches(
+    model: Model,
+    pins: &BTreeMap<String, McuPinSpec>,
+    pin: Pin,
+    net: Option<&String>,
+) -> bool {
     let Some(net) = net else { return false };
     pins.iter().any(|(name, spec)| {
-        Pin::parse(name) == Pin::parse(pin)
+        model.pin(name) == Some(pin)
             && (spec.input.as_ref() == Some(net) || spec.output.as_ref() == Some(net))
     })
 }
@@ -859,10 +866,11 @@ impl Netlist {
     /// masters is not simulated, so a second is not one of its masters.
     fn i2c_master(&self, sda: Option<&String>, scl: Option<&String>) -> Option<&str> {
         self.devices.iter().find_map(|device| match device {
-            Device::Mcu { name, pins, .. }
-                if reaches(pins, "PC4", sda) && reaches(pins, "PC5", scl) =>
-            {
-                Some(name.as_str())
+            Device::Mcu { name, model, pins, .. } => {
+                let model = Model::parse(model)?;
+                let [data, clock] = model.i2c_pins();
+                (reaches(model, pins, data, sda) && reaches(model, pins, clock, scl))
+                    .then_some(name.as_str())
             }
             _ => None,
         })
@@ -1203,20 +1211,19 @@ impl Netlist {
             } => {
                 let bad_value =
                     |reason: String| NetlistError::BadValue { component: name.clone(), reason };
-                if !model.eq_ignore_ascii_case("atmega328p") {
+                let Some(model) = Model::parse(model) else {
                     return Err(bad_value(format!(
-                        "'{model}' is not simulated; only atmega328p is"
+                        "'{model}' is not simulated; only atmega328p and atmega2560 are"
+                    )));
+                };
+                if let Some(b) = bootloader
+                    && !b.eq_ignore_ascii_case(model.bootloader())
+                {
+                    return Err(bad_value(format!(
+                        "'{b}' is not a simulated bootloader; only {} is",
+                        model.bootloader()
                     )));
                 }
-                let optiboot = match bootloader.as_deref() {
-                    None => false,
-                    Some(b) if b.eq_ignore_ascii_case("optiboot") => true,
-                    Some(b) => {
-                        return Err(bad_value(format!(
-                            "'{b}' is not a simulated bootloader; only optiboot is"
-                        )));
-                    }
-                };
                 if !(frequency.is_finite() && *frequency > 0.0) {
                     return Err(bad_value(format!(
                         "the clock must be a positive frequency, not {frequency}"
@@ -1224,10 +1231,10 @@ impl Netlist {
                 }
                 // Parsed against the flash size, so a program for a bigger part
                 // is refused on the line that does not fit.
-                let image = avr::hex::parse(firmware, avr::FLASH_BYTES).map_err(|e| {
+                let image = avr::hex::parse(firmware, model.flash_bytes()).map_err(|e| {
                     bad_value(format!(
                         "not a valid program for {} KB of flash: {e}",
-                        avr::FLASH_BYTES / 1024
+                        model.flash_bytes() / 1024
                     ))
                 })?;
                 let mut connected = Vec::with_capacity(pins.len());
@@ -1238,37 +1245,35 @@ impl Netlist {
                     ..Default::default()
                 };
                 for (pin_name, spec) in pins {
-                    if let Some(channel) = avr::analog_only(pin_name) {
-                        if spec.input.is_some() || spec.output.is_some() || spec.pullup.is_some() {
-                            return Err(NetlistError::BadTerminals {
-                                component: name.clone(),
-                                reason: format!("{pin_name} is an analog input only"),
-                            });
-                        }
-                        analog.channels[channel] = spec.analog.as_ref().map(|n| self.node(c, n));
-                        continue;
-                    }
-                    let Some(pin) = Pin::parse(pin_name) else {
-                        return Err(NetlistError::BadTerminals {
-                            component: name.clone(),
-                            reason: format!(
-                                "an ATmega328P has no pin '{pin_name}'; its port pins are \
-                                 PB0-PB7, PC0-PC5 and PD0-PD7, and its analog inputs \
-                                 ADC6 and ADC7"
-                            ),
-                        });
+                    let (pin, channel) = (model.pin(pin_name), model.adc_channel(pin_name));
+                    let bad_pin = |reason: String| NetlistError::BadTerminals {
+                        component: name.clone(),
+                        reason,
                     };
-                    if let Some(node) = &spec.analog {
-                        let Some(channel) = pin.adc_channel() else {
-                            return Err(NetlistError::BadTerminals {
-                                component: name.clone(),
-                                reason: format!(
-                                    "{pin_name} is not an input of the converter; PC0-PC5 are"
-                                ),
-                            });
+                    if let Some(node) = &spec.analog
+                        && (pin.is_some() || channel.is_some())
+                    {
+                        let Some(channel) = channel else {
+                            return Err(bad_pin(format!(
+                                "{pin_name} is not an input of the converter; {}",
+                                model.describe_channels()
+                            )));
                         };
                         analog.channels[channel] = Some(self.node(c, node));
                     }
+                    let Some(pin) = pin else {
+                        if channel.is_none() {
+                            return Err(bad_pin(format!(
+                                "an {} has no pin '{pin_name}'; its port pins are {}",
+                                model.name(),
+                                model.describe_pins()
+                            )));
+                        }
+                        if spec.input.is_some() || spec.output.is_some() || spec.pullup.is_some() {
+                            return Err(bad_pin(format!("{pin_name} is an analog input only")));
+                        }
+                        continue;
+                    };
                     let nets = PinNets {
                         input: spec.input.as_ref().map(|n| c.net(n)),
                         output: spec.output.as_ref().map(|n| c.net(n)),
@@ -1290,14 +1295,14 @@ impl Netlist {
                     supplies
                         .extend(oled.map(|(enough, over, draws)| (target, enough, over, draws)));
                 }
-                let mut mcu = Mcu::new(name, &image, *frequency, &connected, reset, wake)
+                let mut mcu = Mcu::new(model, name, &image, *frequency, &connected, reset, wake)
                     .with_analog(analog)
                     .with_i2c(bus);
                 for &(target, enough, over, _) in &supplies {
                     mcu = mcu.with_i2c_supply(target, enough, over);
                 }
-                if optiboot {
-                    mcu = mcu.with_optiboot();
+                if bootloader.is_some() {
+                    mcu = mcu.with_bootloader();
                 }
                 let device = c.add_device(Box::new(mcu));
                 for (part, (.., draws)) in supplies.iter().enumerate() {

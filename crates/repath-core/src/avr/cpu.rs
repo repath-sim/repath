@@ -1,11 +1,13 @@
-//! The AVRe+ instruction set, as the ATmega328P has it.
+//! The AVRe+ instruction set, as the ATmega328P and the ATmega2560 have it.
 //!
-//! Flags and cycle counts are the instruction set manual's for a part with a
-//! 16-bit program counter and internal SRAM. An opcode the part does not have
-//! (ELPM, EIJMP, the XMEGA-only ones, anything unassigned) stops the CPU with
-//! a fault rather than being guessed at.
+//! Flags and cycle counts are the instruction set manual's for a part with
+//! internal SRAM and a program counter of 16 bits, or of 22 on the ATmega2560,
+//! where a call and a return are a cycle longer. An opcode the part does not have
+//! (ELPM and EIJMP on the smaller one, the XMEGA-only ones, anything unassigned)
+//! stops the CPU with a fault rather than being guessed at.
 
-use super::machine::{C, H, I, Machine, N, PC_MASK, S, SMCR, T, V, Z};
+use super::chip::Chip;
+use super::machine::{C, EIND, H, I, Machine, N, RAMPZ, S, SMCR, T, V, Z};
 
 /// Whether an opcode is the first word of a two-word instruction, which is
 /// what a skip has to step over whole.
@@ -26,7 +28,7 @@ enum Step {
     PreDecrement,
 }
 
-impl Machine {
+impl<K: Chip> Machine<K> {
     fn flag(&self, f: u8) -> bool {
         self.sreg >> f & 1 != 0
     }
@@ -141,26 +143,57 @@ impl Machine {
 
     fn program_memory(&mut self, d: usize, increment: bool) -> u64 {
         let z = self.pointer(ZP);
-        self.data[d] = self.flash_byte(z);
+        self.data[d] = self.flash_byte(u32::from(z));
         if increment {
             self.set_pointer(ZP, z.wrapping_add(1));
         }
         3
     }
 
+    /// ELPM: the same from all of the flash, RAMPZ being the pointer's top byte.
+    fn extended_program_memory(&mut self, d: usize, increment: bool) -> u64 {
+        let z = u32::from(self.data[usize::from(RAMPZ)]) << 16 | u32::from(self.pointer(ZP));
+        self.data[d] = self.flash_byte(z);
+        if increment {
+            let z = z + 1;
+            self.set_pointer(ZP, z as u16);
+            self.write(u16::from(RAMPZ), (z >> 16) as u8);
+        }
+        3
+    }
+
+    /// Z with EIND above it: where EIJMP and EICALL go.
+    fn extended_pointer(&self) -> u32 {
+        u32::from(self.data[usize::from(EIND)]) << 16 | u32::from(self.pointer(ZP))
+    }
+
+    /// Call `target`, `after` being where it returns to. `cycles` is what the call
+    /// takes with a return address of two bytes.
+    fn call(&mut self, target: u32, after: u32, cycles: u64) -> u64 {
+        self.push_pc(after);
+        self.pc = target & Self::PC_MASK;
+        cycles + u64::from(K::LONG_PC)
+    }
+
+    /// Take the return address back.
+    fn return_from_call(&mut self) -> u64 {
+        self.pc = self.pop_pc();
+        4 + u64::from(K::LONG_PC)
+    }
+
     /// Step over the next instruction: one cycle more for a one-word one, two
     /// for a two-word one.
     fn skip(&mut self) -> u64 {
         let words = if two_words(self.fetch(self.pc)) { 2 } else { 1 };
-        self.pc = self.pc.wrapping_add(words) & PC_MASK;
+        self.pc = self.pc.wrapping_add(words) & Self::PC_MASK;
         1 + u64::from(words)
     }
 
     fn jump_relative(&mut self, offset: i16) {
-        self.pc = self.pc.wrapping_add_signed(offset) & PC_MASK;
+        self.pc = self.pc.wrapping_add_signed(offset.into()) & Self::PC_MASK;
     }
 
-    fn unknown(&mut self, op: u16, pc: u16) -> u64 {
+    fn unknown(&mut self, op: u16, pc: u32) -> u64 {
         self.pc = pc;
         self.fault = Some(super::machine::Fault { cycle: self.cycle, pc, opcode: op });
         0
@@ -170,7 +203,7 @@ impl Machine {
     pub(super) fn execute(&mut self) -> u64 {
         let pc = self.pc;
         let op = self.fetch(pc);
-        self.pc = pc.wrapping_add(1) & PC_MASK;
+        self.pc = pc.wrapping_add(1) & Self::PC_MASK;
         let d = usize::from((op >> 4) & 0x1F);
         let r = usize::from((op & 0x0F) | ((op >> 5) & 0x10));
         let dh = 16 + usize::from((op >> 4) & 0x0F);
@@ -296,9 +329,9 @@ impl Machine {
             }
             0xD => {
                 // RCALL
-                self.push_pc(self.pc);
+                let after = self.pc;
                 self.jump_relative(((op << 4) as i16) >> 4);
-                3
+                self.call(self.pc, after, 3)
             }
             0xE => {
                 // LDI
@@ -339,7 +372,7 @@ impl Machine {
     }
 
     /// NOP, MOVW and the signed and fractional multiplies.
-    fn group_zero(&mut self, op: u16, pc: u16) -> u64 {
+    fn group_zero(&mut self, op: u16, pc: u32) -> u64 {
         match (op >> 8) & 3 {
             0 => {
                 if op == 0 {
@@ -390,14 +423,14 @@ impl Machine {
     /// Everything under 1001: loads and stores, one-operand arithmetic, the
     /// flag instructions, jumps and calls, ADIW and SBIW, the I/O bit
     /// instructions and MUL.
-    fn group_nine(&mut self, op: u16, pc: u16, d: usize, r: usize) -> u64 {
+    fn group_nine(&mut self, op: u16, pc: u32, d: usize, r: usize) -> u64 {
         let rd = self.data[d];
         match (op >> 9) & 7 {
             0 => match op & 0x0F {
                 0x0 => {
                     // LDS
                     let a = self.fetch(self.pc);
-                    self.pc = self.pc.wrapping_add(1) & PC_MASK;
+                    self.pc = self.pc.wrapping_add(1) & Self::PC_MASK;
                     self.data[d] = self.read(a);
                     2
                 }
@@ -405,6 +438,8 @@ impl Machine {
                 0x2 => self.load(d, ZP, Step::PreDecrement),
                 0x4 => self.program_memory(d, false),
                 0x5 => self.program_memory(d, true),
+                0x6 if K::LONG_PC => self.extended_program_memory(d, false),
+                0x7 if K::LONG_PC => self.extended_program_memory(d, true),
                 0x9 => self.load(d, Y, Step::PostIncrement),
                 0xA => self.load(d, Y, Step::PreDecrement),
                 0xC => self.load(d, X, Step::Plain),
@@ -421,7 +456,7 @@ impl Machine {
                 0x0 => {
                     // STS
                     let a = self.fetch(self.pc);
-                    self.pc = self.pc.wrapping_add(1) & PC_MASK;
+                    self.pc = self.pc.wrapping_add(1) & Self::PC_MASK;
                     self.store_lands = 2;
                     self.write(a, rd);
                     self.store_lands = 1;
@@ -500,7 +535,7 @@ impl Machine {
     }
 
     /// 1001 010x: one-operand arithmetic, SREG bits, returns, jumps and calls.
-    fn one_operand(&mut self, op: u16, pc: u16, d: usize) -> u64 {
+    fn one_operand(&mut self, op: u16, pc: u32, d: usize) -> u64 {
         let rd = self.data[d];
         match op & 0x0F {
             0x0 => {
@@ -574,16 +609,15 @@ impl Machine {
             0x8 => match (op >> 4) & 0x0F {
                 0x0 => {
                     // RET
-                    self.pc = self.pop_pc();
-                    4
+                    self.return_from_call()
                 }
                 0x1 => {
                     // RETI
-                    self.pc = self.pop_pc();
+                    let cycles = self.return_from_call();
                     self.returned_from_interrupt();
                     self.set_flag(I, true);
                     self.inhibit = true;
-                    4
+                    cycles
                 }
                 0x8 => {
                     // SLEEP, if SMCR's sleep enable is set.
@@ -600,6 +634,7 @@ impl Machine {
                     1
                 }
                 0xC => self.program_memory(0, false),
+                0xD if K::LONG_PC => self.extended_program_memory(0, false),
                 // SPM: the flash is not written.
                 0xE => 1,
                 _ => self.unknown(op, pc),
@@ -607,29 +642,30 @@ impl Machine {
             0x9 => match op {
                 0x9409 => {
                     // IJMP
-                    self.pc = self.pointer(ZP) & PC_MASK;
+                    self.pc = u32::from(self.pointer(ZP)) & Self::PC_MASK;
                     2
                 }
-                0x9509 => {
-                    // ICALL
-                    self.push_pc(self.pc);
-                    self.pc = self.pointer(ZP) & PC_MASK;
-                    3
+                // ICALL
+                0x9509 => self.call(self.pointer(ZP).into(), self.pc, 3),
+                0x9419 if K::LONG_PC => {
+                    // EIJMP
+                    self.pc = self.extended_pointer() & Self::PC_MASK;
+                    2
                 }
+                // EICALL: four cycles, as ICALL here.
+                0x9519 if K::LONG_PC => self.call(self.extended_pointer(), self.pc, 3),
                 _ => self.unknown(op, pc),
             },
             0xC..=0xF => {
-                // JMP and CALL: 22 bits of address, of which this part has 14.
+                // JMP and CALL: 22 bits of address, of which a part has 14 or 17.
                 let high = ((op >> 3) & 0x3E) | (op & 1);
                 let low = self.fetch(self.pc);
-                let target = ((u32::from(high) << 16 | u32::from(low)) as u16) & PC_MASK;
+                let target = u32::from(high) << 16 | u32::from(low);
                 if op & 0x02 == 0 {
-                    self.pc = target;
+                    self.pc = target & Self::PC_MASK;
                     3
                 } else {
-                    self.push_pc(self.pc.wrapping_add(1) & PC_MASK);
-                    self.pc = target;
-                    4
+                    self.call(target, self.pc.wrapping_add(1) & Self::PC_MASK, 4)
                 }
             }
             _ => self.unknown(op, pc),
@@ -640,9 +676,14 @@ impl Machine {
 #[cfg(test)]
 mod tests {
     use super::super::asm::*;
+    use super::super::chip::{Atmega328p, Chip};
+    use super::super::machine::Watch;
     use super::super::machine::tests::{machine, run_to};
-    use super::super::machine::{Machine, RAMEND, Watch};
     use super::*;
+
+    /// An ATmega328P, which every test here is about unless it says otherwise.
+    type Machine = super::Machine<Atmega328p>;
+    const RAMEND: u16 = Atmega328p::RAMEND;
 
     const FLAGS: [(char, u8); 8] =
         [('I', I), ('T', T), ('H', H), ('S', S), ('V', V), ('N', N), ('Z', Z), ('C', C)];
@@ -905,7 +946,7 @@ mod tests {
             program.push(nop());
             let mut m = machine(&program);
             assert_eq!(step(&mut m), 1 + words, "{second:04x?}");
-            assert_eq!(m.pc, 1 + words as u16);
+            assert_eq!(u64::from(m.pc), 1 + words);
         }
         // Not skipping costs one cycle, whatever comes next.
         let mut program = vec![cpse(0, 1)];

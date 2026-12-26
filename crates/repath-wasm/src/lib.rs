@@ -365,21 +365,24 @@ impl Simulation {
     /// microcontroller by that name.
     ///
     /// `serial` is every byte it has sent from the `serial_from`-th on, as
-    /// `{ time, byte }`, so a caller polling a live run asks only for what it
+    /// `{ time, byte, port }`, `port` being the USART it went out of and left out
+    /// for the first, so a caller polling a live run asks only for what it
     /// has not seen; `sent` is how many it has sent in all, the `serial_from`
     /// to ask with next. The engine holds only the newest bytes, so a caller
     /// that falls far behind is handed fewer than `sent` says went out. `notices` is every peripheral the program has used that
     /// is not simulated, as `{ peripheral, time }`, all of them every time:
     /// there are at most a handful. `fault` is why the CPU stopped, if it
     /// has, and `fault_time` when, in seconds from the start of the run.
-    /// `listening` is the baud rate its receiver is set to, or `null` while
-    /// the receiver is off.
+    /// `listening` is the baud rate its first receiver is set to, or `null` while
+    /// that is off.
     #[wasm_bindgen(js_name = mcuState)]
     pub fn mcu_state(&self, name: &str, serial_from: usize) -> Result<String, JsError> {
         #[derive(Serialize)]
         struct Byte {
             time: f64,
             byte: u8,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            port: Option<u8>,
         }
         #[derive(Serialize)]
         struct Notice {
@@ -404,7 +407,7 @@ impl Simulation {
             serial: mcu
                 .serial_from(serial_from)
                 .iter()
-                .map(|b| Byte { time: b.time, byte: b.byte })
+                .map(|b| Byte { time: b.time, byte: b.byte, port: (b.port != 0).then_some(b.port) })
                 .collect(),
             sent: mcu.serial_sent(),
             notices: mcu
@@ -414,7 +417,7 @@ impl Simulation {
                 .collect(),
             fault: mcu.fault().map(|f| f.to_string()),
             fault_time: mcu.fault().map(|f| f.cycle as f64 / mcu.frequency()),
-            listening: mcu.listening(),
+            listening: mcu.listening(0),
         });
         serde_json::to_string(&state).map_err(to_js_error)
     }
@@ -423,7 +426,7 @@ impl Simulation {
     /// by word address, in place of the ones it had. Returns whether there is
     /// such a microcontroller.
     #[wasm_bindgen(js_name = setBreakpoints)]
-    pub fn set_breakpoints(&mut self, name: &str, words: &[u16]) -> bool {
+    pub fn set_breakpoints(&mut self, name: &str, words: &[u32]) -> bool {
         self.circuit.set_breakpoints(name, words.to_vec())
     }
 
@@ -432,8 +435,10 @@ impl Simulation {
     /// with. With `interrupts`, also in an interrupt handler run on the way. Any
     /// stop ends it. Returns whether there is such a microcontroller.
     #[wasm_bindgen(js_name = setStep)]
-    pub fn set_step(&mut self, name: &str, targets: &[u16], interrupts: bool) -> bool {
-        let targets = targets.as_chunks().0.iter().map(|&[word, floor]| (word, floor)).collect();
+    pub fn set_step(&mut self, name: &str, targets: &[u32], interrupts: bool) -> bool {
+        // A stack pointer is 16 bits, but one array has one type.
+        let targets =
+            targets.as_chunks().0.iter().map(|&[word, floor]| (word, floor as u16)).collect();
         self.circuit.set_step(name, Some(Step { targets, interrupts }))
     }
 
@@ -447,15 +452,15 @@ impl Simulation {
     /// as JSON, or `null` if there is none by that name: `{ time, pc, sp, sreg,
     /// data, stopped }`.
     ///
-    /// `pc` is a word address. `data` is the 2304 bytes of the data space as the
-    /// program reads it: r0 to r31, the I/O registers, RAM. `stopped` is whether
+    /// `pc` is a word address. `data` is the data space as the program reads it, 2304
+    /// bytes or an ATmega2560's 8704: r0 to r31, the I/O registers, RAM. `stopped` is whether
     /// this is the chip a debugger stopped.
     #[wasm_bindgen(js_name = mcuSnapshot)]
     pub fn mcu_snapshot(&self, name: &str) -> Result<String, JsError> {
         #[derive(Serialize)]
         struct Out {
             time: f64,
-            pc: u16,
+            pc: u32,
             sp: u16,
             sreg: u8,
             data: Vec<u8>,

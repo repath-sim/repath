@@ -20,12 +20,15 @@
 //! sampling capacitor's load on the pin, and the reference settling after it
 //! is switched. The temperature sensor reads 0 V.
 
+use super::chip::Chip;
+
 /// Data-space addresses.
 pub const ADCL: u8 = 0x78;
 pub const ADCH: u8 = 0x79;
 pub const ADCSRA: u8 = 0x7A;
 pub const ADCSRB: u8 = 0x7B;
 pub const ADMUX: u8 = 0x7C;
+pub const DIDR2: u8 = 0x7D;
 pub const DIDR0: u8 = 0x7E;
 
 // ADCSRA's bits.
@@ -38,24 +41,55 @@ const ADIE: u8 = 1 << 3;
 // ADMUX's.
 const ADLAR: u8 = 1 << 5;
 
-/// ADMUX's MUX3:0 for the temperature sensor.
-pub const TEMPERATURE_CHANNEL: u8 = 0x08;
+/// ADCSRB's MUX5, on a converter of sixteen inputs.
+const MUX5: u8 = 1 << 3;
+
+/// MUX3:0 of an ATmega328P for its temperature sensor.
+const TEMPERATURE_CHANNEL: u8 = 0x08;
 
 /// The internal bandgap reference, as both an input (MUX 1110) and a
 /// reference (REFS 11): the datasheet's typical 1.1 V. A real part is
 /// anywhere from 1.0 V to 1.2 V, which is why a sketch that cares calibrates.
 pub const BANDGAP: f64 = 1.1;
 
-/// The converter's inputs on pins, ADC0 to ADC7.
-pub const CHANNELS: usize = 8;
+/// The ATmega2560's other internal reference, made from the first.
+const INTERNAL_2V56: f64 = 2.56;
+
+/// The most inputs on pins a converter has.
+pub const CHANNELS: usize = 16;
+
+/// Which of the two converters it is, by its inputs on pins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Inputs {
+    /// An ATmega328P's: ADC0 to ADC7 and a temperature sensor.
+    Eight,
+    /// An ATmega2560's: ADC0 to ADC15, and pairs of them measured one against
+    /// the other, with a gain.
+    Sixteen,
+}
+
+impl Inputs {
+    pub const fn count(self) -> usize {
+        match self {
+            Inputs::Eight => 8,
+            Inputs::Sixteen => CHANNELS,
+        }
+    }
+}
+
+/// Its registers' bits that say what is measured, and against what.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Selection {
+    admux: u8,
+    mux5: bool,
+}
 
 /// What a conversion can be asked to measure, as it was at its
 /// sample-and-hold instant: volts from circuit ground on each ADC pin, and on
 /// the three legs that set the reference and the ground it is measured from.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AnalogLevels {
-    /// ADC0 to ADC5, which are PC0 to PC5, then ADC6 and ADC7, which are pins
-    /// of the surface-mount packages only and read as ground on the DIP.
+    /// ADC0 and on, those a chip or its package does not have at ground.
     pub channels: [f64; CHANNELS],
     pub aref: f64,
     pub avcc: f64,
@@ -63,8 +97,15 @@ pub struct AnalogLevels {
 }
 
 impl AnalogLevels {
-    /// The conversion's result with ADMUX at `admux`.
-    pub fn convert(&self, admux: u8) -> u16 {
+    /// What a conversion of `selection` gives.
+    fn convert(&self, inputs: Inputs, selection: Selection) -> u16 {
+        match inputs {
+            Inputs::Eight => self.convert_eight(selection.admux),
+            Inputs::Sixteen => self.convert_sixteen(selection),
+        }
+    }
+
+    fn convert_eight(&self, admux: u8) -> u16 {
         let input = match admux & 0x0F {
             ch @ 0..=7 => self.channels[usize::from(ch)] - self.agnd,
             // The temperature sensor is not modelled, and the device says so.
@@ -80,6 +121,42 @@ impl AnalogLevels {
         };
         transfer(input, reference)
     }
+
+    /// The datasheet's table 26-4. The eight codes of ADC8 to ADC15 are those of
+    /// ADC0 to ADC7 with MUX5 set, and so are the pairs.
+    fn convert_sixteen(&self, Selection { admux, mux5 }: Selection) -> u16 {
+        let reference = match admux >> 6 {
+            0 => self.aref - self.agnd,
+            1 => self.avcc - self.agnd,
+            2 => BANDGAP,
+            _ => INTERNAL_2V56,
+        };
+        let bank = if mux5 { 8 } else { 0 };
+        let volts = |n: u8| self.channels[bank + usize::from(n)];
+        let mux = admux & 0x1F;
+        let (positive, negative, gain) = match mux {
+            0..=7 => return transfer(volts(mux) - self.agnd, reference),
+            0x1E if !mux5 => return transfer(BANDGAP, reference),
+            // Ground, and with MUX5 the two codes that are reserved.
+            0x1E | 0x1F => return 0,
+            0x08..=0x0F => {
+                let gain = if mux & 2 == 0 { 10.0 } else { 200.0 };
+                let negative = (mux & 4) >> 1;
+                (negative + (mux & 1), negative, gain)
+            }
+            0x10..=0x17 => (mux & 7, 1, 1.0),
+            _ => (mux & 7, 2, 1.0),
+        };
+        differential((volts(positive) - volts(negative)) * gain, reference)
+    }
+}
+
+/// The datasheet's differential transfer function, ADC = (Vpos - Vneg) · gain ·
+/// 512 / Vref, in the ten bits of two's complement there are.
+fn differential(input: f64, reference: f64) -> u16 {
+    let code = if reference > 0.0 { input * 512.0 / reference } else { input * f64::INFINITY };
+    // A NaN, which is no input and no reference, is a zero.
+    (code.floor().clamp(-512.0, 511.0) as i16) as u16 & 0x3FF
 }
 
 /// The datasheet's single-ended transfer function, ADC = Vin · 1024 / Vref,
@@ -104,13 +181,14 @@ struct Conversion {
     sample_at: u64,
     done_at: u64,
     /// The channel and reference, as latched when it started.
-    admux: u8,
-    /// What was there at `sample_at`, once somebody has said.
-    levels: Option<AnalogLevels>,
+    selection: Selection,
+    /// What it comes to, once somebody has said what was there at `sample_at`.
+    result: Option<u16>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Adc {
+    inputs: Inputs,
     /// ADCSRA's ADEN, ADATE, ADIE and ADPS bits. ADSC and ADIF are state.
     control: u8,
     /// ADIF.
@@ -118,6 +196,7 @@ pub struct Adc {
     pub admux: u8,
     pub adcsrb: u8,
     pub didr0: u8,
+    pub didr2: u8,
     /// The data register's ten bits.
     result: u16,
     /// Set by reading ADCL, cleared by reading ADCH: until then a conversion
@@ -133,6 +212,32 @@ pub struct Adc {
 }
 
 impl Adc {
+    pub fn new<C: Chip>() -> Self {
+        Self {
+            inputs: C::ADC_INPUTS,
+            control: 0,
+            flag: false,
+            admux: 0,
+            adcsrb: 0,
+            didr0: 0,
+            didr2: 0,
+            result: 0,
+            locked: false,
+            enabled_at: 0,
+            warmed: false,
+            conversion: None,
+        }
+    }
+
+    fn selection(&self) -> Selection {
+        Selection { admux: self.admux, mux5: self.adcsrb & MUX5 != 0 }
+    }
+
+    /// Whether what is selected is the temperature sensor, which is not simulated.
+    pub fn on_thermometer(&self) -> bool {
+        self.inputs == Inputs::Eight && self.admux & 0x0F == TEMPERATURE_CHANNEL
+    }
+
     /// CPU cycles per ADC clock, from ADPS2:0. 000 and 001 both divide by two.
     pub fn prescaler(&self) -> u64 {
         1 << (self.control & 0x07).max(1)
@@ -204,8 +309,8 @@ impl Adc {
             start,
             sample_at: start + sample * p / 2,
             done_at: start + done * p / 2,
-            admux: self.admux,
-            levels: None,
+            selection: self.selection(),
+            result: None,
         });
     }
 
@@ -213,11 +318,23 @@ impl Adc {
     /// up continuously until a conversion starts, then held for it; ADLAR
     /// changes how the data register reads at once.
     pub fn write_mux(&mut self, v: u8, at: u64) {
-        self.admux = v;
+        // MUX4 is there with sixteen inputs; with eight it is reserved.
+        self.admux = if self.inputs == Inputs::Eight { v & 0xEF } else { v };
+        self.select(at);
+    }
+
+    /// The same of ADCSRB, for the MUX5 in it.
+    pub fn write_trigger(&mut self, v: u8, at: u64) {
+        self.adcsrb = v & if self.inputs == Inputs::Eight { 0x47 } else { 0x4F };
+        self.select(at);
+    }
+
+    fn select(&mut self, at: u64) {
+        let selection = self.selection();
         if let Some(c) = self.conversion.as_mut()
             && at < c.start
         {
-            c.admux = v;
+            c.selection = selection;
         }
     }
 
@@ -240,18 +357,18 @@ impl Adc {
     /// The sample-and-hold cycle of the conversion under way, while nobody has
     /// said what it sampled.
     pub fn sample_needed(&self) -> Option<u64> {
-        self.conversion.filter(|c| c.levels.is_none()).map(|c| c.sample_at)
+        self.conversion.filter(|c| c.result.is_none()).map(|c| c.sample_at)
     }
 
     /// Whether a conversion is due to complete by `at` without its levels.
     pub fn waiting(&self, at: u64) -> bool {
-        self.conversion.is_some_and(|c| c.done_at <= at && c.levels.is_none())
+        self.conversion.is_some_and(|c| c.done_at <= at && c.result.is_none())
     }
 
     /// What the conversion under way sampled.
     pub fn give(&mut self, levels: AnalogLevels) {
         if let Some(c) = self.conversion.as_mut() {
-            c.levels = Some(levels);
+            c.result = Some(levels.convert(self.inputs, c.selection));
         }
     }
 
@@ -260,7 +377,7 @@ impl Adc {
     pub fn complete(&mut self) {
         let Some(c) = self.conversion.take() else { return };
         if !self.locked {
-            self.result = c.levels.unwrap_or_default().convert(c.admux);
+            self.result = c.result.unwrap_or(0);
         }
         self.flag = true;
         self.warmed = true;
@@ -283,22 +400,23 @@ impl Adc {
 
 #[cfg(test)]
 mod tests {
+    use super::super::chip::{Atmega328p, Atmega2560};
     use super::*;
 
     const AVCC: u8 = 0x40;
 
+    /// The first inputs at these voltages, the rest at ground.
+    fn inputs(volts: &[f64]) -> [f64; CHANNELS] {
+        std::array::from_fn(|n| volts.get(n).copied().unwrap_or(0.0))
+    }
+
     fn levels(a0: f64) -> AnalogLevels {
-        AnalogLevels {
-            channels: [a0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            aref: 0.0,
-            avcc: 5.0,
-            agnd: 0.0,
-        }
+        AnalogLevels { channels: inputs(&[a0]), aref: 0.0, avcc: 5.0, agnd: 0.0 }
     }
 
     /// Enabled at prescaler 128, with ADMUX on AVCC and ADC0.
     fn arduino() -> Adc {
-        let mut adc = Adc { admux: AVCC, ..Default::default() };
+        let mut adc = Adc { admux: AVCC, ..Adc::new::<Atmega328p>() };
         adc.write_status(ADEN | 0x07, 0);
         adc
     }
@@ -325,34 +443,34 @@ mod tests {
     #[test]
     fn the_reference_and_channel_come_from_admux() {
         let v = AnalogLevels {
-            channels: [0.5, 1.0, 0.0, 0.0, 0.0, 4.0, 2.0, 3.0],
+            channels: inputs(&[0.5, 1.0, 0.0, 0.0, 0.0, 4.0, 2.0, 3.0]),
             aref: 3.3,
             avcc: 5.0,
             agnd: 0.0,
         };
         // REFS 01, AVCC: 0.5 · 1024 / 5 = 102.4.
-        assert_eq!(v.convert(0x40), 102);
+        assert_eq!(v.convert_eight(0x40), 102);
         // REFS 11, the internal 1.1 V: 0.5 · 1024 / 1.1 = 465.45.
-        assert_eq!(v.convert(0xC0), 465);
+        assert_eq!(v.convert_eight(0xC0), 465);
         // REFS 00, AREF: 1.0 · 1024 / 3.3 = 310.3, on ADC1.
-        assert_eq!(v.convert(0x01), 310);
+        assert_eq!(v.convert_eight(0x01), 310);
         // ADC5 at 4 V against 5 V: 819.2.
-        assert_eq!(v.convert(0x45), 819);
+        assert_eq!(v.convert_eight(0x45), 819);
         // ADC6 and ADC7, of the surface-mount packages: 409.6 and 614.4.
-        assert_eq!(v.convert(0x46), 409);
-        assert_eq!(v.convert(0x47), 614);
+        assert_eq!(v.convert_eight(0x46), 409);
+        assert_eq!(v.convert_eight(0x47), 614);
         // The bandgap as the input against AVCC: 1.1 · 1024 / 5 = 225.28; GND.
-        assert_eq!(v.convert(0x4E), 225);
-        assert_eq!(v.convert(0x4F), 0);
+        assert_eq!(v.convert_eight(0x4E), 225);
+        assert_eq!(v.convert_eight(0x4F), 0);
         // Measured from AGND, not from the circuit's ground.
         let lifted = AnalogLevels { agnd: 0.5, ..v };
         // (1.0 - 0.5) · 1024 / (5 - 0.5) = 113.8.
-        assert_eq!(lifted.convert(0x41), 113);
+        assert_eq!(lifted.convert_eight(0x41), 113);
     }
 
     #[test]
     fn the_prescaler_divides_by_the_datasheet_table() {
-        let mut adc = Adc::default();
+        let mut adc = Adc::new::<Atmega328p>();
         let table = [2, 2, 4, 8, 16, 32, 64, 128];
         for (bits, divide) in table.iter().enumerate() {
             adc.write_status(bits as u8, 0);
@@ -391,7 +509,7 @@ mod tests {
 
     #[test]
     fn enabling_and_starting_at_once_starts_one_adc_clock_later() {
-        let mut adc = Adc { admux: AVCC, ..Default::default() };
+        let mut adc = Adc { admux: AVCC, ..Adc::new::<Atmega328p>() };
         assert!(adc.write_status(ADEN | ADSC | 0x02, 10));
         // Prescaler 4 released at 10: the first edge is at 14.
         assert_eq!(adc.sample_needed(), Some(14 + 27 * 2));
@@ -421,11 +539,8 @@ mod tests {
         // Before the edge at 1024 a new channel still counts; after it, not.
         adc.write_mux(AVCC | 1, 1010);
         adc.write_mux(AVCC | 2, 1030);
-        let v = AnalogLevels {
-            channels: [0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            avcc: 5.0,
-            ..Default::default()
-        };
+        let v =
+            AnalogLevels { channels: inputs(&[0.0, 1.0, 2.0]), avcc: 5.0, ..Default::default() };
         adc.give(v);
         adc.complete();
         // 1.0 · 1024 / 5 = 204.8.
@@ -464,7 +579,7 @@ mod tests {
 
     #[test]
     fn free_running_starts_the_next_on_the_edge_the_last_ended_on() {
-        let mut adc = Adc { admux: AVCC, ..Default::default() };
+        let mut adc = Adc { admux: AVCC, ..Adc::new::<Atmega328p>() };
         // Prescaler 16, auto trigger with ADTS 000.
         assert!(adc.write_status(ADEN | ADSC | ADATE | 0x04, 0));
         let first = adc.next_event();
@@ -495,5 +610,54 @@ mod tests {
         adc.acknowledge();
         assert!(!adc.interrupt());
         assert_eq!(adc.status() & ADIF, 0);
+    }
+
+    #[test]
+    fn sixteen_inputs_and_their_pairs_come_from_mux5_and_admux() {
+        let mut volts = [0.0; CHANNELS];
+        volts[..4].copy_from_slice(&[1.0, 1.01, 2.0, 1.5]);
+        (volts[8], volts[9], volts[15]) = (2.5, 2.0, 4.0);
+        let v = AnalogLevels { channels: volts, aref: 3.3, avcc: 5.0, agnd: 0.0 };
+        let read = |admux, mux5| v.convert(Inputs::Sixteen, Selection { admux, mux5 });
+        // One LSB of AVCC is 4.883 mV: ADC0 at 1 V, ADC8 at 2.5 V, ADC15 at 4 V.
+        assert_eq!(read(0x40, false), 204);
+        assert_eq!(read(0x40, true), 512);
+        assert_eq!(read(0x47, true), 819);
+        // REFS 00, 10 and 11 are AREF, 1.1 V and 2.56 V.
+        assert_eq!(read(0x00, false), 310);
+        assert_eq!(read(0x80, false), 930);
+        assert_eq!(read(0xC0, false), 400);
+        // The bandgap and ground, which with MUX5 are reserved.
+        assert_eq!(read(0x5E, false), 225);
+        assert_eq!(read(0x5F, false), 0);
+        // Pairs, in two's complement: ADC0 - ADC1 at 1×, -1.024 steps, and
+        // ADC2 - ADC1, 101.4.
+        assert_eq!(read(0x50, false), 0x3FF - 1);
+        assert_eq!(read(0x52, false), 101);
+        // ADC1 - ADC0, 10 mV, at 10× and at 200×; ADC3 - ADC2 is past the end.
+        assert_eq!(read(0x49, false), 10);
+        assert_eq!(read(0x4B, false), 204);
+        assert_eq!(read(0x4F, false), 0x200, "-512");
+        // ADC8 - ADC9, 0.5 V.
+        assert_eq!(read(0x50, true), 51);
+    }
+
+    #[test]
+    fn mux5_is_taken_up_with_the_channel_and_only_where_there_is_one() {
+        let mut volts = [0.0; CHANNELS];
+        (volts[0], volts[8]) = (1.0, 2.0);
+        let v = AnalogLevels { channels: volts, avcc: 5.0, ..Default::default() };
+        let read = |mut adc: Adc| {
+            adc.write_mux(AVCC, 0);
+            adc.write_status(ADEN | ADSC | 0x07, 0);
+            // Before the conversion starts at 128, and after.
+            adc.write_trigger(MUX5, 100);
+            adc.write_trigger(0, 200);
+            adc.give(v);
+            adc.complete();
+            u16::from(adc.read_low()) | u16::from(adc.read_high()) << 8
+        };
+        assert_eq!(read(Adc::new::<Atmega2560>()), 409);
+        assert_eq!(read(Adc::new::<Atmega328p>()), 204);
     }
 }

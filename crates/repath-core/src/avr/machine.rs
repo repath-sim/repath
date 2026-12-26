@@ -17,21 +17,15 @@ use std::sync::Arc;
 
 use super::adc::{self, Adc, AnalogLevels};
 use super::baud::BaudGenerator;
+use super::chip::{Bank, Bits, Chip, Source};
 use super::debug::Traps;
 use super::eeprom::Eeprom;
 use super::receiver::{self, Format, Receiver};
 use super::spi::Spi;
-use super::timer::{ICF, OCFA, OCFB, TOV, Timer};
+use super::timer::{ICF, OCFA, TOV, Timer};
 use super::twi::Twi;
 use super::watchdog::{Timeout, Watchdog};
 use crate::i2c::Bus;
-
-pub const FLASH_WORDS: usize = 16 * 1024;
-pub const FLASH_BYTES: usize = FLASH_WORDS * 2;
-pub(super) const PC_MASK: u16 = (FLASH_WORDS - 1) as u16;
-/// Registers, I/O and extended I/O, then 2 KB of SRAM.
-const DATA_SIZE: usize = 0x900;
-pub const RAMEND: u16 = 0x08FF;
 
 // SREG bits.
 pub(super) const C: u8 = 0;
@@ -43,11 +37,11 @@ pub(super) const H: u8 = 5;
 pub(super) const T: u8 = 6;
 pub(super) const I: u8 = 7;
 
-// Data-space addresses of the registers with behaviour.
-const PINB: u8 = 0x23;
-const PORTD: u8 = 0x2B;
+// Data-space addresses of the registers with behaviour. A chip that has one of
+// these has it here.
 const TIFR0: u8 = 0x35;
 const TIFR2: u8 = 0x37;
+const TIFR5: u8 = 0x3A;
 const PCIFR: u8 = 0x3B;
 const EIFR: u8 = 0x3C;
 const EIMSK: u8 = 0x3D;
@@ -71,27 +65,35 @@ const PORF: u8 = 1 << 0;
 pub const EXTRF: u8 = 1 << 1;
 const WDRF: u8 = 1 << 3;
 const MCUCR: u8 = 0x55;
+pub(super) const RAMPZ: u8 = 0x5B;
+pub(super) const EIND: u8 = 0x5C;
 const SPL: u8 = 0x5D;
 const SPH: u8 = 0x5E;
-/// The bits of SPH this part implements.
-const SPH_BITS: u8 = 0x0F;
 const SREG: u8 = 0x5F;
 const WDTCSR: u8 = 0x60;
 const PCICR: u8 = 0x68;
 const EICRA: u8 = 0x69;
+const EICRB: u8 = 0x6A;
 const PCMSK0: u8 = 0x6B;
 const PCMSK2: u8 = 0x6D;
 const TIMSK0: u8 = 0x6E;
 const TIMSK2: u8 = 0x70;
-const TCCR1A: u8 = 0x80;
-const TCCR1B: u8 = 0x81;
-const TCCR1C: u8 = 0x82;
-const TCNT1L: u8 = 0x84;
-const TCNT1H: u8 = 0x85;
-const ICR1L: u8 = 0x86;
-const ICR1H: u8 = 0x87;
-const OCR1AL: u8 = 0x88;
-const OCR1BH: u8 = 0x8B;
+const TIMSK5: u8 = 0x73;
+/// Where the registers of the 16-bit timers start, and what is where in them.
+const TIMER1: u8 = 0x80;
+const TIMER3: u8 = 0x90;
+const TIMER4: u8 = 0xA0;
+const TIMER5: u16 = 0x120;
+const TCCRA: u8 = 0x0;
+const TCCRB: u8 = 0x1;
+const TCCRC: u8 = 0x2;
+const TCNTL: u8 = 0x4;
+const TCNTH: u8 = 0x5;
+const ICRL: u8 = 0x6;
+const ICRH: u8 = 0x7;
+const OCRAL: u8 = 0x8;
+const OCRBH: u8 = 0xB;
+const OCRCH: u8 = 0xD;
 const TCCR2A: u8 = 0xB0;
 const TCCR2B: u8 = 0xB1;
 const TCNT2: u8 = 0xB2;
@@ -101,80 +103,81 @@ const TWBR: u8 = 0xB8;
 const TWSR: u8 = 0xB9;
 const TWDR: u8 = 0xBB;
 const TWCR: u8 = 0xBC;
-const UCSR0A: u8 = 0xC0;
-const UCSR0B: u8 = 0xC1;
-const UCSR0C: u8 = 0xC2;
-const UBRR0L: u8 = 0xC4;
-const UBRR0H: u8 = 0xC5;
-const UDR0: u8 = 0xC6;
-
-/// Pins are numbered `port * 8 + bit`, ports B, C, D as 0, 1, 2.
-pub const PD0: u32 = 16;
-pub const PD1: u32 = 17;
-pub const PD2: u32 = 18;
-/// The SPI's pins: SS, MOSI, MISO and SCK.
-const PB2: u32 = 2;
-const PB3: u32 = 3;
-const PB4: u32 = 4;
-const PB5: u32 = 5;
-
-/// Bits that exist in each port. PC6 is RESET and there is no PC7.
-const PORT_MASK: [u8; 3] = [0xFF, 0x7F, 0xFF];
-
-/// SDA and SCL: PC4 and PC5.
-const PC4: u32 = 12;
-const TWI_PINS: u32 = 3 << PC4;
-
-/// Which compare output drives which pin: (timer, channel, pin).
-const COMPARE_PINS: [(usize, usize, u32); 6] =
-    [(0, 0, 22), (0, 1, 21), (1, 0, 1), (1, 1, 2), (2, 0, 3), (2, 1, 19)];
+/// The same of the USARTs.
+const USART0: u8 = 0xC0;
+const USART1: u8 = 0xC8;
+const USART2: u8 = 0xD0;
+const USART3: u16 = 0x130;
+const UCSRA: u8 = 0x0;
+const UCSRB: u8 = 0x1;
+const UCSRC: u8 = 0x2;
+const UBRRL: u8 = 0x4;
+const UBRRH: u8 = 0x5;
+const UDR: u8 = 0x6;
+/// Ports H, J, K and L, the eighth on: three registers each, as the others have.
+const PINH: u16 = 0x100;
+const PORTL: u16 = 0x10B;
 
 /// The levels outside the chip, pin by pin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PinLevels {
-    pub high: u32,
+pub struct PinLevels<P = u32> {
+    pub high: P,
     /// Pins nothing drives, or that have no net at all: these read what the
     /// chip itself puts on them — its own output, or its pull-up.
-    pub floating: u32,
+    pub floating: P,
 }
 
-impl Default for PinLevels {
+impl<P: Bits> Default for PinLevels<P> {
     fn default() -> Self {
-        Self { high: 0, floating: !0 }
+        Self { high: P::default(), floating: !P::default() }
     }
 }
 
 /// What the chip puts on its pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct PinOutputs {
+pub struct PinOutputs<P = u32> {
     /// Pins it drives.
-    pub driven: u32,
+    pub driven: P,
     /// Their levels; zero wherever `driven` is.
-    pub level: u32,
+    pub level: P,
     /// Pins with the internal pull-up on.
-    pub pullup: u32,
+    pub pullup: P,
     /// SDA and SCL with the TWI on, let go and held high: by a port pull-up, or
     /// by the resistors an LCD's backpack carries. What a net with no analog
     /// side shows, there being no resistor on it to do that.
-    pub held_up: u32,
+    pub held_up: P,
 }
 
-impl PinOutputs {
+impl<P: Bits> PinOutputs<P> {
     /// Whether anything in `watch` differs between the two.
-    pub fn differs(&self, other: &Self, watch: &Watch) -> bool {
+    pub fn differs(&self, other: &Self, watch: &Watch<P>) -> bool {
         let drive = (self.driven ^ other.driven)
             | (self.level ^ other.level)
             | (self.held_up ^ other.held_up);
-        drive & watch.drive != 0 || (self.pullup ^ other.pullup) & watch.pullup != 0
+        (drive & watch.drive).any() || ((self.pullup ^ other.pullup) & watch.pullup).any()
+    }
+
+    /// Give `pin` over to a peripheral, where the port makes it an output.
+    fn put(&mut self, pin: P, level: bool) {
+        if (self.driven & pin).any() {
+            self.level = (self.level & !pin) | pin.when(level);
+        }
+    }
+
+    /// Make `pin` an input whatever its port says, its pull-up still PORTx's.
+    fn let_go(&mut self, pin: P, pull_up: P) {
+        self.driven &= !pin;
+        self.level &= !pin;
+        self.pullup |= pull_up & pin;
     }
 }
 
 /// The pins whose drive, and whose pull-up, somebody is listening to. A change
 /// on a pin with nothing connected is not worth stopping a run for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Watch {
-    pub drive: u32,
-    pub pullup: u32,
+pub struct Watch<P = u32> {
+    pub drive: P,
+    pub pullup: P,
 }
 
 /// The CPU met an instruction it does not have, and stopped.
@@ -182,13 +185,13 @@ pub struct Watch {
 pub struct Fault {
     pub cycle: u64,
     /// Word address of the instruction.
-    pub pc: u16,
+    pub pc: u32,
     pub opcode: u16,
 }
 
 impl std::fmt::Display for Fault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let at = u32::from(self.pc) * 2;
+        let at = self.pc * 2;
         if self.opcode == 0xFFFF {
             write!(f, "the program ran into erased flash at 0x{at:04X}")
         } else {
@@ -261,17 +264,19 @@ pub enum Stop {
     Idle,
 }
 
-/// USART0's registers and transmitter; the receiver is in `receiver.rs`.
+/// A USART: its registers and transmitter, and the receiver, which is in
+/// `receiver.rs`.
 #[derive(Debug, Clone)]
-struct Usart {
-    /// UCSR0A's own bits: TXC0, U2X0, MPCM0. UDRE0 is derived.
+pub struct Usart {
+    receiver: Receiver,
+    /// UCSRnA's own bits: TXCn, U2Xn, MPCMn. UDREn is derived.
     status: u8,
     control_b: u8,
     control_c: u8,
-    /// UBRR0 and the down-counter it loads, which both halves run off.
+    /// UBRRn and the down-counter it loads, which both halves run off.
     generator: BaudGenerator,
     frame: Option<Frame>,
-    /// UDR0's transmit buffer, holding the byte after the one going out.
+    /// UDRn's transmit buffer, holding the byte after the one going out.
     buffer: Option<u8>,
     /// The level on TXD.
     line: bool,
@@ -295,10 +300,13 @@ const UDRE: u8 = 1 << 5;
 const TXEN: u8 = 1 << 3;
 const RXEN: u8 = 1 << 4;
 const RXCIE: u8 = 1 << 7;
+const TXCIE: u8 = 1 << 6;
+const UDRIE: u8 = 1 << 5;
 
 impl Usart {
     fn new(cycle: u64) -> Self {
         Self {
+            receiver: Receiver::default(),
             status: 0,
             control_b: 0,
             control_c: 0x06,
@@ -353,7 +361,7 @@ impl Usart {
         self.frame.map_or(u64::MAX, |f| f.next_at)
     }
 
-    /// Generator ticks a bit lasts: 16, or 8 with U2X0.
+    /// Generator ticks a bit lasts: 16, or 8 with U2Xn.
     fn ticks_per_bit(&self) -> u64 {
         if self.status & 0x02 != 0 { 8 } else { 16 }
     }
@@ -416,38 +424,38 @@ impl Usart {
         frame.next_at = self.bit_edge_from(at + 1);
     }
 
-    /// The bit boundary at `at`; a finished byte goes into `log`.
-    fn event(&mut self, at: u64, log: &mut Vec<(u64, u8)>) {
-        let Some(mut frame) = self.frame else { return };
+    /// The bit boundary at `at`. Returns the byte that is finished with it.
+    fn event(&mut self, at: u64) -> Option<u8> {
+        let mut frame = self.frame?;
         if !frame.started {
             self.begin(&mut frame, at);
             self.frame = Some(frame);
-            return;
+            return None;
         }
         frame.index += 1;
         if frame.index < frame.count {
             self.line = frame.bits >> frame.index & 1 != 0;
             frame.next_at = self.bit_edge_from(at + 1);
             self.frame = Some(frame);
-            return;
+            return None;
         }
-        log.push((at, frame.byte));
         self.line = true;
         self.frame = None;
         match self.buffer.take() {
             Some(next) => self.start(next, at),
             None => self.status |= TXC,
         }
+        Some(frame.byte)
     }
 }
 
-/// An ATmega328P, from its flash to its pins.
+/// The chip, from its flash to its pins.
 #[derive(Clone)]
-pub struct Machine {
+pub struct Machine<C: Chip> {
     flash: Arc<[u16]>,
-    pub(super) data: [u8; DATA_SIZE],
+    pub(super) data: C::Data,
     /// Word address of the next instruction.
-    pub(super) pc: u16,
+    pub(super) pc: u32,
     pub(super) sp: u16,
     pub(super) sreg: u8,
     /// Cycles since power-on.
@@ -459,29 +467,27 @@ pub struct Machine {
     pub(super) fault: Option<Fault>,
     /// Set by SEI and RETI: one more instruction runs before an interrupt.
     pub(super) inhibit: bool,
-    ddr: [u8; 3],
-    port: [u8; 3],
-    inputs: PinLevels,
-    timers: [Timer; 3],
-    /// The TEMP register Timer1's 16-bit registers are reached through.
-    temp: u8,
-    usart: Usart,
-    receiver: Receiver,
+    ddr: C::Pins,
+    port: C::Pins,
+    inputs: PinLevels<C::Pins>,
+    timers: C::Timers,
+    usarts: C::Usarts,
     twi: Twi,
     spi: Spi,
-    pub(super) eeprom: Eeprom,
+    pub(super) eeprom: Eeprom<C>,
     adc: Adc,
     watchdog: Watchdog,
     /// MCUSR's four reset flags.
     mcusr: u8,
-    /// Whether an Uno's bootloader runs before the program after each reset.
-    optiboot: bool,
+    /// Whether its board's bootloader runs before the program after each reset.
+    bootloader: bool,
     /// The clock, for the devices on the I2C bus, which keep time in seconds.
     frequency: f64,
     /// Cycles the CPU is halted for after the instruction under way, as an
     /// EEPROM access halts it.
     stall: u64,
-    eicra: u8,
+    /// EICRA, and EICRB above it.
+    eicr: u16,
     eimsk: u8,
     eifr: u8,
     pcicr: u8,
@@ -489,6 +495,12 @@ pub struct Machine {
     pcmsk: [u8; 3],
     /// The earliest cycle at which a peripheral has something to do.
     next_event: u64,
+    /// The next cycle a receiver samples its pin at.
+    next_sample: u64,
+    /// Nothing was asking for an interrupt, and nothing that could make it ask has
+    /// happened since. Looking at every source again before every instruction is
+    /// most of what a chip with many of them would do.
+    none_asking: bool,
     outputs_dirty: bool,
     /// Start cycle of the latest instruction that read a PINx register.
     last_input_read: Option<u64>,
@@ -498,8 +510,8 @@ pub struct Machine {
     last_twi_read: Option<u64>,
     /// SDA and SCL, each as last seen let go: not high, or held low by something
     /// else.
-    twi_unpulled: u32,
-    twi_held: u32,
+    twi_unpulled: C::Pins,
+    twi_held: C::Pins,
     /// Whether, at any time since [`Self::begin_speculation`], the SPI was a
     /// master with SS an input: then SS going low would have stopped it.
     ss_seen: bool,
@@ -510,11 +522,11 @@ pub struct Machine {
     /// Whether an external or pin-change interrupt was enabled at any time
     /// since [`Self::begin_speculation`]: then any input change matters.
     irq_armed_seen: bool,
-    /// Whether the receiver was on at any time since then: it reads RXD
+    /// The RXD of each receiver that was on at any time since then: it reads it
     /// whether or not the program ever looks at what it got.
-    rx_seen: bool,
-    /// Bytes sent, with the cycle each one's stop bit ended.
-    pub(super) serial: Vec<(u64, u8)>,
+    rx_seen: C::Pins,
+    /// Bytes sent: the cycle each one's stop bit ended, and the USART it is from.
+    pub(super) serial: Vec<(u64, u8, u8)>,
     /// Peripherals noticed so far, one bit each: a program converting in a
     /// loop is noticed once, not on every conversion.
     noticed: u8,
@@ -525,13 +537,13 @@ pub struct Machine {
     /// from: the instruction there runs, once, whatever stops there. Until it
     /// has run, and not only for the next instruction, since an interrupt can
     /// come first.
-    released: Option<(u16, u16)>,
+    released: Option<(u32, u16)>,
     /// The stack pointer an interrupt was taken at, while the outermost one
     /// taken since [`Self::begin_step`] is being served.
     interrupted_at: Option<u16>,
 }
 
-impl std::fmt::Debug for Machine {
+impl<C: Chip> std::fmt::Debug for Machine<C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Machine")
             .field("cycle", &self.cycle)
@@ -544,16 +556,19 @@ impl std::fmt::Debug for Machine {
     }
 }
 
-/// Flash words from a byte image, little-endian, padded with erased flash.
-pub fn flash_words(image: &[u8]) -> Arc<[u16]> {
-    let mut words = vec![0xFFFF; FLASH_WORDS];
+/// Flash words from a byte image, little-endian, padded with erased flash. What
+/// does not fit is dropped.
+pub fn flash_words<C: Chip>(image: &[u8]) -> Arc<[u16]> {
+    let mut words = vec![0xFFFF; C::FLASH_WORDS];
     for (word, pair) in words.iter_mut().zip(image.chunks(2)) {
         *word = u16::from_le_bytes([pair[0], pair.get(1).copied().unwrap_or(0xFF)]);
     }
     words.into()
 }
 
-impl Machine {
+impl<C: Chip> Machine<C> {
+    pub(super) const PC_MASK: u32 = C::FLASH_WORDS as u32 - 1;
+
     /// The chip at power-on, `cycle` cycles into the run, clocked at
     /// `frequency` — which only the EEPROM's programming time, set in
     /// milliseconds, and the I2C devices, which keep time in seconds, need to
@@ -562,53 +577,49 @@ impl Machine {
     pub fn new(flash: Arc<[u16]>, cycle: u64, frequency: f64) -> Self {
         Self {
             flash,
-            data: [0; DATA_SIZE],
+            data: C::Data::build(|_| 0),
             pc: 0,
-            sp: RAMEND,
+            sp: C::RAMEND,
             sreg: 0,
             cycle,
             progress: 0,
             sleeping: false,
             fault: None,
             inhibit: false,
-            ddr: [0; 3],
-            port: [0; 3],
+            ddr: C::Pins::default(),
+            port: C::Pins::default(),
             inputs: PinLevels::default(),
-            timers: [
-                Timer::timer0().starting_at(cycle),
-                Timer::timer1().starting_at(cycle),
-                Timer::timer2().starting_at(cycle),
-            ],
-            temp: 0,
-            usart: Usart::new(cycle),
-            receiver: Receiver::default(),
+            timers: C::Timers::build(|n| Timer::new(n).starting_at(cycle)),
+            usarts: C::Usarts::build(|_| Usart::new(cycle)),
             twi: Twi::new(),
             spi: Spi::new(),
             eeprom: Eeprom::new(frequency),
-            adc: Adc::default(),
+            adc: Adc::new::<C>(),
             watchdog: Watchdog::new(frequency, cycle),
             // Power-on reset is the reason for the last reset.
             mcusr: PORF,
-            optiboot: false,
+            bootloader: false,
             frequency,
             stall: 0,
-            eicra: 0,
+            eicr: 0,
             eimsk: 0,
             eifr: 0,
             pcicr: 0,
             pcifr: 0,
             pcmsk: [0; 3],
             next_event: u64::MAX,
+            next_sample: u64::MAX,
+            none_asking: false,
             outputs_dirty: false,
             last_input_read: None,
             last_miso_read: None,
             last_twi_read: None,
-            twi_unpulled: 0,
-            twi_held: 0,
+            twi_unpulled: C::Pins::default(),
+            twi_held: C::Pins::default(),
             ss_seen: false,
             store_lands: 1,
             irq_armed_seen: false,
-            rx_seen: false,
+            rx_seen: C::Pins::default(),
             serial: Vec::new(),
             noticed: 0,
             notices: Vec::new(),
@@ -631,9 +642,10 @@ impl Machine {
     /// whoever takes it, and so is what a speculation has seen of the inputs.
     pub fn reset(&mut self, cycle: u64, cause: u8) {
         let mut fresh = Self::new(self.flash.clone(), cycle, self.frequency);
-        fresh.data[..0x20].copy_from_slice(&self.data[..0x20]);
-        fresh.data[0x100..].copy_from_slice(&self.data[0x100..]);
-        fresh.eeprom.cells = self.eeprom.cells;
+        for kept in [0..0x20, usize::from(C::RAMSTART)..usize::from(C::RAMEND) + 1] {
+            fresh.data.as_mut()[kept.clone()].copy_from_slice(&self.data.as_ref()[kept]);
+        }
+        fresh.eeprom.cells = self.eeprom.cells.clone();
         fresh.twi.bus = std::mem::take(&mut self.twi.bus);
         fresh.twi.draw(self.twi.drawn(), cycle);
         fresh.inputs = self.inputs;
@@ -652,19 +664,19 @@ impl Machine {
         fresh.ss_seen = self.ss_seen;
         fresh.irq_armed_seen = self.irq_armed_seen;
         fresh.rx_seen = self.rx_seen;
-        fresh.optiboot = self.optiboot;
+        fresh.bootloader = self.bootloader;
         fresh.refresh_next_event();
         *self = fresh;
-        if self.optiboot {
-            self.run_optiboot();
+        if self.bootloader {
+            self.run_bootloader();
         }
     }
 
-    /// Put an Uno's bootloader in front of the program, from this power-on
+    /// Put its board's bootloader in front of the program, from this power-on
     /// on.
-    pub fn set_optiboot(&mut self) {
-        self.optiboot = true;
-        self.run_optiboot();
+    pub fn set_bootloader(&mut self) {
+        self.bootloader = true;
+        self.run_bootloader();
     }
 
     /// What Optiboot 4.4, the one the Arduino AVR core flashes on an Uno,
@@ -676,7 +688,13 @@ impl Machine {
     /// waited here, nor the dozen cycles the rest takes, so the program
     /// starts at once with MCUSR clear and the watchdog off whatever reset
     /// it. Unlike later Optiboots, 4.4 does not hand the old MCUSR over in r2.
-    fn run_optiboot(&mut self) {
+    ///
+    /// The stk500v2 one of a Mega 2560 ends the same way: MCUSR and the watchdog
+    /// cleared first thing, then straight to the program after a watchdog reset
+    /// and a wait for an upload after any other. It leaves USART0 on besides,
+    /// which the Arduino core's `init()` switches off before `setup()`, and here
+    /// it never was.
+    fn run_bootloader(&mut self) {
         self.mcusr = 0;
         self.watchdog = Watchdog::new(self.frequency, self.cycle);
         self.refresh_next_event();
@@ -715,11 +733,11 @@ impl Machine {
         self.refresh_next_event();
     }
 
-    pub(super) fn fetch(&self, pc: u16) -> u16 {
-        self.flash[usize::from(pc & PC_MASK)]
+    pub(super) fn fetch(&self, pc: u32) -> u16 {
+        self.flash[(pc & Self::PC_MASK) as usize]
     }
 
-    pub(super) fn flash_byte(&self, address: u16) -> u8 {
+    pub(super) fn flash_byte(&self, address: u32) -> u8 {
         let word = self.fetch(address >> 1);
         if address & 1 == 0 { word as u8 } else { (word >> 8) as u8 }
     }
@@ -729,84 +747,74 @@ impl Machine {
     // -----------------------------------------------------------------------
 
     /// What the chip puts on its pins right now.
-    pub fn outputs(&self) -> PinOutputs {
-        let pull_ups_off = self.data[MCUCR as usize] & 0x10 != 0;
-        let mut out = PinOutputs::default();
-        for p in 0..3 {
-            let shift = 8 * p;
-            let ddr = u32::from(self.ddr[p]);
-            let port = u32::from(self.port[p]);
-            out.driven |= ddr << shift;
-            out.level |= (ddr & port) << shift;
-            if !pull_ups_off {
-                out.pullup |= (!ddr & port & 0xFF) << shift;
-            }
-        }
+    pub fn outputs(&self) -> PinOutputs<C::Pins> {
+        let pin = C::Pins::pin;
+        let pull_ups_off = self.data[usize::from(MCUCR)] & 0x10 != 0;
+        // What PORTx pulls up wherever the pin is an input.
+        let pull_ups = self.port.when(!pull_ups_off);
+        let mut out = PinOutputs {
+            driven: self.ddr,
+            level: self.ddr & self.port,
+            pullup: pull_ups & !self.ddr,
+            held_up: C::Pins::default(),
+        };
         // A connected compare output takes the pin over from PORTx, but only
         // while DDRx makes it an output: the datasheet's "the OC0A pin must be
         // set as output".
-        for &(t, ch, pin) in &COMPARE_PINS {
-            let bit = 1 << pin;
-            if let Some(level) = self.timers[t].pin(ch)
-                && out.driven & bit != 0
-            {
-                out.level = (out.level & !bit) | if level { bit } else { 0 };
+        for &(t, ch, n) in C::COMPARE_PINS {
+            if let Some(level) = self.timers[t].pin(ch) {
+                out.put(pin(n), level);
             }
+        }
+        // An ATmega2560 has OC0A and OC1C on one pin. Both connected, they
+        // modulate each other: PORTB7 says whether by OR or by AND.
+        if C::EXTENDED
+            && let (Some(a), Some(b)) = (self.timers[0].pin(0), self.timers[1].pin(2))
+        {
+            let both = pin(C::COMPARE_PINS[0].2);
+            out.put(both, if (self.port & both).any() { a | b } else { a & b });
         }
         // A master's SCK and MOSI take the pins over as a compare output
-        // does, only where DDRB makes them outputs; MISO is an input whatever
-        // DDRB says, its pull-up still PORTB4's.
+        // does, only where DDRx makes them outputs; MISO is an input whatever
+        // DDRx says, its pull-up still PORTx's.
         if let Some((sck, mosi)) = self.spi.pins() {
-            for (pin, level) in [(PB5, sck), (PB3, mosi)] {
-                let bit = 1 << pin;
-                if out.driven & bit != 0 {
-                    out.level = (out.level & !bit) | if level { bit } else { 0 };
-                }
-            }
-            let bit = 1 << PB4;
-            out.driven &= !bit;
-            out.level &= !bit;
-            if !pull_ups_off && self.port[0] & 0x10 != 0 {
-                out.pullup |= bit;
-            }
+            out.put(pin(C::SPI.sck), sck);
+            out.put(pin(C::SPI.mosi), mosi);
+            out.let_go(pin(C::SPI.miso), pull_ups);
         }
-        // Switched on, the TWI has PC4 and PC5 whatever DDRC says: it pulls
-        // each low or lets it go, and PORTC's pull-ups stay.
+        // Switched on, the TWI has SDA and SCL whatever DDRx says: it pulls
+        // each low or lets it go, and PORTx's pull-ups stay.
         if self.twi.enabled() {
             let low = self.twi.low();
-            out.driven = (out.driven & !TWI_PINS)
-                | u32::from(low.sda) << PC4
-                | u32::from(low.scl) << (PC4 + 1);
-            out.level &= !TWI_PINS;
-            if !pull_ups_off {
-                out.pullup |= u32::from(self.port[1] & 0x30) << 8;
-            }
+            out.let_go(Self::twi_pins(), pull_ups);
+            out.driven |= pin(C::SDA).when(low.sda) | pin(C::SCL).when(low.scl);
             // Drawn or not: a program reads its idle lines the same either way.
-            let up = if self.twi.bus.has_pull_ups() { TWI_PINS } else { out.pullup };
-            out.held_up = up & TWI_PINS & !out.driven;
+            let up = if self.twi.bus.has_pull_ups() { Self::twi_pins() } else { out.pullup };
+            out.held_up = up & Self::twi_pins() & !out.driven;
         }
-        // The receiver makes RXD an input whatever DDRD says, its pull-up
-        // still PORTD0's.
-        if self.usart.receiving() {
-            let bit = 1 << PD0;
-            out.driven &= !bit;
-            out.level &= !bit;
-            if !pull_ups_off && self.port[2] & 1 != 0 {
-                out.pullup |= bit;
+        for (usart, &(rxd, txd)) in self.usarts.as_ref().iter().zip(C::USARTS) {
+            // The receiver makes RXD an input whatever DDRx says, its pull-up
+            // still PORTx's.
+            if usart.receiving() {
+                out.let_go(pin(rxd), pull_ups);
             }
-        }
-        // The transmitter overrides TXD whatever DDRD says.
-        if self.usart.driving() {
-            let bit = 1 << PD1;
-            out.driven |= bit;
-            out.pullup &= !bit;
-            out.level = (out.level & !bit) | if self.usart.line { bit } else { 0 };
+            // The transmitter overrides TXD whatever DDRx says.
+            if usart.driving() {
+                let bit = pin(txd);
+                out.driven |= bit;
+                out.pullup &= !bit;
+                out.put(bit, usart.line);
+            }
         }
         out
     }
 
-    /// The level each pin reads as, all three ports.
-    fn pin_bits(&self) -> u32 {
+    fn twi_pins() -> C::Pins {
+        C::Pins::pin(C::SDA) | C::Pins::pin(C::SCL)
+    }
+
+    /// The level each pin reads as, on every port.
+    fn pin_bits(&self) -> C::Pins {
         let out = self.outputs();
         let own = out.level | (out.pullup & !out.driven);
         (self.inputs.high & !self.inputs.floating) | (own & self.inputs.floating)
@@ -820,21 +828,24 @@ impl Machine {
     /// edge. The machine can stand a few cycles past `at`, an instruction
     /// being atomic, but the receiver never samples past the limit of a run,
     /// so no sample it took after `at` was of the old level.
-    pub fn set_inputs(&mut self, levels: PinLevels, at: u64) {
+    pub fn set_inputs(&mut self, levels: PinLevels<C::Pins>, at: u64) {
         let before = self.pin_bits();
         self.inputs = levels;
         let after = self.pin_bits();
         let changed = before ^ after;
-        if changed == 0 {
+        if !changed.any() {
             return;
         }
-        let rxd = 1 << PD0;
-        if self.usart.receiving() && changed & rxd != 0 && after & rxd == 0 {
-            let first = self.usart.generator.tick_from(at).at;
-            self.receiver.falling_edge(first, self.usart.format());
+        for (usart, &(rxd, _)) in self.usarts.as_mut().iter_mut().zip(C::USARTS) {
+            if usart.receiving() && (changed & !after & C::Pins::pin(rxd)).any() {
+                let first = usart.generator.tick_from(at).at;
+                usart.receiver.falling_edge(first, usart.format());
+            }
         }
         self.pin_edges(changed, after);
-        if changed & (1 << PB2) != 0 {
+        self.none_asking = false;
+        self.next_sample = self.sample_due();
+        if (changed & C::Pins::pin(C::SPI.ss)).any() {
             self.check_ss(at);
         }
     }
@@ -845,14 +856,14 @@ impl Machine {
     /// interrupts trigger alike: "even if the INT0 and INT1 or PCINT23..0
     /// pins are configured as outputs. This feature provides a way of
     /// generating a software interrupt."
-    fn pin_edges(&mut self, changed: u32, after: u32) {
-        for n in 0..2 {
-            let bit = 1 << (PD2 + n);
-            if self.eimsk & (1 << n) == 0 || changed & bit == 0 {
+    fn pin_edges(&mut self, changed: C::Pins, after: C::Pins) {
+        for (n, &pin) in C::EXTERNAL.iter().enumerate() {
+            let bit = C::Pins::pin(pin);
+            if self.eimsk & (1 << n) == 0 || !(changed & bit).any() {
                 continue;
             }
-            let high = after & bit != 0;
-            let hit = match (self.eicra >> (2 * n)) & 3 {
+            let high = (after & bit).any();
+            let hit = match (self.eicr >> (2 * n)) & 3 {
                 1 => true,
                 2 => !high,
                 3 => high,
@@ -863,9 +874,10 @@ impl Machine {
                 self.eifr |= 1 << n;
             }
         }
-        for p in 0..3 {
-            if self.pcicr & (1 << p) != 0 && (changed >> (8 * p)) as u8 & self.pcmsk[p] != 0 {
-                self.pcifr |= 1 << p;
+        for group in 0..3 {
+            let changed = C::pin_change(changed, group) & self.pcmsk[group];
+            if self.pcicr & (1 << group) != 0 && changed != 0 {
+                self.pcifr |= 1 << group;
             }
         }
     }
@@ -873,14 +885,14 @@ impl Machine {
     /// Whether SS going low would stop the SPI's master: it is one, and SS
     /// is an input.
     fn ss_listening(&self) -> bool {
-        self.spi.master() && self.ddr[0] & (1 << PB2) == 0
+        self.spi.master() && !(self.ddr & C::Pins::pin(C::SPI.ss)).any()
     }
 
     /// The datasheet's mode fault: a master whose SS is an input that reads
     /// low becomes a slave, with SPIF set. It is a level, not an edge, so it
     /// is checked whenever the level, the pin's direction or the mode changes.
     fn check_ss(&mut self, at: u64) {
-        if self.ss_listening() && self.pin_bits() & (1 << PB2) == 0 {
+        if self.ss_listening() && !(self.pin_bits() & C::Pins::pin(C::SPI.ss)).any() {
             self.spi.mode_fault();
             self.note_at(at, Peripheral::Spi);
             self.refresh_next_event();
@@ -888,7 +900,16 @@ impl Machine {
     }
 
     fn pin_irqs_armed(&self) -> bool {
-        self.eimsk & 3 != 0 || self.pcicr & 7 != 0
+        self.eimsk != 0 || self.pcicr != 0
+    }
+
+    /// The RXD of every receiver that is on.
+    fn receiving(&self) -> C::Pins {
+        let mut pins = C::Pins::default();
+        for (usart, &(rxd, _)) in self.usarts.as_ref().iter().zip(C::USARTS) {
+            pins |= C::Pins::pin(rxd).when(usart.receiving());
+        }
+        pins
     }
 
     /// Forget what was read so far: the start of a run whose inputs might be
@@ -899,7 +920,7 @@ impl Machine {
         self.last_twi_read = None;
         self.ss_seen = self.ss_listening();
         self.irq_armed_seen = self.pin_irqs_armed();
-        self.rx_seen = self.usart.receiving();
+        self.rx_seen = self.receiving();
     }
 
     /// Whether this run would have gone differently had the pins in
@@ -907,19 +928,23 @@ impl Machine {
     /// could have interrupted, the receiver was listening to RXD, the SPI
     /// sampled MISO, SS could have stopped the SPI's master, or the TWI looked at
     /// what holds its lines high.
-    pub fn depends_on_inputs_from(&self, cycle: u64, changed: u32) -> bool {
+    pub fn depends_on_inputs_from(&self, cycle: u64, changed: C::Pins) -> bool {
+        let pin = C::Pins::pin;
         self.irq_armed_seen
             || self.last_input_read.is_some_and(|at| at >= cycle)
-            || self.rx_seen && changed & (1 << PD0) != 0
-            || self.last_miso_read.is_some_and(|at| at >= cycle) && changed & (1 << PB4) != 0
-            || self.ss_seen && changed & (1 << PB2) != 0
-            || self.last_twi_read.is_some_and(|at| at >= cycle) && changed & TWI_PINS != 0
+            || (self.rx_seen & changed).any()
+            || self.last_miso_read.is_some_and(|at| at >= cycle)
+                && (changed & pin(C::SPI.miso)).any()
+            || self.ss_seen && (changed & pin(C::SPI.ss)).any()
+            || self.last_twi_read.is_some_and(|at| at >= cycle)
+                && (changed & Self::twi_pins()).any()
     }
 
-    /// CPU cycles a bit lasts at the rate the receiver is set to, while it is
-    /// on.
-    pub fn receive_bit_cycles(&self) -> Option<u64> {
-        self.usart.receiving().then(|| self.usart.format().bit_cycles())
+    /// CPU cycles a bit lasts at the rate the receiver of USART `n` is set to,
+    /// while it is on.
+    pub fn receive_bit_cycles(&self, n: usize) -> Option<u64> {
+        let usart = self.usarts.as_ref().get(n)?;
+        usart.receiving().then(|| usart.format().bit_cycles())
     }
 
     // -----------------------------------------------------------------------
@@ -930,20 +955,26 @@ impl Machine {
         match address {
             0x00..=0x1F => self.data[usize::from(address)],
             0x20..=0xFF => self.read_io(address as u8),
-            _ => self.data.get(usize::from(address)).copied().unwrap_or(0),
+            _ if C::EXTENDED && address < C::RAMSTART => self.read_high_io(address),
+            _ => self.data.as_ref().get(usize::from(address)).copied().unwrap_or(0),
         }
     }
 
     pub(super) fn write(&mut self, address: u16, value: u8) {
         match address {
             0x00..=0x1F => self.data[usize::from(address)] = value,
-            0x20..=0xFF => {
+            _ if address < C::RAMSTART => {
                 // A pin no net drives reads the chip's own output, so a write
                 // that moves that output is an edge on it like any other.
                 // Pins on a net see the change when the net answers.
-                let watching = self.eimsk != 0 || self.pcicr != 0;
-                let before = if watching { self.pin_bits() } else { 0 };
-                self.write_io(address as u8, value);
+                let watching = self.pin_irqs_armed();
+                let before = if watching { self.pin_bits() } else { C::Pins::default() };
+                if C::EXTENDED && address > 0xFF {
+                    self.write_high_io(address, value);
+                } else {
+                    self.write_io(address as u8, value);
+                }
+                self.after_write();
                 self.outputs_dirty = true;
                 if watching {
                     let after = self.pin_bits();
@@ -954,26 +985,30 @@ impl Machine {
                 }
             }
             _ => {
-                if let Some(cell) = self.data.get_mut(usize::from(address)) {
+                if let Some(cell) = self.data.as_mut().get_mut(usize::from(address)) {
                     *cell = value;
                 }
             }
         }
     }
 
-    /// SBI and CBI. On this part they touch only their own bit, so on a
+    /// SBI and CBI. On these parts they touch only their own bit, so on a
     /// register where writing a one does something — PINx toggles, a flag
     /// clears — the other bits are not written back as they were read.
     pub(super) fn write_bit(&mut self, address: u16, bit: u8, set: bool) {
         let mask = 1 << bit;
-        let strobe = matches!(address as u8, 0x23 | 0x26 | 0x29 | TIFR0..=TIFR2 | PCIFR | EIFR);
+        let strobe = match address as u8 {
+            0x23 | 0x26 | 0x29 | TIFR0..=TIFR2 | PCIFR | EIFR => true,
+            0x20 | 0x2C | 0x2F | 0x32 | 0x38..=TIFR5 => C::EXTENDED,
+            _ => false,
+        };
         let value = if strobe {
             if set { mask } else { 0 }
         } else {
             // `sbi ACSR, ACD` switches the comparator off; the read it does on
             // the way is not the program looking at the comparator's output.
             let old = if address == u16::from(ACSR) {
-                self.data[ACSR as usize]
+                self.data[usize::from(ACSR)]
             } else {
                 self.read(address)
             };
@@ -982,7 +1017,7 @@ impl Machine {
         self.write(address, value);
     }
 
-    fn timer(&mut self, t: usize) -> &mut Timer {
+    fn timer(&mut self, t: usize) -> &mut Timer<C> {
         let cycle = self.cycle;
         let timer = &mut self.timers[t];
         timer.sync(cycle);
@@ -991,16 +1026,16 @@ impl Machine {
 
     fn read_io(&mut self, a: u8) -> u8 {
         match a {
-            0x23 | 0x26 | 0x29 => {
-                let p = usize::from((a - PINB) / 3);
-                self.last_input_read = Some(self.cycle);
-                let bits = (self.pin_bits() >> (8 * p)) as u8 & PORT_MASK[p];
-                // A pin whose digital input DIDR0 disables reads zero.
-                if p == 1 { bits & !self.adc.didr0 } else { bits }
-            }
-            0x24 | 0x27 | 0x2A => self.ddr[usize::from((a - 0x24) / 3)],
-            0x25 | 0x28 | PORTD => self.port[usize::from((a - 0x25) / 3)],
+            0x23 | 0x26 | 0x29 => self.read_pins(Self::port_at(a)),
+            0x24 | 0x27 | 0x2A => self.ddr.byte(Self::port_at(a)),
+            0x25 | 0x28 | 0x2B => self.port.byte(Self::port_at(a)),
+            0x20..=0x34 if C::EXTENDED => match (a - C::FIRST_PORT) % 3 {
+                0 => self.read_pins(Self::port_at(a)),
+                1 => self.ddr.byte(Self::port_at(a)),
+                _ => self.port.byte(Self::port_at(a)),
+            },
             TIFR0..=TIFR2 => self.timer(usize::from(a - TIFR0)).flags(),
+            0x38..=TIFR5 if C::EXTENDED => self.timer(usize::from(a - TIFR0)).flags(),
             PCIFR => self.pcifr,
             EIFR => self.eifr,
             EIMSK => self.eimsk,
@@ -1017,10 +1052,10 @@ impl Machine {
             SPSR => self.spi.status(),
             SPDR => self.spi.read_data(),
             ACSR => {
-                if self.data[ACSR as usize] & 0x80 == 0 {
+                if self.data[usize::from(ACSR)] & 0x80 == 0 {
                     self.note(Peripheral::Comparator);
                 }
-                self.data[ACSR as usize]
+                self.data[usize::from(ACSR)]
             }
             MCUSR => self.mcusr,
             SPL => self.sp as u8,
@@ -1028,47 +1063,29 @@ impl Machine {
             SREG => self.sreg,
             WDTCSR => self.watchdog.control(self.cycle),
             PCICR => self.pcicr,
-            EICRA => self.eicra,
+            EICRA => self.eicr as u8,
+            EICRB if C::EXTENDED => (self.eicr >> 8) as u8,
             PCMSK0..=PCMSK2 => self.pcmsk[usize::from(a - PCMSK0)],
             TIMSK0..=TIMSK2 => self.timers[usize::from(a - TIMSK0)].mask(),
-            TCCR1A => self.timers[1].control_a(),
-            TCCR1B => self.timers[1].control_b(),
-            TCCR1C => 0,
-            // Reading the low byte of TCNT1 or ICR1 latches the high byte into
-            // TEMP, so the pair reads as one value even as it counts.
-            TCNT1L => {
-                let v = self.timer(1).count();
-                self.temp = (v >> 8) as u8;
-                v as u8
-            }
-            ICR1L => {
-                let v = self.timers[1].capture();
-                self.temp = (v >> 8) as u8;
-                v as u8
-            }
-            TCNT1H | ICR1H => self.temp,
-            // The compare registers read directly, without TEMP.
-            OCR1AL..=OCR1BH => {
-                let v = self.timers[1].compare_value(usize::from((a - OCR1AL) / 2));
-                if a & 1 == 0 { v as u8 } else { (v >> 8) as u8 }
-            }
+            0x71..=TIMSK5 if C::EXTENDED => self.timers[usize::from(a - TIMSK0)].mask(),
+            TIMER1..=0x8D => self.read_wide(1, a & 0x0F, u16::from(a)),
+            TIMER3..=0x9D if C::EXTENDED => self.read_wide(3, a & 0x0F, u16::from(a)),
+            TIMER4..=0xAD if C::EXTENDED => self.read_wide(4, a & 0x0F, u16::from(a)),
             adc::ADCL => self.adc.read_low(),
             adc::ADCH => self.adc.read_high(),
             adc::ADCSRA => self.adc.status(),
             adc::ADCSRB => self.adc.adcsrb,
             adc::ADMUX => self.adc.admux,
             adc::DIDR0 => self.adc.didr0,
+            adc::DIDR2 if C::EXTENDED => self.adc.didr2,
             TCCR2A => self.timers[2].control_a(),
             TCCR2B => self.timers[2].control_b(),
             TCNT2 => self.timer(2).count() as u8,
             OCR2A => self.timers[2].compare_value(0) as u8,
             OCR2B => self.timers[2].compare_value(1) as u8,
-            UCSR0A => self.usart.status() | self.receiver.status(),
-            UCSR0B => self.usart.control_b | self.receiver.ninth_bit(),
-            UCSR0C => self.usart.control_c,
-            UBRR0L => self.usart.generator.register() as u8,
-            UBRR0H => (self.usart.generator.register() >> 8) as u8,
-            UDR0 => self.receiver.read(),
+            USART0..=0xC6 => self.read_usart(0, a & 7, u16::from(a)),
+            USART1..=0xCE if C::EXTENDED => self.read_usart(1, a & 7, u16::from(a)),
+            USART2..=0xD6 if C::EXTENDED => self.read_usart(2, a & 7, u16::from(a)),
             TWBR => self.twi.bit_rate,
             TWSR => self.twi.status(),
             TWDR => self.twi.data,
@@ -1077,24 +1094,109 @@ impl Machine {
         }
     }
 
+    /// The I/O above 0xFF, on a chip that has any.
+    fn read_high_io(&mut self, address: u16) -> u8 {
+        match address {
+            PINH..=PORTL => {
+                let (p, register) = Self::high_port_at(address);
+                match register {
+                    0 => self.read_pins(p),
+                    1 => self.ddr.byte(p),
+                    _ => self.port.byte(p),
+                }
+            }
+            TIMER5..=0x12D => self.read_wide(5, address as u8 & 0x0F, address),
+            USART3..=0x136 => self.read_usart(3, address as u8 & 7, address),
+            _ => self.data[usize::from(address)],
+        }
+    }
+
+    /// The port one of the first registers belongs to.
+    #[inline]
+    fn port_at(a: u8) -> usize {
+        usize::from((a - C::FIRST_PORT) / 3)
+    }
+
+    /// The same above 0xFF, and which of the three registers it is.
+    fn high_port_at(address: u16) -> (usize, u16) {
+        (7 + usize::from((address - PINH) / 3), (address - PINH) % 3)
+    }
+
+    /// PINx.
+    fn read_pins(&mut self, p: usize) -> u8 {
+        self.last_input_read = Some(self.cycle);
+        let bits = (self.pin_bits() & C::PORTS).byte(p);
+        // A pin whose digital input DIDRn disables reads zero.
+        bits & !match (C::EXTENDED, p) {
+            (false, 1) | (true, 5) => self.adc.didr0,
+            (true, 9) => self.adc.didr2,
+            _ => 0,
+        }
+    }
+
+    /// Register `r` of 16-bit timer `t`, which is at `address`.
+    #[inline]
+    fn read_wide(&mut self, t: usize, r: u8, address: u16) -> u8 {
+        match r {
+            TCCRA => self.timers[t].control_a(),
+            TCCRB => self.timers[t].control_b(),
+            TCCRC => 0,
+            // Reading the low byte of TCNTn or ICRn latches the high byte into
+            // TEMP, so the pair reads as one value even as it counts.
+            TCNTL => {
+                let timer = self.timer(t);
+                let v = timer.count();
+                timer.temp = (v >> 8) as u8;
+                v as u8
+            }
+            ICRL => {
+                let timer = &mut self.timers[t];
+                let v = timer.capture();
+                timer.temp = (v >> 8) as u8;
+                v as u8
+            }
+            TCNTH | ICRH => self.timers[t].temp,
+            // The compare registers read directly, without TEMP.
+            OCRAL..=OCRBH => self.read_compare(t, r),
+            OCRAL..=OCRCH if C::EXTENDED => self.read_compare(t, r),
+            _ => self.data[usize::from(address)],
+        }
+    }
+
+    #[inline]
+    fn read_compare(&self, t: usize, r: u8) -> u8 {
+        let v = self.timers[t].compare_value(usize::from((r - OCRAL) / 2));
+        if r & 1 == 0 { v as u8 } else { (v >> 8) as u8 }
+    }
+
+    /// Register `r` of USART `n`, which is at `address`.
+    #[inline]
+    fn read_usart(&mut self, n: usize, r: u8, address: u16) -> u8 {
+        let usart = &mut self.usarts[n];
+        match r {
+            UCSRA => usart.status() | usart.receiver.status(),
+            UCSRB => usart.control_b | usart.receiver.ninth_bit(),
+            UCSRC => usart.control_c,
+            UBRRL => usart.generator.register() as u8,
+            UBRRH => (usart.generator.register() >> 8) as u8,
+            UDR => usart.receiver.read(),
+            _ => self.data[usize::from(address)],
+        }
+    }
+
     fn write_io(&mut self, a: u8, v: u8) {
         match a {
-            0x23 | 0x26 | 0x29 => {
-                let p = usize::from((a - PINB) / 3);
-                self.port[p] ^= v & PORT_MASK[p];
-            }
-            0x24 | 0x27 | 0x2A => {
-                let p = usize::from((a - 0x24) / 3);
-                self.ddr[p] = v & PORT_MASK[p];
-            }
-            0x25 | 0x28 | PORTD => {
-                let p = usize::from((a - 0x25) / 3);
-                self.port[p] = v & PORT_MASK[p];
+            0x23 | 0x26 | 0x29 => self.write_port(Self::port_at(a), 0, v),
+            0x24 | 0x27 | 0x2A => self.write_port(Self::port_at(a), 1, v),
+            0x25 | 0x28 | 0x2B => self.write_port(Self::port_at(a), 2, v),
+            0x20..=0x34 if C::EXTENDED => {
+                self.write_port(Self::port_at(a), u16::from((a - C::FIRST_PORT) % 3), v);
             }
             TIFR0..=TIFR2 => self.timer(usize::from(a - TIFR0)).clear_flags(v),
+            0x38..=TIFR5 if C::EXTENDED => self.timer(usize::from(a - TIFR0)).clear_flags(v),
             PCIFR => self.pcifr &= !v,
             EIFR => self.eifr &= !v,
-            EIMSK => self.eimsk = v & 3,
+            EIMSK => self.eimsk = v & Self::external_mask(),
             // An EEPROM read or write completes at once; see BACKLOG.md.
             EECR => {
                 let cycle = self.cycle;
@@ -1107,7 +1209,7 @@ impl Machine {
             TCCR0B => {
                 let timer = self.timer(0);
                 timer.set_control_b(v & 0x3F);
-                Self::force(timer, v);
+                Self::force(timer, 2, v);
             }
             TCNT0 => self.timer(0).set_count(u16::from(v)),
             OCR0A => self.timer(0).set_compare_value(0, u16::from(v)),
@@ -1127,28 +1229,37 @@ impl Machine {
                 if v & 0x88 == 0x08 {
                     self.note(Peripheral::Comparator);
                 }
-                self.data[ACSR as usize] = v;
+                self.data[usize::from(ACSR)] = v;
             }
             // A flag is cleared by writing a zero to it, and cannot be set.
             MCUSR => {
                 self.mcusr &= v;
                 self.watchdog.set_forced(self.mcusr & WDRF != 0, self.cycle);
             }
+            // As many bits as address the 256 KB: RAMPZ goes with a byte
+            // address and EIND with a word one.
+            RAMPZ if C::LONG_PC => self.data[usize::from(RAMPZ)] = v & 0x03,
+            EIND if C::LONG_PC => self.data[usize::from(EIND)] = v & 0x01,
             SPL => self.sp = (self.sp & 0xFF00) | u16::from(v),
-            // Only the bits that address the SRAM are there: SP11..SP8 for
-            // RAMEND 0x08FF, the rest reading zero.
-            SPH => self.sp = (self.sp & 0x00FF) | u16::from(v & SPH_BITS) << 8,
+            // An ATmega328P has only the bits that address its SRAM, SP11..SP8
+            // for RAMEND 0x08FF, the rest reading zero.
+            SPH => self.sp = (self.sp & 0x00FF) | u16::from(v & C::SPH_BITS) << 8,
             SREG => self.sreg = v,
             WDTCSR => self.watchdog.write_control(v, self.cycle),
             PCICR => self.pcicr = v & 7,
-            EICRA => self.eicra = v & 0x0F,
+            EICRA => {
+                let bits = if C::EXTENDED { 0xFF } else { 0x0F };
+                self.eicr = (self.eicr & 0xFF00) | u16::from(v & bits);
+            }
+            EICRB if C::EXTENDED => self.eicr = (self.eicr & 0x00FF) | u16::from(v) << 8,
             PCMSK0..=PCMSK2 => self.pcmsk[usize::from(a - PCMSK0)] = v,
             TIMSK0..=TIMSK2 => self.timers[usize::from(a - TIMSK0)].set_mask(v),
-            // Extended I/O, like UDR0: the write lands as the store ends, and
+            0x71..=TIMSK5 if C::EXTENDED => self.timers[usize::from(a - TIMSK0)].set_mask(v),
+            // Extended I/O, like UDRn: the write lands as the store ends, and
             // the converter's clock edges are counted from there.
             adc::ADCSRA => {
                 let started = self.adc.write_status(v, self.cycle + 2);
-                if started && self.adc.admux & 0x0F == adc::TEMPERATURE_CHANNEL {
+                if started && self.adc.on_thermometer() {
                     self.note(Peripheral::Thermometer);
                 }
                 if self.adc.foreign_trigger() {
@@ -1156,62 +1267,31 @@ impl Machine {
                 }
             }
             adc::ADCSRB => {
-                self.adc.adcsrb = v & 0x47;
+                self.adc.write_trigger(v, self.cycle + 2);
                 if self.adc.foreign_trigger() {
                     self.note(Peripheral::AdcTrigger);
                 }
             }
-            // Bit 4 is reserved and reads zero.
-            adc::ADMUX => self.adc.write_mux(v & 0xEF, self.cycle + 2),
-            adc::DIDR0 => self.adc.didr0 = v & 0x3F,
+            adc::ADMUX => self.adc.write_mux(v, self.cycle + 2),
+            adc::DIDR0 => self.adc.didr0 = if C::EXTENDED { v } else { v & 0x3F },
+            adc::DIDR2 if C::EXTENDED => self.adc.didr2 = v,
             // The result registers are read-only.
             adc::ADCL | adc::ADCH => {}
-            TCCR1A => self.timer(1).set_control_a(v),
-            TCCR1B => self.timer(1).set_control_b(v),
-            TCCR1C => Self::force(self.timer(1), v),
-            TCNT1L => {
-                let value = u16::from(self.temp) << 8 | u16::from(v);
-                self.timer(1).set_count(value);
-            }
-            ICR1L => {
-                let value = u16::from(self.temp) << 8 | u16::from(v);
-                self.timer(1).set_capture(value);
-            }
-            OCR1AL | 0x8A => {
-                let value = u16::from(self.temp) << 8 | u16::from(v);
-                self.timer(1).set_compare_value(usize::from((a - OCR1AL) / 2), value);
-            }
-            // Writing a high byte only fills TEMP; the low byte writes both.
-            TCNT1H | ICR1H | 0x89 | OCR1BH => self.temp = v,
+            TIMER1..=0x8D => self.write_wide(1, a & 0x0F, u16::from(a), v),
+            TIMER3..=0x9D if C::EXTENDED => self.write_wide(3, a & 0x0F, u16::from(a), v),
+            TIMER4..=0xAD if C::EXTENDED => self.write_wide(4, a & 0x0F, u16::from(a), v),
             TCCR2A => self.timer(2).set_control_a(v),
             TCCR2B => {
                 let timer = self.timer(2);
                 timer.set_control_b(v & 0x3F);
-                Self::force(timer, v);
+                Self::force(timer, 2, v);
             }
             TCNT2 => self.timer(2).set_count(u16::from(v)),
             OCR2A => self.timer(2).set_compare_value(0, u16::from(v)),
             OCR2B => self.timer(2).set_compare_value(1, u16::from(v)),
-            UCSR0A => {
-                let kept = self.usart.status & TXC & !v;
-                self.usart.status = kept | (v & 0x03);
-            }
-            UCSR0B => {
-                if v & RXEN == 0 {
-                    self.receiver.disable();
-                }
-                // RXB80 is the receiver's to set.
-                self.usart.control_b = v & !0x02;
-            }
-            UCSR0C => self.usart.control_c = v,
-            UBRR0L => self.usart.generator.write_low(v, self.cycle + self.store_lands),
-            UBRR0H => self.usart.generator.write_high(v, self.cycle + self.store_lands),
-            UDR0 => {
-                // Extended I/O is reached only by the two-cycle stores, and a
-                // write lands as the instruction ends.
-                let cycle = self.cycle + 2;
-                self.usart.write(v, cycle);
-            }
+            USART0..=0xC6 => self.write_usart(0, a & 7, u16::from(a), v),
+            USART1..=0xCE if C::EXTENDED => self.write_usart(1, a & 7, u16::from(a), v),
+            USART2..=0xD6 if C::EXTENDED => self.write_usart(2, a & 7, u16::from(a), v),
             TWBR => self.twi.bit_rate = v,
             TWSR => self.twi.set_status(v),
             TWDR => self.twi.write_data(v),
@@ -1219,12 +1299,90 @@ impl Machine {
             TWCR => self.twi.write_control(v, self.cycle + 2),
             _ => self.data[usize::from(a)] = v,
         }
+    }
+
+    /// The I/O above 0xFF, on a chip that has any.
+    fn write_high_io(&mut self, address: u16, v: u8) {
+        match address {
+            PINH..=PORTL => {
+                let (p, register) = Self::high_port_at(address);
+                self.write_port(p, register, v);
+            }
+            TIMER5..=0x12D => self.write_wide(5, address as u8 & 0x0F, address, v),
+            USART3..=0x136 => self.write_usart(3, address as u8 & 7, address, v),
+            _ => self.data[usize::from(address)] = v,
+        }
+    }
+
+    /// EIMSK's bits: one for each external interrupt.
+    fn external_mask() -> u8 {
+        ((1u16 << C::EXTERNAL.len()) - 1) as u8
+    }
+
+    /// PINx, DDRx or PORTx, by `register`.
+    #[inline]
+    fn write_port(&mut self, p: usize, register: u16, v: u8) {
+        let (written, value) = (C::Pins::port(p, 0xFF), C::Pins::port(p, v) & C::PORTS);
+        match register {
+            0 => self.port = self.port ^ value,
+            1 => self.ddr = (self.ddr & !written) | value,
+            _ => self.port = (self.port & !written) | value,
+        }
+    }
+
+    /// See [`Self::read_wide`].
+    #[inline]
+    fn write_wide(&mut self, t: usize, r: u8, address: u16, v: u8) {
+        let timer = self.timer(t);
+        // Writing a high byte only fills TEMP; the low byte writes both.
+        let value = u16::from(timer.temp) << 8 | u16::from(v);
+        let compare = usize::from(r.saturating_sub(OCRAL) / 2);
+        match r {
+            TCCRA => timer.set_control_a(v),
+            TCCRB => timer.set_control_b(v),
+            TCCRC => Self::force(timer, if C::EXTENDED { 3 } else { 2 }, v),
+            TCNTL => timer.set_count(value),
+            ICRL => timer.set_capture(value),
+            0x8 | 0xA => timer.set_compare_value(compare, value),
+            0xC if C::EXTENDED => timer.set_compare_value(compare, value),
+            TCNTH | ICRH | 0x9 | OCRBH => timer.temp = v,
+            OCRCH if C::EXTENDED => timer.temp = v,
+            _ => self.data[usize::from(address)] = v,
+        }
+    }
+
+    /// See [`Self::read_usart`].
+    #[inline]
+    fn write_usart(&mut self, n: usize, r: u8, address: u16, v: u8) {
+        let usart = &mut self.usarts[n];
+        match r {
+            UCSRA => {
+                let kept = usart.status & TXC & !v;
+                usart.status = kept | (v & 0x03);
+            }
+            UCSRB => {
+                if v & RXEN == 0 {
+                    usart.receiver.disable();
+                }
+                // RXB8n is the receiver's to set.
+                usart.control_b = v & !0x02;
+            }
+            UCSRC => usart.control_c = v,
+            UBRRL => usart.generator.write_low(v, self.cycle + self.store_lands),
+            UBRRH => usart.generator.write_high(v, self.cycle + self.store_lands),
+            // Extended I/O is reached only by the two-cycle stores, and a
+            // write lands as the instruction ends.
+            UDR => usart.write(v, self.cycle + 2),
+            _ => self.data[usize::from(address)] = v,
+        }
+    }
+
+    /// What a write to any I/O register can have changed.
+    fn after_write(&mut self) {
         if self.pin_irqs_armed() {
             self.irq_armed_seen = true;
         }
-        if self.usart.receiving() {
-            self.rx_seen = true;
-        }
+        self.rx_seen |= self.receiving();
         if self.ss_listening() {
             self.ss_seen = true;
             self.check_ss(self.cycle);
@@ -1245,23 +1403,24 @@ impl Machine {
         }
     }
 
-    /// The FOCnA and FOCnB strobes, bits 7 and 6 of whichever register has them.
-    fn force(timer: &mut Timer, v: u8) {
-        if v & 0x80 != 0 {
-            timer.force(0);
-        }
-        if v & 0x40 != 0 {
-            timer.force(1);
+    /// The FOCnA, FOCnB and FOCnC strobes, from bit 7 down of whichever register
+    /// has them. FOCnC is there on `channels` of three.
+    fn force(timer: &mut Timer<C>, channels: usize, v: u8) {
+        for ch in 0..channels {
+            if v & 0x80 >> ch != 0 {
+                timer.force(ch);
+            }
         }
     }
 
+    /// To be called when a peripheral's registers or its state changed.
     fn refresh_next_event(&mut self) {
-        self.next_event = self
-            .timers
-            .iter()
-            .map(Timer::next_event)
+        self.none_asking = false;
+        self.next_sample = self.sample_due();
+        let timers = self.timers.as_ref().iter().map(Timer::next_event);
+        self.next_event = timers
+            .chain(self.usarts.as_ref().iter().map(Usart::next_event))
             .chain([
-                self.usart.next_event(),
                 self.twi.next_event(),
                 self.spi.next_event(),
                 self.eeprom.next_event(),
@@ -1274,13 +1433,17 @@ impl Machine {
 
     /// Do whatever the peripherals have to do at `at`.
     fn process_events(&mut self, at: u64) {
-        for timer in &mut self.timers {
+        for timer in self.timers.as_mut() {
             if timer.next_event() <= at {
                 timer.sync(at);
             }
         }
-        if self.usart.next_event() <= at {
-            self.usart.event(at, &mut self.serial);
+        for (n, usart) in self.usarts.as_mut().iter_mut().enumerate() {
+            if usart.next_event() <= at
+                && let Some(byte) = usart.event(at)
+            {
+                self.serial.push((at, n as u8, byte));
+            }
         }
         if self.twi.next_event() <= at {
             if !self.twi.bus.is_empty() {
@@ -1289,13 +1452,13 @@ impl Machine {
                 let PinLevels { high, floating } = self.inputs;
                 let up = (high & !floating) | (out.pullup & floating);
                 // A line this pulls low says nothing: the last word on it stands.
-                let looked = TWI_PINS & !out.driven;
+                let looked = Self::twi_pins() & !out.driven;
                 self.twi_unpulled = (self.twi_unpulled & !looked) | (!up & looked);
                 self.twi_held = (self.twi_held & !looked) | (!high & !floating & looked);
                 // A backpack's resistors are on the lines whether or not anything draws them.
-                let floating = !self.twi.bus.has_pull_ups() && self.twi_unpulled != 0;
+                let floating = !self.twi.bus.has_pull_ups() && self.twi_unpulled.any();
                 self.twi.bus.set_floating(floating);
-                self.twi.bus.set_held(self.twi_held != 0);
+                self.twi.bus.set_held(self.twi_held.any());
             }
             if self.twi.event(at as f64 / self.frequency) {
                 self.note_at(at, Peripheral::I2c);
@@ -1304,7 +1467,7 @@ impl Machine {
         if self.spi.next_event() <= at {
             let miso = self.spi.samples_next() && {
                 self.last_miso_read = Some(at);
-                self.pin_bits() & (1 << PB4) != 0
+                (self.pin_bits() & C::Pins::pin(C::SPI.miso)).any()
             };
             self.spi.event(miso);
         }
@@ -1343,73 +1506,127 @@ impl Machine {
 
     /// A return address, as the hardware stacks it: low byte at the higher
     /// address, pushed first.
-    pub(super) fn push_pc(&mut self, pc: u16) {
+    pub(super) fn push_pc(&mut self, pc: u32) {
         self.push(pc as u8);
         self.push((pc >> 8) as u8);
+        if C::LONG_PC {
+            self.push((pc >> 16) as u8);
+        }
     }
 
-    pub(super) fn pop_pc(&mut self) -> u16 {
+    pub(super) fn pop_pc(&mut self) -> u32 {
+        let top = if C::LONG_PC { self.pop() } else { 0 };
         let high = self.pop();
         let low = self.pop();
-        u16::from_be_bytes([high, low]) & PC_MASK
+        u32::from_be_bytes([0, top, high, low]) & Self::PC_MASK
     }
 
-    /// The vector of the highest-priority interrupt asking to be served —
-    /// whatever the I flag says.
-    fn pending_interrupt(&self) -> Option<u8> {
+    /// The highest-priority interrupt asking to be served, the one with the lowest
+    /// vector — whatever the I flag says.
+    fn pending_interrupt(&self) -> Option<Source> {
+        if self.eimsk != 0
+            && let Some(source) = self.pending_external()
+        {
+            return Some(source);
+        }
+        let changed = self.pcifr & self.pcicr;
+        if changed != 0 {
+            return Some(Source::PinChange(changed.trailing_zeros() as u8));
+        }
+        if self.watchdog.pending() {
+            return Some(Source::Watchdog);
+        }
+        if let Some(source) = self.pending_timer(2).or_else(|| self.pending_timer(1)) {
+            return Some(source);
+        }
+        if let Some(source) = self.pending_timer(0) {
+            return Some(source);
+        }
+        if self.spi.interrupt() {
+            return Some(Source::Spi);
+        }
+        if let Some(source) = self.pending_usart(0) {
+            return Some(source);
+        }
+        if self.adc.interrupt() {
+            return Some(Source::Adc);
+        }
+        if self.eeprom.interrupt() {
+            return Some(Source::Eeprom);
+        }
+        if C::EXTENDED
+            && let Some(source) = self.pending_timer(3).or_else(|| self.pending_usart(1))
+        {
+            return Some(source);
+        }
+        if self.twi.interrupt() {
+            return Some(Source::Twi);
+        }
+        if C::EXTENDED {
+            let timers = self.pending_timer(4).or_else(|| self.pending_timer(5));
+            return timers.or_else(|| self.pending_usart(2)).or_else(|| self.pending_usart(3));
+        }
+        None
+    }
+
+    /// The same, looked for only where it can have changed.
+    #[inline]
+    fn asking(&mut self) -> Option<Source> {
+        if self.none_asking {
+            return None;
+        }
+        let source = self.pending_interrupt();
+        self.none_asking = source.is_none();
+        source
+    }
+
+    fn pending_external(&self) -> Option<Source> {
         let mut external = self.eifr & self.eimsk;
-        for n in 0..2 {
-            let low_level = (self.eicra >> (2 * n)) & 3 == 0;
-            if low_level && self.eimsk & (1 << n) != 0 && self.pin_bits() & (1 << (PD2 + n)) == 0 {
+        for (n, &pin) in C::EXTERNAL.iter().enumerate() {
+            let low_level = (self.eicr >> (2 * n)) & 3 == 0;
+            if low_level
+                && self.eimsk & (1 << n) != 0
+                && !(self.pin_bits() & C::Pins::pin(pin)).any()
+            {
                 external |= 1 << n;
             }
         }
-        if external & 1 != 0 {
-            return Some(1);
+        (external != 0).then(|| Source::External(external.trailing_zeros() as u8))
+    }
+
+    /// A capture first, then the compares, then the overflow.
+    #[inline]
+    fn pending_timer(&self, t: usize) -> Option<Source> {
+        let pending = self.timers[t].pending();
+        if pending == 0 {
+            return None;
         }
-        if external & 2 != 0 {
-            return Some(2);
+        let compares = pending & (OCFA | OCFA << 1 | OCFA << 2);
+        let flag = if pending & ICF != 0 {
+            ICF
+        } else if compares != 0 {
+            1 << compares.trailing_zeros()
+        } else {
+            TOV
+        };
+        Some(Source::Timer(t as u8, flag))
+    }
+
+    #[inline]
+    fn pending_usart(&self, n: usize) -> Option<Source> {
+        let usart = &self.usarts[n];
+        if usart.control_b & (RXCIE | TXCIE | UDRIE) == 0 {
+            return None;
         }
-        let changed = self.pcifr & self.pcicr & 7;
-        if changed != 0 {
-            return Some(3 + changed.trailing_zeros() as u8);
+        let status = usart.status();
+        if usart.receiver.status() & receiver::RXC != 0 && usart.control_b & RXCIE != 0 {
+            return Some(Source::Received(n as u8));
         }
-        if self.watchdog.pending() {
-            return Some(6);
+        if status & UDRE != 0 && usart.control_b & UDRIE != 0 {
+            return Some(Source::DataEmpty(n as u8));
         }
-        // Timer2, Timer1, Timer0: each with its own order of flags.
-        let order: [(usize, [(u8, u8); 4]); 3] = [
-            (2, [(OCFA, 7), (OCFB, 8), (TOV, 9), (0, 0)]),
-            (1, [(ICF, 10), (OCFA, 11), (OCFB, 12), (TOV, 13)]),
-            (0, [(OCFA, 14), (OCFB, 15), (TOV, 16), (0, 0)]),
-        ];
-        for (t, flags) in order {
-            let pending = self.timers[t].pending();
-            if let Some(&(_, vector)) = flags.iter().find(|(f, _)| pending & f != 0) {
-                return Some(vector);
-            }
-        }
-        if self.spi.interrupt() {
-            return Some(17);
-        }
-        if self.receiver.status() & receiver::RXC != 0 && self.usart.control_b & RXCIE != 0 {
-            return Some(18);
-        }
-        let status = self.usart.status();
-        if status & UDRE != 0 && self.usart.control_b & 0x20 != 0 {
-            return Some(19);
-        }
-        if status & TXC != 0 && self.usart.control_b & 0x40 != 0 {
-            return Some(20);
-        }
-        if self.adc.interrupt() {
-            return Some(21);
-        }
-        if self.eeprom.interrupt() {
-            return Some(22);
-        }
-        if self.twi.interrupt() {
-            return Some(24);
+        if status & TXC != 0 && usart.control_b & TXCIE != 0 {
+            return Some(Source::Sent(n as u8));
         }
         None
     }
@@ -1417,38 +1634,30 @@ impl Machine {
     /// The flag the hardware clears when it runs a vector. UDRE stays: it is a
     /// state, not an event, and the handler has to fill the buffer to end it.
     /// So does the TWI's TWINT, which holds the bus until the handler writes it.
-    fn acknowledge(&mut self, vector: u8) {
-        let clear = |m: &mut Self, t: usize, flag: u8| m.timers[t].clear_flags(flag);
-        match vector {
-            1 | 2 => self.eifr &= !(1 << (vector - 1)),
-            3..=5 => self.pcifr &= !(1 << (vector - 3)),
-            6 => self.watchdog.acknowledge(),
-            7 => clear(self, 2, OCFA),
-            8 => clear(self, 2, OCFB),
-            9 => clear(self, 2, TOV),
-            10 => clear(self, 1, ICF),
-            11 => clear(self, 1, OCFA),
-            12 => clear(self, 1, OCFB),
-            13 => clear(self, 1, TOV),
-            14 => clear(self, 0, OCFA),
-            15 => clear(self, 0, OCFB),
-            16 => clear(self, 0, TOV),
-            17 => self.spi.acknowledge(),
-            20 => self.usart.status &= !TXC,
-            21 => self.adc.acknowledge(),
-            _ => {}
+    fn acknowledge(&mut self, source: Source) {
+        match source {
+            Source::External(n) => self.eifr &= !(1 << n),
+            Source::PinChange(n) => self.pcifr &= !(1 << n),
+            Source::Watchdog => self.watchdog.acknowledge(),
+            Source::Timer(t, flag) => self.timers[usize::from(t)].clear_flags(flag),
+            Source::Spi => self.spi.acknowledge(),
+            Source::Sent(n) => self.usarts[usize::from(n)].status &= !TXC,
+            Source::Adc => self.adc.acknowledge(),
+            Source::Received(_) | Source::DataEmpty(_) | Source::Eeprom | Source::Twi => {}
         }
     }
 
-    /// Four cycles to stack the return address, clear I and jump to the vector;
-    /// four more when the interrupt is also what woke the CPU.
-    fn interrupt(&mut self, vector: u8, waking: bool) {
-        self.acknowledge(vector);
+    /// Four cycles to stack the return address, clear I and jump to the vector,
+    /// or five with one of three bytes; as many more when the interrupt is also
+    /// what woke the CPU.
+    fn interrupt(&mut self, source: Source, waking: bool) {
+        self.acknowledge(source);
         self.interrupted_at.get_or_insert(self.sp);
         self.push_pc(self.pc);
         self.sreg &= !(1 << I);
-        self.pc = u16::from(vector) * 2;
-        self.cycle += if waking { 8 } else { 4 };
+        self.pc = u32::from(C::vector(source)) * 2;
+        let response = if C::LONG_PC { 5 } else { 4 };
+        self.cycle += if waking { 2 * response } else { response };
         self.progress += 1;
     }
 
@@ -1458,7 +1667,7 @@ impl Machine {
 
     /// [`Self::run_until`] with no debugger.
     #[cfg(test)]
-    pub fn run(&mut self, limit: u64, watch: &Watch) -> Stop {
+    pub fn run(&mut self, limit: u64, watch: &Watch<C::Pins>) -> Stop {
         self.run_until(limit, watch, None)
     }
 
@@ -1468,7 +1677,7 @@ impl Machine {
     ///
     /// Instructions are atomic, so the run can end up to a few cycles past
     /// `limit`: one that starts before it is finished.
-    pub fn run_until(&mut self, limit: u64, watch: &Watch, traps: Option<&Traps>) -> Stop {
+    pub fn run_until(&mut self, limit: u64, watch: &Watch<C::Pins>, traps: Option<&Traps>) -> Stop {
         // An instruction let go is looked for even with nowhere to stop: missed here,
         // it would be let go the next time the program came to it.
         let traps = traps.or_else(|| self.released.is_some().then(Traps::none));
@@ -1511,21 +1720,24 @@ impl Machine {
             // The receiver reads a pin, and what the pin does from `limit` on
             // is not known yet: it is the one peripheral held to the limit
             // rather than to the end of the instruction that crossed it.
-            self.receive_until(self.cycle.min(limit.saturating_sub(1)));
+            let known = self.cycle.min(limit.saturating_sub(1));
+            if self.next_sample <= known {
+                self.receive_until(known);
+            }
             if self.cycle >= limit {
                 return Stop::Limit;
             }
             if self.fault.is_some() || self.sleeping {
                 if self.fault.is_none()
-                    && let Some(vector) = self.pending_interrupt()
+                    && let Some(source) = self.asking()
                 {
                     self.sleeping = false;
                     if self.sreg & (1 << I) != 0 {
-                        self.interrupt(vector, true);
+                        self.interrupt(source, true);
                     }
                     continue;
                 }
-                let next = self.next_event.min(self.receiver.next_at());
+                let next = self.next_event.min(self.next_sample);
                 if next == u64::MAX {
                     return Stop::Idle;
                 }
@@ -1533,8 +1745,8 @@ impl Machine {
                 continue;
             }
             let enabled = self.sreg & (1 << I) != 0 && !self.inhibit;
-            match enabled.then(|| self.pending_interrupt()).flatten() {
-                Some(vector) => self.interrupt(vector, false),
+            match enabled.then(|| self.asking()).flatten() {
+                Some(source) => self.interrupt(source, false),
                 None => {
                     // One loop with this test in it, and not two loops: the
                     // CPU is no longer inlined into either of two, and that
@@ -1597,32 +1809,47 @@ impl Machine {
     }
 
     /// The program counter, the stack pointer and SREG.
-    pub fn registers(&self) -> (u16, u16, u8) {
+    pub fn registers(&self) -> (u32, u16, u8) {
         (self.pc, self.sp, self.sreg)
     }
 
     /// The whole data space as the program would read it now. Reading some of
     /// the I/O registers changes them, so this is for a copy that is thrown away.
     pub fn into_data(mut self) -> Vec<u8> {
-        (0..DATA_SIZE as u16).map(|address| self.read(address)).collect()
+        (0..=C::RAMEND).map(|address| self.read(address)).collect()
+    }
+
+    /// When a receiver samples its pin next.
+    fn sample_due(&self) -> u64 {
+        let mut next = u64::MAX;
+        for usart in self.usarts.as_ref() {
+            next = next.min(usart.receiver.next_at());
+        }
+        next
     }
 
     /// Take every receiver sample due at or before `cycle`.
     fn receive_until(&mut self, cycle: u64) {
-        while self.receiver.next_at() <= cycle {
-            let at = self.receiver.next_at();
-            let high = self.pin_bits() & (1 << PD0) != 0;
-            if self.receiver.sample(high) {
-                let next = self.usart.generator.tick_from(at + 1).at;
-                self.receiver.falling_edge(next, self.usart.format());
+        for n in 0..C::USARTS.len() {
+            while self.usarts[n].receiver.next_at() <= cycle {
+                let high = (self.pin_bits() & C::Pins::pin(C::USARTS[n].0)).any();
+                let usart = &mut self.usarts[n];
+                let at = usart.receiver.next_at();
+                if usart.receiver.sample(high) {
+                    let next = usart.generator.tick_from(at + 1).at;
+                    usart.receiver.falling_edge(next, usart.format());
+                }
+                self.progress += 1;
             }
-            self.progress += 1;
         }
+        self.none_asking = false;
+        self.next_sample = self.sample_due();
     }
 
     #[cfg(test)]
     pub(super) fn raise_timer_flags(&mut self, t: usize, flags: u8) {
         self.timers[t].raise(flags);
+        self.none_asking = false;
     }
 
     /// The sample-and-hold cycle of the conversion under way, if it has not
@@ -1647,16 +1874,33 @@ impl Machine {
 #[cfg(test)]
 pub(super) mod tests {
     use super::super::asm::*;
+    use super::super::chip::Atmega328p;
     use super::*;
     use crate::i2c::{Ssd1306, Target};
 
+    /// An ATmega328P, which every test here is about unless it says otherwise.
+    type Machine = super::Machine<Atmega328p>;
+    const RAMEND: u16 = Atmega328p::RAMEND;
+    const PB2: u32 = 2;
+    const PB3: u32 = 3;
+    const PB4: u32 = 4;
+    const PB5: u32 = 5;
+    const PD0: u32 = 16;
+    const PD1: u32 = 17;
+    const PD2: u32 = 18;
+    const UCSR0A: u8 = USART0 + UCSRA;
+    const UCSR0B: u8 = USART0 + UCSRB;
+    const UCSR0C: u8 = USART0 + UCSRC;
+    const UBRR0L: u8 = USART0 + UBRRL;
+    const UDR0: u8 = USART0 + UDR;
+
     pub fn machine(words: &[u16]) -> Machine {
         let image: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
-        Machine::new(flash_words(&image), 0, 16e6)
+        Machine::new(flash_words::<Atmega328p>(&image), 0, 16e6)
     }
 
     /// Run until the program counter reaches word `pc`, returning the cycle.
-    pub fn run_to(m: &mut Machine, pc: u16, limit: u64) -> u64 {
+    pub fn run_to(m: &mut Machine, pc: u32, limit: u64) -> u64 {
         let all = Watch { drive: !0, pullup: !0 };
         while m.pc != pc || m.sleeping {
             assert!(m.cycle < limit, "never reached {pc:#x}: {m:?}");
@@ -1687,7 +1931,7 @@ pub(super) mod tests {
         // ldi r16, 0x21 / out DDRB, r16 / out PORTB, r16 / sbi PINB, 5
         let mut m = machine(&[ldi(16, 0x21), out(0x04, 16), out(0x05, 16), sbi(0x03, 5), idle()]);
         run_to(&mut m, 4, 100);
-        assert_eq!(m.port[0], 0x01, "PB5 toggled off, PB0 left alone");
+        assert_eq!(m.port, 0x01, "PB5 toggled off, PB0 left alone");
     }
 
     #[test]
@@ -1780,7 +2024,7 @@ pub(super) mod tests {
         m.write(0x68, 0x01); // PCICR: PCIE0
         m.set_inputs(levels(1 << 1), 0);
         assert_eq!(m.pcifr, 0x01, "PB0 fell");
-        assert_eq!(m.pending_interrupt(), Some(3));
+        assert_eq!(m.pending_interrupt(), Some(Source::PinChange(0)));
         m.write(0x3B, 0x01);
         m.set_inputs(levels((1 << 1) | (1 << 8)), 0);
         assert_eq!(m.pcifr, 0, "PB1 and PC0 are not in the masks");
@@ -1797,7 +2041,7 @@ pub(super) mod tests {
             let at = m.next_event;
             m.cycle = at;
             m.process_events(at);
-            line.push((at, m.usart.line));
+            line.push((at, m.usarts[0].line));
         }
         // 'H' is 0x48, 0b0100_1000: the start bit, then 0 0 0 1 0 0 1 0,
         // then the stop bit.
@@ -1808,8 +2052,8 @@ pub(super) mod tests {
         // transmitter's bit clock is every sixteenth tick: 0, 16, 32… So the
         // start bit waits for 16, and every bit after it is on that clock.
         assert!(line.iter().enumerate().all(|(i, (at, _))| *at == 16 * (i as u64 + 1)));
-        assert_eq!(m.serial, vec![(176, 0x48)]);
-        assert_ne!(m.usart.status() & TXC, 0);
+        assert_eq!(m.serial, vec![(176, 0, 0x48)]);
+        assert_ne!(m.usarts[0].status() & TXC, 0);
     }
 
     #[test]
@@ -1824,7 +2068,7 @@ pub(super) mod tests {
         while m.run(10_000, &none) != Stop::Limit {}
         // The first starts on the bit clock's edge at 16; the second
         // follows its stop bit with no gap.
-        assert_eq!(m.serial, vec![(176, b'a'), (336, b'b')]);
+        assert_eq!(m.serial, vec![(176, 0, b'a'), (336, 0, b'b')]);
         assert_eq!(m.read(u16::from(UCSR0A)) & (UDRE | TXC), UDRE | TXC);
     }
 
@@ -2107,7 +2351,7 @@ pub(super) mod tests {
     #[test]
     fn optiboot_clears_mcusr_and_switches_the_watchdog_off_after_every_reset() {
         let mut m = machine(&[idle()]);
-        m.set_optiboot();
+        m.set_bootloader();
         assert_eq!(m.read(u16::from(MCUSR)), 0, "from power-on");
         m.cycle = 10;
         m.write(u16::from(WDTCSR), 0x18);
@@ -2255,14 +2499,14 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn the_spi_interrupt_is_vector_17_and_running_it_clears_spif() {
+    fn running_the_spi_interrupt_clears_spif() {
         let mut m = machine(&[idle()]);
         m.write(0x24, 1 << PB2);
         m.write(u16::from(SPCR), 0xD0); // SPIE | SPE | MSTR
         m.write(u16::from(SPDR), 0x00);
         let _ = m.run(100, &Watch::default());
-        assert_eq!(m.pending_interrupt(), Some(17));
-        m.acknowledge(17);
+        assert_eq!(m.pending_interrupt(), Some(Source::Spi));
+        m.acknowledge(Source::Spi);
         assert_eq!(m.pending_interrupt(), None);
     }
 
@@ -2296,7 +2540,7 @@ pub(super) mod tests {
     fn the_twi_does_not_look_at_its_lines_past_the_limit_of_a_run() {
         let mut m = machine(&[idle()]);
         m.twi.bus.targets.push(Target::Oled(Ssd1306::new("U2", 0x3C)));
-        m.set_inputs(PinLevels { high: TWI_PINS, floating: !TWI_PINS }, 0);
+        m.set_inputs(PinLevels { high: Machine::twi_pins(), floating: !Machine::twi_pins() }, 0);
         m.write(u16::from(TWBR), 72);
         m.write(u16::from(TWCR), 0xA4); // TWINT | TWSTA | TWEN
         let _ = m.run(1_000, &Watch::default());
@@ -2317,7 +2561,7 @@ pub(super) mod tests {
     /// Levels with ADC0 at `volts` and AVCC at 5 V.
     fn on_adc0(volts: f64) -> AnalogLevels {
         AnalogLevels {
-            channels: [volts, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            channels: std::array::from_fn(|n| if n == 0 { volts } else { 0.0 }),
             avcc: 5.0,
             ..Default::default()
         }
@@ -2693,7 +2937,7 @@ pub(super) mod tests {
         }
         // The first frame started on that edge, `t0`.
         let t0 = 16;
-        assert_eq!(m.serial, vec![(t0 + 160, 0x00), (t0 + 320, 0x55)]);
+        assert_eq!(m.serial, vec![(t0 + 160, 0, 0x00), (t0 + 320, 0, 0x55)]);
         // 0x55 LSB first, between its start bit and its stop bit.
         let second: Vec<u32> =
             levels.iter().filter(|l| l.0 > t0 + 160 && l.0 < t0 + 304).map(|l| l.2).collect();
@@ -2703,7 +2947,7 @@ pub(super) mod tests {
         assert_eq!(out.driven & 1 << PD1, 0, "released once both are out");
         // And with TXEN clear a new byte is refused.
         m.write(u16::from(UDR0), 0x12);
-        assert!(m.usart.frame.is_none());
+        assert!(m.usarts[0].frame.is_none());
     }
 
     #[test]
@@ -2761,7 +3005,7 @@ pub(super) mod tests {
         m.cycle = write;
         m.write(u16::from(UDR0), 0x00);
         let mut at = write;
-        while m.usart.line {
+        while m.usarts[0].line {
             at = m.next_event;
             m.cycle = at;
             m.process_events(at);
@@ -2809,7 +3053,7 @@ pub(super) mod tests {
             m.set_inputs(PinLevels { high: 1 << PD0, floating: !(1 << PD0) }, 150);
             m.set_inputs(PinLevels { high: 0, floating: !(1 << PD0) }, edge);
             let first = 102 + (edge - 102).div_ceil(4) * 4;
-            assert_eq!(m.receiver.next_at(), first + 7 * 4, "edge at {edge}");
+            assert_eq!(m.usarts[0].receiver.next_at(), first + 7 * 4, "edge at {edge}");
         }
     }
 }
