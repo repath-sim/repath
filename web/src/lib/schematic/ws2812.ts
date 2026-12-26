@@ -82,7 +82,7 @@ export function symbolPixels(params: PixelParams): { spots: Vec2[]; radius: numb
 
 /** The LEDs at one instant, as the engine's `ws2812State` gives them. */
 export interface PixelFrame {
-	/** The instant the colours or the supply last changed, in simulated seconds. */
+	/** The instant the colours or the supply last changed, in simulated seconds; or that `doubtful` was seen to have. */
 	time: number;
 	version: number;
 	/** `0xRRGGBB` for each LED, the nearest to DIN first. */

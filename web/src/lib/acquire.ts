@@ -319,7 +319,8 @@ export class Acquisition {
 		this.lastWall = now;
 
 		const asked = wall * this.host.rate();
-		const target = this.run.time + asked + this.owed;
+		// No more of it than is a tenth of a second at the speed the run has now.
+		const target = this.run.time + asked + Math.min(this.owed, MOST_LATE * this.host.rate());
 		const until = this.limit === null ? target : Math.min(target, this.limit);
 
 		const from = this.run.time;

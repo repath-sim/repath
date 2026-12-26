@@ -5852,9 +5852,8 @@ class AppState {
 			const history = this.pixelHistory.get(name) ?? [];
 			const last = history[history.length - 1];
 			if (last && samePixels(last, state)) continue;
-			// Bits counted since the last change, with the same colours as before.
-			if (last && last.time === state.time) history.pop();
-			history.push(state);
+			// Bits counted since the last change, with the same colours as before: seen now, not then.
+			history.push(last?.version === state.version ? { ...state, time: acquiring.time } : state);
 			if (history.length > PIXEL_HISTORY) history.splice(0, history.length - PIXEL_HISTORY);
 			this.pixelHistory.set(name, history);
 		}

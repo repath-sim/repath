@@ -1263,7 +1263,9 @@ impl Netlist {
                 let wiring = ws2812::Wiring { din, dout, wake, supply };
                 let device = c.add_device(Box::new(Ws2812::new(name, *count, wiring)));
                 if !c.draw_by(device, draws) {
-                    return Err(refused(format!("there is no supply current named {draws}")));
+                    return Err(refused(format!(
+                        "there is no supply current named {draws} that only it draws"
+                    )));
                 }
             }
         }

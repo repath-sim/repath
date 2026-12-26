@@ -86,6 +86,8 @@ pub struct Ws2812 {
     level: Logic,
     /// When DIN rose, while it is high.
     rose: Option<f64>,
+    /// DOUT has been sent high, and not yet low again.
+    passing: bool,
     /// When DIN fell, while it is low.
     fell: Option<f64>,
     /// Whether a wake is on its way, and the level the net was last driven to.
@@ -120,6 +122,7 @@ impl Ws2812 {
             bits: 0,
             level: Logic::Unknown,
             rose: None,
+            passing: false,
             fell: None,
             waking: false,
             wake_level: Logic::Low,
@@ -193,6 +196,14 @@ impl Ws2812 {
         self.fell = None;
         if self.forwards() {
             ctx.drive(0, self.dout, Logic::High, self.through());
+            self.passing = true;
+        }
+    }
+
+    /// A bit on its way out has to end, though what sent it was cut off.
+    fn cut_short(&mut self, ctx: &mut EvalCtx) {
+        if std::mem::take(&mut self.passing) {
+            ctx.drive(0, self.dout, Logic::Low, self.through() + ONE_HIGH.0);
         }
     }
 
@@ -212,6 +223,7 @@ impl Ws2812 {
             let (least, most) = if one { ONE_HIGH } else { ZERO_HIGH };
             let fall = rose + self.through() + (least + most) / 2.0;
             ctx.drive_at(0, self.dout, Logic::Low, fall.max(ctx.now));
+            self.passing = false;
         } else {
             // Green, red, blue on the wire.
             let channel = [1, 0, 2][self.bits % BITS / 8];
@@ -274,6 +286,7 @@ impl DigitalDevice for Ws2812 {
                     if let Some(rose) = self.rose.take() {
                         self.bit(ctx, rose);
                     }
+                    self.cut_short(ctx);
                     self.fell = Some(ctx.now);
                     // One wake at a time: when it comes it sees how long the low has been.
                     if !self.waking {
@@ -281,10 +294,7 @@ impl DigitalDevice for Ws2812 {
                     }
                 }
                 Logic::Unknown | Logic::HighZ => {
-                    // A bit on its way out has to end.
-                    if self.rose.is_some() && self.forwards() {
-                        ctx.drive(0, self.dout, Logic::Low, self.through() + ONE_HIGH.0);
-                    }
+                    self.cut_short(ctx);
                     self.lost = true;
                     self.rose = None;
                     self.fell = None;
@@ -324,7 +334,8 @@ impl DigitalDevice for Ws2812 {
             return;
         }
         self.powered = powered;
-        // Reset by the power going, and by it coming.
+        // Reset by the power going, and by it coming. A high that spans it is no bit.
+        self.rose = None;
         self.colours.fill([0; 3]);
         self.start_over();
         self.changed(now);
@@ -351,6 +362,7 @@ mod tests {
     const ONE: (f64, f64) = (800e-9, 800e-9);
 
     /// When DIN changes, starting low.
+    #[derive(Clone)]
     struct Line {
         now: f64,
         flips: Vec<f64>,
@@ -563,6 +575,20 @@ mod tests {
     }
 
     /// Two LEDs on 5 V, sent red and half of blue, then nothing.
+    #[test]
+    fn a_supply_that_goes_in_the_middle_of_a_bit_does_not_leave_dout_high() {
+        // The first LED passes a high on, and has no supply from before that high ends.
+        let mut line = Line::new().bytes(&[0; 3]);
+        let rise = line.now;
+        line = line.pulse(20e-3, 1e-3);
+        for back in [f64::INFINITY, rise + 12e-3] {
+            let off = |t: f64| t > rise && t < back;
+            let domain = strips(line.clone(), &[1, 1], |t| if off(t) { 0.0 } else { 5.0 });
+            let dout = led(&domain, "LED0").dout;
+            assert_eq!(domain.state(dout), Logic::Low, "supply back at {back}");
+        }
+    }
+
     fn supplied() -> TransientResult {
         let flips: Vec<f64> = Line::new().bytes(&[0, 255, 0, 0, 0, 128]).flips;
         let json = format!(
