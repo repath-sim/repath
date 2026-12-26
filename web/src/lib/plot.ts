@@ -8,6 +8,8 @@
  * a spike would be a scope lying about the one thing it is for.
  */
 
+import type { Burst, DigitalTransition, LogicState } from './engine';
+import { firstAfter } from './transitions';
 import { formatWithUnit } from './units';
 
 /** First index whose time is at or after `at`, or `time.length` if none is. */
@@ -99,6 +101,92 @@ export function decimate(
 		i = j;
 	}
 	return out;
+}
+
+/** Edges closer together than this, in pixels, cannot be told apart. */
+const CLOSE = 2;
+/** So many close edges in a row are drawn as a band; fewer, as the pulse they are. */
+const RUN = 4;
+
+export interface LaneShape {
+	/** Stretches of the line, each a list of corners: where on the screen, and the level there. */
+	lines: Array<Array<[x: number, state: LogicState]>>;
+	/** Where the net switched faster than the screen can show, from one place to another. */
+	bands: Array<[from: number, to: number]>;
+}
+
+/**
+ * A logic lane between two times, as what is to be drawn of it.
+ *
+ * Where the edges are further apart than a pixel can tell, it is a line from
+ * level to level. Where they are not, or where the engine kept a burst instead
+ * of the edges, it is a band and nothing else: a line through there joins
+ * whichever samples fell there, and reads as a slow signal that does not exist.
+ *
+ * The cost goes with the pixels, not with the edges: a crowded stretch is
+ * crossed by bisection.
+ */
+export function laneShape(
+	events: readonly DigitalTransition[],
+	bursts: readonly Burst[],
+	from: number,
+	to: number,
+	toX: (t: number) => number,
+	opening: LogicState = 'unknown'
+): LaneShape {
+	if (!(to > from)) return { lines: [], bands: [] };
+	const scale = (toX(to) - toX(from)) / (to - from);
+	const close = CLOSE / scale;
+	const levelAfter = (index: number) => (index === 0 ? opening : events[index - 1].state);
+
+	// The stretches to be drawn as bands: the engine's bursts and the crowds of edges, in order.
+	const spans: Array<[number, number]> = [];
+	for (const burst of bursts) {
+		if (burst.to > from && burst.from < to) spans.push([burst.from, burst.to]);
+	}
+	for (let i = firstAfter(events, from); i < events.length && events[i].time <= to; ) {
+		let last = i;
+		let count = 1;
+		while (last + 1 < events.length && events[last + 1].time <= to && events[last + 1].time - events[last].time < close) {
+			// The last edge within reach of this one: all between are within reach of each other.
+			const next = Math.max(last + 1, firstAfter(events, Math.min(events[last].time + close, to)) - 1);
+			count += next - last;
+			last = next;
+		}
+		if (count >= RUN) spans.push([events[i].time, events[last].time]);
+		i = last + 1;
+	}
+	spans.sort((a, b) => a[0] - b[0]);
+
+	const shape: LaneShape = { lines: [], bands: [] };
+	const merged: Array<[number, number]> = [];
+	for (const [start, end] of spans) {
+		const before = merged[merged.length - 1];
+		if (before && start <= before[1] + close) before[1] = Math.max(before[1], end);
+		else merged.push([start, end]);
+	}
+
+	// The line, between the bands: from where the window or a band ends to where the next band or the window does.
+	let at = from;
+	for (const [start, end] of [...merged, [to, to]]) {
+		const stop = Math.min(start, to);
+		if (stop > at) {
+			let index = firstAfter(events, at);
+			const line: LaneShape['lines'][number] = [[toX(at), levelAfter(index)]];
+			for (; index < events.length && events[index].time <= stop; index++) {
+				const x = toX(events[index].time);
+				line.push([x, levelAfter(index)], [x, events[index].state]);
+			}
+			line.push([toX(stop), line[line.length - 1][1]]);
+			shape.lines.push(line);
+		}
+		if (start < to && end > start) {
+			const left = toX(Math.max(start, from));
+			shape.bands.push([left, Math.max(toX(Math.min(end, to)), left + 1)]);
+		}
+		at = Math.max(at, end);
+	}
+	return shape;
 }
 
 /** Lowest and highest value in `[start, end)`. A NaN compares false either way, so it is passed over. */
