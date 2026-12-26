@@ -1,4 +1,4 @@
-//! The 1 KB data EEPROM, behind EEAR, EEDR and EECR.
+//! The data EEPROM — 1 KB, or an ATmega2560's 4 KB — behind EEAR, EEDR and EECR.
 //!
 //! It is fresh at the start of every run — erased, every byte 0xFF, as a chip
 //! out of the factory is — and kept through a reset within one, since that is
@@ -10,7 +10,7 @@
 //! oscillator whatever the CPU runs at, so it is turned into cycles at the
 //! clock the chip is given.
 
-pub const SIZE: usize = 1024;
+use super::chip::{Bank, Chip};
 
 /// EECR's bits.
 const EERE: u8 = 1 << 0;
@@ -28,9 +28,9 @@ const ERASE_AND_WRITE: f64 = 3.4e-3;
 const ERASE_OR_WRITE: f64 = 1.8e-3;
 
 #[derive(Debug, Clone)]
-pub struct Eeprom {
-    pub cells: [u8; SIZE],
-    /// EEAR, ten bits.
+pub struct Eeprom<C: Chip> {
+    pub cells: C::Eeprom,
+    /// EEAR, as many bits as address the cells.
     address: u16,
     /// EEDR.
     pub data: u8,
@@ -47,12 +47,12 @@ pub struct Eeprom {
     times: [u64; 2],
 }
 
-impl Eeprom {
+impl<C: Chip> Eeprom<C> {
     /// Erased, for a chip clocked at `frequency`.
     pub fn new(frequency: f64) -> Self {
         let cycles = |seconds: f64| (seconds * frequency).ceil() as u64;
         Self {
-            cells: [0xFF; SIZE],
+            cells: C::Eeprom::build(|_| 0xFF),
             address: 0,
             data: 0,
             mode: 0,
@@ -96,11 +96,10 @@ impl Eeprom {
         if self.busy() {
             return;
         }
-        self.address = if high {
-            (self.address & 0x00FF) | u16::from(v & 0x03) << 8
-        } else {
-            (self.address & 0x0300) | u16::from(v)
-        };
+        let [mut h, mut l] = self.address.to_be_bytes();
+        *if high { &mut h } else { &mut l } = v;
+        let last = self.cells.as_ref().len() - 1;
+        self.address = u16::from_be_bytes([h, l]) & last as u16;
     }
 
     /// A write to EECR by the instruction starting at `cycle`. Returns the
@@ -180,7 +179,10 @@ impl Eeprom {
 
 #[cfg(test)]
 mod tests {
+    use super::super::chip::{Atmega328p, Atmega2560};
     use super::*;
+
+    type Eeprom = super::Eeprom<Atmega328p>;
 
     /// 16 MHz: 3.4 ms is 54 400 cycles and 1.8 ms is 28 800.
     fn eeprom() -> Eeprom {
@@ -297,6 +299,22 @@ mod tests {
         // Reserved: no write.
         assert_eq!(program(&mut e, 0x30, 0x00, 300_000), 0);
         assert_eq!(e.next_event(), u64::MAX);
+    }
+
+    #[test]
+    fn four_kilobytes_have_two_more_address_bits() {
+        let mut e = super::Eeprom::<Atmega2560>::new(16e6);
+        for (address, data) in [(0x0FFF, 0x11), (0x03FF, 0x22)] {
+            e.set_address_byte(false, address as u8);
+            e.set_address_byte(true, (address >> 8) as u8);
+            e.data = data;
+            e.cells[address] = data;
+            e.data = 0;
+            e.write_control(EERE, 0);
+            assert_eq!(e.data, data, "{address:#x}");
+        }
+        e.set_address_byte(true, 0xFF);
+        assert_eq!(e.address_byte(true), 0x0F);
     }
 
     #[test]

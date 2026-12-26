@@ -27,3 +27,7 @@ path = "../../tests/core/sparse.rs"
 [[test]]
 name = "debugger"
 path = "../../tests/core/debugger.rs"
+
+[[test]]
+name = "mega"
+path = "../../tests/core/mega.rs"

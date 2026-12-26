@@ -1,5 +1,6 @@
 //! A microcontroller in the digital domain: an ATmega328P — the chip on an
-//! Arduino Uno — running a compiled program, with its port pins on nets.
+//! Arduino Uno and a Nano — or an ATmega2560, a Mega's, running a compiled
+//! program, with its port pins on nets.
 //!
 //! The chip is cycle-exact, and the digital domain is event-driven; stepping
 //! the event queue sixteen million times a simulated second to bridge the two
@@ -56,7 +57,10 @@
 mod adc;
 #[cfg(test)]
 pub(crate) mod asm;
+#[cfg(test)]
+mod atmega2560;
 mod baud;
+mod chip;
 mod cpu;
 mod debug;
 mod eeprom;
@@ -76,13 +80,15 @@ use crate::element::NodeId;
 use crate::i2c::ssd1306::{self, Look};
 use crate::i2c::{Bus, Ssd1306};
 use adc::AnalogLevels;
+use chip::{Atmega328p, Atmega2560, Bits, Chip};
+pub use chip::{Model, Pin};
 use debug::Traps;
 pub use debug::{Snapshot, Step};
-pub use machine::{FLASH_BYTES, Fault, Peripheral};
+pub use machine::{Fault, Peripheral};
 use machine::{Machine, PinLevels, PinOutputs, Stop, Watch, flash_words};
 pub use usb_serial::UsbSerial;
 
-/// The clock an Arduino Uno runs its ATmega328P at.
+/// The clock an Arduino Uno, a Nano and a Mega 2560 run their chip at.
 pub const DEFAULT_FREQUENCY: f64 = 16e6;
 
 /// The longest a speculation runs without an output changing, in seconds.
@@ -122,52 +128,6 @@ const SERIAL_KEPT: usize = 1 << 16;
 #[cfg(test)]
 const SERIAL_KEPT: usize = 8;
 
-/// A port pin: PB0–PB7, PC0–PC5 or PD0–PD7. PC6 is RESET, wired separately;
-/// PB6 and PB7 are the crystal on an Uno, but a pin all the same on a chip
-/// clocked another way.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Pin(u8);
-
-impl Pin {
-    pub fn parse(name: &str) -> Option<Pin> {
-        let name = name.trim().to_ascii_uppercase();
-        let rest = name.strip_prefix('P')?;
-        let (port, bit) = rest.split_at_checked(1)?;
-        let port = match port {
-            "B" => 0,
-            "C" => 1,
-            "D" => 2,
-            _ => return None,
-        };
-        let bit: u8 = bit.parse().ok()?;
-        let count = if port == 1 { 6 } else { 8 };
-        (bit < count).then_some(Pin(port * 8 + bit))
-    }
-
-    pub fn name(self) -> String {
-        format!("P{}{}", ['B', 'C', 'D'][usize::from(self.0 / 8)], self.0 % 8)
-    }
-
-    fn bit(self) -> u32 {
-        u32::from(self.0)
-    }
-
-    /// The converter input this pin is: PC0 to PC5 are ADC0 to ADC5.
-    pub fn adc_channel(self) -> Option<usize> {
-        (8..14).contains(&self.0).then(|| usize::from(self.0 - 8))
-    }
-}
-
-/// The converter input of a leg that is nothing else: ADC6 and ADC7, which are
-/// on no port. Only the surface-mount packages have them, as on a Nano.
-pub fn analog_only(name: &str) -> Option<usize> {
-    match name {
-        "ADC6" => Some(6),
-        "ADC7" => Some(7),
-        _ => None,
-    }
-}
-
 /// The nets one pin reaches. A pin used both ways is given its output and,
 /// separately, a net that reads the level back; either may be absent.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -186,7 +146,7 @@ pub struct PinNets {
 /// The analog nodes the converter measures. A leg left out reads as ground.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AnalogPins {
-    /// ADC0 to ADC5, the nodes PC0 to PC5 are on, then ADC6 and ADC7.
+    /// ADC0 and on, by [`Model::adc_channel`].
     pub channels: [Option<NodeId>; adc::CHANNELS],
     pub aref: Option<NodeId>,
     pub avcc: Option<NodeId>,
@@ -213,7 +173,7 @@ impl Samples {
     }
 
     /// Forget what nothing from `machine` on can ask for again.
-    fn prune(&mut self, machine: &Machine) {
+    fn prune<C: Chip>(&mut self, machine: &Machine<C>) {
         let keep = machine.adc_sample_needed().map_or(machine.cycle, |c| c.min(machine.cycle));
         self.taken.retain(|(c, _)| *c >= keep);
     }
@@ -223,11 +183,11 @@ impl Samples {
     /// the end is ahead of `now`: the domain is never run past an instant
     /// owed a sample, so one still unknown by the end of its conversion means
     /// there is no analog side to measure it, and it reads 0 V.
-    fn run(
+    fn run<C: Chip>(
         &self,
-        machine: &mut Machine,
+        machine: &mut Machine<C>,
         limit: u64,
-        watch: &Watch,
+        watch: &Watch<C::Pins>,
         now: u64,
         traps: Option<&Traps>,
     ) -> Stop {
@@ -248,10 +208,12 @@ impl Samples {
     }
 }
 
-/// A byte that went out of USART0, timed when its stop bit ended.
+/// A byte that went out of a USART, timed when its stop bit ended.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SerialByte {
     pub time: f64,
+    /// Which USART: 0 is the one an Arduino calls `Serial`.
+    pub port: u8,
     pub byte: u8,
 }
 
@@ -265,8 +227,8 @@ pub struct Notice {
 }
 
 #[derive(Debug)]
-struct Speculation {
-    machine: Machine,
+struct Speculation<C: Chip> {
+    machine: Machine<C>,
     /// The cycle to adopt it at.
     stop: u64,
     /// Whether it stopped at the horizon rather than at an event.
@@ -275,8 +237,8 @@ struct Speculation {
     trapped: bool,
 }
 
-impl Speculation {
-    fn new(machine: Machine, stop: Stop) -> Self {
+impl<C: Chip> Speculation<C> {
+    fn new(machine: Machine<C>, stop: Stop) -> Self {
         let at = match stop {
             // Waiting for a sample is woken where the conversion ends, by when
             // the sample has been taken.
@@ -336,9 +298,9 @@ impl I2cSupply {
     }
 }
 
-/// An ATmega328P as a digital device.
-pub struct Mcu {
-    pub name: String,
+/// A chip as a digital device.
+struct Device<C: Chip> {
+    name: String,
     frequency: f64,
     flash: Arc<[u16]>,
     pins: Vec<(Pin, PinNets)>,
@@ -347,22 +309,22 @@ pub struct Mcu {
     inputs: Vec<NetId>,
     outputs: Vec<NetId>,
     /// Output slot and pin of each drive net, and of each pull-up net.
-    drives: Vec<(usize, u32)>,
-    pullups: Vec<(usize, u32)>,
+    drives: Vec<(usize, C::Pins)>,
+    pullups: Vec<(usize, C::Pins)>,
     /// The same of what holds SDA and SCL high on a net with no analog side,
     /// and those slots alone, as [`DigitalDevice::weak_outputs`].
-    held: Vec<(usize, u32)>,
+    held: Vec<(usize, C::Pins)>,
     weak: Vec<usize>,
     wake_slot: usize,
-    watch: Watch,
+    watch: Watch<C::Pins>,
     max_chunk: u64,
-    committed: Machine,
-    speculation: Option<Speculation>,
+    committed: Machine<C>,
+    speculation: Option<Speculation<C>>,
     /// Input changes the speculation was kept through, for the committed
     /// machine to replay if it has to catch up.
-    pending: Vec<(u64, PinLevels)>,
+    pending: Vec<(u64, PinLevels<C::Pins>)>,
     /// The inputs as last seen, `None` before the first evaluation.
-    sampled: Option<PinLevels>,
+    sampled: Option<PinLevels<C::Pins>>,
     in_reset: bool,
     /// What each output slot was last driven to.
     published: Vec<Logic>,
@@ -372,16 +334,16 @@ pub struct Mcu {
     serial_dropped: usize,
     notices: Vec<Notice>,
     fault: Option<Fault>,
-    /// ADC0 to ADC5, AREF, AVCC and AGND, with ground for a leg not wired; or
-    /// nothing, for a chip that measures nothing.
+    /// Every converter input, then AREF, AVCC and AGND, with ground for a leg not
+    /// wired; or nothing, for a chip that measures nothing.
     analog: Vec<NodeId>,
     samples: Samples,
     /// The devices on its I2C bus as they power up, for each new run.
     i2c: Bus,
     /// Those of them whose supply is in the circuit.
     supplies: Vec<I2cSupply>,
-    /// Whether an Uno's bootloader runs before the program.
-    optiboot: bool,
+    /// Whether its board's bootloader runs before the program.
+    bootloader: bool,
     /// Whether the TWI's transfers are drawn on SDA and SCL: there is something
     /// to see them. Edges nobody looks at would only cost time.
     draws_i2c: bool,
@@ -392,9 +354,9 @@ pub struct Mcu {
     stopped: Option<u64>,
 }
 
-impl std::fmt::Debug for Mcu {
+impl<C: Chip> std::fmt::Debug for Device<C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Mcu")
+        f.debug_struct(C::NAME)
             .field("name", &self.name)
             .field("frequency", &self.frequency)
             .field("committed", &self.committed)
@@ -403,12 +365,10 @@ impl std::fmt::Debug for Mcu {
     }
 }
 
-impl Mcu {
-    /// A chip with `firmware` in its flash — a byte image from address zero,
-    /// at most [`FLASH_BYTES`]; anything past that is dropped — clocked at
-    /// `frequency`. `wake` is a net nobody else drives.
-    pub fn new(
-        name: impl Into<String>,
+impl<C: Chip> Device<C> {
+    /// See [`Mcu::new`].
+    fn new(
+        name: String,
         firmware: &[u8],
         frequency: f64,
         pins: &[(Pin, PinNets)],
@@ -417,7 +377,7 @@ impl Mcu {
     ) -> Self {
         let frequency =
             if frequency.is_finite() && frequency > 0.0 { frequency } else { DEFAULT_FREQUENCY };
-        let flash = flash_words(&firmware[..firmware.len().min(FLASH_BYTES)]);
+        let flash = flash_words::<C>(firmware);
         let mut inputs = Vec::new();
         let mut outputs = Vec::new();
         let mut drives = Vec::new();
@@ -425,24 +385,25 @@ impl Mcu {
         let (mut held, mut weak) = (Vec::new(), Vec::new());
         let mut watch = Watch::default();
         for &(pin, nets) in pins {
+            let bit = C::Pins::pin(pin.number());
             inputs.extend(nets.input);
             if let Some(net) = nets.output {
-                drives.push((outputs.len(), pin.bit()));
+                drives.push((outputs.len(), bit));
                 outputs.push(net);
-                watch.drive |= 1 << pin.bit();
+                watch.drive |= bit;
             }
             if let Some(net) = nets.pullup {
-                pullups.push((outputs.len(), pin.bit()));
+                pullups.push((outputs.len(), bit));
                 outputs.push(net);
-                watch.pullup |= 1 << pin.bit();
+                watch.pullup |= bit;
             }
             // SDA or SCL on a net with no analog side: what pulls it up is a
             // weak output of its own, which a low on the net overrides.
             if let Some(net) = nets.output
                 && nets.pullup.is_none()
-                && matches!(pin.bit(), 12 | 13)
+                && Self::is_i2c(pin)
             {
-                held.push((outputs.len(), pin.bit()));
+                held.push((outputs.len(), bit));
                 weak.push(outputs.len());
                 outputs.push(net);
             }
@@ -453,7 +414,7 @@ impl Mcu {
         outputs.push(wake);
         let max_chunk = ((HORIZON * frequency) as u64).max(MIN_CHUNK);
         Self {
-            name: name.into(),
+            name,
             frequency,
             committed: Machine::new(flash.clone(), 0, frequency),
             flash,
@@ -483,67 +444,54 @@ impl Mcu {
             samples: Samples::default(),
             i2c: Bus::default(),
             supplies: Vec::new(),
-            optiboot: false,
+            bootloader: false,
             draws_i2c: false,
             traps: None,
             stopped: None,
         }
     }
 
-    /// The nodes its converter measures.
-    pub fn with_analog(mut self, pins: AnalogPins) -> Self {
-        let legs: Vec<Option<NodeId>> =
-            pins.channels.iter().copied().chain([pins.aref, pins.avcc, pins.agnd]).collect();
+    fn is_i2c(pin: Pin) -> bool {
+        pin.number() == C::SDA || pin.number() == C::SCL
+    }
+
+    fn set_analog(&mut self, pins: AnalogPins) {
+        let legs: Vec<Option<NodeId>> = pins.channels[..C::ADC_INPUTS.count()]
+            .iter()
+            .copied()
+            .chain([pins.aref, pins.avcc, pins.agnd])
+            .collect();
         self.samples.measured = legs.iter().any(Option::is_some);
         self.analog = if self.samples.measured {
             legs.iter().map(|n| n.unwrap_or(crate::circuit::Circuit::GROUND)).collect()
         } else {
             Vec::new()
         };
-        self
     }
 
-    /// The chip with `bus` on its SDA and SCL.
-    pub fn with_i2c(mut self, bus: Bus) -> Self {
+    fn set_i2c(&mut self, bus: Bus) {
         self.committed.set_i2c(bus.clone());
         self.i2c = bus;
-        self
     }
 
-    /// The nets that say whether the supply of the device at `target` on its bus is
-    /// high enough, and whether it is too high.
-    pub fn with_i2c_supply(mut self, target: usize, enough: NetId, over: NetId) -> Self {
+    fn set_i2c_supply(&mut self, target: usize, enough: NetId, over: NetId) {
         self.inputs.extend([enough, over]);
         self.i2c.set_power(target, false);
         self.committed.set_i2c_power(target, false);
         self.supplies.push(I2cSupply::new(target, enough, over));
-        self
     }
 
-    /// The chip on an Uno, with Optiboot ahead of its program after every
-    /// reset: see `Machine::set_optiboot`.
-    pub fn with_optiboot(mut self) -> Self {
-        self.optiboot = true;
-        self.committed.set_optiboot();
-        self
+    fn set_bootloader(&mut self) {
+        self.bootloader = true;
+        self.committed.set_bootloader();
     }
 
-    pub fn frequency(&self) -> f64 {
-        self.frequency
+    fn i2c_nets(&self) -> Vec<NetId> {
+        let pins = self.pins.iter().filter(|(pin, _)| Self::is_i2c(*pin));
+        pins.flat_map(|(_, nets)| [nets.output, nets.input]).flatten().collect()
     }
 
-    /// The nets on PC4 and PC5, which are SDA and SCL: driven and read.
-    pub fn i2c_nets(&self) -> impl Iterator<Item = NetId> {
-        self.pins
-            .iter()
-            .filter(|(pin, _)| matches!(pin.bit(), 12 | 13))
-            .flat_map(|(_, nets)| [nets.output, nets.input])
-            .flatten()
-    }
-
-    /// Draw the TWI's transfers on SDA and SCL from now on, or stop. The
-    /// program, its timing and what the devices are sent are the same either way.
-    pub fn draw_i2c(&mut self, ctx: &mut EvalCtx, on: bool) {
+    fn draw_i2c(&mut self, ctx: &mut EvalCtx, on: bool) {
         if self.draws_i2c == on {
             return;
         }
@@ -564,69 +512,12 @@ impl Mcu {
         self.speculate(ctx, now);
     }
 
-    /// The devices on its I2C bus, as of [`Self::committed_time`]: what the
-    /// chip has done up to there, which is never more than a speculation's
-    /// horizon (a millisecond) behind the domain's clock. A device's state is
-    /// nothing the domain sees, so it is not worth stopping a run for.
-    pub fn i2c(&self) -> &Bus {
-        self.committed.i2c()
-    }
-
-    /// Whether it is held in reset, or asleep with nothing of its own to wake it: it is
-    /// the same at every instant until an input changes.
-    pub fn is_idle(&self) -> bool {
-        self.speculation.is_none() && self.stopped.is_none()
-    }
-
-    /// The instant everything this chip reports is up to.
-    pub fn committed_time(&self) -> f64 {
-        self.time_of(self.committed.cycle)
-    }
-
-    /// The bytes sent that are still held, oldest first: every one of them
-    /// unless more than `SERIAL_KEPT` have gone out. A finished byte is one
-    /// of the things a speculation stops at, so it is here as soon as the
-    /// domain's clock reaches the end of its stop bit.
-    pub fn serial(&self) -> &[SerialByte] {
-        &self.serial
-    }
-
-    /// The bytes sent from the `from`-th on, counting from the first byte of
-    /// the run; those no longer held are skipped.
-    pub fn serial_from(&self, from: usize) -> &[SerialByte] {
-        let start = from.saturating_sub(self.serial_dropped).min(self.serial.len());
-        &self.serial[start..]
-    }
-
-    /// How many bytes have been sent since the run began, held or not.
-    pub fn serial_sent(&self) -> usize {
-        self.serial_dropped + self.serial.len()
-    }
-
-    /// Each peripheral the program has used that is not simulated, once, in
-    /// the order they were first used. Once means once a run: a program
-    /// restarted by RESET does the same again, and is not told twice.
-    pub fn notices(&self) -> &[Notice] {
-        &self.notices
-    }
-
-    /// The instruction that stopped the CPU, if one has.
-    pub fn fault(&self) -> Option<Fault> {
-        self.fault
-    }
-
-    /// The baud rate the receiver is set to, as of the last instant the
-    /// device was brought up to, or `None` while it is off.
-    pub fn listening(&self) -> Option<f64> {
-        self.committed.receive_bit_cycles().map(|cycles| self.frequency / cycles as f64)
-    }
-
     /// Back to power-on.
     fn restart(&mut self) {
         self.committed = Machine::new(self.flash.clone(), 0, self.frequency);
         self.committed.set_i2c(self.i2c.clone());
-        if self.optiboot {
-            self.committed.set_optiboot();
+        if self.bootloader {
+            self.committed.set_bootloader();
         }
         self.committed.draw_i2c(self.draws_i2c);
         self.speculation = None;
@@ -659,11 +550,11 @@ impl Mcu {
         cycle as f64 / self.frequency
     }
 
-    fn sample(&self, ctx: &EvalCtx) -> (PinLevels, bool) {
+    fn sample(&self, ctx: &EvalCtx) -> (PinLevels<C::Pins>, bool) {
         let mut levels = PinLevels::default();
         for &(pin, nets) in &self.pins {
             let Some(net) = nets.input else { continue };
-            let bit = 1 << pin.bit();
+            let bit = C::Pins::pin(pin.number());
             match ctx.read(net) {
                 Logic::High => {
                     levels.high |= bit;
@@ -685,17 +576,17 @@ impl Mcu {
         let time = self.time_of(at);
         let Self { drives, pullups, held, published, outputs, .. } = self;
         let drive_levels = drives.iter().map(|&(slot, bit)| {
-            let level = if out.driven >> bit & 1 == 0 {
+            let level = if !(out.driven & bit).any() {
                 Logic::HighZ
             } else {
-                Logic::from_bool(out.level >> bit & 1 != 0)
+                Logic::from_bool((out.level & bit).any())
             };
             (slot, level)
         });
         let pullup_levels =
-            pullups.iter().map(|&(slot, bit)| (slot, Logic::from_bool(out.pullup >> bit & 1 != 0)));
+            pullups.iter().map(|&(slot, bit)| (slot, Logic::from_bool((out.pullup & bit).any())));
         let held_levels = held.iter().map(|&(slot, bit)| {
-            (slot, if out.held_up >> bit & 1 != 0 { Logic::High } else { Logic::HighZ })
+            (slot, if (out.held_up & bit).any() { Logic::High } else { Logic::HighZ })
         });
         for (slot, level) in drive_levels.chain(pullup_levels).chain(held_levels) {
             if published[slot] != level {
@@ -715,12 +606,11 @@ impl Mcu {
     /// simulated, and whether it faulted.
     fn absorb(&mut self) {
         let f = self.frequency;
-        self.serial.extend(
-            self.committed
-                .serial
-                .drain(..)
-                .map(|(cycle, byte)| SerialByte { time: cycle as f64 / f, byte }),
-        );
+        self.serial.extend(self.committed.serial.drain(..).map(|(cycle, port, byte)| SerialByte {
+            time: cycle as f64 / f,
+            port,
+            byte,
+        }));
         // Dropped in halves, so the copy down is paid once per SERIAL_KEPT
         // bytes rather than on every one.
         if self.serial.len() > 2 * SERIAL_KEPT {
@@ -791,7 +681,7 @@ impl Mcu {
         self.follow_draws(ctx.now, true);
     }
 
-    fn adopt(&mut self, ctx: &mut EvalCtx, speculation: Speculation) {
+    fn adopt(&mut self, ctx: &mut EvalCtx, speculation: Speculation<C>) {
         self.committed = speculation.machine;
         self.pending.clear();
         self.samples.prune(&self.committed);
@@ -910,14 +800,12 @@ impl Mcu {
         self.speculation = Some(speculation);
     }
 
-    /// Stop before each of these instructions, given by word address.
-    pub fn set_breakpoints(&mut self, ctx: &mut EvalCtx, breakpoints: Vec<u16>) {
+    fn set_breakpoints(&mut self, ctx: &mut EvalCtx, breakpoints: Vec<u32>) {
         let step = self.traps.as_ref().and_then(|traps| traps.step().cloned());
-        self.set_traps(ctx, Traps::new(breakpoints, step));
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step));
     }
 
-    /// Stop at the end of `step`, or give up the step under way.
-    pub fn set_step(&mut self, ctx: &mut EvalCtx, step: Option<Step>) {
+    fn set_step(&mut self, ctx: &mut EvalCtx, step: Option<Step>) {
         let stepping = self.traps.as_ref().is_some_and(|traps| traps.step().is_some());
         if step.is_none() && !stepping {
             return;
@@ -925,21 +813,14 @@ impl Mcu {
         self.committed.begin_step();
         let breakpoints =
             self.traps.as_ref().map_or_else(Vec::new, |traps| traps.breakpoints().to_vec());
-        self.set_traps(ctx, Traps::new(breakpoints, step));
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step));
     }
 
-    /// Whether a debugger has anything to stop this chip at, or has stopped it.
-    pub fn is_debugged(&self) -> bool {
-        self.traps.is_some() || self.stopped.is_some()
-    }
-
-    /// The chip as it is at `time`: where a debugger has it stopped, or, when it
-    /// is another chip that was stopped, wherever this one is by then.
-    pub fn snapshot(&self, time: f64) -> Snapshot {
+    fn snapshot(&self, time: f64) -> Snapshot {
         let mut machine = self.committed.clone();
         if self.stopped.is_none() {
             let now = self.cycle_at(time);
-            let run = |machine: &mut Machine, until| {
+            let run = |machine: &mut Machine<C>, until| {
                 while matches!(
                     self.samples.run(machine, until, &self.watch, until, None),
                     Stop::Changed(_)
@@ -976,24 +857,8 @@ impl Mcu {
     }
 }
 
-impl DigitalDevice for Mcu {
-    fn name(&self) -> &str {
-        &self.name
-    }
-    fn kind(&self) -> &'static str {
-        "mcu"
-    }
-    fn input_nets(&self) -> &[NetId] {
-        &self.inputs
-    }
-    fn output_nets(&self) -> &[NetId] {
-        &self.outputs
-    }
-
-    fn weak_outputs(&self) -> &[usize] {
-        &self.weak
-    }
-
+/// The digital domain's side of it: see [`DigitalDevice`].
+impl<C: Chip> Device<C> {
     fn initialize(&mut self, ctx: &mut EvalCtx) {
         self.restart();
         ctx.drive(self.wake_slot, self.wake, Logic::Low, 0.0);
@@ -1041,9 +906,9 @@ impl DigitalDevice for Mcu {
             self.adopt(ctx, due);
         }
         if self.sampled != Some(levels) {
-            let changed = self
-                .sampled
-                .map_or(!0, |old| (old.high ^ levels.high) | (old.floating ^ levels.floating));
+            let changed = self.sampled.map_or(!C::Pins::default(), |old| {
+                (old.high ^ levels.high) | (old.floating ^ levels.floating)
+            });
             match self.speculation.as_mut() {
                 Some(s) if !s.machine.depends_on_inputs_from(now, changed) => {
                     s.machine.set_inputs(levels, now);
@@ -1063,10 +928,6 @@ impl DigitalDevice for Mcu {
         }
     }
 
-    fn reset(&mut self) {
-        self.restart();
-    }
-
     fn stopped_at(&self) -> Option<f64> {
         self.stopped.map(|cycle| self.time_of(cycle))
     }
@@ -1079,20 +940,8 @@ impl DigitalDevice for Mcu {
         }
     }
 
-    fn draw_of(&self, part: usize) -> Option<f64> {
-        self.supplies.get(part).map(|supply| supply.amps)
-    }
-
     fn take_draws_of(&mut self, part: usize) -> Vec<(f64, f64)> {
         self.supplies.get_mut(part).map(|s| std::mem::take(&mut s.changes)).unwrap_or_default()
-    }
-
-    fn analog_nodes(&self) -> &[usize] {
-        &self.analog
-    }
-
-    fn sample_due(&self) -> Option<f64> {
-        self.owed_sample().map(|cycle| self.time_of(cycle))
     }
 
     fn take_sample(&mut self, voltages: &[f64]) {
@@ -1100,9 +949,235 @@ impl DigitalDevice for Mcu {
         else {
             return;
         };
-        let Ok(channels) = channels.try_into() else { return };
-        let levels = AnalogLevels { channels, aref: *aref, avcc: *avcc, agnd: *agnd };
+        let mut levels =
+            AnalogLevels { aref: *aref, avcc: *avcc, agnd: *agnd, ..Default::default() };
+        levels.channels[..channels.len()].copy_from_slice(channels);
         self.samples.taken.push((cycle, levels));
+    }
+}
+
+/// A microcontroller as a digital device: an ATmega328P or an ATmega2560.
+pub struct Mcu(Which);
+
+enum Which {
+    Atmega328p(Box<Device<Atmega328p>>),
+    Atmega2560(Box<Device<Atmega2560>>),
+}
+
+/// The same expression on whichever chip it is.
+macro_rules! on {
+    ($mcu:expr, $device:ident => $e:expr) => {
+        match $mcu {
+            Which::Atmega328p($device) => $e,
+            Which::Atmega2560($device) => $e,
+        }
+    };
+}
+
+impl std::fmt::Debug for Mcu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        on!(&self.0, d => d.fmt(f))
+    }
+}
+
+impl Mcu {
+    /// A chip with `firmware` in its flash — a byte image from address zero, at
+    /// most [`Model::flash_bytes`]; anything past that is dropped — clocked at
+    /// `frequency`. `pins` are `model`'s own, from its [`Model::pin`]: a number is
+    /// another pin on another chip. `wake` is a net nobody else drives.
+    pub fn new(
+        model: Model,
+        name: impl Into<String>,
+        firmware: &[u8],
+        frequency: f64,
+        pins: &[(Pin, PinNets)],
+        reset: Option<NetId>,
+        wake: NetId,
+    ) -> Self {
+        let name = name.into();
+        Self(match model {
+            Model::Atmega328p => Which::Atmega328p(Box::new(Device::new(
+                name, firmware, frequency, pins, reset, wake,
+            ))),
+            Model::Atmega2560 => Which::Atmega2560(Box::new(Device::new(
+                name, firmware, frequency, pins, reset, wake,
+            ))),
+        })
+    }
+
+    /// The nodes its converter measures.
+    pub fn with_analog(mut self, pins: AnalogPins) -> Self {
+        on!(&mut self.0, d => d.set_analog(pins));
+        self
+    }
+
+    /// The chip with `bus` on its SDA and SCL.
+    pub fn with_i2c(mut self, bus: Bus) -> Self {
+        on!(&mut self.0, d => d.set_i2c(bus));
+        self
+    }
+
+    /// The nets that say whether the supply of the device at `target` on its bus is
+    /// high enough, and whether it is too high.
+    pub fn with_i2c_supply(mut self, target: usize, enough: NetId, over: NetId) -> Self {
+        on!(&mut self.0, d => d.set_i2c_supply(target, enough, over));
+        self
+    }
+
+    /// The chip on its board, with the bootloader ahead of its program after every
+    /// reset: see `Machine::run_bootloader`.
+    pub fn with_bootloader(mut self) -> Self {
+        on!(&mut self.0, d => d.set_bootloader());
+        self
+    }
+
+    pub fn model(&self) -> Model {
+        match &self.0 {
+            Which::Atmega328p(_) => Model::Atmega328p,
+            Which::Atmega2560(_) => Model::Atmega2560,
+        }
+    }
+
+    pub fn frequency(&self) -> f64 {
+        on!(&self.0, d => d.frequency)
+    }
+
+    /// The nets on SDA and SCL: driven and read.
+    pub fn i2c_nets(&self) -> Vec<NetId> {
+        on!(&self.0, d => d.i2c_nets())
+    }
+
+    /// Draw the TWI's transfers on SDA and SCL from now on, or stop. The
+    /// program, its timing and what the devices are sent are the same either way.
+    pub fn draw_i2c(&mut self, ctx: &mut EvalCtx, on: bool) {
+        on!(&mut self.0, d => d.draw_i2c(ctx, on));
+    }
+
+    /// The devices on its I2C bus, as of [`Self::committed_time`]: what the
+    /// chip has done up to there, which is never more than a speculation's
+    /// horizon (a millisecond) behind the domain's clock. A device's state is
+    /// nothing the domain sees, so it is not worth stopping a run for.
+    pub fn i2c(&self) -> &Bus {
+        on!(&self.0, d => d.committed.i2c())
+    }
+
+    /// Whether it is held in reset, or asleep with nothing of its own to wake it: it is
+    /// the same at every instant until an input changes.
+    pub fn is_idle(&self) -> bool {
+        on!(&self.0, d => d.speculation.is_none() && d.stopped.is_none())
+    }
+
+    /// The instant everything this chip reports is up to.
+    pub fn committed_time(&self) -> f64 {
+        on!(&self.0, d => d.time_of(d.committed.cycle))
+    }
+
+    /// The bytes sent that are still held, oldest first, from every USART: every
+    /// one of them unless more than `SERIAL_KEPT` have gone out. A finished byte
+    /// is one of the things a speculation stops at, so it is here as soon as the
+    /// domain's clock reaches the end of its stop bit.
+    pub fn serial(&self) -> &[SerialByte] {
+        on!(&self.0, d => &d.serial)
+    }
+
+    /// The bytes sent from the `from`-th on, counting from the first byte of
+    /// the run; those no longer held are skipped.
+    pub fn serial_from(&self, from: usize) -> &[SerialByte] {
+        let held = self.serial();
+        &held[from.saturating_sub(self.serial_sent() - held.len()).min(held.len())..]
+    }
+
+    /// How many bytes have been sent since the run began, held or not.
+    pub fn serial_sent(&self) -> usize {
+        on!(&self.0, d => d.serial_dropped + d.serial.len())
+    }
+
+    /// Each peripheral the program has used that is not simulated, once, in
+    /// the order they were first used. Once means once a run: a program
+    /// restarted by RESET does the same again, and is not told twice.
+    pub fn notices(&self) -> &[Notice] {
+        on!(&self.0, d => &d.notices)
+    }
+
+    /// The instruction that stopped the CPU, if one has.
+    pub fn fault(&self) -> Option<Fault> {
+        on!(&self.0, d => d.fault)
+    }
+
+    /// The baud rate the receiver of USART `port` is set to, as of the last
+    /// instant the device was brought up to, or `None` while it is off.
+    pub fn listening(&self, port: usize) -> Option<f64> {
+        let cycles = on!(&self.0, d => d.committed.receive_bit_cycles(port))?;
+        Some(self.frequency() / cycles as f64)
+    }
+
+    /// Stop before each of these instructions, given by word address.
+    pub fn set_breakpoints(&mut self, ctx: &mut EvalCtx, breakpoints: Vec<u32>) {
+        on!(&mut self.0, d => d.set_breakpoints(ctx, breakpoints));
+    }
+
+    /// Stop at the end of `step`, or give up the step under way.
+    pub fn set_step(&mut self, ctx: &mut EvalCtx, step: Option<Step>) {
+        on!(&mut self.0, d => d.set_step(ctx, step));
+    }
+
+    /// Whether a debugger has anything to stop this chip at, or has stopped it.
+    pub fn is_debugged(&self) -> bool {
+        on!(&self.0, d => d.traps.is_some() || d.stopped.is_some())
+    }
+
+    /// The chip as it is at `time`: where a debugger has it stopped, or, when it
+    /// is another chip that was stopped, wherever this one is by then.
+    pub fn snapshot(&self, time: f64) -> Snapshot {
+        on!(&self.0, d => d.snapshot(time))
+    }
+}
+
+impl DigitalDevice for Mcu {
+    fn name(&self) -> &str {
+        on!(&self.0, d => &d.name)
+    }
+    fn kind(&self) -> &'static str {
+        "mcu"
+    }
+    fn input_nets(&self) -> &[NetId] {
+        on!(&self.0, d => &d.inputs)
+    }
+    fn output_nets(&self) -> &[NetId] {
+        on!(&self.0, d => &d.outputs)
+    }
+    fn weak_outputs(&self) -> &[usize] {
+        on!(&self.0, d => &d.weak)
+    }
+    fn initialize(&mut self, ctx: &mut EvalCtx) {
+        on!(&mut self.0, d => d.initialize(ctx));
+    }
+    fn evaluate(&mut self, ctx: &mut EvalCtx) {
+        on!(&mut self.0, d => d.evaluate(ctx));
+    }
+    fn reset(&mut self) {
+        on!(&mut self.0, d => d.restart());
+    }
+    fn stopped_at(&self) -> Option<f64> {
+        on!(&self.0, d => d.stopped_at())
+    }
+    fn resume(&mut self, ctx: &mut EvalCtx) {
+        on!(&mut self.0, d => d.resume(ctx));
+    }
+    fn draw_of(&self, part: usize) -> Option<f64> {
+        on!(&self.0, d => d.supplies.get(part).map(|supply| supply.amps))
+    }
+    fn take_draws_of(&mut self, part: usize) -> Vec<(f64, f64)> {
+        on!(&mut self.0, d => d.take_draws_of(part))
+    }
+    fn analog_nodes(&self) -> &[usize] {
+        on!(&self.0, d => &d.analog)
+    }
+    fn sample_due(&self) -> Option<f64> {
+        on!(&self.0, d => d.owed_sample().map(|cycle| d.time_of(cycle)))
+    }
+    fn take_sample(&mut self, voltages: &[f64]) {
+        on!(&mut self.0, d => d.take_sample(voltages));
     }
 }
 
@@ -1119,7 +1194,7 @@ mod tests {
     }
 
     fn pin(name: &str) -> Pin {
-        Pin::parse(name).unwrap()
+        Model::Atmega328p.pin(name).unwrap()
     }
 
     /// The changes on `net`, each as the cycle it happened on. Every one has
@@ -1162,7 +1237,7 @@ mod tests {
         ) {
             let wake = self.net("wake");
             let pins: Vec<_> = pins.iter().map(|(n, nets)| (pin(n), *nets)).collect();
-            let mcu = Mcu::new(name, &image(words), F, &pins, reset, wake);
+            let mcu = Mcu::new(Model::Atmega328p, name, &image(words), F, &pins, reset, wake);
             self.domain.add_device(Box::new(mcu));
         }
 
@@ -1184,12 +1259,35 @@ mod tests {
 
     #[test]
     fn pin_names_cover_the_ports_and_nothing_else() {
-        assert_eq!(Pin::parse("PB5").map(Pin::name), Some("PB5".into()));
-        assert_eq!(Pin::parse(" pd7 ").map(Pin::name), Some("PD7".into()));
-        assert_eq!(Pin::parse("PC5").map(Pin::name), Some("PC5".into()));
-        for bad in ["PC6", "PB8", "PA0", "P", "B5", "PB", "PB-1"] {
-            assert_eq!(Pin::parse(bad), None, "{bad}");
+        let named = |model: Model, name| model.pin(name).map(|pin| model.pin_name(pin));
+        for (given, name) in [("PB5", "PB5"), (" pd7 ", "PD7"), ("PC5", "PC5")] {
+            assert_eq!(named(Model::Atmega328p, given), Some(name.into()));
         }
+        for bad in ["PC6", "PB8", "PA0", "P", "B5", "PB", "PB-1", "PB05"] {
+            assert_eq!(Model::Atmega328p.pin(bad), None, "{bad}");
+        }
+        for name in ["PA0", "PC6", "PG5", "PH0", "PJ7", "PL7"] {
+            assert_eq!(named(Model::Atmega2560, name), Some(name.into()));
+        }
+        for bad in ["PG6", "PI0", "PM0", "PL8"] {
+            assert_eq!(Model::Atmega2560.pin(bad), None, "{bad}");
+        }
+        // 54 digital pins, 16 analog ones, and the 16 a Mega leaves unconnected.
+        let all = (b'A'..=b'L').flat_map(|p| (0..8).map(move |b| format!("P{}{b}", p as char)));
+        assert_eq!(all.filter(|name| Model::Atmega2560.pin(name).is_some()).count(), 86);
+    }
+
+    #[test]
+    fn the_converter_has_eight_inputs_on_one_chip_and_sixteen_on_the_other() {
+        let on = |model: Model, names: [&str; 5]| names.map(|name| model.adc_channel(name));
+        assert_eq!(
+            on(Model::Atmega328p, ["PC0", "PC5", "ADC6", "ADC7", "PB0"]),
+            [Some(0), Some(5), Some(6), Some(7), None]
+        );
+        assert_eq!(
+            on(Model::Atmega2560, ["PF0", "PF7", "PK0", "PK7", "ADC6"]),
+            [Some(0), Some(7), Some(8), Some(15), None]
+        );
     }
 
     /// Blink: toggle PB5 around a busy-wait whose length the instruction set
@@ -1675,16 +1773,20 @@ mod tests {
                 .domain
                 .add_device(Box::new(LogicSource::new("SW", pd2, Logic::Low).operated_at(flips)));
             let port: Vec<NetId> = (0..8).map(|b| bench.net(&format!("pb{b}"))).collect();
-            let mut pins: Vec<(Pin, PinNets)> =
-                port.iter().enumerate().map(|(b, &n)| (Pin(b as u8), output(n))).collect();
+            let mut pins: Vec<(Pin, PinNets)> = port
+                .iter()
+                .enumerate()
+                .map(|(b, &n)| (pin(&format!("PB{b}")), output(n)))
+                .collect();
             pins.push((pin("PD2"), PinNets { input: Some(pd2), ..Default::default() }));
             let wake = bench.net("wake");
             let analog = AnalogPins {
-                channels: [Some(1), None, None, None, None, None, None, None],
+                channels: std::array::from_fn(|n| (n == 0).then_some(1)),
                 avcc: Some(2),
                 ..Default::default()
             };
-            let mcu = Mcu::new("U1", &image(&program), F, &pins, None, wake).with_analog(analog);
+            let mcu = Mcu::new(Model::Atmega328p, "U1", &image(&program), F, &pins, None, wake)
+                .with_analog(analog);
             bench.domain.add_device(Box::new(mcu));
 
             bench.domain.initialize();

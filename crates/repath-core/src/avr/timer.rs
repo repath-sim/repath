@@ -1,4 +1,4 @@
-//! The three timer/counters, as one piece of logic in three configurations.
+//! The timer/counters, as one piece of logic in three configurations.
 //!
 //! A timer is never stepped clock by clock. Between two counts at which
 //! something can happen — a compare value, TOP, MAX, BOTTOM — a timer only
@@ -12,10 +12,11 @@
 //! TOP) to BOTTOM, and a fast PWM output is set on that same clock. In the
 //! phase-correct modes the overflow flag goes up on arriving at BOTTOM.
 
+use super::chip::{Bank, Chip};
+
 /// Bits of a TIFRn register, and of the TIMSKn register that enables them.
 pub const TOV: u8 = 1 << 0;
 pub const OCFA: u8 = 1 << 1;
-pub const OCFB: u8 = 1 << 2;
 pub const ICF: u8 = 1 << 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,32 +39,35 @@ enum Top {
 struct Mode {
     kind: Kind,
     top: Top,
-    /// WGMn2 (WGM13 on Timer1): in the PWM modes it lets COMnA = 01 toggle
+    /// WGMn2 (WGMn3 on a 16-bit timer): in the PWM modes it lets COMnA = 01 toggle
     /// OCnA on compare, which is the only way those modes get a 50 % square
     /// wave of a chosen frequency.
     toggle_a: bool,
 }
 
-/// One timer/counter. Timer1 is the 16-bit one; Timer2 has a prescaler of its
-/// own, with more taps.
+/// One timer/counter. Timer0 and Timer2 are of 8 bits, and Timer2 has a prescaler
+/// of its own, with more taps; the others are of 16, with a third compare channel
+/// on an ATmega2560.
 #[derive(Debug, Clone)]
-pub struct Timer {
+pub struct Timer<C: Chip> {
     wide: bool,
     own_prescaler: bool,
     tccra: u8,
     tccrb: u8,
     count: u16,
     /// The compare values in force.
-    ocr: [u16; 2],
+    ocr: C::Compares,
     /// What the CPU last wrote. The PWM modes take it over at BOTTOM or TOP,
     /// so a duty cycle never changes halfway through a period.
-    ocr_buffer: [u16; 2],
+    ocr_buffer: C::Compares,
     icr: u16,
+    /// The TEMP register its 16-bit registers are reached through.
+    pub temp: u8,
     flags: u8,
     mask: u8,
     down: bool,
-    /// The compare output latches, OCnA and OCnB.
-    oc: [bool; 2],
+    /// The compare output latches, OCnA and on.
+    oc: C::Latches,
     /// A write to TCNTn blocks any compare match on the next timer clock.
     blocked: bool,
     /// A dual-slope mode went past TOP on a blocked match: it climbs to MAX
@@ -73,33 +77,23 @@ pub struct Timer {
     synced: u64,
 }
 
-impl Timer {
-    pub fn timer0() -> Self {
-        Self::new(false, false)
-    }
-
-    pub fn timer1() -> Self {
-        Self::new(true, false)
-    }
-
-    pub fn timer2() -> Self {
-        Self::new(false, true)
-    }
-
-    fn new(wide: bool, own_prescaler: bool) -> Self {
+impl<C: Chip> Timer<C> {
+    /// Timer/Counter `n` at power-on.
+    pub fn new(n: usize) -> Self {
         Self {
-            wide,
-            own_prescaler,
+            wide: n != 0 && n != 2,
+            own_prescaler: n == 2,
             tccra: 0,
             tccrb: 0,
             count: 0,
-            ocr: [0; 2],
-            ocr_buffer: [0; 2],
+            ocr: C::Compares::build(|_| 0),
+            ocr_buffer: C::Compares::build(|_| 0),
             icr: 0,
+            temp: 0,
             flags: 0,
             mask: 0,
             down: false,
-            oc: [false; 2],
+            oc: C::Latches::build(|_| false),
             blocked: false,
             missed_top: false,
             synced: 0,
@@ -110,6 +104,11 @@ impl Timer {
     pub fn starting_at(mut self, cycle: u64) -> Self {
         self.synced = cycle;
         self
+    }
+
+    /// How many compare channels it has.
+    fn channels(&self) -> usize {
+        if C::EXTENDED && self.wide { 3 } else { 2 }
     }
 
     fn mode(&self) -> Mode {
@@ -134,10 +133,10 @@ impl Timer {
                 // 13 is reserved; a reserved mode counts like normal.
                 _ => (Normal, Top::Fixed(0xFFFF)),
             };
-            // In a PWM mode COM1A = 01 toggles OC1A only in the modes the
+            // In a PWM mode COMnA = 01 toggles OCnA only in the modes the
             // datasheet's tables name: 14 or 15 for fast PWM, 9 or 11 for
             // the dual-slope ones. Every other mode leaves the pin to the
-            // port, 8 and 10 included although WGM13 is set there.
+            // port, 8 and 10 included although WGMn3 is set there.
             Mode { kind, top, toggle_a: matches!(wgm, 9 | 11 | 14 | 15) }
         } else {
             let wgm = (self.tccra & 3) | ((self.tccrb >> 1) & 4);
@@ -165,8 +164,8 @@ impl Timer {
         }
     }
 
-    /// CPU cycles per timer clock, or zero while stopped. Clocking from the T0
-    /// or T1 pin is not modelled and counts as stopped.
+    /// CPU cycles per timer clock, or zero while stopped. Clocking from the Tn
+    /// pin is not modelled and counts as stopped.
     pub fn divider(&self) -> u64 {
         let cs = (self.tccrb & 7) as usize;
         if self.own_prescaler {
@@ -215,7 +214,7 @@ impl Timer {
         // The counts just short of TOP and BOTTOM matter only to the modes
         // that turn round there; the others need nothing on arriving at them.
         let turns = matches!(mode.kind, Kind::PhaseCorrect | Kind::PhaseFrequency);
-        let marks = [self.ocr[0], self.ocr[1], top, max, 0];
+        let marks = [self.ocr[0], self.ocr[1], self.ocr[self.channels() - 1], top, max, 0];
         let near = [top.wrapping_sub(1) & max, 1];
         let at = self.count;
         let marks = marks.iter().chain(near.iter().filter(|_| turns));
@@ -258,7 +257,7 @@ impl Timer {
                 let wrap = at_top || old == max;
                 self.count = if wrap { 0 } else { old + 1 };
                 if !blocked {
-                    for ch in 0..2 {
+                    for ch in 0..self.channels() {
                         if old == self.ocr[ch] {
                             self.compare(ch, &mode, true);
                         }
@@ -275,8 +274,8 @@ impl Timer {
                     self.flags |= ICF;
                 }
                 if mode.kind == Kind::Fast && wrap {
-                    self.ocr = self.ocr_buffer;
-                    for ch in 0..2 {
+                    self.ocr = self.ocr_buffer.clone();
+                    for ch in 0..self.channels() {
                         self.bottom(ch);
                     }
                 }
@@ -310,7 +309,7 @@ impl Timer {
                     // The direction it leaves the value in decides the action:
                     // leaving TOP is the start of the way down.
                     let up = !self.down;
-                    for ch in 0..2 {
+                    for ch in 0..self.channels() {
                         if old == self.ocr[ch] {
                             self.compare(ch, &mode, up);
                         }
@@ -332,7 +331,7 @@ impl Timer {
                     _ => next == 0,
                 };
                 if update {
-                    self.ocr = self.ocr_buffer;
+                    self.ocr = self.ocr_buffer.clone();
                 }
             }
         }
@@ -343,7 +342,7 @@ impl Timer {
     }
 
     fn compare(&mut self, ch: usize, mode: &Mode, up: bool) {
-        self.flags |= if ch == 0 { OCFA } else { OCFB };
+        self.flags |= OCFA << ch;
         let com = self.com(ch);
         let oc = &mut self.oc[ch];
         match (mode.kind, com) {
@@ -408,7 +407,7 @@ impl Timer {
     fn mode_changed(&mut self) {
         let mode = self.mode();
         if matches!(mode.kind, Kind::Normal | Kind::Ctc) {
-            self.ocr = self.ocr_buffer;
+            self.ocr = self.ocr_buffer.clone();
         }
         if !matches!(mode.kind, Kind::PhaseCorrect | Kind::PhaseFrequency) {
             self.down = false;
@@ -494,7 +493,10 @@ impl Timer {
 
 #[cfg(test)]
 mod tests {
+    use super::super::chip::{Atmega328p, Atmega2560};
     use super::*;
+
+    type Timer = super::Timer<Atmega328p>;
 
     /// Flags raised, and OCnA's changes, each with its cycle.
     type Trace = (Vec<(u64, u8)>, Vec<(u64, bool)>);
@@ -523,7 +525,7 @@ mod tests {
     fn normal_mode_overflows_every_256_clocks() {
         // Prescaler 64: the counter takes 256 clocks of 64 cycles to come back
         // to zero, so TOV0 every 16 384 cycles, the first at 16 384.
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_control_b(3);
         let (flags, _) = trace(&mut t, 3 * 16_384);
         // OCR0A and OCR0B are zero, so their flags rise too, one clock in.
@@ -537,7 +539,7 @@ mod tests {
         // Fast PWM to OCR0A, toggling OC0A, with OCR0B inside the period: the
         // events computed by jumping must land on the same cycles as by
         // stepping, with a prescaler that does not divide the start.
-        let mut stepped = Timer::timer0().starting_at(5);
+        let mut stepped = Timer::new(0).starting_at(5);
         stepped.set_compare_value(0, 99);
         stepped.set_compare_value(1, 40);
         stepped.set_control_a(0x40 | 0x03);
@@ -570,7 +572,7 @@ mod tests {
     #[test]
     fn ctc_period_is_one_plus_ocr_clocks() {
         // CTC with OCR0A = 99 at prescaler 8: a match every 100 clocks.
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_control_a(0x02);
         t.set_compare_value(0, 99);
         t.set_control_b(2);
@@ -586,7 +588,7 @@ mod tests {
     fn fast_pwm_is_high_for_ocr_plus_one_clocks() {
         // Non-inverting fast PWM, OCR0A = 63: set at BOTTOM, cleared on the
         // clock that leaves 63, so high for 64 of every 256 clocks.
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_compare_value(0, 63);
         t.set_control_a(0x80 | 0x03);
         t.set_control_b(1);
@@ -598,14 +600,14 @@ mod tests {
     fn fast_pwm_holds_a_constant_level_at_the_extremes() {
         // The datasheet: OCR0A = MAX is constantly high when non-inverting,
         // and OCR0A = BOTTOM is a one-clock spike every period.
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_compare_value(0, 0xFF);
         t.set_control_a(0x80 | 0x03);
         t.set_control_b(1);
         let (_, edges) = trace(&mut t, 1_024);
         assert_eq!(edges, vec![(256, true)]);
 
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_compare_value(0, 0);
         t.set_control_a(0x80 | 0x03);
         t.set_control_b(1);
@@ -617,7 +619,7 @@ mod tests {
     fn a_pwm_compare_value_takes_effect_at_bottom() {
         // Fast PWM running with OCR0A = 200; 50 is written halfway through a
         // period. That period still ends at 200; the next one at 50.
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_compare_value(0, 200);
         t.set_control_a(0x80 | 0x03);
         t.set_control_b(1);
@@ -631,7 +633,7 @@ mod tests {
     fn phase_correct_duty_is_ocr_over_top() {
         // Timer1, 8-bit phase correct, OCR1A = 64: the period is 2 * 255 = 510
         // clocks and the output high for 2 * 64 of them.
-        let mut t = Timer::timer1();
+        let mut t = Timer::new(1);
         t.set_compare_value(0, 64);
         t.set_control_a(0x80 | 0x01);
         t.set_control_b(1);
@@ -654,7 +656,7 @@ mod tests {
         // that leaves it. In CTC the match is also what clears the counter, and
         // one that is missed leaves it to "count to its maximum value (0xFF)
         // and wrap around starting at 0x00 before the compare match can occur".
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_control_a(0x02);
         t.set_compare_value(0, 10);
         t.set_control_b(1);
@@ -671,7 +673,7 @@ mod tests {
         // PWM modes with variable TOP values. The compare match for the TOP
         // will be ignored and the counter will continue to 0xFFFF."
         for wgm in [4u8, 8, 9, 10, 11, 12, 14, 15] {
-            let mut t = Timer::timer1();
+            let mut t = Timer::new(1);
             t.set_capture(1_000);
             t.set_compare_value(0, 1_000);
             t.set_control_a(wgm & 3);
@@ -689,7 +691,7 @@ mod tests {
         }
         // A fixed TOP has no register to write equal to; the text does not
         // name those modes, and they wrap as they did.
-        let mut t = Timer::timer1();
+        let mut t = Timer::new(1);
         t.set_control_a(1);
         t.set_control_b(0x08 | 1);
         t.set_count(0xFF);
@@ -701,7 +703,7 @@ mod tests {
     fn a_top_set_after_the_count_is_still_found() {
         // The usual set-up order: the clock already runs in mode 8 with ICR1
         // still zero when TCNT1 is written with zero, and ICR1 comes after.
-        let mut t = Timer::timer1();
+        let mut t = Timer::new(1);
         t.set_control_b(0x10 | 1);
         t.set_count(0);
         t.sync(3);
@@ -717,7 +719,7 @@ mod tests {
         // counter turns at 100 (BOTTOM, and TOV0, at 200 cycles) and only then
         // climbs to 200: BOTTOM again after 2 * 200 more cycles, every 400
         // from there.
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_compare_value(0, 100);
         t.set_control_a(0x01);
         t.set_control_b(0x08 | 1);
@@ -728,7 +730,7 @@ mod tests {
             flags.iter().filter(|(_, f)| f & TOV != 0).map(|(c, _)| *c).collect();
         assert_eq!(overflows, vec![200, 600, 1_000]);
         // And lowering TOP mid-slope likewise waits for the TOP in force.
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_compare_value(0, 200);
         t.set_control_a(0x01);
         t.set_control_b(0x08 | 1);
@@ -746,7 +748,7 @@ mod tests {
         // TOP raised halfway: wherever the jumping version skips counts, it
         // must raise the same flags and edges on the same cycles as stepping.
         for wgm in [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15] {
-            let mut stepped = Timer::timer1().starting_at(3);
+            let mut stepped = Timer::new(1).starting_at(3);
             stepped.set_capture(300);
             stepped.set_compare_value(0, 250);
             stepped.set_compare_value(1, 90);
@@ -792,7 +794,7 @@ mod tests {
         // phase and frequency correct); in every other PWM mode OC1A is
         // disconnected and the pin is the port's.
         for wgm in [1u8, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 15] {
-            let mut t = Timer::timer1();
+            let mut t = Timer::new(1);
             t.set_control_a(0x40 | (wgm & 3));
             t.set_control_b((wgm & 0x0C) << 1);
             let toggles = matches!(wgm, 9 | 11 | 14 | 15);
@@ -806,7 +808,7 @@ mod tests {
         // Per period the counter does something leaving 0 (both compares) and
         // leaving MAX (overflow and the PWM's BOTTOM); arriving at 1 or 254
         // is nothing. Two wake-ups a period of 256 clocks.
-        let mut t = Timer::timer0();
+        let mut t = Timer::new(0);
         t.set_control_a(0x03);
         t.set_control_b(3);
         let mut wakes = 0;
@@ -816,5 +818,18 @@ mod tests {
             wakes += 1;
         }
         assert_eq!(wakes, 8);
+    }
+
+    #[test]
+    fn a_third_channel_matches_and_has_its_own_output() {
+        let mut timer = super::Timer::<Atmega2560>::new(3);
+        timer.set_compare_value(2, 9);
+        timer.set_control_a(0x04); // COM3C0: toggle
+        timer.set_control_b(0x01);
+        timer.sync(9);
+        assert_eq!((timer.flags() & OCFA << 2, timer.pin(2)), (0, Some(false)));
+        timer.sync(10);
+        assert_eq!(timer.flags() & OCFA << 2, OCFA << 2);
+        assert_eq!((timer.pin(0), timer.pin(1), timer.pin(2)), (None, None, Some(true)));
     }
 }
