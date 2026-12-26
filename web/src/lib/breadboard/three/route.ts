@@ -46,7 +46,9 @@ export interface Obstacle {
 const REACH = 1.7 * MM;
 const CELL = 2 * MM;
 
-const cell = (x: number, z: number) => (Math.floor(x / CELL) + 4096) * 16384 + Math.floor(z / CELL) + 4096;
+/** The index's name for a square, by how many squares along and down it is. */
+const square = (column: number, row: number) => (column + 4096) * 16384 + row + 4096;
+const cell = (x: number, z: number) => square(Math.floor(x / CELL), Math.floor(z / CELL));
 
 /** Whether a place is within `reach` of what an obstacle covers, seen from above. */
 function near({ x0, z0, x1, z1, radius }: Obstacle, x: number, z: number, reach: number): boolean {
@@ -75,7 +77,7 @@ export class Obstacles {
 			const [up, down] = [Math.min(obstacle.z0, obstacle.z1) - margin, Math.max(obstacle.z0, obstacle.z1) + margin];
 			for (let x = Math.floor(left / CELL); x <= Math.floor(right / CELL); x++) {
 				for (let z = Math.floor(up / CELL); z <= Math.floor(down / CELL); z++) {
-					const key = cell(x * CELL, z * CELL);
+					const key = square(x, z);
 					const held = this.cells.get(key);
 					if (held) held.push(obstacle);
 					else this.cells.set(key, [obstacle]);
@@ -122,6 +124,8 @@ export function obstaclesOf(owner: string, pieces: readonly Piece[]): Obstacle[]
 	const point = new Vector3();
 	for (const piece of pieces) {
 		if (piece.material === 'shadow' || piece.shape === 'quad') continue;
+		// The slot in a knob turns with it, inside the knob: with it, each turn would lay the wires again.
+		if (piece.role === 'shaft' && piece.shape === 'box') continue;
 		const [x, y, z] = piece.at.position;
 		turn.set(...(piece.at.quaternion ?? ([0, 0, 0, 1] as const)));
 		/** A point of the piece's own frame, in the scene. */
@@ -386,8 +390,9 @@ function laid(wire: Wire, route: Laying): Obstacle[] {
  * it out of everything and nothing has bent it, to one side or the other. With
  * the way it went `before`, it goes under what passes over it, not over.
  */
-export function routeWire(wire: Wire, obstacles: Obstacles): Route {
-	const { rise, bends } = lay(wire, obstacles);
+export function routeWire(wire: Wire, obstacles: Obstacles, others: readonly Wire[]): Route {
+	const bow = bows([...others, wire]).get(wire.id);
+	const { rise, bends } = bow ? over(wire, [bow], obstacles) : lay(wire, obstacles);
 	return { rise, bends };
 }
 
@@ -426,6 +431,8 @@ export function remembered(wires: readonly Wire[], solids: readonly Obstacle[], 
 
 /** The jumpers' ways, and everything that is over the board with them in it. */
 export interface Laid {
+	/** The jumpers that were laid, as they were asked for. */
+	wires: readonly Wire[];
 	routes: Map<string, Route>;
 	obstacles: Obstacles;
 }

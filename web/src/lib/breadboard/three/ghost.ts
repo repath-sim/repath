@@ -31,7 +31,7 @@ export interface GhostInput {
 	breadboard: Breadboard;
 	table: Table;
 	/** The board as it is drawn: what a held wire goes over. */
-	scene?: Pick<BoardScene, 'obstacles'>;
+	scene?: Pick<BoardScene, 'obstacles' | 'wires'>;
 }
 
 export interface GhostColours {
@@ -136,7 +136,8 @@ function heldJumper(input: GhostInput, preview: NonNullable<BoardPreview['jumper
 		bends: path.slice(1, -1).map((p) => ({ x: p.x, y: p.y }))
 	};
 	// Over what is on the board, the wire it is a new place for apart.
-	const route = input.scene && routeWire({ id: preview.replaces ?? wire.id, from, to, bends: wire.bends ?? [] }, input.scene.obstacles);
+	const id = preview.replaces ?? wire.id;
+	const route = input.scene && routeWire({ id, from, to, bends: wire.bends ?? [] }, input.scene.obstacles, input.scene.wires.filter((other) => other.id !== id));
 	return jumperPieces(wire, from, to, route);
 }
 

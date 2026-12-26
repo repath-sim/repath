@@ -19,7 +19,7 @@ import { holderHoles, holderPieces } from './models/holder';
 import { jumperPieces } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import { pieceTriangles, type HoleSet, type Piece, type SceneItem } from './pieces';
-import { Obstacles, obstaclesOf, overBodies, remembered, routeWires, sleeveLeans, type Route } from './route';
+import { Obstacles, obstaclesOf, overBodies, remembered, routeWires, sleeveLeans, type Route, type Wire } from './route';
 import { MM, endScenePoint, surfaceHeight, type Vec3 } from './space';
 
 export interface BoardScene {
@@ -29,7 +29,8 @@ export interface BoardScene {
 	table: Piece | null;
 	/** What a fit takes in: the table's bounds. */
 	bounds: Rect | null;
-	/** The way each jumper goes, out of what is in its way. */
+	/** The jumpers that are drawn, between where their sleeves stand, and the way each goes. */
+	wires: readonly Wire[];
 	routes: ReadonlyMap<string, Route>;
 	/** All that stands on the table, for a wire held over it. */
 	obstacles: Obstacles;
@@ -122,13 +123,13 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	const { routes, obstacles } = remembered(wires, solids, () => {
 		const obstacles = new Obstacles();
 		obstacles.add(solids.map((solid) => ({ ...solid })));
-		return { routes: routeWires(wires, obstacles), obstacles };
+		return { wires, routes: routeWires(wires, obstacles), obstacles };
 	});
 	for (const { jumper, from, to, leans } of jumpers) {
 		items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, { leans, ...routes.get(jumper.id) }) });
 	}
 	items.push(...parts);
-	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds, routes, obstacles };
+	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds, wires, routes, obstacles };
 }
 
 /** How many triangles the scene is drawn with: its pieces, the table, and two for each hole. */
