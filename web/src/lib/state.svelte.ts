@@ -153,6 +153,7 @@ import {
 	type Placement
 } from './breadboard/lower';
 import { footprintOf, type Footprint } from './breadboard/footprints';
+import { roomRefusal } from './breadboard/room';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/stored';
 import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
 import { layTable } from './breadboard/table';
@@ -2901,7 +2902,7 @@ class AppState {
 			if (used.has(key)) return later("Two of {part}'s legs are in {hole}.", { part: part.name, hole: end.hole });
 			used.add(key);
 		}
-		return null;
+		return roomRefusal(this.schematic, others, part, placement);
 	}
 
 	/**

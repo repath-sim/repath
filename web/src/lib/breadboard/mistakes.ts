@@ -1,6 +1,6 @@
 /**
  * The beginner's mistakes, found on the board and said in its own words: a
- * part shorted by its own strip or by a jumper, a push button turned the
+ * hole or a body where another body is, a part shorted by its own strip or by a jumper, a push button turned the
  * wrong way, a leg or a jumper end with nothing beside it, a rail nothing
  * powers, a battery with no way back to 0 V and, during a run, an LED the
  * wrong way round.
@@ -16,9 +16,11 @@ import { shortedWarning } from '../schematic/netlist';
 import { pinKey, type Connectivity } from '../schematic/nets';
 import { formatWithUnit } from '../units';
 import { PITCH, holeAtOffset, holeOffset, railName, stripOf, type Sign, type Side } from './board';
+import { clash, covers } from './bodies';
 import { footprintOf, socketPrint } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 import { circuitBoard, moduleOf } from './modules';
+import { bodiesOn, placeOf } from './room';
 
 export interface BoardMistake {
 	/**
@@ -356,6 +358,27 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			pins.set(leg.pin, entry);
 		}
 		return [{ part, pins, air }];
+	});
+
+	// What a bench has no room for, as a board saved before this was refused can have it.
+	const bodies = bodiesOn(schematic, breadboard);
+	const used = [
+		...breadboard.placements.flatMap((p) => Object.values(p.legs).map((end) => ({ end, id: p.part }))),
+		...breadboard.jumpers.flatMap((j) => [j.from, j.to].map((end) => ({ end, id: j.id })))
+	];
+	bodies.forEach(({ part, body }, i) => {
+		for (const { end, id } of used) {
+			if (id === part.id || !('on' in end)) continue;
+			const at = placeOf(breadboard, end);
+			if (!at || !covers(body, at)) continue;
+			const message = later('{hole} is under {part}. Nothing can be plugged in there.', { hole: end.hole, part: part.name });
+			mistakes.push({ id: `under:${part.id}:${id}:${end.hole}`, message, strips: [], marks: [part.id, id], select: id });
+		}
+		for (const other of bodies.slice(i + 1)) {
+			if (!clash(body, other.body)) continue;
+			const message = later('{part} and {other} are in the same space. Move one of them.', { part: part.name, other: other.part.name });
+			mistakes.push({ id: `clash:${part.id}:${other.part.id}`, message, strips: [], marks: [part.id, other.part.id], select: part.id });
+		}
 	});
 
 	// Shorts: a two-pin part whose pins are one conductor.

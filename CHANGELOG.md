@@ -15,6 +15,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — Nothing plugs in under a part
+
+**A hole that a part is over now takes nothing.** A potentiometer, a push button
+or an LED is wider than its legs, and you could plug a jumper into a hole under
+it, or stand one part inside another. The board now refuses both, the layout it
+makes for an agent keeps clear of them, and an older circuit that has one says
+so. The flat view draws the parts at their real sizes, so you can see which holes
+are covered. ([#0](https://github.com/repath-sim/repath/pull/0))
+
 ### 26 December 2026 — No jumper through a knob
 
 **The potentiometers in the examples no longer sit on a jumper.** In the Nano

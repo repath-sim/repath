@@ -152,9 +152,12 @@ export function leadPath(from: Vec3, out: Vec3, to: Vec3, ground: (x: number, z:
 	return [from, ...path, to];
 }
 
-/** The end of a wire that plugs in: a metal pin into the hole, and a sleeve over where the wire meets it. */
-export function plugPieces(end: Vec3): Piece[] {
-	const neck: Vec3 = [end[0], end[1] + PIN_SHOWN, end[2]];
+/**
+ * The end of a wire that plugs in: a metal pin into the hole, and a sleeve over
+ * where the wire meets it, to the side of the hole by `lean`, the pin bent to it.
+ */
+export function plugPieces(end: Vec3, lean: Point = STRAIGHT): Piece[] {
+	const neck: Vec3 = [end[0] + lean.x, end[1] + PIN_SHOWN, end[2] + lean.y];
 	return [
 		wire(end, neck, PIN_RADIUS, 'metal', INKS.gold),
 		{
@@ -194,12 +197,18 @@ export function wireTube(path: readonly Vec3[], colour: string, plugged: { from:
 	};
 }
 
-/** A jumper between two scene points, at its place in the list: its wire first, then each end's pin and sleeve. */
-export function jumperPieces(jumper: Jumper, from: Vec3, to: Vec3, index: number): Piece[] {
+const STRAIGHT: Point = { x: 0, y: 0 };
+
+/**
+ * A jumper between two scene points, at its place in the list: its wire first,
+ * then each end's pin and sleeve. The wire leaves each sleeve where it leans to.
+ */
+export function jumperPieces(jumper: Jumper, from: Vec3, to: Vec3, index: number, leans: { from?: Point; to?: Point } = {}): Piece[] {
 	const colour = JUMPER_INK[jumper.colour];
+	const beside = ([x, y, z]: Vec3, lean: Point = STRAIGHT): Vec3 => [x + lean.x, y, z + lean.y];
 	return [
-		wireTube(wirePath(from, to, jumper.bends, jumperLift(index)), colour, { from: true, to: true }),
-		...plugPieces(from),
-		...plugPieces(to)
+		wireTube(wirePath(beside(from, leans.from), beside(to, leans.to), jumper.bends, jumperLift(index)), colour, { from: true, to: true }),
+		...plugPieces(from, leans.from),
+		...plugPieces(to, leans.to)
 	];
 }

@@ -11,8 +11,9 @@
 import type { Rect } from '../../canvas/geometry';
 import type { Schematic } from '../../schematic/model';
 import { footprintOf } from '../footprints';
-import type { Breadboard } from '../lower';
-import type { Table } from '../table';
+import { holeKey, type Breadboard, type LegEnd } from '../lower';
+import { sleeveLeans } from '../room';
+import { endPoint, type Table } from '../table';
 import { boardHoles, boardPieces } from './models/board';
 import { holderHoles, holderPieces } from './models/holder';
 import { jumperPieces } from './models/jumper';
@@ -65,11 +66,18 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		items.push({ id, kind: 'holder', pieces: holderPieces(instance, at) });
 		holes.push(holderHoles(instance, at));
 	}
+	const leans = sleeveLeans(schematic, breadboard);
+	const lean = (end: LegEnd) => ('on' in end ? leans.get(holeKey(end.on, end.hole)) : undefined);
 	breadboard.jumpers.forEach((jumper, index) => {
 		const from = endScenePoint(table, breadboard, jumper.from);
 		const to = endScenePoint(table, breadboard, jumper.to);
-		if (from && to) items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, index) });
+		const beside = { from: lean(jumper.from), to: lean(jumper.to) };
+		if (from && to) items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, index, beside) });
 	});
+	// The holes on the boards with a jumper in them.
+	const plugs = breadboard.jumpers
+		.flatMap((jumper) => [jumper.from, jumper.to])
+		.flatMap((end) => ('on' in end && breadboard.boards.some((b) => b.id === end.on) ? (endPoint(table, end) ?? []) : []));
 	for (const placement of breadboard.placements) {
 		const instance = instances.get(placement.part);
 		const footprint = instance && footprintOf(instance.kind);
@@ -82,7 +90,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		}
 		// A leg in a hole that is not on the table: the part is not drawn, as on the flat board.
 		if (legs.length !== footprint.legs.length) continue;
-		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground });
+		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs });
 		if (pieces.length > 0) items.push({ id: instance.id, kind: 'part', pieces });
 	}
 	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds };
