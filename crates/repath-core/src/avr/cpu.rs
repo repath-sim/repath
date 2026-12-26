@@ -157,7 +157,7 @@ impl<K: Chip> Machine<K> {
         if increment {
             let z = z + 1;
             self.set_pointer(ZP, z as u16);
-            self.write(u16::from(RAMPZ), (z >> 16) as u8);
+            self.data[usize::from(RAMPZ)] = (z >> 16) as u8 & 3;
         }
         3
     }
