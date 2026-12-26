@@ -15,6 +15,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — The scope draws only what happened
+
+**A busy logic lane no longer shows a signal that is not there.** Where a net
+switches faster than the screen can show, its lane is now a solid band with no
+line over it: the line that was there read as a slow square wave. A lane also
+stops where the run has got to, as the traces above it do, and with the plot
+split each name has a line of its own instead of lying across its trace.
+([#191](https://github.com/repath-sim/repath/pull/191))
+
 ### 26 December 2026 — Nothing plugs in under a part
 
 **A hole that a part is over now takes nothing.** A potentiometer, a push button
