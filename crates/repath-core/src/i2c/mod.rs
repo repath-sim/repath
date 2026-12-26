@@ -2,25 +2,25 @@
 //!
 //! The bus is simulated by transaction, not by wire. When the master's TWI
 //! clocks out an address or a byte, it hands it to the device at that address
-//! here and takes back the acknowledge, at the instant the datasheet's bit
-//! timing says the byte is over; SDA and SCL are not driven bit by bit.
+//! here and takes back the acknowledge: the devices hear nothing off SDA and
+//! SCL. What a scope or a decoder sees there is the same transfer drawn on the
+//! lines by the TWI (`avr::twi`), the device's side of it included.
 //!
-//! Why not the electrical bus — open-drain lines, pull-ups, every device a
-//! state machine on the wires: a microcontroller here runs ahead of the event
-//! queue and only stops for an edge somebody is listening to (`avr::Mcu`). A
-//! bus on the wires is four edges a bit, each fed back as an input the chip
-//! reads, so every bit would cut its run short and throw away what it had run
-//! past; an LCD written through a backpack, six transfers a character, would
-//! cost more than the rest of the circuit. Kept inside the chip, the devices
-//! are part of what a speculative run copies and throws away, and the bus
-//! costs nothing the chip did not already spend.
+//! Why not devices on the wires, each a state machine clocked by SCL: a
+//! microcontroller here runs ahead of the event queue and only stops for an edge
+//! somebody is listening to (`avr::Mcu`). A bus on the wires is three changes a
+//! bit, so every bit would cut its run short and throw away what it had run
+//! past, whether or not anything looked. Kept inside the chip, the devices are
+//! part of what a speculative run copies and throws away, the edges are solved
+//! only when something sees them, and one master with these modules gets the
+//! same answers either way.
 //!
 //! What that leaves out is written down in BACKLOG.md: a bus with a second
-//! master or a bit-banged one, a scope on SDA and SCL, which show the idle
-//! bus, and anything else on those nets disturbing a transfer. What it keeps
-//! is the part that decides whether a sketch works: a device answers only if
-//! its SDA and SCL are on the master's SDA and SCL (see `netlist`), only at its
-//! own address, and an address nobody has is NACKed as on an empty bus.
+//! master or a bit-banged one, and anything on those nets disturbing a byte that
+//! a level looked at between changes does not show. What it keeps is the part
+//! that decides whether a sketch works: a device answers only if its SDA and SCL
+//! are on the master's SDA and SCL (see `netlist`), only at its own address, and
+//! an address nobody has is NACKed as on an empty bus.
 //!
 //! Pull-ups: an LCD's backpack carries its own (4.7 kΩ on SDA and SCL), so a bus
 //! with one on it is taken for a pulled-up bus. An OLED's are resistors in the
@@ -28,6 +28,7 @@
 //! they are let go of, it does not answer. The port pull-ups `Wire.begin()` turns
 //! on do hold them high, and that they are too weak for a long or a fast bus is
 //! not modelled. A bus without any device is the empty one, held up by those.
+//! A line that something else holds low gets no address answered.
 
 mod a00;
 pub mod hd44780;
@@ -128,7 +129,7 @@ impl Target {
     }
 
     /// The byte it puts on the bus when read, the transfer ending at `time`.
-    pub fn read(&mut self, time: f64) -> u8 {
+    pub fn read(&self, time: f64) -> u8 {
         match self {
             Target::Lcd(lcd) => lcd.read(time),
             Target::Oled(oled) => oled.read(),
@@ -154,22 +155,28 @@ impl Target {
 #[derive(Debug, Clone, Default)]
 pub struct Bus {
     pub targets: Vec<Target>,
-    /// Whether SDA or SCL is not high with nobody pulling it low, as the master last saw them.
+    /// Whether SDA or SCL was not high with nobody pulling it low, as the master last saw them.
     floating: bool,
+    /// Whether something else held one of them low, so that no START got through.
+    held: bool,
 }
 
 impl Bus {
     pub fn new(targets: Vec<Target>) -> Self {
-        Self { targets, floating: false }
+        Self { targets, floating: false, held: false }
     }
 
-    /// Whether what is on it depends on what holds the lines high.
-    pub fn needs_pull_ups(&self) -> bool {
-        !self.targets.is_empty() && self.targets.iter().all(|t| matches!(t, Target::Oled(_)))
+    /// Whether a module on it brings its own pull-ups, as an LCD's backpack does.
+    pub fn has_pull_ups(&self) -> bool {
+        self.targets.iter().any(|t| matches!(t, Target::Lcd(_)))
     }
 
     pub fn set_floating(&mut self, floating: bool) {
         self.floating = floating;
+    }
+
+    pub fn set_held(&mut self, held: bool) {
+        self.held = held;
     }
 
     /// The supply of the device at `index` came or went.
@@ -185,7 +192,8 @@ impl Bus {
 
     /// Whether anything answers to `address`.
     pub fn answers(&self, address: u8) -> bool {
-        self.targets.iter().any(|t| t.address() == address && t.answers(self.floating))
+        !self.held
+            && self.targets.iter().any(|t| t.address() == address && t.answers(self.floating))
     }
 
     /// A transfer to `address` begins.
@@ -198,6 +206,9 @@ impl Bus {
     /// acknowledge, as two modules left on the same jumpers do — they show
     /// the same thing.
     pub fn write(&mut self, address: u8, byte: u8, time: f64) -> bool {
+        if self.held {
+            return false;
+        }
         let mut ack = false;
         let floating = self.floating;
         for target in
@@ -210,11 +221,13 @@ impl Bus {
 
     /// A byte from whatever is at `address`. Open drain: where two drive, a
     /// zero from either wins, and with nothing there the pull-ups read ones.
-    pub fn read(&mut self, address: u8, time: f64) -> u8 {
+    pub fn read(&self, address: u8, time: f64) -> u8 {
         let mut byte = 0xFF;
+        if self.held {
+            return byte;
+        }
         let floating = self.floating;
-        for target in
-            self.targets.iter_mut().filter(|t| t.address() == address && t.answers(floating))
+        for target in self.targets.iter().filter(|t| t.address() == address && t.answers(floating))
         {
             byte &= target.read(time);
         }

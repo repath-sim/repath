@@ -192,10 +192,19 @@ function readFailure(message: string): SolveFailure | null {
 	}
 }
 
+/**
+ * The coarsest step at which drawing an I²C bus on its wires is worth it: a
+ * window of 10 ms on the scope. A longer one cannot tell its bits apart, and an
+ * edge costs a solve and a sample: an OLED's redraws slowed a run to a crawl and
+ * filled the memory with a few milliseconds of them.
+ */
+export const I2C_DRAWN_STEP = 50e-6;
+
 export async function runTransient(
 	netlist: unknown,
 	stop: number,
-	maxStep: number
+	maxStep: number,
+	watched: string[] = []
 ): Promise<TransientRun> {
 	await ensureEngine();
 
@@ -207,6 +216,7 @@ export async function runTransient(
 	}
 
 	try {
+		if (watched.length) simulation.watch(watched);
 		const started = performance.now();
 		const meta = JSON.parse(simulation.runTransient(stop, maxStep)) as RunMeta;
 		const elapsedMs = performance.now() - started;
@@ -558,6 +568,15 @@ export class LiveRun {
 	setFrameBudget(steps: number): void {
 		if (this.freed) return;
 		this.simulation.setFrameBudget(Math.max(1, Math.round(steps)));
+	}
+
+	/**
+	 * Say which signals are being looked at, by node or net name, from here on.
+	 * An I²C bus is drawn on its wires only when it is among them.
+	 */
+	watch(signals: readonly string[]): void {
+		if (this.freed) return;
+		this.simulation.watch([...signals]);
 	}
 
 	/** Change the step ceiling from here on: the resolution of what comes next. */

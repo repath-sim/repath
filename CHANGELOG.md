@@ -24,6 +24,18 @@ makes for an agent keeps clear of them, and an older circuit that has one says
 so. The flat view draws the parts at their real sizes, so you can see which holes
 are covered. ([#0](https://github.com/repath-sim/repath/pull/0))
 
+### 26 December 2026 — I²C on the wires
+
+**The scope shows what an LCD or an OLED is being sent.** Put a probe on SDA or
+SCL, set the window to 10 ms or less, and it draws the START, the address, each
+byte and its acknowledge, the repeated START and the STOP, at the speed the
+sketch set with `Wire.setClock`. The module's acknowledge and the bytes read back
+from it are on the wire too. They were two flat lines, held high. The sketch runs
+as before, to the cycle, and a line that something else holds low now gets no
+address answered. Each edge takes time to solve: an OLED that redraws all the
+time runs much slower while you look at it this closely.
+([#186](https://github.com/repath-sim/repath/pull/186))
+
 ### 26 December 2026 — No jumper through a knob
 
 **The potentiometers in the examples no longer sit on a jumper.** In the Nano
