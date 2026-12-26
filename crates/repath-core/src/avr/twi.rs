@@ -110,8 +110,10 @@ pub struct Twi {
     phase: Phase,
     /// What the bus is doing, and the cycle it is done.
     action: Option<(Action, u64)>,
-    /// The cycle the action began.
+    /// The cycle the action began, and its SCL period: TWBR written while it
+    /// runs waits for the next one, so the edges stay where the end is.
     began: u64,
+    period: u64,
     /// Whether SDA and SCL show the transfer.
     drawn: bool,
     /// The next change on them in the action under way, counted from its start.
@@ -136,6 +138,7 @@ impl Twi {
             phase: Phase::Idle,
             action: None,
             began: 0,
+            period: 0,
             drawn: false,
             change: 0,
             low: Lines::default(),
@@ -218,7 +221,7 @@ impl Twi {
     /// The `n`th change on the lines in `action`: cycles from its start, and
     /// what is pulled low from then on. The module's documentation has the times.
     fn change_of(&self, action: Action, n: u8) -> Option<(u64, Lines)> {
-        let t = self.bit_cycles();
+        let t = self.period;
         let stop = [
             (0, pulled(true, true)),
             (t / 4, pulled(true, false)),
@@ -320,7 +323,8 @@ impl Twi {
                 return;
             }
         };
-        self.action = Some((action, at + bits * self.bit_cycles()));
+        self.period = self.bit_cycles();
+        self.action = Some((action, at + bits * self.period));
         self.began = at;
         self.change = 0;
     }
@@ -497,6 +501,27 @@ mod tests {
         let (at, status, control) = step(&mut twi, TWINT | TWEN | TWSTA | TWSTO, 1000);
         assert_eq!((at, status), (1000 + 2 * 80, START));
         assert_eq!(control & TWSTO, 0);
+    }
+
+    #[test]
+    fn a_new_bit_rate_waits_for_the_next_action() {
+        let byte = |then: u8| {
+            let mut twi = Twi::new();
+            twi.bit_rate = 72;
+            twi.draw(true, 0);
+            step(&mut twi, TWINT | TWEN | TWSTA, 100);
+            twi.write_data(0xA5);
+            twi.write_control(TWINT | TWEN, 1000);
+            let mut changes = Vec::new();
+            while twi.next_event() != u64::MAX {
+                changes.push((twi.next_event(), twi.low()));
+                twi.event(0.0);
+                twi.bit_rate = then;
+            }
+            changes
+        };
+        assert_eq!(byte(0), byte(72));
+        assert_eq!(byte(255), byte(72));
     }
 
     #[test]

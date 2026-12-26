@@ -349,6 +349,10 @@ pub struct Mcu {
     /// Output slot and pin of each drive net, and of each pull-up net.
     drives: Vec<(usize, u32)>,
     pullups: Vec<(usize, u32)>,
+    /// The same of what holds SDA and SCL high on a net with no analog side,
+    /// and those slots alone, as [`DigitalDevice::weak_outputs`].
+    held: Vec<(usize, u32)>,
+    weak: Vec<usize>,
     wake_slot: usize,
     watch: Watch,
     max_chunk: u64,
@@ -418,6 +422,7 @@ impl Mcu {
         let mut outputs = Vec::new();
         let mut drives = Vec::new();
         let mut pullups = Vec::new();
+        let (mut held, mut weak) = (Vec::new(), Vec::new());
         let mut watch = Watch::default();
         for &(pin, nets) in pins {
             inputs.extend(nets.input);
@@ -430,6 +435,16 @@ impl Mcu {
                 pullups.push((outputs.len(), pin.bit()));
                 outputs.push(net);
                 watch.pullup |= 1 << pin.bit();
+            }
+            // SDA or SCL on a net with no analog side: what pulls it up is a
+            // weak output of its own, which a low on the net overrides.
+            if let Some(net) = nets.output
+                && nets.pullup.is_none()
+                && matches!(pin.bit(), 12 | 13)
+            {
+                held.push((outputs.len(), pin.bit()));
+                weak.push(outputs.len());
+                outputs.push(net);
             }
         }
         inputs.extend(reset);
@@ -450,6 +465,8 @@ impl Mcu {
             outputs,
             drives,
             pullups,
+            held,
+            weak,
             wake_slot,
             watch,
             max_chunk,
@@ -665,12 +682,11 @@ impl Mcu {
     /// Drive every output that differs from what was last driven, as of `at`.
     fn publish(&mut self, ctx: &mut EvalCtx, at: u64) {
         let out = if self.in_reset { PinOutputs::default() } else { self.committed.outputs() };
-        let high = out.held_up & !self.watch.pullup;
         let time = self.time_of(at);
-        let Self { drives, pullups, published, outputs, .. } = self;
+        let Self { drives, pullups, held, published, outputs, .. } = self;
         let drive_levels = drives.iter().map(|&(slot, bit)| {
             let level = if out.driven >> bit & 1 == 0 {
-                if high >> bit & 1 != 0 { Logic::High } else { Logic::HighZ }
+                Logic::HighZ
             } else {
                 Logic::from_bool(out.level >> bit & 1 != 0)
             };
@@ -678,7 +694,10 @@ impl Mcu {
         });
         let pullup_levels =
             pullups.iter().map(|&(slot, bit)| (slot, Logic::from_bool(out.pullup >> bit & 1 != 0)));
-        for (slot, level) in drive_levels.chain(pullup_levels) {
+        let held_levels = held.iter().map(|&(slot, bit)| {
+            (slot, if out.held_up >> bit & 1 != 0 { Logic::High } else { Logic::HighZ })
+        });
+        for (slot, level) in drive_levels.chain(pullup_levels).chain(held_levels) {
             if published[slot] != level {
                 published[slot] = level;
                 ctx.drive_at(slot, outputs[slot], level, time);
@@ -969,6 +988,10 @@ impl DigitalDevice for Mcu {
     }
     fn output_nets(&self) -> &[NetId] {
         &self.outputs
+    }
+
+    fn weak_outputs(&self) -> &[usize] {
+        &self.weak
     }
 
     fn initialize(&mut self, ctx: &mut EvalCtx) {

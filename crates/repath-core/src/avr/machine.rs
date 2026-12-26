@@ -153,7 +153,7 @@ pub struct PinOutputs {
     pub level: u32,
     /// Pins with the internal pull-up on.
     pub pullup: u32,
-    /// SDA and SCL of a drawn bus, let go and held high: by a port pull-up, or
+    /// SDA and SCL with the TWI on, let go and held high: by a port pull-up, or
     /// by the resistors an LCD's backpack carries. What a net with no analog
     /// side shows, there being no resistor on it to do that.
     pub held_up: u32,
@@ -781,10 +781,9 @@ impl Machine {
             if !pull_ups_off {
                 out.pullup |= u32::from(self.port[1] & 0x30) << 8;
             }
-            if self.twi.drawn() {
-                let up = if self.twi.bus.has_pull_ups() { TWI_PINS } else { out.pullup };
-                out.held_up = up & TWI_PINS & !out.driven;
-            }
+            // Drawn or not: a program reads its idle lines the same either way.
+            let up = if self.twi.bus.has_pull_ups() { TWI_PINS } else { out.pullup };
+            out.held_up = up & TWI_PINS & !out.driven;
         }
         // The receiver makes RXD an input whatever DDRD says, its pull-up
         // still PORTD0's.

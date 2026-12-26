@@ -203,7 +203,8 @@ export const I2C_DRAWN_STEP = 50e-6;
 export async function runTransient(
 	netlist: unknown,
 	stop: number,
-	maxStep: number
+	maxStep: number,
+	watched: string[] = []
 ): Promise<TransientRun> {
 	await ensureEngine();
 
@@ -215,6 +216,7 @@ export async function runTransient(
 	}
 
 	try {
+		if (watched.length) simulation.watch(watched);
 		const started = performance.now();
 		const meta = JSON.parse(simulation.runTransient(stop, maxStep)) as RunMeta;
 		const elapsedMs = performance.now() - started;
