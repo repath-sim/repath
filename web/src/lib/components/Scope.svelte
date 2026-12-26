@@ -2,7 +2,7 @@
 	import { t, tc, tn } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { measureBurst, measureLogic } from '$lib/measure';
-		import { DEPTH } from '$lib/capture';
+	import { DEPTH } from '$lib/capture';
 	import { logicFamily } from '$lib/schematic/logic';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
