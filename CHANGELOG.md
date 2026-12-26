@@ -15,6 +15,25 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — Humidity and temperature
+
+**A DHT22, also sold as the AM2302,** is in the palette. A sketch holds its data
+wire low and lets go, and it answers with 40 bits by the times in the maker's
+manual: humidity, temperature with a sign bit, and a checksum. Turn either one
+while the circuit runs. As on the real sensor, an answer gives the measurement
+made after the answer before, and a read less than 2 seconds after the last one
+fails; the inspector says so. The module has a 5.1 kΩ pull-up, which you can take
+away.
+
+**A sketch can include `DHT.h`,** Adafruit's own DHT sensor library, version
+1.4.7, with the Adafruit Unified Sensor library it can use, in the app and
+through the MCP server. *Uno climate display on a breadboard*, in the examples,
+uses it with an LCD.
+
+**A wire that an open-drain or three-state output lets go of rises when it
+should.** With only a pull-up on it, the rise could come as late as the next step
+of the run.
+
 ### 26 December 2026 — Addressable LEDs
 
 **WS2812B colour LEDs, the ones called NeoPixels,** are in the palette: one, a

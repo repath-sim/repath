@@ -281,11 +281,16 @@ impl DacBridge {
             Logic::Unknown => (self.family.mid(), true),
             Logic::HighZ => (current, false),
         };
+        let released = self.driving && !driving;
         self.driving = driving;
         if !driving {
             self.from = current;
             self.to = current;
-            self.ramp_duration = 0.0;
+            // Letting go takes as long as an edge, and the end of that is a point
+            // to solve at. Without one, whatever takes the net over — a pull-up — was
+            // seen a whole step late, however long the step.
+            self.ramp_start = now;
+            self.ramp_duration = if released { self.family.rise } else { 0.0 };
             return;
         }
 
@@ -338,7 +343,7 @@ impl DacBridge {
     /// Step limit while a ramp is in flight, so the edge is actually resolved.
     pub fn max_timestep(&self, t: f64) -> f64 {
         let end = self.ramp_start + self.ramp_duration;
-        if self.ramp_duration > 0.0 && t < end {
+        if self.driving && self.ramp_duration > 0.0 && t < end {
             (self.ramp_duration / 4.0).max(1e-15)
         } else {
             f64::INFINITY
@@ -598,6 +603,18 @@ mod tests {
         dac.stamp(&mut sys, &ctx);
         // Only the anchoring leak, no drive current.
         assert!(sys.rhs()[0].abs() < 1e-15);
+    }
+
+    #[test]
+    fn letting_go_ends_in_a_point_to_solve_at() {
+        let mut dac = DacBridge::new("B1", 0, 1, LogicFamily::cmos_5v());
+        dac.set_level(Logic::Low, 0.0);
+        dac.notify(Logic::HighZ, 1.0);
+        assert_eq!(dac.next_breakpoint(1.0), Some(1.0 + 2e-9));
+        assert_eq!(dac.max_timestep(1.0), f64::INFINITY);
+        // Already let go, there is nothing to see.
+        dac.notify(Logic::HighZ, 2.0);
+        assert_eq!(dac.next_breakpoint(2.0), None);
     }
 
     #[test]

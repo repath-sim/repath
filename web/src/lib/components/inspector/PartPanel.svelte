@@ -8,6 +8,7 @@
 	import { ledRating } from '$lib/schematic/led';
 	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { pinKey } from '$lib/schematic/nets';
+	import { DHT_KIND, DHT_SUPPLY } from '$lib/schematic/dht22';
 	import { PIXELS_KIND, PIXEL_SUPPLY } from '$lib/schematic/ws2812';
 	import { MAX_PULSE_US, MIN_PULSE_US, SERVO_KIND } from '$lib/schematic/servo';
 	import {
@@ -112,6 +113,9 @@
 		if (!frame) return null;
 		return { ...frame, on: frame.colours.filter((colour) => colour !== 0).length, current: app.currentThrough(instance.name) };
 	});
+
+	/** What a DHT22 last said, and why it did not answer when it did not. */
+	const dht = $derived(instance.kind === DHT_KIND ? app.dhtAt(instance.name) : null);
 
 	const takesCard = $derived(def.params.some((param) => param.key === 'spice'));
 	/** A memory somebody programs, whose contents are edited as text. */
@@ -253,6 +257,24 @@
 			{/if}
 			{#if servo.current !== null}
 				{t('{current} from VCC.', { current: formatWithUnit(Math.max(servo.current, 0), 'A') })}
+			{/if}
+		</p>
+	{/if}
+
+	{#if dht}
+		<p class="{hint} rounded-md border border-border bg-canvas px-2 py-1.5">
+			{#if !dht.powered}
+				{t('No answer: the supply is not {least} V to {most} V.', DHT_SUPPLY)}
+			{:else if dht.humidity === null}
+				{t('Not asked yet.')}
+			{:else}
+				{t('Last answer: {celsius} °C, {humidity} %. A change shows one answer later.', { celsius: dht.temperature ?? 0, humidity: dht.humidity })}
+			{/if}
+			{#if dht.soon > 0}
+				{t('Asked too soon: {count}. Wait 2 s between reads, and 1 s after power-up.', { count: dht.soon })}
+			{/if}
+			{#if dht.short > 0}
+				{t('Start too short: {count}. Hold DATA low for 0.8 ms.', { count: dht.short })}
 			{/if}
 		</p>
 	{/if}

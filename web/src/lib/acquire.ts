@@ -25,6 +25,7 @@ import {
 } from './engine';
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
+import type { DhtFrame } from './schematic/dht22';
 import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
 import type { ServoFrame } from './schematic/servo';
@@ -271,6 +272,11 @@ export class Acquisition {
 	/** What a MAX7219 matrix lights right now. */
 	max7219State(name: string): MatrixFrame | null {
 		return this.run.max7219State(name);
+	}
+
+	/** What a DHT22 has done so far, by the name of its engine device. */
+	dht22State(device: string): DhtFrame | null {
+		return this.run.dht22State(device);
 	}
 
 	/** What addressable LEDs show right now, by the name of their engine device. */

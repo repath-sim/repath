@@ -32,6 +32,7 @@ pub mod bridge;
 pub mod buzzer;
 pub mod circuit;
 pub mod complex;
+pub mod dht22;
 pub mod digital;
 pub mod element;
 pub mod elements;

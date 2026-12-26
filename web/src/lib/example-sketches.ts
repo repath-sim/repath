@@ -229,6 +229,39 @@ void loop() {
   delay(80);
 }`;
 
+export const CLIMATE_SKETCH = `// Climate: a DHT22 on pin 7 and a 16x2 LCD. It gives a new reading at most once in 2 seconds.
+#include <DHT.h>
+#include <LiquidCrystal_I2C.h>
+
+DHT dht(7, DHT22);
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+void setup() {
+  dht.begin();
+  lcd.init();
+  lcd.backlight();
+  lcd.print("DHT22 on pin 7");
+}
+
+void loop() {
+  delay(2000);
+  float humidity = dht.readHumidity();
+  float celsius = dht.readTemperature();
+  lcd.clear();
+  if (isnan(humidity) || isnan(celsius)) {
+    lcd.print("No answer");
+    return;
+  }
+  lcd.print("Temp ");
+  lcd.print(celsius, 1);
+  lcd.write(0xDF);  // the LCD's degree sign
+  lcd.print("C");
+  lcd.setCursor(0, 1);
+  lcd.print("Humidity ");
+  lcd.print(humidity, 1);
+  lcd.print("%");
+}`;
+
 export const THERMOMETER_SKETCH = `// Thermometer: a TMP36 on A0, 500 mV at 0 degrees C and 10 mV more for each degree.
 
 void setup() {

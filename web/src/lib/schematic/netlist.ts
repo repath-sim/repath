@@ -37,6 +37,18 @@ import {
 	pixelCount,
 	pixelsDevice
 } from './ws2812';
+import {
+	DHT_HIGH,
+	DHT_KIND,
+	DHT_LEGS,
+	DHT_LOW,
+	DHT_OWN_PULL_UP,
+	DHT_PULL_UP,
+	DHT_STANDBY,
+	DHT_SUPPLY,
+	DHT_VOLTS_PER_UNIT,
+	dhtDevice
+} from './dht22';
 import { ULTRASONIC_KIND, ULTRASONIC_SUPPLY_CURRENT, ultrasonicDeviceName, VOLTS_PER_CM } from './ultrasonic';
 import {
 	analogTerminals,
@@ -391,7 +403,8 @@ const NO_DC_PATH = new Set([
 	SERVO_KIND,
 	TEMPERATURE_KIND,
 	ULTRASONIC_KIND,
-	PIXELS_KIND
+	PIXELS_KIND,
+	DHT_KIND
 ]);
 
 /** The last compile, and what it was a compile of. */
@@ -2051,6 +2064,75 @@ function compileFresh(
 				closeSupply(instance, [...PIXEL_LEGS, 'DOUT'], 'VCC', 'GND', null, firstComponent, firstDevice);
 				break;
 			}
+			// The engine's `dht22` on DATA, which it reads with thresholds of its own
+			// whatever else is on the net, and pulls low or lets go of: its highs are
+			// the pull-ups'. What it draws is under the part's own name, and the air is
+			// two sources' levels, which a hand can move during a run.
+			case DHT_KIND: {
+				const unpowered = chipUnpowered(instance, schematic, connectivity);
+				if (unpowered) {
+					unpoweredChips++;
+					warnings.push(later('{name} is not powered: {reason} It does not answer.', { name, reason: unpowered }));
+					break;
+				}
+				const legNet = (leg: string) => connectivity.netOfPin.get(pinKey(instance.id, leg));
+				const [high, low] = [restingVolts(legNet('VCC')), restingVolts(legNet('GND'))];
+				if (high !== undefined && low !== undefined) {
+					const volts = high - low;
+					if (volts < DHT_SUPPLY.least || volts > DHT_SUPPLY.most) {
+						warnings.push(
+							later('{name} has a {volts} V supply and needs {least} V to {most} V. It does not answer.', {
+								name,
+								volts: Number(volts.toPrecision(3)),
+								...DHT_SUPPLY
+							})
+						);
+					}
+				}
+				const [firstComponent, firstDevice] = [components.length, devices.length];
+				const [plus, minus, data] = ['VCC', 'GND', 'DATA'].map((leg) => analogOf(instance, leg));
+				components.push({ type: 'supply_current', name, plus, minus, current: DHT_STANDBY });
+				const pullUp = (part: string, resistance: number) =>
+					components.push({ type: 'resistor', name: `${name}:${part}`, a: plus, b: data, resistance });
+				pullUp('own_pullup', DHT_OWN_PULL_UP);
+				if (str(instance, 'pull_up', 'module') === 'module') pullUp('pullup', DHT_PULL_UP);
+				const air = (quantity: string, value: number) => {
+					const node = `${name}__${quantity}`;
+					components.push({
+						type: 'voltage_source',
+						name: `${name}:${quantity}`,
+						plus: node,
+						minus: 'gnd',
+						waveform: { type: 'dc', value: value * DHT_VOLTS_PER_UNIT },
+						ac_magnitude: 0,
+						ac_phase: 0
+					});
+					return node;
+				};
+				const sense = `sense_${instance.id}`;
+				chipBridges.push({
+					direction: 'to_digital',
+					name: `${name}:sense`,
+					node: data,
+					net: sense,
+					delay: 0,
+					family: { ...logicFamily(family), v_ih: DHT_HIGH, v_il: DHT_LOW },
+					reference: [plus, minus]
+				});
+				devices.push({
+					type: 'dht22',
+					name: dhtDevice(name),
+					sense,
+					data: digitalOf(instance, 'DATA'),
+					humidity: air('humidity', num(instance, 'humidity', 50)),
+					temperature: air('temperature', num(instance, 'celsius', 24)),
+					plus,
+					minus,
+					draws: name
+				});
+				closeSupply(instance, DHT_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
+				break;
+			}
 			// The engine's `servo`, reading the pulses on SIG, and its load on the
 			// supply as a resistor under the part's own name, so the current it
 			// draws reads off it like any part's. One with no supply never moves,
@@ -2604,7 +2686,8 @@ function compileFresh(
 	const mcuThresholds = (net: Net): Record<string, unknown> => {
 		let mcu: { instance: Instance; chip: ChipDef } | null = null;
 		for (const ref of net.pins) {
-			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out') continue;
+			// A DHT22 has a bridge of its own to read by.
+			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND) continue;
 			const chip = chipOf(ref.instance.kind);
 			const block = chip && mcuBlock(chip);
 			const isPort =

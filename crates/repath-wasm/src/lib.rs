@@ -589,6 +589,43 @@ impl Simulation {
         serde_json::to_string(&state).map_err(to_js_error)
     }
 
+    /// What a DHT22 sensor has done, as JSON, or `null` if there is none by that
+    /// name: `{ time, version, powered, humidity, temperature, answered, short, soon }`.
+    ///
+    /// `humidity` in percent and `temperature` in degrees are what its last answer
+    /// said, and `null` before one. The last three count the times it was asked: how
+    /// many it answered, and how many it did not because DATA was low for too short a
+    /// time or because it was too soon. `time` is the instant any of it last changed,
+    /// and `version` changes with it.
+    #[wasm_bindgen(js_name = dht22State)]
+    pub fn dht22_state(&self, name: &str) -> Result<String, JsError> {
+        #[derive(Serialize)]
+        struct State {
+            time: f64,
+            version: u64,
+            powered: bool,
+            humidity: Option<f64>,
+            temperature: Option<f64>,
+            answered: u64,
+            short: u64,
+            soon: u64,
+        }
+        let state = repath_core::dht22::find(&self.circuit.digital, name).map(|sensor| {
+            let asked = sensor.asked();
+            State {
+                time: sensor.changed_at(),
+                version: sensor.version(),
+                powered: sensor.powered(),
+                humidity: sensor.sent().map(|r| f64::from(r.humidity) / 10.0),
+                temperature: sensor.sent().map(|r| f64::from(r.temperature) / 10.0),
+                answered: asked.answered,
+                short: asked.short,
+                soon: asked.soon,
+            }
+        });
+        serde_json::to_string(&state).map_err(to_js_error)
+    }
+
     /// What a buzzer has been driven at, as JSON, or `null` if there is none
     /// by that name: `{ tones, finished, open }`.
     ///

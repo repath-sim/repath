@@ -5,3 +5,5 @@
 *.mp4 binary
 # Somebody else's code, kept byte for byte.
 web/arduino/libraries/Adafruit_NeoPixel/** -text -diff
+web/arduino/libraries/Adafruit_Unified_Sensor/** -text -diff
+web/arduino/libraries/DHT_sensor_library/** -text -diff
