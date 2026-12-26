@@ -1606,6 +1606,7 @@ impl Machine {
 pub(super) mod tests {
     use super::super::asm::*;
     use super::*;
+    use crate::i2c::{Ssd1306, Target};
 
     pub fn machine(words: &[u16]) -> Machine {
         let image: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
@@ -2245,6 +2246,30 @@ pub(super) mod tests {
         m.set_inputs(PinLevels { high: 0, floating: !(1 << PB2) }, 40);
         assert_eq!(m.read(u16::from(SPCR)), 0x40);
         assert_eq!(m.notices, vec![(40, Peripheral::Spi)]);
+    }
+
+    /// An address ends at a run's limit and SDA lets go there: the TWI must
+    /// look at the lines as they are from then on, not as they were.
+    #[test]
+    fn the_twi_does_not_look_at_its_lines_past_the_limit_of_a_run() {
+        let mut m = machine(&[idle()]);
+        m.twi.bus.targets.push(Target::Oled(Ssd1306::new("U2", 0x3C)));
+        m.set_inputs(PinLevels { high: TWI_PINS, floating: !TWI_PINS }, 0);
+        m.write(u16::from(TWBR), 72);
+        m.write(u16::from(TWCR), 0xA4); // TWINT | TWSTA | TWEN
+        let _ = m.run(1_000, &Watch::default());
+        m.begin_speculation();
+        m.write(u16::from(TWDR), 0x3C << 1);
+        m.write(u16::from(TWCR), 0x84); // TWINT | TWEN
+        let done = m.twi.next_event();
+        assert_eq!(m.run(done, &Watch::default()), Stop::Limit);
+        // SDA is PC4; SCL stays high.
+        let (sda, scl) = (1 << 12, 1 << 13);
+        m.set_inputs(PinLevels { high: scl, floating: !scl }, done);
+        let _ = m.run(done + 2, &Watch::default());
+        assert_eq!(m.read(u16::from(TWSR)) & 0xF8, 0x20, "SLA+W, not acknowledged");
+        assert!(m.depends_on_inputs_from(done, sda), "it looked at SDA there");
+        assert!(!m.depends_on_inputs_from(done + 1, sda));
     }
 
     /// Levels with ADC0 at `volts` and AVCC at 5 V.
