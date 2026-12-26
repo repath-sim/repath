@@ -27,6 +27,13 @@ address answered. Each edge takes time to solve: an OLED that redraws all the
 time runs much slower while you look at it this closely.
 ([#186](https://github.com/repath-sim/repath/pull/186))
 
+### 26 December 2026 — No jumper through a knob
+
+**The potentiometers in the examples no longer sit on a jumper.** In the Nano
+dimmer the green jumper went into a hole under the body of the potentiometer, and
+in three Uno examples the jumpers touched it. Each one is now further up the
+board, and a test keeps every example clear of this.
+
 ### 26 December 2026 — An Arduino Nano
 
 **An Arduino Nano is in the palette, and it plugs into the breadboard.** Its two
