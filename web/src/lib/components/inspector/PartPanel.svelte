@@ -8,6 +8,7 @@
 	import { ledRating } from '$lib/schematic/led';
 	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { pinKey } from '$lib/schematic/nets';
+	import { PIXELS_KIND, PIXEL_SUPPLY } from '$lib/schematic/ws2812';
 	import { MAX_PULSE_US, MIN_PULSE_US, SERVO_KIND } from '$lib/schematic/servo';
 	import {
 		chipOf,
@@ -102,6 +103,14 @@
 		const frame = app.servoAt(instance.name);
 		if (!frame) return null;
 		return { ...frame, current: app.currentThrough(instance.name) };
+	});
+
+	/** What addressable LEDs are at, with what a drawing of dark ones cannot say: why. */
+	const pixels = $derived.by(() => {
+		if (instance.kind !== PIXELS_KIND) return null;
+		const frame = app.pixelsAt(instance.name);
+		if (!frame) return null;
+		return { ...frame, on: frame.colours.filter((colour) => colour !== 0).length, current: app.currentThrough(instance.name) };
 	});
 
 	const takesCard = $derived(def.params.some((param) => param.key === 'spice'));
@@ -244,6 +253,22 @@
 			{/if}
 			{#if servo.current !== null}
 				{t('{current} from VCC.', { current: formatWithUnit(Math.max(servo.current, 0), 'A') })}
+			{/if}
+		</p>
+	{/if}
+
+	{#if pixels}
+		<p class="{hint} rounded-md border border-border bg-canvas px-2 py-1.5">
+			{#if !pixels.powered}
+				{t('Dark: the supply is not {least} V to {most} V.', PIXEL_SUPPLY)}
+			{:else}
+				{t('{on} of {count} LEDs on.', { on: pixels.on, count: pixels.colours.length })}
+			{/if}
+			{#if pixels.doubtful > 0}
+				{t('Bits with wrong timing: {count}. High must be 220–380 ns for a 0 and 580–1000 ns for a 1.', { count: pixels.doubtful })}
+			{/if}
+			{#if pixels.current !== null}
+				{t('{current} from VCC.', { current: formatWithUnit(Math.max(pixels.current, 0), 'A') })}
 			{/if}
 		</p>
 	{/if}

@@ -557,6 +557,38 @@ impl Simulation {
         serde_json::to_string(&state).map_err(to_js_error)
     }
 
+    /// What a strip of WS2812B LEDs shows, as JSON, or `null` if there is none
+    /// by that name: `{ time, version, colours, powered, doubtful }`.
+    ///
+    /// `colours` is one number an LED, `0xRRGGBB`, the nearest to DIN first.
+    /// `powered` is whether its supply is one it works from, and `doubtful` how
+    /// many bits had a high time the datasheet calls neither a 0 nor a 1. `time`
+    /// is the instant the colours or the supply last changed, and `version`
+    /// changes with them.
+    #[wasm_bindgen(js_name = ws2812State)]
+    pub fn ws2812_state(&self, name: &str) -> Result<String, JsError> {
+        #[derive(Serialize)]
+        struct State {
+            time: f64,
+            version: u64,
+            colours: Vec<u32>,
+            powered: bool,
+            doubtful: u64,
+        }
+        let state = repath_core::ws2812::find(&self.circuit.digital, name).map(|strip| State {
+            time: strip.changed_at(),
+            version: strip.version(),
+            colours: strip
+                .colours()
+                .iter()
+                .map(|&[r, g, b]| u32::from_be_bytes([0, r, g, b]))
+                .collect(),
+            powered: strip.powered(),
+            doubtful: strip.doubtful(),
+        });
+        serde_json::to_string(&state).map_err(to_js_error)
+    }
+
     /// What a buzzer has been driven at, as JSON, or `null` if there is none
     /// by that name: `{ tones, finished, open }`.
     ///

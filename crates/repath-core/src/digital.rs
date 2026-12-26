@@ -267,6 +267,19 @@ pub trait DigitalDevice: std::fmt::Debug + Send + AsAny {
     /// `sample_due` gave.
     fn take_sample(&mut self, _voltages: &[f64]) {}
 
+    /// What this device draws from its supply now, in amps, for one whose logic
+    /// decides it: an LED driver's current is in the bits it was sent. The
+    /// circuit has a `SupplyCurrent` that follows it (`Circuit::draw_by`).
+    fn draw(&self) -> Option<f64> {
+        None
+    }
+
+    /// The changes of [`Self::draw`] since they were last taken: when, and to how many
+    /// amps, the oldest first.
+    fn take_draws(&mut self) -> Vec<(f64, f64)> {
+        Vec::new()
+    }
+
     /// The instant a debugger has this device stopped at. The domain is not run
     /// past it until [`DigitalDomain::resume`], so that everything else in the
     /// circuit is stopped at that instant with it.
@@ -1203,6 +1216,16 @@ impl DigitalDomain {
                 }
             }
         }
+    }
+
+    /// What the device added as `index` draws from its supply, if its logic decides that.
+    pub fn draw(&self, index: usize) -> Option<f64> {
+        self.devices.get(index)?.draw()
+    }
+
+    /// The changes of that since they were last taken.
+    pub fn take_draws(&mut self, index: usize) -> Vec<(f64, f64)> {
+        self.devices.get_mut(index).map(|d| d.take_draws()).unwrap_or_default()
     }
 
     /// Register an external driver — used by analog-to-digital bridges, which

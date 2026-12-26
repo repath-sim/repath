@@ -27,6 +27,7 @@ use crate::i2c::{self, LcdModule, Target};
 use crate::servo::Servo;
 use crate::spi::Max7219;
 use crate::ultrasonic::Ultrasonic;
+use crate::ws2812::{self, Ws2812};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NetlistError {
@@ -597,6 +598,21 @@ pub enum Device {
         /// A net of its own, for the device to wake itself with.
         wake: String,
     },
+    /// WS2812B addressable LEDs, wired one after another. See `ws2812::Ws2812`.
+    Ws2812 {
+        name: String,
+        count: usize,
+        din: String,
+        dout: String,
+        /// The nodes of its supply, which it does nothing without.
+        plus: String,
+        minus: String,
+        /// The supply current among the components that is what it draws: its
+        /// colours decide how much.
+        draws: String,
+        /// A net of its own, for the device to wake itself with.
+        wake: String,
+    },
 }
 
 /// Whether `net` is one of the nets a microcontroller's `pin` reaches.
@@ -623,7 +639,8 @@ impl Device {
             | Device::Max7219 { name, .. }
             | Device::Buzzer { name, .. }
             | Device::Servo { name, .. }
-            | Device::Ultrasonic { name, .. } => name,
+            | Device::Ultrasonic { name, .. }
+            | Device::Ws2812 { name, .. } => name,
         }
     }
 }
@@ -1234,6 +1251,20 @@ impl Netlist {
                 let distance = self.node(c, distance);
                 let (trigger, echo, wake) = (c.net(trigger), c.net(echo), c.net(wake));
                 c.add_device(Box::new(Ultrasonic::new(name, trigger, echo, wake, distance)));
+            }
+            Device::Ws2812 { name, count, din, dout, plus, minus, draws, wake } => {
+                let refused =
+                    |reason: String| NetlistError::BadValue { component: name.clone(), reason };
+                if !(1..=ws2812::MOST).contains(count) {
+                    return Err(refused(format!("it has 1 to {} LEDs, not {count}", ws2812::MOST)));
+                }
+                let supply = [self.node(c, plus), self.node(c, minus)];
+                let (din, dout, wake) = (c.net(din), c.net(dout), c.net(wake));
+                let wiring = ws2812::Wiring { din, dout, wake, supply };
+                let device = c.add_device(Box::new(Ws2812::new(name, *count, wiring)));
+                if !c.draw_by(device, draws) {
+                    return Err(refused(format!("there is no supply current named {draws}")));
+                }
             }
         }
         Ok(())

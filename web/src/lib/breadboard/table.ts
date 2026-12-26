@@ -15,7 +15,7 @@ import type { Instance, Point, Schematic } from '../schematic/model';
 import { COLUMNS, HOLES, PITCH, holeAtOffset, holePoint, type Board } from './board';
 import { socketsOf } from './footprints';
 import { holeKey, type Breadboard, type LegEnd } from './lower';
-import { holderShape, moduleOf } from './modules';
+import { holderShape, lookOf, moduleOf } from './modules';
 
 /** The plastic around the holes, from a board's top-left hole. */
 export const BOARD_BODY: Readonly<Rect> = { x: -2 * PITCH, y: -1.5 * PITCH, w: (COLUMNS + 3) * PITCH, h: 20 * PITCH };
@@ -50,7 +50,7 @@ export interface Table {
 
 /** Where a header pin's socket is on a board-holding part: its pin, moved in from the edge by the lead. */
 export function socketOffset(instance: Instance, socket: string): Point | null {
-	const board = holderShape(instance.kind);
+	const board = holderShape(lookOf(instance));
 	const tip = board?.pins[socket];
 	if (!board || !tip) return null;
 	const sideways = Math.abs(tip.x) >= Math.abs(tip.y);
@@ -92,10 +92,10 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 	let stacked = 0;
 	let across = 0;
 	for (const instance of schematic.instances) {
-		const shape = holderShape(instance.kind);
+		const shape = holderShape(lookOf(instance));
 		if (!shape) continue;
 		let at: Point;
-		if (moduleOf(instance.kind)) {
+		if (moduleOf(lookOf(instance))) {
 			// In a row over the highest board, from its left, the sockets towards it.
 			at = lattice(first.x + BOARD_BODY.x + across - shape.body.x, above - (shape.body.y + shape.body.h));
 			across += shape.body.w + GAP;

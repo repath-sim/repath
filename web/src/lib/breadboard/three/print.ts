@@ -11,6 +11,7 @@ import { Viewport } from '../../canvas/viewport';
 import { labelPlacement } from '../../schematic/draw';
 import { boardSymbol, symbolGeometry } from '../../schematic/symbols';
 import { BOARD_COLOURS } from '../colours';
+import { PITCH } from '../board';
 import { holderShape, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
@@ -65,7 +66,8 @@ export function holderPrintCanvas(kind: string, limit = TEXTURE_LIMIT): HTMLCanv
 	if (!board) return canvas;
 	const ink = { color: BOARD_COLOURS.silk };
 	const scale = painter.viewport.scale;
-	for (const { x, y, radius } of mountingHoles(kind)) painter.circle({ x, y }, radius + 4, { color: INKS.gold });
+	// The middle of a ring of LEDs is a cut-out and no screw's: wider than one, and with no copper round it.
+	for (const { x, y, radius } of mountingHoles(kind)) if (radius < PITCH) painter.circle({ x, y }, radius + 4, { color: INKS.gold });
 	for (const stroke of board.art.strokes) painter.strokePath(new Path2D(stroke), { ...ink, width: 1.5 * scale });
 	for (const fill of board.art.fills) painter.fillPath(new Path2D(fill), ink);
 	const names = new Set(Object.values(board.silkscreen));

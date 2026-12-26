@@ -1152,8 +1152,9 @@ function short(pin: string): string {
  * and a probe are high impedances by definition. A switch is not on this list:
  * it is an open circuit when it is open and a piece of wire when it is closed,
  * which is a fact about the moment rather than about the drawing. The LCD
- * module, the matrix, the servo and the sensors draw a current, but
- * as a load across their supply: none holds one leg at the other's level.
+ * module, the matrix, the addressable LEDs, the servo and the sensors draw a
+ * current, but as a load across their supply: none holds one leg at the
+ * other's level.
  */
 const NO_DC_PATH = new Set([
 	'capacitor',
@@ -1168,7 +1169,8 @@ const NO_DC_PATH = new Set([
 	'max7219',
 	'servo',
 	'temperature',
-	'ultrasonic'
+	'ultrasonic',
+	'ws2812'
 ]);
 
 /** One conductive route between two nets. `via` is a switch that has to be closed. */
@@ -1245,6 +1247,9 @@ export function floatingLogicInputs(
 	const GROUND = -1;
 	for (const net of connectivity.nets) {
 		if (net.isGround) join(net.index, GROUND);
+		// What a logic output drives is held, and so is an input behind a resistor
+		// from it: the 330 Ω before the first LED of a data line.
+		else if (net.hasDigitalOutput) join(net.index, GROUND);
 	}
 
 	for (const instance of schematic.instances) {

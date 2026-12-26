@@ -1,8 +1,8 @@
 /**
  * What stands on the modules beside the board, in each one's own frame: `x`
  * and `z` from its centre, heights above the top of its circuit board. A
- * run does not show on them yet: a servo's horn is where every servo starts
- * and the displays are dark.
+ * run does not show on these yet: a servo's horn is where every servo starts
+ * and the displays are dark. Addressable LEDs do light, and are in `holder.ts`.
  */
 
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';

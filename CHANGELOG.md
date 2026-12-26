@@ -15,6 +15,25 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — Addressable LEDs
+
+**WS2812B colour LEDs, the ones called NeoPixels,** are in the palette: one, a
+strip or a ring, up to 60 on one data wire. They read the bits off the wire by
+the times in the datasheet, so a program with the wrong timing gives the wrong
+colours, or none. Each takes its own 24 bits and passes the rest on, DOUT chains
+one part to the next, and the supply gives the current of the colours shown.
+They light on the schematic, on the flat breadboard and in 3D.
+
+**A sketch can include `Adafruit_NeoPixel`,** Adafruit's own library, version
+1.16.0, in the app and through the MCP server. *Uno LED ring on a breadboard*, in
+the examples, uses it.
+
+**A live run catches up after a burst of work.** A strip of LEDs is sent hundreds
+of edges in a millisecond and then nothing for a while; the run now makes up the
+time those took, in place of losing it. And an input behind a resistor from a logic
+output no longer gives a warning that it floats.
+([#181](https://github.com/repath-sim/repath/pull/181))
+
 ### 25 December 2026 — Jumpers lie over the holes
 
 **On the flat breadboard, a jumper covers the holes it passes over.** While the

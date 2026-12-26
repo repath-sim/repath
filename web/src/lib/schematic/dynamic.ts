@@ -70,6 +70,7 @@ import {
 	type MatrixFrame
 } from './max7219';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
+import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
 import { SERVO_KIND, SERVO_START_ANGLE, hornPath, servoAt, type ServoFrame } from './servo';
 
 export interface DynamicView {
@@ -96,6 +97,8 @@ export interface DynamicView {
 	displays: ReadonlyMap<string, readonly LcdFrame[]>;
 	/** What each LED matrix lit during the run, by name, oldest first. */
 	matrices?: ReadonlyMap<string, readonly MatrixFrame[]>;
+	/** What the addressable LEDs showed during the run, by name, oldest first. */
+	pixels?: ReadonlyMap<string, readonly PixelFrame[]>;
 	/** What each buzzer played during the run, by name. */
 	buzzers: ReadonlyMap<string, BuzzerTrack>;
 	/** Where each servo's horn was during the run, by name, oldest first. */
@@ -260,13 +263,14 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 /** What a module shows of a run: all its face needs, on the schematic or beside a breadboard. */
 export type FaceView = Pick<
 	DynamicView,
-	'displays' | 'matrices' | 'servos' | 'time' | 'ink' | 'selection' | 'selectionColour'
+	'displays' | 'matrices' | 'pixels' | 'servos' | 'time' | 'ink' | 'selection' | 'selectionColour'
 >;
 
 /** What a module shows at the playback instant: an LCD's text, a matrix's dots, a servo's horn. */
 export function drawFace(painter: Painter, view: FaceView, instance: Instance): void {
 	if (instance.kind === LCD_KIND) drawLcd(painter, view, instance);
 	else if (instance.kind === MATRIX_KIND) drawMatrix(painter, view, instance);
+	else if (instance.kind === PIXELS_KIND) drawPixels(painter, view, instance);
 	else if (instance.kind === SERVO_KIND) drawServo(painter, view, instance);
 }
 
@@ -665,9 +669,34 @@ const LIT = new Set([
 	'fuse',
 	LCD_KIND,
 	MATRIX_KIND,
+	PIXELS_KIND,
 	MOTOR_KIND,
 	BUZZER_KIND
 ]);
+
+/** The colours of addressable LEDs at the playback instant, or null for a part the run has not reached. */
+export function pixelsAt(view: Pick<FaceView, 'pixels' | 'time'>, name: string): readonly number[] | null {
+	return frameAt(view.pixels?.get(name) ?? [], view.time)?.colours ?? null;
+}
+
+/** One addressable LED that is lit: a light the size of its window, and a halo that stays off the next one's. */
+export function drawPixel(painter: Painter, at: Vec2, colour: number, radius: number): void {
+	const { rgb, lit } = pixelLight(colour);
+	if (lit === 0) return;
+	painter.glow(at, radius * (1.6 + 1.6 * lit), rgb, 0.25 + 0.45 * lit);
+	painter.circle(at, radius, { color: `rgb(${rgb.join(' ')})`, alpha: 0.35 + 0.65 * lit });
+}
+
+/** The addressable LEDs on the schematic. Not gated on `showLight`, as the matrix is not: it is the circuit's output. */
+function drawPixels(painter: Painter, view: FaceView, instance: Instance): void {
+	const colours = pixelsAt(view, instance.name);
+	if (!colours) return;
+	const { spots, radius } = symbolPixels(instance.params);
+	for (const [i, spot] of spots.entries()) {
+		const turned = transformPoint(spot.x, spot.y, instance.rotation, instance.mirrored);
+		drawPixel(painter, { x: instance.x + turned.x, y: instance.y + turned.y }, colours[i] ?? 0, radius);
+	}
+}
 
 /**
  * The LEDs of a matrix module, as the run had them at the playback instant:

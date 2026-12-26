@@ -54,6 +54,8 @@ pub struct Circuit {
     built: bool,
     /// Retunes not yet reached, in the order they fall due.
     retunes: Vec<Scheduled>,
+    /// Supply currents a digital device decides: the device, and the element.
+    draws: Vec<(usize, usize)>,
 }
 
 impl Circuit {
@@ -362,6 +364,14 @@ impl Circuit {
             adc.reset();
         }
         self.digital.reset();
+        for &(device, element) in &self.draws {
+            if let Some(amps) = self.digital.draw(device)
+                && let Some(draw) =
+                    (*self.elements[element]).as_any_mut().downcast_mut::<SupplyCurrent>()
+            {
+                draw.current = amps;
+            }
+        }
     }
 
     /// Put every analog element back to where it started, and nothing else.
@@ -460,6 +470,31 @@ impl Circuit {
         let index = self.retunes.partition_point(|r| r.at <= at);
         self.retunes.insert(index, Scheduled { at, element, change });
         true
+    }
+
+    /// Let the digital device added as `device` decide what the supply current
+    /// `name` draws. False when there is no supply current by that name.
+    pub fn draw_by(&mut self, device: usize, name: &str) -> bool {
+        let found = self.elements.iter().position(|e| e.name() == name);
+        let Some(element) = found.filter(|&e| (*self.elements[e]).as_any().is::<SupplyCurrent>())
+        else {
+            return false;
+        };
+        self.draws.push((device, element));
+        true
+    }
+
+    /// Take the changes of current the digital side has decided on, each as a
+    /// retune at its own instant: a corner, like any other.
+    pub(crate) fn absorb_draws(&mut self) {
+        for k in 0..self.draws.len() {
+            let (device, element) = self.draws[k];
+            for (at, amps) in self.digital.take_draws(device) {
+                let index = self.retunes.partition_point(|r| r.at <= at);
+                let change = Retune::Current(amps);
+                self.retunes.insert(index, Scheduled { at, element, change });
+            }
+        }
     }
 
     /// When the next retune falls due, if any is waiting.

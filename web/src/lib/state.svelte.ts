@@ -57,8 +57,9 @@ import {
 import { DEFAULT_AC_START, DEFAULT_AC_STOP, DEFAULT_TEMPERATURE, openCircuit, readSettings, settleBlocks } from './open';
 import { parseSubcircuits } from './spice';
 import { findBurnouts, type Burnout } from './schematic/led';
-import { LCD_HISTORY, sameGlass, type LcdFrame } from './schematic/lcd';
+import { LCD_HISTORY, frameAt, sameGlass, type LcdFrame } from './schematic/lcd';
 import { MATRIX_HISTORY, sameMatrix, type MatrixFrame } from './schematic/max7219';
+import { PIXEL_HISTORY, pixelsDevice, pixelsPart, samePixels, type PixelFrame } from './schematic/ws2812';
 import {
 	absorbTones,
 	buzzerDevice,
@@ -756,6 +757,9 @@ class AppState {
 	/** The same for each LED matrix, each frame timed at the change itself. */
 	matrixHistory = new Map<string, MatrixFrame[]>();
 	private matrixNames: string[] = [];
+	/** The same for the addressable LEDs. */
+	pixelHistory = new Map<string, PixelFrame[]>();
+	private pixelNames: string[] = [];
 	/**
 	 * What each buzzer has played during this run, by name. Not reactive, for
 	 * the same reason as `lcdHistory`; a readout follows `playbackTime`.
@@ -5696,6 +5700,8 @@ class AppState {
 				this.lcdHistory = new Map();
 				this.matrixNames = devicesOfType(compiled.netlist, 'max7219');
 				this.matrixHistory = new Map();
+				this.pixelNames = devicesOfType(compiled.netlist, 'ws2812').map(pixelsPart);
+				this.pixelHistory = new Map();
 				this.buzzerNames = devicesOfType(compiled.netlist, 'buzzer').map(buzzerPart);
 				this.buzzerTracks = new Map();
 				this.servoReads = new Map(
@@ -5840,6 +5846,18 @@ class AppState {
 			if (history.length > MATRIX_HISTORY) history.splice(0, history.length - MATRIX_HISTORY);
 			this.matrixHistory.set(name, history);
 		}
+		for (const name of this.pixelNames) {
+			const state = acquiring.ws2812State(pixelsDevice(name));
+			if (!state) continue;
+			const history = this.pixelHistory.get(name) ?? [];
+			const last = history[history.length - 1];
+			if (last && samePixels(last, state)) continue;
+			// Bits counted since the last change, with the same colours as before.
+			if (last && last.time === state.time) history.pop();
+			history.push(state);
+			if (history.length > PIXEL_HISTORY) history.splice(0, history.length - PIXEL_HISTORY);
+			this.pixelHistory.set(name, history);
+		}
 	}
 
 	/**
@@ -5888,6 +5906,12 @@ class AppState {
 		return servoAt(this.servoHistory.get(name) ?? [], this.playbackTime);
 	}
 
+	/** What addressable LEDs showed at the playback instant, or null with no run. Reactive as `servoAt` is. */
+	pixelsAt(name: string): PixelFrame | null {
+		if (!this.result || this.analysis !== 'transient') return null;
+		return frameAt(this.pixelHistory.get(name) ?? [], this.playbackTime);
+	}
+
 	private discardRun(): void {
 		this.runGeneration++;
 		this.speaker.release();
@@ -5909,6 +5933,8 @@ class AppState {
 		this.lcdHistory = new Map();
 		this.matrixNames = [];
 		this.matrixHistory = new Map();
+		this.pixelNames = [];
+		this.pixelHistory = new Map();
 		this.servoReads = new Map();
 		this.servoHistory = new Map();
 		this.held = null;

@@ -3,3 +3,5 @@
 *.png binary
 *.wasm binary
 *.mp4 binary
+# Somebody else's code, kept byte for byte.
+web/arduino/libraries/Adafruit_NeoPixel/** -text -diff

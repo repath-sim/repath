@@ -143,6 +143,13 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'display', 'max7221'
 		]
 	},
+	ws2812: {
+		description: 'WS2812B colour LEDs on one data wire: one, a strip or a ring of up to 60. DOUT chains the next.',
+		keywords: [
+			'ws2812', 'ws2812b', 'ws2811', 'sk6812', 'neopixel', 'addressable', 'rgb', 'rgb led', 'led strip', 'strip',
+			'ring', 'pixel', 'fastled', 'colour', 'color', 'display'
+		]
+	},
 	servo: {
 		description: 'Hobby servo (SG90): 544–2400 µs pulses on SIG set 0–180°',
 		keywords: ['servo', 'sg90', 'mg90', 'motor', 'rc servo', 'hobby servo', 'pwm', 'angle', 'horn', 'actuator']

@@ -11,6 +11,7 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import {
+	appendFileSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -237,12 +238,17 @@ async function main() {
 				.sort();
 			if (files.length === 0) continue;
 			libraryNames.push(name);
+			// A library's licence is served beside it, and is nothing the compiler has to fetch.
+			for (const f of readdirSync(dir).filter((f) => /^(COPYING|LICEN[CS]E)/.test(f))) cpSync(join(dir, f), join(out, 'libraries', name, f));
 			for (const f of files) {
 				cpSync(join(dir, f), join(out, 'libraries', name, f));
 				libraries.push(`${name}/${f}`);
 			}
 		}
 	}
+
+	// What the release's notice cannot say: whose those libraries are.
+	appendFileSync(join(out, 'NOTICE.md'), `\n${readFileSync(join(web, 'arduino', 'NOTICE.md'), 'utf8')}`);
 
 	const listing = {
 		release: `repath-sim/avr-toolchain-wasm@${RELEASE_TAG}`,

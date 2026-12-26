@@ -12,7 +12,7 @@
  */
 
 import { definitionFor, type Instance } from '../schematic/model';
-import { holderShape } from './modules';
+import { holderShape, lookOf } from './modules';
 
 /** One place on the hole lattice, in pitches from a part's first leg; `row` grows down the board. */
 export interface LatticeStep {
@@ -113,11 +113,11 @@ export function footprintOf(kind: string): Footprint | undefined {
  * in one socket. Empty for a part that is not a board.
  */
 export function socketsOf(instance: Instance): string[] {
-	if (!holderShape(instance.kind)) return [];
+	if (!holderShape(lookOf(instance))) return [];
 	return definitionFor(instance).pins.map((pin) => pin.name);
 }
 
 /** What a socket has printed by it: `13` for `D13`, `GND` for `GND2`. */
 export function socketPrint(instance: Instance, socket: string): string {
-	return holderShape(instance.kind)?.silkscreen[socket] ?? socket;
+	return holderShape(lookOf(instance))?.silkscreen[socket] ?? socket;
 }

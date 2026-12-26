@@ -2795,6 +2795,7 @@ impl Simulator {
         // pieces hands back one result per piece, and a chunk that starts empty
         // would take the first sample of an unchanged net as a transition.
         circuit.digital.swap_log(changes);
+        circuit.absorb_draws();
         // Which package is driving a bridged net, for whose supply its current
         // comes through: handed to the bridges to apply when the solve gets there.
         let mut drivers = Vec::new();

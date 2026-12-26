@@ -1,7 +1,8 @@
 /**
  * The run on the 3D board, from the same `LiveBoard` the flat view draws:
  * each hole tinted with its net's voltage, an LED's lens glowing by its
- * current or burnt, the Uno's own lights, and a push button's cap held down.
+ * current or burnt, the Uno's own lights, addressable LEDs in their colours,
+ * and a push button's cap held down.
  *
  * Pure, as the scene is: what changes is given as pieces and plain numbers,
  * and the stage applies them to what it has drawn already, with no board made
@@ -9,9 +10,10 @@
  */
 
 import { voltageColour } from '../../schematic/animate';
-import { CHAR, CRACK } from '../../schematic/dynamic';
+import { CHAR, CRACK, pixelsAt } from '../../schematic/dynamic';
 import { ledColour, lightLevel } from '../../schematic/led';
 import { chipOf, type Schematic } from '../../schematic/model';
+import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
 import type { LiveBoard } from '../draw';
 import type { Breadboard } from '../lower';
 import { SKIN, pieceTriangles, type Piece } from './pieces';
@@ -73,6 +75,8 @@ const LED_HALO = { from: 6 * MM, more: 7 * MM };
 const FLOOR_HALO = { from: 9 * MM, more: 12 * MM, alpha: 0.42 };
 /** A board's own light is a millimetre or two across: a halo the size of an LED's would cover the headers by it. */
 const BOARD_HALO = { from: 2.5 * MM, more: 3.5 * MM };
+/** An addressable LED is brighter than either, and its neighbour is a few millimetres off. */
+const PIXEL_HALO = { from: 3 * MM, more: 5 * MM };
 
 /** A crack over the top of a burnt lens: a thin line a little off its surface. */
 function crack(top: Vec3, radius: number): Piece {
@@ -167,6 +171,30 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 				rgb,
 				alpha: FLOOR_HALO.alpha * level,
 				flat: true
+			});
+			continue;
+		}
+
+		if (item.kind === 'holder' && instance.kind === PIXELS_KIND) {
+			// Not gated on `showLight`, as on the flat board: they are the circuit's output.
+			const colours = pixelsAt(live, instance.name);
+			if (!colours) continue;
+			item.pieces.forEach((piece, i) => {
+				if (piece.role !== 'lens' || piece.light === undefined) return;
+				const { rgb, lit } = pixelLight(colours[Number(piece.light)] ?? 0);
+				look.lit.set(`${instance.name}.${piece.light}`, lit);
+				if (lit === 0) return;
+				// Its own colour gives way to the light's: a white window lit red is red.
+				const colour = `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+				change(item.id, i, { ...piece, colour, emissive: emissiveOf(rgb, lit) });
+				const [x, y, z] = piece.at.position;
+				look.glows.push({
+					at: [x, y + 0.3 * MM, z],
+					radius: PIXEL_HALO.from + PIXEL_HALO.more * lit,
+					rgb,
+					alpha: haloAlpha(lit),
+					flat: false
+				});
 			});
 			continue;
 		}
