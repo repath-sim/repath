@@ -15,6 +15,7 @@ import init, {
 } from './wasm/repath.js';
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
+import type { DhtFrame } from './schematic/dht22';
 import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
 import type { ServoFrame } from './schematic/servo';
@@ -492,6 +493,11 @@ export class LiveRun {
 		} | null;
 		if (!state) return null;
 		return { time: state.time, version: state.version, lit: state.lit, duty: state.duty };
+	}
+
+	/** What a DHT22 has done, by its engine device, or null when there is none. */
+	dht22State(device: string): DhtFrame | null {
+		return this.freed ? null : (JSON.parse(this.simulation.dht22State(device)) as DhtFrame | null);
 	}
 
 	/** What a part of addressable LEDs shows, by its engine device, or null when there is none. */

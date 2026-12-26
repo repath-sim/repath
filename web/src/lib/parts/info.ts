@@ -162,6 +162,13 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Ultrasonic distance sensor: 10 µs on TRIG, then 58 µs of ECHO for each cm, 2–400 cm',
 		keywords: ['hc-sr04', 'hcsr04', 'ultrasonic', 'sonar', 'distance', 'ping', 'range', 'sensor', 'echo', 'trigger']
 	},
+	dht22: {
+		description: 'Humidity and temperature on one data wire: 40 bits each time it is asked, at most once in 2 s',
+		keywords: [
+			'dht22', 'dht', 'am2302', 'humidity', 'temperature', 'hygrometer', 'thermometer', 'sensor', 'weather', 'climate',
+			'celsius', 'one-wire', 'single bus'
+		]
+	},
 	temperature: {
 		description: 'Analog temperature sensor: TMP36 or LM35, 10 mV for each °C on OUT',
 		keywords: ['tmp36', 'tmp35', 'lm35', 'thermometer', 'temperature', 'sensor', 'celsius', 'heat', 'to-92']

@@ -47,6 +47,7 @@ import { SERVO_KIND } from './servo';
 import { TEMPERATURE_KIND } from './temperature';
 import { MOTOR_KIND } from './motor';
 import { PIXELS_KIND, pixelCount } from './ws2812';
+import { DHT_KIND } from './dht22';
 import { FARTHEST_CM, ULTRASONIC_KIND } from './ultrasonic';
 import { CANVAS_PALETTE, CANVAS_TOKENS } from '$lib/theme';
 
@@ -403,6 +404,10 @@ function valueLabel(instance: Instance): string | null {
 		case ULTRASONIC_KIND: {
 			const cm = Number(p.distance ?? 50);
 			return cm > FARTHEST_CM ? `> ${FARTHEST_CM} cm` : `${cm} cm`;
+		}
+		case DHT_KIND: {
+			const tenths = (value: unknown) => Math.round(Number(value) * 10) / 10;
+			return `${tenths(p.celsius)} °C ${tenths(p.humidity)} %`;
 		}
 		case TEMPERATURE_KIND:
 			return `${p.part} ${Math.round(Number(p.celsius) * 10) / 10} °C`;

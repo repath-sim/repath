@@ -51,6 +51,15 @@ import {
 	ultrasonicLegX
 } from './ultrasonic';
 import {
+	DHT_BOARD,
+	DHT_COLDEST,
+	DHT_HOTTEST,
+	DHT_KIND,
+	DHT_LEG_Y,
+	DHT_LEGS,
+	dhtLegX
+} from './dht22';
+import {
 	PIXEL_BOARD,
 	PIXEL_LEGS,
 	PIXEL_LEG_X,
@@ -2116,6 +2125,57 @@ export const CATALOG: ComponentDef[] = [
 				plain: true,
 				step: 1,
 				knob: true
+			}
+		]
+	},
+	{
+		/**
+		 * A DHT22 on its little board: the sensor holds or lets go of DATA, and a
+		 * pull-up makes its highs, so DATA always has a node. The air round it is
+		 * set by hand. The engine's `dht22` answers; see `dht22.ts`.
+		 */
+		kind: DHT_KIND,
+		box: { x: DHT_BOARD.x, y: DHT_BOARD.y, w: DHT_BOARD.w, h: DHT_LEG_Y - DHT_BOARD.y },
+		body: DHT_BOARD,
+		label: 'Humidity and temperature sensor (DHT22)',
+		group: 'modules',
+		prefix: 'U',
+		pins: DHT_LEGS.map((leg, i) =>
+			leg === 'DATA' ? { ...digitalBoth(leg, dhtLegX(i), DHT_LEG_Y), node: true } : analog(leg, dhtLegX(i), DHT_LEG_Y)
+		),
+		params: [
+			{
+				key: 'celsius',
+				label: 'Temperature',
+				unit: '°C',
+				default: 24,
+				min: DHT_COLDEST,
+				max: DHT_HOTTEST,
+				plain: true,
+				step: 1,
+				knob: true
+			},
+			{
+				key: 'humidity',
+				label: 'Humidity',
+				unit: '%',
+				default: 50,
+				min: 0,
+				max: 100,
+				plain: true,
+				step: 1,
+				knob: true
+			},
+			{
+				key: 'pull_up',
+				label: 'Pull-up on DATA',
+				unit: '',
+				default: 'module',
+				choices: [
+					{ value: 'module', label: '5.1 kΩ on the module' },
+					{ value: 'none', label: 'None on the module' }
+				],
+				description: 'The sensor has 45 kΩ inside. Its manual asks for 5.1 kΩ outside.'
 			}
 		]
 	},

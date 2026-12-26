@@ -3,7 +3,7 @@
 import { later } from '../i18n';
 
 /** The libraries a sketch can include, for the message when it names another. */
-export const LIBRARIES = ['Adafruit_NeoPixel', 'EEPROM', 'LiquidCrystal_I2C', 'SPI', 'Servo', 'SoftwareSerial', 'Wire'];
+export const LIBRARIES = ['Adafruit_NeoPixel', 'Adafruit_Sensor', 'DHT', 'EEPROM', 'LiquidCrystal_I2C', 'SPI', 'Servo', 'SoftwareSerial', 'Wire'];
 
 /** The compiler's messages, with a missing library said plainly first. */
 export function explain(error: string, includes: string[]): string {

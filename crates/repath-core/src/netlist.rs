@@ -12,6 +12,7 @@ use crate::avr::{self, AnalogPins, Mcu, Pin, PinNets, UsbSerial};
 use crate::bridge::{LogicFamily, SupplyTap};
 use crate::buzzer::Buzzer;
 use crate::circuit::Circuit;
+use crate::dht22::{self, Dht22};
 use crate::digital::{
     AsyncInputs, Clock, DFlipFlop, Gate, GateKind, Logic, LogicSource, Memory, Programming,
     TriStateBuffer,
@@ -613,6 +614,34 @@ pub enum Device {
         /// A net of its own, for the device to wake itself with.
         wake: String,
     },
+    /// A DHT22 humidity and temperature sensor. See `dht22::Dht22`.
+    ///
+    /// The logic only: the pull-up on its data wire is among the components.
+    Dht22 {
+        name: String,
+        /// DATA as the sensor reads it, and as it drives it.
+        sense: String,
+        data: String,
+        /// The nodes with 10 mV on them for each percent and for each degree.
+        humidity: String,
+        temperature: String,
+        /// The nodes of its supply, which it does nothing without.
+        plus: String,
+        minus: String,
+        /// The supply current among the components that is what it draws.
+        draws: String,
+        /// A net of its own, for the device to wake itself with.
+        wake: String,
+    },
+}
+
+/// Has `device`, the one of `name`, decide the supply current named `draws`.
+fn drawn_by(c: &mut Circuit, name: &str, device: usize, draws: &str) -> Result<(), NetlistError> {
+    if c.draw_by(device, draws) {
+        return Ok(());
+    }
+    let reason = format!("there is no supply current named {draws} that only it draws");
+    Err(NetlistError::BadValue { component: name.to_string(), reason })
 }
 
 /// Whether `net` is one of the nets a microcontroller's `pin` reaches.
@@ -640,7 +669,8 @@ impl Device {
             | Device::Buzzer { name, .. }
             | Device::Servo { name, .. }
             | Device::Ultrasonic { name, .. }
-            | Device::Ws2812 { name, .. } => name,
+            | Device::Ws2812 { name, .. }
+            | Device::Dht22 { name, .. } => name,
         }
     }
 }
@@ -1262,11 +1292,25 @@ impl Netlist {
                 let (din, dout, wake) = (c.net(din), c.net(dout), c.net(wake));
                 let wiring = ws2812::Wiring { din, dout, wake, supply };
                 let device = c.add_device(Box::new(Ws2812::new(name, *count, wiring)));
-                if !c.draw_by(device, draws) {
-                    return Err(refused(format!(
-                        "there is no supply current named {draws} that only it draws"
-                    )));
-                }
+                drawn_by(c, name, device, draws)?;
+            }
+            Device::Dht22 {
+                name,
+                sense,
+                data,
+                humidity,
+                temperature,
+                plus,
+                minus,
+                draws,
+                wake,
+            } => {
+                let supply = [self.node(c, plus), self.node(c, minus)];
+                let (humidity, temperature) = (self.node(c, humidity), self.node(c, temperature));
+                let (sense, data, wake) = (c.net(sense), c.net(data), c.net(wake));
+                let wiring = dht22::Wiring { sense, data, wake, supply, humidity, temperature };
+                let device = c.add_device(Box::new(Dht22::new(name, wiring)));
+                drawn_by(c, name, device, draws)?;
             }
         }
         Ok(())

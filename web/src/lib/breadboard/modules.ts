@@ -13,6 +13,7 @@
 
 import type { BoardShape } from '../schematic/chips';
 import { chipOf, type Instance } from '../schematic/model';
+import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
@@ -143,6 +144,26 @@ const ULTRASONIC: Module = {
 	}
 };
 
+/**
+ * A DHT22 on its board, face up. The sizes are estimates: a case of 15 mm by 25 mm,
+ * and a board of 20 mm by 38 mm, as they differ from shop to shop.
+ */
+export const DHT_CASE_AT = { x: -59, y: -138, w: 118, h: 197 };
+const DHT_BOARD_AT = { x: -79, y: -150, w: 158, h: 300 };
+const DHT: Module = {
+	pins: row(DHT_LEGS, 128),
+	lead: 0,
+	silkscreen: Object.fromEntries(DHT_LEGS.map((leg) => [leg, leg])),
+	body: DHT_BOARD_AT,
+	lights: [],
+	colour: '#1f4f9a',
+	art: {
+		strokes: [boxOf(DHT_BOARD_AT), boxOf(DHT_CASE_AT), ...dhtSlots(DHT_CASE_AT).map(boxOf)],
+		fills: [],
+		print: [{ x: 0, y: 76, text: 'DHT22', size: 11 }]
+	}
+};
+
 /** A 130 motor, 27.5 mm by 20 mm lying down, its 2 mm shaft out to the left and its two leads in a plug. */
 const MOTOR_CASE = { x: -108, y: -79, w: 216, h: 158 };
 const MOTOR: Module = {
@@ -249,6 +270,7 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
 	[ULTRASONIC_KIND]: ULTRASONIC,
+	[DHT_KIND]: DHT,
 	[LCD_KIND]: LCD,
 	[MATRIX_KIND]: MATRIX,
 	[SERVO_KIND]: SERVO,

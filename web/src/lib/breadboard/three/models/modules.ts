@@ -5,13 +5,14 @@
  * and the displays are dark. Addressable LEDs do light, and are in `holder.ts`.
  */
 
+import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schematic/servo';
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
 import { BOARD_COLOURS } from '../../colours';
-import { moduleOf, onFace } from '../../modules';
+import { DHT_CASE_AT, moduleOf, onFace } from '../../modules';
 import { slab, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP } from '../space';
 import type { Standing } from './uno';
@@ -78,6 +79,17 @@ function can(name: string, x: number): Standing {
 	};
 }
 
+/** A DHT22's white case, 7.7 mm high, with the dark of its slots in the top. */
+function dht(): Standing[] {
+	const top = 7.7 * MM;
+	const case_ = block('case', DHT_CASE_AT, 0, top, '#e8eaee');
+	const slots = dhtSlots(DHT_CASE_AT).map((r) => ({
+		...slab(r.x, r.y, r.w, r.h, top, top + 0.1 * MM, BOARD_COLOURS.chip, 0),
+		material: 'plastic' as const
+	}));
+	return [{ ...case_, to: top + 0.1 * MM, pieces: [...case_.pieces, ...slots] }];
+}
+
 /** What stands on each kind of module. */
 export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[LCD_KIND]: [
@@ -89,6 +101,7 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 		block('driver', { x: -116, y: 104, w: 232, h: 44 }, 0, 4 * MM, BOARD_COLOURS.chip)
 	],
 	[SERVO_KIND]: servo(),
+	[DHT_KIND]: dht(),
 	[ULTRASONIC_KIND]: [can('T', -102), can('R', 102)],
 	// The can lies on the table, 15 mm high, with the shaft out of the middle of its end.
 	[MOTOR_KIND]: [

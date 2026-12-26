@@ -239,7 +239,7 @@ async function main() {
 			if (files.length === 0) continue;
 			libraryNames.push(name);
 			// A library's licence is served beside it, and is nothing the compiler has to fetch.
-			for (const f of readdirSync(dir).filter((f) => /^(COPYING|LICEN[CS]E)/.test(f))) cpSync(join(dir, f), join(out, 'libraries', name, f));
+			for (const f of readdirSync(dir).filter((f) => /^(COPYING|LICEN[CS]E)/i.test(f))) cpSync(join(dir, f), join(out, 'libraries', name, f));
 			for (const f of files) {
 				cpSync(join(dir, f), join(out, 'libraries', name, f));
 				libraries.push(`${name}/${f}`);

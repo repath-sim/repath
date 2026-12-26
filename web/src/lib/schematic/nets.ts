@@ -1170,7 +1170,8 @@ const NO_DC_PATH = new Set([
 	'servo',
 	'temperature',
 	'ultrasonic',
-	'ws2812'
+	'ws2812',
+	'dht22'
 ]);
 
 /**
@@ -1272,6 +1273,11 @@ export function floatingLogicInputs(
 		if (instance.kind === 'temperature') {
 			const [from, to] = [netOf(instance, 'VCC'), netOf(instance, 'OUT')];
 			if (from !== undefined && to !== undefined) edges.set(from, [...(edges.get(from) ?? []), { to }]);
+		}
+		// A DHT22 has a resistor from its supply to DATA.
+		if (instance.kind === 'dht22') {
+			const [supply, data] = [netOf(instance, 'VCC'), netOf(instance, 'DATA')];
+			if (supply !== undefined && data !== undefined) join(supply, data);
 		}
 		if (NO_DC_PATH.has(instance.kind)) continue;
 		// A supply terminal is a source with its far end on ground, so it ties its

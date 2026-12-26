@@ -59,6 +59,7 @@ import { parseSubcircuits } from './spice';
 import { findBurnouts, type Burnout } from './schematic/led';
 import { LCD_HISTORY, frameAt, sameGlass, type LcdFrame } from './schematic/lcd';
 import { MATRIX_HISTORY, sameMatrix, type MatrixFrame } from './schematic/max7219';
+import { DHT_HISTORY, dhtDevice, dhtPart, type DhtFrame } from './schematic/dht22';
 import { PIXEL_HISTORY, pixelsDevice, pixelsPart, samePixels, type PixelFrame } from './schematic/ws2812';
 import {
 	absorbTones,
@@ -760,6 +761,9 @@ class AppState {
 	/** The same for the addressable LEDs. */
 	pixelHistory = new Map<string, PixelFrame[]>();
 	private pixelNames: string[] = [];
+	/** What each DHT22 did during this run, for the inspector: a frame whenever it was asked or its supply changed. */
+	private dhtHistory = new Map<string, DhtFrame[]>();
+	private dhtNames: string[] = [];
 	/**
 	 * What each buzzer has played during this run, by name. Not reactive, for
 	 * the same reason as `lcdHistory`; a readout follows `playbackTime`.
@@ -5702,6 +5706,8 @@ class AppState {
 				this.matrixHistory = new Map();
 				this.pixelNames = devicesOfType(compiled.netlist, 'ws2812').map(pixelsPart);
 				this.pixelHistory = new Map();
+				this.dhtNames = devicesOfType(compiled.netlist, 'dht22').map(dhtPart);
+				this.dhtHistory = new Map();
 				this.buzzerNames = devicesOfType(compiled.netlist, 'buzzer').map(buzzerPart);
 				this.buzzerTracks = new Map();
 				this.servoReads = new Map(
@@ -5857,6 +5863,15 @@ class AppState {
 			if (history.length > PIXEL_HISTORY) history.splice(0, history.length - PIXEL_HISTORY);
 			this.pixelHistory.set(name, history);
 		}
+		for (const name of this.dhtNames) {
+			const state = acquiring.dht22State(dhtDevice(name));
+			if (!state) continue;
+			const history = this.dhtHistory.get(name) ?? [];
+			if (history[history.length - 1]?.version === state.version) continue;
+			history.push(state);
+			if (history.length > DHT_HISTORY) history.splice(0, history.length - DHT_HISTORY);
+			this.dhtHistory.set(name, history);
+		}
 	}
 
 	/**
@@ -5911,6 +5926,12 @@ class AppState {
 		return frameAt(this.pixelHistory.get(name) ?? [], this.playbackTime);
 	}
 
+	/** What a DHT22 had done by the playback instant, or null with no run. Reactive as `servoAt` is. */
+	dhtAt(name: string): DhtFrame | null {
+		if (!this.result || this.analysis !== 'transient') return null;
+		return frameAt(this.dhtHistory.get(name) ?? [], this.playbackTime);
+	}
+
 	private discardRun(): void {
 		this.runGeneration++;
 		this.speaker.release();
@@ -5934,6 +5955,8 @@ class AppState {
 		this.matrixHistory = new Map();
 		this.pixelNames = [];
 		this.pixelHistory = new Map();
+		this.dhtNames = [];
+		this.dhtHistory = new Map();
 		this.servoReads = new Map();
 		this.servoHistory = new Map();
 		this.held = null;

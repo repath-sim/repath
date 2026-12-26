@@ -74,6 +74,7 @@ import {
 	ULTRASONIC_LEGS,
 	ultrasonicLegX
 } from './ultrasonic';
+import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
 	PIXEL_BOARD,
 	PIXEL_LEGS,
@@ -1156,6 +1157,7 @@ export function symbolGeometry(
 	else if (kind === 'label') geometry = labelSymbol(!!params.across);
 	else if (kind === 'potentiometer') geometry = potentiometer(wiperStep(params), standard);
 	else if (kind === ULTRASONIC_KIND) geometry = ultrasonicSymbol();
+	else if (kind === DHT_KIND) geometry = dhtSymbol();
 	else if (kind === PIXELS_KIND) geometry = pixelsSymbol(params as PixelParams);
 	else if (kind === SERVO_KIND) geometry = servoSymbol(params.horn !== 'live');
 	else if (GATES.has(kind)) {
@@ -1198,6 +1200,20 @@ function ultrasonicSymbol(): SymbolGeometry {
 				fine: true
 			}))
 		]
+	};
+}
+
+/** A DHT22 from the front: the board, the case with its slots, and the header under it. */
+function dhtSymbol(): SymbolGeometry {
+	const base = DHT_BOARD.y + DHT_BOARD.h;
+	return {
+		shapes: [
+			rectShape(DHT_BOARD),
+			rectShape(DHT_CASE),
+			...dhtSlots(DHT_CASE).map(rectShape),
+			...DHT_LEGS.map((_, i) => path(`M${dhtLegX(i)} ${DHT_LEG_Y} V${base}`))
+		],
+		labels: DHT_LEGS.map((leg, i) => ({ x: dhtLegX(i), y: base - 7, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
 	};
 }
 
