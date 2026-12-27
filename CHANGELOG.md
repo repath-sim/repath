@@ -15,6 +15,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — Current dots on the project's page, and on a turned meter
+
+**The dots on the project's page move as the app's do.** And a multimeter lying
+on its side no longer has them over the name of its COM jack.
+([#214](https://github.com/repath-sim/repath/pull/214))
+
 ### 27 December 2026 — Current dots that do not jump
 
 **The dots that show current run evenly along a circuit.** Wires, corners and
