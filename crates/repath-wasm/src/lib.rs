@@ -922,6 +922,76 @@ pub fn run_frequency_sweep(
     Ok(FrequencyRun { result })
 }
 
+/// A noise analysis: densities over the sweep, and totals over the band.
+#[wasm_bindgen]
+pub struct NoiseRun {
+    result: NoiseResult,
+}
+
+#[wasm_bindgen]
+impl NoiseRun {
+    /// The frequencies, finer than asked for around a peak.
+    pub fn frequencies(&self) -> Vec<f64> {
+        self.result.frequencies.clone()
+    }
+
+    /// V²/Hz at the output.
+    pub fn output(&self) -> Vec<f64> {
+        self.result.output.clone()
+    }
+
+    /// Density at the input, V²/Hz or A²/Hz. Empty without an input.
+    pub fn input(&self) -> Vec<f64> {
+        self.result.input.clone().unwrap_or_default()
+    }
+
+    /// Magnitude of the gain from the input. Empty without one.
+    pub fn gain(&self) -> Vec<f64> {
+        self.result.gain.clone().unwrap_or_default()
+    }
+
+    /// `{ total, input_total, contributions }` as JSON, the totals in V² or
+    /// A² over the band and `input_total` null where there is none.
+    pub fn meta(&self) -> Result<String, JsError> {
+        #[derive(Serialize)]
+        struct Meta<'a> {
+            total: f64,
+            input_total: Option<f64>,
+            contributions: &'a [Contribution],
+        }
+        serde_json::to_string(&Meta {
+            total: self.result.total,
+            input_total: self.result.input_total,
+            contributions: &self.result.contributions,
+        })
+        .map_err(to_js_error)
+    }
+}
+
+/// The noise at a node, or between two, over a band. `input` names the source
+/// to refer it back to.
+#[wasm_bindgen(js_name = runNoise)]
+pub fn run_noise(
+    netlist_json: &str,
+    start_hz: f64,
+    stop_hz: f64,
+    points_per_decade: usize,
+    output: String,
+    output_minus: Option<String>,
+    input: Option<String>,
+) -> Result<NoiseRun, JsError> {
+    let netlist: Netlist = serde_json::from_str(netlist_json).map_err(to_js_error)?;
+    let mut circuit = netlist.compile().map_err(to_js_error)?;
+
+    let mut band = AcConfig::new(start_hz, stop_hz);
+    if points_per_decade > 0 {
+        band.points_per_decade = points_per_decade;
+    }
+    let config = NoiseConfig { band, output: (output, output_minus), input };
+    let result = Simulator::default().noise_sweep(&mut circuit, &config).map_err(sim_js_error)?;
+    Ok(NoiseRun { result })
+}
+
 /// A DC sweep: the operating point at each value of one source. Kept apart
 /// from the other analyses' runs, as [`FrequencyRun`] is.
 #[wasm_bindgen]

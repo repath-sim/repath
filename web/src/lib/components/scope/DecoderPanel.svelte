@@ -24,6 +24,8 @@
 	const EVERY_MS = 250;
 	/** The most rows listed: the newest. */
 	const LISTED = 400;
+	/** Rows drawn past each end of what is in sight. */
+	const OVER = 8;
 </script>
 
 <script lang="ts">
@@ -227,9 +229,21 @@
 	let list = $state<HTMLElement>();
 
 	/** Where the list was scrolled to: up from there is the reader's doing. */
-	let scrolledTo = 0;
+	let scrolledTo = $state(0);
+	/** How much of the list is in sight, and the height of a row, which the reader's text size sets. */
+	let height = $state(0);
+	let rowHeight = $state(18);
+	// Only the rows in sight are drawn: all of them, made anew with each look at a
+	// running bus, held the page for two frames four times a second.
+	const inSight = $derived(Math.ceil(height / rowHeight) + 1);
+	/** The scroll of the list's end, where it is while the newest is followed. */
+	const end = $derived(Math.max(0, shown.length * rowHeight - height));
+	const first = $derived(Math.max(0, Math.floor((held === null ? end : Math.min(scrolledTo, end)) / rowHeight) - OVER));
+	const drawn = $derived(shown.slice(first, first + inSight + 2 * OVER));
 	$effect(() => {
-		void shown;
+		void [shown, height, rowHeight];
+		const row = list?.querySelector<HTMLElement>('li[aria-setsize]')?.offsetHeight;
+		if (row) rowHeight = row;
 		if (held !== null || !list) return;
 		list.scrollTop = list.scrollHeight;
 		scrolledTo = list.scrollTop;
@@ -269,7 +283,8 @@
 			held = listed.slice(Math.max(0, at - LISTED / 2), at + LISTED / 2);
 		}
 		await tick();
-		list?.querySelector(`[data-from="${after.frame.from}"]`)?.scrollIntoView({ block: 'nearest' });
+		const at = held!.findIndex((entry) => entry.frame.from === after.frame.from && entry.row === after.row);
+		if (list) list.scrollTop = Math.min(at * rowHeight, Math.max(list.scrollTop, (at + 1) * rowHeight - list.clientHeight));
 	}
 
 	const modes = [0, 1, 2, 3].map((m) => ({ value: String(m), label: t('Mode {mode}', { mode: m }) }));
@@ -374,15 +389,17 @@
 			<ol
 				class="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 font-mono"
 				bind:this={list}
+				bind:clientHeight={height}
 				onscroll={scrolled}
 				onwheel={(event) => {
 					if (event.deltaY > 0 && atEnd()) held = null;
 				}}
 				aria-label={t('Decoded bytes')}
 			>
-				{#each shown as entry, index (entry.row + entry.frame.from)}
+				<li aria-hidden="true" style:height="{first * rowHeight}px"></li>
+				{#each drawn as entry, index (entry.row + entry.frame.from)}
 					{@const on = selected?.row === entry.row && selected.from === entry.frame.from}
-					<li data-from={entry.frame.from}>
+					<li aria-setsize={shown.length} aria-posinset={first + index + 1}>
 						<Pressable
 							class="flex w-full cursor-pointer gap-2 rounded border-0 px-1 py-px text-start font-mono whitespace-pre outline-none hover:bg-hover focus-visible:focus-ring {on ? 'bg-hover' : 'bg-transparent'} {entry.frame.error ? 'text-danger' : 'text-fg'} {gone(entry) ? 'opacity-50' : ''}"
 							aria-current={on}
@@ -390,12 +407,13 @@
 							focusableWhenDisabled
 							onclick={() => go(entry)}
 						>
-							<span class="text-muted">{times[index]}</span>
+							<span class="text-muted">{times[first + index]}</span>
 							{#if two}<span class="text-muted">{entry.row}</span>{/if}
 							<span>{listText(entry.frame, protocol)}</span>
 						</Pressable>
 					</li>
 				{/each}
+				<li aria-hidden="true" style:height="{(shown.length - first - drawn.length) * rowHeight}px"></li>
 			</ol>
 		{/if}
 	{/if}

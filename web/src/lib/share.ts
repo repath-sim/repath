@@ -493,6 +493,7 @@ function readSettings(raw: unknown): CircuitSettings {
 	if (isAnalysis(s.analysis)) out.analysis = s.analysis;
 	if (isFiniteNumber(s.acStart) && s.acStart > 0) out.acStart = s.acStart;
 	if (isFiniteNumber(s.acStop) && s.acStop > 0) out.acStop = s.acStop;
+	if (typeof s.noiseInput === 'string') out.noiseInput = s.noiseInput;
 	if (typeof s.dcSource === 'string') out.dcSource = s.dcSource;
 	if (isFiniteNumber(s.dcStart)) out.dcStart = s.dcStart;
 	if (isFiniteNumber(s.dcStop)) out.dcStop = s.dcStop;

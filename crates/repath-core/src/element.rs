@@ -6,6 +6,7 @@
 
 use crate::complex::ComplexSystem;
 use crate::linalg::LinearSystem;
+use crate::noise::{Generator, NoiseCtx};
 
 /// A circuit node. Node 0 is ground by definition.
 pub type NodeId = usize;
@@ -347,6 +348,20 @@ pub trait Element: std::fmt::Debug + Send + AsAny + Duplicate {
     /// in AC analysis. Every element that can carry a signal implements it.
     fn ac_stamp(&self, sys: &mut ComplexSystem, ctx: &AcCtx) {
         let _ = (sys, ctx);
+    }
+
+    /// Append this element's noise generators at one frequency, as many and of
+    /// the same kinds at every one.
+    ///
+    /// The default makes none: an ideal capacitor, inductor or source.
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        let _ = (ctx, out);
+    }
+
+    /// The matrix rows a unit of this element's own value drives, for noise to
+    /// be referred back to it. `None` for what is not a source.
+    fn drive_rows(&self) -> Option<(Option<usize>, Option<usize>)> {
+        None
     }
 
     /// Commit state after a timepoint has converged.

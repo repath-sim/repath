@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AcAnswer } from './ac';
 import { readQuantity, SHARE } from './catalog';
 import type { DcAnswer } from './dc';
+import type { NoiseAnswer } from './noise';
 import { Refusal, type Fault } from './faults';
 import { Value, type Analysis } from './language';
 import type { Signal } from './signals';
@@ -19,7 +20,7 @@ const MEASURES = {
 	min: { transient: 'level', dc: 'level' },
 	max: { transient: 'level', dc: 'level' },
 	average: { transient: 'level' },
-	rms: { transient: 'level' },
+	rms: { transient: 'level', noise: 'level' },
 	peak_to_peak: { transient: 'level' },
 	frequency_hz: { transient: 'Hz' },
 	duty: { transient: SHARE },
@@ -29,7 +30,8 @@ const MEASURES = {
 	gain_db: { ac: 'dB' },
 	phase_deg: { ac: '°' },
 	corner_hz: { ac: 'Hz' },
-	peak_hz: { ac: 'Hz' }
+	peak_hz: { ac: 'Hz' },
+	density: { noise: 'V' }
 } as const satisfies Record<string, Partial<Record<Analysis, string>>>;
 
 type Measure = keyof typeof MEASURES;
@@ -40,7 +42,7 @@ export const LimitShape = z.strictObject({
 		.enum(Object.keys(MEASURES) as [Measure, ...Measure[]])
 		.optional()
 		.describe('Left out: the level at the time in at, or without at the level all through the run. duty, overshoot and on_fraction are parts of 1. For corner_hz, one corner from min to max is enough'),
-	at: Value.optional().describe('One time, frequency or source value: for a level, gain_db or phase_deg only'),
+	at: Value.optional().describe('One time, frequency or source value, for a level, gain_db, phase_deg or density'),
 	min: Value.optional(),
 	max: Value.optional(),
 	is: z.enum(['low', 'high']).optional().describe('For a logic signal')
@@ -84,10 +86,13 @@ export function readLimit(
 	if (!measure && analysis === 'ac') {
 		faults.push({ code: 'missing_field', at: `${place}.measure`, message: 'measure is required for ac.', valid: ['gain_db', 'phase_deg', 'corner_hz', 'peak_hz'] });
 	}
-	if (measure === 'phase_deg' && at === undefined) {
+	if (!measure && analysis === 'noise') {
+		faults.push({ code: 'missing_field', at: `${place}.measure`, message: 'measure is required for noise.', valid: ['rms', 'density'] });
+	}
+	if ((measure === 'phase_deg' || measure === 'density') && at === undefined) {
 		faults.push({ code: 'missing_field', at: `${place}.at`, message: 'Say at which frequency.' });
 	}
-	if (measure && measure !== 'gain_db' && measure !== 'phase_deg' && at !== undefined) {
+	if (measure && measure !== 'gain_db' && measure !== 'phase_deg' && measure !== 'density' && at !== undefined) {
 		faults.push({ code: 'one_of', at: `${place}.at`, message: `${measure} is of the whole run. Leave out at, and give min and max.${analysis === 'ac' ? '' : ' Or leave out measure for the level at that time.'}` });
 	}
 	if (min === undefined && max === undefined && is === undefined) {
@@ -119,7 +124,7 @@ export function mustFit(limits: readonly Limit[], signals: readonly Signal[]): v
 	if (faults.length > 0) throw new Refusal(faults);
 }
 
-type Answer = TransientAnswer | AcAnswer | DcAnswer;
+type Answer = TransientAnswer | AcAnswer | NoiseAnswer | DcAnswer;
 
 /** An answer, with what became of its limits where it had any. */
 export type Held<T extends Answer> = T & { limits?: { passed: boolean; results: Verdict[] } };
@@ -158,6 +163,11 @@ function valuesOf({ signal, measure, at }: Limit, answer: Answer): Level[] | str
 		if (measure === 'phase_deg') return some(point?.phase_deg, 'It was not read there.');
 		if (measure === 'corner_hz') return reading.corners_hz.length > 0 ? reading.corners_hz : 'It has no -3 dB corner in the sweep.';
 		return [measure === 'peak_hz' ? reading.peak.frequency_hz : (point?.gain_db ?? reading.peak.gain_db)];
+	}
+	if (answer.analysis === 'noise') {
+		const reading = answer.signals[signal];
+		if (measure !== 'density') return [reading.rms];
+		return some(reading.at?.find(({ frequency_hz }) => frequency_hz === at)?.density, 'It was not read there.');
 	}
 	if (measure === 'on_fraction') {
 		return some(answer.analysis === 'transient' ? answer.leds?.[signal]?.on_fraction : undefined, 'It was not measured.');
