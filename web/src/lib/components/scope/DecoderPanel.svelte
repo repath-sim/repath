@@ -35,19 +35,18 @@
 	 */
 	import { t, tn } from '$lib/i18n';
 	import { X } from '@lucide/svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { Button, Pressable, Select } from '$lib/ui';
 	import { app } from '$lib/state.svelte';
 	import { chipOf } from '$lib/schematic/model';
 	import { probePin } from '$lib/schematic/nets';
 	import { formatWithUnit } from '$lib/units';
-	import { BAUD_RATES, decode, type Decoded } from '$lib/decode/decode';
+	import { BAUD_RATES, type Decoded } from '$lib/decode/decode';
 	import { drawBoxes } from '$lib/decode/draw';
+	import { Reader } from '$lib/decode/reader';
 	import { DEFAULT_DECODE, ROLES, type DecodeSettings, type Protocol, type Role } from '$lib/decode/settings';
-	import { completeLines } from '$lib/decode/span';
 	import { suggest, type Suggestion } from '$lib/decode/suggest';
-	import { listStep, listText } from '$lib/decode/text';
-	import { timeLabel } from '$lib/plot';
+	import { listText, listTimes } from '$lib/decode/text';
 
 	type Props = {
 		/** What the plot is to draw of it; null while there is nothing. */
@@ -67,6 +66,7 @@
 	function change(next: Partial<DecodeSettings>) {
 		app.decoder = { ...settings, ...next };
 		selected = null;
+		held = null;
 	}
 
 	/** Every net with a logic signal, by the pin that names it for good. */
@@ -117,24 +117,40 @@
 	/** Whether the lines move, which with nothing read is the middle of an I²C transfer. */
 	let moving = $state(false);
 
-	function run() {
+	let reader: Reader | null = null;
+	let readerOf = '';
+
+	/**
+	 * The reader brought up to the run as it is now. It goes on from where it
+	 * was, so the plot takes it for every picture: what is on screen is read.
+	 */
+	function look(): Reader | null {
 		const result = app.result;
 		const now = app.decoder;
-		if (!result || !now?.protocol || result.time.length === 0) {
-			decoded = null;
-			late = null;
-			return;
+		if (!result || !now?.protocol || result.time.length === 0) return null;
+		const key = JSON.stringify(now);
+		if (!reader || key !== readerOf) {
+			reader = new Reader(now);
+			readerOf = key;
 		}
-		const nets = (ROLES[now.protocol] as readonly Role[]).flatMap((role) => {
-			const key = now.lines[role];
-			const signal = key ? app.signalOfProbe(key) : undefined;
-			const net = signal ? result.netNames.indexOf(signal) : -1;
-			return net < 0 ? [] : [{ role, net }];
+		return reader.read(result, app.capture, (role) => {
+			const line = now.lines[role];
+			return line ? app.signalOfProbe(line) : undefined;
 		});
-		const { lines, from, to } = completeLines(result, app.capture, nets, now.protocol === 'i2c');
-		late = from > 0 ? from : null;
-		moving = now.protocol === 'i2c' && Object.values(lines).some((line) => line.events.length > 0);
-		decoded = decode(now, lines, { from, to });
+	}
+
+	/** Bring the list up to the run: not at every picture, being for reading. */
+	function run() {
+		const seen = look();
+		late = seen && seen.from > 0 ? seen.from : null;
+		moving = seen?.moving ?? false;
+		const rows = seen?.rows.map(({ name, frames }) => ({ name, frames })) ?? [];
+		decoded = seen
+			? { rows, errors: rows.reduce((sum, row) => sum + row.frames.filter((f) => f.error).length, 0), baud: seen.baud }
+			: null;
+		// Another run: what was held to be read is of the one before.
+		const newest = Math.max(0, ...rows.map((row) => row.frames.at(-1)?.from ?? 0));
+		if (held && newest < (held.at(-1)?.frame.from ?? 0)) held = null;
 	}
 
 	let last = 0;
@@ -155,16 +171,21 @@
 	/** The frame picked in the list, by where it starts: a new look makes new objects. */
 	let selected = $state<{ row: string; from: number } | null>(null);
 
+	// The lanes, by name: the plot draws them again when these change, when what is
+	// picked does, and with each picture of its own, not with each look of the list.
+	const lanes = $derived((decoded?.rows ?? []).map((row) => row.name).join());
 	$effect(() => {
-		const rows = decoded?.rows ?? [];
+		const names = lanes ? (lanes.split(',') as Decoded['rows'][number]['name'][]) : [];
 		const chosen = selected;
 		const read = protocol;
+		void app.decoder;
 		layer =
-			read && rows.length > 0
+			read && names.length > 0
 				? {
-						names: rows.map((row) => row.name),
+						names,
 						draw(ctx, index, place) {
-							const row = rows[index];
+							const row = look()?.rows[index];
+							if (!row) return;
 							drawBoxes({
 								...place,
 								ctx,
@@ -178,34 +199,76 @@
 	});
 	$effect(() => () => (layer = null));
 
+	type Entry = { row: string; frame: Frame };
+	/** What is listed: the bytes, and not the marks of a transfer. */
 	const listed = $derived.by(() => {
-		const out: Array<{ row: string; frame: Frame; text: string }> = [];
+		const out: Entry[] = [];
 		for (const row of decoded?.rows ?? []) {
 			for (const frame of row.frames) {
-				const text = listText(frame, protocol!);
-				if (text !== null) out.push({ row: row.name, frame, text });
+				if (frame.kind !== 'start' && frame.kind !== 'restart' && frame.kind !== 'stop') {
+					out.push({ row: row.name, frame });
+				}
 			}
 		}
 		out.sort((a, b) => a.frame.from - b.frame.from);
 		return out;
 	});
 	const faults = $derived(listed.filter((entry) => entry.frame.error));
-	const shown = $derived(listed.slice(-LISTED));
-	const step = $derived(listStep(shown));
+	/**
+	 * The rows held still while they are being read: from when one is picked or
+	 * the list is scrolled back, until it is scrolled to its end or the run goes on.
+	 * Without it the list follows the newest.
+	 */
+	let held = $state.raw<Entry[] | null>(null);
+	const shown = $derived(held ?? listed.slice(-LISTED));
+	const times = $derived(listTimes(shown));
 	const two = $derived((decoded?.rows.length ?? 0) > 1);
 
 	let list = $state<HTMLElement>();
 
-	function go(entry: { row: string; frame: Frame }) {
+	/** Where the list was scrolled to: up from there is the reader's doing. */
+	let scrolledTo = 0;
+	$effect(() => {
+		void shown;
+		if (held !== null || !list) return;
+		list.scrollTop = list.scrollHeight;
+		scrolledTo = list.scrollTop;
+	});
+	// A run that goes on again is followed again.
+	$effect(() => {
+		if (app.playing) untrack(() => (held = null));
+	});
+
+	const atEnd = () => !!list && list.scrollHeight - list.scrollTop - list.clientHeight < 4;
+
+	function scrolled() {
+		if (!list) return;
+		if (atEnd()) held = null;
+		else if (list.scrollTop < scrolledTo) held ??= shown;
+		scrolledTo = list.scrollTop;
+	}
+
+	/** Held still, the list outlives the edges: a row of those cannot be gone to. */
+	const gone = (entry: Entry) => late !== null && entry.frame.from < late;
+
+	function go(entry: Entry) {
+		if (gone(entry)) return;
+		held ??= shown;
 		selected = { row: entry.row, from: entry.frame.from };
 		onjump(entry.frame.from, entry.frame.to);
 	}
 
 	/** The fault after the one picked, round and round. */
-	function nextFault() {
-		const after = faults.find((f) => f.frame.from > (selected?.from ?? -1)) ?? faults[0];
+	async function nextFault() {
+		const there = faults.filter((f) => !gone(f));
+		const after = there.find((f) => f.frame.from > (selected?.from ?? -1)) ?? there[0];
 		if (!after) return;
 		go(after);
+		if (!held!.some((entry) => entry.frame.from === after.frame.from && entry.row === after.row)) {
+			const at = listed.indexOf(after);
+			held = listed.slice(Math.max(0, at - LISTED / 2), at + LISTED / 2);
+		}
+		await tick();
 		list?.querySelector(`[data-from="${after.frame.from}"]`)?.scrollIntoView({ block: 'nearest' });
 	}
 
@@ -308,18 +371,28 @@
 						: t('Nothing decoded. Run the circuit.')}
 			</p>
 		{:else}
-			<ol class="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 font-mono" bind:this={list} aria-label={t('Decoded bytes')}>
-				{#each shown as entry (entry.row + entry.frame.from)}
+			<ol
+				class="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 font-mono"
+				bind:this={list}
+				onscroll={scrolled}
+				onwheel={(event) => {
+					if (event.deltaY > 0 && atEnd()) held = null;
+				}}
+				aria-label={t('Decoded bytes')}
+			>
+				{#each shown as entry, index (entry.row + entry.frame.from)}
 					{@const on = selected?.row === entry.row && selected.from === entry.frame.from}
 					<li data-from={entry.frame.from}>
 						<Pressable
-							class="flex w-full cursor-pointer gap-2 rounded border-0 px-1 py-px text-start font-mono whitespace-pre outline-none hover:bg-hover focus-visible:focus-ring {on ? 'bg-hover' : 'bg-transparent'} {entry.frame.error ? 'text-danger' : 'text-fg'}"
+							class="flex w-full cursor-pointer gap-2 rounded border-0 px-1 py-px text-start font-mono whitespace-pre outline-none hover:bg-hover focus-visible:focus-ring {on ? 'bg-hover' : 'bg-transparent'} {entry.frame.error ? 'text-danger' : 'text-fg'} {gone(entry) ? 'opacity-50' : ''}"
 							aria-current={on}
+							disabled={gone(entry)}
+							focusableWhenDisabled
 							onclick={() => go(entry)}
 						>
-							<span class="text-muted">{timeLabel(entry.frame.from, step)}</span>
+							<span class="text-muted">{times[index]}</span>
 							{#if two}<span class="text-muted">{entry.row}</span>{/if}
-							<span>{entry.text}</span>
+							<span>{listText(entry.frame, protocol)}</span>
 						</Pressable>
 					</li>
 				{/each}
