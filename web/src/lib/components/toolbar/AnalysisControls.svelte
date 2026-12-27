@@ -10,11 +10,13 @@
 	const analyses = $derived([
 		{ value: 'transient', label: t('Transient') },
 		{ value: 'frequency', label: t('Frequency') },
+		{ value: 'noise', label: t('Noise') },
 		{ value: 'dc', label: t('DC sweep') }
 	]);
 
 	/** The sources the sweep can turn, for the picker. */
 	const sourceItems = $derived(app.dcSources.map((s) => ({ value: s.name, label: s.name })));
+	const inputItems = $derived(app.noiseInputs.map((s) => ({ value: s.name, label: s.name })));
 	const sweptUnit = $derived(app.dcSwept?.unit ?? 'V');
 
 	/** Whether anything on the drawing has a digital pin to speak of. */
@@ -38,7 +40,7 @@
 	aria-label={t('Analysis')}
 />
 
-{#if app.analysis === 'frequency'}
+{#if app.analysis === 'frequency' || app.analysis === 'noise'}
 	<UnitField
 		prefix={tc('range', 'from')}
 		unit="Hz"
@@ -59,6 +61,22 @@
 		}}
 		aria-label={t('Sweep stop frequency')}
 	/>
+	{#if app.analysis === 'noise' && app.noiseSource}
+		<!-- Noise is measured at the plotted nets; this is where it is referred back to. -->
+		{#if inputItems.length > 1}
+			<Select
+				items={inputItems}
+				value={app.noiseSource.name}
+				onChange={(value) => (app.noiseInput = value)}
+				aria-label={t('Input source')}
+				title={t('Source for input-referred noise')}
+			/>
+		{:else}
+			<span class="shrink-0 font-mono text-2xs text-muted" title={t('Source for input-referred noise')}>
+				{app.noiseSource.name}
+			</span>
+		{/if}
+	{/if}
 {:else if app.analysis === 'dc'}
 	<!--
 		Only a choice when there is one: a drawing with a single source sweeps

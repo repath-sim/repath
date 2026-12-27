@@ -303,6 +303,9 @@ export interface OpAmpSpec {
 	rOut: number;
 	vOs: number;
 	iBias: number;
+	/** Input noise voltage, V/√Hz, and current, A/√Hz, at 1 kHz. */
+	vNoise: number;
+	iNoise?: number;
 	/**
 	 * How far short of each supply the output stops: above the negative one,
 	 * below the positive one. A comparator feeding logic inside the package

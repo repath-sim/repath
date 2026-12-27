@@ -41,6 +41,7 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Probe | No differential pair | A difference is read with `V(a,b)` in the command line; the scope plots each net against ground |
 | Current probe | It is put on pins of parts. A probe taken from a wire or a jumper is the sum into the pins on one side of it at that moment, and a wire with a second path around it has none | A part added later to that side is not counted until the probe is put on again |
 | Current probe | No figure for a net with logic only, an op-amp's input or a gate symbol's pin. In a sweep in frequency, none either for one of two legs of a part on the same net, as in a transistor wired as a diode, or for the supply legs of a logic output. In a long window its past reaches only as far back as the samples still held when it was put on. A manual trigger level keeps its number when the trigger moves between a voltage and a current | A 0 V source in series gives a figure where there is none |
+| Noise | Each noise generator is independent and white or 1/f around one operating point. A bipolar transistor has no terminal resistances, so no base-resistance noise; a junction in breakdown has plain shot noise, not avalanche noise; a MOSFET has no induced gate noise; sources, logic outputs and chips' own references are silent; an op-amp is an input voltage and a current at each input, with one corner for the voltage alone, and its figures are data sheet typicals where there are any. Flicker is off until KF is set, and no palette part sets it | A low-noise front end on a low source resistance reads quieter than the bench, and so does a Zener reference. A bench adds hum and pickup, which no analysis here has |
 | Monte Carlo | Uniform draws, no correlation between parts, no worst-case corner search | Two halves of a matched pair drift independently here, and a random sweep can miss a corner a deliberate search would find |
 | Solver | At the default tolerances a switching circuit carries an error of a percent or two, and nothing tightens them | The motor of the breadboard example turns 1.7 % fast; with tolerances ten times tighter, 0.3 % |
 | Solver | A solved step is checked against its own charge-and-flux error estimate and taken again shorter when it was too long, but the heat a fuse or an LED takes is not: its limit is read from the accepted current, so a step into a sudden overload is sized by the current before it | A fuse or an LED meeting a surge with no corner to announce it heats over one step a little longer than the surge warrants, and blows up to that step late |
@@ -180,8 +181,8 @@ because each step is what makes the next one worth having:
    mostly there: gain and position per channel, split scales, two cursors with
    deltas, and a panel that reads off frequency, duty, RMS, rise time and
    overshoot, a timebase turned from the header, the wheel or a pinch, an edge
-   trigger, and the FFT of a trace with its THD. Parameter sweeps and noise
-   are what is left.)*
+   trigger, the FFT of a trace with its THD, and a noise analysis. Parameter
+   sweeps are what is left.)*
 
 ## Must
 
@@ -285,8 +286,9 @@ because each step is what makes the next one worth having:
 
 - [x] **DC sweep in the UI.** The engine has `dc_sweep`; nothing exposes it. I-V
       curves are one of the most instructive things a simulator can draw.
-- [ ] **Noise analysis** (thermal and shot), reported as spectral density and
-      integrated over a band.
+- [x] **Noise analysis** (thermal, shot and flicker), reported as spectral
+      density, referred to an input source, and integrated over a band with each
+      part's share.
 - [x] **FFT of a transient trace**, so a distortion question can be answered
       without leaving the app. Under the scope, of the screen, whole periods or
       the whole memory, through a rectangular, Hann, Blackman-Harris or flat-top

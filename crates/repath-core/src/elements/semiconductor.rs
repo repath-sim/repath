@@ -15,6 +15,7 @@ use crate::element::{
 };
 use crate::linalg::LinearSystem;
 use crate::lte::Trace;
+use crate::noise::{BOLTZMANN, CHARGE, Generator, NoiseCtx, NoiseKind};
 use serde::{Deserialize, Serialize};
 
 /// Boltzmann's constant over the elementary charge, in V/K.
@@ -448,6 +449,12 @@ pub struct DiodeModel {
     /// LED datasheet shows it falling.
     #[serde(default = "default_eg")]
     pub eg: f64,
+    /// Flicker noise: a current of density `kf·|I|^af / f`, SPICE's `KF` and
+    /// `AF`. None by default, as SPICE has it.
+    #[serde(default)]
+    pub kf: f64,
+    #[serde(default = "default_af")]
+    pub af: f64,
 }
 
 impl Default for DiodeModel {
@@ -466,6 +473,8 @@ impl Default for DiodeModel {
             tnom: TNOM,
             rated: None,
             eg: BANDGAP,
+            kf: 0.0,
+            af: 1.0,
         }
     }
 }
@@ -948,6 +957,28 @@ impl Element for Diode {
         sys.add_admittance(node_index(self.p), node_index(self.m), y);
     }
 
+    /// Shot and flicker noise across the junction and the thermal noise of the
+    /// bulk resistance, both as they arrive at the terminals: with the junction
+    /// an admittance `y` behind `rs`, a current across the junction reaches them
+    /// divided by `1 + rs·y`, and the resistance's voltage as `y` times itself
+    /// divided by the same.
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        let rs = self.model.rs.max(0.0);
+        let vd =
+            if rs > 0.0 { self.v_prev_iter } else { ctx.voltage(self.p) - ctx.voltage(self.m) };
+        let current = self.evaluate(vd).0;
+        let y = C64::new(self.gd_op.max(ctx.gmin), ctx.omega * self.charge.c_op);
+        let shared = 1.0 / (C64::real(1.0) + y * C64::real(rs)).norm_squared();
+        let (from, to) = (node_index(self.p), node_index(self.m));
+        for (kind, density) in [
+            (NoiseKind::Shot, 2.0 * CHARGE * current.abs()),
+            (NoiseKind::Flicker, flicker(self.model.kf, self.model.af, current, ctx.hz())),
+            (NoiseKind::Thermal, 4.0 * BOLTZMANN * self.model.temp * rs * y.norm_squared()),
+        ] {
+            out.push(Generator { kind, from, to, density: density * shared });
+        }
+    }
+
     /// Accumulate the overcurrent this timepoint is worth, and fail if it is enough.
     ///
     /// A dose rather than a threshold, because whether an overcurrent destroys a
@@ -1195,6 +1226,21 @@ pub struct MosfetModel {
     /// corner: the EKV interpolation, with `ln²(1 + e^(v / 2nVt))` for `v²`.
     #[serde(default)]
     pub n: f64,
+    /// Flicker noise: a current of density `kf·|I|^af / f`, SPICE's `KF` and
+    /// `AF`. None by default, as SPICE has it.
+    #[serde(default)]
+    pub kf: f64,
+    #[serde(default = "default_af")]
+    pub af: f64,
+}
+
+fn default_af() -> f64 {
+    1.0
+}
+
+/// SPICE's flicker density for a junction passing `i`.
+fn flicker(kf: f64, af: f64, i: f64, hz: f64) -> f64 {
+    if kf > 0.0 && i != 0.0 { kf * i.abs().powf(af) / hz } else { 0.0 }
 }
 
 fn default_tcv() -> f64 {
@@ -1207,6 +1253,10 @@ fn default_phi() -> f64 {
 
 /// Permittivity of silicon dioxide, F/m: 3.9 times that of free space.
 const EPS_OX: f64 = 3.9 * 8.854_187_8e-12;
+
+/// The oxide flicker noise is worked out over when the model gives none,
+/// metres, as ngspice takes it.
+const NOISE_TOX: f64 = 1e-7;
 
 /// Floor on the saturation voltage in the Meyer split, volts. ngspice's
 /// `MAGIC_VDS`.
@@ -1279,6 +1329,8 @@ impl Default for MosfetModel {
             gamma: 0.0,
             theta: 0.0,
             n: 0.0,
+            kf: 0.0,
+            af: 1.0,
         }
     }
 }
@@ -1608,6 +1660,31 @@ impl Mosfet {
         }
     }
 
+    /// The channel's thermal noise density, A²/Hz, and the current it is at,
+    /// with voltages as [`Self::evaluate`] takes them.
+    ///
+    /// `4kT·β·⅔·(vf² + vf·vr + vr²)/(vf + vr)`, `vf` the overdrive at the source
+    /// end and `vr` at the drain end: `4kT·⅔·gm` in saturation, which is
+    /// SPICE's, and `4kT·gds` with no voltage across the channel, where SPICE's
+    /// gives a resistor no noise at all. Below threshold, with a slope factor,
+    /// the current is diffusion and its noise is the shot noise of the two ends,
+    /// `2q·(If + Ir)`, which takes over where it is the smaller.
+    fn channel_noise(&self, vgs: f64, vds: f64, vbs: f64) -> (f64, f64) {
+        let m = &self.model;
+        let vt = m.threshold_at(vbs).0;
+        let w = 2.0 * m.n.max(0.0) * thermal_voltage(m.temp);
+        let vf = softplus(vgs - vt, w).0;
+        let vr = softplus(vgs - vt - vds, w).0;
+        if vf + vr <= 0.0 {
+            return (0.0, 0.0);
+        }
+        let scale = m.beta() * (1.0 + m.lambda * vds) / (1.0 + m.theta.max(0.0) * vf);
+        let thermal =
+            4.0 * BOLTZMANN * m.temp * (2.0 / 3.0) * (vf * vf + vf * vr + vr * vr) / (vf + vr);
+        let density = if m.n > 0.0 { thermal.min(CHARGE * (vf * vf + vr * vr)) } else { thermal };
+        (density * scale, self.evaluate(vgs, vds, vbs).ids)
+    }
+
     /// The square law with whatever the model asks for on top of it, as one
     /// expression over every region:
     /// `β/2 · (F(vgst) − F(vgst − vds)) · (1 + λ·vds) / (1 + θ·vov)`,
@@ -1828,6 +1905,29 @@ impl Element for Mosfet {
         }
     }
 
+    /// The channel's thermal and flicker noise between drain and source, and
+    /// the bulk junctions' own. Flicker is ngspice's default level 1 form,
+    /// `kf·|Id|^af / (f·Cox·L²)`.
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        let m = &self.model;
+        let sign = m.channel.sign();
+        let v = |n: NodeId| ctx.voltage(n) * sign;
+        let (vd, vg, vs, vb) = (v(self.d), v(self.g), v(self.s), v(self.b));
+        let (vhi, vlo) = if vd < vs { (vs, vd) } else { (vd, vs) };
+        let (thermal, ids) = self.channel_noise(vg - vlo, vhi - vlo, vb - vlo);
+        let tox = if m.tox > 0.0 { m.tox } else { NOISE_TOX };
+        let area = EPS_OX / tox * m.l.max(1e-12) * m.l.max(1e-12);
+        let flicker = flicker(m.kf, m.af, ids, ctx.hz()) / area;
+        let (from, to) = (node_index(self.d), node_index(self.s));
+        for (kind, density) in [(NoiseKind::Thermal, thermal), (NoiseKind::Flicker, flicker)] {
+            out.push(Generator { kind, from, to, density });
+        }
+        self.body.noise(ctx, out);
+        if let Some(junction) = &self.bulk_source {
+            junction.noise(ctx, out);
+        }
+    }
+
     /// What the drain terminal is carrying, capacitances and all.
     ///
     /// Not just the channel. On a fast edge the current through this terminal is
@@ -1981,6 +2081,11 @@ pub struct BjtModel {
     /// collector current the same way.
     #[serde(default = "default_xtb")]
     pub xtb: f64,
+    /// Flicker noise of the base current: `kf·Ib^af / f`.
+    #[serde(default)]
+    pub kf: f64,
+    #[serde(default = "default_af")]
+    pub af: f64,
 }
 
 impl Default for BjtModel {
@@ -2011,6 +2116,8 @@ impl Default for BjtModel {
             temp: TNOM,
             tnom: TNOM,
             xtb: default_xtb(),
+            kf: 0.0,
+            af: 1.0,
         }
     }
 }
@@ -2397,6 +2504,23 @@ impl Element for Bjt {
         // every stage keeps its gain up to infinite frequency.
         sys.add_admittance(bn, en, C64::imaginary(ctx.omega * self.q_be.c_op));
         sys.add_admittance(bn, cn, C64::imaginary(ctx.omega * self.q_bc.c_op));
+    }
+
+    /// Shot noise of the collector and base currents, and flicker noise of the
+    /// base current, each across the junction it crosses: SPICE's model, less
+    /// the thermal noise of terminal resistances this one does not have.
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        let sign = self.model.polarity.sign();
+        let v = |n: NodeId| ctx.voltage(n) * sign;
+        let op = self.operate(v(self.b) - v(self.e), v(self.b) - v(self.c));
+        let (c, b, e) = (node_index(self.c), node_index(self.b), node_index(self.e));
+        for (kind, from, density) in [
+            (NoiseKind::Shot, c, 2.0 * CHARGE * op.ic.abs()),
+            (NoiseKind::Shot, b, 2.0 * CHARGE * op.ib.abs()),
+            (NoiseKind::Flicker, b, flicker(self.model.kf, self.model.af, op.ib, ctx.hz())),
+        ] {
+            out.push(Generator { kind, from, to: e, density });
+        }
     }
 
     fn accept(&mut self, ctx: &AcceptCtx) {

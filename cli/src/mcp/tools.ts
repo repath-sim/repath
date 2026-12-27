@@ -58,11 +58,11 @@ export class Shown<T = unknown> {
 const tool = <In extends z.ZodType, Out extends z.ZodType>(definition: Tool<In, Out>) => definition as unknown as Tool;
 
 const File = z.string().describe('A circuit file. Example: "filter.repath"');
-const Revision = z.string().describe('From your last read or write of the file');
+const Revision = z.string().describe('From your last read or write');
 
 const Checks = z
 	.array(z.object({ level: z.enum(['error', 'warning', 'note']), message: z.string() }))
-	.describe('error: cannot run. warning: looks wrong. note: information');
+	.describe('error: cannot run. warning: looks wrong. note: info');
 
 const Saved = z.object({ file: z.string(), revision: z.string(), checks: Checks });
 
@@ -91,6 +91,8 @@ const Reading = z.object({
 	final: Level.optional(),
 	peak: inWords(z.object({ frequency_hz: z.number(), gain_db: z.number() }), 'ac: the greatest gain, and where').optional(),
 	corners_hz: z.array(z.number()).optional().describe('Where the gain is 3 dB below its peak'),
+	input_rms: z.number().optional(),
+	parts: inWords(z.array(z.object({ part: z.string(), kind: z.string(), share: z.number() })), 'noise: what makes it, by part').optional(),
 	steepest: inWords(
 		z.object({ input: z.number(), slope: z.number() }),
 		'dc: where it changes fastest, and how much for each unit of the source'
@@ -103,7 +105,9 @@ const Reading = z.object({
 				input: z.number().optional(),
 				frequency_hz: z.number().optional(),
 				gain_db: z.number().optional(),
-				phase_deg: z.number().optional()
+				phase_deg: z.number().optional(),
+				density: z.number().optional(),
+				input_density: z.number().optional()
 			})
 		),
 		'The readings asked for with at'
@@ -136,7 +140,7 @@ export const toolsOf = (files: Workspace): Tool[] => [
 		name: 'describe_parts',
 		title: 'Describe parts',
 		description:
-			'The pins and the parameters of part types, with units, defaults, choices and ranges, and their legs on a breadboard. Ask for all you need at once.',
+			'Pins and parameters of part types, with units, defaults, choices, ranges and breadboard legs. Ask for all at once.',
 		input: z.strictObject({
 			types: z.array(z.string().max(100)).min(1).max(20).describe('Types from search_parts. Example: ["resistor", "ic:ArduinoUno"]')
 		}),
@@ -257,7 +261,7 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 				.record(z.string(), z.object({ bytes: z.number(), sketch: z.string().optional() }))
 				.optional()
 				.describe('What each microcontroller runs'),
-			circuit: z.looseObject({}).describe('In the shape write_circuit takes. A net with no name is called by one of its pins')
+			circuit: z.looseObject({}).describe('As write_circuit takes it. An unnamed net is called by one of its pins')
 		}),
 		reads: true,
 		run: async ({ file, sketches }) => {
@@ -278,7 +282,7 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 		name: 'program_chip',
 		title: 'Program an Arduino',
 		description: `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a sketch, compiled here, or a HEX file.
-Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute. If the fault is still_compiling, make the same call again. If it does not compile, nothing is written and the fault has the compiler's messages.`,
+Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still_compiling, call again. If it does not compile, nothing is written and the fault says why.`,
 		input: z.strictObject({
 			file: File,
 			revision: Revision,
@@ -321,7 +325,8 @@ Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute. If the f
 		title: 'Simulate and measure',
 		description: `Run a circuit and measure it. The answer has numbers, not samples.
 transient: least, greatest, average, RMS, frequency and duty of each signal, LED currents, what programs printed, and parts that burned out. Example of actions: [{"at": "0.1 s", "part": "S1", "to": "pressed", "for": "50 ms"}]
-ac: gain in dB and phase of each signal, its peak, and its -3 dB corners. One voltage source must have the param "ac": 1.
+ac: gain in dB and phase of each signal, its peak and -3 dB corners. A voltage source needs "ac": 1.
+noise: RMS noise of voltages from ac_start to ac_stop. Limits: rms, density.
 dc: walks a source from dc_start to dc_stop, and reads where each signal settles.
 Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 		input: z.strictObject({
@@ -332,7 +337,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 				.min(1)
 				.max(120)
 				.default(20)
-				.describe('Real seconds the run may take. Then it stops, and measures what it has')
+				.describe('Real seconds it may take; it stops with what it measured')
 		}),
 		output: z.object({
 			file: z.string(),
@@ -341,11 +346,12 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			simulated_s: z.number().optional(),
 			partial: inWords(
 				z.object({ wanted_s: z.number(), reason: z.string() }),
-				'Why it stopped early. The numbers are of the part it did'
+				'Why it stopped early; the numbers are up to there'
 			).optional(),
 			measured_from_s: z.number().optional(),
 			from_hz: z.number().optional(),
 			to_hz: z.number().optional(),
+			input: z.string().optional(),
 			dc_source: z.string().optional(),
 			input_unit: z.string().optional().describe('dc: the unit of every input'),
 			from: z.number().optional(),
@@ -392,7 +398,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 						stopped: z.object({ reason: z.string(), time_s: z.number() }).optional()
 					})
 				),
-				'Of each chip: serial, the end of what it printed; other_serial, the same of Serial1 to 3; notices, what it used that is not simulated; stopped, if it crashed'
+				'Of each chip: serial, the end of its output; other_serial, of Serial1 to 3; notices, what is not simulated; stopped, if it crashed'
 			).optional(),
 			decoded: inWords(
 				z.array(
@@ -422,7 +428,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 	tool({
 		name: 'render_circuit',
 		title: 'Look at a circuit',
-		description: 'A picture of the circuit as the repath app draws it: the schematic, or the breadboard. Marks on a breadboard are its warnings.',
+		description: 'The circuit as the app draws it, schematic or breadboard. Marks on a breadboard are warnings.',
 		input: z.strictObject({
 			file: File,
 			width: z.number().int().min(200).max(WIDEST).default(1000).describe('Most pixels across. More for a large circuit')
@@ -439,7 +445,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 	tool({
 		name: 'share_link',
 		title: 'Make a share link',
-		description: 'A link that opens the circuit in the repath app. The circuit is in the link itself: nothing is uploaded.',
+		description: 'A link that opens the circuit in repath. The circuit is in the link: nothing is uploaded.',
 		input: z.strictObject({
 			file: File,
 			allow_long: z.boolean().default(false).describe(`Return the link even above ${LONG_LINK} characters`)

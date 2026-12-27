@@ -26,7 +26,8 @@ and it says so.
 **And a signal generator.** Sine, square with duty, triangle and ramp from 50 Ω,
 with the levels for a high-Z or a 50 Ω load. Turn it while the circuit runs and
 it goes on from the same place in its cycle. Put it on a filter and pick
-**Frequency** for the Bode plot, with its 50 Ω in it. The command line and AI
+**Frequency** for the Bode plot, with its 50 Ω in it. A noise
+analysis refers back to it too. The command line and AI
 agents place both, and say what the meter shows. The example **A filter on the
 bench** has both on a breadboard: an RC low-pass at its corner, where 1.768 V
 goes in and the meter reads 1.250 V.
@@ -35,6 +36,26 @@ goes in and the meter reads 1.250 V.
 the function chosen. The generator has a BNC with a red post for the signal and a
 black one for 0 V. A jumper in a jack of either ends in a banana plug.
 ([#207](https://github.com/repath-sim/repath/pull/207))
+
+### 27 December 2026 — Automatic baud finds the right rate
+
+**Decoding a sketch's serial port reads its text again.** Automatic baud took
+the microsecond before the sketch drives TX for a bit, picked 1000000 and read
+every byte as a break. It now takes the rate that most of what is on the line
+fits, so one short pulse does not set it, and it corrects itself as more bytes
+arrive.
+([#209](https://github.com/repath-sim/repath/pull/209))
+
+### 27 December 2026 — How much noise a circuit makes
+
+**There is a Noise analysis.** Choose it beside Transient and Frequency. For each
+plotted net it draws the noise density over the band, and the same referred to
+an input source, and it lists the RMS totals and the parts that make the noise.
+Resistors, diodes, transistors and op-amps make noise; op-amps have their data
+sheet figures, and a part or a SPICE card can set the flicker noise with `KF`
+and `AF`. The command line has `--noise`, and an agent can ask for it and hold
+a circuit to a noise limit.
+([#208](https://github.com/repath-sim/repath/pull/208))
 
 ### 27 December 2026 — A drawn bus runs faster
 

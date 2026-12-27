@@ -952,7 +952,7 @@ impl AcResult {
 pub struct Simulator {
     pub config: SolverConfig,
     sys: LinearSystem,
-    x: Vec<f64>,
+    pub(crate) x: Vec<f64>,
     x_next: Vec<f64>,
     x_accepted: Vec<f64>,
     /// Longest step, in volts on any node, that Newton may take. Only the last
@@ -1165,7 +1165,7 @@ impl Simulator {
         }
     }
 
-    fn prepare(&mut self, circuit: &mut Circuit) -> Result<usize, SimError> {
+    pub(crate) fn prepare(&mut self, circuit: &mut Circuit) -> Result<usize, SimError> {
         if !circuit.is_built() {
             circuit.build();
         }
@@ -1342,7 +1342,7 @@ impl Simulator {
     ///
     /// Called where a failure leaves the engine, never inside the retries:
     /// the buffers still hold the last attempt, and it is read from them.
-    fn explain(&mut self, circuit: &mut Circuit, err: SimError) -> SimError {
+    pub(crate) fn explain(&mut self, circuit: &mut Circuit, err: SimError) -> SimError {
         match err {
             SimError::Singular { unknown, culprits } if culprits.is_empty() => {
                 let free = self.sys.undetermined();
@@ -1539,7 +1539,7 @@ impl Simulator {
         refined.is_ok()
     }
 
-    fn solve_operating_point(
+    pub(crate) fn solve_operating_point(
         &mut self,
         circuit: &mut Circuit,
         stats: &mut Stats,
@@ -3025,7 +3025,7 @@ impl Simulator {
     /// Start the logic, let it settle at t = 0, and put every bridge at the level
     /// its net settled to. Whatever the analog side is about to solve is solved
     /// around these levels, so it comes first, in every analysis.
-    fn bring_up_digital(&mut self, circuit: &mut Circuit) -> Result<(), SimError> {
+    pub(crate) fn bring_up_digital(&mut self, circuit: &mut Circuit) -> Result<(), SimError> {
         let bridged: Vec<NetId> = circuit.dacs().iter().map(|d| d.net).collect();
         circuit.digital.watch(bridged);
         circuit.digital.initialize();

@@ -228,29 +228,89 @@ export const BAUD_RATES = [
 	300, 600, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200, 230400, 250000, 500000, 1000000, 2000000
 ];
 
+/** The most bits a level lasts inside a frame: longer is an idle line. */
+const LONGEST_LEVEL = 12;
+/** A level shorter than this is no bit at any rate. */
+const SHORTEST_BIT = 2e-7;
+/** How many of the shortest lengths are tried as a bit of a rate that is none of the standard ones. */
+const OWN_RATES = 4;
+
+/** Where the timing of one line has got to. */
+export interface Timing {
+	level: 0 | 1 | null;
+	/** When the line last went from one level to the other; NaN while that is not known. */
+	since: number;
+	/** The last event timed. */
+	seen: number;
+}
+
+export const noTiming = (): Timing => ({ level: null, since: NaN, seen: -Infinity });
+
 /**
- * The baud rate of these lines: the shortest a level lasted is one bit. Taken as
- * a standard rate where it is within 4 % of one: an Uno's 115200 is 2 % fast.
+ * Add to `lengths` how long each level of the line lasted, from one change of
+ * level to the next, going on from `timing`. An event is not a change: a pin
+ * that floats reads high, so its transmitter starting to drive it changes
+ * nothing, and the time until then is no bit.
  */
-export function detectBaud(lines: ReadonlyArray<Line | undefined>): number | null {
-	return baudOf(Math.min(...lines.map((line) => (line ? shortestLevel(line.events) : Infinity))));
-}
-
-/** The shortest a level of these lasted: not counting what is too short to be a bit. */
-export function shortestLevel(events: readonly DigitalTransition[]): number {
-	let shortest = Infinity;
-	for (let k = 1; k < events.length; k++) {
-		const gap = events[k].time - events[k - 1].time;
-		if (gap > 2e-7 && gap < shortest) shortest = gap;
+export function levelLengths(line: Line, timing = noTiming(), lengths: number[] = []): number[] {
+	if (timing.seen === -Infinity) timing.level = level(line.opening);
+	for (const { time, state } of line.events) {
+		if (time <= timing.seen) continue;
+		timing.seen = time;
+		const next = level(state);
+		if (next === timing.level) continue;
+		const change = next !== null && timing.level !== null;
+		if (change && time - timing.since > SHORTEST_BIT) lengths.push(time - timing.since);
+		timing.since = change ? time : NaN;
+		timing.level = next;
 	}
-	return shortest;
+	return lengths;
 }
 
-export function baudOf(shortest: number): number | null {
-	if (shortest === Infinity) return null;
-	const rate = 1 / shortest;
+/** A standard rate where this is within 4 % of one: an Uno's 115200 is 2 % fast. */
+function standard(rate: number): number {
 	const near = BAUD_RATES.reduce((best, r) => (Math.abs(r - rate) < Math.abs(best - rate) ? r : best));
 	return Math.abs(near - rate) / near < 0.04 ? near : Math.round(rate);
+}
+
+/** How many of the lengths are a whole number of bits at this rate. */
+function fits(lengths: readonly number[], rate: number): number {
+	let count = 0;
+	for (const length of lengths) {
+		const bits = length * rate;
+		const whole = Math.round(bits);
+		if (whole >= 1 && whole <= LONGEST_LEVEL && Math.abs(bits - whole) <= Math.min(0.04 * whole, 0.3)) count++;
+	}
+	return count;
+}
+
+/**
+ * The baud rate most of these lengths fit: the slowest of those that fit nearly
+ * as many as the best, as a faster rate takes most of what a slower one does.
+ * Nearly is all but one in ten and no more than three, what one pulse that is no
+ * bit can spoil: such a pulse does not set the rate, and the single bits of a
+ * text that are few are not taken for it.
+ */
+export function baudOf(lengths: readonly number[]): number | null {
+	if (lengths.length === 0) return null;
+	const rates = new Set(BAUD_RATES);
+	let tried = 0;
+	let last = 0;
+	for (const length of [...lengths].sort((a, b) => a - b)) {
+		if (length <= last * 1.04) continue;
+		last = length;
+		rates.add(standard(1 / length));
+		if (++tried === OWN_RATES) break;
+	}
+	const scored = [...rates].map((rate) => ({ rate, count: fits(lengths, rate) }));
+	const best = Math.max(...scored.map((s) => s.count));
+	const enough = Math.max(Math.ceil(0.9 * best), best - 3);
+	return Math.min(...scored.filter((s) => s.count >= enough).map((s) => s.rate));
+}
+
+/** The baud rate of these lines. */
+export function detectBaud(lines: ReadonlyArray<Line | undefined>): number | null {
+	return baudOf(lines.flatMap((line) => (line ? levelLengths(line) : [])));
 }
 
 export function decodeUart(

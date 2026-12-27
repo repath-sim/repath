@@ -480,12 +480,39 @@ impl<T: Scalar> System<T> {
     /// Solve, leaving the matrix and right-hand side as they were stamped; the
     /// solution is written to `x`.
     pub fn solve_into(&mut self, x: &mut Vec<T>) -> Result<(), SolveError> {
-        debug_assert!(self.record.is_none(), "a pattern is not a system to solve");
-        let n = self.n;
         x.clear();
-        x.resize(n, T::ZERO);
+        x.resize(self.n, T::ZERO);
+        self.factorize()?;
+        if self.n > 0 {
+            self.substitute(x);
+        }
+        if x.iter().any(|v| !v.finite()) {
+            return Err(SolveError::NonFinite);
+        }
+        Ok(())
+    }
+
+    /// Solve `Aᵀ z = c` for the matrix as stamped, leaving its right-hand side
+    /// aside: the adjoint of the circuit, from which one solve gives the gain
+    /// from every source to one output.
+    pub fn solve_transposed_into(&mut self, c: &[T], z: &mut Vec<T>) -> Result<(), SolveError> {
+        debug_assert_eq!(c.len(), self.n);
+        z.clear();
+        z.resize(self.n, T::ZERO);
+        self.factorize()?;
+        if self.n > 0 {
+            self.substitute_transposed(c, z);
+        }
+        if z.iter().any(|v| !v.finite()) {
+            return Err(SolveError::NonFinite);
+        }
+        Ok(())
+    }
+
+    fn factorize(&mut self) -> Result<(), SolveError> {
+        debug_assert!(self.record.is_none(), "a pattern is not a system to solve");
         self.lu.failed = None;
-        if n == 0 {
+        if self.n == 0 {
             return Ok(());
         }
 
@@ -514,11 +541,6 @@ impl<T: Scalar> System<T> {
         } else {
             self.lu.counts.pivoted += 1;
             self.factor()?;
-        }
-        self.substitute(x);
-
-        if x.iter().any(|v| !v.finite()) {
-            return Err(SolveError::NonFinite);
         }
         Ok(())
     }
@@ -776,6 +798,28 @@ impl<T: Scalar> System<T> {
         }
     }
 
+    /// The same factors read the other way. With `P A Q = L U`, the transposed
+    /// system is `Uᵀ y = Qᵀ c` forwards and then `Lᵀ (P z) = y` backwards.
+    fn substitute_transposed(&mut self, c: &[T], z: &mut [T]) {
+        let n = self.n;
+        let lu = &mut self.lu;
+        for k in 0..n {
+            let mut v = c[lu.order[k]];
+            for q in lu.u_ptr[k]..lu.u_ptr[k + 1] {
+                v -= lu.u_val[q] * lu.y[lu.u_step[q]];
+            }
+            lu.y[k] = v / lu.u_diag[k];
+        }
+        for k in (0..n).rev() {
+            let mut v = lu.y[k];
+            // Rows below this step's pivot, all of them already solved for.
+            for q in lu.l_ptr[k]..lu.l_ptr[k + 1] {
+                v -= lu.l_val[q] * z[lu.l_row[q]];
+            }
+            z[lu.pivot_row[k]] = v;
+        }
+    }
+
     /// The unknowns that no equation pins down, after a solve that came back
     /// [`SolveError::Singular`]: largest share first, empty if the last solve
     /// did not fail that way.
@@ -934,6 +978,41 @@ mod tests {
         sys.solve_into(&mut x).unwrap();
         assert!((x[0] - 1.0).abs() < 1e-12);
         assert!((x[1] - 3.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_transposed_system_is_solved_from_the_same_factors() {
+        // Unsymmetric, with zero diagonals so that rows have to be exchanged and
+        // fill-in from a border, checked by putting the answer back.
+        let n = 40;
+        let mut sys = LinearSystem::new(n);
+        let mut entries = Vec::new();
+        for i in 0..n {
+            entries.push((i, (i + 1) % n, 2.0 + 0.1 * i as f64));
+            entries.push((i, (i * 7 + 3) % n, -0.5));
+            if i % 3 != 0 {
+                entries.push((i, i, 0.3));
+            }
+            entries.push((i, 0, 0.01));
+            entries.push((0, i, 0.02 * i as f64));
+        }
+        for &(r, c, v) in &entries {
+            sys.add(Some(r), Some(c), v);
+        }
+        let c: Vec<f64> = (0..n).map(|i| (i as f64 * 0.7).sin()).collect();
+        let mut z = Vec::new();
+        // Twice: a fresh factorization and a reused one.
+        for _ in 0..2 {
+            sys.solve_transposed_into(&c, &mut z).unwrap();
+            let mut back = vec![0.0; n];
+            for &(r, col, v) in &entries {
+                back[col] += v * z[r];
+            }
+            for i in 0..n {
+                assert!((back[i] - c[i]).abs() < 1e-9, "column {i}: {} for {}", back[i], c[i]);
+            }
+        }
+        assert_eq!(sys.factorizations().reused, 1);
     }
 
     #[test]

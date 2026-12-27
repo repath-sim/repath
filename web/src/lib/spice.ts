@@ -141,11 +141,10 @@ export interface Applied {
  * Parameters that are real, understood, and deliberately not applied.
  *
  * Kept apart from the ignored list so a report says something useful. A card's
- * `FC` is the same 0.5 this engine already uses and `KF` is about noise, which it
- * does not simulate; listing them as dropped would bury the ones that change the
- * answer under noise that does not.
+ * `FC` is the same 0.5 this engine already uses; listing it as dropped would
+ * bury the ones that change the answer under one that does not.
  */
-const HARMLESS = new Set(['FC', 'T_ABS', 'KF', 'AF']);
+const HARMLESS = new Set(['FC', 'T_ABS']);
 
 /**
  * The temperature parameters the engine holds at one value, which is SPICE's
@@ -194,7 +193,9 @@ const DIODE: Record<string, string> = {
 	VJ: 'vj',
 	M: 'm',
 	TT: 'tt',
-	EG: 'eg'
+	EG: 'eg',
+	KF: 'kf',
+	AF: 'af'
 };
 
 const BJT: Record<string, string> = {
@@ -211,7 +212,9 @@ const BJT: Record<string, string> = {
 	MJC: 'mjc',
 	TF: 'tf',
 	TR: 'tr',
-	XTB: 'xtb'
+	XTB: 'xtb',
+	KF: 'kf',
+	AF: 'af'
 };
 
 // The threshold is read in `mosfetFromCard`, where its sign is taken apart from
@@ -225,7 +228,9 @@ const MOSFET: Record<string, string> = {
 	L: 'l',
 	CGS: 'cgs',
 	CGD: 'cgd',
-	CDS: 'cds'
+	CDS: 'cds',
+	KF: 'kf',
+	AF: 'af'
 };
 
 /**

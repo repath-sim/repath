@@ -695,6 +695,34 @@ const BASE_CHARGE = [
 export const NMOS_KP = 0.1;
 export const PMOS_KP = 0.02;
 
+/**
+ * The excess noise of a junction or a channel, which no data sheet gives as the
+ * two numbers SPICE takes: off until they are set, as SPICE has it.
+ */
+const FLICKER: readonly ParamDef[] = [
+	{
+		key: 'kf',
+		label: 'Flicker noise (KF)',
+		unit: '',
+		default: 0,
+		min: 0,
+		advanced: true,
+		unset: true,
+		description: 'Noise analysis only. 0 is off.'
+	},
+	{
+		key: 'af',
+		label: 'Flicker exponent (AF)',
+		unit: '',
+		default: 1,
+		min: 0,
+		plain: true,
+		step: 0.1,
+		advanced: true,
+		unset: true
+	}
+];
+
 const GATE_CHARGE = [
 	{
 		key: 'cgd',
@@ -1926,6 +1954,7 @@ export const CATALOG: ComponentDef[] = [
 				min: 0,
 				description: 'Sets the reverse recovery.'
 			},
+			...FLICKER,
 			...SPICE_CARD
 		]
 	},
@@ -2497,6 +2526,7 @@ export const CATALOG: ComponentDef[] = [
 				description: 'Current below the threshold, usually 1 to 2. 0 is off.'
 			},
 			...GATE_CHARGE,
+			...FLICKER,
 			...SPICE_CARD
 		]
 	},
@@ -2527,6 +2557,7 @@ export const CATALOG: ComponentDef[] = [
 				min: 0
 			},
 			...GATE_CHARGE,
+			...FLICKER,
 			...SPICE_CARD
 		]
 	},
@@ -2549,6 +2580,7 @@ export const CATALOG: ComponentDef[] = [
 				description: 'Output resistance ≈ VAF / Ic.'
 			},
 			...BASE_CHARGE,
+			...FLICKER,
 			...SPICE_CARD
 		]
 	},
@@ -2578,6 +2610,7 @@ export const CATALOG: ComponentDef[] = [
 				nonZero: true
 			},
 			...BASE_CHARGE,
+			...FLICKER,
 			...SPICE_CARD
 		]
 	},
@@ -2699,6 +2732,36 @@ export const CATALOG: ComponentDef[] = [
 				unit: 'A',
 				default: 80e-9,
 				description: 'Makes an integrator drift.'
+			},
+			{
+				key: 'v_noise',
+				label: 'Input noise voltage',
+				unit: 'V/√Hz',
+				default: 20e-9,
+				min: 0,
+				advanced: true,
+				unset: true,
+				description: 'Noise analysis only.'
+			},
+			{
+				key: 'i_noise',
+				label: 'Input noise current',
+				unit: 'A/√Hz',
+				default: 0,
+				min: 0,
+				advanced: true,
+				unset: true,
+				description: 'At each input.'
+			},
+			{
+				key: 'noise_corner',
+				label: 'Noise corner',
+				unit: 'Hz',
+				default: 0,
+				min: 0,
+				advanced: true,
+				unset: true,
+				description: 'Below it, the voltage noise rises as 1/f.'
 			}
 		]
 	},

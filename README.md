@@ -160,6 +160,23 @@ instead of teleporting to +180° in the middle of the plot.
 Set one source's **AC drive** to 1 to make it the input; everything else supplies
 bias only.
 
+### Noise
+
+The **Noise** analysis linearizes around the same operating point, then finds how
+much noise reaches each plotted net: its density over frequency, the RMS over the
+band, the same referred back to an input source, and the share of each part.
+
+- A resistance makes thermal noise, 4kTR.
+- A junction makes shot noise, 2qI.
+- A MOSFET channel makes thermal noise, shot noise below threshold.
+- An op-amp has an input noise voltage, noise current and 1/f corner.
+- Diodes and transistors make flicker noise where **KF** is set; it is 0 by
+  default, as in SPICE.
+
+Sources, capacitors, inductors and logic are silent. The terminal resistances of
+a bipolar transistor are not modelled, so its noise at a low source resistance
+reads low.
+
 ### The digital side
 
 Nothing steps through time. Devices run only when an input changes, and schedule
@@ -305,8 +322,8 @@ would show you.
 | **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega), SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, step, see the variables |
 | **Blocks** | any part of a drawing boxed up as one part, edited inside, placed again and nested |
 | **Imported** | `.model` cards pasted onto a part, and `.subckt` definitions placed as one |
-| **Instruments** | voltage and current probes, a multimeter (volts, amperes, ohms, continuity) that loads the circuit as a real one does, a signal generator with a 50 Ω output, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot |
-| **Analyses** | DC operating point, mixed-signal transient, AC frequency sweep, tolerance sweep |
+| **Instruments** | voltage and current probes, a multimeter (volts, amperes, ohms, continuity) that loads the circuit as a real one does, a signal generator with a 50 Ω output, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot, noise plot |
+| **Analyses** | DC operating point, mixed-signal transient, AC frequency sweep, noise, tolerance sweep |
 
 ## Using the editor
 
@@ -473,6 +490,7 @@ npm ci && npm run build
 node dist/repath.mjs check circuit.repath
 node dist/repath.mjs run circuit.repath --signal "V(out)" --signal "I(R1)"
 node dist/repath.mjs run circuit.repath --ac --signal "V(out)" --at 1kHz
+node dist/repath.mjs run circuit.repath --noise --signal "V(out)"
 ```
 
 `--question` asks more, from a JSON file: buttons and knobs worked during the

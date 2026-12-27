@@ -7,6 +7,7 @@ use crate::bridge::{AdcBridge, DacBridge, LogicFamily};
 use crate::complex::{C64, ComplexSystem};
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
 use crate::element::{AcCtx, Element, Integration, NodeId, StampCtx, Tolerance};
+use crate::elements::semiconductor::TNOM;
 use crate::elements::{
     Capacitor, CurrentSource, Inductor, Resistor, SupplyCurrent, VoltageSource, Waveform,
 };
@@ -58,6 +59,8 @@ pub struct Circuit {
     pub digital: DigitalDomain,
     extra_unknowns: usize,
     built: bool,
+    /// Ambient, in kelvin, for the parts that carry no temperature of their own.
+    pub temperature: f64,
     /// Retunes not yet reached, in the order they fall due.
     retunes: Vec<Scheduled>,
     /// Supply currents a digital device decides: the device, and the element.
@@ -69,6 +72,7 @@ impl Circuit {
         Self {
             node_names: vec!["gnd".to_string()],
             node_lookup: HashMap::from([("gnd".to_string(), 0)]),
+            temperature: TNOM,
             ..Default::default()
         }
     }
