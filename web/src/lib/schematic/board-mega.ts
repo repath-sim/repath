@@ -209,9 +209,14 @@ export const ARDUINO_MEGA: ChipDef = {
 			target: { name: 'Mega', mcu: 'atmega2560', board: 'AVR_MEGA2560', variant: 'mega' }
 		}
 	],
-	analog: [...BUFFERED_L, ...powerLight('ON')],
-	// The I²C pins have 10 kΩ each on the board itself.
-	pullUps: { RESET: resetPullUp(10e3), D20: 10e3, D21: 10e3 },
+	analog: [
+		...BUFFERED_L,
+		...powerLight('ON'),
+		// On the board itself, so the two read high with nothing plugged in.
+		{ kind: 'resistor', a: '5V', b: 'D20', ohms: 10e3 },
+		{ kind: 'resistor', a: '5V', b: 'D21', ohms: 10e3 }
+	],
+	pullUps: { RESET: resetPullUp(10e3) },
 	optional: PLACES.filter((name) => name !== 'NC'),
 	boardNames: {
 		...Object.fromEntries(Object.entries(PORTS).map(([port, pin]) => [pin, port])),
