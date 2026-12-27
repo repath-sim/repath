@@ -290,6 +290,41 @@ function sizedForNoise(card: unknown): unknown {
 }
 
 
+/** The set a part is matched in, or null. Each copy of a block has sets of its own. */
+function matchedSet(instance: Instance): string | null {
+	const set = Math.round(num(instance, 'match', 0));
+	const block = instance.name.slice(0, instance.name.lastIndexOf('.') + 1);
+	return set > 0 ? `set ${block}${set}` : null;
+}
+
+const TOLERANCED = {
+	resistor: ['resistance', 1000],
+	capacitor: ['capacitance', 1e-6],
+	inductor: ['inductance', 1e-3],
+	potentiometer: ['resistance', 10e3]
+} as const;
+
+/** A part whose value its tolerance lets move. */
+export interface TolerancedPart {
+	name: string;
+	quantity: 'resistance' | 'capacitance' | 'inductance';
+	value: number;
+	percent: number;
+	/** The matched set it moves with. */
+	set: string | null;
+}
+
+/** The parts of a drawing that have a tolerance, those inside blocks too. */
+export function tolerancedParts(sheet: Schematic): TolerancedPart[] {
+	return unfoldBlocks(sheet).schematic.instances.flatMap((instance) => {
+		const found = TOLERANCED[instance.kind as keyof typeof TOLERANCED];
+		const percent = num(instance, 'tolerance', 0);
+		if (!found || percent <= 0) return [];
+		const [quantity, fallback] = found;
+		return [{ name: instance.name, quantity, value: num(instance, quantity, fallback), percent, set: matchedSet(instance) }];
+	});
+}
+
 /**
  * A part's value, drawn from inside its tolerance band.
  *
@@ -315,7 +350,8 @@ function drawn(instance: Instance, key: string, nominal: number, seed: number): 
 	// A small integer hash of the seed and this part's identity. Nothing
 	// cryptographic is needed; it only has to be well-spread and repeatable.
 	let h = (seed * 2654435761) >>> 0;
-	for (const text of [instance.name, key]) {
+	const set = matchedSet(instance);
+	for (const text of set ? [set] : [instance.name, key]) {
 		for (let i = 0; i < text.length; i++) {
 			h = (Math.imul(h ^ text.charCodeAt(i), 16777619) + 1) >>> 0;
 		}

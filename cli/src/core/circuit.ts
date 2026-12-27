@@ -60,6 +60,8 @@ export interface Circuit {
 	compiled: CompileResult;
 	/** Of a breadboard: the net of each hole, and what looks wrong on it. */
 	board?: { holeNet: ReadonlyMap<string, number>; mistakes: readonly BoardMistake[] };
+	/** Moves values in a netlist compiled again, for a run away from nominal. */
+	adjust?: (netlist: unknown) => unknown;
 	/** The parts, without the symbols a drawing adds. */
 	parts: Instance[];
 	nets: Net[];

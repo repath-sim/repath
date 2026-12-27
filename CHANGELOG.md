@@ -26,6 +26,19 @@ have them, and so do both halves of a potentiometer, the other side of a
 changeover switch or relay, and a transformer's secondary.
 ([#210](https://github.com/repath-sim/repath/pull/210))
 
+### 27 December 2026 — The worst case of your part tolerances
+
+**Find how low and how high a result can go.** A random sweep shows a spread,
+and can miss the corner that matters. **worst case**, beside it, takes one
+result, such as a voltage, a cut-off frequency, a gain or the noise, and gives
+its lowest and highest within the tolerances, the value of each part that takes
+it there, and how much each part counts. Where a result does not go one way with
+a part, as near a resonance, it says so. Parts given the same **Matched set**
+number now move together, in a random sample too. The command line and agents
+can hold a limit at the worst case, and a gain or phase read at one frequency is
+now worked out there, not read between points of the sweep.
+([#211](https://github.com/repath-sim/repath/pull/211))
+
 ### 27 December 2026 — Automatic baud finds the right rate
 
 **Decoding a sketch's serial port reads its text again.** Automatic baud took
