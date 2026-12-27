@@ -28,6 +28,14 @@ light arrows cut short, no colour. It was a dark smear over the healthy symbol.
 A breadboard has the same bolt across a grey lens, in 3D and flat. With reduced
 motion set on your system, the light fades and nothing moves.
 ([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+### 27 December 2026 — A ringing circuit keeps its time
+
+**An LC tank, a filter or a crystal now rings much closer to its frequency.**
+They ran 0.8 to 1.3 % slow; they now run 0.2 % slow or less. After 25 cycles an
+LC tank was 20 % of its swing from the truth, and is now within 5 %. A Colpitts
+oscillator that was 8.6 % out is 2.1 %. The simulator gives such a circuit more
+steps a cycle; every built-in example runs as before.
+([#213](https://github.com/repath-sim/repath/pull/213))
 
 ### 27 December 2026 — Current dots that do not jump
 

@@ -22,7 +22,8 @@
 //! # Timestep control
 //!
 //! The transient loop never steps over a discontinuity. Before each step it takes
-//! the minimum of: the local truncation error budget, the shortest feature of any
+//! the minimum of: the local truncation error budget, a fiftieth of the cycle of
+//! any state that is ringing, the shortest feature of any
 //! source waveform, the next waveform corner, the next digital change that reaches
 //! an analog node, and the end of any digital-to-analog ramp in flight.
 //!
