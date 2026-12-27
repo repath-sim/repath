@@ -2,15 +2,15 @@
 
 import { acTap } from '$lib/current';
 import { readBand } from './band';
-import { runFrequencySweep } from '$lib/engine';
-import { valueAt } from '$lib/measure';
+import { runFrequencySweep, type FrequencyRun } from '$lib/engine';
+import { cornersOf, valueAt } from '$lib/measure';
 import { drivesSweep } from '$lib/schematic/instruments';
 import { withoutInitialConditions } from '$lib/schematic/netlist';
 import type { Circuit } from './circuit';
 import { refuse, Refusal, type Fault } from './faults';
 import { held, type Held } from './limits';
 import { readWanted, type Asked } from './question';
-import { failed, mustCompile, readSignals, round } from './signals';
+import { failed, mustCompile, readSignals, round, type Signal } from './signals';
 
 /** Points to a decade: enough for a corner to be read to a fraction of a percent. */
 const PER_DECADE = 100;
@@ -66,52 +66,38 @@ export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<A
 
 	// A charge a part starts with belongs to a run in time, as in the app.
 	const netlist = withoutInitialConditions(circuit.compiled.netlist);
-	const run = await runFrequencySweep(netlist, start, stop, PER_DECADE, taps).catch((cause) => failed(circuit, cause));
+	const sweep = (from: number, to: number) =>
+		runFrequencySweep(netlist, from, to, PER_DECADE, taps).catch((cause) => failed(circuit, cause));
+	const run = await sweep(start, stop);
 	const { frequencies } = run;
+	// Read at its own frequency and not between points of the sweep, which
+	// lose the top of a sharp resonance.
+	const spots: FrequencyRun[] = [];
+	for (const f of wanted.at) spots.push(await sweep(f, f * (1 + 1e-6)));
 	const logs = frequencies.map((f) => Math.log10(f));
-	const phasor = (node: string) => {
-		const i = run.unknownNames.indexOf(`v(${node})`);
-		const zero = new Float64Array(frequencies.length);
-		return i < 0 ? { magnitude: zero, phase: zero } : { magnitude: run.magnitude[i], phase: run.phase[i] };
-	};
 	const readings: Record<string, AcReading> = {};
 	for (const signal of signals) {
 		if (signal.kind === 'logic') continue;
-		let read: Phasor;
-		if (signal.kind === 'current') {
-			const found = run.currents.get(signal.text);
-			if (!found) {
-				return refuse({ code: 'unknown_signal', at: wanted.signals.get(signal.text) ?? 'signals', message: `An ac sweep has no figure for ${signal.text}.` });
-			}
-			read = found;
-		} else {
-			const plus = phasor(signal.plus);
-			read = signal.minus === null ? plus : difference(plus, phasor(signal.minus));
+		const read = phasorOf(run, signal);
+		if (!read) {
+			return refuse({ code: 'unknown_signal', at: wanted.signals.get(signal.text) ?? 'signals', message: `An ac sweep has no figure for ${signal.text}.` });
 		}
 		const { magnitude, phase } = read;
-		const db = magnitude.map((m) => 20 * Math.log10(Math.max(m, 1e-15)));
-		let top = 0;
-		db.forEach((v, i) => {
-			if (v > db[top]) top = i;
-		});
-		const corners: number[] = [];
-		const line = db[top] - 10 * Math.log10(2);
-		for (let i = 1; i < db.length; i++) {
-			if (db[i - 1] > line === db[i] > line) continue;
-			const part = (line - db[i - 1]) / (db[i] - db[i - 1]);
-			corners.push(round(10 ** (logs[i - 1] + part * (logs[i] - logs[i - 1]))));
-		}
+		const decibels = (m: number) => 20 * Math.log10(Math.max(m, 1e-15));
+		const db = magnitude.map(decibels);
+		const { top, corners } = cornersOf(frequencies, db);
 		readings[signal.text] = {
 			unit: signal.kind === 'current' ? 'A' : 'V',
 			peak: { frequency_hz: round(frequencies[top]), gain_db: round(db[top]) },
-			corners_hz: corners.slice(0, 10),
+			corners_hz: corners.slice(0, 10).map(round),
 			...(wanted.at.length > 0
 				? {
-						at: wanted.at.map((f) => ({
-							frequency_hz: f,
-							gain_db: round(valueAt(logs, db, Math.log10(f))),
-							phase_deg: round(valueAt(logs, phase, Math.log10(f)))
-						}))
+						at: wanted.at.map((f, i) => {
+							const spot = phasorOf(spots[i], signal)!;
+							// The turns it has made by there are the sweep's to say.
+							const turns = Math.round((valueAt(logs, phase, Math.log10(f)) - spot.phase[0]) / 360);
+							return { frequency_hz: f, gain_db: round(decibels(spot.magnitude[0])), phase_deg: round(spot.phase[0] + 360 * turns) };
+						})
 					}
 				: {})
 		};
@@ -122,6 +108,18 @@ export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<A
 interface Phasor {
 	magnitude: Float64Array;
 	phase: Float64Array;
+}
+
+/** A voltage or a current in a sweep, or null for a current it did not tap. */
+function phasorOf(run: FrequencyRun, signal: Exclude<Signal, { kind: 'logic' }>): Phasor | null {
+	if (signal.kind === 'current') return run.currents.get(signal.text) ?? null;
+	const node = (name: string) => {
+		const i = run.unknownNames.indexOf(`v(${name})`);
+		const zero = new Float64Array(run.frequencies.length);
+		return i < 0 ? { magnitude: zero, phase: zero } : { magnitude: run.magnitude[i], phase: run.phase[i] };
+	};
+	const plus = node(signal.plus);
+	return signal.minus === null ? plus : difference(plus, node(signal.minus));
 }
 
 function difference(a: Phasor, b: Phasor): Phasor {

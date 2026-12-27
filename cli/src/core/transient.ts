@@ -115,7 +115,8 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 	let run: LiveRun;
 	try {
 		const heard = heardPins(circuit, buses);
-		const netlist = heard.size > 0 ? hearing(circuit, heard).netlist! : circuit.compiled.netlist;
+		const again = heard.size > 0 ? hearing(circuit, heard).netlist! : null;
+		const netlist = again === null ? circuit.compiled.netlist : (circuit.adjust?.(again) ?? again);
 		run = new LiveRun(netlist, step);
 	} catch (cause) {
 		return failed(circuit, cause);

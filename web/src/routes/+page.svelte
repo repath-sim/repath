@@ -8,6 +8,7 @@
 	import Scope from '$lib/components/Scope.svelte';
 	import Toolbar from '$lib/components/toolbar/Toolbar.svelte';
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
+	import WorstCase from '$lib/components/WorstCase.svelte';
 	import { say, t, tc } from '$lib/i18n';
 	import { Button, Pressable, Splitter, Toaster } from '$lib/ui';
 	import { overflowHint } from '$lib/ui/overflow';
@@ -614,6 +615,7 @@
 	</section>
 </div>
 
+<WorstCase />
 <CommandPalette
 	bind:open={finding}
 	context={{ share, fitToContent: () => schematic?.fitToContent() }}

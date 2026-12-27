@@ -1292,6 +1292,14 @@ class AppState {
 		return compileSchematic(schematic, kelvin, seed, this.logicFamily, [], this.heard);
 	}
 
+	/** Whether the worst-case panel is open. */
+	worstCaseOpen = $state(false);
+
+	/** The drawing compiled with every part at its marked value, whatever sample is on. */
+	compileMarked(): CompileResult {
+		return this.compileCircuit(this.schematic, 0);
+	}
+
 	/** The breadboard compiled, with where each hole's net is; null with no board, or with a block open. */
 	compiledBreadboard = $derived.by((): CompiledBreadboard | null => {
 		if (!this.breadboard || this.depth > 0) return null;
@@ -1449,7 +1457,7 @@ class AppState {
 	});
 
 	/** What a frequency sweep is asked to read for the current probes. */
-	private acTaps = $derived(
+	acTaps = $derived(
 		this.currentProbes.flatMap((probe) => {
 			const tap = acTap(probe.leads, probe.terms, this.schematic, this.compiled);
 			return tap ? [{ key: probe.key, ...tap }] : [];

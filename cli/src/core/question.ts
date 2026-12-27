@@ -47,14 +47,15 @@ export const QuestionShape = {
 		.describe(
 			'Buses to decode: "i2c", "spi", "uart", or with lines and format: "spi sck=U1.D13 mosi=U1.D11 mode=0"'
 		),
-	ac_start: Value.optional().describe('First frequency. Example: "10 Hz"'),
-	ac_stop: Value.optional().describe('Last frequency. Example: "1 MHz"'),
+	ac_start: Value.optional().describe('Example: "10 Hz"'),
+	ac_stop: Value.optional().describe('Example: "1 MHz"'),
 	noise_input: z.string().max(100).optional(),
 	dc_source: z.string().max(100).optional().describe('Source to sweep, if there is more than one'),
 	dc_start: Value.optional().describe('First value of it. Example: "0 V"'),
 	dc_stop: Value.optional().describe('Last value of it'),
 	dc_step: Value.optional(),
-	limits: z.array(LimitShape).max(SIGNAL_LIMIT).optional().describe('What to hold signals to; the answer says which passed')
+	limits: z.array(LimitShape).max(SIGNAL_LIMIT).optional().describe('What to hold signals to; the answer says which passed'),
+	worst_case: z.boolean().optional().describe('Hold limits at the worst of part tolerances; min, max optional')
 };
 
 export const QuestionSchema = z.strictObject(QuestionShape);
@@ -135,8 +136,11 @@ export function readWanted(circuit: Circuit, asked: Asked, analysis: Analysis, a
 			return [];
 		}
 		const here = limit.at === undefined ? undefined : place(limit.at, `limits.${i}.at`);
-		return readLimit(limit, here, analysis, `limits.${i}`, faults) ?? [];
+		return readLimit(limit, here, analysis, `limits.${i}`, faults, asked.worst_case) ?? [];
 	});
+	if (asked.worst_case && !asked.limits?.length) {
+		faults.push({ code: 'missing_field', at: 'limits', message: 'worst_case finds the range of each limit. Say which readings: a signal and a measure.' });
+	}
 	// A limit is on a signal like any other, so that one is read as well.
 	const signals = new Map<string, string>();
 	(asked.signals ?? []).forEach((text, i) => signals.set(text, `signals.${i}`));

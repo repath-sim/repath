@@ -184,7 +184,9 @@ function planTurns(circuit: Circuit, moves: ReadonlyArray<Move & { params: Param
 		const before = now.parts.find(({ name }) => name === part.name)!.params;
 		if (was) for (const key of Object.keys(params)) was[key] = before[key];
 		const next = readCircuit(withParams(now, part.name, params));
-		const changes = liveChanges(now.compiled.netlist, next.compiled.netlist);
+		// Away from nominal as the run is, or the knob would put every part back.
+		const netlist = circuit.adjust?.(next.compiled.netlist) ?? next.compiled.netlist;
+		const changes = liveChanges(now.compiled.netlist, netlist);
 		if (changes === null) {
 			faults.push({
 				code: 'not_live',
@@ -194,7 +196,7 @@ function planTurns(circuit: Circuit, moves: ReadonlyArray<Move & { params: Param
 			break;
 		}
 		for (const { element, change } of changes) works.push((run) => run.retune(element, change, at));
-		now = next;
+		now = { ...next, compiled: { ...next.compiled, netlist } };
 		turns.push({ at, meters: now.compiled.meters });
 	}
 	return works;
