@@ -64,10 +64,14 @@ const doubleRow = (i: number) => -ROW + 20 * i;
 const printX = (i: number) => (i < 5 ? 391 : 382);
 
 const PINS: Readonly<Record<string, BoardPin>> = Object.fromEntries<BoardPin>([
-	...row(LEFT, LEFT_TIPS, -EDGE).map(([name, tip]): [string, BoardPin] => [
-		name,
-		{ ...tip, hole: { x: tip.x + LEFT_HOLES - LEFT_TIPS, y: -ROW } }
-	]),
+	...row(LEFT, LEFT_TIPS, -EDGE).map(([name, tip]): [string, BoardPin] => {
+		const hole = { x: tip.x + LEFT_HOLES - LEFT_TIPS, y: -ROW };
+		// SCL and SDA have a programming header under their holes: their print is
+		// in the gap before it, or past it for a name that runs along the pin.
+		const print =
+			name === 'SCL' || name === 'SDA' ? { x: hole.x, y: -179, size: 6, onSide: { x: hole.x, y: -126 } } : undefined;
+		return [name, { ...tip, hole, ...(print && { print }) }];
+	}),
 	...row(RIGHT, RIGHT_START, -EDGE),
 	...row(BOTTOM, BOTTOM_START, EDGE),
 	// Out between the holes of the other column.
@@ -166,12 +170,18 @@ const ART = {
 		{ x: 52, y: -140, text: 'PWM', size: 8 },
 		{ x: 210, y: -140, text: 'COMMUNICATION', size: 8 },
 		// What the serial and I²C pins are for, over their numbers.
-		...['TX3', 'RX3', 'TX2', 'RX2', 'TX1', 'RX1', 'SDA', 'SCL'].map((text, i) => ({ x: 140 + 20 * i, y: -164, text, size: 7 })),
+		...['TX3', 'RX3', 'TX2', 'RX2', 'TX1', 'RX1', 'SDA', 'SCL'].map((text, i) => ({
+			x: 140 + 20 * i,
+			y: -164,
+			text,
+			size: 7,
+			onSide: { x: 140 + 20 * i, y: -158 }
+		})),
 		{ x: 288, y: 95, text: 'DIGITAL', size: 8 },
 		{ x: -60, y: 148, text: 'POWER', size: 8 },
-		{ x: 60, y: 148, text: 'ANALOG IN', size: 8 },
+		{ x: 60, y: 148, text: 'ANALOG IN', size: 8, onSide: { x: 60, y: 138 } },
 		{ x: 0, y: -13, text: 'ATmega2560', size: 10 },
-		{ x: -358, y: -147, text: 'RESET', size: 7 },
+		{ x: -358, y: -147, text: 'RESET', size: 6, onSide: { x: -358, y: -146 } },
 		{ x: -385, y: -90, text: 'USB', size: 8 },
 		{ x: 112, y: 29, text: 'ICSP', size: 7 },
 		{ x: -165, y: -78, text: 'TX', size: 7 },

@@ -20,6 +20,7 @@ import {
 	type GeneratorWave
 } from './instruments';
 import type { Instance } from './model';
+import { onScreen } from './screen';
 
 const MONO = 'ui-monospace, Consolas, monospace';
 /** A meter's grey-green glass and its black segments; a generator's dark one. */
@@ -70,11 +71,11 @@ function generatorScreen(painter: Painter, instance: Instance): void {
 
 /** The glass of a multimeter or a generator. A meter with no reading shows dashes. */
 export function drawInstrumentScreen(painter: Painter, instance: Instance, reading?: MeterReading | null): void {
-	painter.placed(instance, () => {
-		if (instance.kind === METER_KIND) {
-			const current = reading?.mode === meterMode(instance.params.mode) ? reading : blank(instance);
-			meterScreen(painter, instance, current);
-		}
-		else if (instance.kind === GENERATOR_KIND) generatorScreen(painter, instance);
-	});
+	// Text, so it reads as the rest of the sheet's does: level, or from the bottom up.
+	const angle = instance.rotation % 180 === 0 ? 0 : -90;
+	if (instance.kind === METER_KIND) {
+		const current = reading?.mode === meterMode(instance.params.mode) ? reading : blank(instance);
+		onScreen(painter, instance, METER_SCREEN, angle, () => meterScreen(painter, instance, current));
+	}
+	else if (instance.kind === GENERATOR_KIND) onScreen(painter, instance, GENERATOR_SCREEN, angle, () => generatorScreen(painter, instance));
 }

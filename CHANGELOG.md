@@ -15,6 +15,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — Screens that read right on a flipped part
+
+**A flipped part no longer mirrors what is on its screen.** The multimeter and
+the generator read level, or from the bottom up on a part turned a quarter; an
+LCD, an OLED, a matrix and a seven-segment display turn with the part. **Pin
+names keep apart on turned parts**: on modules, chips and boards they no longer
+run into each other or across a case.
+([#217](https://github.com/repath-sim/repath/pull/217))
+
 ### 27 December 2026 — An LED that burns out looks like it
 
 **You can see an LED burn out, and what is left is still an LED.** It gets

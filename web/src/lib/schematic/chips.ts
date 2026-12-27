@@ -239,7 +239,7 @@ export interface BoardPin {
 	/** Its hole, where that is not `lead` straight in from the tip. */
 	hole?: { x: number; y: number };
 	/** The middle of its print, where that is not `inset` in from the hole. */
-	print?: { x: number; y: number };
+	print?: { x: number; y: number; size?: number; onSide?: { x: number; y: number } };
 	/** Its lead as SVG path data, where that is not one line from the tip to the hole. */
 	path?: string;
 }
@@ -280,7 +280,7 @@ export interface BoardShape {
 	art: {
 		strokes: readonly string[];
 		fills: readonly string[];
-		print: ReadonlyArray<{ x: number; y: number; text: string; size: number }>;
+		print: ReadonlyArray<{ x: number; y: number; text: string; size: number; onSide?: { x: number; y: number } }>;
 	};
 }
 

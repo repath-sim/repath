@@ -156,10 +156,10 @@ const UNO_ART = {
 	),
 	print: [
 		{ x: -120, y: 10, text: 'UNO', size: 15 },
-		{ x: 110, y: -144, text: 'DIGITAL (PWM ~)', size: 8 },
+		{ x: 110, y: -144, text: 'DIGITAL (PWM ~)', size: 8, onSide: { x: 110, y: -122 } },
 		{ x: -30, y: 144, text: 'POWER', size: 8 },
 		{ x: 130, y: 144, text: 'ANALOG IN', size: 8 },
-		{ x: 80, y: 86, text: 'ATmega328P', size: 10 },
+		{ x: 80, y: 86, text: 'ATmega328P', size: 8 },
 		{ x: -184, y: -50, text: 'RESET', size: 7 },
 		{ x: -236, y: -130, text: 'USB', size: 8 },
 		{ x: 226, y: 32, text: 'ICSP', size: 7 }
