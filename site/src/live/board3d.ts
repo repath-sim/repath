@@ -73,8 +73,8 @@ export async function openBoard(
 		onError,
 		rate: () => 1
 	});
-	const { connectivity, names, portFlow } = board.compiled;
-	const flow = prepareFlow(board.lowered.schematic, connectivity, names, acquisition.capture.run(), undefined, portFlow);
+	const { connectivity, names, portFlow, netlist } = board.compiled;
+	const flow = prepareFlow(board.lowered.schematic, connectivity, names, acquisition.capture.run(), undefined, portFlow, netlist);
 
 	function sample() {
 		const run = acquisition.capture.run();

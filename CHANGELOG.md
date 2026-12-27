@@ -29,6 +29,12 @@ A breadboard has the same bolt across a grey lens, in 3D and flat. With reduced
 motion set on your system, the light fades and nothing moves.
 ([#215](https://github.com/repath-sim/repath/pull/215))
 
+### 27 December 2026 — Current dots on the project's page, and on a turned meter
+
+**The dots on the project's page move as the app's do.** And a multimeter lying
+on its side no longer has them over the name of its COM jack.
+([#214](https://github.com/repath-sim/repath/pull/214))
+
 ### 27 December 2026 — A ringing circuit keeps its time
 
 **An LC tank, a filter or a crystal now rings much closer to its frequency.**

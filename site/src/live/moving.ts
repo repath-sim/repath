@@ -1,26 +1,28 @@
 /** What a run looks like at an instant: the state the app's live layer is drawn from, kept between frames. */
 
 import type { Vec2 } from '$lib/canvas/geometry';
-import { createAnimationState, forget } from '$lib/schematic/animate';
 import type { Theme } from '$lib/schematic/draw';
 import { tick, type DynamicView } from '$lib/schematic/dynamic';
 import type { TransientRun } from '$lib/engine';
-import { prepareFlow, rescale, sampleFlow, sampleIndexAt, type FlowContext } from '$lib/schematic/flow';
+import { prepareFlow, type FlowContext } from '$lib/schematic/flow';
 import type { Schematic } from '$lib/schematic/model';
 import type { compileSchematic } from '$lib/schematic/netlist';
+import { createFlowPlayer, operatedAt } from '$lib/schematic/player';
 
 export interface Subject {
 	schematic: Schematic;
 	compiled: ReturnType<typeof compileSchematic>;
 	junctions: readonly Vec2[];
 	running: boolean;
+	/** When a part was operated, for one that can be. */
+	operationsOf?: (id: string) => readonly number[];
 }
 
 export class Moving {
 	private flow: FlowContext | null = null;
 	private planned: unknown = null;
-	private last: number | null = null;
-	private readonly animation = createAnimationState();
+	private last = 0;
+	private readonly player = createFlowPlayer();
 	/** Whether the current is drawn moving. */
 	dots = true;
 
@@ -40,31 +42,32 @@ export class Moving {
 		this.planned = null;
 	}
 
-	forget(): void {
-		forget(this.animation);
-	}
-
 	at(subject: Subject, result: TransientRun, now: number): DynamicView {
 		const { schematic, compiled, junctions, running } = subject;
 		if (this.planned !== compiled.connectivity || !this.flow) {
 			this.planned = compiled.connectivity;
-			this.flow = prepareFlow(schematic, compiled.connectivity, compiled.names, result, undefined, compiled.portFlow);
-			forget(this.animation);
-			this.last = null;
+			const { connectivity, names, portFlow, netlist } = compiled;
+			this.flow = prepareFlow(schematic, connectivity, names, result, undefined, portFlow, netlist);
+			this.player.rest();
+			this.player.restart();
+		} else if (now < this.last) {
+			// A run started over: nothing has moved, rather than all of it backwards.
+			this.player.restart();
 		}
-		const { flow } = this;
-		if (this.last !== null && now < this.last) {
-			this.last = null;
-			forget(this.animation);
-		}
-		const index = sampleIndexAt(result.time, now);
-		const since = this.last === null ? index : sampleIndexAt(result.time, this.last);
-		rescale(flow, result, sampleIndexAt(result.time, now - this.span), index);
+		this.last = now;
+		// The dots go by the reader's clock, as in the app.
+		const { flow: frame, wall, multiple } = this.player.frame(this.flow, result, {
+			time: now,
+			window: this.span,
+			rate: 1 / this.slowed,
+			speed: 1,
+			operated: operatedAt(schematic.instances, now, subject.operationsOf ?? (() => []))
+		});
 		const view: DynamicView = {
 			schematic,
-			frame: sampleFlow(flow, result, index, since),
-			context: flow,
-			animation: this.animation,
+			frame,
+			context: this.flow,
+			animation: this.player.animation,
 			netOfPoint: compiled.connectivity.netOfPoint,
 			junctions,
 			showVoltage: true,
@@ -83,9 +86,7 @@ export class Moving {
 			selection: NOTHING,
 			selectionColour: this.theme.selection
 		};
-		// The dots go by the reader's clock, as in the app.
-		tick(view, (now - (this.last ?? now)) * this.slowed);
-		this.last = now;
+		tick(view, wall, multiple);
 		return view;
 	}
 }
