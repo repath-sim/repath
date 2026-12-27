@@ -31,7 +31,7 @@ and you can scroll up to read what came before.
 
 In the debugger, the functions that called the one you stopped in are no longer
 lost where the compiler ends a function with a jump to another.
-([#193](https://github.com/repath-sim/repath/pull/193))
+([#194](https://github.com/repath-sim/repath/pull/194))
 
 ### 26 December 2026 — Wires go over what they cross
 
