@@ -68,6 +68,8 @@ export interface BurnStep {
 	from: number | null;
 	/** Whether the run carried it from there to here, and not a hand. */
 	played: boolean;
+	/** Seconds since the last frame, by the clock: a run too heavy for its speed goes slower than `rate`. */
+	watched: number;
 	window: number;
 	rate: number;
 	/** No light to show, or no motion wanted: the symbol at once. */
@@ -98,12 +100,13 @@ export function followBurns(burns: Burns, step: BurnStep): boolean {
 			continue;
 		}
 		const last = progress.get(id);
-		if (time === from && last !== undefined) continue;
-		if (step.played && from !== null && time > from) {
-			const watched = Math.min(since, time - from) / Math.max(rate, 1e-15);
-			progress.set(id, (last ?? 0) + Math.min(watched, MAX_STEP) / burnSeconds(rate, window));
+		if (step.played && from !== null) {
+			// Of the frame it failed in, only what came after.
+			const part = time > from ? Math.min(since / (time - from), 1) : 1;
+			progress.set(id, (last ?? 0) + Math.min(step.watched * part, MAX_STEP) / burnSeconds(rate, window));
 			continue;
 		}
+		if (time === from && last !== undefined) continue;
 		const there = burnAt(since, window);
 		if (last === undefined) progress.set(id, there);
 		else progress.set(id, from !== null && time < from ? Math.min(last, there) : Math.max(last, there));

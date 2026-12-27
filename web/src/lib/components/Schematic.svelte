@@ -623,6 +623,7 @@
 					speed: typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1,
 					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id)),
 					playing: app.playing,
+					clock: performance.now() / 1000,
 					burnouts: burnoutMap,
 					quiet: !app.showLight || stillness.matches
 				});

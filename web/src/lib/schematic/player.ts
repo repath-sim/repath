@@ -33,6 +33,8 @@ export interface Instant {
 	operated: string;
 	/** Whether the run is going on. */
 	playing: boolean;
+	/** The clock on the wall, in seconds. */
+	clock: number;
 	/** The parts that failed in the run, by id. */
 	burnouts: ReadonlyMap<string, Burnout>;
 	/** Whether a burnt LED is just burnt: no light is shown, or no motion wanted. */
@@ -88,6 +90,7 @@ export interface FlowPlayer {
 export function createFlowPlayer(): FlowPlayer {
 	const animation = createAnimationState();
 	let last: number | null = null;
+	let clock: number | null = null;
 	let operated: string | null = null;
 	/** The newest sample there was on the last frame. */
 	let reached = Infinity;
@@ -96,6 +99,7 @@ export function createFlowPlayer(): FlowPlayer {
 		animation,
 		restart() {
 			last = null;
+			clock = null;
 		},
 		rest() {
 			operated = null;
@@ -147,10 +151,13 @@ export function createFlowPlayer(): FlowPlayer {
 			const burnt = followBurns(animation.burns, {
 				...now,
 				from,
-				// On the newest sample, only new ones carry the playhead forward. From
-				// anywhere else it was put there, or is catching up with the run.
-				played: began || (from !== null && from >= reached)
+				// On the newest sample, only new ones carry the playhead forward, and
+				// it waits there for them. From anywhere else it was put there, or is
+				// catching up with the run.
+				played: began || (from !== null && from >= reached && (now.time > from || (now.playing && now.time === from))),
+				watched: clock === null ? now.time / Math.max(now.rate, 1e-9) : now.clock - clock
 			});
+			clock = now.clock;
 			reached = run.time[run.time.length - 1] ?? 0;
 			last = now.time;
 
