@@ -15,6 +15,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — A lighter embed
+
+**An embedded circuit appears after a quarter less to download:** 227 kB of
+scripts where it took 298. The scope is fetched when there is something to plot,
+and the menus of the editor are not fetched for a circuit that has none.
+([#197](https://github.com/repath-sim/repath/pull/197))
+
 ### 27 December 2026 — A long window keeps its past
 
 **The scope shows the whole of a long window.** It keeps a fixed number of samples,

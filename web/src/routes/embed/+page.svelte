@@ -12,7 +12,6 @@
 	import { resolve } from '$app/paths';
 	import Breadboard from '$lib/components/Breadboard.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
-	import Scope from '$lib/components/Scope.svelte';
 	import { embedOptions } from '$lib/embed';
 	import { ensureEngine } from '$lib/engine';
 	import { t } from '$lib/i18n';
@@ -202,7 +201,12 @@
 						<li style:color={probe.colour}>{probe.label}</li>
 					{/each}
 				</ul>
-				<Scope bare />
+				<!-- Fetched when there is something to plot: most embeds never show it. -->
+				{#await import('$lib/components/Scope.svelte') then { default: Scope }}
+					<Scope bare />
+				{:catch}
+					<p class="problem" role="alert">{t('Cannot load the scope. Reload the page.')}</p>
+				{/await}
 			</div>
 		{/if}
 		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}

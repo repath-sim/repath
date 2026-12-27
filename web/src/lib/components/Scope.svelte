@@ -1190,7 +1190,7 @@
 	});
 </script>
 
-<div class="scope" class:bare>
+<div class="scope" class:bare data-scope>
 	{#if app.analysis === 'frequency'}
 		<BodePlot />
 	{:else if app.analysis === 'dc'}

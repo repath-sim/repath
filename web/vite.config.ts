@@ -29,6 +29,15 @@ export default defineConfig({
 	define: { __APP_VERSION__: JSON.stringify(version), __APP_COMMIT__: JSON.stringify(commit()) },
 	server: { host },
 	preview: { host },
+	build: {
+		rolldownOptions: {
+			// `$lib/ui` is one door to all the components, and a page that took a button
+			// got every one with it: the embed paid for menus it never opens.
+			treeshake: {
+				moduleSideEffects: [{ test: /[\\/]src[\\/]lib[\\/]ui[\\/][^?]*\.(svelte|ts)$/, sideEffects: false }]
+			}
+		}
+	},
 	plugins: [
 		tailwindcss(),
 		sveltekit({
