@@ -21,6 +21,15 @@ then. Each group's date is the day its last entry reached `main`.
 on its side no longer has them over the name of its COM jack.
 ([#214](https://github.com/repath-sim/repath/pull/214))
 
+### 27 December 2026 — A ringing circuit keeps its time
+
+**An LC tank, a filter or a crystal now rings much closer to its frequency.**
+They ran 0.8 to 1.3 % slow; they now run 0.2 % slow or less. After 25 cycles an
+LC tank was 20 % of its swing from the truth, and is now within 5 %. A Colpitts
+oscillator that was 8.6 % out is 2.1 %. The simulator gives such a circuit more
+steps a cycle; every built-in example runs as before.
+([#213](https://github.com/repath-sim/repath/pull/213))
+
 ### 27 December 2026 — Current dots that do not jump
 
 **The dots that show current run evenly along a circuit.** Wires, corners and

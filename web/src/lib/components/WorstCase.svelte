@@ -220,15 +220,15 @@
 			<dl class="grid grid-cols-3 gap-2 text-center" data-worst-case>
 				<div>
 					<dt class="text-muted">{t('Lowest')}</dt>
-					<dd class="font-mono text-ui">{figure(range.min.value, current.unit)}</dd>
+					<dd class="m-0 font-mono text-ui">{figure(range.min.value, current.unit)}</dd>
 				</div>
 				<div>
 					<dt class="text-muted">{t('Nominal')}</dt>
-					<dd class="font-mono text-ui">{figure(range.nominal[0], current.unit)}</dd>
+					<dd class="m-0 font-mono text-ui">{figure(range.nominal[0], current.unit)}</dd>
 				</div>
 				<div>
 					<dt class="text-muted">{t('Highest')}</dt>
-					<dd class="font-mono text-ui">{figure(range.max.value, current.unit)}</dd>
+					<dd class="m-0 font-mono text-ui">{figure(range.max.value, current.unit)}</dd>
 				</div>
 			</dl>
 			<table class="w-full border-collapse">
