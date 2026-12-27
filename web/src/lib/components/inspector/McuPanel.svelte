@@ -2,11 +2,19 @@
 	import type { LineEnding } from '$lib/schematic/serial';
 
 	/**
-	 * What each chip's monitor was last set to, by name: the panel is rebuilt
-	 * whenever the selection changes, and a monitor that forgot its baud rate
-	 * every time would be set again on every look at it.
+	 * What each chip's monitor was last set to, by the converter it is on: the
+	 * panel is rebuilt whenever the selection changes, and a monitor that forgot
+	 * its baud rate every time would be set again on every look at it.
 	 */
 	const monitors = new Map<string, { baud: number; ending: LineEnding }>();
+	/** The port each chip's monitor was last on. */
+	const ports = new Map<string, number>();
+
+	/** Which ports the numbered pins are, by the engine's name for the chip: those that run in order. */
+	const PORT_PINS: Readonly<Record<string, readonly string[]>> = {
+		atmega328p: ['D0–7 = PD0–7', 'D8–13 = PB0–5', 'A0–5 = PC0–5'],
+		atmega2560: ['A0–7 = PF0–7', 'A8–15 = PK0–7', 'D22–29 = PA0–7', 'D37–30 = PC0–7', 'D49–42 = PL0–7']
+	};
 </script>
 
 <script lang="ts">
@@ -14,15 +22,17 @@
 	import { t, tr } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { Button, Select, TextArea, TextInput } from '$lib/ui';
-	import { FLASH_BYTES, isUnsimulated, unsimulatedMessage } from '$lib/schematic/chips-mcu';
+	import { isUnsimulated, mcuFacts, mcuModel, mcuPin, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 	import { readFirmware } from '$lib/schematic/firmware';
-	import type { Instance } from '$lib/schematic/model';
+	import { chipOf, type Instance } from '$lib/schematic/model';
 	import {
 		BAUD_RATES,
 		DEFAULT_BAUD,
 		DEFAULT_LINE_ENDING,
 		LINE_ENDINGS,
-		baudMismatch
+		baudMismatch,
+		serialPortName,
+		usbSerialName
 	} from '$lib/schematic/serial';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
@@ -38,9 +48,11 @@
 	 */
 	let { instance }: { instance: Instance } = $props();
 
+	const chip = $derived(chipOf(instance.kind));
+	const facts = $derived(mcuFacts(chip));
 	const text = $derived(String(instance.params.firmware ?? ''));
 	const loaded = $derived(text.trim() !== '');
-	const summary = $derived(loaded ? readFirmware(text, FLASH_BYTES) : null);
+	const summary = $derived(loaded ? readFirmware(text, facts.flash) : null);
 	const log = $derived(app.mcuLogs[instance.name]);
 	/** A run is going or has been, so there is a log to show, empty or not. */
 	const ran = $derived(app.capture !== null);
@@ -65,13 +77,6 @@
 		}
 	}
 
-	/** The newest line in view as bytes come in, the way a serial monitor scrolls. */
-	let monitor: HTMLPreElement | undefined = $state();
-	$effect(() => {
-		void log?.text;
-		if (monitor) monitor.scrollTop = monitor.scrollHeight;
-	});
-
 	/** On the same timer as the memory contents, for the same reason. */
 	let settling: ReturnType<typeof setTimeout> | undefined;
 
@@ -79,23 +84,30 @@
 	let typed = $state('');
 	let baud = $state(DEFAULT_BAUD);
 	let ending = $state<LineEnding>(DEFAULT_LINE_ENDING);
+	let port = $state(0);
 	/** Whose settings are showing: the panel can be handed another chip without being rebuilt. */
 	let shown: string | null = null;
 	$effect.pre(() => {
 		if (instance.name === shown) return;
 		shown = instance.name;
-		const remembered = monitors.get(instance.name);
+		const last = ports.get(instance.name) ?? 0;
+		listen(last < facts.serial.length ? last : 0);
+	});
+	function listen(to: number) {
+		port = to;
+		ports.set(instance.name, to);
+		const remembered = monitors.get(usbSerialName(instance.name, to));
 		baud = remembered?.baud ?? DEFAULT_BAUD;
 		ending = remembered?.ending ?? DEFAULT_LINE_ENDING;
-	});
+	}
 	function choose(next: { baud?: number; ending?: LineEnding }) {
 		baud = next.baud ?? baud;
 		ending = next.ending ?? ending;
-		monitors.set(instance.name, { baud, ending });
+		monitors.set(usbSerialName(instance.name, port), { baud, ending });
 	}
 	/** A run to send into: going or paused, as long as it is still there. */
 	const live = $derived(app.acquiring !== null && app.analysis === 'transient');
-	const listening = $derived(log?.listening ?? null);
+	const listening = $derived(log?.listening[port] ?? null);
 	const garbled = $derived(listening !== null && baudMismatch(baud, listening));
 	const baudItems = BAUD_RATES.map((rate) => ({
 		value: String(rate),
@@ -103,8 +115,15 @@
 	}));
 	const endingItems = $derived(LINE_ENDINGS.map((e) => ({ value: e.id, label: tr(e.label) })));
 
+	/** Which ports have sent something, as text: it is the same from frame to frame, so the open list is not drawn again under the pointer. */
+	const heard = $derived(facts.serial.map((_, n) => (log?.text[n] ? '•' : '-')).join(''));
+	/** A dot by each of those: a sketch may print on another than the one shown. */
+	const portItems = $derived(
+		facts.serial.map((_, n) => ({ value: String(n), label: heard[n] === '•' ? `${serialPortName(n)} •` : serialPortName(n) }))
+	);
+
 	function send() {
-		if (app.sendSerial(instance.name, typed, ending, baud)) typed = '';
+		if (app.sendSerial(instance.name, port, typed, ending, baud)) typed = '';
 	}
 </script>
 
@@ -118,7 +137,7 @@
 		<p class={problem} role="alert">{t('Not a valid program: {reason}.', { reason: summary.problem })}</p>
 	{:else if summary}
 		<p class={hint}>
-			<Message text={'{used} of {available}.'} available={FLASH_BYTES.toLocaleString('en')}>
+			<Message text={'{used} of {available}.'} available={facts.flash.toLocaleString('en')}>
 				{#snippet used()}<strong class="text-fg">{t('{size} bytes', { size: summary.bytes.toLocaleString('en') })}</strong>{/snippet}
 			</Message>
 		</p>
@@ -181,8 +200,7 @@
 		</Message>
 	</p>
 	<p class={hint}>
-		<span class="whitespace-nowrap">D0–7 = PD0–7</span> · <span class="whitespace-nowrap">D8–13 = PB0–5</span> ·
-		<span class="whitespace-nowrap">A0–5 = PC0–5</span>
+		{#each PORT_PINS[mcuModel(chip)] as pins, i (pins)}{i > 0 ? ' · ' : ''}<span class="whitespace-nowrap">{pins}</span>{/each}
 	</p>
 </section>
 
@@ -192,7 +210,7 @@
 		<ul class="m-0 flex list-none flex-col gap-1 p-0">
 			{#each circuit as notice (notice.peripheral)}
 				<li class={hint}>
-					<span class="text-fg">{unsimulatedMessage(notice.peripheral)}</span>
+					<span class="text-fg">{unsimulatedMessage(notice.peripheral, chip)}</span>
 					{t('First at {time}.', { time: formatWithUnit(notice.time, 's', 4) })}
 				</li>
 			{/each}
@@ -206,7 +224,7 @@
 		<ul class="m-0 flex list-none flex-col gap-1 p-0">
 			{#each unsimulated as notice (notice.peripheral)}
 				<li class={hint}>
-					<span class="text-fg">{unsimulatedMessage(notice.peripheral)}</span>
+					<span class="text-fg">{unsimulatedMessage(notice.peripheral, chip)}</span>
 					{t('First at {time}.', { time: formatWithUnit(notice.time, 's', 4) })}
 				</li>
 			{/each}
@@ -217,7 +235,12 @@
 
 {#if ran && loaded && !summary?.problem}
 	<section class="flex flex-col gap-1.5">
-		<h3 class={sectionTitle}>{t('Serial')}</h3>
+		<div class="flex items-center justify-between gap-2">
+			<h3 class={sectionTitle}>{t('Serial')}</h3>
+			{#if facts.serial.length > 1}
+				<Select size="sm" items={portItems} value={String(port)} onChange={(value) => listen(Number(value))} aria-label={t('Serial port')} />
+			{/if}
+		</div>
 		{#if log?.fault}
 			<p class={problem} role="alert">
 				{t('Stopped at {time}: {reason}.', {
@@ -226,10 +249,10 @@
 				})}
 			</p>
 		{/if}
+		<!-- Turned over, so that the newest line stays in view with nothing scrolling it: a scroll closes any list that is open. -->
 		<pre
-			bind:this={monitor}
 			aria-label={t('Serial output')}
-			class="m-0 max-h-40 min-h-12 overflow-auto rounded-control border border-border bg-canvas px-2 py-1.5 font-mono text-3xs leading-normal whitespace-pre-wrap break-all text-fg">{log?.text ?? ''}</pre>
+			class="m-0 flex max-h-40 min-h-12 flex-col-reverse overflow-auto rounded-control border border-border bg-canvas px-2 py-1.5 font-mono text-3xs leading-normal whitespace-pre-wrap break-all text-fg"><span class="mb-auto">{log?.text[port] ?? ''}</span></pre>
 		<form
 			class="flex gap-1.5"
 			onsubmit={(e) => {
@@ -237,7 +260,7 @@
 				send();
 			}}
 		>
-			<label class={fieldBox}>
+			<label class={[fieldBox, 'min-w-0']}>
 				<TextInput
 					class={fieldInput}
 					bind:value={typed}
@@ -276,8 +299,11 @@
 				})}
 			</p>
 		{:else if log && listening === null}
-			<p class={hint}>{t('Receiver off: input is ignored. Serial.begin() turns it on.')}</p>
+			<p class={hint}>{t('Receiver off: input is ignored. {port}.begin() turns it on.', { port: serialPortName(port) })}</p>
 		{/if}
-		<p class={hint}>{t("Output: TX (D1), at the program's baud. Input: RX (D0), at the baud set here.")}</p>
+		<p class={hint}>{t("Output: TX ({tx}), at the program's baud. Input: RX ({rx}), at the baud set here.", {
+				tx: mcuPin(chip, facts.serial[port].tx),
+				rx: mcuPin(chip, facts.serial[port].rx)
+			})}</p>
 	</section>
 {/if}

@@ -1,6 +1,6 @@
 /** Programs in the microcontrollers of a circuit: a sketch, and the HEX file made from it. */
 
-import { DEFAULT_CLOCK, FLASH_BYTES } from '$lib/schematic/chips-mcu';
+import { DEFAULT_CLOCK, mcuFacts } from '$lib/schematic/chips-mcu';
 import { readFirmware } from '$lib/schematic/firmware';
 import { mcuBlock, type SketchTarget } from '$lib/schematic/chips';
 import { chipOf, type Instance } from '$lib/schematic/model';
@@ -20,7 +20,7 @@ export function programsIn({ parts }: Circuit): Record<string, ProgramOf> {
 	return Object.fromEntries(
 		parts.filter((part) => isProgrammable(part) && String(part.params.firmware).trim() !== '').map((part) => {
 			const sketch = String(part.params.sketch ?? '');
-			const { bytes } = readFirmware(String(part.params.firmware), FLASH_BYTES);
+			const { bytes } = readFirmware(String(part.params.firmware), mcuFacts(chipOf(part.kind)).flash);
 			return [part.name, { bytes, ...(sketch ? { sketch } : {}) }];
 		})
 	);
@@ -31,7 +31,7 @@ export function chipToProgram({ parts }: Circuit, name?: string): { name: string
 	const chips = parts.filter(isProgrammable);
 	const names = chips.map((chip) => chip.name);
 	if (chips.length === 0) {
-		refuse({ code: 'no_chip', at: 'part', message: 'Nothing here runs a program. Add an ic:ArduinoUno, an ic:ArduinoNano or an ic:ATmega328P first.' });
+		refuse({ code: 'no_chip', at: 'part', message: 'Nothing here runs a program. Add an ic:ArduinoUno, an ic:ArduinoNano, an ic:ArduinoMega or an ic:ATmega328P first.' });
 	}
 	const chip = name === undefined && chips.length === 1 ? chips[0] : chips.find((other) => other.name === name);
 	if (!chip) {
@@ -49,7 +49,7 @@ export function chipToProgram({ parts }: Circuit, name?: string): { name: string
 
 /** Put a program in a chip. Nothing else of the document changes. */
 export function program(circuit: Circuit, name: string, { hex, sketch }: { hex: string; sketch?: string }): { text: string; bytes: number } {
-	const { bytes, problem } = readFirmware(hex, FLASH_BYTES);
+	const { bytes, problem } = readFirmware(hex, mcuFacts(chipOf(circuit.parts.find((part) => part.name === name)?.kind ?? '')).flash);
 	if (problem || bytes === 0) {
 		refuse({ code: 'bad_hex', at: 'hex', message: problem ? `This is not Intel HEX the chip can hold: ${problem}.` : 'The program is empty.' });
 	}

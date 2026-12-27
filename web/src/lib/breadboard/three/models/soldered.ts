@@ -1,7 +1,7 @@
 /**
  * The things soldered on a circuit board, each made for the place and the
  * size one board has it: sockets, chips, a reset button, pins, and the small
- * parts between them. `uno.ts` and `nano.ts` say what is where.
+ * parts between them. `uno.ts`, `nano.ts` and `mega.ts` say what is where.
  *
  * In the board's own frame: `x` and `z` from its centre, as its art has
  * them, and heights above its top. Heights are the real parts'.
@@ -81,6 +81,40 @@ export function usbSocket({ box, height, sill, wall, cut, back, tongue }: UsbSoc
 		},
 		block([back, box[1] + wall, box[2] - wall, box[3] - wall], wall, height - wall, INKS.black, 'plastic'),
 		block([box[0] + tongue.inset, middle - tongue.half, back, middle + tongue.half], tongue.from, tongue.to, tongue.colour, 'plastic', 0.3 * MM)
+	]);
+}
+
+/** A barrel jack: a square face with a round mouth, `face` where it ends, a pin in the middle of it, and a barrel behind. */
+export function barrelJack(box: Standing['box'], face: number): Standing {
+	const height = 11 * MM;
+	const [half, middle, axis] = [(box[3] - box[1]) / 2, (box[1] + box[3]) / 2, 6.4 * MM];
+	const mouth = Array.from({ length: 20 }, (_, i): Vec2 => {
+		const angle = (i / 20) * 2 * Math.PI;
+		return { x: axis + 3.05 * MM * Math.cos(angle), y: 3.05 * MM * Math.sin(angle) };
+	});
+	return standing('jack', box, 0, height, [
+		{
+			shape: 'extrude',
+			geometry: { outline: portal(0, height, half, 0.8 * MM), holes: [mouth], depth: face - box[0] },
+			at: { position: [face, 0, middle], quaternion: LEFTWARD },
+			material: 'plastic',
+			colour: BOARD_COLOURS.chip
+		},
+		{
+			shape: 'cylinder',
+			geometry: { radius: 3.55 * MM, height: box[2] - face, sides: 22 },
+			at: { position: [(face + box[2]) / 2, axis, middle], quaternion: LEFTWARD },
+			material: 'plastic',
+			colour: BOARD_COLOURS.chip
+		},
+		block([face, middle - 3.3 * MM, box[2], middle + 3.3 * MM], 0, 5.4 * MM, BOARD_COLOURS.chip, 'plastic', 0.3 * MM),
+		{
+			shape: 'cylinder',
+			geometry: { radius: 0.95 * MM, height: face - box[0] - 5, sides: 10 },
+			at: { position: [(face + box[0] + 5) / 2, axis, middle], quaternion: LEFTWARD },
+			material: 'metal',
+			colour: INKS.tin
+		}
 	]);
 }
 
@@ -164,14 +198,68 @@ export function chipPart(name: string, x: number, z: number, colour: string, tur
 	]);
 }
 
-/** A package with a metal tab on one side and three legs on the other: a voltage regulator. */
-export function regulator(x: number, z: number): Standing {
+/** A package with a metal tab on one side and three legs on the other: a voltage regulator. The tab is up, or with `turned` to the left. */
+export function regulator(x: number, z: number, turned = false): Standing {
 	const height = 1.7 * MM;
-	const box = [x - 28, z - 26, x + 28, z + 26] as const;
-	return standing('regulator', box, 0, height, [
-		block([x - 25, z - 14, x + 25, z + 14], 0.1 * MM, height, BOARD_COLOURS.chip, 'plastic', 0.3 * MM),
-		block([x - 12, z - 26, x + 12, z - 12], 0, 0.5 * MM, INKS.tin, 'metal'),
-		...[-18, 0, 18].map((dx) => block([x + dx - 3, z + 12, x + dx + 3, z + 26], 0, 0.5 * MM, INKS.tin, 'metal'))
+	const place = (left: number, top: number, right: number, bottom: number): Standing['box'] =>
+		turned ? [x + top, z + left, x + bottom, z + right] : [x + left, z + top, x + right, z + bottom];
+	return standing('regulator', place(-28, -26, 28, 26), 0, height, [
+		block(place(-25, -14, 25, 14), 0.1 * MM, height, BOARD_COLOURS.chip, 'plastic', 0.3 * MM),
+		block(place(-12, -26, 12, -12), 0, 0.5 * MM, INKS.tin, 'metal'),
+		...[-18, 0, 18].map((along) => block(place(along - 3, 12, along + 3, 26), 0, 0.5 * MM, INKS.tin, 'metal'))
+	]);
+}
+
+/** A part soldered by its two ends, as a fuse or a diode is: a body along the board's depth, or across it with `across`. */
+export function endedPart(name: string, box: Standing['box'], height: number, colour: string, across = false): Standing {
+	const [left, top, right, bottom] = box;
+	const end = 0.18 * (across ? right - left : bottom - top);
+	const body: Standing['box'] = across ? [left + end, top, right - end, bottom] : [left, top + end, right, bottom - end];
+	return standing(name, box, 0, height, [
+		block(across ? [left, top + 2, right, bottom - 2] : [left + 2, top, right - 2, bottom], 0, height - 0.1 * MM, INKS.tin, 'metal'),
+		block(body, 0.05 * MM, height, colour, 'plastic', 0.12 * MM)
+	]);
+}
+
+/** Two of a chip's legs, one out of each side of it, as one strip through its body: only their tops, for they are a third of a millimetre high. */
+function legPair(x: number, z: number, width: number, depth: number): Piece {
+	return { shape: 'quad', geometry: { width, depth }, at: { position: [x, 0.35 * MM, z] }, material: 'metal', colour: INKS.tin };
+}
+
+/** A small chip on two rows of legs, to its left and its right. */
+export function legChip(name: string, box: Standing['box'], legs: number, height = 0.9 * MM): Standing {
+	const [left, top, right, bottom] = box;
+	const step = (bottom - top) / legs;
+	return standing(name, box, 0, height, [
+		block([left + 3, top, right - 3, bottom], 0, height, BOARD_COLOURS.chip, 'plastic'),
+		...Array.from({ length: legs }, (_, i) => legPair((left + right) / 2, top + (i + 0.5) * step, right - left, 0.56 * step))
+	]);
+}
+
+/** An LED that nothing lights. */
+export function darkLight(name: string, x: number, z: number): Standing {
+	const box = [x - 6, z - 3.5, x + 6, z + 3.5] as const;
+	return standing(name, box, 0, 0.7 * MM, [block(box, 0, 0.7 * MM, INKS.insert, 'plastic', 0.12 * MM)]);
+}
+
+/** The ATmega2560 in its 100-pin package: 14 mm a side, 25 legs along each, out to `reach` from its middle. */
+export function largeChip(x: number, z: number, half: number, reach: number, step: number): Standing {
+	const height = 1.1 * MM;
+	const wide = 0.22 * MM;
+	const legs = Array.from({ length: 25 }, (_, i) => (i - 12) * step).flatMap((along) => [
+		legPair(x, z + along, 2 * reach, wide),
+		legPair(x + along, z, wide, 2 * reach)
+	]);
+	return standing('chip', [x - reach, z - reach, x + reach, z + reach], 0, height, [
+		block([x - half, z - half, x + half, z + half], 0.1 * MM, height, BOARD_COLOURS.chip, 'plastic', 0.2 * MM),
+		{
+			shape: 'quad',
+			geometry: { width: 2 * half - 6, depth: 2 * half - 6, texture: label('largeChip') },
+			at: { position: [x, height + 0.04 * MM, z] },
+			material: 'print',
+			colour: BOARD_COLOURS.chip
+		},
+		...legs
 	]);
 }
 

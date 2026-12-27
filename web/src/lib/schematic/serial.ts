@@ -34,10 +34,17 @@ export const DEFAULT_BAUD = 9600;
 /** The resistor between the converter's TX and D0 on an Uno. */
 export const USB_SERIAL_OHMS = 1e3;
 
-/** The engine's name for a microcontroller's converter. */
-export function usbSerialName(mcu: string): string {
-	return `${mcu}:usb`;
+/**
+ * The engine's name for the converter on one of a microcontroller's serial
+ * ports. The first is the board's own; on a chip with more, each other port
+ * has one as well, as if a USB adapter were on its RX pin.
+ */
+export function usbSerialName(mcu: string, port = 0): string {
+	return port === 0 ? `${mcu}:usb` : `${mcu}:usb${port}`;
 }
+
+/** What a sketch calls a serial port: `Serial`, `Serial1`. */
+export const serialPortName = (port: number): string => (port === 0 ? 'Serial' : `Serial${port}`);
 
 /** The bytes sent for `text`: UTF-8, as the IDE sends it, then the line ending. */
 export function serialBytes(text: string, ending: LineEnding): Uint8Array {

@@ -302,7 +302,7 @@ export class Values {
 		if (address >= EEPROM) return undefined;
 		if (address >= RAM) return snapshot.data[address - RAM];
 		// Worked out from a register, or from a pointer in memory.
-		return address < 0x100 ? undefined : snapshot.data[address];
+		return address < this.program.unwinder.ram ? undefined : snapshot.data[address];
 	}
 
 	/** Puts a value of some type into words, and takes it apart. */
@@ -373,7 +373,7 @@ export class Values {
 			const at = known[0] | (known[1] << 8);
 			const target = follow(program.debug, real, AT.type);
 			const length = sizeOf(program, target);
-			if (at < 0x100 || place.flash || this.depth >= DEEPEST) return without('unknown');
+			if (at < program.unwinder.ram || place.flash || this.depth >= DEEPEST) return without('unknown');
 			const there = { bytes: Array.from({ length }, (_, k) => snapshot.data[at + k]), address: at };
 			// Not checked for being behind: what it refers to has another name.
 			this.depth++;
@@ -397,7 +397,7 @@ export class Values {
 		};
 		const [buffer, length] = [number('buffer'), number('len')];
 		if (buffer === undefined || length === undefined) return { ...variable, state: 'away', text: '', parts: [] };
-		const text = buffer ? Array.from({ length: Math.min(length, 0x900) }, (_, k) => snapshot.data[buffer + k] ?? 0) : [];
+		const text = buffer ? Array.from({ length: Math.min(length, snapshot.data.length) }, (_, k) => snapshot.data[buffer + k] ?? 0) : [];
 		return { ...variable, text: quoted(text), parts: [] };
 	}
 
@@ -567,9 +567,9 @@ function scalar(program: Program, type: Die, bytes: number[], snapshot: Snapshot
 		const target = follow(program.debug, type, AT.type);
 		const hex = `0x${at.toString(16).padStart(4, '0')}`;
 		if (at === 0) return 'nullptr';
-		if (!snapshot || !isText(program, target) || at < 0x100 || at >= 0x900) return hex;
+		if (!snapshot || !isText(program, target) || at < program.unwinder.ram || at >= snapshot.data.length) return hex;
 		const text: number[] = [];
-		for (let k = at; k < 0x900 && snapshot.data[k]; k++) text.push(snapshot.data[k]);
+		for (let k = at; k < snapshot.data.length && snapshot.data[k]; k++) text.push(snapshot.data[k]);
 		return `${hex} ${quoted(text)}`;
 	}
 	if (type.tag !== TAG.base) return undefined;

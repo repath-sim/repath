@@ -7,6 +7,7 @@
 
 import { shelve } from './example-shelf';
 import type { Instance, Point, Rotation, Schematic } from './schematic/model';
+import './schematic/every-board';
 import { chipOf, defaultParams, definitionOf, DIODE_PRESETS } from './schematic/model';
 import { SEGMENTS } from './schematic/led';
 import { intelHex } from './schematic/firmware';
@@ -23,6 +24,8 @@ import {
 	MELODY_SKETCH,
 	MOTOR_SKETCH,
 	POT_SKETCH,
+	RECEIVER_SKETCH,
+	REMOTE_SKETCH,
 	THERMOMETER_SKETCH,
 	VOLTMETER_SKETCH
 } from './example-sketches';
@@ -167,6 +170,11 @@ const OVER_TO_OLED_SCL: Point[] = [
 const OVER_D9_TO_3: Point[] = [
 	{ x: -360, y: -50 },
 	{ x: 40, y: -50 }
+];
+/** A Mega's pin 19 to the TX of a Nano. */
+const OVER_TO_NANO_TX: Point[] = [
+	{ x: -260, y: -64 },
+	{ x: 720, y: -64 }
 ];
 const OVER_GND_TO_4: Point[] = [
 	{ x: -460, y: -70 },
@@ -569,6 +577,94 @@ const DIMMER_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: 
 	[[0x9711], 'pause: sbiw r26, 1'],
 	[[0xf7f1], 'brne pause'],
 	[[0xcfef], 'rjmp loop']
+];
+
+/**
+ * The programs of the Mega example, assembled by hand the same way. The Nano
+ * reads A7 and sends the top 8 bits on its TX, 40 times a second.
+ */
+const REMOTE_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe607], 'ldi  r16, 103         ; 9600 baud at 16 MHz'],
+	[[0x9300, 0x00c4], 'sts  UBRR0L, r16'],
+	[[0xe008], 'ldi  r16, 0x08'],
+	[[0x9300, 0x00c1], 'sts  UCSR0B, r16      ; transmitter on'],
+	[[0xe607], 'ldi  r16, 0x67        ; AVCC the reference, A7 the input, the top 8 bits in ADCH'],
+	[[0x9300, 0x007c], 'sts  ADMUX, r16'],
+	[[0xec07], 'ldi  r16, 0xC7        ; converter on, its clock 16 MHz / 128'],
+	[[0x9300, 0x007a], 'loop: sts ADCSRA, r16 ; start a conversion'],
+	[[0x9110, 0x007a], 'wait: lds r17, ADCSRA'],
+	[[0xfd16], 'sbrc r17, ADSC        ; until it is done'],
+	[[0xcffc], 'rjmp wait'],
+	[[0x9110, 0x0079], 'lds  r17, ADCH'],
+	[[0x9310, 0x00c6], 'sts  UDR0, r17        ; the line has been free since the last pause'],
+	[[0xe022], 'ldi  r18, 2           ; 2 times 50 000 passes of 4 cycles, 25 ms'],
+	[[0xe5a0], 'pause: ldi r26, lo8(50000)'],
+	[[0xecb3], 'ldi  r27, hi8(50000)'],
+	[[0x9711], 'tick: sbiw r26, 1'],
+	[[0xf7f1], 'brne tick'],
+	[[0x952a], 'dec  r18'],
+	[[0xf7d1], 'brne pause'],
+	[[0xcfee], 'rjmp loop']
+];
+
+/**
+ * The Mega takes each byte on Serial1, sets the brightness of the LED on pin
+ * 44 with it, by timer 5 at the 490 Hz of the Arduino core, and sends it on
+ * Serial as decimal text and a CR LF.
+ */
+const RECEIVER_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe201], 'ldi  r16, hi8(RAMEND) ; the stack at the top of RAM'],
+	[[0xbf0e], 'out  SPH, r16'],
+	[[0xef0f], 'ldi  r16, lo8(RAMEND)'],
+	[[0xbf0d], 'out  SPL, r16'],
+	[[0xe200], 'ldi  r16, 0x20        ; pin 44, PL5, an output'],
+	[[0x9300, 0x010a], 'sts  DDRL, r16'],
+	[[0xe009], 'ldi  r16, 0x09        ; pin 44 from timer 5, 8 bits phase correct'],
+	[[0x9300, 0x0120], 'sts  TCCR5A, r16'],
+	[[0xe003], 'ldi  r16, 0x03        ; its clock 16 MHz / 64'],
+	[[0x9300, 0x0121], 'sts  TCCR5B, r16'],
+	[[0xe607], 'ldi  r16, 103         ; 9600 baud at 16 MHz, on Serial and on Serial1'],
+	[[0x9300, 0x00c4], 'sts  UBRR0L, r16'],
+	[[0x9300, 0x00cc], 'sts  UBRR1L, r16'],
+	[[0xe008], 'ldi  r16, 0x08'],
+	[[0x9300, 0x00c1], 'sts  UCSR0B, r16      ; Serial sends'],
+	[[0xe100], 'ldi  r16, 0x10'],
+	[[0x9300, 0x00c9], 'sts  UCSR1B, r16      ; Serial1 receives'],
+	[[0x2722], 'clr  r18'],
+	[[0x9100, 0x00c8], 'loop: lds r16, UCSR1A'],
+	[[0xff07], 'sbrs r16, RXC1        ; until a byte comes from the Nano'],
+	[[0xcffc], 'rjmp loop'],
+	[[0x9180, 0x00ce], 'lds  r24, UDR1'],
+	[[0x9320, 0x012d], 'sts  OCR5CH, r18      ; high byte first'],
+	[[0x9380, 0x012c], 'sts  OCR5CL, r24'],
+	[[0x2744], 'clr  r20              ; no digit sent yet'],
+	[[0xe664], 'ldi  r22, 100'],
+	[[0xd00a], 'rcall digit'],
+	[[0xe06a], 'ldi  r22, 10'],
+	[[0xd008], 'rcall digit'],
+	[[0xe041], 'ldi  r20, 1           ; the units, even a 0'],
+	[[0xe061], 'ldi  r22, 1'],
+	[[0xd005], 'rcall digit'],
+	[[0xe00d], "ldi  r16, '\\r'"],
+	[[0xd00d], 'rcall send'],
+	[[0xe00a], "ldi  r16, '\\n'"],
+	[[0xd00b], 'rcall send'],
+	[[0xcfe9], 'rjmp loop'],
+	[[0xe300], "digit: ldi r16, '0'   ; how often r22 goes in r24"],
+	[[0x1786], 'again: cp r24, r22'],
+	[[0xf020], 'brlo done'],
+	[[0x1b86], 'sub  r24, r22'],
+	[[0x9503], 'inc  r16'],
+	[[0xe041], 'ldi  r20, 1'],
+	[[0xcffa], 'rjmp again'],
+	[[0x2344], 'done: tst r20         ; a leading zero is not sent'],
+	[[0xf409], 'brne send'],
+	[[0x9508], 'ret'],
+	[[0x9110, 0x00c0], 'send: lds r17, UCSR0A'],
+	[[0xff15], 'sbrs r17, UDRE0       ; until the last byte is on its way'],
+	[[0xcffc], 'rjmp send'],
+	[[0x9300, 0x00c6], 'sts  UDR0, r16'],
+	[[0x9508], 'ret']
 ];
 
 /**
@@ -3888,6 +3984,57 @@ export const EXAMPLES: Example[] = [
 					['a23', 'bottom-18', 'black'],
 					['a27', 'bottom+21', 'red'],
 					['a28', 'bottom-22', 'black']
+				]
+			)
+	},
+	{
+		id: 'breadboard-mega-remote',
+		name: 'Mega and Nano by serial',
+		description:
+			'A potentiometer on a Nano sets the brightness of an LED on a Mega. The Nano sends the knob as a byte; the Mega receives it on Serial1, which an Uno does not have, and prints it on Serial for the monitor. The LED is on pin 44, one of the PWM pins of the double header. Turn the knob while it runs.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoMega',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(RECEIVER_PROGRAM.flatMap(([words]) => words)), sketch: RECEIVER_SKETCH }
+					},
+					{
+						kind: 'ic:ArduinoNano',
+						name: 'U2',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(REMOTE_PROGRAM.flatMap(([words]) => words)), sketch: REMOTE_SKETCH }
+					},
+					{ kind: 'potentiometer', name: 'RV1', x: 0, y: 0, params: { position: 0.3 } },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 330, tolerance: 5 } },
+					{ kind: 'led', name: 'D1', x: 0, y: 0, params: { colour: 'red' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					U2: across('ic:ArduinoNano', 'h', 'd', 23),
+					RV1: { a: 'e41', wiper: 'e43', b: 'e45' },
+					R1: { a: 'h5', b: 'h9' },
+					D1: { anode: 'f9', cathode: 'e9' }
+				},
+				[
+					['U1.D44', 'j5', 'green'],
+					['a9', 'bottom-6', 'black'],
+					['U1.GND5', 'bottom-1', 'black'],
+					['U1.D19', 'j37', 'yellow', OVER_TO_NANO_TX],
+					['a34', 'bottom+27', 'red'],
+					['a36', 'bottom-29', 'black'],
+					['b33', 'b43', 'blue'],
+					['a41', 'bottom-33', 'black'],
+					['a45', 'bottom+36', 'red']
 				]
 			)
 	}

@@ -72,6 +72,9 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Arduino Nano | The board as it runs from USB, like the Uno: 5V and 3V3 are ideal sources behind 0.5 Ω, and VIN and its regulator do nothing. The Schottky diode and the fuse between USB and 5V are not modelled, nor the 50 mA that the USB chip's 3V3 can give | 5V reads 5.0 V where a real Nano on USB gives about 4.7 V, so an `analogRead` against the supply agrees and a voltage worked out from it does not; a load too large for 3V3 runs |
 | Arduino Nano | Of the parts on the board only the L LED (pin 13 through 1 kΩ, with no buffer), the PWR LED and the 1 kΩ reset pull-up are there. The TX and RX LEDs, the USB chip on pins 0 and 1, AREF's capacitor and the reset by the serial port are not, and the reset button is drawn only | A sketch is reset with a button on RST, or by a new run |
 | Arduino Nano | The compiler refuses a sketch over the 32 KB of the flash, not over the 30 720 bytes that the Nano's older bootloader leaves | A sketch between the two compiles here and does not upload to a Nano |
+| Arduino Mega | The board as it runs from USB, like the Uno: 5V and 3V3 are ideal sources behind 0.5 Ω, and VIN, the jack and their regulator do nothing. The 500 mA polyfuse is not modelled. Of its parts only the L LED (pin 13 through a follower and 1 kΩ), the ON LED, the 10 kΩ reset pull-up and the 10 kΩ on SDA and SCL are there. The TX and RX LEDs, the 16U2 on pins 0 and 1 and AREF's capacitor are not, and the reset button is drawn only | As for the Uno. A sketch is reset with a button on RESET, or by a new run |
+| Arduino Mega | The compiler refuses a sketch over the 256 KB of the flash, not over the 253 952 bytes that the bootloader leaves | A sketch between the two compiles here and does not upload to a Mega |
+| Arduino Mega | The serial monitor shows one of the four ports at a time, and keeps the text of each. The NC pin is there and joins nothing | Two ports are not seen side by side in time order; put probes on their TX pins for that |
 | LCD | The display is read once a frame of the run, from the chip as far as the engine has committed it | What the glass shows trails the sketch by up to a millisecond of simulated time, and a change is placed in the playback history at the frame it was read, not the instant it was written |
 | LCD | The A00 ROM's lower half (0x20–0x7F, with ¥ and the two arrows) is the datasheet's; its upper half shows a hollow box for every katakana and Greek character, except 0xDF (°) and 0xFF (the full block). The 5×10 font is not modelled, nor is the contrast pot | A sketch printing Japanese text shows boxes; one choosing the 5×10 font gets 5×8 characters. The glass is always at a readable contrast |
 | File format | There is no way back: a document from a newer build is refused whole, and a build from before format 2 refuses a format-2 link as made by a different version. Part-level upgrades (an LED drawn as a diode, a switch's old defaults) are still recognised by their untouched values on every load, not keyed to the document's version | Someone on a stale tab who is sent a new link has to reload first. A part upgrade that cannot be recognised from the values alone has to become a document migration instead |
@@ -349,7 +352,7 @@ because each step is what makes the next one worth having:
       chips straddling the channel (each footprint from the chip's pin
       layout), a scope probe clipped onto a hole, current dots
       along strips and jumpers, and the Uno and battery moved by hand. The Nano
-      plugs in (#185).
+      plugs in (#185) and the Mega lies beside the board (#194).
 - [ ] **The breadboard in 3D** — real 3D parts under a free camera, built in that view; designed in [docs/design/breadboard-3d.md](docs/design/breadboard-3d.md). Steps 1 to 3 of 10 are done (#134, #135, #136): a 3D preview of a board with the real parts' shapes, behind the 3D preview / Flat switch. A hovered hole lights its net and a click selects a part or a jumper; the board is not built in 3D yet. Flat is the default. Open edge: a part's selection frame is the flat body's box, so it is a little wide of the 3D resistor.
 - [x] **Net names that join** — a net label joins every label of its name on
       its sheet (the drawing, or the inside of one placed block), and supplies
@@ -453,7 +456,7 @@ because each step is what makes the next one worth having:
 - [ ] **Circuits by AI agents** — a local MCP server to describe a circuit by
       names, check it, run it, look at it and hand it over. Designed in
       [docs/design/agents.md](docs/design/agents.md). Schematics, breadboards,
-      pictures, programs for the Uno and the Nano, buttons and knobs worked during a run, and
+      pictures, programs for the Uno, the Nano and the Mega, buttons and knobs worked during a run, and
       limits work, and agents have been tried on a set of tasks. Next: packaging it
       for people without a checkout.
 

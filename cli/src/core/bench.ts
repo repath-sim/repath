@@ -659,7 +659,7 @@ class Bench {
 			this.faults.push({
 				code: 'unknown_hole',
 				at,
-				message: `${name} has no sockets. A jumper goes in a hole, "c12", or in a socket of an Uno, "U1.D13".`,
+				message: `${name} has no sockets. A jumper goes in a hole, "c12", or in a socket of an Uno or a Mega, "U1.D13".`,
 				...choices(name, boards)
 			});
 			return null;

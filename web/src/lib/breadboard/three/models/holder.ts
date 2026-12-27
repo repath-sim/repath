@@ -8,7 +8,7 @@
 
 import type { Rect, Vec2 } from '../../../canvas/geometry';
 import { isUnused, type BoardShape } from '../../../schematic/chips';
-import { chipOf, type Instance, type Point } from '../../../schematic/model';
+import { boardHole, chipOf, type Instance, type Point } from '../../../schematic/model';
 import { PITCH } from '../../board';
 import { BOARD_COLOURS, HOLE_SIZE, lensInk } from '../../colours';
 import { boardPlace, pinHole, socketsOf } from '../../footprints';
@@ -19,6 +19,7 @@ import { SKIN, moved, shadow, slab, turned, upright, type HoleSet, type Piece, t
 import { MM, PCB_TOP, SOCKET_TOP } from '../space';
 import { SHADOW_MARGIN } from './board';
 import { MODULE_STANDING } from './modules';
+import { MEGA_STANDING } from './mega';
 import { NANO_STANDING } from './nano';
 import type { LegPoint } from './parts';
 import type { Standing } from './soldered';
@@ -28,7 +29,7 @@ import { UNO_STANDING } from './uno';
 export const holderPrint = (kind: string) => `holder-print/${kind}`;
 
 /** What stands on each kind of board, by the chip's id. */
-const STANDING: Readonly<Record<string, readonly Standing[]>> = { ArduinoUno: UNO_STANDING, ArduinoNano: NANO_STANDING };
+const STANDING: Readonly<Record<string, readonly Standing[]>> = { ArduinoUno: UNO_STANDING, ArduinoNano: NANO_STANDING, ArduinoMega: MEGA_STANDING };
 
 /** What stands on a board of this kind, besides its headers. */
 export function standingOn(kind: string): readonly Standing[] {
@@ -99,7 +100,7 @@ function sockets(instance: Instance): Array<{ name: string; at: Point }> {
 	});
 }
 
-/** The runs of sockets a header stands over: one line each, a pitch apart, with no gap. */
+/** The runs of sockets along the board: one line each, a pitch apart, with no gap. */
 export function headerRuns(instance: Instance): Array<{ x: number; y: number; count: number }> {
 	const rows = new Map<number, number[]>();
 	for (const { at } of sockets(instance)) rows.set(at.y, [...(rows.get(at.y) ?? []), at.x]);
@@ -116,19 +117,38 @@ export function headerRuns(instance: Instance): Array<{ x: number; y: number; co
 	return runs;
 }
 
-/** The blocks those runs are moulded in: each run, and with it any place beside it that has no socket, as the power header's first. */
-export function headerBlocks(instance: Instance): Array<{ x: number; y: number; count: number }> {
+/** A header: its first place, how many it has along the board, and how many rows of them. */
+export interface HeaderBlock {
+	x: number;
+	y: number;
+	count: number;
+	rows: number;
+}
+
+/**
+ * The blocks those runs are moulded in: each run, and with it any place beside
+ * it that has no socket, as the power header's first. Runs one under another
+ * are one block: a Mega's double header is 18 of two.
+ */
+export function headerBlocks(instance: Instance): HeaderBlock[] {
 	const blank = holderSheet(lookOf(instance)).rows.flatMap(({ y, names }) => names.filter(({ name }) => isUnused(name)).map(({ x }) => ({ x, y })));
-	return headerRuns(instance).map((run) => {
-		const block = { ...run };
+	const blocks: HeaderBlock[] = [];
+	for (const run of headerRuns(instance).sort((a, b) => a.y - b.y)) {
+		const over = blocks.find((block) => block.x === run.x && block.count === run.count && Math.abs(block.y + block.rows * PITCH - run.y) < 1e-6);
+		if (over) {
+			over.rows += 1;
+			continue;
+		}
+		const block = { ...run, rows: 1 };
 		const at = (x: number) => blank.some((place) => place.y === run.y && Math.abs(place.x - x) < 1e-6);
 		while (at(block.x - PITCH)) {
 			block.x -= PITCH;
 			block.count += 1;
 		}
 		while (at(block.x + block.count * PITCH)) block.count += 1;
-		return block;
-	});
+		blocks.push(block);
+	}
+	return blocks;
 }
 
 /** The outline of a kind of board, from its art, about its centre; empty for a part that is not one. */
@@ -156,10 +176,11 @@ export function mountingHoles(kind: string): Array<{ x: number; y: number; radiu
 	});
 }
 
-/** A place in a row of sockets: which pin, and what is printed by it. */
+/** A place in a row or a column of sockets: which pin, and what is printed by it. */
 export interface PinName {
 	name: string;
 	x: number;
+	y: number;
 	text: string;
 	/** How far along its strip it is printed, from the left of someone who reads it: on the far side a row runs the other way. */
 	along: number;
@@ -170,46 +191,68 @@ export const NAME_STRIP = 34;
 
 /**
  * What a kind of board's texture has on it, one above another: the top of the
- * circuit board, then for each row of sockets a strip of its pins' names.
+ * circuit board, then for each row of sockets a strip of its pins' names, and
+ * then for each column of a header that stands across the board. A column's
+ * `side` is the one its names are on: 1 to the right.
  */
-export function holderSheet(kind: string): { top: Rect; rows: Array<{ y: number; names: PinName[] }>; height: number } {
+export function holderSheet(kind: string): {
+	top: Rect;
+	rows: Array<{ y: number; names: PinName[] }>;
+	columns: Array<{ x: number; side: 1 | -1; names: PinName[] }>;
+	height: number;
+} {
 	const shape = circuitBoard(kind);
 	const outline = holderOutline(kind);
 	const top = outline.length > 0 ? boundsOf(outline) : { x: 0, y: 0, w: 1, h: 1 };
 	const rows = new Map<number, PinName[]>();
+	const columns = new Map<number, PinName[]>();
 	// A board on pins has no header to print them on.
 	for (const [name, tip] of Object.entries(shape?.plugs ? {} : (shape?.pins ?? {}))) {
-		const y = tip.y - Math.sign(tip.y) * (shape?.lead ?? 0);
-		const along = y > 0 ? tip.x - top.x : top.x + top.w - tip.x;
-		rows.set(y, [...(rows.get(y) ?? []), { name, x: tip.x, text: shape?.silkscreen[name] ?? '', along }]);
+		const { x, y } = boardHole(shape!, tip);
+		const [lines, at] = (tip.faces ?? shape!.faces) === 'x' ? [columns, x] : [rows, y];
+		lines.set(at, [...(lines.get(at) ?? []), { name, x, y, text: shape!.silkscreen[name] ?? '', along: 0 }]);
 	}
-	return { top, rows: [...rows].map(([y, names]) => ({ y, names })), height: top.h + rows.size * NAME_STRIP };
+	// Read from outside: along the bottom from the left, along the top from the right.
+	for (const [y, names] of rows) for (const name of names) name.along = y > 0 ? name.x - top.x : top.x + top.w - name.x;
+	// Of two columns side by side, each has its names on the side that is not the other's.
+	const sided = [...columns].map(([x, names]) => ({ x, side: columns.has(x + PITCH) ? (-1 as const) : (1 as const), names }));
+	for (const { side, names } of sided) for (const name of names) name.along = side > 0 ? top.y + top.h - name.y : name.y - top.y;
+	return { top, rows: [...rows].map(([y, names]) => ({ y, names })), columns: sided, height: top.h + (rows.size + columns.size) * NAME_STRIP };
 }
 
-/** The outside of a run of sockets, with its pins' names on it: what is printed on the board by them is behind it from there. */
-function nameStrip(instance: Instance, run: { x: number; y: number; count: number }): Piece[] {
+/** The outsides of a header, with its pins' names on them: what is printed on the board by them is behind it from there. */
+function nameStrips(instance: Instance, block: HeaderBlock): Piece[] {
 	const sheet = holderSheet(lookOf(instance));
-	const row = sheet.rows.findIndex((r) => r.y === run.y);
-	if (row < 0) return [];
-	const side = Math.sign(run.y) || 1;
-	const width = run.count * PITCH - 2 * HEADER_BEVEL;
-	const left = run.x - PITCH / 2 + HEADER_BEVEL;
-	const v = (strip: number) => (sheet.top.h + strip * NAME_STRIP) / sheet.height;
-	// Its left edge as it is read, along the strip as `PinName.along` is. Never read backwards: that mirrors the letters.
-	const start = side > 0 ? left - sheet.top.x : sheet.top.x + sheet.top.w - left - width;
-	const texture: PieceTexture = {
-		name: holderPrint(lookOf(instance)),
-		region: [start / sheet.top.w, v(row), (start + width) / sheet.top.w, v(row + 1)]
-	};
-	return [
-		{
+	const { top } = sheet;
+	const v = (strip: number) => (top.h + strip * NAME_STRIP) / sheet.height;
+	const out = PITCH / 2 + 0.05 * MM;
+	const height = SOCKET_TOP - HEADER_BEVEL - NAME_STRIP / 2;
+	/** One side: how long it is, its left edge as it is read, along the strip as `PinName.along` is, and where it goes. Never read backwards: that mirrors the letters. */
+	const side = (strip: number, width: number, start: number, x: number, z: number, facing: readonly [number, number]): Piece => {
+		const texture: PieceTexture = { name: holderPrint(lookOf(instance)), region: [start / top.w, v(strip), (start + width) / top.w, v(strip + 1)] };
+		return {
 			shape: 'quad',
 			geometry: { width, depth: NAME_STRIP, texture },
-			at: { position: [left + width / 2, SOCKET_TOP - HEADER_BEVEL - NAME_STRIP / 2, run.y + side * (PITCH / 2 + 0.05 * MM)], quaternion: upright(0, side) },
+			at: { position: [x, height, z], quaternion: upright(...facing) },
 			material: 'print',
 			colour: BOARD_COLOURS.header
-		}
-	];
+		};
+	};
+	// The first row of a header that stands across the board can be in line with the ones along its edge.
+	const row = block.rows > 1 ? -1 : sheet.rows.findIndex((r) => r.y === block.y);
+	if (row >= 0) {
+		const width = block.count * PITCH - 2 * HEADER_BEVEL;
+		const left = block.x - PITCH / 2 + HEADER_BEVEL;
+		const facing = Math.sign(block.y) || 1;
+		return [side(row, width, facing > 0 ? left - top.x : top.x + top.w - left - width, left + width / 2, block.y + facing * out, [0, facing])];
+	}
+	const width = block.rows * PITCH - 2 * HEADER_BEVEL;
+	const near = block.y - PITCH / 2 + HEADER_BEVEL;
+	return sheet.columns.flatMap(({ x, side: facing }, i) =>
+		x < block.x || x > block.x + block.count * PITCH
+			? []
+			: [side(sheet.rows.length + i, width, facing > 0 ? top.y + top.h - near - width : near - top.y, x + facing * out, near + width / 2, [facing, 0])]
+	);
 }
 
 /** Points round a screw hole. */
@@ -268,9 +311,10 @@ export function holderPieces(instance: Instance, at: Point): Piece[] {
 	const shape = circuitBoard(kind);
 	if (!shape) return [];
 	const pieces = [...shadowUnder(kind), ...bareBoard(instance, shape)].map((piece) => moved(piece, [at.x, 0, at.y]));
-	for (const run of headerBlocks(instance)) {
-		pieces.push(slab(at.x + run.x - PITCH / 2, at.y + run.y - PITCH / 2, run.count * PITCH, PITCH, PCB_TOP, SOCKET_TOP, BOARD_COLOURS.header, HEADER_BEVEL));
-		for (const strip of nameStrip(instance, run)) pieces.push(moved(strip, [at.x, 0, at.y]));
+	for (const block of headerBlocks(instance)) {
+		const { x, y, count, rows } = block;
+		pieces.push(slab(at.x + x - PITCH / 2, at.y + y - PITCH / 2, count * PITCH, rows * PITCH, PCB_TOP, SOCKET_TOP, BOARD_COLOURS.header, HEADER_BEVEL));
+		for (const strip of nameStrips(instance, block)) pieces.push(moved(strip, [at.x, 0, at.y]));
 	}
 	return pieces;
 }

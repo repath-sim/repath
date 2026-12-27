@@ -78,6 +78,20 @@ const VECTORS = [
 	'TIMER1_COMPA', 'TIMER1_COMPB', 'TIMER1_OVF', 'TIMER0_COMPA', 'TIMER0_COMPB', 'TIMER0_OVF', 'SPI_STC', 'USART_RX',
 	'USART_UDRE', 'USART_TX', 'ADC', 'EE_READY', 'ANALOG_COMP', 'TWI', 'SPM_READY'
 ];
+/** The same of an ATmega2560. */
+const MEGA_VECTORS = [
+	...Array.from({ length: 8 }, (_, n) => `INT${n}`), 'PCINT0', 'PCINT1', 'PCINT2', 'WDT', 'TIMER2_COMPA', 'TIMER2_COMPB',
+	'TIMER2_OVF', ...wideTimer(1), 'TIMER0_COMPA', 'TIMER0_COMPB', 'TIMER0_OVF', 'SPI_STC', ...usart(0), 'ANALOG_COMP', 'ADC',
+	'EE_READY', ...wideTimer(3), ...usart(1), 'TWI', 'SPM_READY', ...wideTimer(4), ...wideTimer(5), ...usart(2), ...usart(3)
+];
+
+function wideTimer(n: number): string[] {
+	return ['CAPT', 'COMPA', 'COMPB', 'COMPC', 'OVF'].map((what) => `TIMER${n}_${what}`);
+}
+
+function usart(n: number): string[] {
+	return ['RX', 'UDRE', 'TX'].map((what) => `USART${n}_${what}`);
+}
 
 export class Program {
 	readonly debug: Debug;
@@ -155,7 +169,7 @@ export class Program {
 			const copy: Copy = {
 				die,
 				of,
-				name: readable(textOf(of, AT.name) ?? '?'),
+				name: readable(textOf(of, AT.name) ?? '?', this.vectors),
 				sketch: this.inSketch(of, AT.declFile),
 				parent,
 				children: [],
@@ -431,7 +445,7 @@ export class Program {
 			const path = found?.spot.path ?? [];
 			const common = { activation, interrupt: this.interrupt(activation.at) };
 			if (!path.length) {
-				const name = readable(this.nameAt(activation.at));
+				const name = readable(this.nameAt(activation.at), this.vectors);
 				frames.push({ ...common, name, line: 0, copy: null, depth: -1 });
 			}
 			const top = k === 0 && stopped ? path.indexOf(stopped) : -1;
@@ -442,6 +456,11 @@ export class Program {
 		// What the Arduino core does around the sketch is nothing to look at.
 		while (frames.length && !frames.at(-1)!.copy) frames.pop();
 		return frames;
+	}
+
+	/** The names of the chip's interrupts. */
+	private get vectors(): readonly string[] {
+		return this.unwinder.link === 3 ? MEGA_VECTORS : VECTORS;
 	}
 
 	/** Whether an address is in an interrupt's function. */
@@ -508,7 +527,7 @@ export class Program {
 		}
 		// And from what the core calls in turn: from setup() to loop(), and round.
 		if (!this.spotAt(below.at)?.spot.path.length || !this.spotAt(below.at)!.spot.path[0].parent) {
-			found.push(...this.roots((s) => Math.max(0, below.cfa - (this.unwinder.depth(s.address) ?? 2) - 1)));
+			found.push(...this.roots((s) => Math.max(0, below.cfa - (this.unwinder.depth(s.address) ?? this.unwinder.link) - 1)));
 		}
 		return found;
 	}
@@ -666,10 +685,10 @@ const within = (copy: Copy): Copy[] => [copy, ...copy.children.flatMap(within)];
 const distance = (ranges: [number, number][], address: number) =>
 	Math.min(...ranges.map(([from, to]) => (address < from ? from - address : address >= to ? address - to + 1 : 0)));
 
-/** `__vector_1` as the sketch writes it. */
-function readable(name: string): string {
+/** `__vector_1` as the sketch writes it, by the chip's list of them. */
+function readable(name: string, vectors: readonly string[]): string {
 	const vector = /^__vector_(\d+)$/.exec(name);
-	return vector ? `ISR(${VECTORS[+vector[1] - 1] ?? vector[1]}_vect)` : name;
+	return vector ? `ISR(${vectors[+vector[1] - 1] ?? vector[1]}_vect)` : name;
 }
 
 /** The line table of the whole program, by address. The last of several rows at one is the one that counts. */

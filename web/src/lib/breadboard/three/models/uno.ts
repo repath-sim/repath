@@ -9,20 +9,18 @@
  * each thing stands on its own outline in the print.
  */
 
-import type { Vec2 } from '../../../canvas/geometry';
 import { BOARD_COLOURS } from '../../colours';
 import { INKS } from '../inks';
 import { label } from '../labels';
 import { MM } from '../space';
 import {
-	LEFTWARD,
+	barrelJack,
 	block,
 	can,
 	chipPart,
 	crystal,
 	padChip,
 	pinHeader,
-	portal,
 	regulator,
 	resetButton,
 	standing,
@@ -42,41 +40,8 @@ const usb = (): Standing =>
 		tongue: { inset: 6, half: 2.4 * MM, from: 4 * MM, to: 7.2 * MM, colour: INKS.insert }
 	});
 
-/** A barrel jack: a square face with a round mouth, a pin in the middle of it, and a barrel behind. */
-function jack(): Standing {
-	const box = [-276, 90, -196, 150] as const;
-	const height = 11 * MM;
-	const face = -248;
-	const [half, middle, axis] = [(box[3] - box[1]) / 2, (box[1] + box[3]) / 2, 6.4 * MM];
-	const mouth = Array.from({ length: 20 }, (_, i): Vec2 => {
-		const angle = (i / 20) * 2 * Math.PI;
-		return { x: axis + 3.05 * MM * Math.cos(angle), y: 3.05 * MM * Math.sin(angle) };
-	});
-	return standing('jack', box, 0, height, [
-		{
-			shape: 'extrude',
-			geometry: { outline: portal(0, height, half, 0.8 * MM), holes: [mouth], depth: face - box[0] },
-			at: { position: [face, 0, middle], quaternion: LEFTWARD },
-			material: 'plastic',
-			colour: BOARD_COLOURS.chip
-		},
-		{
-			shape: 'cylinder',
-			geometry: { radius: 3.55 * MM, height: box[2] - face, sides: 22 },
-			at: { position: [(face + box[2]) / 2, axis, middle], quaternion: LEFTWARD },
-			material: 'plastic',
-			colour: BOARD_COLOURS.chip
-		},
-		block([face, middle - 3.3 * MM, box[2], middle + 3.3 * MM], 0, 5.4 * MM, BOARD_COLOURS.chip, 'plastic', 0.3 * MM),
-		{
-			shape: 'cylinder',
-			geometry: { radius: 0.95 * MM, height: face - box[0] - 5, sides: 10 },
-			at: { position: [(face + box[0] + 5) / 2, axis, middle], quaternion: LEFTWARD },
-			material: 'metal',
-			colour: INKS.tin
-		}
-	]);
-}
+/** The barrel jack. */
+const jack = (): Standing => barrelJack([-276, 90, -196, 150], -248);
 
 const CHIP = { left: -30, right: 190, top: 60, bottom: 112, legs: 14, first: -20, step: 16 };
 
