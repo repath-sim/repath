@@ -15,15 +15,36 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
-### 26 December 2026 — Nothing lies on the board that is not on it
+### 27 December 2026 — Nothing lies on the board that is not on it
 
 **The Uno, batteries and modules stay off every board.** With two or three boards
 they are laid past all of them. Two transistors in neighbouring rows lean apart,
 a trimmer's legs come out from under it, and a transistor carries its type on its
 flat face. In the schematics of the examples, names no longer lie on wires, and
 no wire runs through a part. At laptop and phone widths, File and Share stay on
-screen, a long link wraps, and the names on a plot no longer run into each other.
+screen, a long link wraps, and the names on a plot no longer run into each other,
+nor the scope's note about its memory into the times.
 ([#196](https://github.com/repath-sim/repath/pull/196))
+
+### 27 December 2026 — A lighter embed
+
+**An embedded circuit appears after a quarter less to download:** 227 kB of
+scripts where it took 298. The scope is fetched when there is something to plot,
+and the menus of the editor are not fetched for a circuit that has none.
+([#197](https://github.com/repath-sim/repath/pull/197))
+
+### 27 December 2026 — A long window keeps its past
+
+**The scope shows the whole of a long window.** It keeps a fixed number of samples,
+and a circuit with fast edges fills that in a fraction of a second: the motor on a
+breadboard showed about a quarter of a second of its four. What is older is now
+drawn as its minimum and maximum, so that a pulse stays visible. A note under the
+scope says from where the trace is exact. Cursors and measurements still use the
+exact samples only.
+
+The motor on a PWM pin also costs a little less processor, with the same results
+to the last bit. It is still several times slower than the clock.
+([#198](https://github.com/repath-sim/repath/pull/198))
 
 ### 26 December 2026 — An Arduino Mega
 

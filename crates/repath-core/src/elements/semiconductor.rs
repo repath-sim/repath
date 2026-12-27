@@ -621,6 +621,24 @@ impl DiodeModel {
     }
 }
 
+/// A junction at one voltage: what it conducts and what it holds. Each figure is
+/// an exponential or a power to work out, so one pass of a stamp keeps the last
+/// set rather than working it out again at the same voltage.
+#[derive(Debug, Clone, Copy)]
+struct Junction {
+    vd: f64,
+    id: f64,
+    gd: f64,
+    q: f64,
+    c: f64,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many junctions have been evaluated whole, for a test to count.
+    static EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Debug, Clone)]
 pub struct Diode {
     pub name: String,
@@ -725,14 +743,26 @@ impl Diode {
     /// volts, and a transient ground its timestep down to nothing trying to
     /// follow. Solved properly the part is an exact function of its terminal
     /// voltage again, which is all the outer loop ever needed it to be.
-    fn solve_junction(&self, terminal: f64, ctx: &StampCtx, vt: f64, vcrit: f64) -> f64 {
+    ///
+    /// With it comes the last junction evaluated on the way, which on a converged
+    /// pass is the one at the answer.
+    fn solve_junction(
+        &self,
+        terminal: f64,
+        ctx: &StampCtx,
+        vt: f64,
+        vcrit: f64,
+    ) -> (f64, Option<Junction>) {
         let rs = self.model.rs.max(0.0);
         if rs <= 0.0 {
-            return terminal;
+            return (terminal, None);
         }
         let mut vj = self.v_prev_iter;
+        let mut last = None;
         for _ in 0..40 {
-            let (i, y) = self.junction(vj, ctx);
+            let at = self.at(vj);
+            last = Some(at);
+            let (i, y) = self.branch(at, ctx);
             let residual = vj + rs * i - terminal;
             if residual.abs() <= 1e-12 * (1.0 + terminal.abs()) {
                 break;
@@ -747,21 +777,27 @@ impl Diode {
             }
             vj = next;
         }
-        vj
+        (vj, last)
     }
 
-    /// The junction as one branch — conduction and stored charge together — at a
-    /// given junction voltage. Used to work out where the junction sits behind
-    /// the series resistance, before anything is stamped.
-    fn junction(&self, vd: f64, ctx: &StampCtx) -> (f64, f64) {
+    /// The junction evaluated at a given junction voltage.
+    fn at(&self, vd: f64) -> Junction {
+        #[cfg(test)]
+        EVALUATIONS.set(EVALUATIONS.get() + 1);
         let (id, gd) = self.evaluate(vd);
+        Junction { vd, id, gd, q: self.stored(vd, id), c: self.capacitance(vd, gd) }
+    }
+
+    /// The junction as one branch — conduction and stored charge together. Used
+    /// to work out where the junction sits behind the series resistance, before
+    /// anything is stamped.
+    fn branch(&self, at: Junction, ctx: &StampCtx) -> (f64, f64) {
         let (ic, gc) = if ctx.mode == Mode::Transient && ctx.dt > 0.0 {
-            let (q, c) = (self.stored(vd, id), self.capacitance(vd, gd));
-            self.charge.terms(q, c, ctx.integration, ctx.dt)
+            self.charge.terms(at.q, at.c, ctx.integration, ctx.dt)
         } else {
             (0.0, 0.0)
         };
-        (id + ic, gd + ctx.gmin + gc)
+        (at.id + ic, at.gd + ctx.gmin + gc)
     }
 
     /// Saturation current at the temperature this part is actually running at.
@@ -848,19 +884,21 @@ impl Element for Diode {
         //
         // With no series resistance the step lands exactly on the terminal
         // voltage, so a part without one behaves as it always did.
-        let target = self.solve_junction(terminal, ctx, vt, vcrit);
-
-        let (vd, limited) = if ctx.iteration == 0 {
+        let (vd, limited, known) = if ctx.iteration == 0 {
             // Start every timepoint from the last converged junction voltage rather
             // than from whatever the linear predictor produced.
-            (self.v_prev_iter, false)
+            (self.v_prev_iter, false, None)
         } else {
-            self.limited(target, self.v_prev_iter, vt, vcrit)
+            let (target, known) = self.solve_junction(terminal, ctx, vt, vcrit);
+            let (vd, limited) = self.limited(target, self.v_prev_iter, vt, vcrit);
+            (vd, limited, known)
         };
         self.v_prev_iter = vd;
 
-        let (id, gd) = self.evaluate(vd);
-        let (q, c) = (self.stored(vd, id), self.capacitance(vd, gd));
+        let Junction { id, gd, q, c, .. } = match known {
+            Some(at) if at.vd.to_bits() == vd.to_bits() => at,
+            _ => self.at(vd),
+        };
         let (gc, ic_eq) = self.charge.companion(vd, q, c, ctx);
         let gd = gd + ctx.gmin;
         self.gd_op = gd;
@@ -2168,10 +2206,11 @@ impl Element for Bjt {
     fn accept(&mut self, ctx: &AcceptCtx) {
         let (vbe, vbc) = self.junction_voltages(ctx);
         (self.vbe_accepted, self.vbc_accepted) = (vbe, vbc);
-        let (qbe, qbc) = self.stored_in(ctx);
+        let op = self.operate(vbe, vbc);
+        let (qbe, qbc) = self.stored(vbe, vbc, op.i_f, op.i_r);
         self.q_be.accept(vbe, qbe, ctx);
         self.q_bc.accept(vbc, qbc, ctx);
-        let (cbe, cbc) = self.capacitances_in(ctx);
+        let (cbe, cbc) = self.capacitances(vbe, vbc, op.gif_j, op.gir_j);
         self.q_be.settle(cbe);
         self.q_bc.settle(cbc);
     }
@@ -2553,6 +2592,38 @@ mod tests {
         let q_meyer = ig * (t2 - t1);
         let q_flat = ig * (crossing(&tc, &vdc, 1.0) - crossing(&tc, &vdc, 9.0));
         assert!(q_meyer > 1.1 * q_flat, "plateau charge {q_meyer:e} C against {q_flat:e} C");
+    }
+
+    #[test]
+    fn a_stamp_evaluates_its_junction_once_where_nothing_has_moved() {
+        // With a bulk resistance the junction is solved for before it is stamped,
+        // and each look at it is an exponential and two powers. The first
+        // iteration does not use the answer, and a converged one ends on the
+        // point it has just looked at.
+        let model = DiodeModel { rs: 1.0, cj0: 100e-12, ..DiodeModel::default() };
+        let mut d = Diode::new("D1", 1, 0, model);
+        let mut stamp = |volts: f64, iteration: usize| {
+            let mut sys = LinearSystem::new(1);
+            let ctx = StampCtx {
+                mode: Mode::Transient,
+                integration: Integration::BackwardEuler,
+                time: 1e-6,
+                dt: 1e-6,
+                gmin: 1e-12,
+                source_scale: 1.0,
+                x: &[volts],
+                iteration,
+            };
+            EVALUATIONS.set(0);
+            d.stamp(&mut sys, &ctx);
+            EVALUATIONS.get()
+        };
+
+        assert_eq!(stamp(0.7, 0), 1);
+        for iteration in 1..20 {
+            stamp(0.7, iteration);
+        }
+        assert_eq!(stamp(0.7, 20), 1);
     }
 
     #[test]
