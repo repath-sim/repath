@@ -6,7 +6,7 @@
 	import { logicFamily } from '$lib/schematic/logic';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
-	import { decimate, extent, laneShape, ticks, timeLabel, visibleRange, wheelFactor } from '$lib/plot';
+	import { axisNames, decimate, extent, laneShape, ticks, timeLabel, visibleRange, wheelFactor } from '$lib/plot';
 	import { levelAt } from '$lib/transitions';
 	import { advance, freshScan, pickFrame, resolveLevels, type TriggerScan } from '$lib/trigger';
 	import { spectrumSpan } from '$lib/spectrum';
@@ -629,7 +629,10 @@
 		const tStep = niceStep(width, Math.max(2, Math.min(6, Math.floor(plot.w / 70))));
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'top';
-		for (const t of ticks(from, to, tStep)) {
+		const times = ticks(from, to, tStep);
+		const names = times.map((t) => timeLabel(t, tStep));
+		const places = axisNames(names.map((name, i) => ({ x: toX(times[i]), width: ctx.measureText(name).width })), w);
+		for (const [i, t] of times.entries()) {
 			const x = toX(t);
 			ctx.beginPath();
 			ctx.moveTo(x, plot.y);
@@ -637,9 +640,8 @@
 			ctx.strokeStyle = colour('--scope-grid');
 			ctx.stroke();
 			ctx.fillStyle = colour('--label-dim');
-			// The last one is not cut off by the edge.
-			const label = timeLabel(t, tStep);
-			ctx.fillText(label, Math.min(x, w - ctx.measureText(label).width / 2 - 1), h - PADDING.bottom + 6);
+			const at = places[i];
+			if (at !== null) ctx.fillText(names[i], at, h - PADDING.bottom + 6);
 		}
 
 		if (!run) return;
