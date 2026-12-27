@@ -12,14 +12,15 @@ import type { Rect } from '../../canvas/geometry';
 import type { Schematic } from '../../schematic/model';
 import { footprintOf } from '../footprints';
 import { holeKey, type Breadboard, type LegEnd } from '../lower';
-import { sleeveLeans } from '../room';
+import type { Point } from '../../schematic/model';
 import { endPoint, type Table } from '../table';
 import { boardHoles, boardPieces } from './models/board';
 import { holderHoles, holderPieces } from './models/holder';
 import { jumperPieces } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import { pieceTriangles, type HoleSet, type Piece, type SceneItem } from './pieces';
-import { MM, endScenePoint, surfaceHeight } from './space';
+import { Obstacles, obstaclesOf, overBodies, remembered, routeWires, sleeveLeans, type Route, type Wire } from './route';
+import { MM, endScenePoint, surfaceHeight, type Vec3 } from './space';
 
 export interface BoardScene {
 	items: SceneItem[];
@@ -28,6 +29,11 @@ export interface BoardScene {
 	table: Piece | null;
 	/** What a fit takes in: the table's bounds. */
 	bounds: Rect | null;
+	/** The jumpers that are drawn, between where their sleeves stand, and the way each goes. */
+	wires: readonly Wire[];
+	routes: ReadonlyMap<string, Route>;
+	/** All that stands on the table, for a wire held over it. */
+	obstacles: Obstacles;
 }
 
 export interface BoardSceneSource {
@@ -35,6 +41,9 @@ export interface BoardSceneSource {
 	breadboard: Breadboard;
 	table: Table;
 }
+
+/** A part's bare leg, or a length of one: a thin round piece of metal. A battery's leads are in their plastic. */
+const isLeg = (piece: Piece) => piece.material === 'metal' && (piece.shape === 'tube' || (piece.shape === 'cylinder' && piece.geometry.radius < 0.4 * MM));
 
 /** How far the light on the table reaches past what is on it. */
 const TABLE_MARGIN = 160 * MM;
@@ -66,18 +75,11 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		items.push({ id, kind: 'holder', pieces: holderPieces(instance, at) });
 		holes.push(holderHoles(instance, at));
 	}
-	const leans = sleeveLeans(schematic, breadboard);
-	const lean = (end: LegEnd) => ('on' in end ? leans.get(holeKey(end.on, end.hole)) : undefined);
-	breadboard.jumpers.forEach((jumper, index) => {
-		const from = endScenePoint(table, breadboard, jumper.from);
-		const to = endScenePoint(table, breadboard, jumper.to);
-		const beside = { from: lean(jumper.from), to: lean(jumper.to) };
-		if (from && to) items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, index, beside) });
-	});
 	// The holes on the boards with a jumper in them.
 	const plugs = breadboard.jumpers
 		.flatMap((jumper) => [jumper.from, jumper.to])
 		.flatMap((end) => ('on' in end && breadboard.boards.some((b) => b.id === end.on) ? (endPoint(table, end) ?? []) : []));
+	const parts: SceneItem[] = [];
 	for (const placement of breadboard.placements) {
 		const instance = instances.get(placement.part);
 		const footprint = instance && footprintOf(instance.kind);
@@ -91,9 +93,43 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		// A leg in a hole that is not on the table: the part is not drawn, as on the flat board.
 		if (legs.length !== footprint.legs.length) continue;
 		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs });
-		if (pieces.length > 0) items.push({ id: instance.id, kind: 'part', pieces });
+		if (pieces.length > 0) parts.push({ id: instance.id, kind: 'part', pieces });
 	}
-	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds };
+
+	// A bare leg goes over the bodies of the other parts it crosses.
+	const bodies = new Obstacles();
+	for (const part of parts) bodies.add(obstaclesOf(part.id, part.pieces.filter((piece) => !isLeg(piece))));
+	const solids = items.flatMap((item) => (item.kind === 'holder' ? obstaclesOf(item.id, item.pieces) : []));
+	for (const part of parts) {
+		// Only a leg that is bent to where it goes: those of a part of one shape come down beside their own holes.
+		if (footprintOf(instances.get(part.id)!.kind)!.shape.kind === 'flexible') {
+			part.pieces = part.pieces.map((piece) =>
+				piece.shape === 'tube' && isLeg(piece) ? { ...piece, geometry: { ...piece.geometry, path: overBodies(piece.geometry.path, piece.geometry.radius, bodies, part.id) } } : piece
+			);
+		}
+		solids.push(...obstaclesOf(part.id, part.pieces));
+	}
+
+	// Then the jumpers, over all that and over one another.
+	const leans = sleeveLeans(schematic, breadboard);
+	const lean = (end: LegEnd) => ('on' in end ? leans.get(holeKey(end.on, end.hole)) : undefined);
+	const beside = (at: Vec3, by: Point = { x: 0, y: 0 }): Vec3 => [at[0] + by.x, at[1], at[2] + by.y];
+	const jumpers = breadboard.jumpers.flatMap((jumper) => {
+		const from = endScenePoint(table, breadboard, jumper.from);
+		const to = endScenePoint(table, breadboard, jumper.to);
+		return from && to ? [{ jumper, from, to, leans: { from: lean(jumper.from), to: lean(jumper.to) } }] : [];
+	});
+	const wires = jumpers.map(({ jumper, from, to, leans }) => ({ id: jumper.id, from: beside(from, leans.from), to: beside(to, leans.to), bends: jumper.bends ?? [] }));
+	const { routes, obstacles } = remembered(wires, solids, () => {
+		const obstacles = new Obstacles();
+		obstacles.add(solids.map((solid) => ({ ...solid })));
+		return { wires, routes: routeWires(wires, obstacles), obstacles };
+	});
+	for (const { jumper, from, to, leans } of jumpers) {
+		items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, { leans, ...routes.get(jumper.id) }) });
+	}
+	items.push(...parts);
+	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds, wires, routes, obstacles };
 }
 
 /** How many triangles the scene is drawn with: its pieces, the table, and two for each hole. */

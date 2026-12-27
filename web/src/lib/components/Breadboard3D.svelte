@@ -77,7 +77,7 @@
 		if (!active || !app.breadboard || !table || !theme) return NO_GHOST;
 		return ghostOf(
 			active.current?.preview() ?? null,
-			{ schematic: app.schematic, breadboard: app.breadboard, table },
+			{ schematic: app.schematic, breadboard: app.breadboard, table, scene: scene ?? undefined },
 			{ accent: theme.accent, danger: theme.danger },
 			active.pointerAt
 		);

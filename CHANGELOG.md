@@ -33,6 +33,13 @@ In the debugger, the functions that called the one you stopped in are no longer
 lost where the compiler ends a function with a jump to another.
 ([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
 
+### 26 December 2026 — Wires go over what they cross
+
+**A jumper no longer goes through a part or through another wire.** In 3D it
+arches higher over what is under it, or bows a little to one side when height
+is not enough, and the leg of a resistor or a diode goes up over a part it
+crosses. ([#192](https://github.com/repath-sim/repath/pull/192))
+
 ### 26 December 2026 — Sketches run twice as fast
 
 **An Arduino takes about half the time to simulate.** Before each instruction the
