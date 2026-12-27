@@ -15,6 +15,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — Current dots that do not jump
+
+**The dots that show current run evenly along a circuit.** Wires, corners and
+parts in series carry one row of dots, where each piece had its own and they
+bunched at every joint. A large current or 4x playback no longer makes them
+flicker or seem to run backwards, and they turn with the current at once, also
+after you drag the timeline back. Wires that carried a current with no dots now
+have them, and so do both halves of a potentiometer, the other side of a
+changeover switch or relay, and a transformer's secondary.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 27 December 2026 — Automatic baud finds the right rate
 
 **Decoding a sketch's serial port reads its text again.** Automatic baud took
