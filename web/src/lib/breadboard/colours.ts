@@ -43,6 +43,11 @@ export const BOARD_COLOURS = {
 	/** A battery's band, and the shell of an Uno's USB socket. */
 	band: '#c9a43a',
 	shell: '#c5c9cf',
+	/** The lens of an LED that has burnt, whatever its colour was, and the bolt through it. */
+	burnt: '#8d95a3',
+	bolt: '#14171c',
+	/** The same lens as a solid thing: deeper, as every lens is. */
+	burntLens: '#4b4f57',
 	/** The black plastic of a chip, a jack, a pin header's base. */
 	chip: '#25272c'
 } as const;

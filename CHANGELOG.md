@@ -15,6 +15,20 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — An LED that burns out looks like it
+
+**You can see an LED burn out, and what is left is still an LED.** It gets
+brighter and hotter in colour, flashes, and goes dark with a few sparks and a
+wisp of smoke. That takes about a second at every playback speed and in real
+time, where it was over before you could see it. Pause it, or drag the timeline
+over it in either direction, and it follows.
+
+**The burnt LED has a symbol of its own**: the triangle split by a bolt, the
+light arrows cut short, no colour. It was a dark smear over the healthy symbol.
+A breadboard has the same bolt across a grey lens, in 3D and flat. With reduced
+motion set on your system, the light fades and nothing moves.
+([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+
 ### 27 December 2026 — Current dots that do not jump
 
 **The dots that show current run evenly along a circuit.** Wires, corners and

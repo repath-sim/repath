@@ -379,7 +379,7 @@ From the same `FlowFrame` and `CompileResult`, mapped through `holeNet`:
   jumper keeps the colour its insulation was given, since red for + is
   information the builder chose; its reading is on hover.
 - **LEDs** glow from `instanceCurrent` with `brightness`, and a burned-out LED
-  is drawn dark and cracked, from `findBurnouts`. An LED with no resistor across
+  has no colour and the bolt of its symbol across it, from `findBurnouts`. An LED with no resistor across
   the Uno's 5 V burns, as it does on the bench.
 - **The Uno's L and ON LEDs** light from its `lights`, as now.
 - **Buttons** are drawn pressed while held, pots with their wiper turned.

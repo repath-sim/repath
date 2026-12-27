@@ -134,7 +134,7 @@
 	let hoverVolts = $state<string | null>(null);
 	/** The run at the playhead, read once a frame: the flat board reads the same. */
 	const run = new BoardRun();
-	/** Triangles the run adds to a frame: its glows, and a burnt LED's crack. */
+	/** Triangles the run adds to a frame: its glows, and a burnt LED's bolt. */
 	let liveExtra = $state(0);
 	/** Counts the contexts that came back, so a paused run is drawn on the scene made again. */
 	let restores = $state(0);

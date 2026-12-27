@@ -9,8 +9,10 @@
 
 import type { TransientRun } from '$lib/engine';
 import { createAnimationState, forget, type AnimationState } from './animate';
+import { followBurns } from './burnout';
 import { isClosedAt, isHighAt } from './contacts';
 import { rescale, sampleFlow, sampleIndexAt, type FlowContext, type FlowFrame } from './flow';
+import type { Burnout } from './led';
 import { CONTACTS, type Instance } from './model';
 
 /** The most seconds of watching one frame may carry the dots, however far playback got. */
@@ -29,6 +31,12 @@ export interface Instant {
 	speed: number;
 	/** What every operable part is doing, as one comparable value. */
 	operated: string;
+	/** Whether the run is going on. */
+	playing: boolean;
+	/** The parts that failed in the run, by id. */
+	burnouts: ReadonlyMap<string, Burnout>;
+	/** Whether a burnt LED is just burnt: no light is shown, or no motion wanted. */
+	quiet: boolean;
 }
 
 export interface Step {
@@ -37,6 +45,8 @@ export interface Step {
 	/** Seconds of watching to advance by, negative for a rewind, and the speed setting. */
 	wall: number;
 	multiple: number;
+	/** An LED burnt, or is whole again: the drawing itself has changed. */
+	burnt: boolean;
 }
 
 /**
@@ -70,8 +80,8 @@ export interface FlowPlayer {
 	readonly animation: AnimationState;
 	/** The frame loop starts again: nothing has moved since it last ran. */
 	restart(): void;
-	/** Nothing is live: nothing of the last run is remembered. */
-	rest(): void;
+	/** Nothing is live: nothing of the last run is remembered. True when a burnt LED was, and is whole again. */
+	rest(): boolean;
 	frame(context: FlowContext, run: TransientRun, now: Instant): Step;
 }
 
@@ -79,6 +89,8 @@ export function createFlowPlayer(): FlowPlayer {
 	const animation = createAnimationState();
 	let last: number | null = null;
 	let operated: string | null = null;
+	/** The newest sample there was on the last frame. */
+	let reached = Infinity;
 
 	return {
 		animation,
@@ -89,6 +101,11 @@ export function createFlowPlayer(): FlowPlayer {
 			operated = null;
 			forget(animation);
 			animation.scale = undefined;
+			const { progress, wrecks } = animation.burns;
+			const mended = wrecks.size > 0;
+			progress.clear();
+			wrecks.clear();
+			return mended;
 		},
 		frame(context, run, now) {
 			const index = sampleIndexAt(run.time, now.time);
@@ -122,6 +139,19 @@ export function createFlowPlayer(): FlowPlayer {
 			// from real time, can cross seconds of it in one frame.
 			const moved = last === null ? 0 : now.time - last;
 			const wall = Math.max(-MAX_WALL, Math.min(MAX_WALL, moved / Math.max(now.rate, 1e-9)));
+
+			// A run that began within this frame has come from its start, not from
+			// wherever the last one was left.
+			const began = now.playing && jumped && now.time <= MAX_WALL * now.rate;
+			const from = began ? 0 : last;
+			const burnt = followBurns(animation.burns, {
+				...now,
+				from,
+				// On the newest sample, only new ones carry the playhead forward. From
+				// anywhere else it was put there, or is catching up with the run.
+				played: began || (from !== null && from >= reached)
+			});
+			reached = run.time[run.time.length - 1] ?? 0;
 			last = now.time;
 
 			// The reference is what the parts carry over the window, and it moves as
@@ -132,7 +162,7 @@ export function createFlowPlayer(): FlowPlayer {
 			animation.scale =
 				held === undefined ? context.currentScale : held * Math.pow(context.currentScale / held, eased);
 
-			return { flow, index, wall, multiple: now.speed };
+			return { flow, index, wall, multiple: now.speed, burnt };
 		}
 	};
 }

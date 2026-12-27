@@ -29,6 +29,7 @@
  */
 
 import type { Painter } from '$lib/canvas';
+import { createBurns, type Burns } from './burnout';
 import type { FlowFrame } from './flow';
 import { dotRow, pieceDots, type Piece, type Run } from './runs';
 
@@ -166,10 +167,19 @@ export interface AnimationState {
 	reading: Map<string, number>;
 	/** The reference current in effect, eased from frame to frame. */
 	scale?: number;
+	/** Where each burnt LED is in its burn. */
+	burns: Burns;
 }
 
 export function createAnimationState(): AnimationState {
-	return { phase: new Map(), pending: new Map(), level: new Map(), glow: new Map(), reading: new Map() };
+	return {
+		phase: new Map(),
+		pending: new Map(),
+		level: new Map(),
+		glow: new Map(),
+		reading: new Map(),
+		burns: createBurns()
+	};
 }
 
 /**

@@ -15,6 +15,7 @@ import { drawInstrumentScreen } from './instrument-screen';
 import { t } from '../i18n';
 import { rectExpand, type Painter, type Rect, type Vec2 } from '$lib/canvas';
 import { formatWithUnit } from '$lib/units';
+import { drawWreck, type Wreck } from './burnout';
 import { ledInk, ledRating } from './led';
 import {
 	clippedName,
@@ -308,6 +309,8 @@ export interface SchematicView {
 	 * changes a handful of times in a run, not sixty times a second.
 	 */
 	switchStates?: ReadonlyMap<string, boolean>;
+	/** The LEDs that have burnt by now, by id, and how much of each is drawn here. */
+	wrecks?: ReadonlyMap<string, Wreck>;
 	junctions: readonly Vec2[];
 	/**
 	 * Nets and part ids the last failed solve blames, drawn in the danger
@@ -900,11 +903,12 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 	for (const instance of view.schematic.instances) {
 		if (!instanceVisible(instance, region)) continue;
 		const selected = view.selection.has(instance.id);
+		const wreck = view.wrecks?.get(instance.id);
 		const colour = selected
 			? theme.selection
 			: view.faultParts?.has(instance.id)
 				? theme.danger
-				: instance.kind === 'led'
+				: instance.kind === 'led' && !wreck
 				? ledInk(instance.params.colour)
 				: theme.symbol;
 		// A switch is drawn where the run has it rather than where it rests. Fed
@@ -930,6 +934,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 			{ x: instance.x, y: instance.y },
 			instance.rotation,
 			() => {
+				if (wreck) return drawWreck(painter, colour, wreck);
 				painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
 				if (paths.hasFill) painter.fillPath(paths.fill, { color: colour });
 			},
