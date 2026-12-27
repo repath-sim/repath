@@ -282,7 +282,9 @@ export function readMeter(
 	if (run.time.length === 0 || (since > 0 && now <= since)) return null;
 	const from = now - meterWindow(since, now);
 	// The samples are exact, and are what is read while they reach across the window.
-	const older = run.time[0] > from ? history?.of(meter.name, from) : undefined;
+	// A stretch that holds the turn of the dial holds both circuits.
+	const whole = since === 0 || from - since >= STRETCH;
+	const older = run.time[0] > from && whole ? history?.of(meter.name, from) : undefined;
 	const average = (quantity: Quantity, sample: (index: number) => number) =>
 		older ? older.moments(quantity, from, now) : moments(run.time, sample, from, now);
 	const zero = new Float64Array(0);

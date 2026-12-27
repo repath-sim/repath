@@ -69,6 +69,7 @@ import {
 	matrixDot,
 	type MatrixFrame
 } from './max7219';
+import { currentLanguage } from '../i18n';
 import type { MeterReading } from '../meter';
 import { drawInstrumentScreen } from './instrument-screen';
 import { GENERATOR_KIND, GENERATOR_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN } from './instruments';
@@ -300,7 +301,7 @@ export function screenKey(view: FaceView, { kind, name, params }: Instance): str
 		// A reading of another function is painted as dashes, whose unit is the jack's.
 		return reading?.mode === params.mode ? `${reading.mode}/${reading.text}/${reading.unit}/${reading.beep}` : `${params.mode}/${params.input}`;
 	}
-	if (kind === GENERATOR_KIND) return JSON.stringify(params);
+	if (kind === GENERATOR_KIND) return `${currentLanguage()}/${JSON.stringify(params)}`;
 	if (kind === LCD_KIND) {
 		const frame = frameAt(view.displays.get(name) ?? [], view.time);
 		const blink = frame?.blink == null ? 0 : Math.floor(view.time / frame.blinkInterval) % 2;

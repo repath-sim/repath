@@ -43,9 +43,10 @@ export function noiseInputs(schematic: Schematic, netlist: unknown): SweepSource
  * signal, and only then a supply.
  */
 export function noiseSource(schematic: Schematic, sources: SweepSource[], wanted: string): SweepSource | null {
+	const { instances } = unfoldBlocks(schematic).schematic;
 	const rank = (source: SweepSource): number => {
 		if (source.name === wanted) return 0;
-		const part = schematic.instances.find((i) => i.name === source.name);
+		const part = instances.find((i) => i.name === source.name);
 		if (part && drivesSweep(part)) return 1;
 		if (part && (part.kind === 'vsource' || part.kind === 'isource')) {
 			return String(part.params.waveform ?? 'dc') === 'dc' ? 3 : 2;

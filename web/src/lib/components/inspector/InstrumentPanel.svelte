@@ -2,6 +2,7 @@
 	/** What the multimeter reads and the generator puts out, with what each does to the circuit. */
 	import { t } from '$lib/i18n';
 	import { METER_WINDOW } from '$lib/meter';
+	import { unfoldBlocks } from '$lib/schematic/blocks';
 	import {
 		GENERATOR_KIND,
 		METER_KIND,
@@ -43,7 +44,9 @@
 	const limited = $derived(generator !== null && generatorEmf(generator).limited);
 	/** The other sources of a frequency sweep, whose responses add to the generator's. */
 	const alsoDriving = $derived(
-		app.schematic.instances.filter((other) => other.id !== instance.id && drivesSweep(other)).map((other) => other.name)
+		unfoldBlocks(app.schematic)
+			.schematic.instances.filter((other) => other.id !== instance.id && drivesSweep(other))
+			.map((other) => other.name)
 	);
 </script>
 

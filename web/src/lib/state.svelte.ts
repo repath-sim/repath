@@ -97,6 +97,7 @@ import {
 	reattachCopies,
 	registerBlocks,
 	selfContained,
+	unfoldBlocks,
 	writeBack,
 	type OpenedFrom
 } from './schematic/blocks';
@@ -935,7 +936,7 @@ class AppState {
 	}
 
 	/** Whether any source is set up to drive the frequency sweep. */
-	hasAcDrive = $derived(this.schematic.instances.some(drivesSweep));
+	hasAcDrive = $derived(unfoldBlocks(this.schematic).schematic.instances.some(drivesSweep));
 
 	// -- acquisition -------------------------------------------------------
 
