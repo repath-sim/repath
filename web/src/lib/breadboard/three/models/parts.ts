@@ -17,7 +17,7 @@ import { diodeCase } from '../../diode';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { rounded } from '../curve';
 import { INKS } from '../inks';
-import { capacitorCode, digitLabel, label, voltageGlyphs } from '../labels';
+import { MARK_INK, capacitorCode, digitLabel, label, markLabel, voltageGlyphs } from '../labels';
 import { SKIN, shadow, slab, turnTo, upright, type Piece, type Quat } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import { SHADOW_MARGIN } from './board';
@@ -40,6 +40,8 @@ export interface PartSite {
 	ground?: (x: number, z: number) => number;
 	/** Where jumpers are plugged in: a bare leg that passes over one is pushed to its side. */
 	plugs?: readonly Point[];
+	/** How far a case on three legs is leaned from its place over them. */
+	lean?: Point;
 }
 
 /** A part's leg, 0.6 mm wire, and how round its bends are. */
@@ -50,6 +52,8 @@ const LEG = { radius: 0.3 * MM, sides: 7, bend: 0.8 * MM };
  * the way, how high that reaches, and how far along the leg the push lasts.
  */
 const PLUG = { near: 1.5 * MM, top: 6 * MM, full: 1.4 * MM, gone: 2.6 * MM, end: 0.8 * MM, step: 0.4 * MM };
+/** Sleeves this near each other along a leg, two holes, are passed in one bend. */
+const PASS = 6 * MM;
 
 /** A leg's path, bent round the jumpers in the holes it passes over, as a bare leg is pushed aside. Its ends stay. */
 function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
@@ -85,6 +89,12 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
 		return nearest ? [nearest] : [];
 	});
 	if (pushes.length === 0) return path;
+	// Between two that push the same way it stays out: back and out again is a saw's edge.
+	pushes.sort((a, b) => a.at - b.at);
+	const stays = pushes.slice(1).flatMap((next, i) => {
+		const last = pushes[i];
+		return next.at - last.at < PASS && next.x * last.x + next.z * last.z > 0.9 ? [{ from: last.at, to: next.at, by: Math.min(last.by, next.by), x: last.x, z: last.z }] : [];
+	});
 
 	return points.map((p, i): Vec3 => {
 		const held = Math.min(1, along[i] / PLUG.end, (total - along[i]) / PLUG.end);
@@ -94,6 +104,10 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
 			const share = Math.min(1, Math.max(0, (PLUG.gone - Math.abs(along[i] - push.at)) / (PLUG.gone - PLUG.full)));
 			const by = push.by * share * Math.max(0, held);
 			if (by > Math.hypot(x, z)) [x, z] = [push.x * by, push.z * by];
+		}
+		for (const stay of stays) {
+			const by = stay.by * Math.max(0, held);
+			if (along[i] > stay.from && along[i] < stay.to && by > Math.hypot(x, z)) [x, z] = [stay.x * by, stay.z * by];
 		}
 		return [p[0] + x, p[1], p[2] + z];
 	});
@@ -421,6 +435,19 @@ function middleOf(points: readonly Vec3[]): Vec3 {
 	];
 }
 
+/**
+ * A trimmer's leg, which comes out from under it: up from its hole, in below
+ * the body and up into it, so a hole past the body's side still leads under it.
+ */
+function underLeg(end: Vec3, centre: Vec3, half: number, bottom: number): Piece {
+	const inside = (value: number, about: number) => Math.min(Math.max(value, about - half + 1.5 * MM), about + half - 1.5 * MM);
+	const [x, z] = [inside(end[0], centre[0]), inside(end[2], centre[2])];
+	// Under the body already, it only goes up into it.
+	if (Math.hypot(x - end[0], z - end[2]) < 1e-6) return leg([end, [end[0], bottom + INTO, end[2]]]);
+	const knee = bottom - 0.45 * MM;
+	return leg([end, [end[0], knee, end[2]], [x, knee, z], [x, bottom + INTO, z]]);
+}
+
 /** A leg of a body that sits flat: up from its hole, then in to the nearest point of the body's side. */
 function tuckedLeg(end: Vec3, centre: Vec3, half: number, height: number): Piece {
 	const clamp = (value: number, about: number) => Math.min(Math.max(value, about - half), about + half);
@@ -501,7 +528,7 @@ function potentiometer(instance: Instance, legs: readonly LegPoint[]): Piece[] {
 	const way = { x: Math.cos(angle), z: Math.sin(angle) };
 	const [x, z] = [centre[0], centre[2]];
 	return [
-		...ends.map((end) => tuckedLeg(end, centre, side / 2, bottom + 1 * MM)),
+		...ends.map((end) => underLeg(end, centre, side / 2, bottom)),
 		slab(x - side / 2, z - side / 2, side, side, bottom, top, BOARD_COLOURS.trimmer, 0.45 * MM),
 		// The well the shaft turns in: a dark ring round it.
 		{
@@ -659,14 +686,32 @@ function battery(instance: Instance, legs: readonly LegPoint[], site: PartSite):
 	return pieces;
 }
 
+/** A mark on a flat face, 4.1 mm across: a row of the sheet, inside it. */
+const MARK = { width: 3.9 * MM, height: (3.9 * MM * 36) / 78 };
+
 /** A small transistor's case. Seen from its flat side, its legs are 1, 2 and 3 from the left. */
-function to92(legs: readonly LegPoint[]): Piece[] {
+function to92(legs: readonly LegPoint[], mark: string, lean: Point = { x: 0, y: 0 }): Piece[] {
 	const [first, last] = [legs[0].at, legs[legs.length - 1].at];
 	const way = along(first, last);
 	const stands = Math.max(...legs.map((l) => l.at[1]));
 	const base = stands + TO92.clear;
-	const centre = mid(first, last);
+	const middle = mid(first, last);
+	const centre: Vec3 = [middle[0] + lean.x, middle[1], middle[2] + lean.y];
 	const { radius, height } = TO92;
+	// The flat face looks this way.
+	const face = { x: -way.z, z: way.x };
+	const texture = markLabel(mark);
+	const printed: Piece[] = texture
+		? [
+				{
+					shape: 'quad',
+					geometry: { width: MARK.width, depth: MARK.height, texture },
+					at: { position: [centre[0] + face.x * (TO92.flat + 0.03 * MM), base + height * 0.55, centre[2] + face.z * (TO92.flat + 0.03 * MM)], quaternion: upright(face.x, face.z) },
+					material: 'print',
+					colour: MARK_INK
+				}
+			]
+		: [];
 	return [
 		...legs.map((l, i) => {
 			const side = (i - (legs.length - 1) / 2) * TO92.legs;
@@ -675,11 +720,12 @@ function to92(legs: readonly LegPoint[]): Piece[] {
 		}),
 		{
 			shape: 'extrude',
-			geometry: { outline: flangeOutline(radius, TO92.flat, { x: -way.z, z: way.x }), depth: height },
+			geometry: { outline: flangeOutline(radius, TO92.flat, face), depth: height },
 			at: { position: [centre[0], base, centre[2]] },
 			material: 'plastic',
 			colour: BOARD_COLOURS.chip
 		},
+		...printed,
 		shadow(centre[0] - radius, centre[2] - radius, 2 * radius, 2 * radius, 1.5 * MM, stands)
 	];
 }
@@ -715,7 +761,8 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
-			return to92(legs);
+			// As the flat view writes it.
+			return to92(legs, instance.kind === 'temperature' ? String(instance.params.part) : instance.kind.toUpperCase(), site.lean);
 		case 'battery':
 			return battery(instance, legs, site);
 	}

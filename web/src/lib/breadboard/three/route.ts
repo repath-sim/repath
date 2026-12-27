@@ -526,23 +526,74 @@ function clearance(outline: readonly Point[], sides: ReturnType<typeof edges>, p
 	return best;
 }
 
+/** The kinds that are a case up on three thin legs: what can be leaned to one side. */
+const LOOSE = new Set(['temperature', 'npn', 'pnp', 'nmos']);
+
+/** How far a case can be leaned, and the air it is left with. */
+const CASE = { give: 1.2 * MM, gap: 0.05 * MM };
+
+const shifted = (outline: readonly Point[], by: Point = { x: 0, y: 0 }) => outline.map((p) => ({ x: p.x + by.x, y: p.y + by.y }));
+
+/** The shortest way to take one convex outline out of another, or null when they are apart. */
+function wayOut(one: readonly Point[], other: readonly Point[]): Point | null {
+	let best: Point | null = null;
+	let least = Infinity;
+	for (const { x, y } of [...edges(one), ...edges(other)]) {
+		const [p, q] = [one, other].map((outline) => outline.map((v) => v.x * x + v.y * y));
+		// Out to whichever side is the nearer.
+		const [down, up] = [Math.max(...p) - Math.min(...q), Math.max(...q) - Math.min(...p)];
+		const by = Math.min(down, up);
+		if (by <= 0) return null;
+		if (by < least) [best, least] = [down < up ? { x: -x * (by + CASE.gap), y: -y * (by + CASE.gap) } : { x: x * (by + CASE.gap), y: y * (by + CASE.gap) }, by];
+	}
+	return best;
+}
+
+/**
+ * How far each transistor's case is leaned from a body it would be in. The room
+ * rule lets legs give, and drawn upright the two would be in each other.
+ */
+export function caseLeans(schematic: Schematic, breadboard: Breadboard): Map<string, Point> {
+	const bodies = bodiesOn(schematic, breadboard).map(({ part, body }) => ({ id: part.id, loose: LOOSE.has(part.kind), body, by: { x: 0, y: 0 } }));
+	// A few times round: two that lean take half each, and one can come up against a third.
+	for (let round = 0; round < 4; round++) {
+		for (const one of bodies.filter((body) => body.loose)) {
+			for (const other of bodies) {
+				if (other === one || Math.min(one.body.to, other.body.to) <= Math.max(one.body.from, other.body.from)) continue;
+				for (const a of one.body.outlines) {
+					for (const b of other.body.outlines) {
+						const way = wayOut(shifted(a, one.by), shifted(b, other.by));
+						if (!way) continue;
+						const share = other.loose ? 0.5 : 1;
+						const [x, y] = [one.by.x + way.x * share, one.by.y + way.y * share];
+						const far = Math.min(1, CASE.give / (Math.hypot(x, y) || 1));
+						one.by = { x: x * far, y: y * far };
+					}
+				}
+			}
+		}
+	}
+	return new Map(bodies.filter(({ by }) => by.x !== 0 || by.y !== 0).map(({ id, by }) => [id, by]));
+}
+
 /**
  * How far to one side of its hole each jumper's sleeve stands, by `holeKey`:
  * a hole beside a body takes a pin but not the sleeve over it, which leans
  * away, and pushes the sleeve beside it if it must. Those that stand straight
  * are left out.
  */
-export function sleeveLeans(schematic: Schematic, breadboard: Breadboard): Map<string, Point> {
+export function sleeveLeans(schematic: Schematic, breadboard: Breadboard, cases: ReadonlyMap<string, Point> = new Map()): Map<string, Point> {
 	const plugs = breadboard.jumpers
 		.flatMap((jumper) => [jumper.from, jumper.to])
 		.flatMap((end) => {
 			const hole = 'on' in end ? placeOf(breadboard, end) : null;
 			return hole && 'on' in end ? [{ key: holeKey(end.on, end.hole), hole, x: 0, y: 0 }] : [];
 		});
-	// Each body's outlines that reach down to a sleeve, with their edges and the box they are in.
+	// Each body's outlines that reach down to a sleeve, where its case is leaned to, with their edges and the box
+	// they are in.
 	const outlines = bodiesOn(schematic, breadboard)
 		.filter(({ body }) => body.from < SLEEVE)
-		.flatMap(({ body }) => body.outlines)
+		.flatMap(({ part, body }) => body.outlines.map((outline) => shifted(outline, cases.get(part.id))))
 		.map((outline) => {
 			const xs = outline.map((p) => p.x);
 			const ys = outline.map((p) => p.y);

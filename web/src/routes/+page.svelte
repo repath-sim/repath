@@ -10,6 +10,7 @@
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
 	import { say, t, tc } from '$lib/i18n';
 	import { Button, Pressable, Splitter, Toaster } from '$lib/ui';
+	import { overflowHint } from '$lib/ui/overflow';
 	import { untrack } from 'svelte';
 	import { ensureEngine } from '$lib/engine';
 	import {
@@ -550,7 +551,7 @@
 		of always open; Rotate, Flip, Delete and Fit stand in for R, H, Del and F;
 		and the scope can be put away so the drawing gets the whole screen.
 	-->
-	<nav class="phone-bar" aria-label={t('Phone controls')}>
+	<nav use:overflowHint class="phone-bar scroll-row" aria-label={t('Phone controls')}>
 		<Button size="touch" active={panel === 'parts'} onclick={() => (panel = panel === 'parts' ? null : 'parts')}>
 			{t('Parts')}
 		</Button>
@@ -657,6 +658,9 @@
 		display: flex;
 		align-items: baseline;
 		gap: 0.5rem;
+		/* A link is one long word: it breaks rather than widen the page. */
+		min-width: 0;
+		overflow-wrap: anywhere;
 		padding: 0.4rem 0.75rem;
 		font-size: var(--text-2xs);
 		line-height: var(--text-2xs--line-height);
@@ -865,8 +869,6 @@
 			padding: 0.3rem 0.5rem;
 			background: var(--panel-bg);
 			border-top: 1px solid var(--border);
-			overflow-x: auto;
-			scrollbar-width: none;
 		}
 
 		/* Never more than a third of a short screen, so the drawing keeps some. */

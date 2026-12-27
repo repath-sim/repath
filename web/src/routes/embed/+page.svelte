@@ -322,35 +322,41 @@
 	}
 
 	.plot {
-		position: relative;
+		display: flex;
+		flex-direction: column;
 		flex: 2 1 0;
 		min-height: 0;
 		border-top: 1px solid var(--border);
+	}
+
+	/* The scope takes what the list of names leaves. */
+	.plot > :global(.scope) {
+		flex: 1;
+		min-height: 0;
 	}
 
 	.plot :global(canvas) {
 		touch-action: pan-y;
 	}
 
+	/* Over the plot, not on it: a curve or an axis name may be anywhere in there. */
 	.legend {
-		position: absolute;
-		top: 0.25rem;
-		left: 4.25rem;
-		right: 0.75rem;
 		/* It names the traces, and the plot is not mirrored. */
 		direction: ltr;
-		z-index: 1;
 		display: flex;
-		/* One line: a second one covers the top of the axis. */
+		flex: none;
+		/* Two lines at most, and a name that does not fit is left out whole. */
+		flex-wrap: wrap;
+		max-height: calc(2lh + 0.2rem);
 		overflow: hidden;
 		white-space: nowrap;
 		gap: 0 0.75rem;
 		margin: 0;
-		padding: 0;
+		padding: 0.2rem 0.75rem 0 4.25rem;
+		background: var(--panel-bg);
 		list-style: none;
 		font-family: var(--font-mono);
 		font-size: var(--text-3xs);
-		pointer-events: none;
 	}
 
 	.problem,

@@ -12,6 +12,7 @@
 	import { t, tn } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { Select, UnitField } from '$lib/ui';
+	import { overflowHint } from '$lib/ui/overflow';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 	import { niceStep, stepsWithin } from '$lib/plot-layout';
@@ -215,32 +216,39 @@
 			plot.y + plot.h - ((v - levelRange.lo) / (levelRange.hi - levelRange.lo)) * plot.h;
 
 		ctx.lineWidth = 1;
+		// No spectrum, no axes: there is no level to mark, and no bin spacing to
+		// put a frequency at.
+		if (!result) return;
 		ctx.textAlign = 'right';
 		ctx.textBaseline = 'middle';
+		let written = -Infinity;
 		// About one gridline per 28 px, so a short panel is not a column of labels.
 		const lines = Math.max(2, Math.floor(plot.h / 28));
 		const step =
 			app.spectrum.scale === 'db'
 				? ([10, 20, 40, 60].find((s) => (levelRange.hi - levelRange.lo) / s <= lines) ?? 60)
 				: niceStep(levelRange.hi - levelRange.lo, Math.min(lines, 4));
-		for (const v of stepsWithin(levelRange.lo, levelRange.hi, step)) {
+		// From the top down, so that the highest level is the one that is always written.
+		for (const v of [...stepsWithin(levelRange.lo, levelRange.hi, step)].reverse()) {
 			const y = toY(v);
 			ctx.strokeStyle = themeColour('--grid-line');
 			ctx.beginPath();
 			ctx.moveTo(plot.x, y);
 			ctx.lineTo(plot.x + plot.w, y);
 			ctx.stroke();
+			// A panel too short for every figure keeps the ones with room.
+			if (y - written < FONT_PX + 2) continue;
+			written = y;
 			ctx.fillStyle = themeColour('--label-dim');
 			ctx.fillText(app.spectrum.scale === 'db' ? `${v.toFixed(0)} dB` : formatWithUnit(v, 'V', 2), plot.x - 8, y);
 		}
 
-		// No spectrum, no frequency axis: there is no bin spacing to put it at.
-		if (!result) return;
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'top';
 		if (app.spectrum.axis === 'log') {
 			const lo = Math.floor(Math.log10(Math.max(bottom, 1e-30)));
 			const hi = Math.ceil(Math.log10(Math.max(top, 1e-30)));
+			let named = -Infinity;
 			for (let decade = lo; decade <= hi; decade++) {
 				for (let m = 1; m < 10; m++) {
 					const hz = m * Math.pow(10, decade);
@@ -252,8 +260,12 @@
 					ctx.lineTo(x, plot.y + plot.h);
 					ctx.stroke();
 					if (m === 1) {
+						const name = formatWithUnit(hz, 'Hz', 3);
+						const half = ctx.measureText(name).width / 2;
+						if (x - half < named + 6) continue;
+						named = x + half;
 						ctx.fillStyle = themeColour('--label-dim');
-						ctx.fillText(formatWithUnit(hz, 'Hz', 3), x, plot.y + plot.h + 6);
+						ctx.fillText(name, x, plot.y + plot.h + 6);
 					}
 				}
 			}
@@ -370,7 +382,7 @@
 </script>
 
 <section class="spectrum" aria-label={t('Spectrum')}>
-	<div class="controls">
+	<div use:overflowHint class="controls scroll-row">
 		<span class="title eyebrow">{t('Spectrum')}</span>
 		{#if sources.length > 1}
 			<Select
@@ -495,6 +507,17 @@
 		align-items: center;
 		gap: 0.3rem;
 		padding: 0.3rem 0.5rem;
+	}
+
+	/* One row on a phone: wrapped, the settings left the plot no height at all. */
+	@media (max-width: 900px) {
+		.controls {
+			flex-wrap: nowrap;
+		}
+
+		.controls > :global(*) {
+			flex-shrink: 0;
+		}
 	}
 
 	.title {
