@@ -178,6 +178,7 @@
 
 		// Decade gridlines, with the 2..9 subdivisions drawn fainter — that ladder
 		// is how you read a log axis at a glance.
+		let written = -Infinity;
 		for (let decade = Math.floor(f0); decade <= Math.ceil(f1); decade++) {
 			for (let m = 1; m < 10; m++) {
 				const hz = m * Math.pow(10, decade);
@@ -192,10 +193,15 @@
 				ctx.lineTo(x, phaseTop + phaseH);
 				ctx.stroke();
 				if (m === 1) {
+					// A decade with no room for its name keeps its line.
+					const name = formatWithUnit(hz, 'Hz', 3);
+					const half = ctx.measureText(name).width / 2;
+					if (x - half < written + 6) continue;
+					written = x + half;
 					ctx.fillStyle = colour('--label-dim');
 					ctx.textAlign = 'center';
 					ctx.textBaseline = 'top';
-					ctx.fillText(formatWithUnit(hz, 'Hz', 3), x, size.height - PADDING.bottom + 6);
+					ctx.fillText(name, x, size.height - PADDING.bottom + 6);
 				}
 			}
 		}
@@ -275,7 +281,9 @@
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
 		ctx.fillText(tc('axis', 'magnitude'), PADDING.left + 6, PADDING.top + 2);
-		ctx.fillText(tc('axis', 'phase (dashed)'), PADDING.left + 6, phaseTop + 2);
+		// In the gap over its panel: inside it, a phase of 90° ran through the words.
+		ctx.textBaseline = 'bottom';
+		ctx.fillText(tc('axis', 'phase (dashed)'), PADDING.left + 6, phaseTop);
 	}
 
 	const readout = $derived.by(() => {
@@ -341,7 +349,7 @@
 			<span class="freq">{formatWithUnit(readout.hz, 'Hz', 4)}</span>
 			{#each readout.values as entry (entry.key)}
 				<span style:color={entry.colour}>
-					{entry.label} {entry.db.toFixed(1)} dB · {entry.phase.toFixed(0)}°
+					{entry.label} {(Math.round(entry.db * 10) / 10 || 0).toFixed(1)} dB · {Math.round(entry.phase) || 0}°
 				</span>
 			{/each}
 		</div>

@@ -625,7 +625,8 @@
 			ctx.fillText(formatWithUnit(v, 'V', 3), plot.x - 8, y);
 		}
 
-		const tStep = niceStep(width, 6);
+		// As many as have room to be read, six at the most.
+		const tStep = niceStep(width, Math.max(2, Math.min(6, Math.floor(plot.w / 70))));
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'top';
 		for (const t of ticks(from, to, tStep, tStep / 2)) {
@@ -636,7 +637,9 @@
 			ctx.strokeStyle = colour('--scope-grid');
 			ctx.stroke();
 			ctx.fillStyle = colour('--label-dim');
-			ctx.fillText(timeLabel(t, tStep), x, h - PADDING.bottom + 6);
+			// The last one is not cut off by the edge.
+			const label = timeLabel(t, tStep);
+			ctx.fillText(label, Math.min(x, w - ctx.measureText(label).width / 2 - 1), h - PADDING.bottom + 6);
 		}
 
 		if (!run) return;

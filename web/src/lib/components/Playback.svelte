@@ -129,7 +129,8 @@
 				{t('{percent}% speed', { percent: Math.round(keeping * 100) })}
 			</span>
 		{:else if started && !app.playing}
-			<span class="whitespace-nowrap text-muted narrow:hidden">
+			<!-- A hint is what goes first where the row is short of room; where it stopped stays longer. -->
+			<span class="whitespace-nowrap text-muted {app.debugger?.line ? 'narrow:hidden' : 'max-[1200px]:hidden'}">
 				{app.debugger?.line
 					? t('stopped at line {line}', { line: app.debugger.line })
 					: t('stopped · drag the scope to pan')}

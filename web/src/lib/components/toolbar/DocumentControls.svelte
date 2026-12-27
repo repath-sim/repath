@@ -104,8 +104,8 @@
 	</MenuItem>
 </Menu>
 
-<Button onclick={() => shareAndReport(app, share)} title={t('Copy a link that contains the circuit')}>
-	<Share2 /> {t('Share')}
+<Button onclick={() => shareAndReport(app, share)} title={t('Copy a link that contains the circuit')} aria-label={t('Share')}>
+	<Share2 /> <span class="max-[1200px]:hidden">{t('Share')}</span>
 </Button>
 <Button
 	variant="ghost"

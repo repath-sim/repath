@@ -47,13 +47,13 @@
 	happens to the document on the right. Run itself is under the drawing, with
 	the rest of the transport.
 
-	On a narrow screen the simulation settings scroll sideways, faded at the
-	edge that has more, and the document's controls fold into one menu that
-	never scrolls away. Scrolling the whole row hid File and Share off the right
-	edge at 768 px, with nothing to say they were there.
+	Where there is not room for both, the simulation settings scroll sideways,
+	faded at the edge that has more; the document's controls never scroll away,
+	and on a narrow screen fold into one menu. Scrolling the whole row hid File
+	and Share off the right edge, with nothing to say they were there.
 -->
 <header
-	class="flex items-center gap-4 border-b border-border bg-panel px-3 py-1.5 narrow:gap-2 narrow:px-2.5"
+	class="flex items-center gap-4 border-b border-border bg-panel px-3 py-1.5 max-[1200px]:gap-2 narrow:px-2.5"
 >
 	<!--
 		The mark from brand/mark/repath-mark.svg, drawn with the small cut's
@@ -85,14 +85,15 @@
 
 	<div
 		use:overflowHint
-		class="scroll-row relative flex min-w-0 flex-1 items-center gap-1.5 narrow:p-0.5"
+		class="scroll-row relative flex min-w-0 flex-1 items-center gap-1.5 p-0.5"
 	>
 		<AnalysisControls />
+	</div>
 
-		<span class="flex-1"></span>
+	<div class="flex shrink-0 items-center gap-1.5 narrow:hidden">
 		<!-- Where everything else is: every part, every command, by name. -->
 		<Button
-			class="w-52 justify-start font-normal text-muted max-[1200px]:w-auto narrow:hidden"
+			class="w-52 justify-start font-normal text-muted max-[1200px]:w-auto"
 			onclick={onFind}
 			title={t('Find part or command (Ctrl+K)')}
 		>
@@ -100,11 +101,8 @@
 			<span class="max-[1200px]:hidden">{t('Find…')}</span>
 			<kbd class="ms-auto font-mono text-3xs max-[1200px]:hidden">Ctrl K</kbd>
 		</Button>
-		<span class="contents narrow:hidden"><ToolbarSeparator /></span>
-
-		<div class="contents narrow:hidden">
-			<DocumentControls {share} />
-		</div>
+		<ToolbarSeparator />
+		<DocumentControls {share} />
 	</div>
 
 	<div class="hidden shrink-0 items-center gap-1 narrow:flex">
