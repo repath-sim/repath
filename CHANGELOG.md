@@ -22,7 +22,7 @@ three wires, and the motor its two leads: its can no longer stands through a
 plate with pins on it. The relay no longer covers the names of its pins. A
 jumper that rises high over something turns over it in a bend and not at a
 corner, and the handle of a bend you pull is on the wire.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#193](https://github.com/repath-sim/repath/pull/193))
 
 ### 26 December 2026 — Wires go over what they cross
 
