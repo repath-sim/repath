@@ -23,6 +23,15 @@ byte until you scroll back or select one, its times are written to the same numb
 of places, and the lines of the bus are still drawn for a byte from a while back.
 ([#201](https://github.com/repath-sim/repath/pull/201))
 
+### 27 December 2026 — A motor at its real speed
+
+**Switching circuits are more accurate.** The motor of the breadboard example
+came out a seventh slow, and relays and transformers lost some of their
+waveform too: the simulator took the rounding of its own numbers for an
+oscillation, and smoothed the whole circuit to stop it. The motor example takes
+about a quarter more work to simulate.
+([#200](https://github.com/repath-sim/repath/pull/200))
+
 ### 27 December 2026 — A logic analyzer in the scope
 
 **The scope reads I²C, SPI and serial for you.** Click *decode* and select the bus
