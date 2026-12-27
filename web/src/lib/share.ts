@@ -25,7 +25,7 @@ import { t } from './i18n';
 import { registerBlocks } from './schematic/blocks';
 import { loadBoards } from './schematic/board-loader';
 import { mustFit, type Sheet } from './schematic/size';
-import { probePin } from './schematic/nets';
+import { CURRENT_PROBE, mapProbePins, probePin } from './schematic/nets';
 import { compactTrigger, readTrigger } from './trigger';
 import { compactSpectrum, readSpectrum } from './spectrum';
 import {
@@ -341,6 +341,14 @@ function compact(circuit: SharedCircuit): unknown {
 		// signal, and one that arrived with the scope empty made the person
 		// receiving it go and find it again.
 		p: (circuit.probes ?? []).flatMap((handle): TravellingProbe[] => {
+			// A current probe is text whichever pins it is on, each as `pin:<index>:<name>`.
+			if (handle.startsWith(CURRENT_PROBE)) {
+				const travelling = mapProbePins(handle, (id, pin) => {
+					const index = at.get(id);
+					return index === undefined ? null : probePin(String(index), pin);
+				});
+				return travelling === null ? [] : [travelling];
+			}
 			if (!handle.startsWith('pin:')) return [handle];
 			const rest = handle.slice('pin:'.length);
 			const cut = rest.indexOf(':');
@@ -577,7 +585,14 @@ function expand(raw: unknown): SharedCircuit {
 			// at whatever id that part has just been given. A probe on bare wire
 			// travelled as the grid point it sits on, which did not move.
 			probes: (data.p ?? []).flatMap((entry) => {
-				if (typeof entry === 'string') return [entry];
+				if (typeof entry === 'string') {
+					if (!entry.startsWith(CURRENT_PROBE)) return [entry];
+					const found = mapProbePins(entry, (index, pin) => {
+						const instance = instances[Number(index)];
+						return instance ? probePin(instance.id, pin) : null;
+					});
+					return found === null ? [] : [found];
+				}
 				const instance = instances[entry[0]];
 				return instance ? [probePin(instance.id, entry[1])] : [];
 			}),

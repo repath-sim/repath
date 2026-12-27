@@ -52,7 +52,7 @@ import {
 	type Schematic,
 	type Wire
 } from './model';
-import { buildConnectivity, liesWithin, pinKey, probePin, tidiedWires, type Connectivity } from './nets';
+import { buildConnectivity, liesWithin, mapProbePins, pinKey, probePin, tidiedWires, type Connectivity } from './nets';
 import { rerouteMoved, routeWire } from './route';
 import type { PortInjection } from '../spice';
 
@@ -221,19 +221,14 @@ export function followPorts(
 	const renamed = new Map<string, string | null>();
 	for (const port of blockPorts(before)) renamed.set(port.name, now.get(port.instance) ?? null);
 	const copies = new Set(drawing.instances.filter((i) => i.kind === BLOCK_PREFIX + id).map((i) => i.id));
-	return probes.flatMap((handle) => {
-		if (!handle.startsWith(PROBE_PIN)) return [handle];
-		const rest = handle.slice(PROBE_PIN.length);
-		const cut = rest.indexOf(':');
-		const owner = rest.slice(0, cut);
-		if (cut < 0 || !copies.has(owner)) return [handle];
-		const to = renamed.get(rest.slice(cut + 1));
-		if (to === undefined) return [handle];
-		return to === null ? [] : [probePin(owner, to)];
-	});
+	return probes.flatMap(
+		(handle) =>
+			mapProbePins(handle, (owner, pin) => {
+				const to = copies.has(owner) ? renamed.get(pin) : undefined;
+				return to === null ? null : probePin(owner, to ?? pin);
+			}) ?? []
+	);
 }
-
-const PROBE_PIN = 'pin:';
 
 /**
  * Re-attach the wires on every copy of block `id` placed in `drawing`, after

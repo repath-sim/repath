@@ -8,6 +8,7 @@ use repath_core::avr::{Mcu, Step};
 use repath_core::circuit::Retune;
 use repath_core::digital::Logic;
 use repath_core::prelude::*;
+use repath_core::tap::AcTap;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -865,6 +866,20 @@ impl FrequencyRun {
         self.result.phase.get(index).cloned().unwrap_or_default()
     }
 
+    /// Linear magnitude of one tapped current, empty where there is none.
+    #[wasm_bindgen(js_name = currentMagnitude)]
+    pub fn current_magnitude(&self, index: usize) -> Vec<f64> {
+        let current = self.result.currents.get(index).and_then(Option::as_ref);
+        current.map(|c| c.magnitude.clone()).unwrap_or_default()
+    }
+
+    /// Phase of one tapped current, in degrees, already unwrapped.
+    #[wasm_bindgen(js_name = currentPhase)]
+    pub fn current_phase(&self, index: usize) -> Vec<f64> {
+        let current = self.result.currents.get(index).and_then(Option::as_ref);
+        current.map(|c| c.phase.clone()).unwrap_or_default()
+    }
+
     /// `{ names, node_count, point_count }` as JSON.
     pub fn meta(&self) -> Result<String, JsError> {
         #[derive(Serialize)]
@@ -889,15 +904,21 @@ pub fn run_frequency_sweep(
     start_hz: f64,
     stop_hz: f64,
     points_per_decade: usize,
+    taps_json: Option<String>,
 ) -> Result<FrequencyRun, JsError> {
     let netlist: Netlist = serde_json::from_str(netlist_json).map_err(to_js_error)?;
+    let taps: Vec<AcTap> = match taps_json {
+        Some(json) => serde_json::from_str(&json).map_err(to_js_error)?,
+        None => Vec::new(),
+    };
     let mut circuit = netlist.compile().map_err(to_js_error)?;
 
     let mut config = AcConfig::new(start_hz, stop_hz);
     if points_per_decade > 0 {
         config.points_per_decade = points_per_decade;
     }
-    let result = Simulator::default().ac_sweep(&mut circuit, config).map_err(sim_js_error)?;
+    let result =
+        Simulator::default().ac_sweep_tapped(&mut circuit, config, &taps).map_err(sim_js_error)?;
     Ok(FrequencyRun { result })
 }
 

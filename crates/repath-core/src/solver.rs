@@ -57,6 +57,7 @@ use crate::element::{
 };
 use crate::elements::{Failure, VoltageSource, Waveform};
 use crate::linalg::{Factorizations, LinearSystem, SolveError, coupled_entries};
+use crate::tap::{AcCurrent, AcTap, Tapped};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SolverConfig {
@@ -932,6 +933,8 @@ pub struct AcResult {
     pub magnitude: Vec<Vec<f64>>,
     /// Phase in degrees, unwrapped so a plot does not jump by 360.
     pub phase: Vec<Vec<f64>>,
+    /// One per tap asked for, in order; `None` for one the circuit does not have.
+    pub currents: Vec<Option<AcCurrent>>,
 }
 
 impl AcResult {
@@ -1794,6 +1797,16 @@ impl Simulator {
     /// The drive comes from whichever sources were given an AC magnitude; with
     /// none, everything is zero and the answer is uninteresting rather than wrong.
     pub fn ac_sweep(&mut self, circuit: &mut Circuit, cfg: AcConfig) -> Result<AcResult, SimError> {
+        self.ac_sweep_tapped(circuit, cfg, &[])
+    }
+
+    /// [`Self::ac_sweep`], reading the currents asked for in `taps` as well.
+    pub fn ac_sweep_tapped(
+        &mut self,
+        circuit: &mut Circuit,
+        cfg: AcConfig,
+        taps: &[AcTap],
+    ) -> Result<AcResult, SimError> {
         cfg.validate()?;
         let n = self.prepare(circuit)?;
         circuit.reset();
@@ -1811,6 +1824,9 @@ impl Simulator {
 
         let mut sys = ComplexSystem::new(n);
         let mut x = Vec::new();
+        let mut tapped: Vec<_> = taps.iter().map(|tap| Tapped::find(circuit, tap, n)).collect();
+        let mut currents: Vec<_> =
+            tapped.iter().map(|found| found.as_ref().map(|_| AcCurrent::default())).collect();
 
         for &hz in &frequencies {
             sys.clear();
@@ -1834,9 +1850,16 @@ impl Simulator {
                 magnitude[i].push(x[i].abs());
                 phase[i].push(x[i].arg().to_degrees());
             }
+            for (found, current) in tapped.iter_mut().zip(&mut currents) {
+                if let (Some(found), Some(current)) = (found, current) {
+                    let value = found.read(circuit, &ctx, &x);
+                    current.magnitude.push(value.abs());
+                    current.phase.push(value.arg().to_degrees());
+                }
+            }
         }
 
-        for series in &mut phase {
+        for series in phase.iter_mut().chain(currents.iter_mut().flatten().map(|c| &mut c.phase)) {
             unwrap_phase(series);
         }
 
@@ -1846,6 +1869,7 @@ impl Simulator {
             node_count: circuit.node_count().saturating_sub(1),
             magnitude,
             phase,
+            currents,
         })
     }
 

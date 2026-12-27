@@ -31,6 +31,7 @@
 	import type { BoardDrawing } from '$lib/breadboard/schematic';
 	import { openAsSchematicAndReport } from '$lib/document';
 	import { app, CANNOT_DRAW } from '$lib/state.svelte';
+	import { currentMarks } from '$lib/current';
 	import { Button } from '$lib/ui';
 
 	let host = $state<HTMLDivElement | null>(null);
@@ -50,6 +51,7 @@
 	const probeColours = $derived(
 		app.live ? new Map(app.activeProbes.map((p) => [p.netIndex, p.colour] as const)) : new Map()
 	);
+	const marks = $derived(currentMarks(app.currentProbes));
 	const faultNets = $derived(new Set(app.failure?.nets ?? []));
 	const faultParts = $derived(new Set(app.failure?.parts ?? []));
 	const burnoutMap = $derived(burnoutsById(app.burnouts));
@@ -82,6 +84,7 @@
 			hoverNet: app.hoverNet,
 			netOfPoint: drawing.connectivity.netOfPoint,
 			probeColours,
+			currentMarks: marks,
 			switchStates,
 			junctions,
 			faultNets,
@@ -183,7 +186,7 @@
 	});
 
 	$effect(() => {
-		void [selectionSet, probeColours, app.hoverNet, app.symbolStandard, faultNets, faultParts];
+		void [selectionSet, probeColours, marks, app.hoverNet, app.symbolStandard, faultNets, faultParts];
 		void drawnText(app.schematic);
 		editor?.invalidate('schematic');
 	});

@@ -808,7 +808,7 @@ impl Default for Netlist {
 }
 
 /// Names that always mean ground, whatever case the user typed.
-fn is_ground(name: &str) -> bool {
+pub(crate) fn is_ground(name: &str) -> bool {
     matches!(name.trim().to_ascii_lowercase().as_str(), "0" | "gnd" | "ground" | "vss")
 }
 

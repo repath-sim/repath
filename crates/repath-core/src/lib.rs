@@ -43,6 +43,7 @@ pub mod netlist;
 pub mod servo;
 pub mod solver;
 pub mod spi;
+pub mod tap;
 pub mod ultrasonic;
 pub mod ws2812;
 
