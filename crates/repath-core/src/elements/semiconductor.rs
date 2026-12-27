@@ -1088,7 +1088,7 @@ impl Element for Diode {
 }
 
 // ---------------------------------------------------------------------------
-// MOSFET, Shichman-Hodges (SPICE level 1)
+// MOSFET: Shichman-Hodges (SPICE level 1), and what a card can ask for on top
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1178,6 +1178,23 @@ pub struct MosfetModel {
     /// MOSFET; it is one that cannot be built.
     #[serde(default = "default_tcv")]
     pub tcv: f64,
+    /// Body-effect coefficient, SPICE's `GAMMA`, V^0.5: the threshold moves by
+    /// `gamma·(√(phi − Vbs) − √phi)`. Only a part whose bulk is not tied to its
+    /// source can show it in normal operation.
+    #[serde(default)]
+    pub gamma: f64,
+    /// Mobility reduction, SPICE's `THETA`, 1/V: the current is divided by
+    /// `1 + theta·(Vgs − Vth)`. It turns the square law into the near-straight
+    /// transfer curve a short or a power channel has, velocity saturation and
+    /// series resistance included to first order.
+    #[serde(default)]
+    pub theta: f64,
+    /// Subthreshold slope factor. Zero means no current below threshold, which
+    /// is level 1. Otherwise the current there falls by a decade for every
+    /// `n·Vt·ln 10` volts of gate, and joins the square law above without a
+    /// corner: the EKV interpolation, with `ln²(1 + e^(v / 2nVt))` for `v²`.
+    #[serde(default)]
+    pub n: f64,
 }
 
 fn default_tcv() -> f64 {
@@ -1259,6 +1276,9 @@ impl Default for MosfetModel {
             temp: TNOM,
             tnom: TNOM,
             tcv: default_tcv(),
+            gamma: 0.0,
+            theta: 0.0,
+            n: 0.0,
         }
     }
 }
@@ -1294,6 +1314,27 @@ impl MosfetModel {
         self.kp * ratio.powf(-1.5) * (self.w / self.l.max(1e-12))
     }
 
+    /// The threshold with the bulk at `vbs` from the source, n-channel frame,
+    /// and how fast it moves with `vbs`.
+    fn threshold_at(&self, vbs: f64) -> (f64, f64) {
+        let vt = self.threshold();
+        if self.gamma <= 0.0 {
+            return (vt, 0.0);
+        }
+        let phi = self.phi.max(1e-3);
+        let flat = phi.sqrt();
+        // Forward bias has no depletion width to take a root of: SPICE's level 3
+        // continuation, which meets the root with the same value and slope.
+        let (depth, slope) = if vbs <= 0.0 {
+            let depth = (phi - vbs).sqrt();
+            (depth, -0.5 / depth)
+        } else {
+            let depth = flat / (1.0 + 0.5 * vbs / phi);
+            (depth, -0.5 * depth * depth / (phi * flat))
+        };
+        (vt + self.gamma * (depth - flat), self.gamma * slope)
+    }
+
     /// The whole oxide capacitance under the gate, `Cox·W·L`, farads. Zero when
     /// the model gives no oxide, which leaves the gate to the constant values.
     #[inline]
@@ -1302,27 +1343,45 @@ impl MosfetModel {
     }
 }
 
-/// Three-terminal MOSFET with the bulk tied to the source, which is how they are
-/// almost always drawn on a schematic.
+/// A voltage clipped at zero, and its slope. With a width it bends instead:
+/// `w·ln(1 + e^(v/w))`, which is `v` well above zero and an exponential below.
+fn softplus(v: f64, w: f64) -> (f64, f64) {
+    if w <= 0.0 {
+        return if v > 0.0 { (v, 1.0) } else { (0.0, 0.0) };
+    }
+    let x = v / w;
+    let tail = (-x.abs()).exp();
+    if x > 0.0 {
+        (v + w * tail.ln_1p(), 1.0 / (1.0 + tail))
+    } else {
+        (w * tail.ln_1p(), tail / (1.0 + tail))
+    }
+}
+
+/// A MOSFET. The bulk is tied to the source, which is how they are almost always
+/// drawn, unless [`Mosfet::with_bulk`] puts it somewhere else.
 #[derive(Debug, Clone)]
 pub struct Mosfet {
     pub name: String,
     pub d: NodeId,
     pub g: NodeId,
     pub s: NodeId,
+    /// The source, where the bulk is tied to it.
+    pub b: NodeId,
     pub model: MosfetModel,
     /// Transconductance and output conductance at the operating point, with the
     /// terminals as they resolved there — a MOSFET is symmetric and the drain and
     /// source swap when the bias reverses.
     op_gm: f64,
     op_gds: f64,
+    op_gmb: f64,
     /// Channel current there, from `op_drain` to `op_source`, n-channel frame.
     op_ids: f64,
     op_drain: NodeId,
     op_source: NodeId,
-    /// Terminal voltages at the operating point, drain, gate and source, for the
-    /// gate capacitances AC analysis sees.
-    op_v: [f64; 3],
+    /// Terminal voltages at the operating point, drain, gate, source and bulk,
+    /// for the gate capacitances AC analysis sees.
+    op_v: [f64; 4],
     /// The three terminal capacitances. These stay on the terminals as drawn,
     /// not on the channel's resolved drain and source: the overlap does not
     /// move when the bias reverses. The channel's share does, and is added to
@@ -1330,6 +1389,10 @@ pub struct Mosfet {
     q_gs: ChargeBranch,
     q_gd: ChargeBranch,
     q_ds: ChargeBranch,
+    /// Gate to bulk, used only where the bulk has a node of its own.
+    q_gb: ChargeBranch,
+    /// The bulk-source junction, where the bulk is not tied to the source.
+    bulk_source: Option<Diode>,
     /// The body diode, from the bulk to the drain.
     ///
     /// Not an optional extra: tying the bulk to the source, which is how a
@@ -1342,11 +1405,35 @@ pub struct Mosfet {
     body: Diode,
 }
 
-/// Drain current and its derivatives, all in n-channel normalized form.
+/// Drain current and its derivatives by gate, drain and bulk, all in n-channel
+/// normalized form.
 struct MosOp {
     ids: f64,
     gm: f64,
     gds: f64,
+    gmb: f64,
+}
+
+/// The junction between the bulk and a diffusion, anode on the P side.
+fn bulk_junction(name: String, bulk: NodeId, diffusion: NodeId, model: MosfetModel) -> Diode {
+    // No charge of its own: `cds` is that charge, and a datasheet's `Coss` is
+    // exactly this junction's capacitance plus `Crss`.
+    // At the same temperature as the rest of the part, since it is the same
+    // piece of silicon.
+    let junction = DiodeModel {
+        cj0: 0.0,
+        tt: 0.0,
+        is: 1e-14,
+        n: 1.0,
+        temp: model.temp,
+        tnom: model.tnom,
+        ..DiodeModel::default()
+    };
+    let (anode, cathode) = match model.channel {
+        Channel::N => (bulk, diffusion),
+        Channel::P => (diffusion, bulk),
+    };
+    Diode::new(name, anode, cathode, junction)
 }
 
 impl Mosfet {
@@ -1362,41 +1449,41 @@ impl Mosfet {
         // in an n-channel device and the other way in a p-channel one — either way,
         // reverse biased for as long as the drain stays on the correct side of the
         // source, and conducting the moment it does not.
-        //
-        // No charge of its own: `cds` is that charge, and a datasheet's `Coss` is
-        // exactly this junction's capacitance plus `Crss`.
-        // At the same temperature as the rest of the part, since it is the same
-        // piece of silicon.
-        let junction = DiodeModel {
-            cj0: 0.0,
-            tt: 0.0,
-            is: 1e-14,
-            n: 1.0,
-            temp: model.temp,
-            tnom: model.tnom,
-            ..DiodeModel::default()
-        };
-        let (anode, cathode) = match model.channel {
-            Channel::N => (s, d),
-            Channel::P => (d, s),
-        };
         Self {
-            body: Diode::new(format!("{name}#body"), anode, cathode, junction),
+            body: bulk_junction(format!("{name}#body"), s, d, model),
             name,
             d,
             g,
             s,
+            b: s,
             model,
             op_gm: 0.0,
             op_gds: 0.0,
+            op_gmb: 0.0,
             op_ids: 0.0,
             op_drain: d,
             op_source: s,
-            op_v: [0.0; 3],
+            op_v: [0.0; 4],
             q_gs: ChargeBranch::default(),
             q_gd: ChargeBranch::default(),
             q_ds: ChargeBranch::default(),
+            q_gb: ChargeBranch::default(),
+            bulk_source: None,
         }
+    }
+
+    /// The same part with its bulk on a node of its own, or back on the source.
+    pub fn with_bulk(mut self, b: NodeId) -> Self {
+        self.b = b;
+        self.body = bulk_junction(format!("{}#body", self.name), b, self.d, self.model);
+        self.bulk_source = (b != self.s)
+            .then(|| bulk_junction(format!("{}#bulk-source", self.name), b, self.s, self.model));
+        self
+    }
+
+    /// How many of the charge branches this part has a place for.
+    fn branches(&self) -> usize {
+        if self.b == self.s { 3 } else { 4 }
     }
 
     /// The terminal pairs the capacitances sit across, in the real frame, and
@@ -1405,28 +1492,39 @@ impl Mosfet {
     /// The overlaps are constant and never care which way round the device is.
     /// The channel's share does: it is worked out in the n-channel frame with the
     /// lower of drain and source as the source, then handed back to the real
-    /// terminals. The bulk's share lands on the real source, which is where the
-    /// bulk is tied.
-    fn capacitances(&self, vd: f64, vg: f64, vs: f64) -> [(NodeId, NodeId, f64); 3] {
+    /// terminals. The bulk's share lands on the bulk, which is the real source
+    /// unless it has a node of its own, the fourth pair.
+    fn capacitances(&self, vd: f64, vg: f64, vs: f64, vb: f64) -> [(NodeId, NodeId, f64); 4] {
         let m = &self.model;
-        let (mut cgs, mut cgd) = (m.cgs + m.cgb, m.cgd);
+        let (mut cgs, mut cgd, mut cgb) = (m.cgs, m.cgd, m.cgb);
         let cox = m.oxide();
         if cox > 0.0 {
             let sign = m.channel.sign();
-            let (vd, vg, vs) = (vd * sign, vg * sign, vs * sign);
+            let (vd, vg, vs, vb) = (vd * sign, vg * sign, vs * sign, vb * sign);
             let swapped = vd < vs;
             let (vhi, vlo) = if swapped { (vs, vd) } else { (vd, vs) };
-            let (c_lo, c_hi, c_bulk) = meyer(cox, vg - vlo - m.threshold(), vhi - vlo, m.phi);
+            let vt = m.threshold_at(vb - vlo).0;
+            let (c_lo, c_hi, c_bulk) = meyer(cox, vg - vlo - vt, vhi - vlo, m.phi);
             let (c_s, c_d) = if swapped { (c_hi, c_lo) } else { (c_lo, c_hi) };
-            cgs += c_s + c_bulk;
+            cgs += c_s;
+            cgb += c_bulk;
             cgd += c_d;
         }
-        [(self.g, self.s, cgs), (self.g, self.d, cgd), (self.d, self.s, m.cds)]
+        if self.b == self.s {
+            cgs += cgb;
+            cgb = 0.0;
+        }
+        [
+            (self.g, self.s, cgs),
+            (self.g, self.d, cgd),
+            (self.d, self.s, m.cds),
+            (self.g, self.b, cgb),
+        ]
     }
 
     /// The same, at the terminal voltages a context holds.
-    fn capacitances_in(&self, voltage: impl Fn(NodeId) -> f64) -> [(NodeId, NodeId, f64); 3] {
-        self.capacitances(voltage(self.d), voltage(self.g), voltage(self.s))
+    fn capacitances_in(&self, voltage: impl Fn(NodeId) -> f64) -> [(NodeId, NodeId, f64); 4] {
+        self.capacitances(voltage(self.d), voltage(self.g), voltage(self.s), voltage(self.b))
     }
 
     /// Current into each terminal from the net outside: drain, gate, source.
@@ -1437,13 +1535,14 @@ impl Mosfet {
     /// gate to source, `cds` drain to source. Kirchhoff over the whole device
     /// then gives the source, which is why it is not computed separately — the
     /// three have to add to zero, and this is the only way to be sure they do.
-    fn terminals(&self, x: &[f64]) -> (f64, f64, f64) {
+    /// The fourth is the bulk's, zero where it is tied to the source.
+    fn terminals(&self, x: &[f64]) -> (f64, f64, f64, f64) {
         let sign = self.model.channel.sign();
         let v = |n: NodeId| node_index(n).map_or(0.0, |i| x[i]) * sign;
-        let (vd, vg, vs) = (v(self.d), v(self.g), v(self.s));
+        let (vd, vg, vs, vb) = (v(self.d), v(self.g), v(self.s), v(self.b));
         let swapped = vd < vs;
         let (vhi, vlo) = if swapped { (vs, vd) } else { (vd, vs) };
-        let ids = self.evaluate(vg - vlo, vhi - vlo).ids;
+        let ids = self.evaluate(vg - vlo, vhi - vlo, vb - vlo).ids;
         let channel = ids * sign * if swapped { -1.0 } else { 1.0 };
 
         // Plus whatever the body diode is passing, which is the whole of it when
@@ -1461,13 +1560,24 @@ impl Mosfet {
         let (i_gs, i_gd, i_ds) = (self.q_gs.current(), self.q_gd.current(), self.q_ds.current());
 
         let drain = channel + body + i_ds - i_gd;
-        let gate = i_gs + i_gd;
-        (drain, gate, -(drain + gate))
+        if self.b == self.s {
+            let gate = i_gs + i_gd;
+            return (drain, gate, -(drain + gate), 0.0);
+        }
+        let i_gb = self.q_gb.current();
+        let below = self.bulk_source.as_ref().and_then(|d| d.current(x)).unwrap_or(0.0) * -sign;
+        let gate = i_gs + i_gd + i_gb;
+        let bulk = -body - below - i_gb;
+        (drain, gate, -(drain + gate + bulk), bulk)
     }
 
     /// Evaluate with `vgs`/`vds` already normalized to the n-channel convention
     /// and `vds >= 0` (the caller handles the swapped-terminal case).
-    fn evaluate(&self, vgs: f64, vds: f64) -> MosOp {
+    fn evaluate(&self, vgs: f64, vds: f64, vbs: f64) -> MosOp {
+        let m = &self.model;
+        if m.n > 0.0 || m.theta > 0.0 || m.gamma > 0.0 {
+            return self.evaluate_beyond(vgs, vds, vbs);
+        }
         let beta = self.model.beta();
         let lambda = self.model.lambda;
         let vgst = vgs - self.model.threshold();
@@ -1475,7 +1585,7 @@ impl Mosfet {
         if vgst <= 0.0 {
             // Cutoff. A true zero would leave the drain floating, so the caller
             // adds gmin; here the device itself contributes nothing.
-            MosOp { ids: 0.0, gm: 0.0, gds: 0.0 }
+            MosOp { ids: 0.0, gm: 0.0, gds: 0.0, gmb: 0.0 }
         } else if vds < vgst {
             // Triode.
             let modulation = 1.0 + lambda * vds;
@@ -1484,6 +1594,7 @@ impl Mosfet {
                 ids: beta * core * modulation,
                 gm: beta * vds * modulation,
                 gds: beta * ((vgst - vds) * modulation + core * lambda),
+                gmb: 0.0,
             }
         } else {
             // Saturation.
@@ -1492,7 +1603,33 @@ impl Mosfet {
                 ids: 0.5 * beta * vgst * vgst * modulation,
                 gm: beta * vgst * modulation,
                 gds: 0.5 * beta * vgst * vgst * lambda,
+                gmb: 0.0,
             }
+        }
+    }
+
+    /// The square law with whatever the model asks for on top of it, as one
+    /// expression over every region:
+    /// `β/2 · (F(vgst) − F(vgst − vds)) · (1 + λ·vds) / (1 + θ·vov)`,
+    /// `F` the square of the overdrive clipped or bent at zero. With nothing
+    /// asked for it is level 1 again, triode and saturation both.
+    fn evaluate_beyond(&self, vgs: f64, vds: f64, vbs: f64) -> MosOp {
+        let m = &self.model;
+        let (vt, dvt) = m.threshold_at(vbs);
+        let w = 2.0 * m.n.max(0.0) * thermal_voltage(m.temp);
+        let (vf, sf) = softplus(vgs - vt, w);
+        let (vr, sr) = softplus(vgs - vt - vds, w);
+        let half = 0.5 * m.beta();
+        let core = half * (vf - vr) * (vf + vr);
+        let by_gate = 2.0 * half * (vf * sf - vr * sr);
+        let mobility = 1.0 / (1.0 + m.theta.max(0.0) * vf);
+        let modulation = 1.0 + m.lambda * vds;
+        let gm = modulation * mobility * (by_gate - core * m.theta.max(0.0) * sf * mobility);
+        MosOp {
+            ids: core * mobility * modulation,
+            gm,
+            gds: mobility * (2.0 * half * vr * sr * modulation + core * m.lambda),
+            gmb: -gm * dvt,
         }
     }
 }
@@ -1516,18 +1653,20 @@ impl Element for Mosfet {
         let vd = ctx.voltage(self.d) * sign;
         let vg = ctx.voltage(self.g) * sign;
         let vs = ctx.voltage(self.s) * sign;
+        let vb = ctx.voltage(self.b) * sign;
 
         // A MOSFET is symmetric: if the drain sits below the source, the roles
         // swap. Solve in the normal orientation and swap the stamp back after.
         let swapped = vd < vs;
         let (vhi, vlo) = if swapped { (vs, vd) } else { (vd, vs) };
-        let op = self.evaluate(vg - vlo, vhi - vlo);
+        let op = self.evaluate(vg - vlo, vhi - vlo, vb - vlo);
 
         // Map back to the real terminals.
         let (dn, sn) = if swapped { (self.s, self.d) } else { (self.d, self.s) };
         let (d, g, s) = (node_index(dn), node_index(self.g), node_index(sn));
         self.op_gm = op.gm;
         self.op_gds = op.gds;
+        self.op_gmb = op.gmb;
         self.op_ids = op.ids;
         self.op_drain = dn;
         self.op_source = sn;
@@ -1535,7 +1674,14 @@ impl Element for Mosfet {
         // ids = gm*vgs + gds*vds + ieq, with vgs = vg - vs and vds = vd - vs.
         let vgs = vg - vlo;
         let vds = vhi - vlo;
-        let ieq = op.ids - op.gm * vgs - op.gds * vds;
+        let ieq = op.ids - op.gm * vgs - op.gds * vds - op.gmb * (vb - vlo);
+        if op.gmb != 0.0 {
+            let b = node_index(self.b);
+            sys.add(d, b, op.gmb);
+            sys.add(d, s, -op.gmb);
+            sys.add(s, b, -op.gmb);
+            sys.add(s, s, op.gmb);
+        }
 
         // Row for the drain terminal (current leaving it is +ids).
         sys.add(d, g, op.gm);
@@ -1561,12 +1707,15 @@ impl Element for Mosfet {
         // gate to anything at all, which is exactly right: it is how charge reaches
         // a gate that is not conducting yet. Taken at this iterate's bias, the way
         // the junction capacitances of the diode and the BJT are.
-        let real = [ctx.voltage(self.d), ctx.voltage(self.g), ctx.voltage(self.s)];
+        let real = [self.d, self.g, self.s, self.b].map(|node| ctx.voltage(node));
         self.op_v = real;
-        let pairs = self.capacitances(real[0], real[1], real[2]);
+        let pairs = self.capacitances(real[0], real[1], real[2], real[3]);
         let transient = ctx.mode == Mode::Transient && ctx.dt > 0.0;
-        for (branch, &(p, n, c)) in
-            [&mut self.q_gs, &mut self.q_gd, &mut self.q_ds].into_iter().zip(pairs.iter())
+        let count = self.branches();
+        for (branch, &(p, n, c)) in [&mut self.q_gs, &mut self.q_gd, &mut self.q_ds, &mut self.q_gb]
+            .into_iter()
+            .zip(pairs.iter())
+            .take(count)
         {
             let (v, c) = (ctx.voltage(p) - ctx.voltage(n), branch.mean(c, transient));
             let (geq, ieq) = branch.companion(v, branch.charge_at(v, c), c, ctx);
@@ -1576,47 +1725,68 @@ impl Element for Mosfet {
 
         // And the body diode, which limits how far the charge above can push the
         // drain. It carries its own limiting, so its report has to come back out.
-        self.body.stamp(sys, ctx)
+        let mut report = self.body.stamp(sys, ctx);
+        if let Some(junction) = &mut self.bulk_source {
+            report.limited |= junction.stamp(sys, ctx).limited;
+        }
+        report
     }
 
     fn settled(&self, x: &[f64], tol: &Tolerance) -> bool {
         let sign = self.model.channel.sign();
         // How far each terminal has moved since the stamp, and the largest.
-        let [vd, vg, vs] = self.op_v;
+        let [vd, vg, vs, vb] = self.op_v;
         let moved = |n: NodeId, was: f64| (volts(x, n) - was) * sign;
         let (dd, dg, ds) = (moved(self.d, vd), moved(self.g, vg), moved(self.s, vs));
+        let db = moved(self.b, vb);
         let (dd, ds) = if self.op_drain == self.d { (dd, ds) } else { (ds, dd) };
-        let change = self.op_gm * (dg - ds) + self.op_gds * (dd - ds);
+        let change = self.op_gm * (dg - ds) + self.op_gds * (dd - ds) + self.op_gmb * (db - ds);
         let v = vd.abs().max(vg.abs()).max(vs.abs());
-        tol.holds(self.op_ids, change, self.op_gm + self.op_gds, v) && self.body.settled(x, tol)
+        tol.holds(self.op_ids, change, self.op_gm + self.op_gds, v)
+            && self.body.settled(x, tol)
+            && self.bulk_source.as_ref().is_none_or(|junction| junction.settled(x, tol))
     }
 
     fn accept(&mut self, ctx: &AcceptCtx) {
         let pairs = self.capacitances_in(|n| ctx.voltage(n));
         let transient = ctx.mode == Mode::Transient && ctx.dt > 0.0;
-        for (branch, &(p, n, c)) in
-            [&mut self.q_gs, &mut self.q_gd, &mut self.q_ds].into_iter().zip(pairs.iter())
+        let count = self.branches();
+        for (branch, &(p, n, c)) in [&mut self.q_gs, &mut self.q_gd, &mut self.q_ds, &mut self.q_gb]
+            .into_iter()
+            .zip(pairs.iter())
+            .take(count)
         {
             let v = ctx.voltage(p) - ctx.voltage(n);
             branch.accept(v, branch.charge_at(v, branch.mean(c, transient)), ctx);
             branch.settle(c);
         }
         self.body.accept(ctx);
+        if let Some(junction) = &mut self.bulk_source {
+            junction.accept(ctx);
+        }
     }
 
     fn rewind(&mut self) {
         self.body.rewind();
+        if let Some(junction) = &mut self.bulk_source {
+            junction.rewind();
+        }
     }
 
     fn reset(&mut self) {
         self.op_gm = 0.0;
         self.op_gds = 0.0;
+        self.op_gmb = 0.0;
         self.op_ids = 0.0;
-        self.op_v = [0.0; 3];
+        self.op_v = [0.0; 4];
         self.q_gs.reset();
         self.q_gd.reset();
         self.q_ds.reset();
+        self.q_gb.reset();
         self.body.reset();
+        if let Some(junction) = &mut self.bulk_source {
+            junction.reset();
+        }
     }
 
     fn ac_stamp(&self, sys: &mut ComplexSystem, ctx: &AcCtx) {
@@ -1635,16 +1805,27 @@ impl Element for Mosfet {
         sys.add(s, s, gm);
         sys.add(s, d, -gds);
         sys.add(s, s, gds);
+        if self.op_gmb != 0.0 {
+            let (b, gmb) = (node_index(self.b), C64::real(self.op_gmb));
+            sys.add(d, b, gmb);
+            sys.add(d, s, -gmb);
+            sys.add(s, b, -gmb);
+            sys.add(s, s, gmb);
+        }
         sys.add_admittance(d, s, C64::real(ctx.gmin));
 
         // The terminal capacitances, on the terminals as drawn. `cgd` is what makes
         // this worth having: bridging input to output, it is the Miller capacitance
         // and it sets the corner frequency of the stage.
-        let [vd, vg, vs] = self.op_v;
-        for (p, n, c) in self.capacitances(vd, vg, vs) {
+        let [vd, vg, vs, vb] = self.op_v;
+        let pairs = self.capacitances(vd, vg, vs, vb);
+        for &(p, n, c) in pairs.iter().take(self.branches()) {
             sys.add_admittance(node_index(p), node_index(n), C64::imaginary(ctx.omega * c));
         }
         self.body.ac_stamp(sys, ctx);
+        if let Some(junction) = &self.bulk_source {
+            junction.ac_stamp(sys, ctx);
+        }
     }
 
     /// What the drain terminal is carrying, capacitances and all.
@@ -1654,12 +1835,12 @@ impl Element for Mosfet {
     /// out described a device the drawing could not balance: milliamps leaving
     /// the supply, nothing arriving at the transistor.
     fn current(&self, x: &[f64]) -> Option<f64> {
-        let (drain, _, _) = self.terminals(x);
+        let (drain, ..) = self.terminals(x);
         Some(drain)
     }
 
     fn is_ringing(&self) -> bool {
-        self.q_gs.ringing() || self.q_gd.ringing() || self.q_ds.ringing()
+        self.q_gs.ringing() || self.q_gd.ringing() || self.q_ds.ringing() || self.q_gb.ringing()
     }
 
     /// The gate charge decides the step, which is the whole point of having it.
@@ -1672,36 +1853,51 @@ impl Element for Mosfet {
             .max_timestep(ctx.integration)
             .min(self.q_gd.max_timestep(ctx.integration))
             .min(self.q_ds.max_timestep(ctx.integration))
+            .min(self.q_gb.max_timestep(ctx.integration))
             .min(self.body.max_timestep(ctx))
+            .min(self.bulk_source.as_ref().map_or(f64::INFINITY, |d| d.max_timestep(ctx)))
     }
 
     fn corner(&mut self) {
         self.q_gs.corner();
         self.q_gd.corner();
         self.q_ds.corner();
+        self.q_gb.corner();
         self.body.corner();
+        if let Some(junction) = &mut self.bulk_source {
+            junction.corner();
+        }
     }
 
     fn trial_timestep(&self, ctx: &AcceptCtx) -> f64 {
-        let branches = [&self.q_gs, &self.q_gd, &self.q_ds];
+        let branches = [&self.q_gs, &self.q_gd, &self.q_ds, &self.q_gb];
+        let junctions = self
+            .bulk_source
+            .as_ref()
+            .map_or(f64::INFINITY, |d| d.trial_timestep(ctx))
+            .min(self.body.trial_timestep(ctx));
         branches
             .into_iter()
             .zip(self.capacitances_in(|n| ctx.voltage(n)))
+            .take(self.branches())
             .map(|(branch, (p, n, c))| {
                 let c = branch.mean(c, ctx.mode == Mode::Transient && ctx.dt > 0.0);
                 branch.trial_timestep(branch.charge_at(ctx.voltage(p) - ctx.voltage(n), c), ctx)
             })
-            .fold(self.body.trial_timestep(ctx), f64::min)
+            .fold(junctions, f64::min)
     }
 
     fn terminal_names(&self) -> &'static [&'static str] {
-        &["g", "s"]
+        if self.b == self.s { &["g", "s"] } else { &["g", "s", "b"] }
     }
 
     fn terminal_currents(&self, x: &[f64], out: &mut Vec<f64>) {
-        let (_, gate, source) = self.terminals(x);
+        let (_, gate, source, bulk) = self.terminals(x);
         out.push(gate);
         out.push(source);
+        if self.b != self.s {
+            out.push(bulk);
+        }
     }
 }
 
@@ -2339,11 +2535,65 @@ mod tests {
     }
 
     #[test]
+    fn mosfet_derivatives_are_those_of_the_current_in_every_region() {
+        let cases = [
+            MosfetModel { theta: 0.7, ..MosfetModel::nmos() },
+            MosfetModel { n: 1.8, ..MosfetModel::nmos() },
+            MosfetModel { gamma: 0.6, ..MosfetModel::nmos() },
+            MosfetModel { n: 1.5, theta: 0.3, gamma: 0.8, lambda: 0.05, ..MosfetModel::nmos() },
+        ];
+        // Cutoff, weak inversion, threshold, the edge of saturation and beyond,
+        // and a bulk either side of the source.
+        let gates = [0.0, 1.4, 1.93, 1.9999, 2.0001, 2.07, 3.0, 10.0];
+        let drains = [1e-4, 0.03, 0.5, 0.9999, 1.0001, 8.0];
+        let bulks = [-3.0, -1e-4, 1e-4, 0.4];
+        let h = 1e-6;
+        for model in cases {
+            let m = Mosfet::new("M1", 1, 2, 0, MosfetModel { w: 1.0, l: 1.0, kp: 0.1, ..model });
+            for (vgs, vds, vbs) in gates
+                .iter()
+                .flat_map(|&g| drains.map(move |d| (g, d)))
+                .flat_map(|(g, d)| bulks.map(move |b| (g, d, b)))
+            {
+                let op = m.evaluate(vgs, vds, vbs);
+                let slope = |a: MosOp, b: MosOp| (b.ids - a.ids) / (2.0 * h);
+                let by_hand = [
+                    slope(m.evaluate(vgs - h, vds, vbs), m.evaluate(vgs + h, vds, vbs)),
+                    slope(m.evaluate(vgs, vds - h, vbs), m.evaluate(vgs, vds + h, vbs)),
+                    slope(m.evaluate(vgs, vds, vbs - h), m.evaluate(vgs, vds, vbs + h)),
+                ];
+                for (which, (got, want)) in
+                    [op.gm, op.gds, op.gmb].into_iter().zip(by_hand).enumerate()
+                {
+                    // At a corner of the square law a central difference is h·β out.
+                    assert!(
+                        (got - want).abs() <= 1e-6 * want.abs() + 2e-7,
+                        "derivative {which} at {vgs} {vds} {vbs}: {got} against {want} ({model:?})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mosfet_extensions_leave_level_one_where_nothing_asks_for_them() {
+        let m = Mosfet::new("M1", 1, 2, 0, MosfetModel { lambda: 0.02, ..MosfetModel::nmos() });
+        for vgs in [1.0, 2.5, 5.0] {
+            for vds in [0.0, 0.2, 0.5, 3.0, 12.0] {
+                let (one, beyond) = (m.evaluate(vgs, vds, 0.0), m.evaluate_beyond(vgs, vds, 0.0));
+                for (a, b) in [(one.ids, beyond.ids), (one.gm, beyond.gm), (one.gds, beyond.gds)] {
+                    assert!((a - b).abs() <= 1e-12 * a.abs(), "{vgs} {vds}: {a} against {b}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn mosfet_moves_through_its_three_regions() {
         let m = Mosfet::new("M1", 1, 2, 0, MosfetModel { vto: 2.0, ..MosfetModel::nmos() });
-        let cutoff = m.evaluate(1.0, 5.0);
-        let triode = m.evaluate(5.0, 0.5);
-        let saturation = m.evaluate(5.0, 5.0);
+        let cutoff = m.evaluate(1.0, 5.0, 0.0);
+        let triode = m.evaluate(5.0, 0.5, 0.0);
+        let saturation = m.evaluate(5.0, 5.0, 0.0);
         assert_eq!(cutoff.ids, 0.0);
         assert!(triode.ids > 0.0 && triode.gds > 0.0, "triode should be resistive");
         assert!(saturation.ids > triode.ids);
@@ -2362,7 +2612,7 @@ mod tests {
             ..MosfetModel::nmos()
         };
         let m = Mosfet::new("M1", 1, 2, 0, model);
-        let op = m.evaluate(3.0, 5.0);
+        let op = m.evaluate(3.0, 5.0, 0.0);
         // beta/2 * (vgs-vto)^2 = (1e-4 * 10)/2 * 4 = 2e-3
         assert!((op.ids - 2e-3).abs() < 1e-12, "got {}", op.ids);
     }
@@ -2387,7 +2637,7 @@ mod tests {
 
     /// Gate-source and gate-drain capacitance with the source grounded.
     fn gate_caps(m: &Mosfet, vgs: f64, vds: f64) -> (f64, f64) {
-        let [(_, _, cgs), (_, _, cgd), _] = m.capacitances(vds, vgs, 0.0);
+        let [(_, _, cgs), (_, _, cgd), ..] = m.capacitances(vds, vgs, 0.0, 0.0);
         (cgs, cgd)
     }
 
@@ -2454,14 +2704,14 @@ mod tests {
         // its two thirds belong there. The bulk's share stays on the source.
         let m = Mosfet::new("M1", 1, 2, 3, meyer_model());
         let cox = m.model.oxide();
-        let [(_, _, cgs), (_, _, cgd), _] = m.capacitances(0.0, 4.0, 5.0);
+        let [(_, _, cgs), (_, _, cgd), ..] = m.capacitances(0.0, 4.0, 5.0, 5.0);
         // vg - vlo = 4, vhi - vlo = 5: saturated, with the drain as source.
         assert!(close(cgd, 20e-12 + 2.0 / 3.0 * cox, 1e-12), "{cgd}");
         assert!(close(cgs, 100e-12, 1e-12), "{cgs}");
 
         // And a P-channel part is the same device mirrored.
         let p = Mosfet::new("M2", 1, 2, 0, MosfetModel { channel: Channel::P, ..meyer_model() });
-        let [(_, _, cgs), (_, _, cgd), _] = p.capacitances(-5.0, -4.0, 0.0);
+        let [(_, _, cgs), (_, _, cgd), ..] = p.capacitances(-5.0, -4.0, 0.0, 0.0);
         assert!(close(cgs, 100e-12 + 2.0 / 3.0 * cox, 1e-12), "{cgs}");
         assert!(close(cgd, 20e-12, 1e-12), "{cgd}");
     }
@@ -2501,7 +2751,7 @@ mod tests {
         let model = MosfetModel { cgb: 3e-12, ..MosfetModel::nmos() };
         let m = Mosfet::new("M1", 1, 2, 0, model);
         for (vgs, vds) in [(0.0, 5.0), (4.0, 5.0), (5.0, 0.1), (5.0, -0.1), (-3.0, 2.0)] {
-            let [(_, _, cgs), (_, _, cgd), (_, _, cds)] = m.capacitances(vds, vgs, 0.0);
+            let [(_, _, cgs), (_, _, cgd), (_, _, cds), _] = m.capacitances(vds, vgs, 0.0, 0.0);
             assert_eq!(cgs, model.cgs + model.cgb);
             assert_eq!(cgd, model.cgd);
             assert_eq!(cds, model.cds);
