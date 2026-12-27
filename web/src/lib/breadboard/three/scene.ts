@@ -19,7 +19,7 @@ import { holderHoles, holderPieces } from './models/holder';
 import { jumperPieces } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import { pieceTriangles, type HoleSet, type Piece, type SceneItem } from './pieces';
-import { Obstacles, obstaclesOf, overBodies, remembered, routeWires, sleeveLeans, type Route, type Wire } from './route';
+import { Obstacles, caseLeans, obstaclesOf, overBodies, remembered, routeWires, sleeveLeans, type Route, type Wire } from './route';
 import { MM, endScenePoint, surfaceHeight, type Vec3 } from './space';
 
 export interface BoardScene {
@@ -79,6 +79,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	const plugs = breadboard.jumpers
 		.flatMap((jumper) => [jumper.from, jumper.to])
 		.flatMap((end) => ('on' in end && breadboard.boards.some((b) => b.id === end.on) ? (endPoint(table, end) ?? []) : []));
+	const cases = caseLeans(schematic, breadboard);
 	const parts: SceneItem[] = [];
 	for (const placement of breadboard.placements) {
 		const instance = instances.get(placement.part);
@@ -92,7 +93,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		}
 		// A leg in a hole that is not on the table: the part is not drawn, as on the flat board.
 		if (legs.length !== footprint.legs.length) continue;
-		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs });
+		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs, lean: cases.get(instance.id) });
 		if (pieces.length > 0) parts.push({ id: instance.id, kind: 'part', pieces });
 	}
 
@@ -111,7 +112,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	}
 
 	// Then the jumpers, over all that and over one another.
-	const leans = sleeveLeans(schematic, breadboard);
+	const leans = sleeveLeans(schematic, breadboard, cases);
 	const lean = (end: LegEnd) => ('on' in end ? leans.get(holeKey(end.on, end.hole)) : undefined);
 	const beside = (at: Vec3, by: Point = { x: 0, y: 0 }): Vec3 => [at[0] + by.x, at[1], at[2] + by.y];
 	const jumpers = breadboard.jumpers.flatMap((jumper) => {

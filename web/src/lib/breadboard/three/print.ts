@@ -16,7 +16,7 @@ import { circuitBoard, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
 import { INKS } from './inks';
-import { LABEL_BOX, LABEL_SHEET, VOLTS, VOLTS_EM, voltsCell } from './labels';
+import { LABEL_BOX, LABEL_SHEET, MARKS, MARK_INK, VOLTS, VOLTS_EM, voltsCell } from './labels';
 import { BOARD_PRINT_SIZE, NUMBERS } from './models/board';
 import { NAME_STRIP, holderSheet, mountingHoles } from './models/holder';
 
@@ -138,6 +138,10 @@ export function labelCanvas(): HTMLCanvasElement {
 		fitted(ctx, '+', x + band * 0.36, y + h / 2 - apart, band, h * 0.3);
 		fitted(ctx, '−', x + band * 0.36, y + h / 2 + apart, band, h * 0.3);
 	}
+
+	const [mx, my, mw, mh] = LABEL_BOX.marks;
+	ctx.fillStyle = MARK_INK;
+	MARKS.forEach((mark, i) => fitted(ctx, mark, mx + mw / 2, my + ((i + 0.55) * mh) / MARKS.length, mw * 0.96, mh / MARKS.length, 700));
 
 	ctx.fillStyle = INKS.insert;
 	VOLTS.forEach(([character, width], i) => {

@@ -232,6 +232,23 @@ export function ticks(lo: number, hi: number, step: number, slack = 0): number[]
 }
 
 /**
+ * Where the names along an axis go: each centred on its place, the last pushed
+ * in from `edge` so that it is whole, and null where the one after has the room.
+ */
+export function axisNames(names: ReadonlyArray<{ x: number; width: number }>, edge: number): Array<number | null> {
+	let free = Infinity;
+	const places = names.map((): number | null => null);
+	for (let i = names.length - 1; i >= 0; i--) {
+		const half = names[i].width / 2;
+		const at = Math.min(names[i].x, edge - half - 1);
+		if (at + half > free) continue;
+		places[i] = at;
+		free = at - half - 4;
+	}
+	return places;
+}
+
+/**
  * A time on the axis, with as many figures as its neighbours need to differ.
  *
  * Three significant figures are plenty at the start of a run and useless one

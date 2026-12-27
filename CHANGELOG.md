@@ -29,6 +29,19 @@ drawn as one solid band. And with a window over 10 ms, where I²C is not drawn, 
 scope now says so and offers to set 10 ms.
 ([#198](https://github.com/repath-sim/repath/pull/198))
 
+### 27 December 2026 — Nothing lies on the board that is not on it
+
+**The Uno, batteries and modules stay off every board.** With two or three boards
+they are laid past all of them. Two transistors in neighbouring rows lean apart,
+a trimmer's legs come out from under it, and a transistor carries its type on its
+flat face. In the schematics of the examples, names no longer lie on wires, and
+no wire runs through a part. At laptop and phone widths, File and Share stay on
+screen, a long link wraps, and the names on a plot no longer run into each other,
+nor the scope's note about its memory into the times. In an embed, the names of
+the signals have a row of their own over the plot, and on a sweep no curve runs
+through the name of an axis.
+([#196](https://github.com/repath-sim/repath/pull/196))
+
 ### 27 December 2026 — A lighter embed
 
 **An embedded circuit appears after a quarter less to download:** 227 kB of

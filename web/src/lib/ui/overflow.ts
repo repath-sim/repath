@@ -9,25 +9,29 @@
  * stylesheet fades those ends out (`.scroll-row` in `app.css`).
  */
 
-/** Which ends of a scrolled row have content beyond them. */
-export function scrollEdges(scroll: {
-	scrollLeft: number;
-	scrollWidth: number;
-	clientWidth: number;
-}): { before: boolean; after: boolean } {
+/**
+ * Which ends of a scrolled row have content beyond them: `before` is the left
+ * one and `after` the right one, in either direction of writing.
+ */
+export function scrollEdges(
+	scroll: { scrollLeft: number; scrollWidth: number; clientWidth: number },
+	rtl = false
+): { before: boolean; after: boolean } {
 	// A pixel of slack: fractional widths leave a sub-pixel "overflow" that is
 	// nothing a person could scroll to.
 	const slack = 1;
+	// Written from the right, a row starts at zero and counts down from there.
+	const left = rtl ? scroll.scrollLeft + scroll.scrollWidth - scroll.clientWidth : scroll.scrollLeft;
 	return {
-		before: scroll.scrollLeft > slack,
-		after: scroll.scrollLeft + scroll.clientWidth < scroll.scrollWidth - slack
+		before: left > slack,
+		after: left + scroll.clientWidth < scroll.scrollWidth - slack
 	};
 }
 
 /** Svelte action: keep `data-more-before` / `data-more-after` true to the row. */
 export function overflowHint(node: HTMLElement): { destroy(): void } {
 	const update = () => {
-		const { before, after } = scrollEdges(node);
+		const { before, after } = scrollEdges(node, getComputedStyle(node).direction === 'rtl');
 		node.toggleAttribute('data-more-before', before);
 		node.toggleAttribute('data-more-after', after);
 	};

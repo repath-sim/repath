@@ -163,8 +163,9 @@
 
 		ctx.fillStyle = colour('--label-dim');
 		ctx.textAlign = 'left';
-		ctx.textBaseline = 'top';
-		ctx.fillText(quantity === 'V' ? tc('axis', 'voltage') : tc('axis', 'current'), panel.x + 6, panel.y + 2);
+		// Over the panel: inside it, a curve at the top of its range ran through the word.
+		ctx.textBaseline = 'bottom';
+		ctx.fillText(quantity === 'V' ? tc('axis', 'voltage') : tc('axis', 'current'), panel.x + 6, panel.y);
 	}
 
 	function draw() {

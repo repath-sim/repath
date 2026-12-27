@@ -16,6 +16,8 @@ export const LABEL_BOX = {
 	/** A battery's side that looks up, and the one along the table, which is two bands of colour. As wide as each other. */
 	batteryTop: [8, 8, 922, 482],
 	batterySide: [8, 506, 922, 40],
+	/** What is written on a transistor's flat face, one under another, right of the battery's side. */
+	marks: [938, 8, 78, 180],
 	/** The characters a battery's voltage is set in, two rows of eight. */
 	volts: [8, 562, 1008, 254],
 	/** The digits 0 to 9, side by side. */
@@ -34,6 +36,18 @@ const region = (x: number, y: number, w: number, h: number): PieceTexture['regio
 export function label(name: keyof typeof LABEL_BOX): PieceTexture {
 	const [x, y, w, h] = LABEL_BOX[name];
 	return { name: LABELS, region: region(x, y, w, h) };
+}
+
+/** The grey of the print on a package. */
+export const MARK_INK = '#a9aeb6';
+/** The marks there are, as the flat view writes them. */
+export const MARKS: readonly string[] = ['NPN', 'PNP', 'NMOS', 'TMP36', 'LM35'];
+
+/** One mark of the column; null for one the sheet has not. */
+export function markLabel(mark: string): PieceTexture | null {
+	const [x, y, w, h] = LABEL_BOX.marks;
+	const row = MARKS.indexOf(mark);
+	return row < 0 ? null : { name: LABELS, region: region(x, y + (row * h) / MARKS.length, w, h / MARKS.length) };
 }
 
 /** The characters of a voltage, in the order they are on the sheet, and how wide each is set, in ems. */
