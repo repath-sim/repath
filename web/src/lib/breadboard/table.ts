@@ -4,8 +4,8 @@
  *
  * A document stores boards by position and legs by hole. What it does not
  * store is where a board's Uno or a battery's body is, since only legs carry
- * meaning. They are laid out here instead, beside the first board, the way
- * they sit on a desk: the Uno to its left, batteries below it.
+ * meaning. They are laid out here instead, beside the boards, the way they
+ * sit on a desk: the Uno to their left, batteries below them and modules above.
  *
  * Also the hit test that goes with it: the hole under a point.
  */
@@ -73,13 +73,14 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 		areas.push({ ...BOARD_BODY, x: board.x + BOARD_BODY.x, y: board.y + BOARD_BODY.y });
 	}
 
-	// Beside the first board, or about the origin with none.
+	// Beside the first board, or about the origin with none; and past every other board on its side, so that
+	// nothing is laid on one.
 	const first: Board = breadboard.boards[0] ?? { id: '', x: 0, y: 0, size: '830', rails: 'continuous' };
-	const left = first.x + BOARD_BODY.x - GAP;
-	const below = first.y + BOARD_BODY.y + BOARD_BODY.h + GAP;
+	const all = breadboard.boards.length > 0 ? breadboard.boards : [first];
+	const left = Math.min(...all.map((board) => board.x)) + BOARD_BODY.x - GAP;
+	const below = Math.max(...all.map((board) => board.y)) + BOARD_BODY.y + BOARD_BODY.h + GAP;
+	const above = Math.min(...all.map((board) => board.y)) + BOARD_BODY.y - GAP;
 	const middle = first.y + BOARD_BODY.y + BOARD_BODY.h / 2;
-
-	const above = Math.min(first.y, ...breadboard.boards.map((board) => board.y)) + BOARD_BODY.y - GAP;
 	const lattice = (x: number, y: number): Point => ({
 		x: Math.round(x / PITCH) * PITCH,
 		y: Math.round(y / PITCH) * PITCH
