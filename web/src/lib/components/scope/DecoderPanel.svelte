@@ -38,12 +38,13 @@
 	import { untrack } from 'svelte';
 	import { Button, Pressable, Select } from '$lib/ui';
 	import { app } from '$lib/state.svelte';
-	import { netLabel, probePin } from '$lib/schematic/nets';
+	import { chipOf } from '$lib/schematic/model';
+	import { probePin } from '$lib/schematic/nets';
 	import { formatWithUnit } from '$lib/units';
-	import { firstAfter, levelAt } from '$lib/transitions';
-	import { BAUD_RATES, decode, type Decoded, type Lines } from '$lib/decode/decode';
+	import { BAUD_RATES, decode, type Decoded } from '$lib/decode/decode';
 	import { drawBoxes } from '$lib/decode/draw';
 	import { DEFAULT_DECODE, ROLES, type DecodeSettings, type Protocol, type Role } from '$lib/decode/settings';
+	import { completeLines } from '$lib/decode/span';
 	import { suggest, type Suggestion } from '$lib/decode/suggest';
 	import { listText } from '$lib/decode/text';
 
@@ -71,10 +72,11 @@
 	const nets = $derived.by(() =>
 		app.compiled.connectivity.nets.flatMap((net) => {
 			const signal = app.compiled.names.get(net.index)?.digital;
-			const pin = net.pins[0];
+			// A chip's own pin is the shortest name of a bus, and the one on the board.
+			const pin = net.pins.find((ref) => chipOf(ref.instance.kind)) ?? net.pins[0];
 			if (!signal || !pin || net.isGround) return [];
-			const probe = app.activeProbes.find((p) => p.netIndex === net.index);
-			return [{ value: probePin(pin.instance.id, pin.pin.name), label: probe?.label ?? netLabel(net, signal), net: net.index }];
+			const label = `${pin.instance.name}.${pin.pin.name}`;
+			return [{ value: probePin(pin.instance.id, pin.pin.name), label, net: net.index }];
 		})
 	);
 
@@ -109,31 +111,29 @@
 	}
 
 	let decoded = $state.raw<Decoded | null>(null);
+	/** Where the list starts, where that is not where the run did. */
+	let late = $state<number | null>(null);
+	/** Whether the lines move, which with nothing read is the middle of an I²C transfer. */
+	let moving = $state(false);
 
 	function run() {
 		const result = app.result;
 		const now = app.decoder;
 		if (!result || !now?.protocol || result.time.length === 0) {
 			decoded = null;
+			late = null;
 			return;
 		}
-		const lines: Lines = {};
-		for (const role of ROLES[now.protocol] as readonly Role[]) {
-			const key: string | undefined = now.lines[role];
-			const signal: string | undefined = key ? app.signalOfProbe(key) : undefined;
+		const nets = (ROLES[now.protocol] as readonly Role[]).flatMap((role) => {
+			const key = now.lines[role];
+			const signal = key ? app.signalOfProbe(key) : undefined;
 			const net = signal ? result.netNames.indexOf(signal) : -1;
-			if (net < 0) continue;
-			let events = result.digital[net];
-			let opening = app.capture?.openingState(net) ?? 'unknown';
-			// What was too fast to keep cannot be read: from where it ended.
-			const lost = result.bursts?.[net]?.at(-1)?.to;
-			if (lost !== undefined) {
-				opening = levelAt(events, lost, opening);
-				events = events.slice(firstAfter(events, lost));
-			}
-			lines[role] = { events, opening };
-		}
-		decoded = decode(now, lines, { from: result.time[0], to: result.time[result.time.length - 1] });
+			return net < 0 ? [] : [{ role, net }];
+		});
+		const { lines, from, to } = completeLines(result, app.capture, nets, now.protocol === 'i2c');
+		late = from > 0 ? from : null;
+		moving = now.protocol === 'i2c' && Object.values(lines).some((line) => line.events.length > 0);
+		decoded = decode(now, lines, { from, to });
 	}
 
 	let last = 0;
@@ -256,13 +256,13 @@
 			<p class="m-0 text-muted">{t('No bus found. Select a protocol, then its lines.')}</p>
 		{/if}
 	{:else}
-		<div class="flex flex-wrap items-center gap-1">
+		<div class="grid grid-cols-2 gap-1">
 			{#each ROLES[protocol] as role (role)}
-				<span class="flex items-center gap-1">
-					<span class="font-mono text-3xs text-muted">{role.toUpperCase()}</span>
+				<span class="flex min-w-0 items-center gap-1">
+					<span class="w-8 shrink-0 font-mono text-3xs text-muted">{role.toUpperCase()}</span>
 					<Select
 						size="sm"
-						class="h-6 max-w-32 px-1.5"
+						class="h-6 px-1.5"
 						items={required[role] ? nets : [{ value: '', label: t('None'), net: -1 }, ...nets]}
 						value={onNet(settings.lines[role])}
 						onChange={(value) => setLine(role, value)}
@@ -291,15 +291,27 @@
 			</Button>
 		{/if}
 
+		{#if late !== null}
+			<p class="m-0 text-3xs text-muted">
+				{t('The list starts at {time}. There are no older edges.', { time: formatWithUnit(late, 's', 3) })}
+			</p>
+		{/if}
+
 		{#if listed.length === 0}
-			<p class="m-0 text-muted" role="status">{t('Nothing decoded. Run the circuit.')}</p>
+			<p class="m-0 text-muted" role="status">
+				{moving
+					? t('Waiting for the start of the next transfer.')
+					: app.running
+						? t('Nothing decoded.')
+						: t('Nothing decoded. Run the circuit.')}
+			</p>
 		{:else}
 			<ol class="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 font-mono" bind:this={list} aria-label={t('Decoded bytes')}>
 				{#each shown as entry (entry.row + entry.frame.from)}
 					{@const on = selected?.row === entry.row && selected.from === entry.frame.from}
 					<li data-from={entry.frame.from}>
 						<Pressable
-							class="flex w-full gap-2 rounded px-1 py-px text-start whitespace-pre hover:bg-hover {on ? 'bg-hover' : ''} {entry.frame.error ? 'text-danger' : ''}"
+							class="flex w-full cursor-pointer gap-2 rounded border-0 px-1 py-px text-start font-mono whitespace-pre outline-none hover:bg-hover focus-visible:focus-ring {on ? 'bg-hover' : 'bg-transparent'} {entry.frame.error ? 'text-danger' : 'text-fg'}"
 							aria-current={on}
 							onclick={() => go(entry)}
 						>

@@ -221,6 +221,9 @@ export class Acquisition {
 		const signals = this.fine <= I2C_DRAWN_STEP * 1.001 ? [...(this.host.watched?.() ?? []), ...decoded] : [];
 		const key = signals.join();
 		if (key === this.watching) return;
+		// An I²C bus is drawn from here on, and its lines jump to where the chip has them.
+		const before = new Set(this.watching.split(','));
+		this.capture.drawing(signals.filter((signal) => !before.has(signal)), this.run.time);
 		this.watching = key;
 		this.run.watch(signals);
 	}

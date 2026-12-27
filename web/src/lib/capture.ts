@@ -49,9 +49,9 @@ export const EDGE_HISTORY = 256;
 export const EDGE_DEPTH = 5_000;
 
 /**
- * The same for a net a protocol is read from: every edge of it as far back as
- * the samples reach, which a few milliseconds of an OLED's redraw fill with
- * more than a lane needs.
+ * The same for a net a protocol is read from, whose edges stay after the samples
+ * have gone: a transfer can be longer than the window, as an OLED's redraw of
+ * 25 ms in one is, and without its start nothing of it can be read.
  */
 export const DECODED_DEPTH = 60_000;
 
@@ -226,6 +226,8 @@ export class Capture {
 	};
 	/** The nets whose edges a protocol is read from. */
 	private kept = new Set<number>();
+	/** Per net, when it was last started to be looked at. */
+	private readonly looked: number[] = [];
 	/** Level each net was at when the memory begins, for a trace with no edge in it. */
 	private readonly opening: LogicState[];
 	/** Per net, the last `EDGE_HISTORY` transitions, whether or not the memory still covers them. */
@@ -237,7 +239,7 @@ export class Capture {
 	private readonly envelope: Envelope;
 	/** The window the screen shows, in seconds: what the envelope is to reach across. Zero for no envelope. */
 	window = 0;
-	/** Per net, the instant its transitions are complete from: older ones were over `EDGE_DEPTH`. */
+	/** Per net, the instant its transitions are complete from: older ones have been let go. */
 	private readonly complete: number[];
 	/** The nets whose newest transition belongs to `hold`, or null with nothing held. */
 	private held: number[] | null = null;
@@ -373,12 +375,15 @@ export class Capture {
 		for (let net = 0; net < this.digital.length; net++) {
 			const events = this.digital[net];
 			let drop = 0;
+			if (this.kept.has(net)) continue;
 			while (drop < events.length && events[drop].time < from) drop++;
 			if (drop === 0) continue;
 			this.opening[net] = events[drop - 1].state;
+			this.complete[net] = events[drop - 1].time;
 			events.splice(0, drop);
 		}
-		for (const spans of this.bursts) {
+		for (const [net, spans] of this.bursts.entries()) {
+			if (this.kept.has(net)) continue;
 			let drop = 0;
 			while (drop < spans.length && spans[drop].to < from) drop++;
 			if (drop > 0) spans.splice(0, drop);
@@ -388,6 +393,19 @@ export class Capture {
 	/** Keep more of these nets' edges, by name, and of no others. */
 	keep(names: readonly string[]): void {
 		this.kept = new Set(names.map((name) => this.netNames.indexOf(name)));
+	}
+
+	/** These nets, by name, are looked at from `time` on. */
+	drawing(names: readonly string[], time: number): void {
+		for (const name of names) this.looked[this.netNames.indexOf(name)] = time;
+	}
+
+	/**
+	 * Since when a net has been looked at. A bus drawn only while it is jumps at
+	 * that instant to its levels of the moment, which is no edge of its own.
+	 */
+	drawnSince(net: number): number {
+		return this.looked[net] ?? 0;
 	}
 
 	/** The instant a net's kept transitions are complete from. */
