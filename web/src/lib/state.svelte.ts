@@ -142,7 +142,8 @@ import {
 	type Rotation,
 	type Schematic,
 	type SubcircuitDef,
-	type Wire
+	type Wire,
+	paramValue
 } from './schematic/model';
 import { elbow, rerouteMoved, routeWire, type RouteBetween } from './schematic/route';
 import { compileSchematic, railWarningsBeyond, withoutInitialConditions, type CompileResult } from './schematic/netlist';
@@ -1009,7 +1010,7 @@ class AppState {
 			// An instrument's selectors are turned with the circuit running.
 			const chosen = typeof param.default === 'string';
 			if (chosen && !INSTRUMENT_KINDS.has(instance.kind)) continue;
-			const value = chosen ? String(instance.params[param.key] ?? param.default) : Number(instance.params[param.key] ?? param.default);
+			const value = chosen ? String(paramValue(instance, param)) : Number(paramValue(instance, param));
 			const tries =
 				typeof value === 'string'
 					? (param.choices ?? []).map((c) => c.value)

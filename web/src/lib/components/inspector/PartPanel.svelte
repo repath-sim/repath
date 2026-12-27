@@ -17,6 +17,7 @@
 		definitionFor,
 		isAdvanced,
 		isParamVisible,
+		paramValue,
 		type Instance
 	} from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
@@ -53,7 +54,7 @@
 	const advanced = $derived(shown.filter(isAdvanced));
 	/** Advanced values somebody changed: counted on the fold, so a folded change is not a hidden one. */
 	const changed = $derived(
-		advanced.filter((param) => instance.params[param.key] !== param.default).length
+		advanced.filter((param) => paramValue(instance, param) !== param.default).length
 	);
 
 	const MORE_KEY = 'repath.moreSettings';
@@ -181,7 +182,7 @@
 	{#if essential.length > 0}
 		<div class="flex flex-col gap-2.5">
 			{#each essential as param (instance.id + ':' + param.key)}
-				<ParamField id={instance.id} {param} value={instance.params[param.key] ?? param.default} />
+				<ParamField id={instance.id} {param} value={paramValue(instance, param)} />
 			{/each}
 		</div>
 	{/if}
@@ -206,7 +207,7 @@
 					{/if}
 				{/snippet}
 				{#each advanced as param (instance.id + ':' + param.key)}
-					<ParamField id={instance.id} {param} value={instance.params[param.key] ?? param.default} />
+					<ParamField id={instance.id} {param} value={paramValue(instance, param)} />
 				{/each}
 			</Disclosure>
 		</section>
