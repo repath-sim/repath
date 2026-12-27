@@ -287,7 +287,10 @@ function slopeFactor(out: Record<string, number>, params: Map<string, number>): 
 	const states = params.get('NFS');
 	const tox = params.get('TOX');
 	if (states === undefined || states <= 0 || tox === undefined || tox <= 0) return [];
-	const depletion = (params.get('GAMMA') ?? 0) / (2 * Math.sqrt(params.get('PHI') ?? 0.6));
+	// A `PHI` that is not positive is not one: SPICE's default stands, as it does
+	// for the model.
+	const phi = params.get('PHI') ?? 0.6;
+	const depletion = (params.get('GAMMA') ?? 0) / (2 * Math.sqrt(phi > 0 ? phi : 0.6));
 	out.n = 1 + (ELECTRON * states * 1e4) / (EPS_OXIDE / tox) + depletion;
 	return ['NFS'];
 }
