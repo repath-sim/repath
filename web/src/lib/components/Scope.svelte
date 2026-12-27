@@ -741,7 +741,12 @@
 			const range = ranges[unit];
 			// Fewer in a panel that shares the height, so the labels do not touch.
 			const most = units.length > 1 ? Math.min(5, Math.max(2, Math.floor(panel.h / 24))) : 5;
-			for (const v of ticks(range.lo, range.hi, niceStep(range.hi - range.lo, most))) {
+			let marks = ticks(range.lo, range.hi, niceStep(range.hi - range.lo, most));
+			// A range about zero can fit one line of a coarse step, which says no scale:
+			// a finer step where there is height for it, and else the ends of the range.
+			if (marks.length < 2 && panel.h >= 5 * FONT_PX) marks = ticks(range.lo, range.hi, niceStep(range.hi - range.lo, most * 2));
+			if (marks.length < 2) marks = [range.lo, range.hi];
+			for (const v of marks) {
 				const y = axisY(range, panel, v);
 				if (y < panel.y - 0.5 || y > panel.y + panel.h + 0.5) continue;
 				ctx.beginPath();

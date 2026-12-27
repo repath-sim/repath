@@ -278,7 +278,7 @@
 						</Pressable>
 					</li>
 				{:else}
-					{#if leads.length === 0}
+					{#if query.trim() && leads.length === 0}
 						<li class="px-1 py-0.5 text-muted">{t('No match for “{query}”.', { query: query.trim() })}</li>
 					{/if}
 				{/each}
