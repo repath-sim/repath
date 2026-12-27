@@ -133,7 +133,8 @@
 				compiled.names,
 				run,
 				family,
-				compiled.portFlow
+				compiled.portFlow,
+				compiled.netlist
 			);
 		});
 	});

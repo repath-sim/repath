@@ -71,7 +71,7 @@
 		return untrack(() => {
 			const run = app.result;
 			if (!run || !drawn) return null;
-			return prepareFlow(drawn.schematic, drawn.connectivity, compiled.names, run, family, compiled.portFlow);
+			return prepareFlow(drawn.schematic, drawn.connectivity, compiled.names, run, family, compiled.portFlow, compiled.netlist);
 		});
 	});
 

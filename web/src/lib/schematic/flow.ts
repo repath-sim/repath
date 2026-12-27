@@ -214,8 +214,6 @@ function partLegs(kind: string, flow: FlowEntry[]): PartLeg[] {
 	return [[flow[0][0], flow[1][0], flow[0][0]]];
 }
 
-/** Elements that report the mean of a step rather than its end. */
-const STEP_MEANS = new Set(['capacitor', 'varcap']);
 /** A motor's mechanics, filed with the currents: speeds and torques, not amps. */
 const MECHANICAL = /:(speed|rotor|load|torque)$/;
 
@@ -377,19 +375,23 @@ export function prepareFlow(
 	 * Per placed subcircuit, which reported series arrives at each of its
 	 * terminals. Empty for a drawing with none, which is most of them.
 	 */
-	portFlow: ReadonlyMap<string, PortInjection[]> = new Map()
+	portFlow: ReadonlyMap<string, PortInjection[]> = new Map(),
+	/** As compiled, what the engine was given. */
+	netlist: unknown = null
 ): FlowContext {
 	const elementByName = new Map(run.elementNames.map((name, index) => [name, index] as const));
 
 	const instanceElement = new Map<string, number>();
 	const segmentElement = new Map<string, number>();
 	const instanceFlow = new Map<string, { from: string; to: string }>();
+	// A capacitor reports the mean of a step rather than its end. Asked of the
+	// netlist, which has the ones inside blocks and subcircuits too.
 	const stepMeans = new Set<number>();
+	for (const component of (netlist as { components?: { type: string; name: string }[] } | null)?.components ?? []) {
+		const at = component.type === 'capacitor' ? elementByName.get(component.name) : undefined;
+		if (at !== undefined) stepMeans.add(at);
+	}
 	for (const instance of schematic.instances) {
-		if (STEP_MEANS.has(instance.kind)) {
-			const at = elementByName.get(instance.name);
-			if (at !== undefined) stepMeans.add(at);
-		}
 		if (instance.kind === 'bargraph') {
 			for (const [i, bar] of BARS.entries()) {
 				const at = elementByName.get(i === 0 ? instance.name : `${instance.name}:${bar}`);
@@ -693,7 +695,8 @@ export function prepareFlow(
 	// and the base's or gate's together, so it starts a run of its own, in line
 	// with the near one's for as long as the two agree.
 	const runs = buildRuns([...wirePaths, ...partPaths], (point, a, b) => {
-		if (exits.has(point)) return false;
+		// Nor across an output: what it gives may be known to nobody.
+		if (exits.has(point) || drivers.has(point)) return false;
 		const net = connectivity.netOfPoint.get(point);
 		const here = net === undefined ? undefined : injectionsByNet.get(net)?.get(point);
 		if (!here) return true;
