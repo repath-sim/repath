@@ -13,6 +13,7 @@ import {
 	ensureEngine,
 	runDcSweep,
 	runFrequencySweep,
+	runNoise,
 	runTransient,
 	I2C_DRAWN_STEP,
 	type DcSweepRun,
@@ -41,8 +42,10 @@ import {
 	dcSweepValues,
 	pickSweepSource,
 	sweptRail,
+	type SweepSource,
 	sweepSources
 } from './dc-sweep';
+import { noiseNets, noiseSource, type NoiseRun } from './noise';
 import { DEFAULT_TRIGGER, compactTrigger, readTrigger, type TriggerSettings } from './trigger';
 import { DEFAULT_SPECTRUM, compactSpectrum, readSpectrum, type SpectrumSettings } from './spectrum';
 import type { DecodeSettings } from './decode/settings';
@@ -215,6 +218,13 @@ export interface CurrentProbe {
 	digital?: string;
 	label: string;
 	colour: string;
+}
+
+/** A noise analysis: each plotted net's noise, and what it was referred to. */
+export interface NoiseResult {
+	traces: { net: string; run: NoiseRun }[];
+	input: SweepSource | null;
+	elapsedMs: number;
 }
 
 export interface ProbeInfo {
@@ -892,6 +902,11 @@ class AppState {
 	acStop = $state(DEFAULT_AC_STOP);
 	acResult = $state<FrequencyRun | null>(null);
 
+	/** The source noise is referred to, by name; empty for whichever [`noiseSource`] picks. */
+	noiseInput = $state('');
+	/** The noise at each net that was plotted when it was worked out. */
+	noiseResult = $state.raw<NoiseResult | null>(null);
+
 	/**
 	 * The source the DC sweep turns, by name. Empty, or naming a source that
 	 * is no longer drawn, the sweep turns the first one there is.
@@ -1450,6 +1465,9 @@ class AppState {
 
 	/** The sources on the drawing a DC sweep can turn. */
 	dcSources = $derived(sweepSources(this.schematic, this.compiled.netlist));
+
+	/** The source noise is referred back to. */
+	noiseSource = $derived(noiseSource(this.schematic, this.dcSources, this.noiseInput));
 	/** The one it does turn. */
 	dcSwept = $derived.by(() => {
 		const wanted = sweptRail(this.schematic, this.dcSources, this.dcSource);
@@ -3164,6 +3182,7 @@ class AppState {
 		// A sweep of the board is not a sweep of the drawing.
 		this.acResult = null;
 		this.dcResult = null;
+		this.noiseResult = null;
 		this.arrivals++;
 		return null;
 	}
@@ -4856,6 +4875,7 @@ class AppState {
 			this.discardRun();
 			this.acResult = null;
 			this.dcResult = null;
+			this.noiseResult = null;
 			this.error = null;
 			this.notice = null;
 			this.live = false;
@@ -4884,6 +4904,7 @@ class AppState {
 			this.discardRun();
 			this.acResult = null;
 			this.dcResult = null;
+			this.noiseResult = null;
 			this.error = null;
 			this.notice = null;
 			this.live = false;
@@ -4960,6 +4981,7 @@ class AppState {
 			analysis: this.analysis,
 			acStart: this.acStart,
 			acStop: this.acStop,
+			...(this.noiseInput !== '' ? { noiseInput: this.noiseInput } : {}),
 			// The sweep's only once it is not the default, so the link of a
 			// circuit that never used it is no longer than it was before it existed.
 			...(this.dcSource !== '' ? { dcSource: this.dcSource } : {}),
@@ -5087,6 +5109,7 @@ class AppState {
 		this.applySettings(parsed.settings);
 		this.acResult = null;
 		this.dcResult = null;
+		this.noiseResult = null;
 		this.probes = opened.probes;
 		this.selection = [];
 		this.discardRun();
@@ -5191,6 +5214,7 @@ class AppState {
 		this.discardRun();
 		this.acResult = null;
 		this.dcResult = null;
+		this.noiseResult = null;
 		this.envelope = null;
 		this.error = null;
 		this.notice = null;
@@ -5632,6 +5656,8 @@ class AppState {
 			compiled.netlist,
 			// A sweep reads only the currents it was asked for, so a new probe is a new sweep.
 			this.analysis === 'frequency' ? this.acTaps : null,
+			// Noise is worked out per plotted net, so plotting another is another run.
+			this.analysis === 'noise' ? [this.noiseSource?.name, noiseNets(this.activeProbes)] : null,
 			this.analysis,
 			this.acStart,
 			this.acStop,
@@ -5822,6 +5848,18 @@ class AppState {
 					this.acTaps
 				);
 				if (this.probes.length === 0) this.autoProbe();
+			} else if (this.analysis === 'noise') {
+				this.discardRun();
+				if (this.probes.length === 0) this.autoProbe();
+				const netlist = withoutInitialConditions(compiled.netlist);
+				const input = this.noiseSource;
+				const started = performance.now();
+				const traces: NoiseResult['traces'] = [];
+				for (const net of noiseNets(this.activeProbes)) {
+					const run = await runNoise(netlist, this.acStart, this.acStop, net, input?.name);
+					traces.push({ net, run });
+				}
+				this.noiseResult = { traces, input, elapsedMs: performance.now() - started };
 			} else if (this.analysis === 'dc') {
 				this.discardRun();
 				const source = this.dcSwept;
@@ -5890,6 +5928,7 @@ class AppState {
 				cause instanceof EngineError ? cause.failure : null
 			);
 			if (this.analysis === 'frequency') this.acResult = null;
+			else if (this.analysis === 'noise') this.noiseResult = null;
 			else if (this.analysis === 'dc') this.dcResult = null;
 			else this.discardRun();
 		} finally {

@@ -31,9 +31,9 @@ export const QuestionShape = {
 		.array(Value)
 		.max(TIMES_LIMIT)
 		.optional()
-		.describe('Read every signal at these times, frequencies for ac, or source values for dc. Example: ["1 ms", "2 ms"]'),
+		.describe('Read every signal at these times, frequencies or source values. Example: ["1 ms", "2 ms"]'),
 	stop: Value.optional().describe('How long to simulate. Example: "10 ms". The file\'s own unless said'),
-	from: Value.optional().describe('Measure from this time on, to leave out the settling'),
+	from: Value.optional().describe('Measure from this time on, past the settling'),
 	max_step: Value.optional().describe('Longest time step. For a detail that is missed'),
 	actions: z
 		.array(ActionShape)
@@ -49,11 +49,12 @@ export const QuestionShape = {
 		),
 	ac_start: Value.optional().describe('First frequency. Example: "10 Hz"'),
 	ac_stop: Value.optional().describe('Last frequency. Example: "1 MHz"'),
-	dc_source: z.string().max(100).optional().describe('Source to sweep. Needed only if there is more than one'),
+	noise_input: z.string().max(100).optional(),
+	dc_source: z.string().max(100).optional().describe('Source to sweep, if there is more than one'),
 	dc_start: Value.optional().describe('First value of it. Example: "0 V"'),
 	dc_stop: Value.optional().describe('Last value of it'),
 	dc_step: Value.optional(),
-	limits: z.array(LimitShape).max(SIGNAL_LIMIT).optional().describe('What to hold the signals to. The answer says which passed')
+	limits: z.array(LimitShape).max(SIGNAL_LIMIT).optional().describe('What to hold signals to; the answer says which passed')
 };
 
 export const QuestionSchema = z.strictObject(QuestionShape);
@@ -68,16 +69,20 @@ const ONLY = {
 	decode: 'transient',
 	ac_start: 'ac',
 	ac_stop: 'ac',
+	noise_input: 'noise',
 	dc_source: 'dc',
 	dc_start: 'dc',
 	dc_stop: 'dc',
 	dc_step: 'dc'
 } as const satisfies Partial<Record<keyof Asked, Analysis>>;
 
+/** A noise analysis covers the band a sweep in frequency does. */
+const ALSO: Partial<Record<keyof Asked, Analysis>> = { ac_start: 'noise', ac_stop: 'noise' };
+
 /** One quantity of a question in its base unit, or undefined when it was left out or is wrong. */
 export function quantity(
 	asked: Asked,
-	field: Exclude<keyof typeof ONLY, 'actions' | 'decode' | 'dc_source'>,
+	field: Exclude<keyof typeof ONLY, 'actions' | 'decode' | 'dc_source' | 'noise_input'>,
 	unit: string,
 	faults: Fault[]
 ): number | undefined {
@@ -104,11 +109,12 @@ export interface Axis {
 export function readWanted(circuit: Circuit, asked: Asked, analysis: Analysis, axis: Axis, faults: Fault[]): Wanted {
 	for (const [field, only] of Object.entries(ONLY)) {
 		// Asked of another analysis, it would be dropped without a word.
-		if (asked[field as keyof Asked] === undefined || only === analysis) continue;
+		const also = ALSO[field as keyof Asked];
+		if (asked[field as keyof Asked] === undefined || only === analysis || also === analysis) continue;
 		faults.push({
 			code: 'not_for_analysis',
 			at: field,
-			message: `${field} is for ${only}, and this is ${analysis}. Set analysis, or leave ${field} out.`
+			message: `${field} is for ${also ? `${only} and ${also}` : only}, and this is ${analysis}. Set analysis, or leave ${field} out.`
 		});
 	}
 	const [low, high] = [Math.min(...axis.ends), Math.max(...axis.ends)];

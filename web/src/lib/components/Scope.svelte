@@ -28,6 +28,8 @@
 	import { DEFAULT_DECODE } from '$lib/decode/settings';
 	import { suggest } from '$lib/decode/suggest';
 	import BodePlot from './BodePlot.svelte';
+	import NoisePlot from './NoisePlot.svelte';
+	import NoiseSummary from './scope/NoiseSummary.svelte';
 	import SweepPlot from './SweepPlot.svelte';
 	import SignalsPanel from './scope/SignalsPanel.svelte';
 	import SpectrumPlot from './scope/SpectrumPlot.svelte';
@@ -1316,6 +1318,8 @@
 <div class="scope" class:bare data-scope>
 	{#if app.analysis === 'frequency'}
 		<BodePlot />
+	{:else if app.analysis === 'noise'}
+		<NoisePlot />
 	{:else if app.analysis === 'dc'}
 		<SweepPlot />
 	{:else}
@@ -1534,6 +1538,9 @@
 				{/each}
 			</div>
 		{/if}
+		{#if app.analysis === 'noise'}
+			<NoiseSummary />
+		{/if}
 
 		{/snippet}
 		{#snippet footer()}
@@ -1542,6 +1549,12 @@
 			<footer>
 				<span>{tn(app.acResult.frequencies.length, '{count} point', '{count} points')}</span> ·
 				<span>{app.acResult.elapsedMs.toFixed(0)} ms</span>
+			</footer>
+		{/if}
+
+		{#if app.analysis === 'noise' && app.noiseResult}
+			<footer>
+				<span>{app.noiseResult.elapsedMs.toFixed(0)} ms</span>
 			</footer>
 		{/if}
 

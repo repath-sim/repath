@@ -25,6 +25,7 @@ const LMV358: OpAmpSpec = {
 	rOut: 75,
 	vOs: 1.7e-3,
 	iBias: 15e-9,
+	vNoise: 39e-9,
 	swing: [0.02, 0.05]
 };
 
