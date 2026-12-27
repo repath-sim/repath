@@ -160,6 +160,13 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			available: () => app.sweepCount > 0,
 			run: () => app.setSweep(0)
 		},
+		{
+			id: 'worst-case',
+			label: 'Worst case within tolerances',
+			group: 'Simulation',
+			keywords: ['worst case', 'corner', 'tolerance', 'sensitivity'],
+			run: () => (app.worstCaseOpen = true)
+		},
 
 		// --- Edit -------------------------------------------------------------
 		{ id: 'undo', label: 'Undo', group: 'Edit', shortcut: 'Ctrl+Z', available: editing, run: () => app.undo() },

@@ -57,7 +57,7 @@ export class Shown<T = unknown> {
 
 const tool = <In extends z.ZodType, Out extends z.ZodType>(definition: Tool<In, Out>) => definition as unknown as Tool;
 
-const File = z.string().describe('A circuit file. Example: "filter.repath"');
+const File = z.string().describe('Example: "filter.repath"');
 const Revision = z.string().describe('From your last read or write');
 
 const Checks = z
@@ -368,7 +368,23 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 								at: z.number().optional(),
 								value: Level.optional(),
 								passed: z.boolean(),
-								reason: z.string().optional()
+								reason: z.string().optional(),
+								worst_case: z
+									.object({
+										min: z.number(),
+										max: z.number(),
+										parts: z.array(
+											z.object({
+												part: z.string(),
+												share: z.number(),
+												at_min: z.number(),
+												at_max: z.number(),
+												set: z.number().optional(),
+												not_one_way: z.boolean().optional()
+											})
+										)
+									})
+									.optional()
 							})
 						),
 						'Each limit, with the value it had'

@@ -223,3 +223,11 @@
 >
 	{app.sweepCount > 0 ? `×${app.sweepCount}` : tc('button', 'sweep')}
 </Button>
+
+<!-- A random sweep can miss the corner that a search goes to. -->
+<Button
+	onclick={() => (app.worstCaseOpen = true)}
+	title={t('Find the lowest and highest result within the part tolerances')}
+>
+	{tc('button', 'worst case')}
+</Button>
