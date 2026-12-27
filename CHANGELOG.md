@@ -22,7 +22,7 @@ fast.** The simulator now takes a logic edge in one step where a fall took four,
 which also helps other circuits that switch logic all the time. The list of
 decoded bytes draws only the rows in sight, and no longer stops the page four
 times a second.
-([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+([#206](https://github.com/repath-sim/repath/pull/206))
 
 ### 27 December 2026 — Transistors that match their datasheets
 
