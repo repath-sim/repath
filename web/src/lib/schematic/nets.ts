@@ -9,6 +9,7 @@
 
 import { later } from '../i18n';
 import { mcuBlock, positiveSupply } from './chips';
+import { GENERATOR_KIND, METER_KIND } from './instruments';
 import {
 	SINGLE_CONTACTS,
 	chipOf,
@@ -456,6 +457,16 @@ export function buildConnectivity(
 	// voltage: a probe on bare wire still has to read something.
 	for (const net of probed) {
 		if (!net.hasDigitalInput && !net.hasDigitalOutput) net.hasAnalog = true;
+	}
+
+	// With nothing else at 0 V, a bench instrument is the reference: a
+	// generator's output is against its ground, a meter's readings against COM.
+	// Without this a resistor and a meter would be a circuit with no ground.
+	if (![...byRoot.values()].some((net) => net.isGround) && !pins.some((ref) => ref.instance.kind === 'supply')) {
+		const at = (kind: string, pin: string) => pins.findIndex((ref) => ref.instance.kind === kind && ref.pin.name === pin);
+		let found = at(GENERATOR_KIND, 'GND');
+		if (found < 0) found = at(METER_KIND, 'COM');
+		if (found >= 0) ensure(pinPoint[found]).isGround = true;
 	}
 
 	// A ground symbol makes the net analog by definition.
@@ -1111,7 +1122,7 @@ export function netLabel(net: Net, fallback: string): string {
 	// A pin that drives says more about a net than one that merely sits on it.
 	const rank = (ref: PinRef) => {
 		const kind = ref.instance.kind;
-		if (kind === 'vsource' || kind === 'isource' || kind === 'battery') return 0;
+		if (kind === 'vsource' || kind === 'isource' || kind === 'battery' || kind === 'generator') return 0;
 		if (kind === 'clock') return 1;
 		if (ref.pin.direction === 'out') return 1;
 		if (ref.pin.domain === 'digital' && ref.pin.direction === 'inout') return 1;

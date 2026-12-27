@@ -238,6 +238,21 @@ export class Painter {
 	}
 
 	/**
+	 * Text that is part of the drawing: its size is in world units, and it
+	 * turns and grows with whatever frame it is printed in, as the digits on an
+	 * instrument's glass do. Squeezed into `width` when longer than that.
+	 */
+	print(content: string, at: Vec2, style: TextStyle, width?: number): void {
+		const { ctx } = this;
+		ctx.font = `${style.weight ? `${style.weight} ` : ''}${style.size}px ${style.family ?? DEFAULT_FAMILY}`;
+		ctx.fillStyle = style.color;
+		ctx.textAlign = style.align ?? 'center';
+		ctx.textBaseline = style.baseline ?? 'alphabetic';
+		ctx.fillText(content, at.x, at.y, width);
+		this.reset();
+	}
+
+	/**
 	 * Run `draw` with an extra transform applied, then restore.
 	 *
 	 * `mirrored` flips the drawing left to right about its own origin, after the

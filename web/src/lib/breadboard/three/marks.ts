@@ -15,7 +15,7 @@ import type { Table } from '../table';
 import { mixColour } from './inks';
 import { SKIN, type Piece } from './pieces';
 import type { BoardScene } from './scene';
-import { BOARD_TOP, MM, SOCKET_TOP } from './space';
+import { BOARD_TOP, MM, socketTop } from './space';
 
 /** How wide a frame's line is, how high it stands, and how far it is from what it is round. */
 export const FRAME = { line: 0.12 * PITCH, height: 0.4 * MM, pad: 0.42 * PITCH };
@@ -81,10 +81,16 @@ export function netFrames(
 	for (const id of table.holders.keys()) {
 		for (const [key, at] of table.holes) {
 			if (!key.startsWith(`${id}:`) || holeNet.get(key) !== net) continue;
-			pieces.push(...frame({ x: at.x - pad, y: at.y - pad, w: 2 * pad, h: 2 * pad }, SOCKET_TOP, colour));
+			pieces.push(...socketFrame(table, id, at, colour));
 		}
 	}
 	return pieces;
+}
+
+/** A frame round a socket, on what it is in: as wide as a jack where it is one. */
+export function socketFrame(table: Table, holder: string, at: Vec2, colour: string): Piece[] {
+	const pad = table.jacks.get(holder)?.radius ?? FRAME.pad;
+	return frame({ x: at.x - pad, y: at.y - pad, w: 2 * pad, h: 2 * pad }, socketTop(table, holder), colour);
 }
 
 /** The holes and sockets on a net, by `holeKey`, each in the mark's colour. */

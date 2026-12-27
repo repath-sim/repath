@@ -76,6 +76,7 @@ export class BoardRun {
 			oleds: app.oledHistory,
 			pixels: app.pixelHistory,
 			servos: app.servoHistory,
+			meters: app.meterReadings,
 			pressed,
 			showVoltage: app.showVoltage,
 			showLight: app.showLight

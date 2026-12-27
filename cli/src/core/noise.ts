@@ -1,9 +1,8 @@
 /** Noise analysis: each signal's noise over a band, and which parts make it. */
 
-import { sweepSources } from '$lib/dc-sweep';
 import { runNoise } from '$lib/engine';
 import { valueAt } from '$lib/measure';
-import { noiseShares, noiseSource, type NoiseKind, type NoiseRun } from '$lib/noise';
+import { noiseInputs, noiseShares, noiseSource, type NoiseKind, type NoiseRun } from '$lib/noise';
 import { withoutInitialConditions } from '$lib/schematic/netlist';
 import type { Circuit } from './circuit';
 import { readBand } from './band';
@@ -42,7 +41,7 @@ export async function simulateNoise(circuit: Circuit, asked: Asked): Promise<Hel
 	const faults: Fault[] = [];
 	const [start, stop] = readBand(circuit, asked, faults);
 	const wanted = readWanted(circuit, asked, 'noise', { unit: 'Hz', ends: [start, stop] }, faults);
-	const sources = sweepSources(circuit.opened.schematic, circuit.compiled.netlist);
+	const sources = noiseInputs(circuit.opened.schematic, circuit.compiled.netlist);
 	const names = sources.map((source) => source.name);
 	if (asked.noise_input !== undefined && !names.includes(asked.noise_input)) {
 		faults.push({

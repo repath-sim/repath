@@ -105,6 +105,10 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		] as Array<[pin: string, sign: number, series?: string]>;
 	}),
 	vsource: [['plus', -1], ['minus', 1]],
+	// The source and its 50 Ω are one path, so the source's current is it.
+	generator: [['OUT', -1], ['GND', 1]],
+	// The shunt and the input each come back through COM.
+	multimeter: [['A', -1, ':a'], ['COM', 1, ':a'], ['V', -1, ':v'], ['COM', 1, ':v']],
 	// One pin, like an op-amp output: the return is the ground the symbol means
 	// rather than a terminal on the drawing.
 	supply: [['v', -1]],
@@ -181,6 +185,9 @@ export function flowOf(kind: string, params: Record<string, unknown> = {}): Flow
 	}
 	return flow;
 }
+
+/** Whether a part has no element under its own name, only the series of its terminals: a meter. */
+export const namedApart = (flow: readonly FlowEntry[]): boolean => flow.every(([, , series]) => series !== undefined);
 
 /** One leg of one wire, as the flow graph sees it. */
 interface NetSegment {
@@ -444,9 +451,8 @@ export function prepareFlow(
 
 	for (const instance of schematic.instances) {
 		const element = instanceElement.get(instance.id);
-		if (element === undefined) continue;
 		const flow = flowOf(instance.kind, instance.params);
-		if (!flow) continue;
+		if (!flow || (element === undefined && !namedApart(flow))) continue;
 
 		for (const { pin, at } of instancePins(instance)) {
 			for (const entry of flow) {

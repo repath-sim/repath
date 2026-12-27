@@ -14,7 +14,7 @@ import type { Jumper } from '../../lower';
 import { pulledLine, thin, throughStations, unit, type Station } from '../curve';
 import { INKS } from '../inks';
 import { wire, type Piece } from '../pieces';
-import { MM, type Vec3 } from '../space';
+import { MM, PLUG_LIFT, type Vec3 } from '../space';
 
 /** How far a wire leaves its hole straight up: the length of its sleeve. */
 export const SLEEVE = 6 * MM;
@@ -36,6 +36,27 @@ const SLEEVE_PROFILE = [
 const SLEEVE_SIDES = 20;
 
 const TUBE_SIDES = 8;
+
+/**
+ * A 4 mm banana plug in its shroud, heights from where the wire has its end:
+ * 5 mm of it is in the jack, and a relief round the wire comes out of its top.
+ */
+const BANANA_PROFILE = [
+	{ x: 0, y: -PLUG_LIFT - 5 * MM },
+	{ x: 3.6 * MM, y: -PLUG_LIFT - 5 * MM },
+	{ x: 3.6 * MM, y: -PLUG_LIFT + 1.5 * MM },
+	{ x: 4.3 * MM, y: -PLUG_LIFT + 1.8 * MM },
+	{ x: 4.3 * MM, y: -PLUG_LIFT + 4.5 * MM },
+	{ x: 3.3 * MM, y: -PLUG_LIFT + 5.5 * MM },
+	{ x: 3 * MM, y: 0.6 * MM },
+	{ x: 2.6 * MM, y: 1.2 * MM },
+	{ x: 0, y: 1.2 * MM }
+];
+const RELIEF_PROFILE = [
+	{ x: 1.7 * MM, y: 1.2 * MM },
+	{ x: 1.1 * MM, y: SLEEVE },
+	{ x: 0, y: SLEEVE }
+];
 
 /** How far the arch's top is above the higher end, for a span: a short jumper sits low, a long one arches. */
 export function apexRise(span: number): number {
@@ -190,8 +211,16 @@ export function leadPath(from: Vec3, out: Vec3, to: Vec3, ground: (x: number, z:
 /**
  * The end of a wire that plugs in: a metal pin into the hole, and a sleeve over
  * where the wire meets it, to the side of the hole by `lean`, the pin bent to it.
+ * In a jack it is a banana plug, in the colour of its wire.
  */
-export function plugPieces(end: Vec3, lean: Point = STRAIGHT): Piece[] {
+export function plugPieces(end: Vec3, lean: Point = STRAIGHT, banana?: string): Piece[] {
+	if (banana) {
+		// As many pieces as a pin and its sleeve: `plugEnd` counts them.
+		return [
+			{ shape: 'lathe', geometry: { profile: BANANA_PROFILE, sides: SLEEVE_SIDES }, at: { position: end }, material: 'plastic', colour: banana },
+			{ shape: 'lathe', geometry: { profile: RELIEF_PROFILE, sides: 12 }, at: { position: end }, material: 'plastic', colour: BOARD_COLOURS.sleeve }
+		];
+	}
 	const neck: Vec3 = [end[0] + lean.x, end[1] + PIN_SHOWN, end[2] + lean.y];
 	return [
 		wire(end, neck, PIN_RADIUS, 'metal', INKS.gold),
@@ -238,18 +267,20 @@ const STRAIGHT: Point = { x: 0, y: 0 };
 export interface Course {
 	/** How far to the side of its hole each sleeve stands. */
 	leans?: { from?: Point; to?: Point };
+	/** Which of its ends are in a 4 mm jack. */
+	jacks?: { from?: boolean; to?: boolean };
 	rise?: Rise;
 	/** The bends it is drawn with; its own when there are none here. */
 	bends?: readonly Point[];
 }
 
 /** A jumper between two scene points: its wire first, then each end's pin and sleeve. The wire leaves each sleeve where it leans to. */
-export function jumperPieces(jumper: Jumper, from: Vec3, to: Vec3, { leans = {}, rise, bends = jumper.bends }: Course = {}): Piece[] {
+export function jumperPieces(jumper: Jumper, from: Vec3, to: Vec3, { leans = {}, jacks = {}, rise, bends = jumper.bends }: Course = {}): Piece[] {
 	const colour = JUMPER_INK[jumper.colour];
 	const beside = ([x, y, z]: Vec3, lean: Point = STRAIGHT): Vec3 => [x + lean.x, y, z + lean.y];
 	return [
 		wireTube(wirePath(beside(from, leans.from), beside(to, leans.to), bends, rise), colour, { from: true, to: true }),
-		...plugPieces(from, leans.from),
-		...plugPieces(to, leans.to)
+		...plugPieces(from, leans.from, jacks.from ? colour : undefined),
+		...plugPieces(to, leans.to, jacks.to ? colour : undefined)
 	];
 }

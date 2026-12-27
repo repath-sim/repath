@@ -110,6 +110,29 @@ impl Waveform {
         }
     }
 
+    /// The period and the instant a cycle starts from, of a waveform that repeats.
+    fn cycle(&self) -> Option<(f64, f64)> {
+        match *self {
+            Waveform::Sine { frequency, delay, .. } if frequency > 0.0 => {
+                Some((1.0 / frequency, delay))
+            }
+            Waveform::Pulse { period, delay, .. } if period > 0.0 => Some((period, delay)),
+            _ => None,
+        }
+    }
+
+    /// Delay this waveform so that at `at` it is as far through its cycle as
+    /// `from` was. Left as it is where either of them does not repeat.
+    pub fn carry_on(&mut self, from: &Waveform, at: f64) {
+        let (Some((old, start)), Some((new, _))) = (from.cycle(), self.cycle()) else {
+            return;
+        };
+        let turns = ((at - start) / old).rem_euclid(1.0);
+        if let Waveform::Sine { delay, .. } | Waveform::Pulse { delay, .. } = self {
+            *delay = at - turns * new;
+        }
+    }
+
     /// The first instant strictly after `t` where this waveform has a corner.
     pub fn next_breakpoint(&self, t: f64) -> Option<f64> {
         const EPS: f64 = 1e-15;

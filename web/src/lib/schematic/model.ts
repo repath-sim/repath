@@ -26,6 +26,14 @@ import {
 import { DEFAULT_CLOCK } from './chips-mcu';
 import { BUZZER_KIND, PIEZO_CAPACITANCE } from './buzzer';
 import {
+	GENERATOR_KIND,
+	GENERATOR_LEGS,
+	GENERATOR_WAVES,
+	METER_KIND,
+	METER_LEGS,
+	METER_MODES
+} from './instruments';
+import {
 	DEFAULT_LCD_ADDRESS,
 	LCD_ADDRESSES,
 	LCD_BOARD,
@@ -308,7 +316,9 @@ export const READS_ITS_FACE: ReadonlySet<string> = new Set([
 	'bargraph',
 	'lcd1602',
 	'max7219',
-	'ssd1306'
+	'ssd1306',
+	'multimeter',
+	'generator'
 ]);
 
 export interface Point {
@@ -902,6 +912,51 @@ const SOURCE_PARAMS: ParamDef[] = [
 		// Only the source being swept carries a drive; a supply rail should not
 		// also inject a signal, or the frequency response is of the wrong circuit.
 		description: 'Amplitude in the frequency sweep.'
+	}
+];
+
+const GENERATOR_PARAMS: ParamDef[] = [
+	{ key: 'waveform', label: 'Waveform', unit: '', default: 'sine', choices: [...GENERATOR_WAVES] },
+	{ key: 'frequency', label: 'Frequency', unit: 'Hz', default: 1000, min: 0, nonZero: true },
+	{ key: 'amplitude', label: 'Amplitude', unit: 'Vpp', default: 5, min: 0, max: 20 },
+	{ key: 'offset', label: 'Offset', unit: 'V', default: 0, min: -10, max: 10, plain: true, step: 0.5 },
+	{
+		key: 'duty',
+		label: 'Duty cycle',
+		unit: '',
+		default: 0.5,
+		min: 0,
+		max: 1,
+		nonZero: true,
+		plain: true,
+		step: 0.05,
+		visibleWhen: { key: 'waveform', values: ['square'] }
+	},
+	{
+		key: 'load',
+		label: 'Load setting',
+		unit: '',
+		default: 'hiz',
+		choices: [
+			{ value: 'hiz', label: 'High-Z' },
+			{ value: '50', label: '50 Ω' }
+		],
+		description: 'The output is always 50 Ω. This sets which load the levels are for.'
+	}
+];
+
+const METER_PARAMS: ParamDef[] = [
+	{ key: 'mode', label: 'Function', unit: '', default: 'vdc', choices: [...METER_MODES] },
+	{
+		key: 'input',
+		label: 'Current jack',
+		unit: '',
+		default: '400mA',
+		choices: [
+			{ value: '400mA', label: '400 mA (2 Ω)' },
+			{ value: '10A', label: '10 A (37 mΩ)' }
+		],
+		visibleWhen: { key: 'mode', values: ['adc', 'aac'] }
 	}
 ];
 
@@ -1713,6 +1768,24 @@ export const CATALOG: ComponentDef[] = [
 		prefix: 'V',
 		pins: [analog('plus', 0, -30), analog('minus', 0, 30)],
 		params: SOURCE_PARAMS
+	},
+	{
+		kind: GENERATOR_KIND,
+		box: { x: -40, y: -40, w: 80, h: 80 },
+		label: 'Signal generator',
+		group: 'sources',
+		prefix: 'GEN',
+		pins: GENERATOR_LEGS.map((leg, i) => analog(leg, 0, i === 0 ? -40 : 40)),
+		params: GENERATOR_PARAMS
+	},
+	{
+		kind: METER_KIND,
+		box: { x: -40, y: -60, w: 80, h: 110 },
+		label: 'Multimeter',
+		group: 'measure',
+		prefix: 'DMM',
+		pins: METER_LEGS.map((leg, i) => analog(leg, (i - 1) * 20, 50)),
+		params: METER_PARAMS
 	},
 	{
 		kind: 'isource',

@@ -71,11 +71,12 @@ export type Piece = PieceBase &
 		| { shape: 'tube'; geometry: { path: Vec3[]; radius: number; sides: number; capped?: boolean } }
 		/**
 		 * An outline on the table, in table points from the piece's position,
-		 * raised by a depth, with any holes cut through it. A texture is on
+		 * raised by a depth, with any holes cut through it. A bevel cuts its upper
+		 * outer edge that far in, shaded round. A texture is on
 		 * its top, its region over the box around the outline; its sides and
 		 * its underside are in its colour.
 		 */
-		| { shape: 'extrude'; geometry: { outline: Vec2[]; depth: number; holes?: Vec2[][]; texture?: PieceTexture } }
+		| { shape: 'extrude'; geometry: { outline: Vec2[]; depth: number; holes?: Vec2[][]; bevel?: number; texture?: PieceTexture } }
 		/** A flat face that looks up until it is turned: so wide along x and so deep along z. Soft: it fades out over so much round its edge. */
 		| { shape: 'quad'; geometry: { width: number; depth: number; texture?: PieceTexture; soft?: number } }
 	);
@@ -206,8 +207,8 @@ export function pieceTriangles(piece: Piece): number {
 			return 2 * sides * (path.length - 1) + (capped ? 2 * (sides - 2) : 0);
 		}
 		case 'extrude': {
-			const { outline, holes = [] } = piece.geometry;
-			return 4 * (outline.length + holes.flat().length + holes.length - 1);
+			const { outline, holes = [], bevel } = piece.geometry;
+			return 4 * (outline.length + holes.flat().length + holes.length - 1) + (bevel ? 2 * outline.length : 0);
 		}
 		case 'quad':
 			return 2;

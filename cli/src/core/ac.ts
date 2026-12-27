@@ -4,6 +4,8 @@ import { acTap } from '$lib/current';
 import { readBand } from './band';
 import { runFrequencySweep, type FrequencyRun } from '$lib/engine';
 import { cornersOf, valueAt } from '$lib/measure';
+import { unfoldBlocks } from '$lib/schematic/blocks';
+import { drivesSweep } from '$lib/schematic/instruments';
 import { withoutInitialConditions } from '$lib/schematic/netlist';
 import type { Circuit } from './circuit';
 import { refuse, Refusal, type Fault } from './faults';
@@ -37,7 +39,7 @@ export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<A
 	const [start, stop] = readBand(circuit, asked, faults);
 	const wanted = readWanted(circuit, asked, 'ac', { unit: 'Hz', ends: [start, stop] }, faults);
 	const sources = circuit.parts.filter((part) => part.kind === 'vsource' || part.kind === 'isource');
-	if (!sources.some((part) => Number(part.params.ac) > 0)) {
+	if (!unfoldBlocks(circuit.opened.schematic).schematic.instances.some(drivesSweep)) {
 		faults.push({
 			code: 'no_ac_source',
 			message:
