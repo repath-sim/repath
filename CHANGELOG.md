@@ -26,6 +26,15 @@ and `AF`. The command line has `--noise`, and an agent can ask for it and hold
 a circuit to a noise limit.
 ([#205](https://github.com/repath-sim/repath/pull/205))
 
+### 27 December 2026 — A drawn bus runs faster
+
+**The OLED example with its bus on the scope runs one and a half to two times as
+fast.** The simulator now takes a logic edge in one step where a fall took four,
+which also helps other circuits that switch logic all the time. The list of
+decoded bytes draws only the rows in sight, and no longer stops the page four
+times a second.
+([#206](https://github.com/repath-sim/repath/pull/206))
+
 ### 27 December 2026 — A 2N7000 from the palette
 
 **A new NMOS behaves like a 2N7000.** It passes over half as much current again at

@@ -61,6 +61,25 @@ class WrongArchive extends Error {}
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
+/** Fetches `url`, trying again after a dropped connection or a server error: one of those failed a deploy. */
+async function download(url, tries = 4) {
+	for (let attempt = 1; ; attempt++) {
+		let reason;
+		let final = false;
+		try {
+			const response = await fetch(url);
+			if (response.ok) return Buffer.from(await response.arrayBuffer());
+			reason = `HTTP ${response.status} ${response.statusText}`;
+			final = response.status < 500 && response.status !== 429;
+		} catch (error) {
+			reason = error?.cause?.message ?? String(error);
+		}
+		if (final || attempt >= tries) throw new Error(`Could not download ${url}: ${reason}`);
+		console.log(`Download failed (${reason}). Trying again...`);
+		await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
+	}
+}
+
 /** Downloads the pinned release archive if not already cached, checking its SHA-256. */
 async function loadArchive() {
 	// A bad copy stays until a checked one replaces it: another run may be doing that now.
@@ -71,11 +90,7 @@ async function loadArchive() {
 		if (error?.code !== 'ENOENT') throw error;
 	}
 	console.log(`Downloading ${ARCHIVE_NAME} from ${RELEASE_URL}...`);
-	const response = await fetch(RELEASE_URL);
-	if (!response.ok) {
-		throw new Error(`Could not download ${RELEASE_URL}: HTTP ${response.status} ${response.statusText}`);
-	}
-	const data = Buffer.from(await response.arrayBuffer());
+	const data = await download(RELEASE_URL);
 	const actual = sha256(data);
 	if (actual !== ARCHIVE_SHA256) {
 		throw new WrongArchive(`SHA-256 mismatch for ${ARCHIVE_NAME}: expected ${ARCHIVE_SHA256}, got ${actual}`);

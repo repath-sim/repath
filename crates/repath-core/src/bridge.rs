@@ -71,6 +71,11 @@ impl LogicFamily {
     }
 }
 
+/// A ramp no longer than this is one step. An edge of logic is a nanosecond or
+/// two, and quartering each one was half the steps of a run with a busy bus on
+/// its wires.
+const SHORT_RAMP: f64 = 10e-9;
+
 // ---------------------------------------------------------------------------
 // Digital -> analog
 // ---------------------------------------------------------------------------
@@ -340,11 +345,13 @@ impl DacBridge {
         (self.ramp_duration > 0.0 && end > t + 1e-18).then_some(end)
     }
 
-    /// Step limit while a ramp is in flight, so the edge is actually resolved.
+    /// Step limit while a long ramp is in flight, so the edge is actually
+    /// resolved. A short one is solved at its two ends and nowhere between: it
+    /// is a straight line in, and what stores charge sizes its own steps after.
     pub fn max_timestep(&self, t: f64) -> f64 {
         let end = self.ramp_start + self.ramp_duration;
-        if self.driving && self.ramp_duration > 0.0 && t < end {
-            (self.ramp_duration / 4.0).max(1e-15)
+        if self.driving && self.ramp_duration > SHORT_RAMP && t < end {
+            self.ramp_duration / 4.0
         } else {
             f64::INFINITY
         }
