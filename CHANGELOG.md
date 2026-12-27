@@ -26,7 +26,7 @@ a part, as near a resonance, it says so. Parts given the same **Matched set**
 number now move together, in a random sample too. The command line and agents
 can hold a limit at the worst case, and a gain or phase read at one frequency is
 now worked out there, not read between points of the sweep.
-([#000](https://github.com/repath-sim/repath/pull/000))
+([#211](https://github.com/repath-sim/repath/pull/211))
 
 ### 27 December 2026 — Automatic baud finds the right rate
 
