@@ -12,7 +12,7 @@
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter, type ViewportState } from '$lib/canvas';
 	import { followDepth } from '$lib/canvas/levels';
-	import { createAnimationState, forget } from '$lib/schematic/animate';
+	import { createFlowPlayer, operatedAt } from '$lib/schematic/player';
 	import {
 		isActuatedAt,
 		isClosedAt,
@@ -33,7 +33,7 @@
 		type Theme
 	} from '$lib/schematic/draw';
 	import { drawDynamic, tick, type DynamicView } from '$lib/schematic/dynamic';
-	import { prepareFlow, rescale, sampleFlow, sampleIndexAt } from '$lib/schematic/flow';
+	import { prepareFlow, sampleIndexAt } from '$lib/schematic/flow';
 	import { logicFamily } from '$lib/schematic/logic';
 	import { burnoutsById } from '$lib/schematic/led';
 	import { SERVO_KIND } from '$lib/schematic/servo';
@@ -89,7 +89,7 @@
 	const marks = $derived(currentMarks(app.currentProbes));
 
 	// The live overlay. Planned once per run, evaluated once per frame.
-	const animation = createAnimationState();
+	const player = createFlowPlayer();
 	let dynamicView: DynamicView | null = null;
 
 	// Keyed on the list rather than rebuilt per frame: the map is only interesting
@@ -133,7 +133,8 @@
 				compiled.names,
 				run,
 				family,
-				compiled.portFlow
+				compiled.portFlow,
+				compiled.netlist
 			);
 		});
 	});
@@ -165,35 +166,6 @@
 		}
 		return closed;
 	}
-
-	/**
-	 * What every operable part was doing at an instant, as one comparable value.
-	 *
-	 * Switches and logic toggles both, because both of them change the circuit:
-	 * only the first one breaks a path, but flipping an input rewrites every level
-	 * downstream of it, and the readings are just as wrong about the result. Only
-	 * contacts were counted here at first, and a toggled input went unnoticed —
-	 * which is how a half adder came to sit with both of its lamps half lit.
-	 *
-	 * The electrical truth, not the drawn one: `isClosedAt` includes the bounce
-	 * that `isActuatedAt` deliberately leaves out, and the bounce is exactly when
-	 * this matters.
-	 */
-	function operatedAt(time: number): string {
-		const parts: string[] = [];
-		for (const instance of app.schematic.instances) {
-			const flips = app.operationsOf(instance.id);
-			if (CONTACTS.has(instance.kind)) {
-				parts.push(`${instance.id}:${isClosedAt(instance, time, flips) ? 1 : 0}`);
-			} else if (instance.kind === 'toggle') {
-				parts.push(`${instance.id}:${isHighAt(instance, time, flips) ? 1 : 0}`);
-			}
-		}
-		return parts.join(',');
-	}
-
-	/** What `operatedAt` said on the previous frame, so a change can be noticed. */
-	let operated: string | null = null;
 
 	/**
 	 * The nets at no particular potential, worked out again only when they can
@@ -612,8 +584,7 @@
 		// loop starts again when Run is pressed.
 		if (!app.live) {
 			untrack(() => {
-				operated = null;
-				forget(animation);
+				player.rest();
 				if (trackSwitches(null)) active.invalidate('schematic');
 				if (dynamicView) {
 					dynamicView = null;
@@ -624,32 +595,15 @@
 		}
 
 		let frame = 0;
-		// Where simulated time was on the previous frame, so the dots are carried
-		// along by however far the sweep got rather than by the wall clock.
-		//
-		// Left unset rather than seeded from `app.playbackTime`, and that is not a
-		// style choice. A read here is a read in the effect *body*, which subscribes
-		// this effect to a value that changes every single frame — so the effect
-		// tore itself down and rebuilt sixty times a second, and its cleanup nulled
-		// `dynamicView` between the frame setting it and the layer drawing it. The
-		// whole live overlay went dark. Reads belong inside `step`, where they are
-		// not tracked.
-		//
-		// `flowContext` was making the same mistake for a different reason, and it
-		// is the one that got reported: it is rebuilt whenever a run finishes, so
-		// every re-solve tore this loop down, blanked `dynamicView` and put it back
-		// a frame later. Flipping a switch re-solves, which is why the whole overlay
-		// — colours, dots, readings — blinked off and on again on every click.
-		let lastPlayback: number | null = null;
+		// `flowContext` is read inside `step`, where it is not tracked. Read here it
+		// would be: it is rebuilt whenever a run finishes, so every re-solve tore
+		// this loop down, blanked `dynamicView` and put it back a frame later.
+		// Flipping a switch re-solves, which is why the whole overlay — colours,
+		// dots, readings — blinked off and on again on every click.
+		player.restart();
 
 		const step = () => {
 			const context = flowContext;
-
-			// How far simulated time moved this frame, which is what the current dots
-			// run on. It is *read* here rather than advanced: the acquisition owns the
-			// clock now, and this loop only draws what it has reached. Zero while the
-			// sweep is stopped and untouched.
-			const moved = lastPlayback === null ? 0 : app.playbackTime - lastPlayback;
 
 			// The live overlay belongs to the transient result. Leaving it running
 			// during a frequency sweep would show the state of a run the user is no
@@ -660,37 +614,19 @@
 			// whole view on them meant switching them off hid that too.
 			const run = app.result;
 			if (context && run && app.analysis === 'transient' && app.live) {
-				const index = sampleIndexAt(run.time, app.playbackTime);
-				// Two ways for a reading to be about a circuit that is not the one on
-				// screen. Something operable moving is one: past that instant it is not
-				// the same circuit any more. The playhead jumping backwards is the other
-				// — Run restarting a sweep from zero, or the timeline dragged — and a
-				// reading belongs to the instant it was taken at, so it does not travel
-				// with the playhead.
-				const nowOperated = operatedAt(app.playbackTime);
-				const jumped = lastPlayback === null || app.playbackTime < lastPlayback;
-				const changed = jumped || (operated !== null && nowOperated !== operated);
-				operated = nowOperated;
-				// Where the last frame left off, so this one can be told what went
-				// past in between rather than what happens to be true at its end —
-				// except across a change, where the mean would belong to neither of the
-				// two circuits it spans.
-				const since =
-					changed || lastPlayback === null || lastPlayback > app.playbackTime
-						? index
-						: sampleIndexAt(run.time, lastPlayback);
-				// Scaled to what is on screen, not to the whole of memory: the window
-				// is what somebody is looking at, and a spike that scrolled off it an
-				// hour ago should not still be deciding how fast the dots move.
-				const first = sampleIndexAt(run.time, app.playbackTime - app.stopTime);
-				rescale(context, run, first, index);
-				const frame = sampleFlow(context, run, index, since);
+				const { flow: frame, index, wall, multiple } = player.frame(context, run, {
+					time: app.playbackTime,
+					window: app.stopTime,
+					rate: app.playbackRate,
+					speed: typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1,
+					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id))
+				});
 				const closed = closedSwitchesAt(app.playbackTime);
 				dynamicView = {
 					schematic: app.schematic,
 					frame,
 					context,
-					animation,
+					animation: player.animation,
 					netOfPoint: app.compiled.connectivity.netOfPoint,
 					junctions,
 					showVoltage: app.showVoltage,
@@ -715,21 +651,9 @@
 					selection: selectionSet,
 					selectionColour: theme!.selection
 				};
-				// The readings carry a fall time so that a burst too short to see is
-				// still visible, and coasting that across a change drew milliamps
-				// through a contact the engine had at five picoamps, all the way
-				// through a quarter of a millisecond of bounce. Dropped here, before
-				// the dots are advanced, so the frame reads the circuit that exists
-				// now: the branch that stopped goes quiet at once, and whatever else is
-				// still carrying — a capacitor discharging into its load, say — keeps
-				// its dots, because those are measured afresh every frame.
-				if (changed) forget(animation);
-				// In seconds of wall clock, so a given current draws the dots along at
-				// the same speed whatever the window, scaled by the speed setting: they
-				// are the most visible thing that moves, and with them held still, 4×
-				// looked no faster than 1×.
-				const multiple = typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1;
-				tick(dynamicView, (moved / Math.max(app.playbackRate, 1e-9)) * multiple);
+				// Scaled by the speed setting: the dots are the most visible thing
+				// that moves, and with them held still, 4× looked no faster than 1×.
+				tick(dynamicView, wall, multiple);
 				active.invalidate('dynamic');
 				// The blades live on the layer underneath, which is repainted only on
 				// the frames where one of them actually moves.
@@ -739,7 +663,7 @@
 					if (handle) {
 						handle.flow = context;
 						handle.frame = dynamicView.frame;
-						handle.animation = animation;
+						handle.animation = player.animation;
 					}
 				}
 			} else if (dynamicView) {
@@ -755,11 +679,9 @@
 				// And nothing operated to remember either, so the next run does not open
 				// by comparing itself against the end of the last one — nor, after a
 				// different circuit is loaded, against a drawing that is gone.
-				operated = null;
-				forget(animation);
+				player.rest();
 			}
 
-			lastPlayback = app.playbackTime;
 			frame = requestAnimationFrame(step);
 		};
 
