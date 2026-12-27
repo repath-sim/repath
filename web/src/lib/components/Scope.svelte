@@ -59,6 +59,8 @@
 		label: string;
 		colour: string;
 		samples: Float64Array;
+		/** The envelope of the samples the memory has let go, on the run's `older.time`. */
+		older?: Float64Array;
 		/** How far this signal moved across a tolerance sweep, if one was run. */
 		low?: Float64Array;
 		high?: Float64Array;
@@ -96,6 +98,7 @@
 				label: probe.label,
 				colour: probe.colour,
 				samples,
+				older: run.older?.signals[run.unknownNames.indexOf(key)],
 				low: band?.low.get(key),
 				high: band?.high.get(key),
 				gain: knobs.gain,
@@ -121,6 +124,8 @@
 			bursts: Burst[];
 			/** The level the net was already at when the memory opens. */
 			opening: LogicState;
+			/** The instant its transitions are complete from. */
+			since: number;
 			/** Where the lane sits, in lane heights. The one knob a lane has. */
 			offset: number;
 		}> = [];
@@ -137,6 +142,7 @@
 				events: run.digital[index],
 				bursts: run.bursts?.[index] ?? [],
 				opening: app.capture?.openingState(index) ?? 'unknown',
+				since: app.capture?.completeSince(index) ?? -Infinity,
 				offset: app.channels[probe.key]?.offset ?? 0
 			});
 		}
@@ -149,9 +155,10 @@
 	 * Running, it follows the sweep: a window of the chosen width with the newest
 	 * instant at its right edge, so the trace rolls leftwards the way a roll-mode
 	 * scope's does. Stopped, it stays wherever it was left and can be dragged and
-	 * zoomed — inside what memory still holds, which is the honest limit. Nothing
-	 * outside that was kept, and a scope that let you scroll to it would be
-	 * drawing a blank and calling it a measurement.
+	 * zoomed — inside what memory still holds, which is the honest limit: the
+	 * samples, and before them their envelope across one window. Nothing outside
+	 * that was kept, and a scope that let you scroll to it would be drawing a
+	 * blank and calling it a measurement.
 	 */
 	let view = $state<{ from: number; to: number } | null>(null);
 
@@ -170,6 +177,15 @@
 		return { earliest: time[0], now: time[time.length - 1] };
 	});
 
+	/** How far back there is anything to draw: the samples, or the envelope before them. */
+	const reach = $derived(Math.min(held.earliest, app.result?.older?.time[0] ?? Infinity));
+
+	/** How long the newest samples are sure to cover. */
+	const exact = $derived.by(() => {
+		const time = app.result?.time;
+		return time?.length ? held.now - time[Math.max(0, time.length - DEPTH)] : 0;
+	});
+
 	/**
 	 * How much of the chosen window the memory can actually fill.
 	 *
@@ -177,18 +193,18 @@
 	 * quickly: a clock at a hundred megahertz fills it in a couple of hundred
 	 * microseconds. Drawn across a five-millisecond window that came out as a
 	 * flat line with a smear at the right-hand end, which reads as the simulator
-	 * having broken. Once samples have been let go, the window is only as wide as
-	 * what is still held.
+	 * having broken. What was let go is drawn from its envelope; where that does
+	 * not reach either, the window is only as wide as what is still held.
 	 */
 	const coverage = $derived.by(() => {
 		const width = Math.max(app.stopTime, 1e-12);
 		const time = app.result?.time;
-		if (!time || held.earliest <= 0) return width;
+		if (!time || reach <= 0) return width;
 		// The memory is a ring that holds between one and two depths of samples
 		// and lets a depth go at a time, so "everything held" lurches back and
 		// forth by half at every compaction — and a window sized to it lurched
 		// with it. What is guaranteed is the newest depth; the width is that.
-		const guaranteed = time[Math.max(0, time.length - DEPTH)];
+		const guaranteed = Math.min(time[Math.max(0, time.length - DEPTH)], app.result?.older?.from ?? Infinity);
 		return Math.min(width, Math.max(held.now - guaranteed, 1e-12));
 	});
 	const narrowed = $derived(app.result !== null && coverage < Math.max(app.stopTime, 1e-12) * 0.999);
@@ -353,6 +369,17 @@
 		return time ? visibleRange(time, span.from, span.to) : { start: 0, end: 0 };
 	});
 
+	/** The points of the envelope the window covers, short of where the samples begin. */
+	const visibleOlder = $derived.by(() => {
+		const older = app.result?.older;
+		const first = app.result?.time[0];
+		if (!older || first === undefined || span.from >= first) return { start: 0, end: 0 };
+		const range = visibleRange(older.time, span.from, Math.min(span.to, first));
+		let end = range.end;
+		while (end > range.start && older.time[end - 1] >= first) end--;
+		return { start: range.start, end };
+	});
+
 	/**
 	 * Range of one trace on its own, padded so nothing touches its band edge.
 	 *
@@ -360,9 +387,10 @@
 	 * scales what it is showing, and a spike that has scrolled off the left
 	 * should not keep the trace squashed.
 	 */
-	function spanOf(series: Array<Float64Array | undefined>) {
+	function spanOf(series: Array<Float64Array | undefined>, older: Float64Array | undefined) {
 		const into = { lo: Infinity, hi: -Infinity };
 		for (const s of series) extent(s, visible.start, visible.end, into);
+		extent(older, visibleOlder.start, visibleOlder.end, into);
 		return windowFor(into.lo, into.hi);
 	}
 
@@ -436,7 +464,7 @@
 	const sourceItems = $derived(traces.map((t, i) => ({ value: String(i), label: t.label })));
 
 	/** One range per trace, for when they are drawn separated: nothing to read through otherwise. */
-	const lanes = $derived(separate ? traces.map((t) => spanOf([t.samples, t.low, t.high])) : []);
+	const lanes = $derived(separate ? traces.map((t) => spanOf([t.samples, t.low, t.high], t.older)) : []);
 
 	/** Vertical range of the analog traces, padded so nothing touches the frame. */
 	const range = $derived.by(() => {
@@ -448,6 +476,7 @@
 			for (const series of [trace.samples, trace.low, trace.high]) {
 				extent(series, visible.start, visible.end, into);
 			}
+			extent(trace.older, visibleOlder.start, visibleOlder.end, into);
 		}
 		return windowFor(into.lo, into.hi);
 	});
@@ -681,7 +710,11 @@
 		traces.forEach((trace, index) => {
 			ctx.strokeStyle = trace.colour;
 			ctx.beginPath();
-			const line = decimate(run.time, trace.samples, start, end, toX);
+			let line = decimate(run.time, trace.samples, start, end, toX);
+			// What the memory let go runs on into what it kept, as one trace.
+			if (run.older && trace.older) {
+				line = decimate(run.older.time, trace.older, visibleOlder.start, visibleOlder.end, toX).concat(line);
+			}
 			for (let i = 0; i < line.length; i += 2) {
 				const y = mapY(index, line[i + 1]);
 				if (i === 0) ctx.moveTo(line[i], y);
@@ -723,7 +756,7 @@
 		const labels: Array<{ text: string; y: number }> = [];
 		ctx.lineWidth = 1.8;
 		// What the memory holds of the window.
-		const first = Math.max(from, run.time[0] ?? from);
+		const first = Math.max(from, run.older?.time[0] ?? run.time[0] ?? from);
 		const last = Math.min(to, run.time[run.time.length - 1] ?? from);
 		digitalTraces.slice(0, layout.shown).forEach((trace, index) => {
 			// Moved by its own knob, in half-lane steps, so two lanes can be laid
@@ -739,7 +772,8 @@
 			// the net switched faster than that. Only what is in the window, and of
 			// that only what has been simulated: the line starts from what the net was
 			// already at, the last edge before it, and ends where the traces above do.
-			const shape = laneShape(trace.events, trace.bursts, first, last, toX, trace.opening);
+			const since = Math.max(first, trace.since);
+			const shape = laneShape(trace.events, trace.bursts, since, last, toX, trace.opening);
 			ctx.strokeStyle = trace.colour;
 			ctx.beginPath();
 			for (const line of shape.lines) {
@@ -912,15 +946,15 @@
 	 */
 	function place(from: number, width: number) {
 		if (!app.result) return;
-		let start = Math.max(from, held.earliest);
-		start = Math.min(start, Math.max(held.now - width, held.earliest));
+		let start = Math.max(from, reach);
+		start = Math.min(start, Math.max(held.now - width, reach));
 		view = { from: start, to: start + width };
 	}
 
 	/** Zoom about the pointer, so whatever is under it stays under it. */
 	function zoom(factor: number, about: number) {
 		if (!app.result) return;
-		const memory = Math.max(held.now - held.earliest, 1e-12);
+		const memory = Math.max(held.now - reach, 1e-12);
 		const width = Math.min(Math.max((span.to - span.from) * factor, 1e-9), memory);
 		const share = (about - span.from) / Math.max(span.to - span.from, 1e-15);
 		place(about - share * width, width);
@@ -964,8 +998,11 @@
 		const run = app.result;
 		if (!run || !cursor || run.time.length === 0) return null;
 		const at = cursor.time;
+		// Before the samples there is only their envelope, and nothing is read off it.
+		const unread = (t: number) => run.older !== undefined && t < run.time[0];
+		if (unread(at)) return null;
 		const here = indexAt(run.time, at);
-		const there = marker === null ? null : indexAt(run.time, marker);
+		const there = marker === null || unread(marker) ? null : indexAt(run.time, marker);
 		const family = logicFamily(app.logicFamily);
 		const delta = there === null ? null : run.time[here] - run.time[there];
 		return {
@@ -1192,6 +1229,10 @@
 					kept: formatWithUnit(coverage, 's', 3),
 					window: formatWithUnit(app.stopTime, 's', 3)
 				})}
+			</p>
+		{:else if app.result?.older && traces.length > 0 && span.from < held.earliest}
+			<p class="memory" title={t('Sample memory is fixed. Older samples keep their minimum and maximum.')}>
+				{t('before the last {kept}: minimum and maximum only', { kept: formatWithUnit(exact, 's', 3) })}
 			</p>
 		{/if}
 
