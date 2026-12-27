@@ -26,6 +26,7 @@ board cost less to draw. What is simulated does not change.
 
 A motor on a PWM pin, through a transistor, is still much slower than the clock:
 each second of it takes several seconds of processor.
+([#195](https://github.com/repath-sim/repath/pull/195))
 
 ### 26 December 2026 — The servo and the motor have their wires
 
