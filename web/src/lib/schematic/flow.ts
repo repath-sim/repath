@@ -22,6 +22,7 @@ import type { TransientRun } from '$lib/engine';
 import { levelAt } from '$lib/transitions';
 import {
 	chipOf,
+	definitionFor,
 	definitionOf,
 	isGroundName,
 	netNameOf,
@@ -35,10 +36,11 @@ import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
 import { BARS, DIGITS, SEGMENTS } from './led';
 import { CURRENT_FLOOR } from './animate';
 import { MOTOR_KIND, isSpeed } from './motor';
-import type { Connectivity } from './nets';
+import { LineIndex, type Connectivity } from './nets';
 import type { NetNames } from './netlist';
 import type { PortInjection } from '../spice';
 import { instancePins } from './scene';
+import { buildRuns, type Leg, type Run, type Terms } from './runs';
 
 /**
  * Which pins carry a device's current, and in which direction.
@@ -182,6 +184,49 @@ export function flowOf(kind: string, params: Record<string, unknown> = {}): Flow
 	return flow;
 }
 
+/**
+ * The legs a part's dots run on, from pin to pin, or to null: the middle of
+ * the symbol, for a part that branches inside. `take` is the pin whose current
+ * the leg carries.
+ */
+type PartLeg = [from: string | null, to: string | null, take: string];
+
+const PART_LEGS: Record<string, PartLeg[]> = {
+	// In at one end and out at the other, less what the middle pin takes.
+	potentiometer: [['a', null, 'a'], [null, 'b', 'b'], [null, 'wiper', 'wiper']],
+	regulator: [['in', null, 'in'], [null, 'out', 'out'], [null, 'com', 'com']],
+	// Either side of a changeover, whichever is made.
+	spdt: [['com', 'no', 'no'], ['com', 'nc', 'nc']],
+	relay: [['a', 'b', 'a'], ['com', 'no', 'no'], ['com', 'nc', 'nc']],
+	transformer: [['p1', 'p2', 'p1'], ['s1', 's2', 's1']],
+	bargraph: BARS.map((bar) => [`a${bar}`, `k${bar}`, `a${bar}`]),
+	// Segments to a common pin, inside a box: a line through it would show one
+	// segment's current as though it were the digit's.
+	display7: [],
+	display7x4: []
+};
+
+/** The legs of one part: for two terminals, or a transistor's channel, the first two pins of its table. */
+function partLegs(kind: string, flow: FlowEntry[]): PartLeg[] {
+	const listed = PART_LEGS[kind];
+	if (listed) return listed;
+	if (flow.length < 2 || flow[0][0] === flow[1][0]) return [];
+	return [[flow[0][0], flow[1][0], flow[0][0]]];
+}
+
+/** Elements that report the mean of a step rather than its end. */
+const STEP_MEANS = new Set(['capacitor', 'varcap']);
+/** A motor's mechanics, filed with the currents: speeds and torques, not amps. */
+const MECHANICAL = /:(speed|rotor|load|torque)$/;
+
+/** Whether what a pin gives its net is the very series the leg through the part carries. */
+function sameSeries(given: readonly Injection[], terms: Terms, sign: number): boolean {
+	const left = new Map<number, number>();
+	for (const injection of given) left.set(injection.element, (left.get(injection.element) ?? 0) + injection.sign);
+	for (const [element, way] of terms) left.set(element, (left.get(element) ?? 0) - sign * way);
+	return [...left.values()].every((way) => way === 0);
+}
+
 /** One leg of one wire, as the flow graph sees it. */
 interface NetSegment {
 	id: string;
@@ -193,6 +238,8 @@ interface Injection {
 	/** Index into the run's element arrays. */
 	element: number;
 	sign: number;
+	/** `<instance id>:<pin>` it comes through. */
+	owner: string;
 }
 
 interface PlanStep {
@@ -248,6 +295,10 @@ export interface FlowContext {
 	instanceElement: Map<string, number>;
 	/** Instance id -> the two pins its current flows between. */
 	instanceFlow: Map<string, { from: string; to: string }>;
+	/** The paths the dots travel. */
+	runs: Run[];
+	/** Elements whose samples are each the mean of the step that ends at it. */
+	stepMeans: ReadonlySet<number>;
 	/**
 	 * What the colour ramp is stretched over. Grows to fit what has been seen and
 	 * never shrinks, so a wire does not change colour because something else left
@@ -294,6 +345,8 @@ export interface FlowFrame {
 	instanceCurrent: Map<string, number>;
 	/** `<instance id>:<segment>` -> amps, for the parts that are several devices. */
 	segmentCurrent: Map<string, number>;
+	/** Run key -> amps along the run. */
+	runCurrent: Map<string, number>;
 }
 
 /**
@@ -331,7 +384,12 @@ export function prepareFlow(
 	const instanceElement = new Map<string, number>();
 	const segmentElement = new Map<string, number>();
 	const instanceFlow = new Map<string, { from: string; to: string }>();
+	const stepMeans = new Set<number>();
 	for (const instance of schematic.instances) {
+		if (STEP_MEANS.has(instance.kind)) {
+			const at = elementByName.get(instance.name);
+			if (at !== undefined) stepMeans.add(at);
+		}
 		if (instance.kind === 'bargraph') {
 			for (const [i, bar] of BARS.entries()) {
 				const at = elementByName.get(i === 0 ? instance.name : `${instance.name}:${bar}`);
@@ -397,32 +455,46 @@ export function prepareFlow(
 		if (index !== undefined) netLogic.set(netIndex, index);
 	}
 
-	// Group wire segments and injections by net.
+	// Group wire segments and injections by net. A segment is cut where
+	// something meets it part way along: a wire ending on it, or a pin it runs
+	// through. Both connect there, and what they take leaves the segment there.
+	const netOf = (at: Point) => connectivity.netOfPoint.get(pointKey(at.x, at.y));
+	const contacts = new LineIndex([
+		...schematic.wires.flatMap((wire) => wire.points),
+		...schematic.instances.flatMap((instance) => instancePins(instance).map(({ at }) => at))
+	]);
 	const segmentsByNet = new Map<number, NetSegment[]>();
 	for (const wire of schematic.wires) {
 		for (const segment of wireSegments(wire)) {
-			const net = connectivity.netOfPoint.get(pointKey(segment.a.x, segment.a.y));
+			const net = netOf(segment.a);
 			if (net === undefined) continue;
-			const entry: NetSegment = {
-				id: `${wire.id}#${segment.index}`,
-				a: segment.a,
-				b: segment.b
-			};
-			const list = segmentsByNet.get(net);
-			if (list) list.push(entry);
-			else segmentsByNet.set(net, [entry]);
+			const from = (p: Point) => Math.abs(p.x - segment.a.x) + Math.abs(p.y - segment.a.y);
+			const cuts = contacts
+				.inside(segment.a, segment.b)
+				.filter((p) => netOf(p) === net)
+				.sort((p, q) => from(p) - from(q))
+				.filter((p, i, all) => i === 0 || from(p) > from(all[i - 1]));
+			const points = [segment.a, ...cuts, segment.b];
+			let list = segmentsByNet.get(net);
+			if (!list) segmentsByNet.set(net, (list = []));
+			for (let i = 0; i + 1 < points.length; i++) {
+				const id = `${wire.id}#${segment.index}${i ? `/${i}` : ''}`;
+				list.push({ id, a: points[i], b: points[i + 1] });
+			}
 		}
 	}
 
 	const injectionsByNet = new Map<number, Map<string, Injection[]>>();
-	const inject = (at: Point, element: number, sign: number) => {
-		const net = connectivity.netOfPoint.get(pointKey(at.x, at.y));
+	const reported = new Set<string>();
+	const inject = (at: Point, element: number, sign: number, owner: string) => {
+		const net = netOf(at);
+		reported.add(owner);
 		if (net === undefined) return;
 		let perNet = injectionsByNet.get(net);
 		if (!perNet) injectionsByNet.set(net, (perNet = new Map()));
 		const key = pointKey(at.x, at.y);
 		const list = perNet.get(key);
-		const injection = { element, sign };
+		const injection = { element, sign, owner };
 		if (list) list.push(injection);
 		else perNet.set(key, [injection]);
 	};
@@ -438,26 +510,88 @@ export function prepareFlow(
 		for (const { port, element, sign } of ports) {
 			const at = pins.get(port);
 			const index = elementByName.get(element);
-			if (at && index !== undefined) inject(at, index, sign);
+			if (at && index !== undefined) inject(at, index, sign, `${instance.id}:${port}`);
 		}
 	}
 
+	/** Each part's legs, and whose pin is at either end of one. */
+	const partPaths: Leg[] = [];
+	const legPins = new Map<Leg, [from: string | null, to: string | null]>();
 	for (const instance of schematic.instances) {
 		const element = instanceElement.get(instance.id);
 		if (element === undefined) continue;
 		const flow = flowOf(instance.kind, instance.params);
 		if (!flow) continue;
+		// A terminal with a series of its own, or the element's own current.
+		const sourceOf = (series?: string) => (series ? elementByName.get(`${instance.name}${series}`) : element);
 
-		for (const { pin, at } of instancePins(instance)) {
-			for (const entry of flow) {
-				if (entry[0] !== pin.name) continue;
-				// A terminal with a series of its own, or the element's own current.
-				const source = entry[2] ? elementByName.get(`${instance.name}${entry[2]}`) : element;
-				if (source === undefined) continue;
-				inject(at, source, entry[1]);
+		const pins = instancePins(instance);
+		for (const { pin, at } of pins) {
+			for (const [name, sign, series] of flow) {
+				if (name !== pin.name) continue;
+				const source = sourceOf(series);
+				if (source !== undefined) inject(at, source, sign, `${instance.id}:${name}`);
 			}
 		}
+
+		const where = new Map(pins.map(({ pin, at }) => [pin.name, at] as const));
+		for (const [n, [from, to, take]] of partLegs(instance.kind, flow).entries()) {
+			const centre = { x: instance.x, y: instance.y };
+			const a = from === null ? centre : where.get(from);
+			const b = to === null ? centre : where.get(to);
+			if (!a || !b) continue;
+			const terms: Array<[number, number]> = [];
+			for (const [name, sign, series] of flow) {
+				const source = sourceOf(series);
+				// Into the part at its first end, or out of it at its last.
+				if (name === take && source !== undefined) terms.push([source, take === from ? -sign : sign]);
+			}
+			const leg: Leg = {
+				key: n ? `i:${instance.id}:${n}` : `i:${instance.id}`,
+				ax: a.x,
+				ay: a.y,
+				bx: b.x,
+				by: b.y,
+				from: from === null ? `c:${instance.id}` : pointKey(a.x, a.y),
+				to: to === null ? `c:${instance.id}` : pointKey(b.x, b.y),
+				wire: null,
+				terms: terms satisfies Terms
+			};
+			partPaths.push(leg);
+			legPins.set(leg, [from && `${instance.id}:${from}`, to && `${instance.id}:${to}`]);
+		}
 	}
+
+	// A chip pin or a gate output drives its net and the run says nothing of
+	// what it gives. Where it is the only pin of its net that can, it gives what
+	// the others take; left out, the wire from it showed no current whenever the
+	// net was summed from the other end.
+	const drivers = new Set<string>();
+	const unknown = new Set<number>();
+	connectivity.nets.forEach((net, index) => {
+		const silent = net.pins.filter(({ instance, pin }) => {
+			if (flowOf(instance.kind) || NO_CURRENT.has(instance.kind)) return false;
+			if (reported.has(`${instance.id}:${pin.name}`)) return false;
+			return definitionFor(instance).pins.find((p) => p.name === pin.name)?.direction !== 'in';
+		});
+		if (silent.length === 0) return;
+		const outputs = silent.filter(
+			({ instance, pin }) => definitionFor(instance).pins.find((p) => p.name === pin.name)?.direction === 'out'
+		);
+		const driver = outputs.length === 1 ? outputs[0] : silent.length === 1 ? silent[0] : null;
+		const def = driver && instancePins(driver.instance).find(({ pin }) => pin.name === driver.pin.name);
+		for (const { instance, pin } of silent) {
+			const at = instancePins(instance).find((p) => p.pin.name === pin.name)!.at;
+			drivers.add(pointKey(at.x, at.y));
+		}
+		// Ground takes what nothing else accounts for, so nothing is known there.
+		if (!driver || !def || net.isGround) {
+			unknown.add(index);
+			return;
+		}
+		const others = [...(injectionsByNet.get(index)?.values() ?? [])].flat();
+		for (const { element, sign } of others) inject(def.at, element, -sign, `${driver.instance.id}:${driver.pin.name}`);
+	});
 
 	// Where each net meets a ground pin, in the order the parts were placed,
 	// and then where it meets a name: found once for the drawing rather than
@@ -496,13 +630,87 @@ export function prepareFlow(
 		}
 	}
 
+	// A supply, an op-amp or a chip returns its current through ground without a
+	// pin to draw it at, and a second ground symbol takes its own share. Only
+	// with neither do the currents at the one ground add to nothing.
+	const returnsUnseen =
+		drivers.size > 0 ||
+		portFlow.size > 0 ||
+		schematic.instances.some((i) => new Set(flowOf(i.kind, i.params)?.map(([name]) => name)).size === 1);
+
 	const plans: NetPlan[] = [];
+	const wirePaths: Leg[] = [];
+	/** Points where current can leave the drawing: a ground or a name. */
+	const exits = new Set<string>();
 	for (const [netIndex, segments] of segmentsByNet) {
-		const injections = injectionsByNet.get(netIndex) ?? new Map();
+		const injections = injectionsByNet.get(netIndex) ?? new Map<string, Injection[]>();
 		const anchors = [...(groundsByNet.get(netIndex) ?? []), ...(namesByNet.get(netIndex) ?? [])];
-		const steps = planNet(segments, injections, anchors);
-		if (steps.length > 0) plans.push({ steps, injections });
+		// Rooted where an unaccounted current belongs: ground, then a name, then
+		// whatever drives the net.
+		const roots = [...anchors, ...segments.flatMap((s) => [s.a, s.b]).map((p) => pointKey(p.x, p.y)).filter((key) => drivers.has(key))];
+		const steps = planNet(segments, injections, roots);
+		if (steps.length === 0) continue;
+		plans.push({ steps, injections });
+
+		// One ground or name on a net whose every current is known takes nothing.
+		const closed =
+			anchors.length <= 1 &&
+			!unknown.has(netIndex) &&
+			steps.filter((s) => !s.parent).length === 1 &&
+			!(connectivity.nets[netIndex].isGround && (returnsUnseen || groundsByNet.size > 1));
+		if (!closed) for (const key of anchors) exits.add(key);
+
+		// The segments that can carry current: not the ones that close a loop of
+		// wire, nor the ones with nothing to give it beyond them.
+		const total = [...injections.values()].reduce((n, list) => n + list.length, 0);
+		const beyond = new Map<string, number>();
+		const carrying = new Set<string>();
+		for (const step of steps) {
+			const count = (beyond.get(step.point) ?? 0) + (injections.get(step.point)?.length ?? 0);
+			if (!step.segmentId || !step.parent) continue;
+			beyond.set(step.parent, (beyond.get(step.parent) ?? 0) + count);
+			if (count > 0 && !(closed && count === total)) carrying.add(step.segmentId);
+		}
+		for (const { id, a, b } of segments) {
+			if (!carrying.has(id)) continue;
+			wirePaths.push({
+				key: id,
+				ax: a.x,
+				ay: a.y,
+				bx: b.x,
+				by: b.y,
+				from: pointKey(a.x, a.y),
+				to: pointKey(b.x, b.y),
+				wire: id,
+				terms: null
+			});
+		}
 	}
+
+	// Where two legs meet alone and nothing else feeds the point, they are one
+	// path — if what the pin gives is what the leg through the part carries. A
+	// transistor's far terminal gives its own current, which is the near one's
+	// and the base's or gate's together, so it starts a run of its own, in line
+	// with the near one's for as long as the two agree.
+	const runs = buildRuns([...wirePaths, ...partPaths], (point, a, b) => {
+		if (exits.has(point)) return false;
+		const net = connectivity.netOfPoint.get(point);
+		const here = net === undefined ? undefined : injectionsByNet.get(net)?.get(point);
+		if (!here) return true;
+		return here.every((injection) =>
+			[a, b].some((leg) => {
+				const ends = legPins.get(leg);
+				const pin = ends && (leg.from === point ? ends[0] : ends[1]);
+				return pin === injection.owner;
+			})
+		) && [a, b].every((leg) => {
+			const ends = legPins.get(leg);
+			if (!ends) return true;
+			const into = leg.from === point;
+			const given = here.filter((injection) => injection.owner === (into ? ends[0] : ends[1]));
+			return given.length === 0 || sameSeries(given, leg.terms!, into ? -1 : 1);
+		});
+	});
 
 	const levels = { low: family.v_low, high: family.v_high };
 	const context: FlowContext = {
@@ -514,6 +722,8 @@ export function prepareFlow(
 		instanceElement,
 		segmentElement,
 		instanceFlow,
+		runs,
+		stepMeans,
 		// A circuit with no analog side at all would otherwise scale its colours to
 		// a range of ±1 V and paint every logic high the same saturated end of it.
 		voltageRange: netLogic.size > 0 ? { lo: Math.min(0, levels.low), hi: levels.high } : { lo: 0, hi: 0 },
@@ -585,7 +795,8 @@ export function rescale(context: FlowContext, run: TransientRun, from: number, t
 	// and left every dot on the drawing standing still.
 	const stride = Math.max(1, Math.floor((hi - lo + 1) / SCALE_ROWS));
 	const averages: number[] = [];
-	for (const series of run.currents) {
+	for (const [element, series] of run.currents.entries()) {
+		if (MECHANICAL.test(run.elementNames?.[element] ?? '')) continue;
 		let charge = 0;
 		let elapsed = 0;
 		for (let k = lo; k + stride <= hi; k += stride) {
@@ -613,6 +824,9 @@ export function rescale(context: FlowContext, run: TransientRun, from: number, t
 /** Parts whose name joins wires that do not touch: a net can be several runs of wire. */
 const NAMED = new Set(['label', 'supply']);
 
+/** Parts that only mark or measure a net. */
+const NO_CURRENT = new Set(['ground', 'label', 'supply', 'probe', 'port']);
+
 /**
  * Breadth-first spanning trees of one net's wires, returned leaves-first.
  *
@@ -625,7 +839,7 @@ const NAMED = new Set(['label', 'supply']);
 function planNet(
 	segments: NetSegment[],
 	injections: Map<string, Injection[]>,
-	/** The net's ground pins, then its labels' and supplies' pins, as point keys. */
+	/** Where to start a tree, best first: grounds, names, drivers. */
 	anchors: readonly string[]
 ): PlanStep[] {
 	const adjacency = new Map<string, Array<{ to: string; segmentId: string; forward: boolean }>>();
@@ -750,10 +964,14 @@ export function sampleFlow(
 		if (from >= at || span <= 0) return series[at] ?? 0;
 		// Trapezoidal, on the solver's own grid: the samples are not evenly
 		// spaced, and the gap around a burst is exactly where the step control
-		// puts its shortest steps.
+		// puts its shortest steps. A capacitor's sample is already the mean of
+		// the step it ends; averaged again it lagged half a step behind the
+		// resistor in series with it, and the two did not add up.
+		const whole = context.stepMeans.has(element);
 		let charge = 0;
 		for (let k = from; k < at; k++) {
-			charge += 0.5 * ((series[k] ?? 0) + (series[k + 1] ?? 0)) * (run.time[k + 1] - run.time[k]);
+			const next = series[k + 1] ?? 0;
+			charge += (whole ? next : 0.5 * ((series[k] ?? 0) + next)) * (run.time[k + 1] - run.time[k]);
 		}
 		return charge / span;
 	};
@@ -807,7 +1025,16 @@ export function sampleFlow(
 		}
 	}
 
-	return { netVoltage, netUndriven, wireCurrent, instanceCurrent, segmentCurrent };
+	const runCurrent = new Map<string, number>();
+	for (const path of context.runs) {
+		const { leg, flip } = path.pieces[path.source];
+		let value = 0;
+		if (leg.terms) for (const [element, sign] of leg.terms) value += sign * currentOf(element);
+		else value = wireCurrent.get(leg.wire!) ?? 0;
+		runCurrent.set(path.key, flip ? -value : value);
+	}
+
+	return { netVoltage, netUndriven, wireCurrent, instanceCurrent, segmentCurrent, runCurrent };
 }
 
 /**

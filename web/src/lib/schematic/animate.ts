@@ -18,17 +18,19 @@
  *
  * # Motion
  *
- * Each wire and device carries a phase that advances in real time in proportion
- * to its current, and dots are drawn at fixed spacing along that phase. So the
- * dots move the way the charge does: faster where the current is larger, and
- * backwards when it reverses. Speed is normalised against the largest current in
- * the run, so a circuit switching microamps animates as legibly as one switching
- * amps.
+ * Each run of conductors in series carries a phase that advances in real time
+ * with its current, and dots are drawn at a fixed spacing along it. So the dots
+ * move the way the charge does: faster where the current is larger, and
+ * backwards when it reverses. Speed is normalised against what the parts of the
+ * circuit carry, so a circuit switching microamps animates as legibly as one
+ * switching amps, and it is bounded: a row of like dots that moves half a
+ * spacing between two frames has no direction, and one that moves more seems to
+ * run backwards.
  */
 
-import type { Painter, Vec2 } from '$lib/canvas';
-import { distance } from '$lib/canvas';
+import type { Painter } from '$lib/canvas';
 import type { FlowFrame } from './flow';
+import { dotRow, pieceDots, type Piece, type Run } from './runs';
 
 /** Diverging poles and the neutral midpoint, validated against `--canvas-bg`. */
 export const VOLTAGE_SCALE = {
@@ -61,9 +63,19 @@ export function voltageColour(volts: number, range: { lo: number; hi: number }):
 }
 
 /** Spacing between current dots, in schematic units. */
-const DOT_SPACING = 22;
+export const DOT_SPACING = 22;
 /** How far a dot travels per second at the reference current. */
 const REFERENCE_SPEED = 90;
+/** Up to this many units a second, speed is in proportion to current. */
+const KNEE_SPEED = 150;
+/** And it never reaches this: under a third of a spacing a frame at 60 frames a second. */
+const TOP_SPEED = 360;
+/** Nor does one frame, however late, move a row further than this. */
+const MAX_STEP = DOT_SPACING / 3;
+/** How far apart two currents may be and still be drawn as one. */
+const ONE_CURRENT = 0.05;
+/** The most a row gains or loses on its own speed to line up with the one it goes on from. */
+const CATCH_UP = 0.15;
 /** Below this fraction of the reference, nothing is drawn: it reads as noise. */
 const MOTION_FLOOR = 0.002;
 
@@ -107,36 +119,57 @@ const LEVEL_FALL = 0.4;
 const SPREAD = 0.16;
 
 /**
- * The most travel a wire can be owed, in spacings.
+ * The most travel a run can be owed.
  *
- * A bucket with no ceiling turned one bad frame into a permanent one: a reference
- * current that briefly landed on leakage put a billion spacings into it, and the
- * wire spent the rest of the run paying that off at the cap, which is not motion
- * (see `release` below). Ten spacings is more than any real burst hands over in
- * a frame and drains in a fraction of a second.
+ * A bucket with no ceiling turned one bad frame into a permanent one: a
+ * reference current that briefly landed on leakage put a billion spacings into
+ * it, and the wire spent the rest of the run paying that off.
  */
-const MAX_OWED = 10 * DOT_SPACING;
+const MAX_OWED = 6 * DOT_SPACING;
+
+/** How long a row that has stopped takes to fade out, in seconds. */
+const FADE = 0.25;
+
+/**
+ * Units a second for a current that would ask for `wanted`.
+ *
+ * Its own up to the knee, then bending towards the top without reaching it, so
+ * that more current is always drawn faster and no current is drawn so fast that
+ * the eye loses which way it goes.
+ */
+export function dotSpeed(wanted: number): number {
+	const size = Math.abs(wanted);
+	if (size <= KNEE_SPEED) return wanted;
+	const room = TOP_SPEED - KNEE_SPEED;
+	return Math.sign(wanted) * (KNEE_SPEED + room * (1 - Math.exp(-(size - KNEE_SPEED) / room)));
+}
 
 export interface AnimationState {
-	/** Accumulated travel per wire or device, in schematic units. */
+	/** Accumulated travel per run, in schematic units, within one spacing. */
 	phase: Map<string, number>;
 	/**
 	 * Travel owed but not yet paid out.
 	 *
 	 * A burst's whole charge arrives in one frame, and moving the dots by all of
 	 * it at once is a teleport rather than a motion. It is paid out over the
-	 * following frames instead, a spacing at a time — every unit of travel still
-	 * corresponds to charge that really went past, only its timing inside a
-	 * fraction of a second is smoothed, which is unavoidable when a twenty
-	 * nanosecond event has to be shown in a sixteen millisecond frame.
+	 * following frames instead — every unit of travel still corresponds to charge
+	 * that really went past, only its timing inside a fraction of a second is
+	 * smoothed, which is unavoidable when a twenty nanosecond event has to be
+	 * shown in a sixteen millisecond frame.
 	 */
 	pending: Map<string, number>;
-	/** Decaying envelope of the magnitude, for deciding what to draw. */
+	/** Decaying envelope of a run's magnitude, for how strongly to draw it. */
 	level: Map<string, number>;
+	/** How visible a run's dots are: 1 while they move, and then fading. */
+	glow: Map<string, number>;
+	/** The same envelope per part, by instance id, for the figure printed beside it. */
+	reading: Map<string, number>;
+	/** The reference current in effect, eased from frame to frame. */
+	scale?: number;
 }
 
 export function createAnimationState(): AnimationState {
-	return { phase: new Map(), pending: new Map(), level: new Map() };
+	return { phase: new Map(), pending: new Map(), level: new Map(), glow: new Map(), reading: new Map() };
 }
 
 /**
@@ -152,83 +185,114 @@ export function createAnimationState(): AnimationState {
 export function forget(state: AnimationState): void {
 	state.level.clear();
 	state.pending.clear();
+	state.glow.clear();
+	state.reading.clear();
+}
+
+/** The envelope of a magnitude: up at once, and down over `LEVEL_FALL`. */
+function hold(into: Map<string, number>, key: string, current: number, fade: number): number {
+	const level = Math.max(Math.abs(current), (into.get(key) ?? 0) * fade);
+	into.set(key, level);
+	return level;
+}
+
+/** Carry the figures printed beside parts forward by `dt` seconds. */
+export function holdReadings(state: AnimationState, currents: ReadonlyMap<string, number>, dt: number): void {
+	const fade = Math.exp(-Math.abs(dt) / LEVEL_FALL);
+	for (const [id, current] of currents) hold(state.reading, id, current, fade);
 }
 
 /**
- * Advance every phase by one frame.
+ * Advance every run by one frame.
  *
- * `dt` is real elapsed seconds, not simulated time: the dots are a readout of
- * the present instant, and should crawl or race according to the current at that
- * instant rather than to how fast playback happens to be running.
+ * `wall` is how many seconds of watching playback moved, not simulated time: the
+ * dots are a readout of the present instant, and should crawl or race according
+ * to the current at that instant rather than to how fast the circuit is. It is
+ * negative when the timeline is dragged back. `multiple` is the speed setting.
  */
 export function advance(
 	state: AnimationState,
 	frame: FlowFrame,
 	scale: number,
-	dt: number
+	wall: number,
+	multiple = 1,
+	/** The runs the frame's currents are for, where their rows are to line up. */
+	runs: readonly Run[] = []
 ): void {
-	const fade = Math.exp(-dt / LEVEL_FALL);
-	const step = (key: string, current: number) => {
+	const time = Math.abs(wall);
+	if (time === 0) return;
+	const fade = Math.exp(-(time * multiple) / LEVEL_FALL);
+	const drain = 1 - Math.exp(-time / SPREAD);
+	const follows = new Map(runs.map((run) => [run.key, run.follows]));
+	/** How far each row has moved this frame; leaders come before their followers. */
+	const moved = new Map<string, number>();
+
+	for (const [key, current] of frame.runCurrent) {
 		// The envelope first: it decays whether or not anything is flowing, and it
 		// is what the drawing asks about.
-		const held = (state.level.get(key) ?? 0) * fade;
-		const level = Math.max(Math.abs(current), held);
-		state.level.set(key, level);
+		const level = hold(state.level, key, current, fade);
 
-		// The same rule the drawing uses, so a dot never advances on a leg that is
+		// The same rule the drawing uses, so a dot never advances on a run that is
 		// not being painted — otherwise a switch closed after a long open stretch
 		// would show its dots already halfway along.
 		if (!isFlowing(level, scale)) {
 			state.pending.delete(key);
-			return;
+			state.glow.delete(key);
+			continue;
 		}
 
-		const owed = Math.max(
-			-MAX_OWED,
-			Math.min(MAX_OWED, (state.pending.get(key) ?? 0) + (current / scale) * REFERENCE_SPEED * dt)
-		);
-		// Paid out over a fraction of a second rather than all at once, and never
-		// more than half a spacing in a single frame: a whole spacing puts every
-		// dot where its neighbour was, which is no motion at all. A steady current
-		// fills and drains this at the same rate and comes out unchanged apart from
-		// a tenth of a second of lag; a burst comes out as a glide, which is the
-		// same travel spread over enough frames for an eye to follow it.
-		const drain = 1 - Math.exp(-dt / SPREAD);
-		const most = DOT_SPACING / 2;
-		let release = Math.max(-most, Math.min(most, owed * drain));
+		const flowing = isFlowing(current, scale);
+		const more = (current / scale) * REFERENCE_SPEED * multiple * wall;
+		let owed = state.pending.get(key) ?? 0;
+		// What was owed the old way is not owed once the current has turned: paid
+		// out, it ran the dots against the current they stand for.
+		if (flowing && more * owed < 0) owed = 0;
+		owed = Math.max(-MAX_OWED, Math.min(MAX_OWED, owed + more));
+		// Paid out over a fraction of a second rather than all at once. A steady
+		// current fills and drains this at the same rate and comes out unchanged
+		// apart from a tenth of a second of lag; a burst comes out as a glide.
+		let paid = owed * drain;
 		// Crumbs left in the bucket would keep a wire that has stopped carrying
 		// anything twitching forever.
-		if (Math.abs(owed - release) < 0.005) release = owed;
-		state.pending.set(key, owed - release);
+		if (Math.abs(owed - paid) < 0.005) paid = owed;
+		state.pending.set(key, owed - paid);
+		let move = Math.max(-MAX_STEP, Math.min(MAX_STEP, dotSpeed(paid / time) * time));
+
+		// Two runs that carry one current across a junction, or through a part
+		// that takes a little of it, are one row to look at: the later one moves
+		// with the earlier, and closes what gap there is a little at a time.
+		const own = follows.get(key);
+		const lead = flowing
+			? own?.find(({ key: other, sign }) => {
+					const theirs = sign * (frame.runCurrent.get(other) ?? 0);
+					return (
+						moved.has(other) &&
+						Math.abs(current - theirs) <= ONE_CURRENT * Math.max(Math.abs(current), Math.abs(theirs))
+					);
+				})
+			: undefined;
+		let at = state.phase.get(key) ?? own?.[0]?.shift ?? 0;
+		if (lead) {
+			move = lead.sign * moved.get(lead.key)!;
+			const target = lead.sign * (state.phase.get(lead.key) ?? 0) + lead.shift;
+			const gap = ((((target - at - move) % DOT_SPACING) + DOT_SPACING * 1.5) % DOT_SPACING) - DOT_SPACING / 2;
+			const room = CATCH_UP * Math.abs(move);
+			// From nothing there is nothing to glide from.
+			if (!state.phase.has(key)) at = target - move;
+			else move = Math.max(-MAX_STEP, Math.min(MAX_STEP, move + Math.max(-room, Math.min(room, gap))));
+			state.pending.set(key, lead.sign * (state.pending.get(lead.key) ?? 0));
+		}
+		moved.set(key, move);
 
 		// Wrap rather than grow without bound: after a few minutes of playback the
 		// accumulated value would start losing precision where it matters.
-		state.phase.set(key, ((state.phase.get(key) ?? 0) + release) % DOT_SPACING);
-	};
+		state.phase.set(key, (at + move) % DOT_SPACING);
 
-	for (const [id, current] of frame.wireCurrent) step(id, current);
-	for (const [id, current] of frame.instanceCurrent) step(`i:${id}`, current);
-}
-
-/**
- * Dot positions along a segment for the given phase.
- *
- * The phase is a distance offset, so dots enter one end and leave the other
- * instead of appearing and vanishing in place.
- */
-export function dotsAlong(a: Vec2, b: Vec2, phase: number): Vec2[] {
-	const length = distance(a, b);
-	if (length < 1) return [];
-
-	const dx = (b.x - a.x) / length;
-	const dy = (b.y - a.y) / length;
-	const start = ((phase % DOT_SPACING) + DOT_SPACING) % DOT_SPACING;
-
-	const points: Vec2[] = [];
-	for (let d = start; d <= length; d += DOT_SPACING) {
-		points.push({ x: a.x + dx * d, y: a.y + dy * d });
+		// A row standing still with nothing flowing says current where there is
+		// none, so it goes, softly enough that bursts do not make it blink.
+		const lit = flowing || Math.abs(move) > 0.05;
+		state.glow.set(key, lit ? 1 : Math.max(0, (state.glow.get(key) ?? 0) - time / FADE));
 	}
-	return points;
 }
 
 /** Whether a current is worth animating at all. */
@@ -237,28 +301,31 @@ export function isFlowing(current: number, scale: number): boolean {
 }
 
 /**
- * Draw the moving dots for one segment.
+ * Draw the moving dots of one run, on the pieces of it that `shows` keeps.
  *
- * `level` is the envelope rather than the instant's current: what decides
- * whether a wire shows dots is whether charge has gone past it recently, not
- * whether it happens to be going past in the frame being drawn.
+ * `level` is the envelope rather than the instant's current: what decides how a
+ * run is drawn is whether charge has gone past it recently, not whether it
+ * happens to be going past in the frame being drawn. `glow` is how much of that
+ * is left to see.
  */
-export function drawFlow(
+export function drawRun(
 	painter: Painter,
-	a: Vec2,
-	b: Vec2,
+	run: Run,
 	level: number,
+	glow: number,
 	scale: number,
 	phase: number,
-	colour: string
+	colour: string,
+	shows: (piece: Piece) => boolean
 ): void {
-	const current = level;
-	if (!isFlowing(current, scale)) return;
+	if (glow <= 0 || !isFlowing(level, scale)) return;
 	// Bigger dots for bigger currents, but only mildly: the position and speed
 	// carry the quantity, the size is just emphasis.
-	const strength = Math.min(Math.abs(current / scale), 1);
+	const strength = Math.min(Math.abs(level / scale), 1);
+	const style = { color: colour, alpha: (0.55 + strength * 0.45) * Math.min(glow, 1) };
 	const radius = 2 + strength * 1.6;
-	for (const at of dotsAlong(a, b, phase)) {
-		painter.dot(at, radius, { color: colour, alpha: 0.55 + strength * 0.45 });
+	const row = dotRow(run, phase, DOT_SPACING);
+	for (const piece of run.pieces) {
+		if (shows(piece)) pieceDots(run, piece, row, (x, y) => painter.dot({ x, y }, radius, style));
 	}
 }

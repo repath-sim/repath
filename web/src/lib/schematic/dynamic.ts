@@ -13,7 +13,7 @@
  */
 
 import { rectExpand, type Painter, type Rect, type Vec2 } from '$lib/canvas';
-import { advance, drawFlow, voltageColour, type AnimationState } from './animate';
+import { advance, drawRun, holdReadings, voltageColour, type AnimationState } from './animate';
 import {
 	drawnReach,
 	instanceVisible,
@@ -24,6 +24,7 @@ import {
 	wireVisible
 } from './draw';
 import type { FlowContext, FlowFrame } from './flow';
+import type { Piece } from './runs';
 import {
 	BARS,
 	brightness,
@@ -42,12 +43,10 @@ import {
 	definitionOf,
 	pointKey,
 	transformPoint,
-	wireSegments,
 	wireStart,
 	type Instance,
 	type Schematic,
-	type Wire,
-	type WireSegment
+	type Wire
 } from './model';
 import { instanceBounds, instancePins } from './scene';
 import { BUZZER_KIND, noteName, toneAt, type BuzzerTrack } from './buzzer';
@@ -126,18 +125,22 @@ export interface DynamicView {
 /**
  * Advance the animation. Call once per frame, before drawing.
  *
- * `dt` is how far *playback* moved, not how long the frame took — so it is
- * negative when the timeline is dragged backwards and large when it is dragged
- * quickly. That is what makes the dots rewind and race with the scrubber
- * instead of sitting still while only their brightness changes.
+ * `wall` is how far *playback* moved, in seconds of watching, not how long the
+ * frame took — so it is negative when the timeline is dragged backwards — and
+ * `multiple` is the speed setting.
  *
  * Which also means there is nothing to gate on the transport: paused and
- * untouched, playback has not moved, `dt` is zero, and the dots hold where they
- * are of their own accord.
+ * untouched, playback has not moved, `wall` is zero, and the dots hold where
+ * they are of their own accord.
  */
-export function tick(view: DynamicView, dt: number): void {
-	if (!view.showCurrent || dt === 0) return;
-	advance(view.animation, view.frame, view.context.currentScale, dt);
+export function tick(view: DynamicView, wall: number, multiple = 1): void {
+	if (wall === 0) return;
+	// The figures are carried whether or not the dots are shown: held only while
+	// they were, switching them off left every figure where it was at that moment.
+	holdReadings(view.animation, view.frame.instanceCurrent, wall * multiple);
+	if (!view.showCurrent) return;
+	const scale = view.animation.scale ?? view.context.currentScale;
+	advance(view.animation, view.frame, scale, wall, multiple, view.context.runs);
 }
 
 export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect): void {
@@ -184,55 +187,22 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 	}
 
 	if (view.showCurrent) {
-		for (const wire of schematic.wires) {
-			const { segments, ids } = segmentsOf(wire);
-			for (const [index, segment] of segments.entries()) {
-				if (!segmentVisible(segment.a, segment.b, region)) continue;
-				const id = ids[index];
-				const current = frame.wireCurrent.get(id);
-				if (current === undefined) continue;
-				drawFlow(
-					painter,
-					segment.a,
-					segment.b,
-					// The envelope, so a wire that carries its charge in bursts keeps
-					// its dots between them instead of blinking once per burst. The
-					// instant's own current stands in until the envelope exists, which
-					// is the first frame of a run.
-					view.animation.level.get(id) ?? Math.abs(current),
-					context.currentScale,
-					view.animation.phase.get(id) ?? 0,
-					'#ffe9a8'
-				);
-			}
-		}
-
-		// And through the devices themselves, so current does not appear to vanish
-		// on entering a resistor and reappear on the far side.
-		for (const instance of schematic.instances) {
-			const path = context.instanceFlow.get(instance.id);
-			if (!path) continue;
-			const current = frame.instanceCurrent.get(instance.id);
-			if (current === undefined) continue;
-			if (!instanceVisible(instance, region, 0)) continue;
-
-			const pins = instancePins(instance);
-			const from = pins.find(({ pin }) => pin.name === path.from)?.at;
-			const to = pins.find(({ pin }) => pin.name === path.to)?.at;
-			if (!from || !to) continue;
-
-			// `from` is the terminal the engine reports current *into*, so a positive
-			// reading means it runs `from` → `to` inside the part. Drawn the other
-			// way round, the dots crossing a resistor went against the dots on the
-			// wires at both of its ends — the same conductor, animated two ways.
-			drawFlow(
+		const scale = view.animation.scale ?? context.currentScale;
+		const shows = ({ leg }: Piece) => segmentVisible({ x: leg.ax, y: leg.ay }, { x: leg.bx, y: leg.by }, region);
+		for (const run of context.runs) {
+			// Until the envelope exists — the first frame of a run, or a paused one
+			// just operated — the instant's own current stands in.
+			const held = view.animation.level.get(run.key);
+			drawRun(
 				painter,
-				from as Vec2,
-				to as Vec2,
-				view.animation.level.get(`i:${instance.id}`) ?? Math.abs(current),
-				context.currentScale,
-				view.animation.phase.get(`i:${instance.id}`) ?? 0,
-				'#ffe9a8'
+				run,
+				held ?? Math.abs(frame.runCurrent.get(run.key) ?? 0),
+				held === undefined ? 1 : (view.animation.glow.get(run.key) ?? 0),
+				scale,
+				// Not yet moved: in line with whatever it goes on from.
+				view.animation.phase.get(run.key) ?? run.follows[0]?.shift ?? 0,
+				'#ffe9a8',
+				shows
 			);
 		}
 	}
@@ -332,25 +302,6 @@ function segmentVisible(a: Vec2, b: Vec2, region: Rect): boolean {
 		Math.max(a.y, b.y) < region.y ||
 		Math.min(a.y, b.y) > region.y + region.h
 	);
-}
-
-/**
- * A wire's segments and their ids, worked out once per shape of the wire.
- *
- * Asked for every wire on every frame; spelling the ids out afresh each time
- * was a string per segment per frame for something that only changes when the
- * wire does. Keyed by the list of points, which is replaced whenever the wire
- * is re-shaped.
- */
-const segmentCache = new WeakMap<readonly Vec2[], { segments: WireSegment[]; ids: string[] }>();
-
-function segmentsOf(wire: Wire): { segments: WireSegment[]; ids: string[] } {
-	const known = segmentCache.get(wire.points);
-	if (known && known.segments.length === Math.max(wire.points.length - 1, 0)) return known;
-	const segments = wireSegments(wire);
-	const entry = { segments, ids: segments.map((segment) => `${wire.id}#${segment.index}`) };
-	segmentCache.set(wire.points, entry);
-	return entry;
 }
 
 // ---------------------------------------------------------------------------
@@ -507,7 +458,7 @@ function drawReadings(
 		// zero and flick to a milliamp — while the dots beside it, which follow
 		// the charge, kept moving. Two readouts of the same thing disagreeing is
 		// worse than either being coarse.
-		const reading = view.animation.level.get(`i:${instance.id}`) ?? Math.abs(current);
+		const reading = view.animation.reading.get(instance.id) ?? Math.abs(current);
 		// Stacked under the name and the value rather than put somewhere of its own.
 		// Those two already sit on the side the leads leave clear, and that is the
 		// only side with room: dropping the reading anywhere else lands it on a wire

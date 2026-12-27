@@ -16,11 +16,11 @@
 	import { say, t } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter } from '$lib/canvas';
-	import { createAnimationState, forget } from '$lib/schematic/animate';
+	import { createFlowPlayer, operatedAt } from '$lib/schematic/player';
 	import { isActuatedAt, isClosedAt } from '$lib/schematic/contacts';
 	import { drawGrid, drawSchematic, readTheme, setCurrentTheme, type SchematicView, type Theme } from '$lib/schematic/draw';
 	import { drawDynamic, tick, type DynamicView } from '$lib/schematic/dynamic';
-	import { prepareFlow, rescale, sampleFlow, sampleIndexAt } from '$lib/schematic/flow';
+	import { prepareFlow } from '$lib/schematic/flow';
 	import { logicFamily } from '$lib/schematic/logic';
 	import { burnoutsById } from '$lib/schematic/led';
 	import { CONTACTS, GRID, SINGLE_CONTACTS } from '$lib/schematic/model';
@@ -57,7 +57,7 @@
 	const burnoutMap = $derived(burnoutsById(app.burnouts));
 
 	const tool = createDrawnTool({ drawing: () => drawing });
-	const animation = createAnimationState();
+	const player = createFlowPlayer();
 	let dynamicView: DynamicView | null = null;
 	/** Where each push button is drawn, by id: pressed or not, while a run is shown. */
 	let switchStates = new Map<string, boolean>();
@@ -210,7 +210,7 @@
 		}
 		if (!app.live) {
 			untrack(() => {
-				forget(animation);
+				player.rest();
 				if (trackSwitches(null)) active.invalidate('schematic');
 				if (dynamicView) {
 					dynamicView = null;
@@ -220,24 +220,25 @@
 			return;
 		}
 		let frame = 0;
-		let lastPlayback: number | null = null;
+		player.restart();
 		const step = () => {
 			const context = flowContext;
 			const drawn = drawing;
-			const moved = lastPlayback === null ? 0 : app.playbackTime - lastPlayback;
 			const run = app.result;
 			if (context && drawn && run && app.analysis === 'transient' && app.live) {
-				const index = sampleIndexAt(run.time, app.playbackTime);
-				const jumped = lastPlayback === null || app.playbackTime < lastPlayback;
-				const since = jumped ? index : sampleIndexAt(run.time, lastPlayback!);
-				rescale(context, run, sampleIndexAt(run.time, app.playbackTime - app.stopTime), index);
-				const flow = sampleFlow(context, run, index, since);
+				const { flow, wall, multiple } = player.frame(context, run, {
+					time: app.playbackTime,
+					window: app.stopTime,
+					rate: app.playbackRate,
+					speed: typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1,
+					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id))
+				});
 				const closed = closedSwitchesAt(app.playbackTime);
 				dynamicView = {
 					schematic: drawn.schematic,
 					frame: flow,
 					context,
-					animation,
+					animation: player.animation,
 					netOfPoint: drawn.connectivity.netOfPoint,
 					junctions,
 					showVoltage: app.showVoltage,
@@ -259,16 +260,13 @@
 					selection: selectionSet,
 					selectionColour: theme!.selection
 				};
-				if (jumped) forget(animation);
-				const multiple = typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1;
-				tick(dynamicView, (moved / Math.max(app.playbackRate, 1e-9)) * multiple);
+				tick(dynamicView, wall, multiple);
 				active.invalidate('dynamic');
 				if (trackSwitches(app.playbackTime)) active.invalidate('schematic');
 			} else if (dynamicView) {
 				dynamicView = null;
 				active.invalidate('dynamic');
 			}
-			lastPlayback = app.playbackTime;
 			frame = requestAnimationFrame(step);
 		};
 		frame = requestAnimationFrame(step);
