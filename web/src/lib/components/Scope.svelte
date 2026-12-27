@@ -546,7 +546,7 @@
 		const { plot } = scopeLayout({
 			width: size.width,
 			height: size.height,
-			padding: { ...PADDING, left: LEFT_LEAST },
+			padding: { ...PADDING, left: LEFT_LEAST, bottom: foot },
 			analog: true,
 			lanes: digitalTraces.length
 		});
@@ -567,7 +567,16 @@
 			{ least: LEFT_LEAST, width: size.width }
 		)
 	);
-	const padding = $derived({ ...PADDING, left });
+	/** What the scope says about its memory, if anything. */
+	const note = $derived.by(() => {
+		if (narrowed) return 'narrowed';
+		return app.result?.older && traces.length > 0 && span.from < held.earliest ? 'envelope' : null;
+	});
+	/** It takes one line, or two in a narrow plot. */
+	let noteHeight = $state(0);
+	/** The room under the plot: the note has its own, under the names of the time axis. */
+	const foot = $derived(PADDING.bottom + (note ? noteHeight + 2 : 0));
+	const padding = $derived({ ...PADDING, left, bottom: foot });
 
 	$effect(() => {
 		const scheme = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -655,7 +664,7 @@
 		}
 
 		// As many as have room to be read, six at the most.
-		const tStep = niceStep(width, Math.max(2, Math.min(6, Math.floor(plot.w / 70))));
+		const tStep = niceStep(width, Math.max(3, Math.min(6, Math.floor(plot.w / 70))));
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'top';
 		const times = ticks(from, to, tStep);
@@ -670,7 +679,7 @@
 			ctx.stroke();
 			ctx.fillStyle = colour('--label-dim');
 			const at = places[i];
-			if (at !== null) ctx.fillText(names[i], at, h - PADDING.bottom + 6);
+			if (at !== null) ctx.fillText(names[i], at, h - padding.bottom + 6);
 		}
 
 		if (!run) return;
@@ -1228,21 +1237,21 @@
 			<p class="empty">{t('Tick a net to plot it.')}</p>
 		{/if}
 
-		{#if narrowed}
-			<p class="memory" title={t('Sample memory is fixed. Use a shorter timebase to see the full window.')}>
+		{#if note === 'narrowed'}
+			<p class="memory" bind:clientHeight={noteHeight} title={t('Sample memory is fixed. Use a shorter timebase to see the full window.')}>
 				{t('memory holds {kept} of the {window} window', {
 					kept: formatWithUnit(coverage, 's', 3),
 					window: formatWithUnit(app.stopTime, 's', 3)
 				})}
 			</p>
-		{:else if app.result?.older && traces.length > 0 && span.from < held.earliest}
-			<p class="memory" title={t('Sample memory is fixed. Older samples keep their minimum and maximum.')}>
+		{:else if note === 'envelope'}
+			<p class="memory" bind:clientHeight={noteHeight} title={t('Sample memory is fixed. Older samples keep their minimum and maximum.')}>
 				{t('before the last {kept}: minimum and maximum only', { kept: formatWithUnit(exact, 's', 3) })}
 			</p>
 		{/if}
 
 		{#if hiddenLanes > 0}
-			<p class="lanes-hidden" title={t('Make the scope taller, or untick a net.')}>
+			<p class="lanes-hidden" style:bottom="{foot + 4}px" title={t('Make the scope taller, or untick a net.')}>
 				{tn(hiddenLanes, '+{count} lane hidden', '+{count} lanes hidden')}
 			</p>
 		{/if}
@@ -1538,11 +1547,11 @@
 		pointer-events: none;
 	}
 
-	/* Bottom left, out of the way of the readout and the traces' opening levels. */
+	/* Bottom left, under the time axis: `foot` keeps the room. */
 	.memory {
 		position: absolute;
 		left: 12px;
-		bottom: 6px;
+		bottom: 4px;
 		margin: 0;
 		font-family: var(--font-mono);
 		font-size: var(--text-2xs);
@@ -1582,7 +1591,6 @@
 	.lanes-hidden {
 		position: absolute;
 		right: 12px;
-		bottom: 30px;
 		margin: 0;
 		font-family: var(--font-mono);
 		font-size: var(--text-2xs);

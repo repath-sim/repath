@@ -279,10 +279,9 @@
 
 		ctx.fillStyle = colour('--label-dim');
 		ctx.textAlign = 'left';
-		ctx.textBaseline = 'top';
-		ctx.fillText(tc('axis', 'magnitude'), PADDING.left + 6, PADDING.top + 2);
-		// In the gap over its panel: inside it, a phase of 90° ran through the words.
+		// Each in the gap over its panel: inside it, its own curve ran through the words.
 		ctx.textBaseline = 'bottom';
+		ctx.fillText(tc('axis', 'magnitude'), PADDING.left + 6, PADDING.top);
 		ctx.fillText(tc('axis', 'phase (dashed)'), PADDING.left + 6, phaseTop);
 	}
 
