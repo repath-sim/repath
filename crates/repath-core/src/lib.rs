@@ -40,6 +40,7 @@ pub mod i2c;
 pub mod linalg;
 pub mod lte;
 pub mod netlist;
+pub mod noise;
 pub mod servo;
 pub mod solver;
 pub mod spi;
@@ -62,6 +63,7 @@ pub mod prelude {
         Waveform,
     };
     pub use crate::netlist::{Netlist, NetlistError};
+    pub use crate::noise::{Contribution, NoiseConfig, NoiseKind, NoiseResult};
     pub use crate::solver::{
         AcConfig, AcResult, Culprits, DcSweepResult, OperatingPoint, Running, SimError, Simulator,
         SolverConfig, TransientConfig, TransientResult,

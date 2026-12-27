@@ -15,7 +15,7 @@ import { choices, Refusal, type Fault } from './faults';
 /** A quantity: `"4k7"`, `"5 ms"`, or a number in the base unit. */
 export const Value = z.union([z.string().max(200), z.number()]);
 
-export const ANALYSES = ['transient', 'ac', 'dc'] as const;
+export const ANALYSES = ['transient', 'ac', 'noise', 'dc'] as const;
 export type Analysis = (typeof ANALYSES)[number];
 
 /** An analysis as it is called here. The app has another name for a sweep in frequency. */

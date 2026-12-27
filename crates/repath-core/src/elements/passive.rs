@@ -13,6 +13,7 @@ use crate::element::{
 use crate::elements::semiconductor::{Failure, Heat, TNOM, ThermalModel};
 use crate::linalg::LinearSystem;
 use crate::lte::Trace;
+use crate::noise::{BOLTZMANN, Generator, NoiseCtx, NoiseKind};
 
 #[derive(Debug, Clone)]
 pub struct Resistor {
@@ -121,6 +122,24 @@ impl Element for Resistor {
             None => sys.add_conductance(p, m, self.conductance()),
         }
         StampReport::CLEAN
+    }
+
+    fn noise(&self, _ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        out.push(match self.branch.filter(|_| self.short) {
+            // In the branch form the noise is the voltage in series with it.
+            Some(k) => Generator {
+                kind: NoiseKind::Thermal,
+                from: Some(k),
+                to: None,
+                density: 4.0 * BOLTZMANN * self.temp * self.resistance(),
+            },
+            None => Generator::thermal(
+                node_index(self.p),
+                node_index(self.m),
+                self.conductance(),
+                self.temp,
+            ),
+        });
     }
 
     fn ac_stamp(&self, sys: &mut ComplexSystem, _ctx: &AcCtx) {
@@ -573,6 +592,11 @@ impl Element for VariableResistor {
     fn ac_stamp(&self, sys: &mut ComplexSystem, _ctx: &AcCtx) {
         sys.add_admittance(node_index(self.p), node_index(self.m), C64::real(self.conductance()));
     }
+
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        let (p, m) = (node_index(self.p), node_index(self.m));
+        out.push(Generator::thermal(p, m, self.conductance(), ctx.temp));
+    }
 }
 
 /// How far past its rating a fuse has to be pushed before it melts at all, as a
@@ -695,6 +719,11 @@ impl Element for Fuse {
             node_index(self.m),
             C64::real(self.conductance(ctx.gmin)),
         );
+    }
+
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        let (p, m) = (node_index(self.p), node_index(self.m));
+        out.push(Generator::thermal(p, m, self.conductance(ctx.gmin), ctx.temp));
     }
 
     /// The same trapezoid over accepted timepoints the LED's burn-out uses, so a
@@ -977,6 +1006,18 @@ impl Element for Transformer {
             for (j, &(_, _, kj)) in windings.iter().enumerate() {
                 sys.add(k, Some(kj), -C64::imaginary(ctx.omega * l[w][j]));
             }
+        }
+    }
+
+    /// Each winding's copper, as a voltage in series with it.
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        for ((_, _, branch), r) in self.windings().into_iter().zip([self.r1, self.r2]) {
+            out.push(Generator {
+                kind: NoiseKind::Thermal,
+                from: Some(branch),
+                to: None,
+                density: 4.0 * BOLTZMANN * ctx.temp * r,
+            });
         }
     }
 

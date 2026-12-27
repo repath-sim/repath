@@ -32,6 +32,7 @@ Options for run
       --decode <bus>           i2c, spi or uart, off the pins that make the bus; or with its lines:
                                "spi sck=U1.D13 mosi=U1.D11 mode=0". Repeat for more
       --ac                     Sweep in frequency
+      --noise                  Work out the noise of each signal
       --question <json file>   More to ask, in the shape of the simulate tool: actions, limits, dc sweeps.
                                With limits, the exit code is 1 when one is not kept
       --json                   Print the answer as JSON`;
@@ -51,6 +52,7 @@ async function main(args: string[]): Promise<number> {
 			from: { type: 'string' },
 			decode: { type: 'string', multiple: true },
 			ac: { type: 'boolean' },
+			noise: { type: 'boolean' },
 			question: { type: 'string' },
 			json: { type: 'boolean' },
 			dir: { type: 'string' },
@@ -96,6 +98,7 @@ async function main(args: string[]): Promise<number> {
 			const given = {
 				...(values.question ? (readJson(values.question, 'question') as object) : {}),
 				...(values.ac ? { analysis: 'ac' } : {}),
+				...(values.noise ? { analysis: 'noise' } : {}),
 				...(values.signal ? { signals: values.signal } : {}),
 				...(values.at ? { at: values.at } : {}),
 				...(values.stop ? { stop: values.stop } : {}),
@@ -142,7 +145,12 @@ function table(answer: Answer): string {
 			.map(([key, value]) => `${key}=${typeof value === 'object' ? JSON.stringify(value) : value}`);
 		lines.push(`${name}  ${shown.join('  ')}`);
 	};
-	for (const [name, reading] of Object.entries(answer.signals)) line(name, reading);
+	for (const [name, reading] of Object.entries(answer.signals)) line(name, { ...reading, parts: undefined });
+	if (answer.analysis === 'noise') {
+		for (const [name, { parts }] of Object.entries(answer.signals)) {
+			for (const { part, kind, share } of parts) lines.push(`  ${name}  ${part} ${kind} ${Math.round(share * 1000) / 10}%`);
+		}
+	}
 	if (answer.analysis === 'transient') {
 		for (const [name, led] of Object.entries(answer.leds ?? {})) line(name, led);
 		for (const [name, { serial, ...said }] of Object.entries(answer.chips ?? {})) {

@@ -114,6 +114,14 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			run: () => app.setAnalysis('frequency')
 		},
 		{
+			id: 'analysis-noise',
+			label: 'Noise analysis',
+			group: 'Simulation',
+			keywords: ['noise', 'snr', 'thermal', 'shot', 'flicker', 'spectral density'],
+			available: () => app.analysis !== 'noise',
+			run: () => app.setAnalysis('noise')
+		},
+		{
 			id: 'analysis-dc',
 			label: 'DC sweep (I-V curve)',
 			group: 'Simulation',

@@ -84,7 +84,7 @@
 	<RunButton />
 	{#if app.analysis !== 'transient'}
 		<span class="eyebrow">
-			{app.analysis === 'dc' ? t('DC sweep') : t('Frequency response')}
+			{app.analysis === 'dc' ? t('DC sweep') : app.analysis === 'noise' ? t('Noise') : t('Frequency response')}
 		</span>
 		<span class="flex-1"></span>
 	{:else}

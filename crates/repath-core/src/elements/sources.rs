@@ -223,6 +223,9 @@ impl VoltageSource {
 }
 
 impl Element for VoltageSource {
+    fn drive_rows(&self) -> Option<(Option<usize>, Option<usize>)> {
+        Some((Some(self.branch), None))
+    }
     fn kind(&self) -> &'static str {
         "voltage_source"
     }
@@ -292,6 +295,9 @@ impl CurrentSource {
 }
 
 impl Element for CurrentSource {
+    fn drive_rows(&self) -> Option<(Option<usize>, Option<usize>)> {
+        Some((node_index(self.p), node_index(self.m)))
+    }
     fn kind(&self) -> &'static str {
         "current_source"
     }

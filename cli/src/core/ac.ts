@@ -1,19 +1,18 @@
 /** Sweeps in frequency: the gain and phase of each signal, its peak and its corners. */
 
 import { acTap } from '$lib/current';
+import { readBand } from './band';
 import { runFrequencySweep } from '$lib/engine';
 import { valueAt } from '$lib/measure';
 import { withoutInitialConditions } from '$lib/schematic/netlist';
 import type { Circuit } from './circuit';
 import { refuse, Refusal, type Fault } from './faults';
 import { held, type Held } from './limits';
-import { quantity, readWanted, type Asked } from './question';
+import { readWanted, type Asked } from './question';
 import { failed, mustCompile, readSignals, round } from './signals';
 
 /** Points to a decade: enough for a corner to be read to a fraction of a percent. */
 const PER_DECADE = 100;
-/** Decades in a sweep, end to end. */
-const DECADES = 12;
 
 export interface AcReading {
 	/** Of a current, `gain_db` is re 1 A. */
@@ -35,13 +34,7 @@ export interface AcAnswer {
 export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<AcAnswer>> {
 	mustCompile(circuit);
 	const faults: Fault[] = [];
-	const start = quantity(asked, 'ac_start', 'Hz', faults) ?? circuit.settings.acStart;
-	const stop = quantity(asked, 'ac_stop', 'Hz', faults) ?? circuit.settings.acStop;
-	if (!(start > 0)) faults.push({ code: 'out_of_range', at: 'ac_start', message: 'It has to be above zero.' });
-	if (!(stop > start)) faults.push({ code: 'out_of_range', at: 'ac_stop', message: 'It has to be above ac_start.' });
-	else if (Math.log10(stop / start) > DECADES) {
-		faults.push({ code: 'out_of_range', at: 'ac_stop', message: `A sweep is at most ${DECADES} decades.` });
-	}
+	const [start, stop] = readBand(circuit, asked, faults);
 	const wanted = readWanted(circuit, asked, 'ac', { unit: 'Hz', ends: [start, stop] }, faults);
 	const sources = circuit.parts.filter((part) => part.kind === 'vsource' || part.kind === 'isource');
 	if (!sources.some((part) => Number(part.params.ac) > 0)) {

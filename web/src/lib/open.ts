@@ -155,6 +155,7 @@ export interface RunSettings {
 	analysis: Analysis;
 	acStart: number;
 	acStop: number;
+	noiseInput: string;
 	dcSource: string;
 	dcStart: number;
 	dcStop: number;
@@ -181,6 +182,7 @@ export function readSettings(settings: CircuitSettings = {}): RunSettings {
 		analysis: isAnalysis(settings.analysis) ? settings.analysis : 'transient',
 		acStart: positive(settings.acStart, DEFAULT_AC_START),
 		acStop: positive(settings.acStop, DEFAULT_AC_STOP),
+		noiseInput: typeof settings.noiseInput === 'string' ? settings.noiseInput : '',
 		// Kept as they came, even a combination that cannot be swept: Run says
 		// what is wrong with it, which is more use than quietly changing it.
 		dcSource: typeof settings.dcSource === 'string' ? settings.dcSource : '',
