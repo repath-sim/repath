@@ -2470,7 +2470,12 @@ function compileFresh(
 				break;
 			}
 			case 'nmos':
-			case 'pmos':
+			case 'pmos': {
+				// A pasted card is the whole shape of its curve: what it does not name
+				// is SPICE's zero, not the part's.
+				const shaped = !cardFor(str(instance, 'spice', ''), instance.kind);
+				const theta = shaped ? num(instance, 'theta') : 0;
+				const slope = shaped ? num(instance, 'n') : 0;
 				components.push({
 					type: 'mosfet',
 					name,
@@ -2489,13 +2494,16 @@ function compileFresh(
 							l: 1,
 							cgs: num(instance, 'cgs', 20e-12),
 							cgd: num(instance, 'cgd', 5e-12),
-							cds: 20e-12
+							cds: 20e-12,
+							...(theta > 0 ? { theta } : {}),
+							...(slope > 0 ? { n: slope } : {})
 						},
 						mosfetFromCard,
 						(m) => warnings.push(m)
 					)
 				});
 				break;
+			}
 			case 'npn':
 			case 'pnp':
 				components.push({

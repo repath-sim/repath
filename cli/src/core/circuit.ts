@@ -264,7 +264,9 @@ function describeParams(part: Instance): Params {
 	const base = startingParams(part.kind, part.params);
 	const out: Params = {};
 	settable(part.kind).forEach((param, index) => {
-		const value = part.params[param.key];
+		// Said even where the part does not store it: left out, it would be built
+		// with the default, which is not what it has.
+		const value = part.params[param.key] ?? param.absent;
 		if (value === undefined || value === '' || (index > 0 && value === base[param.key])) return;
 		out[param.key] = writeParam(part.kind, param, value);
 	});

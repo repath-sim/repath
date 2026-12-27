@@ -24,6 +24,14 @@ decoded bytes draws only the rows in sight, and no longer stops the page four
 times a second.
 ([#206](https://github.com/repath-sim/repath/pull/206))
 
+### 27 December 2026 — A 2N7000 from the palette
+
+**A new NMOS behaves like a 2N7000.** It passes over half as much current again at
+4 to 5 V of gate drive, and its inspector has the mobility reduction and the
+subthreshold slope under More settings, where 0 is off. NMOS parts in saved
+files, links and examples keep their old figures.
+([#204](https://github.com/repath-sim/repath/pull/204))
+
 ### 27 December 2026 — Transistors that match their datasheets
 
 **A MOSFET card can ask for more.** `THETA` bends the square law into the nearly

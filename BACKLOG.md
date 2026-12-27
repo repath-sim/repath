@@ -19,7 +19,7 @@ Each one should either move into Must/Should below, or be documented in the UI.
 
 | Area | Limitation | Impact |
 |---|---|---|
-| MOSFET | A square law, with subthreshold conduction, mobility reduction and body effect only where a `.model` card asks for them (`KSUBTHRES` or `NFS`, `THETA`, `GAMMA`); a part from the palette has none | A palette NMOS carries nothing below its threshold, and at 4 to 5 V of gate drive about half the current of a 2N7000 |
+| MOSFET | A square law, with subthreshold conduction, mobility reduction and body effect only where a `.model` card or the inspector asks for them; a new NMOS is a 2N7000 with mobility reduction, a PMOS and an NMOS saved before are the square law alone | A palette NMOS carries nothing below its threshold until `n` is given, and crosses 1 mA at 2.5 V against a 2N7000's typical 2.1 |
 | MOSFET | No `VMAX`, `RD`, `RS`, `VDMOS` cards, or bulk junction capacitances; `THETA` stands in for velocity saturation and series resistance both, and the saturation voltage stays at the overdrive | Fitted to typical curves, a 2N7000 is within 16 % and an IRLZ44N within 30 % |
 | MOSFET | Below threshold the drain saturates over `n·Vt` of `Vds`, where a real part and EKV take `Vt` | A stage biased in weak inversion with less than 0.2 V across it reads low |
 | MOSFET | Bulk tied to source on a drawn part; only a `.subckt` can put it elsewhere | No four-terminal symbol |
