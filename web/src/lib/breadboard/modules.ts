@@ -37,6 +37,9 @@ const row = (names: readonly string[], y: number) =>
 	Object.fromEntries(names.map((name, i) => [name, { x: (i - Math.floor(names.length / 2)) * PITCH, y }]));
 
 const box = (x: number, y: number, w: number, h: number) => `M${x} ${y} H${x + w} V${y + h} H${x} Z`;
+/** A wire of a module's own as it is seen from above: where it starts, the two places it is pulled to, and where it ends. */
+export type Cable = ReadonlyArray<readonly [number, number]>;
+const curve = ([a, b, c, d]: Cable) => `M${a} C${b} ${c} ${d}`;
 const circle = (x: number, y: number, r: number) => `M${x - r} ${y} A${r} ${r} 0 0 0 ${x + r} ${y} A${r} ${r} 0 0 0 ${x - r} ${y}`;
 
 type Rectangle = { x: number; y: number; w: number; h: number };
@@ -113,6 +116,16 @@ const SERVO_FACE = { x: -15, y: -20, scale: 2.25 };
 const SERVO_CASE = onFace(SERVO_FACE, SERVO_BODY);
 const EAR = 36;
 const PLUG = { x: -1.6 * PITCH, y: 92, w: 3.2 * PITCH, h: 44 };
+/** Brown, red and orange, from the plug to the side of the case. */
+export const SERVO_CABLE: readonly Cable[] = SERVO_LEGS.map((_, i) => {
+	const [x, out] = [(i - 1) * PITCH, ((i - 1) * PITCH) / 2 - 60];
+	return [
+		[x, PLUG.y],
+		[x, 60],
+		[out, 70],
+		[out, SERVO_CASE.y + SERVO_CASE.h]
+	];
+});
 const SERVO: Module = {
 	pins: row(SERVO_LEGS, 120),
 	lead: 0,
@@ -134,10 +147,7 @@ const SERVO: Module = {
 			boxOf({ x: SERVO_CASE.x - EAR, y: SERVO_CASE.y + 6, w: EAR, h: SERVO_CASE.h - 12 }),
 			boxOf({ x: SERVO_CASE.x + SERVO_CASE.w, y: SERVO_CASE.y + 6, w: EAR, h: SERVO_CASE.h - 12 }),
 			circle(SERVO_FACE.x + SERVO_SHAFT.x * SERVO_FACE.scale, SERVO_FACE.y, SERVO_BOSS * SERVO_FACE.scale),
-			...SERVO_LEGS.map((_, i) => {
-				const x = (i - 1) * PITCH;
-				return `M${x} ${PLUG.y} C${x} 60 ${x / 2 - 60} 70 ${x / 2 - 60} ${SERVO_CASE.y + SERVO_CASE.h}`;
-			})
+			...SERVO_CABLE.map(curve)
 		],
 		fills: [],
 		print: []
@@ -188,18 +198,35 @@ const DHT: Module = {
 };
 
 /** A 130 motor, 27.5 mm by 20 mm lying down, its 2 mm shaft out to the left and its two leads in a plug. */
-const MOTOR_CASE = { x: -108, y: -79, w: 216, h: 158 };
+export const MOTOR_CASE = { x: -108, y: -165, w: 216, h: 130 };
+const MOTOR_PLUG = { x: -34, y: 38, w: 48, h: 41 };
+/** Red and black, from the plug to the side of the can near its back. */
+export const MOTOR_LEADS: readonly Cable[] = [
+	[
+		[-PITCH, MOTOR_PLUG.y],
+		[-PITCH, 4],
+		[40, 14],
+		[40, MOTOR_CASE.y + MOTOR_CASE.h]
+	],
+	[
+		[0, MOTOR_PLUG.y],
+		[0, 14],
+		[70, 24],
+		[70, MOTOR_CASE.y + MOTOR_CASE.h]
+	]
+];
 const MOTOR: Module = {
 	pins: row(['plus', 'minus'], 66),
 	lead: 0,
 	silkscreen: { plus: '+', minus: '−' },
-	body: { ...MOTOR_CASE, x: MOTOR_CASE.x - 63, w: MOTOR_CASE.w + 63 },
+	body: { x: MOTOR_CASE.x - 63, y: MOTOR_CASE.y, w: MOTOR_CASE.w + 63, h: MOTOR_PLUG.y + MOTOR_PLUG.h - MOTOR_CASE.y },
 	lights: [],
 	// Its speed is written on its case.
-	face: { x: 0, y: -20, scale: 1.6 },
+	face: { x: 0, y: MOTOR_CASE.y + 59, scale: 1.6 },
 	colour: '#8d949e',
 	art: {
-		strokes: [boxOf(MOTOR_CASE), box(MOTOR_CASE.x - 63, -8, 63, 16)],
+		// The plug first: it is what the sockets are in.
+		strokes: [boxOf(MOTOR_PLUG), boxOf(MOTOR_CASE), box(MOTOR_CASE.x - 63, MOTOR_CASE.y + 57, 63, 16), ...MOTOR_LEADS.map(curve)],
 		fills: [],
 		print: []
 	}
@@ -215,10 +242,10 @@ const RELAY: Module = {
 	pins: row(['no', 'nc', 'com', 'a', 'b'], 48),
 	lead: 0,
 	silkscreen: { a: 'A1', b: 'A2', com: 'COM', no: 'NO', nc: 'NC' },
-	body: { x: -75, y: -61, w: 150, h: 122 },
+	body: { x: -75, y: -104, w: 150, h: 165 },
 	lights: [],
 	colour: '#2459a8',
-	art: { strokes: [box(-75, -61, 150, 122)], fills: [], print: [{ x: 0, y: -22, text: 'RELAY', size: 11 }] }
+	art: { strokes: [box(-75, -104, 150, 165)], fills: [], print: [{ x: 0, y: -38, text: 'RELAY', size: 11 }] }
 };
 
 /** A WS2812B is 5 mm square, with a round window. */

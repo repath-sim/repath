@@ -14,7 +14,7 @@ import { OLED_GLASS, OLED_KIND } from '../../../schematic/oled';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schematic/servo';
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
 import { BOARD_COLOURS } from '../../colours';
-import { DHT_CASE_AT, OLED_PANEL, moduleOf, onFace } from '../../modules';
+import { DHT_CASE_AT, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, type Cable } from '../../modules';
 import { slab, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP } from '../space';
 import type { Standing } from './soldered';
@@ -49,6 +49,36 @@ const SERVO_BLUE = '#2f5fa8';
 /** The case stands on the table, not on a circuit board. */
 const TABLE = -PCB_TOP;
 
+/** Points along one of a module's wires. */
+const CABLE_STEPS = 16;
+
+/**
+ * A module's own wire: round and in its plastic, over the way the flat view
+ * draws it, at one height where it leaves and another where it arrives. In
+ * between it hangs down towards `sag`.
+ */
+function cable(name: string, way: Cable, from: number, to: number, sag: number, radius: number, colour: string): Standing {
+	const path = Array.from({ length: CABLE_STEPS + 1 }, (_, i): [number, number, number] => {
+		const t = i / CABLE_STEPS;
+		const mix = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+		const [x, z] = [0, 1].map((k) => way.reduce((sum, point, j) => sum + point[k] * mix[j], 0));
+		const along = from + (to - from) * t;
+		return [x, along + (Math.min(sag, along) - along) * 4 * t * (1 - t), z];
+	});
+	const [xs, heights, zs] = [0, 1, 2].map((k) => path.map((p) => p[k]));
+	return {
+		name,
+		box: [Math.min(...xs) - radius, Math.min(...zs) - radius, Math.max(...xs) + radius, Math.max(...zs) + radius],
+		from: Math.min(...heights) - radius,
+		to: Math.max(...heights) + radius,
+		pieces: [{ shape: 'tube', geometry: { path, radius, sides: 8 }, at: { position: [0, 0, 0] }, material: 'plastic', colour }]
+	};
+}
+
+/** An SG90's three, brown, red and orange; a small motor's two, red and black. */
+const SERVO_WIRES = ['#7a4a2a', '#c8342b', '#e8861f'];
+const MOTOR_WIRES = ['#c8342b', '#26282c'];
+
 function servo(): Standing[] {
 	const boss = SERVO_BOSS * servoFace.scale;
 	const top = 22.5 * MM;
@@ -65,7 +95,9 @@ function servo(): Standing[] {
 		block('case', servoCase, TABLE, TABLE + top, SERVO_BLUE),
 		block('ears', ears, TABLE + 16 * MM, TABLE + 18.5 * MM, SERVO_BLUE),
 		{ name: 'boss', box: [shaft.x - boss, shaft.y - boss, shaft.x + boss, shaft.y + boss], from: TABLE + top, to: TABLE + top + 4 * MM, pieces: [round] },
-		block('horn', horn, TABLE + top + 4 * MM, TABLE + top + 6 * MM, '#e8eaee')
+		block('horn', horn, TABLE + top + 4 * MM, TABLE + top + 6 * MM, '#e8eaee'),
+		// Flat cable, a millimetre a wire: out of the plug on its board, and into the case low on its side.
+		...SERVO_CABLE.map((way, i) => cable(`cable-${i}`, way, 0.6 * MM, TABLE + 5 * MM, TABLE + 0.6 * MM, 0.55 * MM, SERVO_WIRES[i]))
 	];
 }
 
@@ -118,8 +150,10 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[ULTRASONIC_KIND]: [can('T', -102), can('R', 102)],
 	// The can lies on the table, 15 mm high, with the shaft out of the middle of its end.
 	[MOTOR_KIND]: [
-		block('case', { x: -108, y: -79, w: 200, h: 130 }, TABLE, TABLE + 15 * MM, BOARD_COLOURS.shell, 'metal'),
-		block('shaft', { x: -171, y: -22, w: 63, h: 16 }, TABLE + 6.5 * MM, TABLE + 8.5 * MM, BOARD_COLOURS.shell, 'metal')
+		block('case', { ...MOTOR_CASE, w: 200 }, TABLE, TABLE + 15 * MM, BOARD_COLOURS.shell, 'metal'),
+		block('shaft', { x: MOTOR_CASE.x - 63, y: MOTOR_CASE.y + 57, w: 63, h: 16 }, TABLE + 6.5 * MM, TABLE + 8.5 * MM, BOARD_COLOURS.shell, 'metal'),
+		...MOTOR_LEADS.map((way, i) => cable(`lead-${i}`, way, 0.6 * MM, TABLE + 6 * MM, TABLE + 0.7 * MM, 0.65 * MM, MOTOR_WIRES[i]))
 	],
-	relay: [block('case', { x: -75, y: -61, w: 150, h: 92 }, 0, 15.5 * MM, '#2459a8')]
+	// Short of the names by the sockets.
+	relay: [block('case', { x: -75, y: -98, w: 150, h: 120 }, 0, 15.5 * MM, '#2459a8')]
 };

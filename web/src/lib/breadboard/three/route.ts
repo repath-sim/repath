@@ -387,8 +387,7 @@ function laid(wire: Wire, route: Laying): Obstacle[] {
 
 /**
  * The way one jumper goes over `obstacles`: higher, and if that does not take
- * it out of everything and nothing has bent it, to one side or the other. With
- * the way it went `before`, it goes under what passes over it, not over.
+ * it out of everything and nothing has bent it, to one side or the other.
  */
 export function routeWire(wire: Wire, obstacles: Obstacles, others: readonly Wire[]): Route {
 	const bow = bows([...others, wire]).get(wire.id);
@@ -402,6 +401,7 @@ function over(wire: Wire, bends: readonly Point[], obstacles: Obstacles, under?:
 	return { rise: riseOver(wire, samples, obstacles, under), bends, samples };
 }
 
+/** With the way it went `before`, a wire goes under what passes over it, not over. */
 function lay(wire: Wire, obstacles: Obstacles, before?: Laying): Laying {
 	const { from, to } = wire;
 	const under = before && ((t: number) => heightAt(from, to, before.rise, t) + JUMPER_RADIUS);

@@ -269,9 +269,10 @@ export function pickRay(ray: Ray, input: PickInput, reach: (distance: number) =>
 		const to = at(jumper.to);
 		handle(from, { kind: 'jumper-end', jumper: jumper.id, end: 'from' });
 		handle(to, { kind: 'jumper-end', jumper: jumper.id, end: 'to' });
-		if (!from || !to) return;
-		// A bend is taken hold of on the wire, where it pulls it.
-		bendPlaces(from, to, jumper.bends ?? [], scene.routes.get(jumper.id)?.rise).forEach((point, i) => handle(point, { kind: 'bend', jumper: jumper.id, index: i }));
+		// A bend is taken hold of on the wire, where it pulls it: the wire that is drawn, which leaves its sleeves where they lean to.
+		const drawn = scene.wires.find((wire) => wire.id === jumper.id);
+		if (!drawn) return;
+		bendPlaces(drawn.from, drawn.to, drawn.bends, scene.routes.get(jumper.id)?.rise).forEach((point, i) => handle(point, { kind: 'bend', jumper: jumper.id, index: i }));
 	});
 
 	// Then bodies and wires together: the nearest along the ray, whichever kind it is.

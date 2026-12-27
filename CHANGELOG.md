@@ -33,6 +33,15 @@ In the debugger, the functions that called the one you stopped in are no longer
 lost where the compiler ends a function with a jump to another.
 ([#194](https://github.com/repath-sim/repath/pull/194))
 
+### 26 December 2026 — The servo and the motor have their wires
+
+**A servo and a motor are joined to their plugs.** In 3D the servo now has its
+three wires, and the motor its two leads: its can no longer stands through a
+plate with pins on it. The relay no longer covers the names of its pins. A
+jumper that rises high over something turns over it in a bend and not at a
+corner, and the handle of a bend you pull is on the wire.
+([#193](https://github.com/repath-sim/repath/pull/193))
+
 ### 26 December 2026 — Wires go over what they cross
 
 **A jumper no longer goes through a part or through another wire.** In 3D it
