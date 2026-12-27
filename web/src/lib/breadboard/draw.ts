@@ -35,11 +35,14 @@ import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK } from './colours';
 import { BUTTON, DISC, LED, RESISTOR, TO92, TRIMMER, stands } from './bodies';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
+import type { CurrentMark } from '../current';
 import { segmentDistance, type Body } from './edit';
 
 export { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK };
 
 export interface BreadboardView {
+	/** The leads whose current is plotted. */
+	currentMarks?: readonly CurrentMark[];
 	schematic: Schematic;
 	breadboard: Breadboard;
 	table: Table;
@@ -139,6 +142,51 @@ export function drawBoards(painter: Painter, view: BreadboardView): void {
 	for (const board of view.breadboard.boards) drawBoard(painter, view, board);
 }
 
+/**
+ * Where the arrow of a lead's current goes: beside its hole or socket, on the
+ * side away from the part, pointing in. Null for a lead that is not plugged in.
+ */
+export function leadArrow(
+	table: Table,
+	breadboard: Breadboard,
+	instance: Instance,
+	pin: string
+): { at: Point; arrow: [Point, Point, Point]; socket: boolean } | null {
+	const socket = table.holders.has(instance.id);
+	const placement = breadboard.placements.find((p) => p.part === instance.id);
+	const leg = footprintOf(instance.kind)?.legs.find((l) => l.pin === pin);
+	const end = socket ? { on: instance.id, hole: pin } : leg && placement?.legs[leg.name];
+	const at = end && endPoint(table, end);
+	if (!at) return null;
+	const body = partBody(table, placement, instance)?.bounds;
+	const centre = body ? { x: body.x + body.w / 2, y: body.y + body.h / 2 } : at;
+	const length = Math.hypot(at.x - centre.x, at.y - centre.y);
+	// A lead under the middle of its part has no side away from it: from above, then.
+	const [ux, uy] = length > 1e-6 ? [(at.x - centre.x) / length, (at.y - centre.y) / length] : [0, -1];
+	const back = (along: number, across: number): Point => ({
+		x: at.x + (ux * along - uy * across) * PITCH,
+		y: at.y + (uy * along + ux * across) * PITCH
+	});
+	return { at, arrow: [back(0.3, 0), back(1.05, 0.42), back(1.05, -0.42)], socket };
+}
+
+function drawCurrentMarks(painter: Painter, view: BreadboardView): void {
+	for (const mark of view.currentMarks ?? []) {
+		const instance = view.schematic.instances.find((i) => i.id === mark.instance);
+		const found = instance && leadArrow(view.table, view.breadboard, instance, mark.pin);
+		if (!found) continue;
+		const [tip, left, right] = found.arrow;
+		const path = new Path2D();
+		path.moveTo(tip.x, tip.y);
+		path.lineTo(left.x, left.y);
+		path.lineTo(right.x, right.y);
+		path.closePath();
+		painter.fillPath(path, { color: mark.colour });
+		// An edge in the board's own colour: the arrow crosses holes, legs and jumpers.
+		painter.strokePath(path, { color: view.theme.background, width: 1 });
+	}
+}
+
 /** What is on the boards and beside them: the Uno, the jumpers and the parts. */
 export function drawParts(painter: Painter, view: BreadboardView): void {
 	for (const [id, at] of view.table.holders) {
@@ -151,6 +199,7 @@ export function drawParts(painter: Painter, view: BreadboardView): void {
 		const instance = instances.get(placement.part);
 		if (instance) drawPart(painter, view, placement, instance);
 	}
+	drawCurrentMarks(painter, view);
 	if (!view.selection?.size) return;
 	const placements = new Map(view.breadboard.placements.map((p) => [p.part, p] as const));
 	for (const id of view.selection) {

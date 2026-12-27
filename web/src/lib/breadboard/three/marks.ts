@@ -8,7 +8,7 @@
  * outline in the plane of the screen.
  */
 
-import type { Rect } from '../../canvas/geometry';
+import type { Rect, Vec2 } from '../../canvas/geometry';
 import { PITCH, STRIPS, holeOffset } from '../board';
 import { holeKey, type Breadboard } from '../lower';
 import type { Table } from '../table';
@@ -37,6 +37,18 @@ export function frame(rect: Rect, on: number, colour: string): Piece[] {
 		bar(rect.x - line, rect.y, line, rect.h),
 		bar(rect.x + rect.w, rect.y, line, rect.h)
 	];
+}
+
+/** A flat arrow on a height, its points given on the table, the tip first: where a current is probed. */
+export function arrow(points: readonly [Vec2, Vec2, Vec2], on: number, colour: string): Piece {
+	const [tip] = points;
+	return {
+		shape: 'extrude',
+		geometry: { outline: points.map((p) => ({ x: p.x - tip.x, y: p.y - tip.y })), depth: FRAME.height },
+		at: { position: [tip.x, on, tip.y] },
+		material: 'mark',
+		colour
+	};
 }
 
 /**

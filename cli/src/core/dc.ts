@@ -1,5 +1,6 @@
 /** DC sweeps: one source walked through a range, and where every signal settles at each value of it. */
 
+import { sumTerms } from '$lib/current';
 import { dcSweepValues, sweepSources, sweptRail, type SweepSource } from '$lib/dc-sweep';
 import { runDcSweep } from '$lib/engine';
 import { valueAt } from '$lib/measure';
@@ -72,7 +73,10 @@ export async function simulateDc(circuit: Circuit, asked: Asked): Promise<Held<D
 	for (const signal of signals) {
 		if (signal.kind === 'logic') continue;
 		const minus = signal.kind === 'voltage' && signal.minus !== null ? node(signal.minus) : null;
-		const plus = signal.kind === 'current' ? along(run.currents[run.elementNames.indexOf(signal.part)]) : node(signal.plus);
+		const plus =
+			signal.kind === 'current'
+				? along(sumTerms(signal.terms, run.elementNames, run.currents, inputs.length))
+				: node(signal.plus);
 		const samples = minus ? plus.map((v, i) => v - minus[i]) : plus;
 		const steepest = steepestOf(inputs, samples);
 		readings[signal.text] = {

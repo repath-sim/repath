@@ -73,8 +73,9 @@ export const TRACE_COLOURS = [
 	'#fe5828',
 	'#81fda0',
 	'#f69a9d',
-	'#cc7580',
 	'#c9c510',
 	'#43d0f9',
-	'#a380c8'
+	'#a380c8',
+	// Last: the nearest to the fourth, and a voltage and its current often land side by side.
+	'#cc7580'
 ] as const;

@@ -53,7 +53,7 @@ schematic, both domains, no converters placed by hand.</sub>
 Usable, and honest about what it does. The engine handles DC, transient, AC and
 mixed-signal, and every claim in this file is covered by a test that checks the
 answer against something derived independently. What is not here yet — a sparse
-solver, noise and distortion analysis, MOSFET models past Shichman-Hodges — is in
+solver, noise and distortion analysis, short-channel MOSFET models — is in
 the [Roadmap](#roadmap) rather than half-implemented.
 
 ## Running it
@@ -305,7 +305,7 @@ would show you.
 | **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega), SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, step, see the variables |
 | **Blocks** | any part of a drawing boxed up as one part, edited inside, placed again and nested |
 | **Imported** | `.model` cards pasted onto a part, and `.subckt` definitions placed as one |
-| **Instruments** | probe, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot |
+| **Instruments** | voltage and current probes, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot |
 | **Analyses** | DC operating point, mixed-signal transient, AC frequency sweep, tolerance sweep |
 
 ## Using the editor
@@ -339,6 +339,7 @@ would show you.
 | Run / stop the sweep | `Space` |
 | Simulate | press Run — nothing runs until you ask |
 | Plot a net | type its name under **Add a signal** beside the scope; the × on a plotted one takes it off |
+| Plot a current | select a part, a wire or a jumper and click `I(…)`, or type it under **Add a signal**; positive is into the named pin |
 | Hold a waveform still | **Trigger** beside the scope: Auto, Normal or Single, on a trace's rising or falling edge, with level, hysteresis, holdoff and how much of the screen comes before the trigger |
 | See a trace's spectrum | **fft** beside the scope: the spectrum of a trace under it, its strongest tones with their frequency and level, and the THD of the strongest to the 10th harmonic |
 | Read a bus | **decode** beside the scope: select a bus found by its pins, or the lines yourself; the bytes are boxes under the logic lanes and a list, and a missing acknowledge or a framing error is red |
@@ -539,8 +540,9 @@ much they would change what repath is good for:
 - **Noise and distortion analysis**, once AC has proved itself.
 - **Netlist export** in SPICE format. Import is in: `.model` cards and `.subckt`
   definitions.
-- **Richer device models** — MOSFET levels beyond Shichman-Hodges, and a BJT with
-  high-level injection in it. The Early effect, channel-length modulation, the
+- **Richer device models** — MOSFET models of short channels, and a BJT with
+  high-level injection in it. A MOSFET card can ask for subthreshold conduction,
+  mobility reduction and body effect. The Early effect, channel-length modulation, the
   junction and gate capacitances and a diode's series resistance are all in, which
   is what gives a stage a top end and a rectifier a recovery.
 - **More of the microcontroller**: the ATmega328P and the ATmega2560 are the chips

@@ -1,5 +1,6 @@
 /** Sweeps in frequency: the gain and phase of each signal, its peak and its corners. */
 
+import { acTap } from '$lib/current';
 import { runFrequencySweep } from '$lib/engine';
 import { valueAt } from '$lib/measure';
 import { withoutInitialConditions } from '$lib/schematic/netlist';
@@ -15,7 +16,8 @@ const PER_DECADE = 100;
 const DECADES = 12;
 
 export interface AcReading {
-	unit: 'V';
+	/** Of a current, `gain_db` is re 1 A. */
+	unit: 'V' | 'A';
 	peak: { frequency_hz: number; gain_db: number };
 	/** Where the gain is 3 dB below its peak. */
 	corners_hz: number[];
@@ -53,12 +55,24 @@ export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<A
 	}
 	if (faults.length > 0) throw new Refusal(faults);
 	const signals = readSignals(circuit, wanted.signals);
-	const odd = signals.find((signal) => signal.kind !== 'voltage');
-	if (odd) refuse({ code: 'unknown_signal', at: wanted.signals.get(odd.text) ?? 'signals', message: `An ac sweep reads voltages, not ${odd.text}.` });
+	const odd = signals.find((signal) => signal.kind === 'logic');
+	if (odd) {
+		refuse({ code: 'unknown_signal', at: wanted.signals.get(odd.text) ?? 'signals', message: `An ac sweep reads voltages and currents, not ${odd.text}.` });
+	}
+	const taps = signals.flatMap((signal) => {
+		if (signal.kind !== 'current') return [];
+		const tap = acTap(signal.leads, signal.terms, circuit.opened.schematic, circuit.compiled);
+		if (tap) return [{ key: signal.text, ...tap }];
+		return refuse({
+			code: 'unknown_signal',
+			at: wanted.signals.get(signal.text) ?? 'signals',
+			message: `An ac sweep has no figure for ${signal.text}: the part has another pin on the same net.`
+		});
+	});
 
 	// A charge a part starts with belongs to a run in time, as in the app.
 	const netlist = withoutInitialConditions(circuit.compiled.netlist);
-	const run = await runFrequencySweep(netlist, start, stop, PER_DECADE).catch((cause) => failed(circuit, cause));
+	const run = await runFrequencySweep(netlist, start, stop, PER_DECADE, taps).catch((cause) => failed(circuit, cause));
 	const { frequencies } = run;
 	const logs = frequencies.map((f) => Math.log10(f));
 	const phasor = (node: string) => {
@@ -68,9 +82,19 @@ export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<A
 	};
 	const readings: Record<string, AcReading> = {};
 	for (const signal of signals) {
-		if (signal.kind !== 'voltage') continue;
-		const plus = phasor(signal.plus);
-		const { magnitude, phase } = signal.minus === null ? plus : difference(plus, phasor(signal.minus));
+		if (signal.kind === 'logic') continue;
+		let read: Phasor;
+		if (signal.kind === 'current') {
+			const found = run.currents.get(signal.text);
+			if (!found) {
+				return refuse({ code: 'unknown_signal', at: wanted.signals.get(signal.text) ?? 'signals', message: `An ac sweep has no figure for ${signal.text}.` });
+			}
+			read = found;
+		} else {
+			const plus = phasor(signal.plus);
+			read = signal.minus === null ? plus : difference(plus, phasor(signal.minus));
+		}
+		const { magnitude, phase } = read;
 		const db = magnitude.map((m) => 20 * Math.log10(Math.max(m, 1e-15)));
 		let top = 0;
 		db.forEach((v, i) => {
@@ -84,7 +108,7 @@ export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<A
 			corners.push(round(10 ** (logs[i - 1] + part * (logs[i] - logs[i - 1]))));
 		}
 		readings[signal.text] = {
-			unit: 'V',
+			unit: signal.kind === 'current' ? 'A' : 'V',
 			peak: { frequency_hz: round(frequencies[top]), gain_db: round(db[top]) },
 			corners_hz: corners.slice(0, 10),
 			...(wanted.at.length > 0

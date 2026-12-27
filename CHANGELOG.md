@@ -24,6 +24,27 @@ decoded bytes draws only the rows in sight, and no longer stops the page four
 times a second.
 ([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
 
+### 27 December 2026 — Transistors that match their datasheets
+
+**A MOSFET card can ask for more.** `THETA` bends the square law into the nearly
+straight transfer curve of a real part, `KSUBTHRES` or `NFS` adds the current
+below threshold, and `GAMMA` gives the body effect where a `.subckt` puts the
+bulk on its own node. Such a subcircuit is no longer built with its bulk moved to
+the source. Parts and cards that ask for none of this give the same results as
+before.
+([#203](https://github.com/repath-sim/repath/pull/203))
+
+### 27 December 2026 — Current on the scope
+
+**You can plot a current.** Select a part, a wire or a jumper, on the schematic
+or the breadboard, and put the current into a pin on the scope. It is in amperes
+on its own axis under the volts, positive into the named pin, with an arrow on
+the drawing where it is read. Measurements, the spectrum, both sweeps, links and
+saved files take it as they take a voltage, and the command line reads `I(R1.b)`.
+A DHT22 or an OLED that is not powered now also shows what its pull-ups take in
+at VCC. The fifth trace now has a colour you cannot take for the fourth.
+([#202](https://github.com/repath-sim/repath/pull/202))
+
 ### 27 December 2026 — The analyzer keeps up with the run
 
 **What is on the plot is decoded as it is drawn.** While a fast bus ran, the lane

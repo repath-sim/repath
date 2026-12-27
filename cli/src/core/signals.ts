@@ -1,8 +1,11 @@
 /** Signals: what is asked for by name, as what the engine has to be asked for. */
 
+import { currentLabel, leadTerms, leadsOf, probeTerms, type Lead, type Term } from '$lib/current';
 import { currentCandidates } from '$lib/dc-sweep';
 import { EngineError } from '$lib/engine';
 import { locateFailure } from '$lib/schematic/culprits';
+import { definitionFor } from '$lib/schematic/model';
+import { pinLabel } from '$lib/schematic/nets';
 import { quoted } from './catalog';
 import { netCalled, partAlone, probesOf, type Circuit } from './circuit';
 import { choices, refuse, Refusal, type Fault } from './faults';
@@ -12,7 +15,8 @@ import { GROUND } from './wiring';
 export type Signal =
 	| { text: string; kind: 'voltage'; plus: string; minus: string | null }
 	| { text: string; kind: 'logic'; net: string }
-	| { text: string; kind: 'current'; part: string };
+	/** The sum of the terms; `leads` are the pins it flows into. */
+	| { text: string; kind: 'current'; terms: Term[]; leads: Lead[] };
 
 /** The engine's own name for 0 V, which it has no samples of. */
 export const ZERO = 'gnd';
@@ -23,7 +27,14 @@ export function readSignals(circuit: Circuit, asked: ReadonlyMap<string, string>
 	const faults: Fault[] = [];
 	const watched = probesOf(circuit).map(({ net }) => net);
 	const named = nets.filter((net) => net.named && net.name !== GROUND).map((net) => net.name);
-	const own = (watched.length > 0 ? watched : named).slice(0, 8);
+	// The current probes put on in the app are watched too.
+	const probed = opened.probes.flatMap((handle) => {
+		const leads = leadsOf(handle);
+		return leads && leads.length === 1 && probeTerms(leads, opened.schematic, compiled)
+			? [currentLabel(leads, opened.schematic.instances)]
+			: [];
+	});
+	const own = [...(watched.length > 0 || probed.length > 0 ? watched : named), ...probed].slice(0, 8);
 	const wanted = asked.size > 0 ? asked : new Map(own.map((name) => [name, 'signals']));
 	if (wanted.size === 0) {
 		refuse({
@@ -67,15 +78,14 @@ export function readSignals(circuit: Circuit, asked: ReadonlyMap<string, string>
 		const call = /^\s*([a-z]+)\s*\(([^()]*)\)\s*$/i.exec(text);
 		const letter = call?.[1].toUpperCase();
 		if (letter === 'I') {
-			const candidates = currentCandidates(opened.schematic, compiled.netlist).map((part) => part.name);
-			const part = call![2].trim();
-			if (candidates.includes(part)) signals.push({ text, kind: 'current', part });
+			const found = currentCalled(circuit, call![2].trim());
+			if ('terms' in found) signals.push({ text, kind: 'current', ...found });
 			else {
 				faults.push({
 					code: 'unknown_signal',
 					at,
-					message: `There is no current ${quoted(`I(${part})`)} to read. Name a part with two pins.`,
-					...choices(part, candidates)
+					message: `There is no current ${quoted(`I(${call![2].trim()})`)} to read. Name a part with two pins, or a pin such as R1.a.`,
+					...choices(call![2].trim(), found.candidates)
 				});
 			}
 			return;
@@ -84,7 +94,7 @@ export function readSignals(circuit: Circuit, asked: ReadonlyMap<string, string>
 			faults.push({
 				code: 'unknown_signal',
 				at,
-				message: `${quoted(text)} is not a signal. Use V(net), V(R1.a), V(a,b) or I(R1).`
+				message: `${quoted(text)} is not a signal. Use V(net), V(R1.a), V(a,b), I(R1) or I(R1.a).`
 			});
 			return;
 		}
@@ -102,6 +112,27 @@ export function readSignals(circuit: Circuit, asked: ReadonlyMap<string, string>
 	});
 	if (faults.length > 0) throw new Refusal(faults);
 	return signals;
+}
+
+/** A part's current, into its first pin, or a pin's; or the parts there are to name. */
+function currentCalled(
+	{ opened, compiled }: Circuit,
+	said: string
+): { terms: Term[]; leads: Lead[] } | { candidates: string[] } {
+	const parts = currentCandidates(opened.schematic, compiled.netlist);
+	const part = parts.find((one) => one.name === said);
+	if (part) {
+		const first = definitionFor(part).pins[0].name;
+		return { terms: [{ element: part.name, factor: 1 }], leads: [{ instance: part.id, pin: first }] };
+	}
+	for (const instance of opened.schematic.instances) {
+		const pin = definitionFor(instance).pins.find(
+			({ name }) => `${instance.name}.${name}` === said || pinLabel(instance.name, name) === said
+		);
+		const terms = pin && leadTerms(instance, pin.name, compiled);
+		if (pin && terms) return { terms, leads: [{ instance: instance.id, pin: pin.name }] };
+	}
+	return { candidates: parts.map((one) => one.name) };
 }
 
 /** A circuit that cannot be compiled is not run. */
