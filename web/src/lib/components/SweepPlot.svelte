@@ -9,6 +9,7 @@
 	 */
 	import { t, tc } from '$lib/i18n';
 	import { app } from '$lib/state.svelte';
+	import { sumTerms } from '$lib/current';
 	import { formatWithUnit } from '$lib/units';
 	import { niceStep, paddedRange, sweepPanels, type Rect } from '$lib/plot-layout';
 	import { ticks } from '$lib/plot';
@@ -50,15 +51,10 @@
 		const run = app.dcResult;
 		if (!run) return [];
 		const out: Trace[] = [];
-		for (const current of app.plottedCurrents) {
-			const index = run.elementNames.indexOf(current.name);
-			if (index < 0) continue;
-			out.push({
-				key: `i:${current.name}`,
-				label: current.label,
-				colour: current.colour,
-				samples: run.currents[index]
-			});
+		for (const { key, label, colour, terms } of app.sweepCurrents) {
+			if (terms.every((term) => !run.elementNames.includes(term.element)) && terms.length > 0) continue;
+			const samples = sumTerms(terms, run.elementNames, run.currents, run.values.length);
+			out.push({ key: `i:${key}`, label, colour, samples });
 		}
 		return out;
 	});

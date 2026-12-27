@@ -28,6 +28,7 @@ import { contactControlFrom, isHighAt, keptOperations } from './schematic/contac
 import { Acquisition, type DebugListener } from './acquire';
 import { liveChanges, type RetuneAt } from './retune';
 import { valueAt } from './measure';
+import { acTap, currentHandle, currentLabel, leadsOf, probeTerms, sumTerms, type Lead, type Term } from './current';
 import { nameRefusal } from './entry';
 import type { Capture } from './capture';
 import { Trace, endName, readEndName, wireRef, type EndToken, type JumperRef, type Step } from './trace';
@@ -167,6 +168,7 @@ import {
 	buildConnectivity,
 	netLabel,
 	openForPins,
+	pinKey,
 	pinPartition,
 	probePin,
 	swappable,
@@ -199,6 +201,19 @@ const NO_BOARD = later('There is no breadboard here.');
 const MID_DRAG = later('Finish the drag first.');
 /** Said for a board whose schematic is not drawn: it does not stand for the board. */
 export const CANNOT_DRAW = later('This board cannot be drawn as a schematic.');
+
+/** A current probe: the leads it is on and what of the run adds up to it. */
+export interface CurrentProbe {
+	key: string;
+	leads: Lead[];
+	terms: Term[];
+	/** The net the leads are on, and its node and logic net. */
+	netIndex: number;
+	analog?: string;
+	digital?: string;
+	label: string;
+	colour: string;
+}
 
 export interface ProbeInfo {
 	/** Stable handle: a grid point the net passes through. */
@@ -1359,6 +1374,58 @@ class AppState {
 		return out;
 	});
 
+	/** The current probes on the scope, coloured after the voltages. */
+	currentProbes = $derived.by((): CurrentProbe[] => {
+		const out: CurrentProbe[] = [];
+		for (const key of this.probes) {
+			const leads = leadsOf(key);
+			// One whose part is gone, or has no figure as drawn, is kept and not plotted.
+			const terms = leads && probeTerms(leads, this.schematic, this.compiled);
+			if (!leads || !terms) continue;
+			const net = this.compiled.connectivity.netOfPin.get(pinKey(leads[0].instance, leads[0].pin));
+			const names = net === undefined ? undefined : this.compiled.names.get(net);
+			out.push({
+				key,
+				leads,
+				terms,
+				netIndex: net ?? -1,
+				analog: names?.analog,
+				digital: names?.digital,
+				label: currentLabel(leads, this.schematic.instances),
+				colour: TRACE_COLOURS[(this.activeProbes.length + out.length) % TRACE_COLOURS.length]
+			});
+		}
+		return out;
+	});
+
+	/** What a frequency sweep is asked to read for the current probes. */
+	private acTaps = $derived(
+		this.currentProbes.flatMap((probe) => {
+			const tap = acTap(probe.leads, probe.terms, this.schematic, this.compiled);
+			return tap ? [{ key: probe.key, ...tap }] : [];
+		})
+	);
+
+	/** The current probes a frequency sweep has no figure for. */
+	unswept = $derived(this.currentProbes.filter((probe) => !this.acTaps.some((tap) => tap.key === probe.key)));
+
+	/** Put a current probe on these leads, or take it off. */
+	toggleCurrentProbe(leads: readonly Lead[]): void {
+		const handle = currentHandle(leads);
+		this.checkpoint();
+		this.probes = this.probes.includes(handle)
+			? this.probes.filter((k) => k !== handle)
+			: [...this.probes, handle];
+		this.keepCurrents();
+	}
+
+	/** Have the run keep the probed currents as far back as it keeps the voltages. */
+	private keepCurrents(): void {
+		if (!this.capture) return;
+		this.capture.tap(this.currentProbes.map(({ key, terms }) => ({ key, terms })));
+		this.result = this.capture.run();
+	}
+
 	/** The sources on the drawing a DC sweep can turn. */
 	dcSources = $derived(sweepSources(this.schematic, this.compiled.netlist));
 	/** The one it does turn. */
@@ -1379,9 +1446,20 @@ class AppState {
 		this.dcCurrents.map((name, k) => ({
 			name,
 			label: `I(${name})`,
-			colour: TRACE_COLOURS[(this.activeProbes.length + k) % TRACE_COLOURS.length]
+			colour: TRACE_COLOURS[(this.activeProbes.length + this.currentProbes.length + k) % TRACE_COLOURS.length]
 		}))
 	);
+
+	/** Every current the DC sweep plots: the probes, then the parts picked by name. */
+	sweepCurrents = $derived([
+		...this.currentProbes.map(({ key, label, colour, terms }) => ({ key, label, colour, terms })),
+		...this.plottedCurrents.map(({ name, label, colour }) => ({
+			key: name,
+			label,
+			colour,
+			terms: [{ element: name, factor: 1 }] as Term[]
+		}))
+	]);
 
 	selectedInstances = $derived(
 		this.schematic.instances.filter((i) => this.selection.includes(i.id))
@@ -4666,7 +4744,8 @@ class AppState {
 
 	/** Pick a few interesting nets so a freshly loaded circuit plots something. */
 	autoProbe(): void {
-		const chosen = this.interestingProbes();
+		// The current probes were put on by hand, and stay.
+		const chosen = [...this.interestingProbes(), ...this.probes.filter((k) => leadsOf(k))];
 		if (chosen.length === this.probes.length && chosen.every((probe, k) => probe === this.probes[k])) return;
 		// One step, like picking them by hand: Run probing an empty scope is an
 		// edit to the document, and undoing it is taking those probes back off.
@@ -5526,6 +5605,8 @@ class AppState {
 		if (!compiled.netlist) return `error:${compiled.errors.join('|')}`;
 		return JSON.stringify([
 			compiled.netlist,
+			// A sweep reads only the currents it was asked for, so a new probe is a new sweep.
+			this.analysis === 'frequency' ? this.acTaps : null,
 			this.analysis,
 			this.acStart,
 			this.acStop,
@@ -5572,7 +5653,12 @@ class AppState {
 		const time = nominal.time;
 		const low = new Map<string, Float64Array>();
 		const high = new Map<string, Float64Array>();
-		for (const [label, samples] of nominal.signals) {
+		const probed = this.currentProbes;
+		const currentsOf = (run: TransientRun) =>
+			probed.map(
+				({ key, terms }) => [key, sumTerms(terms, run.elementNames, run.currents, run.time.length)] as const
+			);
+		for (const [label, samples] of [...nominal.signals, ...currentsOf(nominal)]) {
 			low.set(label, Float64Array.from(samples));
 			high.set(label, Float64Array.from(samples));
 		}
@@ -5595,7 +5681,7 @@ class AppState {
 				// that oscillates is exactly what someone is looking for here.
 				continue;
 			}
-			for (const [label, samples] of run.signals) {
+			for (const [label, samples] of [...run.signals, ...currentsOf(run)]) {
 				const lo = low.get(label);
 				const hi = high.get(label);
 				if (!lo || !hi) continue;
@@ -5612,7 +5698,10 @@ class AppState {
 
 	/** The nodes and nets under a probe, by name. */
 	private watchedSignals(): string[] {
-		return this.activeProbes.flatMap((p) => [p.analog, p.digital].filter((s) => s !== undefined));
+		// The nets of the current probes too: an I²C pull-up's current has the edges.
+		return [...this.activeProbes, ...this.currentProbes].flatMap((p) =>
+			[p.analog, p.digital].filter((s) => s !== undefined)
+		);
 	}
 
 	/** Moved on by `discardRun`, so work belonging to a discarded run can tell. */
@@ -5676,7 +5765,9 @@ class AppState {
 				this.acResult = await runFrequencySweep(
 					withoutInitialConditions(compiled.netlist),
 					this.acStart,
-					this.acStop
+					this.acStop,
+					undefined,
+					this.acTaps
 				);
 				if (this.probes.length === 0) this.autoProbe();
 			} else if (this.analysis === 'dc') {
@@ -5763,6 +5854,7 @@ class AppState {
 		const capture = this.capture;
 		const acquiring = this.acquiring;
 		if (!capture || !acquiring) return;
+		capture.tap(this.currentProbes.map(({ key, terms }) => ({ key, terms })));
 		this.result = capture.run();
 		this.readMcus(acquiring);
 		this.readDisplays(acquiring);

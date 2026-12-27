@@ -191,7 +191,7 @@ class Trace {
 	) {
 		for (const led of leds) this.currents.set(this.element(led.name), []);
 		for (const signal of signals) {
-			if (signal.kind === 'current') this.currents.set(this.element(signal.part), []);
+			if (signal.kind === 'current') for (const { element } of signal.terms) this.currents.set(this.element(element), []);
 			else if (signal.kind === 'logic') this.nets.set(this.net(signal.net), { list: [], bursts: [] });
 			else for (const node of [signal.plus, signal.minus]) if (node !== null && node !== ZERO) this.nodes.set(this.node(node), []);
 		}
@@ -247,7 +247,11 @@ class Trace {
 		};
 		return {
 			read: (signal: Signal): Reading => {
-				if (signal.kind === 'current') return analog(current(signal.part), 'A');
+				if (signal.kind === 'current') {
+					const sum = new Float64Array(axis.length);
+					for (const { element, factor } of signal.terms) current(element).forEach((v, i) => (sum[i] += factor * v));
+					return analog(sum, 'A');
+				}
 				if (signal.kind === 'logic') return readLogic(this.nets.get(this.net(signal.net))!, from, to, asked);
 				const plus = node(signal.plus);
 				const minus = signal.minus === null ? null : node(signal.minus);

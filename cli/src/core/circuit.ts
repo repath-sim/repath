@@ -15,7 +15,7 @@ import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from 
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
 import { chipOf, definitionFor, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
-import { pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
+import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
 import {
 	isSymbol,
 	presetOf,
@@ -458,6 +458,8 @@ export function editCircuit(circuit: Circuit, patch: Patch, { redraw = false }: 
 	);
 	const wired = finish(parts, faults);
 	const probes = readProbes(patch.probes === undefined ? stillWatched(circuit, wired) : (patch.probes ?? undefined), wired, faults);
+	// The current probes are the app's: they stay while their parts do, unless the watched list is replaced.
+	const currents = patch.probes === undefined ? keptCurrents(circuit, parts) : [];
 	if (faults.length > 0) throw new Refusal(faults);
 
 	const was = wire(before, []);
@@ -466,7 +468,7 @@ export function editCircuit(circuit: Circuit, patch: Patch, { redraw = false }: 
 		return { text: inPlace(circuit, parts, patch.probes === undefined ? null : probes, run), notes: [] };
 	}
 	if (opened.breadboard) {
-		const text = replug(circuit, opened.breadboard, wired!, parts, patch, probes, run);
+		const text = replug(circuit, opened.breadboard, wired!, parts, patch, [...probes, ...currents], run);
 		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text))] };
 	}
 	const drawing = opened.schematic;
@@ -479,7 +481,21 @@ export function editCircuit(circuit: Circuit, patch: Patch, { redraw = false }: 
 	}
 	const { blocks, subcircuits } = document.schematic;
 	const drawn = { ...draw(wired!), ...(blocks ? { blocks } : {}), ...(subcircuits ? { subcircuits } : {}) };
-	return { text: serialize(drawn, probes, run), notes: [] };
+	return { text: serialize(drawn, [...probes, ...currents], run), notes: [] };
+}
+
+/** The current probes of the document on the parts that are still there, by their new ids. */
+function keptCurrents({ opened }: Circuit, parts: readonly PartIntent[]): string[] {
+	const names = new Map(opened.schematic.instances.map((i) => [i.id, i.name]));
+	const kept = new Set(parts.map((part) => part.name));
+	return opened.probes.flatMap((handle) => {
+		if (!handle.startsWith(CURRENT_PROBE)) return [];
+		const moved = mapProbePins(handle, (id, pin) => {
+			const name = names.get(id);
+			return name !== undefined && kept.has(name) ? probePin(partId(name), pin) : null;
+		});
+		return moved ?? [];
+	});
 }
 
 /** Change what is joined on a board, moving as little as that takes. */
@@ -534,10 +550,7 @@ function inPlace(circuit: Circuit, parts: readonly PartIntent[], probes: string[
 		return { ...migrated, id: instance.id, params: params.get(migrated.name) ?? migrated.params };
 	});
 	const ids = new Map(instances.map((instance) => [partId(instance.name), instance.id]));
-	const watched = probes?.map((probe) => {
-		const [, id, pin] = /^pin:(.*):([^:]*)$/.exec(probe)!;
-		return probePin(ids.get(id) ?? id, pin);
-	});
+	const watched = probes?.map((probe) => mapProbePins(probe, (id, pin) => probePin(ids.get(id) ?? id, pin))!);
 	return serializeDocument({
 		...document,
 		schematic: { ...document.schematic, instances },

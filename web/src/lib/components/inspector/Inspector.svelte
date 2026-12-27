@@ -7,6 +7,7 @@
 	import JumperPanel from './JumperPanel.svelte';
 	import NameField from './NameField.svelte';
 	import PartPanel from './PartPanel.svelte';
+	import WirePanel from './WirePanel.svelte';
 	import { hint, sectionTitle } from './styles';
 
 	/**
@@ -17,6 +18,9 @@
 	 */
 	const instance = $derived(app.selectedInstances.length === 1 ? app.selectedInstances[0] : null);
 	const count = $derived(app.selectedInstances.length);
+	const wire = $derived(
+		app.selection.length === 1 ? app.schematic.wires.find((w) => w.id === app.selection[0]) : undefined
+	);
 	const parts = $derived(app.schematic.instances.filter((i) => i.kind !== 'port').length);
 	const wires = $derived(app.schematic.wires.length);
 	const jumpers = $derived(app.onBoard ? (app.breadboard?.jumpers.length ?? 0) : 0);
@@ -55,6 +59,8 @@
 		</div>
 	{:else if app.selectedJumper}
 		<JumperPanel jumper={app.selectedJumper} />
+	{:else if wire}
+		<WirePanel {wire} />
 	{:else if instance}
 		{#key instance.id}
 			<PartPanel {instance} />

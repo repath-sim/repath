@@ -422,6 +422,15 @@ impl<T: Scalar> System<T> {
         &self.b
     }
 
+    /// Row `row` of `A·x − b`, as stamped since the last [`Self::clear`].
+    pub(crate) fn residual(&self, row: usize, x: &[T]) -> T {
+        let mut sum = -self.b[row];
+        for &(col, slot) in &self.rows[row] {
+            sum += self.values[slot] * x[col];
+        }
+        sum
+    }
+
     /// The entries holding something other than zero right now.
     fn nonzero_entries(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.at.iter().zip(&self.values).filter(|(_, v)| **v != T::ZERO).map(|(&at, _)| at)

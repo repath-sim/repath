@@ -1,13 +1,17 @@
 <script lang="ts">
 	import { Trash2 } from '@lucide/svelte';
-	import { t, tr } from '$lib/i18n';
+	import { say, t, tr } from '$lib/i18n';
 	import { Button, Pressable } from '$lib/ui';
 	import { JUMPER_INK } from '$lib/breadboard/draw';
 	import { socketPrint } from '$lib/breadboard/footprints';
 	import type { Jumper, LegEnd } from '$lib/breadboard/lower';
 	import { JUMPER_COLOURS } from '$lib/breadboard/stored';
+	import { holeKey } from '$lib/breadboard/lower';
+	import { wireLeads } from '$lib/current';
+	import { pointKey } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
-	import { fieldLabel, sectionTitle } from './styles';
+	import CurrentLeads from './CurrentLeads.svelte';
+	import { fieldLabel, hint, sectionTitle } from './styles';
 
 	/**
 	 * A jumper: where its ends are, and its colour. The colour is the
@@ -15,6 +19,23 @@
 	 * jumper drawn takes the one chosen here.
 	 */
 	let { jumper }: { jumper: Jumper } = $props();
+
+	/** The current through the jumper, found on the circuit the board makes. */
+	const current = $derived.by(() => {
+		const board = app.compiledBreadboard;
+		if (!board) return null;
+		const at = (end: LegEnd) => ('on' in end ? board.lowered.holes.get(holeKey(end.on, end.hole)) : undefined);
+		const [from, to] = [at(jumper.from), at(jumper.to)];
+		if (!from || !to) return null;
+		const [a, b] = [from, to].map((p) => pointKey(p.x, p.y));
+		// One end to a hole, so this is the one tie between the two.
+		const ties = board.lowered.ties.map(([p, q]) => ({
+			id: pointKey(p.x, p.y) === a && pointKey(q.x, q.y) === b ? jumper.id : undefined,
+			a: p,
+			b: q
+		}));
+		return wireLeads(board.lowered.schematic, board.compiled, jumper.id, ties);
+	});
 
 	/** An end as it is printed: a hole by its name, a socket by its part and print. */
 	function shown(end: LegEnd): string {
@@ -44,6 +65,11 @@
 			{/each}
 		</div>
 	</div>
+	{#if current && 'options' in current}
+		<CurrentLeads options={current.options} />
+	{:else if current}
+		<p class={hint}>{say(current.reason)}</p>
+	{/if}
 	<Button class="text-danger" disabled={app.locked || app.viewOnly} onclick={() => app.deleteSelection()}>
 		<Trash2 /> {t('Delete')} <kbd class="font-mono text-3xs text-muted">{t('Del')}</kbd>
 	</Button>

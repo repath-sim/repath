@@ -15,6 +15,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — Current on the scope
+
+**You can plot a current.** Select a part, a wire or a jumper, on the schematic
+or the breadboard, and put the current into a pin on the scope. It is in amperes
+on its own axis under the volts, positive into the named pin, with an arrow on
+the drawing where it is read. Measurements, the spectrum, both sweeps, links and
+saved files take it as they take a voltage, and the command line reads `I(R1.b)`.
+A DHT22 or an OLED that is not powered now also shows what its pull-ups take in
+at VCC.
+([#PRNUMBER](https://github.com/repath-sim/repath/pull/PRNUMBER))
+
 ### 27 December 2026 — Nothing lies on the board that is not on it
 
 **The Uno, batteries and modules stay off every board.** With two or three boards

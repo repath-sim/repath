@@ -18,8 +18,10 @@
 		playheadPixel,
 		scopeLayout,
 		splitBand,
-		settleReading
+		settleReading,
+		unitPanels
 	} from '$lib/plot-layout';
+	import { sumTerms } from '$lib/current';
 	import { watchPixelRatio } from '$lib/canvas/pixel-ratio';
 	import type { Burst, DigitalTransition, LogicState } from '$lib/engine';
 	import BodePlot from './BodePlot.svelte';
@@ -55,12 +57,16 @@
 	const analogProbes = $derived(app.activeProbes.filter((p) => p.analog && p.analog !== 'gnd'));
 	const digitalProbes = $derived(app.activeProbes.filter((p) => p.digital));
 
+	type Unit = 'V' | 'A';
+
 	interface Trace {
 		label: string;
 		colour: string;
+		unit: Unit;
 		samples: Float64Array;
-		/** The envelope of the samples the memory has let go, on the run's `older.time`. */
+		/** The envelope of the samples the memory has let go, and its time axis. */
 		older?: Float64Array;
+		olderTime?: Float64Array;
 		/** How far this signal moved across a tolerance sweep, if one was run. */
 		low?: Float64Array;
 		high?: Float64Array;
@@ -81,30 +87,52 @@
 		const run = app.result;
 		if (!run) return [];
 		const out: Trace[] = [];
+		// Only while it lines up. The tolerance band is a batch answer over one
+		// window, and a sweep that has rolled past that window shares no time
+		// axis with it — drawing it anyway would put the spread of one stretch of
+		// time underneath a trace from another.
+		const band = app.envelope?.time.length === run.time.length ? app.envelope : null;
+		const newest = run.time[run.time.length - 1] ?? 0;
+		const averaged = (digital: string | undefined) => {
+			const net = digital ? run.netNames.indexOf(digital) : -1;
+			const burst = net < 0 ? undefined : run.bursts?.[net]?.at(-1);
+			return burst !== undefined && burst.to >= newest - app.stopTime / 200;
+		};
 		for (const probe of analogProbes) {
 			const key = `v(${probe.analog})`;
 			const samples = run.signals.get(key);
 			if (!samples) continue;
-			// Only while it lines up. The tolerance band is a batch answer over one
-			// window, and a sweep that has rolled past that window shares no time
-			// axis with it — drawing it anyway would put the spread of one stretch of
-			// time underneath a trace from another.
-			const band = app.envelope?.time.length === run.time.length ? app.envelope : null;
 			const knobs = app.channels[probe.key] ?? { gain: 1, offset: 0 };
-			const net = probe.digital ? run.netNames.indexOf(probe.digital) : -1;
-			const burst = net < 0 ? undefined : run.bursts?.[net]?.at(-1);
-			const newest = run.time[run.time.length - 1] ?? 0;
 			out.push({
 				label: probe.label,
 				colour: probe.colour,
+				unit: 'V',
 				samples,
 				older: run.older?.signals[run.unknownNames.indexOf(key)],
+				olderTime: run.older?.time,
 				low: band?.low.get(key),
 				high: band?.high.get(key),
 				gain: knobs.gain,
 				offset: knobs.offset,
 				key: probe.key,
-				averaged: burst !== undefined && burst.to >= newest - app.stopTime / 200
+				averaged: averaged(probe.digital)
+			});
+		}
+		for (const probe of app.currentProbes) {
+			const knobs = app.channels[probe.key] ?? { gain: 1, offset: 0 };
+			out.push({
+				label: probe.label,
+				colour: probe.colour,
+				unit: 'A',
+				samples: sumTerms(probe.terms, run.elementNames, run.currents, run.time.length),
+				older: run.olderCurrents?.byKey.get(probe.key),
+				olderTime: run.olderCurrents?.time,
+				low: band?.low.get(probe.key),
+				high: band?.high.get(probe.key),
+				gain: knobs.gain,
+				offset: knobs.offset,
+				key: probe.key,
+				averaged: averaged(probe.digital)
 			});
 		}
 		return out;
@@ -344,11 +372,13 @@
 	 * keeps the close-up, and the gain knob is there for anyone who wants the
 	 * ripple on a rail.
 	 */
-	function windowFor(lo: number, hi: number) {
-		if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { lo: -1, hi: 1 };
+	function windowFor(lo: number, hi: number, unit: Unit) {
+		// What is drawn around nothing: a volt, or two microamperes.
+		const idle = unit === 'V' ? { least: 1e-12, half: 0.5 } : { least: 1e-9, half: 1e-6 };
+		if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { lo: -2 * idle.half, hi: 2 * idle.half };
 		const level = Math.max(Math.abs(lo), Math.abs(hi));
-		if (hi - lo < Math.max(level * 0.01, 1e-12)) {
-			if (level < 1e-12) return { lo: -0.5, hi: 0.5 };
+		if (hi - lo < Math.max(level * 0.01, idle.least)) {
+			if (level < idle.least) return { lo: -idle.half, hi: idle.half };
 			lo = Math.min(lo, 0);
 			hi = Math.max(hi, 0);
 		}
@@ -369,29 +399,38 @@
 		return time ? visibleRange(time, span.from, span.to) : { start: 0, end: 0 };
 	});
 
-	/** The points of the envelope the window covers, short of where the samples begin. */
-	const visibleOlder = $derived.by(() => {
-		const older = app.result?.older;
+	/** The points of an envelope the window covers, short of where the samples begin. */
+	function olderRange(time: Float64Array | undefined) {
 		const first = app.result?.time[0];
-		if (!older || first === undefined || span.from >= first) return { start: 0, end: 0 };
-		const range = visibleRange(older.time, span.from, Math.min(span.to, first));
+		if (!time || first === undefined || span.from >= first) return { start: 0, end: 0 };
+		const range = visibleRange(time, span.from, Math.min(span.to, first));
 		let end = range.end;
-		while (end > range.start && older.time[end - 1] >= first) end--;
+		while (end > range.start && time[end - 1] >= first) end--;
 		return { start: range.start, end };
-	});
+	}
+	const visibleOlder = $derived(olderRange(app.result?.older?.time));
+	const visibleOlderCurrents = $derived(olderRange(app.result?.olderCurrents?.time));
 
 	/**
-	 * Range of one trace on its own, padded so nothing touches its band edge.
+	 * One range for some traces of one unit.
 	 *
 	 * Of what is on screen, not of everything in memory: a scope's autoset
 	 * scales what it is showing, and a spike that has scrolled off the left
 	 * should not keep the trace squashed.
 	 */
-	function spanOf(series: Array<Float64Array | undefined>, older: Float64Array | undefined) {
+	function spanOf(of: readonly Trace[], unit: Unit) {
 		const into = { lo: Infinity, hi: -Infinity };
-		for (const s of series) extent(s, visible.start, visible.end, into);
-		extent(older, visibleOlder.start, visibleOlder.end, into);
-		return windowFor(into.lo, into.hi);
+		for (const trace of of) {
+			// The band too, or a sweep whose corners leave the nominal window would
+			// be drawn flat against the frame — which reads as "it stays inside"
+			// when what happened is that the plot ran out of room.
+			for (const series of [trace.samples, trace.low, trace.high]) {
+				extent(series, visible.start, visible.end, into);
+			}
+			const older = unit === 'V' ? visibleOlder : visibleOlderCurrents;
+			extent(trace.older, older.start, older.end, into);
+		}
+		return windowFor(into.lo, into.hi, unit);
 	}
 
 	/**
@@ -411,6 +450,7 @@
 				key: t.key,
 				label: t.label,
 				colour: t.colour,
+				unit: t.unit,
 				averaged: t.averaged,
 				m: measureVisible(run.time, t.samples, span.from, span.to)
 			}))
@@ -464,21 +504,18 @@
 	const sourceItems = $derived(traces.map((t, i) => ({ value: String(i), label: t.label })));
 
 	/** One range per trace, for when they are drawn separated: nothing to read through otherwise. */
-	const lanes = $derived(separate ? traces.map((t) => spanOf([t.samples, t.low, t.high], t.older)) : []);
+	const lanes = $derived(separate ? traces.map((t) => spanOf([t], t.unit)) : []);
 
-	/** Vertical range of the analog traces, padded so nothing touches the frame. */
-	const range = $derived.by(() => {
-		const into = { lo: Infinity, hi: -Infinity };
-		for (const trace of traces) {
-			// The band too, or a sweep whose corners leave the nominal window would
-			// be drawn flat against the frame — which reads as "it stays inside"
-			// when what happened is that the plot ran out of room.
-			for (const series of [trace.samples, trace.low, trace.high]) {
-				extent(series, visible.start, visible.end, into);
-			}
-			extent(trace.older, visibleOlder.start, visibleOlder.end, into);
-		}
-		return windowFor(into.lo, into.hi);
+	/** The units plotted, volts first: a panel each. Volts alone with nothing plotted. */
+	const units = $derived.by((): Unit[] => {
+		const out = (['V', 'A'] as const).filter((unit) => traces.some((t) => t.unit === unit));
+		return out.length > 0 ? out : ['V'];
+	});
+
+	/** Vertical range of each unit's traces, padded so nothing touches the frame. */
+	const ranges = $derived({
+		V: spanOf(traces.filter((t) => t.unit === 'V'), 'V'),
+		A: spanOf(traces.filter((t) => t.unit === 'A'), 'A')
 	});
 
 	function niceStep(span: number, target: number): number {
@@ -625,10 +662,12 @@
 		// have the whole plot and one range; separated, a band each and their own.
 		// Worked out once a paint and not for every point: each point of each trace
 		// asks, and built there they were a large part of what a paint cost.
+		const panels = unitPanels(plot, units.length);
 		const bands = traces.map((t, index) => {
+			const panel = panels[units.indexOf(t.unit)];
 			const band = separate
 				? { ...splitBand(plot, index, traces.length, FONT_PX + 3), span: lanes[index] }
-				: { top: plot.y, h: plot.h, span: range, name: null };
+				: { top: panel.y, h: panel.h, span: ranges[t.unit], name: null };
 			return { ...band, centre: (band.span.lo + band.span.hi) / 2, gain: t.gain, offset: t.offset };
 		});
 		const mapY = (index: number, v: number) => {
@@ -648,19 +687,24 @@
 		ctx.lineWidth = 1;
 		ctx.font = `${FONT_PX}px ${colour('--font-mono') || 'monospace'}`;
 
-		const vStep = niceStep(range.hi - range.lo, 5);
 		ctx.textAlign = 'right';
 		ctx.textBaseline = 'middle';
-		for (const v of hasAnalog && !separate ? ticks(range.lo, range.hi, vStep) : []) {
-			const y = axisY(range, plot, v);
-			if (y < plot.y - 0.5 || y > plot.y + plot.h + 0.5) continue;
-			ctx.beginPath();
-			ctx.moveTo(plot.x, y);
-			ctx.lineTo(plot.x + plot.w, y);
-			ctx.strokeStyle = v === 0 ? colour('--scope-axis') : colour('--scope-grid');
-			ctx.stroke();
-			ctx.fillStyle = colour('--label-dim');
-			ctx.fillText(formatWithUnit(v, 'V', 3), plot.x - 8, y);
+		for (const [i, unit] of (hasAnalog && !separate ? units : []).entries()) {
+			const panel = panels[i];
+			const range = ranges[unit];
+			// Fewer in a panel that shares the height, so the labels do not touch.
+			const most = units.length > 1 ? Math.min(5, Math.max(2, Math.floor(panel.h / 24))) : 5;
+			for (const v of ticks(range.lo, range.hi, niceStep(range.hi - range.lo, most))) {
+				const y = axisY(range, panel, v);
+				if (y < panel.y - 0.5 || y > panel.y + panel.h + 0.5) continue;
+				ctx.beginPath();
+				ctx.moveTo(panel.x, y);
+				ctx.lineTo(panel.x + panel.w, y);
+				ctx.strokeStyle = v === 0 ? colour('--scope-axis') : colour('--scope-grid');
+				ctx.stroke();
+				ctx.fillStyle = colour('--label-dim');
+				ctx.fillText(formatWithUnit(v, unit, 3), panel.x - 8, y);
+			}
 		}
 
 		// As many as have room to be read, six at the most.
@@ -726,8 +770,9 @@
 			ctx.beginPath();
 			let line = decimate(run.time, trace.samples, start, end, toX);
 			// What the memory let go runs on into what it kept, as one trace.
-			if (run.older && trace.older) {
-				line = decimate(run.older.time, trace.older, visibleOlder.start, visibleOlder.end, toX).concat(line);
+			if (trace.olderTime && trace.older) {
+				const older = trace.unit === 'V' ? visibleOlder : visibleOlderCurrents;
+				line = decimate(trace.olderTime, trace.older, older.start, older.end, toX).concat(line);
 			}
 			for (let i = 0; i < line.length; i += 2) {
 				const y = mapY(index, line[i + 1]);
@@ -753,9 +798,9 @@
 					return;
 				}
 				ctx.textBaseline = 'top';
-				ctx.fillText(formatWithUnit(b.span.hi, 'V', 3), plot.x - 8, b.top);
+				ctx.fillText(formatWithUnit(b.span.hi, trace.unit, 3), plot.x - 8, b.top);
 				ctx.textBaseline = 'bottom';
-				ctx.fillText(formatWithUnit(b.span.lo, 'V', 3), plot.x - 8, b.top + b.h);
+				ctx.fillText(formatWithUnit(b.span.lo, trace.unit, 3), plot.x - 8, b.top + b.h);
 				ctx.textAlign = 'left';
 				ctx.textBaseline = 'top';
 				ctx.fillText(fitLabel(trace.label, plot.w - 12, textWidth), plot.x + 6, b.name);
@@ -1026,18 +1071,19 @@
 			// the person was after; dividing it out by hand is the step that gets
 			// skipped.
 			rate: delta !== null && Math.abs(delta) > 1e-15 ? 1 / Math.abs(delta) : null,
-			values: traces.map((t) => ({
-				key: t.key,
-				label: t.label,
-				colour: t.colour,
-				text: formatWithUnit(settleReading(t.samples[here], range.hi - range.lo), 'V', 4),
-				// The change between the two, which is the number nobody wants to do
-				// by subtracting two readings they wrote down.
-				delta:
-					there === null
-						? null
-						: formatWithUnit(settleReading(t.samples[here] - t.samples[there], range.hi - range.lo), 'V', 4)
-			})),
+			values: traces.map((t) => {
+				const read = (value: number) =>
+					formatWithUnit(settleReading(value, ranges[t.unit].hi - ranges[t.unit].lo), t.unit, 4);
+				return {
+					key: t.key,
+					label: t.label,
+					colour: t.colour,
+					text: read(t.samples[here]),
+					// The change between the two, which is the number nobody wants to do
+					// by subtracting two readings they wrote down.
+					delta: there === null ? null : read(t.samples[here] - t.samples[there])
+				};
+			}),
 			// And the logic lanes, which read nothing at all until now: a lane is two
 			// levels and a label, so "is that a one, and what is a one here" was a
 			// question the panel underneath the trace could not answer.
@@ -1179,7 +1225,7 @@
 			app.result,
 			traces,
 			digitalTraces,
-			range,
+			ranges,
 			lanes,
 			visible,
 			separate,
@@ -1233,7 +1279,7 @@
 			<p class="empty">
 				{app.running ? t('Simulating…') : t('Press Run to simulate.')}
 			</p>
-		{:else if app.activeProbes.length === 0}
+		{:else if app.activeProbes.length + app.currentProbes.length === 0}
 			<p class="empty">{t('Tick a net to plot it.')}</p>
 		{/if}
 
@@ -1292,6 +1338,7 @@
 			to={fftSpan.to}
 			whole={fftSpan.whole}
 			colour={spectrumOf?.colour ?? 'currentColor'}
+			unit={spectrumOf?.unit ?? 'V'}
 			sources={sourceItems}
 		/>
 	{/if}
@@ -1320,6 +1367,7 @@
 				sources={sourceItems}
 				status={triggerFrame?.status ?? null}
 				resolved={triggerLevels}
+				unit={traces[triggerIndex]?.unit ?? 'V'}
 				{arm}
 			/>
 		{/if}
@@ -1336,11 +1384,11 @@
 						<span class="who" style:color={row.colour}>{row.label}</span>
 						<dl>
 							<dt>{tc('measure', 'pk-pk')}</dt>
-							<dd>{formatWithUnit(m.peakToPeak, 'V', 3)}</dd>
+							<dd>{formatWithUnit(m.peakToPeak, row.unit, 3)}</dd>
 							<dt>{tc('measure', 'mean')}</dt>
-							<dd>{formatWithUnit(m.mean, 'V', 3)}</dd>
+							<dd>{formatWithUnit(m.mean, row.unit, 3)}</dd>
 							<dt>{tc('measure', 'rms')}</dt>
-							<dd>{formatWithUnit(m.rms, 'V', 3)}</dd>
+							<dd>{formatWithUnit(m.rms, row.unit, 3)}</dd>
 							{#if m.frequency !== null && m.period !== null}
 								<dt>{tc('measure', 'freq')}</dt>
 								<dd>{formatWithUnit(m.frequency, 'Hz', 3)}</dd>

@@ -14,6 +14,7 @@
  * about.
  */
 
+import { sumTerms, type Term } from './current';
 import type { Burst, Chunk, DigitalTransition, LogicState, PartFailure, TransientRun } from './engine';
 
 /**
@@ -92,6 +93,12 @@ class Channel {
 	get view(): Float64Array {
 		return this.data.subarray(0, this.length);
 	}
+}
+
+/** A probed current: the probe's key and the element currents that make it up. */
+export interface Tap {
+	key: string;
+	terms: readonly Term[];
 }
 
 /**
@@ -228,6 +235,8 @@ export class Capture {
 	private readonly envelope: Envelope;
 	/** The window the screen shows, in seconds: what the envelope is to reach across. Zero for no envelope. */
 	window = 0;
+	/** The same for the sums of currents that are probed, or null with none. */
+	private tapped: { id: string; taps: readonly Tap[]; envelope: Envelope } | null = null;
 	/** Per net, the instant its transitions are complete from: older ones were over `EDGE_DEPTH`. */
 	private readonly complete: number[];
 	/** The nets whose newest transition belongs to `hold`, or null with nothing held. */
@@ -274,6 +283,10 @@ export class Capture {
 	add(chunk: Chunk): void {
 		this.release();
 		if (this.window > 0) this.envelope.add(chunk.time, chunk.signalsByIndex, this.window);
+		if (this.window > 0 && this.tapped) {
+			const sums = this.sums(this.tapped.taps, chunk.currents, chunk.time.length);
+			this.tapped.envelope.add(chunk.time, sums, this.window);
+		}
 		this.times.append(chunk.time);
 		for (let i = 0; i < this.signals.length; i++) {
 			this.signals[i].append(chunk.signalsByIndex[i] ?? new Float64Array(0));
@@ -401,6 +414,35 @@ export class Capture {
 		return { ...this.envelope.view, from };
 	}
 
+	private sums(taps: readonly Tap[], currents: readonly Float64Array[], length: number): Float64Array[] {
+		return taps.map((tap) => sumTerms(tap.terms, this.elementNames, currents, length));
+	}
+
+	/**
+	 * Keep an envelope of these sums of currents too. It starts from the samples
+	 * still held: what was let go before was not being kept.
+	 */
+	tap(taps: readonly Tap[]): void {
+		const id = JSON.stringify(taps);
+		if (id === (this.tapped?.id ?? '[]')) return;
+		this.tapped = null;
+		this.cached = null;
+		if (taps.length === 0) return;
+		const envelope = new Envelope(taps.length);
+		if (this.window > 0 && this.times.length > 0) {
+			const held = this.currentChannels.map((c) => c.view);
+			envelope.add(this.times.view, this.sums(taps, held, this.times.length), this.window);
+		}
+		this.tapped = { id, taps, envelope };
+	}
+
+	private olderCurrents(): TransientRun['olderCurrents'] {
+		const from = this.tapped?.envelope.earliest;
+		if (!this.tapped || from === undefined || from >= this.earliest) return undefined;
+		const { time, signals } = this.tapped.envelope.view;
+		return { time, byKey: new Map(this.tapped.taps.map((tap, k) => [tap.key, signals[k]])) };
+	}
+
 	/** Everything remembered, in the shape a finished run has. */
 	run(): TransientRun {
 		if (this.cached) return this.cached;
@@ -421,7 +463,8 @@ export class Capture {
 			failures: this.failures,
 			stats: { ...this.stats },
 			elapsedMs: this.elapsedMs,
-			older: this.older()
+			older: this.older(),
+			olderCurrents: this.olderCurrents()
 		};
 		return this.cached;
 	}

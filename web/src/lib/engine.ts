@@ -114,6 +114,8 @@ export interface TransientRun {
 	 * far back it is sure to reach. For drawing only.
 	 */
 	older?: { time: Float64Array; signals: Float64Array[]; from: number };
+	/** The same for the probed currents, by probe, on a time axis of its own. */
+	olderCurrents?: { time: Float64Array; byKey: Map<string, Float64Array> };
 	/** Wall-clock milliseconds spent inside the engine. */
 	elapsedMs: number;
 }
@@ -621,21 +623,32 @@ export interface FrequencyRun {
 	magnitude: Float64Array[];
 	/** Phase in degrees per unknown, already unwrapped. */
 	phase: Float64Array[];
+	/** The probed currents that were asked for and could be read, by probe. */
+	currents: Map<string, { magnitude: Float64Array; phase: Float64Array }>;
 	elapsedMs: number;
+}
+
+/** A current to read in a sweep: what flows into these elements at this node. */
+export interface AcTap {
+	key: string;
+	elements: string[];
+	node: string;
 }
 
 export async function runFrequencySweep(
 	netlist: unknown,
 	startHz: number,
 	stopHz: number,
-	pointsPerDecade = 20
+	pointsPerDecade = 20,
+	taps: readonly AcTap[] = []
 ): Promise<FrequencyRun> {
 	await ensureEngine();
 
 	let run;
 	try {
 		const started = performance.now();
-		run = sweep(JSON.stringify(netlist), startHz, stopHz, pointsPerDecade);
+		const asked = taps.length > 0 ? JSON.stringify(taps) : undefined;
+		run = sweep(JSON.stringify(netlist), startHz, stopHz, pointsPerDecade, asked);
 		const elapsedMs = performance.now() - started;
 
 		const meta = JSON.parse(run.meta()) as {
@@ -643,7 +656,13 @@ export async function runFrequencySweep(
 			node_count: number;
 			point_count: number;
 		};
+		const currents: FrequencyRun['currents'] = new Map();
+		taps.forEach((tap, i) => {
+			const magnitude = run!.currentMagnitude(i);
+			if (magnitude.length > 0) currents.set(tap.key, { magnitude, phase: run!.currentPhase(i) });
+		});
 		return {
+			currents,
 			frequencies: run.frequencies(),
 			unknownNames: meta.names,
 			nodeCount: meta.node_count,

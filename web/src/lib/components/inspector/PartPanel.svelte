@@ -27,6 +27,8 @@
 	import NameField from './NameField.svelte';
 	import McuPanel from './McuPanel.svelte';
 	import BuzzerPanel from './BuzzerPanel.svelte';
+	import CurrentLeads from './CurrentLeads.svelte';
+	import { probedPins } from '$lib/current';
 	import MemoryContents from './MemoryContents.svelte';
 	import ParamField from './ParamField.svelte';
 	import SpiceCard from './SpiceCard.svelte';
@@ -35,6 +37,12 @@
 	let { instance }: { instance: Instance } = $props();
 
 	const def = $derived(definitionFor(instance));
+	/** The leads whose current can go on the scope. */
+	const currentLeads = $derived(
+		app.depth > 0
+			? []
+			: probedPins(instance, app.compiled).map((pin) => [{ instance: instance.id, pin }])
+	);
 
 	const shown = $derived(
 		def.params.filter((param) => !param.hidden && isParamVisible(param, instance.params))
@@ -340,6 +348,10 @@
 		{#key instance.id}
 			<SpiceCard {instance} label={def.label} />
 		{/key}
+	{/if}
+
+	{#if currentLeads.length > 0}
+		<CurrentLeads options={currentLeads} />
 	{/if}
 
 	<!-- The schematic drawn from a board and the 3D board are only looked at: a part is turned or taken away on the flat board. -->

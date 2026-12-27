@@ -24,6 +24,7 @@
 	import type { Point } from '$lib/schematic/model';
 	import { netLabel } from '$lib/schematic/nets';
 	import { app } from '$lib/state.svelte';
+	import { currentMarks } from '$lib/current';
 	import { formatWithUnit } from '$lib/units';
 
 	/** The table and the margin around it where a part or jumper is still picked. */
@@ -82,6 +83,7 @@
 	const faultNets = $derived(new Set(app.failure?.nets ?? []));
 	const faultParts = $derived(new Set(app.failure?.parts ?? []));
 	const selection = $derived(new Set(app.selection));
+	const marks = $derived(currentMarks(app.currentProbes));
 
 	function view(): BreadboardView | null {
 		if (!app.breadboard || !table || !compiled || !theme) return null;
@@ -95,6 +97,7 @@
 			faultNets,
 			faultParts,
 			selection,
+			currentMarks: marks,
 			mistakes: app.boardMistakes,
 			hoverMistake: app.hoverMistake
 		};
@@ -280,7 +283,7 @@
 	});
 
 	$effect(() => {
-		void [app.hoverNet, faultNets, faultParts, compiled, selection, drawnText(app.schematic), app.boardMistakes, app.hoverMistake];
+		void [app.hoverNet, faultNets, faultParts, compiled, selection, marks, drawnText(app.schematic), app.boardMistakes, app.hoverMistake];
 		editor?.invalidate('board', 'voltages', 'parts', 'dynamic');
 	});
 
