@@ -12,11 +12,13 @@
 import { voltageColour } from '../../schematic/animate';
 import type { Rect } from '../../canvas/geometry';
 import type { Painter } from '../../canvas/painter';
-import { CHAR, CRACK, SCREENS, drawFace, pixelsAt, screenKey } from '../../schematic/dynamic';
+import { boltAcross } from '../../schematic/burnout';
+import { SCREENS, drawFace, pixelsAt, screenKey } from '../../schematic/dynamic';
 import { ledColour, lightLevel } from '../../schematic/led';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
 import { facesOf, uprightOf, type LiveBoard } from '../draw';
+import { BOARD_COLOURS } from '../colours';
 import type { Breadboard } from '../lower';
 import { SKIN, pieceTriangles, type Piece } from './pieces';
 import type { BoardScene } from './scene';
@@ -57,7 +59,7 @@ export interface LiveLook {
 	holes: Map<string, string>;
 	glows: Glow[];
 	screens: Screen[];
-	/** Drawn besides: the crack in a burnt LED. */
+	/** Drawn besides: the bolt through a burnt LED. */
 	extras: Piece[];
 	/** How lit each light is, 0 for one that is not: `D1`, or `U1.L` for a board's own. */
 	lit: Map<string, number>;
@@ -95,27 +97,37 @@ const BOARD_HALO = { from: 2.5 * MM, more: 3.5 * MM };
 /** An addressable LED is brighter than either, and its neighbour is a few millimetres off. */
 const PIXEL_HALO = { from: 3 * MM, more: 5 * MM };
 
-/** A crack over the top of a burnt lens: a thin line a little off its surface. */
-function crack(top: Vec3, radius: number): Piece {
-	const r = radius + 0.15 * MM;
-	// Along a great arc over the dome, stepping from side to side.
-	const steps: ReadonlyArray<readonly [number, number]> = [
-		[-55, -0.3],
-		[-25, 0.25],
-		[0, -0.1],
-		[25, 0.3],
-		[55, -0.2]
-	];
-	const path = steps.map(([degrees, aside]): Vec3 => {
-		const a = (degrees * Math.PI) / 180;
-		return [top[0] + r * Math.sin(a), top[1] + r * Math.cos(a) * Math.cos(aside), top[2] + r * Math.cos(a) * Math.sin(aside)];
+/** How many straight steps each stretch of the bolt takes over the dome. */
+const BOLT_STEPS = 4;
+
+/**
+ * The bolt over the top of a burnt lens, the symbol's own, across the way the
+ * current went: a line a little off its surface, from above the same figure
+ * the flat board has.
+ */
+function boltOver(dome: Vec3, radius: number, pieces: readonly Piece[]): Piece {
+	const r = radius + 0.1 * MM;
+	// Its two legs come first, and go into the lens on either side of its middle.
+	const [from, to] = pieces.flatMap((piece) => (piece.shape === 'tube' ? [piece.geometry.path[piece.geometry.path.length - 1]] : []));
+	const span = Math.hypot(to[0] - from[0], to[2] - from[2]) || 1;
+	const [wx, wz] = [(to[0] - from[0]) / span, (to[2] - from[2]) / span];
+	const points = boltAcross(radius);
+	const path: Vec3[] = [];
+	points.forEach((point, i) => {
+		const next = points[i + 1];
+		for (let step = 0; step < (next ? BOLT_STEPS : 1); step++) {
+			const t = step / BOLT_STEPS;
+			const x = next ? point.x + (next.x - point.x) * t : point.x;
+			const y = next ? point.y + (next.y - point.y) * t : point.y;
+			path.push([dome[0] + x * wx - y * wz, dome[1] + Math.sqrt(Math.max(r * r - x * x - y * y, 0)), dome[2] + x * wz + y * wx]);
+		}
 	});
 	return {
 		shape: 'tube',
-		geometry: { path, radius: 0.15 * MM, sides: 4 },
+		geometry: { path, radius: 0.3 * MM, sides: 4 },
 		at: { position: [0, 0, 0] },
 		material: 'mark',
-		colour: CRACK
+		colour: BOARD_COLOURS.bolt
 	};
 }
 
@@ -164,9 +176,9 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			if (burn && live.time >= burn.time) {
 				// The failure is a fact about the circuit, not a lighting effect: shown whatever the light toggle says.
 				item.pieces.forEach((piece, i) => {
-					if (piece.role === 'lens') change(item.id, i, { ...piece, colour: CHAR });
+					if (piece.role === 'lens') change(item.id, i, { ...piece, colour: BOARD_COLOURS.burntLens });
 				});
-				if (dome?.shape === 'sphere') look.extras.push(crack(dome.at.position, dome.geometry.radius));
+				if (dome?.shape === 'sphere') look.extras.push(boltOver(dome.at.position, dome.geometry.radius, item.pieces));
 				look.lit.set(instance.name, 0);
 				continue;
 			}
@@ -268,7 +280,7 @@ export function livePieces(look: LiveLook, item: { id: string; pieces: readonly 
 	return changed ? item.pieces.map((piece, i) => changed.get(i) ?? piece) : [...item.pieces];
 }
 
-/** How many triangles the run adds to a frame: two a glow and two a display, the cracks, and each lit lens a second time, for its light. */
+/** How many triangles the run adds to a frame: two a glow and two a display, the bolts, and each lit lens a second time, for its light. */
 export function liveTriangles(look: LiveLook): number {
 	let count = 2 * (look.glows.length + look.screens.length);
 	for (const piece of look.extras) count += pieceTriangles(piece);

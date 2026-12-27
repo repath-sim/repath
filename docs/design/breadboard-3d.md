@@ -681,8 +681,8 @@ computed.
   the camera, additive, with a soft round texture, sized and faded as
   `drawLight` sizes its halo. A second faint quad lies on the board under
   the LED, so the light seems to land on something.
-- **A burnt LED** has a charred lens with a crack, whatever the light toggle
-  says, as now: it is a fact about the circuit.
+- **A burnt LED** has a grey lens with the bolt of its symbol over it, whatever
+  the light toggle says: it is a fact about the circuit.
 - **The Uno's L and ON** glow from `lights` and `segmentCurrent`, through
   the brightness function `drawBoardLights` uses, moved out so both call it.
 - **A push button's cap** is 0.6 mm lower while it is in `live.pressed`. The
