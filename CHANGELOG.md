@@ -26,6 +26,20 @@ A DHT22 or an OLED that is not powered now also shows what its pull-ups take in
 at VCC.
 ([#PRNUMBER](https://github.com/repath-sim/repath/pull/PRNUMBER))
 
+### 27 December 2026 — A logic analyzer in the scope
+
+**The scope reads I²C, SPI and serial for you.** Click *decode* and select the bus
+it found by the pins, or select the lines yourself. The bytes are boxes under the
+logic lanes and a list beside them; click a byte and the plot goes to it. A byte
+that was not acknowledged, and a serial character with a framing or parity error,
+are red. An agent gets the same with `decode` in `simulate`, and the command line
+with `repath run --decode`.
+
+**The logic lanes keep every edge.** At a short window, a fast bus was sometimes
+drawn as one solid band. And with a window over 10 ms, where I²C is not drawn, the
+scope now says so and offers to set 10 ms.
+([#199](https://github.com/repath-sim/repath/pull/199))
+
 ### 27 December 2026 — Nothing lies on the board that is not on it
 
 **The Uno, batteries and modules stay off every board.** With two or three boards

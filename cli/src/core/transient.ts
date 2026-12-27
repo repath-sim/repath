@@ -9,7 +9,8 @@ import { serialPortName } from '$lib/schematic/serial';
 import { appendSerial } from '$lib/serial-log';
 import { formatWithUnit } from '$lib/units';
 import { planActions } from './actions';
-import type { Circuit } from './circuit';
+import { decodedNets, heardPins, planDecoding, readBuses, type DecodedReport } from './decoding';
+import { hearing, type Circuit } from './circuit';
 import { choices, Refusal, type Fault } from './faults';
 import { held, mustFit, type Held } from './limits';
 import { quantity, readWanted, SIGNAL_LIMIT, type Asked } from './question';
@@ -69,6 +70,8 @@ export interface TransientAnswer {
 	burned_out?: Array<{ part: string; time_s: number; peak_a: number; rated_a: number }>;
 	/** What each program had to say, for those that said something. */
 	chips?: Record<string, ChipReport>;
+	/** What was asked to be read off the buses. */
+	decoded?: DecodedReport[];
 }
 
 /** Asked between slices of a run: why it should stop, or null to go on. */
@@ -80,7 +83,13 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 	const faults: Fault[] = [];
 	const stop = quantity(asked, 'stop', 's', faults) ?? circuit.opened.stopTime;
 	const from = quantity(asked, 'from', 's', faults) ?? 0;
-	const step = quantity(asked, 'max_step', 's', faults) ?? stepFor(circuit, stop);
+	const set = quantity(asked, 'max_step', 's', faults);
+	// An I²C bus is on its wires only where the step can show it.
+	const i2c = (asked.decode ?? []).some((bus) => /^\s*i2c\b/i.test(bus));
+	const step = set ?? (i2c ? Math.min(stepFor(circuit, stop), I2C_DRAWN_STEP) : stepFor(circuit, stop));
+	if (i2c && set !== undefined && set > I2C_DRAWN_STEP) {
+		faults.push({ code: 'out_of_range', at: 'max_step', message: `To decode I²C it has to be ${formatWithUnit(I2C_DRAWN_STEP, 's')} or less.` });
+	}
 	if (!(stop > 0)) faults.push({ code: 'out_of_range', at: 'stop', message: 'It has to be above zero.' });
 	else if (!(from >= 0 && from < stop)) {
 		faults.push({ code: 'out_of_range', at: 'from', message: `It has to be from 0 to before the end, ${formatWithUnit(stop, 's')}.` });
@@ -94,13 +103,16 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		faults.push({ code: 'unknown_part', at: `limits.${i}.signal`, message: `There is no LED ${signal}.`, ...choices(signal, names) });
 	});
 	const works = planActions(circuit, asked.actions ?? [], stop, faults);
+	const buses = planDecoding(circuit, asked.decode ?? [], faults);
 	if (faults.length > 0) throw new Refusal(faults);
 	const signals = readSignals(circuit, wanted.signals);
 	mustFit(wanted.limits, signals);
 
 	let run: LiveRun;
 	try {
-		run = new LiveRun(circuit.compiled.netlist, step);
+		const heard = heardPins(circuit, buses);
+		const netlist = heard.size > 0 ? hearing(circuit, heard).netlist! : circuit.compiled.netlist;
+		run = new LiveRun(netlist, step);
 	} catch (cause) {
 		return failed(circuit, cause);
 	}
@@ -109,14 +121,16 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		// An I²C bus is drawn on its wires only when one of them is measured, and
 		// the step is fine enough to show it.
 		if (step <= I2C_DRAWN_STEP) {
-			run.watch(
-				signals.flatMap((s) =>
+			run.watch([
+				...signals.flatMap((s) =>
 					s.kind === 'logic' ? [s.net] : s.kind === 'current' ? [] : [s.plus, s.minus].filter((n) => n !== null)
-				)
-			);
+				),
+				...decodedNets(buses)
+			]);
 		}
+		run.keepEdges(decodedNets(buses));
 		if (!works.every((work) => work(run))) throw new Error('The engine refused an action.');
-		const trace = new Trace(run, signals, leds);
+		const trace = new Trace(run, signals, leds, decodedNets(buses));
 		const reason = follow(circuit, run, trace, stop, shouldStop);
 		const reached = Math.min(run.time, stop);
 		const start = from < reached ? from : 0;
@@ -141,7 +155,8 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 						}))
 					}
 				: {}),
-			...(Object.keys(chips).length > 0 ? { chips } : {})
+			...(Object.keys(chips).length > 0 ? { chips } : {}),
+			...(buses.length > 0 ? { decoded: readBuses(buses, (net) => trace.edges(net), reached) } : {})
 		}, wanted.limits);
 	} finally {
 		run.free();
@@ -187,8 +202,10 @@ class Trace {
 	constructor(
 		private readonly run: LiveRun,
 		signals: readonly Signal[],
-		leds: readonly Instance[]
+		leds: readonly Instance[],
+		decoded: readonly string[]
 	) {
+		for (const net of decoded) this.nets.set(this.net(net), { list: [], bursts: [] });
 		for (const led of leds) this.currents.set(this.element(led.name), []);
 		for (const signal of signals) {
 			if (signal.kind === 'current') for (const { element } of signal.terms) this.currents.set(this.element(element), []);
@@ -202,12 +219,18 @@ class Trace {
 		return this.time.length;
 	}
 
+	/** Every change of a net that is kept, by its name. */
+	edges(net: string): readonly DigitalTransition[] {
+		return this.nets.get(this.net(net))?.list ?? [];
+	}
+
 	take(chunk: LiveRun['first']): void {
 		for (const t of chunk.time) this.time.push(t);
 		for (const [i, kept] of this.nodes) for (const v of chunk.signalsByIndex[i] ?? []) kept.push(v);
 		for (const [i, kept] of this.currents) for (const v of chunk.currents[i] ?? []) kept.push(v);
 		for (const [i, kept] of this.nets) {
-			kept.list.push(...(chunk.digital[i] ?? []));
+			// One at a time: a chunk can hold more edges than one call takes.
+			for (const edge of chunk.digital[i] ?? []) kept.list.push(edge);
 			kept.bursts.push(...(chunk.bursts[i] ?? []));
 		}
 		this.failures.push(...chunk.failures);

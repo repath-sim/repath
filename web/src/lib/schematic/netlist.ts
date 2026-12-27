@@ -513,17 +513,23 @@ export const noProgram = (name: string) =>
 export const onlyPoint = (name: string, net: string) =>
 	later('{name} is the only point named {net}, so it joins nothing.', { name, net });
 
+const NONE_HEARD: ReadonlySet<string> = new Set();
+
 /**
  * `ties` are conductors the drawing does not show, joined to the ones the
  * blocks' unfolding adds: a lowered breadboard's strips, jumpers and legs.
  * The cache needs nothing for them, since it is keyed on the nets they shape.
+ *
+ * `heard` are pins, as `pinKey`s, to drive with nothing else on them: a
+ * board's TX that only goes to its USB converter has no wire to read it off.
  */
 export function compileSchematic(
 	sheet: Schematic,
 	temperature = 300.15,
 	seed = 0,
 	family = DEFAULT_FAMILY,
-	ties: readonly Tie[] = []
+	ties: readonly Tie[] = [],
+	heard: ReadonlySet<string> = NONE_HEARD
 ): CompileResult {
 	// Blocks are unfolded before anything else looks: from here on the drawing
 	// is flat, with the insides of every block in it under `B1.` names and the
@@ -537,9 +543,10 @@ export function compileSchematic(
 		supplies.length > 1 ? buildConnectivity(unfolded.schematic, [...unfolded.ties, ...ties], { names: false }) : null;
 	const signature =
 		compileSignature(sheet, unfolded.schematic, connectivity, temperature, seed, family) +
-		(runs ? `\nruns|${supplies.map((i) => runs.netOfPin.get(pinKey(i.id, 'v'))).join(',')}` : '');
+		(runs ? `\nruns|${supplies.map((i) => runs.netOfPin.get(pinKey(i.id, 'v'))).join(',')}` : '') +
+		(heard.size > 0 ? `\nheard|${[...heard].sort().join(',')}` : '');
 	if (lastCompile?.signature === signature) return { ...lastCompile.result, connectivity };
-	const result = compileFresh(sheet, temperature, seed, family, unfolded, connectivity, runs);
+	const result = compileFresh(sheet, temperature, seed, family, unfolded, connectivity, runs, heard);
 	lastCompile = { signature, result };
 	return result;
 }
@@ -551,7 +558,8 @@ function compileFresh(
 	family: string,
 	unfolded: ReturnType<typeof unfoldBlocks>,
 	connectivity: Connectivity,
-	runs: Connectivity | null
+	runs: Connectivity | null,
+	heard: ReadonlySet<string>
 ): CompileResult {
 	const schematic = unfolded.schematic;
 	const errors: string[] = [];
@@ -1225,7 +1233,7 @@ function compileFresh(
 		for (const port of block.ports ?? []) {
 			// On a board a port comes out on a header pin of another name, or on none.
 			const leg = mcuLeg(chip, block, port);
-			if (leg === undefined || !wired(leg)) continue;
+			if (leg === undefined || !(wired(leg) || heard.has(pinKey(instance.id, leg)))) continue;
 			const index = connectivity.netOfPin.get(pinKey(instance.id, leg));
 			const entry = index === undefined ? undefined : names.get(index);
 			if (!entry?.digital) continue;

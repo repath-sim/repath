@@ -7,7 +7,7 @@
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 	import { axisNames, decimate, extent, laneShape, ticks, timeLabel, visibleRange, wheelFactor } from '$lib/plot';
-	import { levelAt } from '$lib/transitions';
+	import { firstAfter, levelAt } from '$lib/transitions';
 	import { advance, freshScan, pickFrame, resolveLevels, type TriggerScan } from '$lib/trigger';
 	import { spectrumSpan } from '$lib/spectrum';
 	import {
@@ -23,7 +23,10 @@
 	} from '$lib/plot-layout';
 	import { sumTerms } from '$lib/current';
 	import { watchPixelRatio } from '$lib/canvas/pixel-ratio';
-	import type { Burst, DigitalTransition, LogicState } from '$lib/engine';
+	import { I2C_DRAWN_STEP, type Burst, type DigitalTransition, type LogicState } from '$lib/engine';
+	import type { DecodeLayer } from './scope/DecoderPanel.svelte';
+	import { DEFAULT_DECODE } from '$lib/decode/settings';
+	import { suggest } from '$lib/decode/suggest';
 	import BodePlot from './BodePlot.svelte';
 	import SweepPlot from './SweepPlot.svelte';
 	import SignalsPanel from './scope/SignalsPanel.svelte';
@@ -175,6 +178,43 @@
 			});
 		}
 		return out;
+	});
+
+	/**
+	 * The lanes of the logic analyzer, once it is open and has read something.
+	 * The panel that fills it in is loaded when it is opened.
+	 */
+	let decodeLayer = $state.raw<DecodeLayer | null>(null);
+
+	/** Put a stretch of the run on the screen, and stop the sweep so it stays there. */
+	function goTo(from: number, to: number) {
+		if (app.playing) app.stop();
+		const size = Math.max(to - from, 1e-9);
+		const current = span.to - span.from;
+		// At the zoom there is, where what was picked can be read at it.
+		const width = size > current / 40 && size < current / 4 ? current : size * 12;
+		const middle = (from + to) / 2;
+		view = { from: middle - width / 2, to: middle + width / 2 };
+	}
+
+	/**
+	 * An I²C bus on the scope with no edge to show for it, at a window too long
+	 * for its wires to be drawn.
+	 */
+	const busNotDrawn = $derived.by(() => {
+		const run = app.result;
+		if (!run || bare || app.stopTime / 200 <= I2C_DRAWN_STEP * 1.001) return false;
+		const bus = suggest(app.schematic.instances, app.compiled.connectivity)
+			.filter((s) => s.protocol === 'i2c')
+			.flatMap((s) => Object.values(s.lines).map((key) => app.signalOfProbe(key)));
+		const lines = digitalTraces.filter((trace) => bus.includes(run.netNames[trace.index]));
+		return (
+			lines.length > 0 &&
+			lines.every((trace) => {
+				const next = trace.events[firstAfter(trace.events, span.from)];
+				return !next || next.time > span.to;
+			})
+		);
 	});
 
 	/**
@@ -599,7 +639,11 @@
 	const left = $derived(
 		marginFor(
 			// A split trace with no room for its name over it has it in the margin too.
-			[...(namesInMargin ? traces.map((t) => t.label) : []), ...digitalTraces.map((t) => t.label)],
+			[
+				...(namesInMargin ? traces.map((t) => t.label) : []),
+				...digitalTraces.map((t) => t.label),
+				...(decodeLayer?.names ?? [])
+			],
 			textWidth,
 			{ least: LEFT_LEAST, width: size.width }
 		)
@@ -647,11 +691,14 @@
 			height: h,
 			padding,
 			analog: hasAnalog,
-			lanes: digitalTraces.length
+			lanes: digitalTraces.length + (decodeLayer?.names.length ?? 0)
 		});
 		const { plot, lane } = layout;
 		const laneHeight = layout.shown * lane;
 		hiddenLanes = layout.hidden;
+		// With no room for them all, what was decoded stays and logic lanes go.
+		const decodedRows = Math.min(decodeLayer?.names.length ?? 0, layout.shown);
+		const logicRows = layout.shown - decodedRows;
 
 		const run = app.result;
 		const { from, to } = span;
@@ -817,7 +864,7 @@
 		// What the memory holds of the window.
 		const first = Math.max(from, run.older?.time[0] ?? run.time[0] ?? from);
 		const last = Math.min(to, run.time[run.time.length - 1] ?? from);
-		digitalTraces.slice(0, layout.shown).forEach((trace, index) => {
+		digitalTraces.slice(0, logicRows).forEach((trace, index) => {
 			// Moved by its own knob, in half-lane steps, so two lanes can be laid
 			// over each other to compare edges — which is what moving a channel on a
 			// scope is for.
@@ -846,6 +893,13 @@
 
 			labels.push({ text: trace.label, y: (top + bottom) / 2 });
 		});
+		ctx.font = `${FONT_PX}px ${colour('--font-mono') || 'monospace'}`;
+		for (let row = 0; row < decodedRows; row++) {
+			const top = plot.y + plot.h + (logicRows + row) * lane + lane * 0.12;
+			const height = lane * 0.76;
+			decodeLayer!.draw(ctx, row, { top, height, from, to, toX, colour });
+			labels.push({ text: decodeLayer!.names[row], y: top + height / 2 });
+		}
 		ctx.restore();
 
 		// Lane names, outside the clip so they sit in the margin like the volts do.
@@ -1240,7 +1294,8 @@
 			triggerFrame,
 			triggerLevels,
 			fftSpan,
-			app.spectrum.on
+			app.spectrum.on,
+			decodeLayer
 		];
 		// Untracked, so the list above is the whole of what repaints it. `draw`
 		// reads the raw playback time, and tracked it would repaint the canvas on
@@ -1256,7 +1311,7 @@
 	{:else if app.analysis === 'dc'}
 		<SweepPlot />
 	{:else}
-	<div class="stack" class:split={app.spectrum.on && !bare}>
+	<div class="stack" class:split={app.spectrum.on && !bare} class:decoding={app.decoder && !bare}>
 	<div class="plot" bind:this={host}>
 		<canvas
 			aria-label={t('Scope traces')}
@@ -1293,6 +1348,15 @@
 		{:else if note === 'envelope'}
 			<p class="memory" bind:clientHeight={noteHeight} title={t('Sample memory is fixed. Older samples keep their minimum and maximum.')}>
 				{t('before the last {kept}: minimum and maximum only', { kept: formatWithUnit(exact, 's', 3) })}
+			</p>
+		{/if}
+
+		{#if busNotDrawn}
+			<p class="not-drawn" role="status">
+				{t('I²C is not drawn with a window over 10 ms.')}
+				<Button size="sm" class="h-5 px-1.5 text-3xs" onclick={() => app.setStopTime(I2C_DRAWN_STEP * 200)}>
+					{t('Set 10 ms')}
+				</Button>
 			</p>
 		{/if}
 
@@ -1342,6 +1406,14 @@
 			sources={sourceItems}
 		/>
 	{/if}
+	{#if app.decoder && !bare}
+		<!-- Fetched when it is opened: nothing of the analyzer is in the first download. -->
+		{#await import('./scope/DecoderPanel.svelte') then { default: DecoderPanel }}
+			<DecoderPanel bind:layer={decodeLayer} onjump={goTo} />
+		{:catch}
+			<p class="problem" role="alert">{t('Cannot load the decoder. Reload the page.')}</p>
+		{/await}
+	{/if}
 	</div>
 	{/if}
 
@@ -1358,6 +1430,16 @@
 					title={t('Spectrum (FFT): tones, levels, THD')}
 				>
 					{tc('button', 'fft')}
+				</Button>
+				<Button
+					size="sm"
+					class="h-5 px-1.5 text-3xs"
+					active={app.decoder !== null}
+					aria-pressed={app.decoder !== null}
+					onclick={() => (app.decoder = app.decoder ? null : { ...DEFAULT_DECODE })}
+					title={t('Logic analyzer: decode I²C, SPI, UART')}
+				>
+					{tc('button', 'decode')}
 				</Button>
 			{/if}
 		{/snippet}
@@ -1563,6 +1645,35 @@
 
 	.stack.split {
 		grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+	}
+
+	/* The analyzer is a column beside the plot, and beside the spectrum under it. */
+	.stack.decoding {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.stack.decoding > :global(section[aria-label]:last-child) {
+		grid-column: 2;
+		grid-row: 1 / -1;
+	}
+
+	.not-drawn {
+		position: absolute;
+		top: 0.4rem;
+		left: 50%;
+		translate: -50% 0;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		width: max-content;
+		max-width: calc(100% - 1rem);
+		margin: 0;
+		padding: 0.2rem 0.5rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 0.4rem;
+		background: var(--raised);
+		color: var(--label-strong);
+		font-size: var(--text-3xs);
 	}
 
 	.plot {

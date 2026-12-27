@@ -45,6 +45,7 @@ import {
 } from './dc-sweep';
 import { DEFAULT_TRIGGER, compactTrigger, readTrigger, type TriggerSettings } from './trigger';
 import { DEFAULT_SPECTRUM, compactSpectrum, readSpectrum, type SpectrumSettings } from './spectrum';
+import type { DecodeSettings } from './decode/settings';
 import {
 	isAnalysis,
 	migrate,
@@ -588,6 +589,25 @@ class AppState {
 	setSpectrum(change: Partial<SpectrumSettings>): void {
 		this.spectrum = readSpectrum({ ...this.spectrum, ...change });
 	}
+
+	/** The logic analyzer: null while it is shut. Of this session, and in no link. */
+	get decoder(): DecodeSettings | null {
+		return this.decoding;
+	}
+
+	set decoder(next: DecodeSettings | null) {
+		this.decoding = next;
+		const tx = next?.protocol === 'uart' ? next.lines.tx : undefined;
+		if (tx?.startsWith('pin:') && !this.heard.has(tx.slice(4))) this.heard = new Set(this.heard).add(tx.slice(4));
+	}
+
+	private decoding = $state.raw<DecodeSettings | null>(null);
+
+	/**
+	 * Pins the decoder has been asked to read, which are driven with nothing
+	 * else on them. Kept when it closes, or closing it would start the run over.
+	 */
+	private heard = $state.raw<ReadonlySet<string>>(new Set());
 	stopTime = $state(DEFAULT_STOP_TIME);
 	/**
 	 * What the whole circuit is sitting at, in degrees Celsius.
@@ -1239,14 +1259,15 @@ class AppState {
 	private compileCircuit(schematic: Schematic, seed = this.sample, root = this.depth === 0): CompileResult {
 		const breadboard = root ? this.breadboard : null;
 		const kelvin = this.temperature + 273.15;
-		if (breadboard) return compileBreadboard(schematic, breadboard, kelvin, seed, this.logicFamily).compiled;
-		return compileSchematic(schematic, kelvin, seed, this.logicFamily);
+		if (breadboard) return compileBreadboard(schematic, breadboard, kelvin, seed, this.logicFamily, this.heard).compiled;
+		return compileSchematic(schematic, kelvin, seed, this.logicFamily, [], this.heard);
 	}
 
 	/** The breadboard compiled, with where each hole's net is; null with no board, or with a block open. */
 	compiledBreadboard = $derived.by((): CompiledBreadboard | null => {
 		if (!this.breadboard || this.depth > 0) return null;
-		return compileBreadboard(this.schematic, this.breadboard, this.temperature + 273.15, this.sample, this.logicFamily);
+		const kelvin = this.temperature + 273.15;
+		return compileBreadboard(this.schematic, this.breadboard, kelvin, this.sample, this.logicFamily, this.heard);
 	});
 
 	/**
@@ -1272,7 +1293,7 @@ class AppState {
 
 	compiled = $derived(
 		this.compiledBreadboard?.compiled ??
-			compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily)
+			compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily, [], this.heard)
 	);
 
 	/** The mistakes on the board that show without a run: shorts, floating legs, rails nothing powers. */
@@ -4902,6 +4923,9 @@ class AppState {
 		};
 		try {
 			install();
+			// Its lines are the pins of the circuit that is going.
+			this.decoder = null;
+		this.heard = new Set();
 		} catch (cause) {
 			this.past = before.past;
 			this.future = before.future;
@@ -5704,6 +5728,33 @@ class AppState {
 		);
 	}
 
+	/** The nets the logic analyzer reads, by the name a run has for them. */
+	decodedSignals(): string[] {
+		return Object.values(this.decoder?.protocol ? this.decoder.lines : {}).flatMap(
+			(key) => this.signalOfProbe(key) ?? []
+		);
+	}
+
+	/** The digital signal of the net a probe handle names, if it has one. */
+	signalOfProbe(key: string): string | undefined {
+		const net = this.netForProbe(key);
+		return net === undefined ? undefined : this.compiled.names.get(net)?.digital;
+	}
+
+	/** Put the nets of these probe handles on the scope, those that are not on it, as one step. */
+	plot(keys: readonly string[]): void {
+		const on = new Set(this.activeProbes.map((p) => p.netIndex));
+		const added = keys.filter((key) => {
+			const net = this.netForProbe(key);
+			if (net === undefined || on.has(net)) return false;
+			on.add(net);
+			return true;
+		});
+		if (added.length === 0) return;
+		this.checkpoint();
+		this.probes = [...this.probes, ...added];
+	}
+
 	/** Moved on by `discardRun`, so work belonging to a discarded run can tell. */
 	private runGeneration = 0;
 
@@ -5797,7 +5848,8 @@ class AppState {
 						this.playing = false;
 					},
 					rate: () => this.playbackRate,
-					watched: () => this.watchedSignals()
+					watched: () => this.watchedSignals(),
+					decoded: () => this.decodedSignals()
 				});
 				this.acquiring = acquiring;
 				this.capture = acquiring.capture;

@@ -29,6 +29,8 @@ Options for run
   -a, --at <time>              Read every signal at this time, or frequency. Repeat for more
       --stop <time>            How long to simulate
       --from <time>            Measure from this time on
+      --decode <bus>           i2c, spi or uart, off the pins that make the bus; or with its lines:
+                               "spi sck=U1.D13 mosi=U1.D11 mode=0". Repeat for more
       --ac                     Sweep in frequency
       --question <json file>   More to ask, in the shape of the simulate tool: actions, limits, dc sweeps.
                                With limits, the exit code is 1 when one is not kept
@@ -47,6 +49,7 @@ async function main(args: string[]): Promise<number> {
 			at: { type: 'string', short: 'a', multiple: true },
 			stop: { type: 'string' },
 			from: { type: 'string' },
+			decode: { type: 'string', multiple: true },
 			ac: { type: 'boolean' },
 			question: { type: 'string' },
 			json: { type: 'boolean' },
@@ -96,7 +99,8 @@ async function main(args: string[]): Promise<number> {
 				...(values.signal ? { signals: values.signal } : {}),
 				...(values.at ? { at: values.at } : {}),
 				...(values.stop ? { stop: values.stop } : {}),
-				...(values.from ? { from: values.from } : {})
+				...(values.from ? { from: values.from } : {}),
+				...(values.decode ? { decode: values.decode } : {})
 			};
 			const asked = readAs(QuestionSchema, given);
 			loadEngine();
@@ -144,6 +148,11 @@ function table(answer: Answer): string {
 		for (const [name, { serial, ...said }] of Object.entries(answer.chips ?? {})) {
 			line(name, said);
 			if (serial) lines.push(serial);
+		}
+		for (const { protocol, lines: pins, transfers, of, ...rest } of answer.decoded ?? []) {
+			line(protocol, { ...pins, ...rest });
+			for (const { time_s, text } of transfers) lines.push(`  ${time_s} s  ${text}`);
+			if (of) lines.push(`  and ${of - transfers.length} more`);
 		}
 		for (const burned of answer.burned_out ?? []) line(`${burned.part} burned out`, { ...burned, part: undefined });
 		if (answer.partial) lines.push(`Stopped at ${answer.simulated_s} s of ${answer.partial.wanted_s} s. ${answer.partial.reason}`);
