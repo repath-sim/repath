@@ -3,10 +3,11 @@
  * and `z` from its centre, heights above the top of its circuit board. A
  * run lights the displays: the stage paints what each shows on its piece with
  * the role `screen`. A servo's horn stays where every servo starts. Addressable
- * LEDs are in `holder.ts`.
+ * LEDs are in `holder.ts`, and the two instruments in `instruments.ts`.
  */
 
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
+import { GENERATOR_KIND, METER_KIND } from '../../../schematic/instruments';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
@@ -17,6 +18,7 @@ import { BOARD_COLOURS } from '../../colours';
 import { DHT_CASE_AT, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, type Cable } from '../../modules';
 import { slab, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP } from '../space';
+import { generator, meter } from './instruments';
 import type { Standing } from './soldered';
 
 type Rectangle = { x: number; y: number; w: number; h: number };
@@ -133,6 +135,8 @@ function dht(): Standing[] {
 
 /** What stands on each kind of module. */
 export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
+	[METER_KIND]: meter(),
+	[GENERATOR_KIND]: generator(),
 	[LCD_KIND]: [
 		block('bezel', onFace(lcdFace, LCD_BEZEL), 0, 7 * MM, BOARD_COLOURS.chip),
 		screen('glass', onFace(lcdFace, LCD_GLASS), 7 * MM, 7.2 * MM, '#22408f', 'gloss')

@@ -14,6 +14,7 @@ import { parseDocument, serializeDocument, toDocument, type CircuitSettings, typ
 import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from '$lib/open';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
 import { chipOf, definitionFor, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
+import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
 import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
 import {
@@ -380,8 +381,13 @@ const flat = (wired: Wired): Schematic => ({
 function plug(wired: Wired, ask: BoardAsk, given: ReadonlySet<string>): Breadboard {
 	const faults: Fault[] = [];
 	const zero = wired.nets.find((net) => net.name === GROUND);
+	// With neither an Uno nor a battery, 0 V is the generator's GND, or the
+	// meter's COM where there is no generator: the app decides it the same way.
+	const bench = !wired.instances.some((i) => i.kind === 'battery' || chipOf(i.kind)?.board !== undefined);
+	const lead = wired.instances.some((i) => i.kind === GENERATOR_KIND) ? GENERATOR_KIND : METER_KIND;
 	const holdsZero = (pin: string) => {
 		const part = wired.instances.find((instance) => instance.name === pin.slice(0, pin.indexOf('.')))!;
+		if (bench && part.kind === lead) return pin.endsWith(lead === GENERATOR_KIND ? '.GND' : '.COM');
 		return chipOf(part.kind)?.board !== undefined || (part.kind === 'battery' && pin.endsWith('.minus'));
 	};
 	if (zero && !zero.pins.some(holdsZero)) {
@@ -661,9 +667,11 @@ function finish(parts: PartIntent[], faults: Fault[]): Wired | null {
 
 /** How long to run when nobody says: a few cycles of the slowest source, or a second of a program. */
 function usualStop(parts: readonly PartIntent[]): number {
+	// A meter averages the later half of a short run: ten cycles leave it five whole ones.
+	const cycles = parts.some((part) => part.kind === 'multimeter') ? 10 : 5;
 	const periods = parts
-		.filter((part) => (part.kind === 'vsource' || part.kind === 'isource') && part.params.waveform !== 'dc')
-		.map((part) => 5 / Number(part.params.frequency))
+		.filter((part) => part.kind === 'generator' || ((part.kind === 'vsource' || part.kind === 'isource') && part.params.waveform !== 'dc'))
+		.map((part) => cycles / Number(part.params.frequency))
 		.filter((time) => time > 0 && Number.isFinite(time));
 	const programmed = parts.some((part) => 'firmware' in part.params);
 	return Math.max(programmed ? 1 : 1e-3, ...periods);

@@ -20,7 +20,7 @@ import { jumperPieces } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import { pieceTriangles, type HoleSet, type Piece, type SceneItem } from './pieces';
 import { Obstacles, caseLeans, obstaclesOf, overBodies, remembered, routeWires, sleeveLeans, type Route, type Wire } from './route';
-import { MM, endScenePoint, surfaceHeight, type Vec3 } from './space';
+import { MM, endScenePoint, inJack, surfaceHeight, wireEndPoint, type Vec3 } from './space';
 
 export interface BoardScene {
 	items: SceneItem[];
@@ -116,8 +116,8 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	const lean = (end: LegEnd) => ('on' in end ? leans.get(holeKey(end.on, end.hole)) : undefined);
 	const beside = (at: Vec3, by: Point = { x: 0, y: 0 }): Vec3 => [at[0] + by.x, at[1], at[2] + by.y];
 	const jumpers = breadboard.jumpers.flatMap((jumper) => {
-		const from = endScenePoint(table, breadboard, jumper.from);
-		const to = endScenePoint(table, breadboard, jumper.to);
+		const from = wireEndPoint(table, breadboard, jumper.from);
+		const to = wireEndPoint(table, breadboard, jumper.to);
 		return from && to ? [{ jumper, from, to, leans: { from: lean(jumper.from), to: lean(jumper.to) } }] : [];
 	});
 	const wires = jumpers.map(({ jumper, from, to, leans }) => ({ id: jumper.id, from: beside(from, leans.from), to: beside(to, leans.to), bends: jumper.bends ?? [] }));
@@ -127,7 +127,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		return { wires, routes: routeWires(wires, obstacles), obstacles };
 	});
 	for (const { jumper, from, to, leans } of jumpers) {
-		items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, { leans, ...routes.get(jumper.id) }) });
+		items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, { leans, jacks: { from: inJack(table, jumper.from), to: inJack(table, jumper.to) }, ...routes.get(jumper.id) }) });
 	}
 	items.push(...parts);
 	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds, wires, routes, obstacles };

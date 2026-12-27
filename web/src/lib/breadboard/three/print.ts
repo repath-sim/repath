@@ -20,6 +20,9 @@ import { LABEL_BOX, LABEL_SHEET, MARKS, MARK_INK, VOLTS, VOLTS_EM, voltsCell } f
 import { BOARD_PRINT_SIZE, NUMBERS } from './models/board';
 import { NAME_STRIP, holderSheet, mountingHoles } from './models/holder';
 
+/** The widest an instrument's face is painted: it is large, and what is printed on it is too. */
+const FACE_LIMIT = 2048;
+
 /** Pixels to a world unit, where the texture's width allows it. */
 const DETAIL = 4;
 /** The widest a texture is made. */
@@ -57,7 +60,7 @@ export function boardPrintCanvas(limit = TEXTURE_LIMIT): HTMLCanvasElement {
  * of silkscreen on the board's own colour. Below it, a strip for each row of
  * sockets with its pins' names, for the outside of the headers.
  */
-export function holderPrintCanvas(kind: string, limit = TEXTURE_LIMIT): HTMLCanvasElement {
+export function holderPrintCanvas(kind: string, limit = moduleOf(kind)?.casing ? FACE_LIMIT : TEXTURE_LIMIT): HTMLCanvasElement {
 	const { top, rows, columns, height } = holderSheet(kind);
 	const { canvas, painter } = sheet({ ...top, h: height }, limit);
 	const module = moduleOf(kind);

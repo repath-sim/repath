@@ -10,6 +10,9 @@ import type { PieceTexture } from './pieces';
 /** The texture they are painted on, once for every part. */
 export const LABELS = 'labels';
 
+/** The texture a board's print is painted to, by the kind of board. */
+export const holderPrint = (kind: string) => `holder-print/${kind}`;
+
 /** The sheet's side, in pixels, and where each label is on it: left, top, width, height. */
 export const LABEL_SHEET = 1024;
 export const LABEL_BOX = {

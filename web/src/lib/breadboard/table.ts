@@ -15,7 +15,7 @@ import type { Instance, Point, Schematic } from '../schematic/model';
 import { COLUMNS, HOLES, PITCH, holeAtOffset, holePoint, type Board } from './board';
 import { pinHole, socketsOf } from './footprints';
 import { holeKey, type Breadboard, type LegEnd } from './lower';
-import { holderShape, lookOf, moduleOf } from './modules';
+import { JACK, holderShape, lookOf, moduleOf } from './modules';
 
 /** The plastic around the holes, from a board's top-left hole. */
 export const BOARD_BODY: Readonly<Rect> = { x: -2 * PITCH, y: -1.5 * PITCH, w: (COLUMNS + 3) * PITCH, h: 20 * PITCH };
@@ -40,6 +40,8 @@ export interface Table {
 	holes: Map<string, Point>;
 	/** Where each part that holds sockets (an Uno, a module) is centred. */
 	holders: Map<string, Point>;
+	/** Of those with 4 mm jacks in place of a header: how high the mouths of the jacks are, and how wide. */
+	jacks: Map<string, { top: number; radius: number }>;
 	/** Where each battery's body is centred. */
 	batteries: Map<string, Point>;
 	/** Each board, holder and battery body, apart: what the scene indexes, so empty table between them costs nothing. */
@@ -65,6 +67,7 @@ const union = (a: Rect | null, b: Rect): Rect => {
 export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 	const holes = new Map<string, Point>();
 	const holders = new Map<string, Point>();
+	const jacks: Table['jacks'] = new Map();
 	const batteries = new Map<string, Point>();
 	const areas: Rect[] = [];
 
@@ -102,6 +105,8 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 			stacked += shape.body.h + GAP;
 		}
 		holders.set(instance.id, at);
+		const casing = moduleOf(lookOf(instance))?.casing;
+		if (casing) jacks.set(instance.id, { top: casing.sockets, radius: JACK.radius });
 		for (const socket of socketsOf(instance)) {
 			const offset = socketOffset(instance, socket)!;
 			holes.set(holeKey(instance.id, socket), { x: at.x + offset.x, y: at.y + offset.y });
@@ -125,7 +130,7 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 	}
 
 	const bounds = areas.reduce<Rect | null>(union, null);
-	return { holes, holders, batteries, areas, bounds };
+	return { holes, holders, jacks, batteries, areas, bounds };
 }
 
 /** Where a leg or jumper end is drawn, or null for a hole that is not on the table. */
@@ -137,7 +142,7 @@ export function endPoint(table: Table, end: LegEnd): Point | null {
 /**
  * The hole or socket under a point, by holder and name, or null. A board hole
  * is found by its lattice place, within half a pitch; a socket within the
- * same reach of where it is drawn.
+ * same reach of where it is drawn, and a jack anywhere in it.
  */
 export function holeAt(
 	table: Table,
@@ -150,9 +155,10 @@ export function holeAt(
 		if (hole) return { on: board.id, hole };
 	}
 	for (const id of table.holders.keys()) {
+		const reach = table.jacks.get(id)?.radius ?? PITCH / 2;
 		for (const [key, socket] of table.holes) {
 			if (!key.startsWith(`${id}:`)) continue;
-			if (Math.hypot(point.x - socket.x, point.y - socket.y) <= PITCH / 2) {
+			if (Math.hypot(point.x - socket.x, point.y - socket.y) <= reach) {
 				return { on: id, hole: key.slice(id.length + 1) };
 			}
 		}

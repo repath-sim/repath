@@ -59,15 +59,35 @@ export function surfaceHeight(breadboard: Breadboard, point: Point): number {
 
 /**
  * How high an end is: the top of the board its hole is in, the top of the
- * header its socket is in, or the surface under an end in the air.
+ * header its socket is in, the contact in a jack, or the surface under an end
+ * in the air.
  */
-export function endHeight(breadboard: Breadboard, end: LegEnd): number {
+export function endHeight(table: Table, breadboard: Breadboard, end: LegEnd): number {
 	if (!('on' in end)) return surfaceHeight(breadboard, end);
-	return breadboard.boards.some((board) => board.id === end.on) ? BOARD_TOP : SOCKET_TOP;
+	if (breadboard.boards.some((board) => board.id === end.on)) return BOARD_TOP;
+	return socketTop(table, end.on) - (table.jacks.has(end.on) ? JACK_DEPTH : 0);
+}
+
+/** How far down a 4 mm jack its contact is. */
+export const JACK_DEPTH = 7 * MM;
+
+/** How high the sockets of a part that holds them are: a header's, or the mouths of its own jacks. */
+export const socketTop = (table: Table, holder: string): number => table.jacks.get(holder)?.top ?? SOCKET_TOP;
+
+/** How far over a jack a banana plug has its wire: as high as a jumper's own pin is over its hole. */
+export const PLUG_LIFT = 8 * MM;
+
+/** Whether a jumper's end is in a jack, and so has a banana plug on it. */
+export const inJack = (table: Table, end: LegEnd): boolean => 'on' in end && table.jacks.has(end.on);
+
+/** Where a jumper's wire has its end: at its hole, or on its plug over a jack. */
+export function wireEndPoint(table: Table, breadboard: Breadboard, end: LegEnd): Vec3 | null {
+	const at = endScenePoint(table, breadboard, end);
+	return at && 'on' in end && table.jacks.has(end.on) ? [at[0], socketTop(table, end.on) + PLUG_LIFT, at[2]] : at;
 }
 
 /** Where an end is in the scene, or null for a hole that is not on the table. */
 export function endScenePoint(table: Table, breadboard: Breadboard, end: LegEnd): Vec3 | null {
 	const at = endPoint(table, end);
-	return at && toScene(at, endHeight(breadboard, end));
+	return at && toScene(at, endHeight(table, breadboard, end));
 }

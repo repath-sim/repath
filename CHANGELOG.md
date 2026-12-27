@@ -24,6 +24,28 @@ oscillator that was 8.6 % out is 2.1 %. The simulator gives such a circuit more
 steps a cycle; every built-in example runs as before.
 ([#213](https://github.com/repath-sim/repath/pull/213))
 
+### 27 December 2026 — A multimeter and a signal generator
+
+**There is a multimeter on the bench.** Put its leads on a schematic or a
+breadboard: DC and true RMS AC volts and amperes, ohms and continuity. It loads
+the circuit as a real one does: 10 MΩ on volts, 2 Ω or 37 mΩ in the current
+jacks, a 0.66 V test source on ohms. Ohms on a circuit with power reads wrong,
+and it says so.
+
+**And a signal generator.** Sine, square with duty, triangle and ramp from 50 Ω,
+with the levels for a high-Z or a 50 Ω load. Turn it while the circuit runs and
+it goes on from the same place in its cycle. Put it on a filter and pick
+**Frequency** for the Bode plot, with its 50 Ω in it. A noise
+analysis refers back to it too. The command line and AI
+agents place both, and say what the meter shows. The example **A filter on the
+bench** has both on a breadboard: an RC low-pass at its corner, where 1.768 V
+goes in and the meter reads 1.250 V.
+
+**Both have a body on the breadboard, in 3D and flat.** The meter's dial points at
+the function chosen. The generator has a BNC with a red post for the signal and a
+black one for 0 V. A jumper in a jack of either ends in a banana plug.
+([#207](https://github.com/repath-sim/repath/pull/207))
+
 ### 27 December 2026 — A list stays open while the circuit runs
 
 **You can pick from a list during a run.** A list closed as soon as anything

@@ -35,7 +35,7 @@
 	import { currentMarks } from '$lib/current';
 	import { pieceTriangles, SKIN, type Piece } from '$lib/breadboard/three/pieces';
 	import { boardScene, sceneTriangles } from '$lib/breadboard/three/scene';
-	import { SOCKET_TOP, surfaceHeight, toScene } from '$lib/breadboard/three/space';
+	import { socketTop, surfaceHeight, toScene } from '$lib/breadboard/three/space';
 	import { Stage } from '$lib/breadboard/three/stage';
 	import { DRAWER_QUERY } from '$lib/drawers';
 	import { readTheme, type Theme } from '$lib/schematic/draw';
@@ -120,7 +120,7 @@
 			const instance = app.schematic.instances.find((i) => i.id === mark.instance);
 			const found = instance && leadArrow(table, app.breadboard, instance, mark.pin);
 			if (!found) continue;
-			const on = found.socket ? SOCKET_TOP : surfaceHeight(app.breadboard, found.at);
+			const on = found.socket ? socketTop(table, mark.instance) : surfaceHeight(app.breadboard, found.at);
 			pieces.push(arrow(found.arrow, on + SKIN, mark.colour));
 		}
 		pieces.push(...ghost.marks);

@@ -26,7 +26,7 @@ import { headerRuns } from './models/holder';
 import { bendPlaces, plugEnd } from './models/jumper';
 import type { Piece, Quat } from './pieces';
 import type { BoardScene } from './scene';
-import { BOARD_TOP, SOCKET_TOP, endScenePoint, type Vec3 } from './space';
+import { BOARD_TOP, endScenePoint, inJack, socketTop, wireEndPoint, type Vec3 } from './space';
 
 export interface PickInput {
 	schematic: Schematic;
@@ -106,10 +106,13 @@ export function landing(ray: Ray, input: Omit<PickInput, 'scene'>): Landing | nu
 	for (const [id, centre] of input.table.holders) {
 		const instance = instances.get(id);
 		if (!instance) continue;
+		// Half a pitch round each socket, or all of a jack.
+		const round = input.table.jacks.get(id)?.radius ?? PITCH / 2;
 		for (const run of headerRuns(instance)) {
-			const x = centre.x + run.x - PITCH / 2;
-			const y = centre.y + run.y - PITCH / 2;
-			offer(SOCKET_TOP, id, (px, pz) => px >= x && px <= x + run.count * PITCH && pz >= y && pz <= y + PITCH);
+			const x = centre.x + run.x - round;
+			const y = centre.y + run.y - round;
+			const w = (run.count - 1) * PITCH + 2 * round;
+			offer(socketTop(input.table, id), id, (px, pz) => px >= x && px <= x + w && pz >= y && pz <= y + 2 * round);
 		}
 	}
 	if (best) return best;
@@ -265,8 +268,8 @@ export function pickRay(ray: Ray, input: PickInput, reach: (distance: number) =>
 		for (const [leg, legEnd] of Object.entries(placement.legs)) handle(at(legEnd), { kind: 'leg', part: placement.part, leg });
 	}
 	breadboard.jumpers.forEach((jumper) => {
-		const from = at(jumper.from);
-		const to = at(jumper.to);
+		const from = wireEndPoint(table, breadboard, jumper.from);
+		const to = wireEndPoint(table, breadboard, jumper.to);
 		handle(from, { kind: 'jumper-end', jumper: jumper.id, end: 'from' });
 		handle(to, { kind: 'jumper-end', jumper: jumper.id, end: 'to' });
 		// A bend is taken hold of on the wire, where it pulls it: the wire that is drawn, which leaves its sleeves where they lean to.

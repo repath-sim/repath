@@ -340,7 +340,7 @@ would show you.
 | **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega), SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, step, see the variables |
 | **Blocks** | any part of a drawing boxed up as one part, edited inside, placed again and nested |
 | **Imported** | `.model` cards pasted onto a part, and `.subckt` definitions placed as one |
-| **Instruments** | voltage and current probes, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot, noise plot |
+| **Instruments** | voltage and current probes, a multimeter (volts, amperes, ohms, continuity) that loads the circuit as a real one does, a signal generator with a 50 Ω output, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot, noise plot |
 | **Analyses** | DC operating point, mixed-signal transient, AC frequency sweep, noise, tolerance sweep and worst case |
 
 ## Using the editor

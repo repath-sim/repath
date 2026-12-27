@@ -269,6 +269,8 @@ export interface BoardShape {
 	silkscreen: Readonly<Record<string, string>>;
 	/** From a hole in to the middle of its print, 16 unless said. */
 	inset?: number;
+	/** How tall that print is, 7 unless said. */
+	printSize?: number;
 	/** Pins whose print is set a line further in, where two long ones side by side would touch. */
 	staggered?: readonly string[];
 	/** The board itself, which is what a click selects. */
