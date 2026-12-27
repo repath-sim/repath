@@ -15,6 +15,8 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+## 0.7.0 — 27 December 2026
+
 ### 27 December 2026 — Screens that read right on a flipped part
 
 **A flipped part no longer mirrors what is on its screen.** The multimeter and
