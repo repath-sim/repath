@@ -1246,9 +1246,11 @@ function generatorSymbol(): SymbolGeometry {
 			{ kind: 'circle', cx: 33, cy: 8, r: 5 },
 			path('M0 -40 V-30 M0 30 V40 M33 8 V4')
 		],
+		// Halfway between the case and the glass; turned on its side, where the case
+		// has no room beside the glass, at the end of it.
 		labels: [
-			{ x: 14, y: -24, text: 'OUT', size: 6.5, anchor: 'middle' as const, fine: true },
-			{ x: 14, y: 23, text: 'GND', size: 6.5, anchor: 'middle' as const, fine: true }
+			{ x: 14, y: -23.75, text: 'OUT', size: 6.5, anchor: 'middle' as const, fine: true, onSide: { x: 33, y: -21 } },
+			{ x: 14, y: 23.75, text: 'GND', size: 6.5, anchor: 'middle' as const, fine: true, onSide: { x: 33, y: 22 } }
 		]
 	};
 }
@@ -1266,7 +1268,17 @@ function meterSymbol(): SymbolGeometry {
 				path(`M${(i - 1) * 20} 37.5 V50`)
 			])
 		],
-		labels: METER_LEGS.map((leg, i) => ({ x: (i - 1) * 20, y: 28, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
+		// Between the dial and the jacks; on a meter turned on its side, where
+		// there is no room there, between one jack and the next.
+		labels: METER_LEGS.map((leg, i) => ({
+			x: (i - 1) * 20,
+			y: 25,
+			text: leg,
+			size: 6.5,
+			anchor: 'middle' as const,
+			fine: true,
+			onSide: { x: (i - 1) * 20 + 8, y: 32 }
+		}))
 	};
 }
 

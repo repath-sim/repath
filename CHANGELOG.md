@@ -29,6 +29,12 @@ A breadboard has the same bolt across a grey lens, in 3D and flat. With reduced
 motion set on your system, the light fades and nothing moves.
 ([#215](https://github.com/repath-sim/repath/pull/215))
 
+### 27 December 2026 — Names you can read on the multimeter and the generator
+
+**The generator's screen no longer covers its OUT name**, and the multimeter's
+jack names keep clear of the jacks, however either is turned or flipped.
+([#216](https://github.com/repath-sim/repath/pull/216))
+
 ### 27 December 2026 — Current dots on the project's page, and on a turned meter
 
 **The dots on the project's page move as the app's do.** And a multimeter lying

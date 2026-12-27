@@ -23,7 +23,7 @@ export const GENERATOR_LEGS = ['OUT', 'GND'] as const;
  * its `face`) and the painter of the reading.
  */
 export const METER_SCREEN: Rect = { x: -32, y: -50, w: 64, h: 36 };
-export const GENERATOR_SCREEN: Rect = { x: -34, y: -24, w: 60, h: 35 };
+export const GENERATOR_SCREEN: Rect = { x: -34, y: -17.5, w: 60, h: 35 };
 
 export type MeterMode = 'vdc' | 'vac' | 'adc' | 'aac' | 'ohm' | 'cont';
 export const METER_MODES: ReadonlyArray<{ value: MeterMode; label: string }> = [
