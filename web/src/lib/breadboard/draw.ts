@@ -766,18 +766,24 @@ function drawTo92(painter: Painter, instance: Instance, print: string, legs: rea
 export function drawVoltages(painter: Painter, view: BreadboardView, live: LiveBoard): void {
 	if (!live.showVoltage) return;
 	const half = HOLE_SIZE / 2;
+	// One colour a net, not one a hole: a strip is five holes and a rail fifty.
+	const colours = new Map<number, string>();
 	for (const board of view.breadboard.boards) {
+		// Read once: the board is reactive state, and this is done every frame.
+		const { id, x, y } = board;
 		for (const name of HOLES) {
-			const net = view.holeNet.get(holeKey(board.id, name));
+			const net = view.holeNet.get(holeKey(id, name));
 			// A marked net keeps its mark: it is what someone is looking at.
-			if (net === undefined || live.floating.has(net) || marked(view, net, stripKey(board.id, STRIP_OF.get(name)!))) continue;
-			const volts = live.netVoltage.get(net);
-			if (volts === undefined) continue;
+			if (net === undefined || live.floating.has(net) || marked(view, net, stripKey(id, STRIP_OF.get(name)!))) continue;
+			let colour = colours.get(net);
+			if (colour === undefined) {
+				const volts = live.netVoltage.get(net);
+				if (volts === undefined) continue;
+				colour = voltageColour(volts, live.voltageRange);
+				colours.set(net, colour);
+			}
 			const offset = holeOffset(name)!;
-			painter.rect(
-				{ x: board.x + offset.x - half, y: board.y + offset.y - half, w: HOLE_SIZE, h: HOLE_SIZE },
-				{ color: voltageColour(volts, live.voltageRange) }
-			);
+			painter.rect({ x: x + offset.x - half, y: y + offset.y - half, w: HOLE_SIZE, h: HOLE_SIZE }, { color: colour });
 		}
 	}
 }

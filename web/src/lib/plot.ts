@@ -197,11 +197,17 @@ export function extent(
 	into: { lo: number; hi: number } = { lo: Infinity, hi: -Infinity }
 ): { lo: number; hi: number } {
 	if (!values) return into;
-	for (let i = start; i < end && i < values.length; i++) {
+	// Kept in locals: writing to the object at each new extreme made this loop, over a
+	// screen of samples, one of the larger costs of a frame.
+	let { lo, hi } = into;
+	const last = Math.min(end, values.length);
+	for (let i = start; i < last; i++) {
 		const v = values[i];
-		if (v < into.lo) into.lo = v;
-		if (v > into.hi) into.hi = v;
+		if (v < lo) lo = v;
+		if (v > hi) hi = v;
 	}
+	into.lo = lo;
+	into.hi = hi;
 	return into;
 }
 
