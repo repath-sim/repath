@@ -23,7 +23,7 @@ on its own axis under the volts, positive into the named pin, with an arrow on
 the drawing where it is read. Measurements, the spectrum, both sweeps, links and
 saved files take it as they take a voltage, and the command line reads `I(R1.b)`.
 A DHT22 or an OLED that is not powered now also shows what its pull-ups take in
-at VCC.
+at VCC. The fifth trace now has a colour you cannot take for the fourth.
 ([#202](https://github.com/repath-sim/repath/pull/202))
 
 ### 27 December 2026 — A motor at its real speed
