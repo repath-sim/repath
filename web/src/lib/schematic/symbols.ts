@@ -102,6 +102,9 @@ export type Shape =
 	 * applied (`shapeToPathData`'s `rotation`).
 	 */
 	| { kind: 'sign'; x: number; y: number; r: number; plus: boolean; fill?: false }
+	// A stroke of a figure on a screen, as a bar of a digit: it goes round with
+	// the part, but a flip does not mirror it.
+	| { kind: 'bar'; x1: number; y1: number; x2: number; y2: number; fill?: false }
 	| { kind: 'circle'; cx: number; cy: number; r: number; fill?: boolean }
 	| { kind: 'rect'; x: number; y: number; w: number; h: number; fill?: boolean };
 
@@ -143,7 +146,16 @@ const ICON_FRAME = { w: 92, h: 68 };
 
 const path = (d: string, fill = false): Shape => ({ kind: 'path', d, fill });
 const sign = (x: number, y: number, plus: boolean, r = 3.5): Shape => ({ kind: 'sign', x, y, r, plus });
+const bar = ([x1, y1, x2, y2]: readonly [number, number, number, number]): Shape => ({ kind: 'bar', x1, y1, x2, y2 });
 const rectShape = (r: { x: number; y: number; w: number; h: number }): Shape => ({ kind: 'rect', ...r });
+
+/**
+ * Names in a column down a part's left edge. Turned a quarter they stand side by
+ * side, a pitch apart and wider than that, so every other one keeps a place
+ * `deeper` in from the edge.
+ */
+const staggered = (labels: SymbolLabel[], deeper: number): SymbolLabel[] =>
+	labels.map((label, i) => ({ ...label, onSide: { x: label.x + (i % 2) * deeper, y: label.y } }));
 
 /** The gates drawn from their input count rather than from a fixed shape. */
 const GATES = new Set(['and', 'nand', 'or', 'nor', 'xor', 'xnor']);
@@ -365,10 +377,7 @@ const STATIC: Record<string, SymbolGeometry> = {
 			// live layer over the top of these, so an unpowered drawing still shows a
 			// digit rather than an empty box.
 			{ kind: 'rect', x: -40, y: -46, w: 80, h: 92 },
-			...SEGMENTS.map((segment) => {
-				const [x1, y1, x2, y2] = SEGMENT_SHAPES[segment];
-				return path(`M${x1} ${y1} L${x2} ${y2}`);
-			}),
+			...SEGMENTS.map((segment) => bar(SEGMENT_SHAPES[segment])),
 			// Leads out to the eight segment pins and the common one.
 			...SEGMENTS.map((_, i) => path(`M-50 ${(i - 3.5) * 10} H-40`)),
 			path('M0 46 V62')
@@ -382,17 +391,14 @@ const STATIC: Record<string, SymbolGeometry> = {
 		shapes: [
 			{ kind: 'rect', x: -90, y: -45, w: 180, h: 85 },
 			...DIGITS.flatMap((digit) =>
-				SEGMENTS.map((segment) => {
-					const [x1, y1, x2, y2] = digitSegment(digit, segment);
-					return path(`M${x1} ${y1} L${x2} ${y2}`);
-				})
+				SEGMENTS.map((segment) => bar(digitSegment(digit, segment)))
 			),
 			...SEGMENTS.map((_, i) => path(`M-100 ${(i - 4) * 10} H-90`)),
 			...DIGITS.map((digit) => path(`M${(digit - 2.5) * 40} 40 V50`))
 		],
 		labels: DIGITS.map((digit) => ({
 			x: (digit - 2.5) * 40 + 4,
-			y: 37,
+			y: 36.5,
 			text: String(digit),
 			anchor: 'start' as const,
 			size: 7,
@@ -430,14 +436,17 @@ const STATIC: Record<string, SymbolGeometry> = {
 			}),
 			...LCD_LEGS.map((_, i) => path(`M${LCD_LEG_X} ${lcdLegY(i)} H${LCD_BOARD.x}`))
 		],
-		labels: LCD_LEGS.map((leg, i) => ({
-			x: LCD_BOARD.x + 4,
-			y: lcdLegY(i) + 0.5,
-			text: leg,
-			size: 6.5,
-			anchor: 'start' as const,
-			fine: true
-		})),
+		labels: staggered(
+			LCD_LEGS.map((leg, i) => ({
+				x: LCD_BOARD.x + 4,
+				y: lcdLegY(i) + 0.5,
+				text: leg,
+				size: 6.5,
+				anchor: 'start' as const,
+				fine: true
+			})),
+			7
+		),
 		// Thirty-two outlined cells close up into one white bar in the palette.
 		icon: {
 			shapes: [
@@ -467,14 +476,17 @@ const STATIC: Record<string, SymbolGeometry> = {
 			path(`M${MATRIX_BOARD.x + MATRIX_BOARD.w} 0 H${MATRIX_OUT_X}`)
 		],
 		labels: [
-			...MATRIX_LEGS.map((leg, i) => ({
-				x: MATRIX_BOARD.x + 2,
-				y: matrixLegY(i) + 0.5,
-				text: leg,
-				size: 5,
-				anchor: 'start' as const,
-				fine: true
-			})),
+			...staggered(
+				MATRIX_LEGS.map((leg, i) => ({
+					x: MATRIX_BOARD.x + 2,
+					y: matrixLegY(i) + 0.5,
+					text: leg,
+					size: 5,
+					anchor: 'start' as const,
+					fine: true
+				})),
+				5.5
+			),
 			{
 				x: MATRIX_BOARD.x + MATRIX_BOARD.w - 2,
 				y: 0.5,
@@ -626,7 +638,7 @@ const STATIC: Record<string, SymbolGeometry> = {
 		labels: [
 			{ x: -18, y: 0.5, text: 'IN', anchor: 'start', size: 7, fine: true },
 			{ x: 18, y: 0.5, text: 'OUT', anchor: 'end', size: 7, fine: true },
-			{ x: 0, y: 11, text: 'COM', anchor: 'middle', size: 7, fine: true }
+			{ x: 0, y: 11, text: 'COM', anchor: 'middle', size: 7, fine: true, onSide: { x: 0, y: 9 } }
 		],
 		icon: {
 			shapes: [
@@ -1049,6 +1061,12 @@ function dip(chip: ChipDef): SymbolGeometry {
 		path(`M-7 ${-half} A 7 7 0 0 0 7 ${-half}`)
 	];
 	const labels: SymbolLabel[] = [];
+	// Turned a quarter, the names of a side stand a pitch apart. Where two of them
+	// would touch, every other one is set deeper into the body.
+	const wide = (name: string) => (isUnused(name) ? 0 : 0.6 * 9 * name.length);
+	const crowded = chip.layout.some(
+		(name, i) => i > 0 && i !== count / 2 && (wide(chip.layout[i - 1]) + wide(name)) / 2 + 1.5 > 20
+	);
 
 	for (const [i, name] of chip.layout.entries()) {
 		const { x, y } = places[i];
@@ -1067,13 +1085,15 @@ function dip(chip: ChipDef): SymbolGeometry {
 			fine: true
 		});
 		if (!isUnused(name)) {
+			const row = i < count / 2 ? i : count - 1 - i;
 			labels.push({
 				x: x + 24 * inward,
 				y: y + 0.5,
 				text: name,
 				size: 9,
 				anchor: x < 0 ? 'start' : 'end',
-				fine: true
+				fine: true,
+				...(crowded && row % 2 === 1 && { onSide: { x: x + 33 * inward, y: y + 0.5 } })
 			});
 		}
 	}
@@ -1116,13 +1136,13 @@ export function boardSymbol(board: BoardShape, onTable = false): SymbolGeometry 
 		const text = board.silkscreen[name];
 		if (text) {
 			const inset = board.staggered?.includes(name) ? 25 : (board.inset ?? 16);
-			labels.push({
-				...(tip.print ?? { x: hole.x - out.x * inset, y: hole.y - out.y * inset }),
-				text,
-				size: board.printSize ?? 7,
-				anchor: 'middle',
-				fine: true
-			});
+			const size = tip.print?.size ?? board.printSize ?? 7;
+			// Turned a quarter, a name by a top or bottom header runs along its leg:
+			// far enough in that a long one clears the header's box.
+			const deep = 9 + 0.3 * size * text.length;
+			const onSide = tip.print?.onSide ?? (out.x === 0 && deep > inset ? { x: hole.x, y: hole.y - out.y * deep } : undefined);
+			const at = tip.print ?? { x: hole.x - out.x * inset, y: hole.y - out.y * inset };
+			labels.push({ x: at.x, y: at.y, text, size, anchor: 'middle', fine: true, ...(onSide && { onSide }) });
 		}
 	}
 	for (const light of board.lights) {
@@ -1201,7 +1221,9 @@ function ultrasonicSymbol(): SymbolGeometry {
 				text: leg,
 				size: 6.5,
 				anchor: 'middle' as const,
-				fine: true
+				fine: true,
+				// Turned, a name runs along its leg: far enough in to clear the board's edge.
+				onSide: { x: ultrasonicLegX(i), y: base - 9 }
 			}))
 		]
 	};
@@ -1217,7 +1239,16 @@ function dhtSymbol(): SymbolGeometry {
 			...dhtSlots(DHT_CASE).map(rectShape),
 			...DHT_LEGS.map((_, i) => path(`M${dhtLegX(i)} ${DHT_LEG_Y} V${base}`))
 		],
-		labels: DHT_LEGS.map((leg, i) => ({ x: dhtLegX(i), y: base - 7, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
+		labels: DHT_LEGS.map((leg, i) => ({
+			x: dhtLegX(i),
+			y: base - 7,
+			text: leg,
+			size: 6,
+			anchor: 'middle' as const,
+			fine: true,
+			// Turned, DATA only just fits between the case and the board's edge.
+			onSide: { x: dhtLegX(i), y: base - 8 }
+		}))
 	};
 }
 
@@ -1295,7 +1326,10 @@ function pixelsSymbol(params: PixelParams): SymbolGeometry {
 			path(`M${right} 0 H${PIXEL_OUT_X}`)
 		],
 		labels: [
-			...PIXEL_LEGS.map((leg, i) => label(leg, PIXEL_BOARD.x + 2, pixelLegY(i), 'start')),
+			...staggered(
+				PIXEL_LEGS.map((leg, i) => label(leg, PIXEL_BOARD.x + 2, pixelLegY(i), 'start')),
+				5.5
+			),
 			label('DOUT', right - 2, 0, 'end')
 		],
 		icon: {
@@ -1330,14 +1364,17 @@ function servoSymbol(horn: boolean): SymbolGeometry {
 			...SERVO_LEGS.map((_, i) => path(`M${SERVO_LEG_X} ${servoLegY(i)} H${SERVO_BODY.x}`)),
 			...(horn ? [path(hornPath(SERVO_START_ANGLE), true)] : [])
 		],
-		labels: SERVO_LEGS.map((leg, i) => ({
-			x: SERVO_BODY.x + 4,
-			y: servoLegY(i) + 0.5,
-			text: leg,
-			size: 6.5,
-			anchor: 'start' as const,
-			fine: true
-		}))
+		labels: staggered(
+			SERVO_LEGS.map((leg, i) => ({
+				x: SERVO_BODY.x + 4,
+				y: servoLegY(i) + 0.5,
+				text: leg,
+				size: 6.5,
+				anchor: 'start' as const,
+				fine: true
+			})),
+			7
+		)
 	};
 }
 
@@ -1486,6 +1523,11 @@ export function shapeToPathData(shape: Shape, rotation: Rotation = 0, mirrored =
 	switch (shape.kind) {
 		case 'path':
 			return shape.d;
+		case 'bar': {
+			// Mirrored here, so that the part's own flip undoes it.
+			const side = mirrored ? -1 : 1;
+			return `M${fix(side * shape.x1)} ${fix(shape.y1)} L${fix(side * shape.x2)} ${fix(shape.y2)}`;
+		}
 		case 'sign': {
 			// The bar that has to come out horizontal on the page, in the part's
 			// own frame: the part's placement undone. The placement is the flip and
@@ -1517,5 +1559,5 @@ function fix(n: number): string {
 
 /** Whether any part of a symbol is drawn differently depending on its turn. */
 export function turnsApart(geometry: SymbolGeometry): boolean {
-	return geometry.shapes.some((shape) => shape.kind === 'sign');
+	return geometry.shapes.some((shape) => shape.kind === 'sign' || shape.kind === 'bar');
 }

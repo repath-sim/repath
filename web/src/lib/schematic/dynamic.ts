@@ -71,6 +71,7 @@ import {
 import { currentLanguage } from '../i18n';
 import type { MeterReading } from '../meter';
 import { drawInstrumentScreen } from './instrument-screen';
+import { onScreen } from './screen';
 import { GENERATOR_KIND, GENERATOR_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN } from './instruments';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
@@ -565,7 +566,8 @@ function drawSegments(
 	const { rgb } = ledColour(instance.params.colour);
 	const ink = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
 
-	painter.placed(instance, () => {
+	// A digit is a figure: turned with the part, never mirrored.
+	painter.placed({ ...instance, mirrored: false }, () => {
 		for (const [key, [x1, y1, x2, y2]] of bars) {
 			const from = { x: x1, y: y1 };
 			const to = { x: x2, y: y2 };
@@ -714,7 +716,7 @@ function drawMatrix(painter: Painter, view: FaceView, instance: Instance): void 
 			target.arc(x, y, DOT_RADIUS, 0, Math.PI * 2);
 		}
 	}
-	painter.placed(instance, () => {
+	onScreen(painter, instance, MATRIX_FACE, instance.rotation, () => {
 		painter.rect(MATRIX_FACE, { color: '#161616' });
 		painter.fillPath(off, { color: '#3d1716' });
 		// The lowest intensity is a thirty-second duty cycle, and still plainly lit.
@@ -744,7 +746,7 @@ function oledDots(frame: OledFrame, colour: unknown): Array<{ ink: string; dots:
 function drawOled(painter: Painter, view: FaceView, instance: Instance): void {
 	const frame = frameAt(view.oleds?.get(instance.name) ?? [], view.time);
 	if (!frame) return;
-	painter.placed(instance, () => {
+	onScreen(painter, instance, OLED_GLASS, instance.rotation, () => {
 		painter.rect(OLED_GLASS, { color: '#07090c' });
 		for (const { ink, dots } of oledDots(frame, instance.params.colour)) {
 			painter.fillPath(dots, { color: ink, alpha: 0.6 + (0.4 * frame.contrast) / 255 });
@@ -786,7 +788,7 @@ function drawLcd(painter: Painter, view: FaceView, instance: Instance): void {
 			}
 		}
 	}
-	painter.placed(instance, () => {
+	onScreen(painter, instance, LCD_GLASS, instance.rotation, () => {
 		painter.rect(LCD_GLASS, { color: glass });
 		painter.fillPath(off, { color: unlit });
 		// A controller left in 1-line mode shows every dot of the first line:

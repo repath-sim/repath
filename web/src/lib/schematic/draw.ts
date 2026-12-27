@@ -175,6 +175,7 @@ function appendShape(target: Path2D, shape: Shape, rotation: Rotation, mirrored:
 			target.addPath(new Path2D(shape.d));
 			break;
 		case 'sign':
+		case 'bar':
 			target.addPath(new Path2D(shapeToPathData(shape, rotation, mirrored)));
 			break;
 		case 'rect':
