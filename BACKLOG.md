@@ -19,7 +19,10 @@ Each one should either move into Must/Should below, or be documented in the UI.
 
 | Area | Limitation | Impact |
 |---|---|---|
-| MOSFET | Shichman-Hodges (level 1) only, bulk tied to source | No body effect, no subthreshold conduction, no short-channel behaviour |
+| MOSFET | A square law, with subthreshold conduction, mobility reduction and body effect only where a `.model` card asks for them (`KSUBTHRES` or `NFS`, `THETA`, `GAMMA`); a part from the palette has none | A palette NMOS carries nothing below its threshold, and at 4 to 5 V of gate drive about half the current of a 2N7000 |
+| MOSFET | No `VMAX`, `RD`, `RS`, `VDMOS` cards, or bulk junction capacitances; `THETA` stands in for velocity saturation and series resistance both, and the saturation voltage stays at the overdrive | Fitted to typical curves, a 2N7000 is within 16 % and an IRLZ44N within 30 % |
+| MOSFET | Below threshold the drain saturates over `n·Vt` of `Vds`, where a real part and EKV take `Vt` | A stage biased in weak inversion with less than 0.2 V across it reads low |
+| MOSFET | Bulk tied to source on a drawn part; only a `.subckt` can put it elsewhere | No four-terminal symbol |
 | MOSFET | The gate follows the Meyer model only when a `.model` card gives `TOX` with `W` and `L`; a part from the palette keeps constant gate capacitances | A palette part's gate charge curve has the same slope either side of its plateau |
 | Diode | The breakdown knee is drawn at 1 mA whatever a card's `IBV` says, and the card's `IBV` is not reported | A card quoted at 20 mA breaks down about 0.1 V high. The exact shift is `n·Vt·ln(IBV / 1 mA)`, not applied: it would move every pasted diode that gives an `IBV` |
 | Switch | AC stamp ignores the control-voltage dependence | Correct for a switch used as a switch, wrong for one used as a modulator |

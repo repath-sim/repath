@@ -106,6 +106,9 @@ fn check_values(component: &Component) -> Result<(), NetlistError> {
             positive("the channel width", model.w),
             positive("the channel length", model.l),
             not_negative("lambda", model.lambda),
+            not_negative("gamma", model.gamma),
+            not_negative("theta", model.theta),
+            not_negative("the subthreshold slope factor", model.n),
         ]),
         // Zero is allowed for all three and means what a drawing means by it — a
         // wire, nothing, a wire — but a negative value was folded to its
@@ -232,6 +235,9 @@ pub enum Component {
         drain: String,
         gate: String,
         source: String,
+        /// Where the bulk goes; on the source if not given.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bulk: Option<String>,
         #[serde(default)]
         model: MosfetModel,
     },
@@ -996,15 +1002,15 @@ impl Netlist {
                     DiodeModel { temp: self.temperature, ..*model },
                 )));
             }
-            Component::Mosfet { name, drain, gate, source, model } => {
+            Component::Mosfet { name, drain, gate, source, bulk, model } => {
                 let (d, g, s) = (self.node(c, drain), self.node(c, gate), self.node(c, source));
-                c.add(Box::new(Mosfet::new(
-                    name,
-                    d,
-                    g,
-                    s,
-                    MosfetModel { temp: self.temperature, ..*model },
-                )));
+                let b = bulk.as_ref().map(|node| self.node(c, node));
+                let model = MosfetModel { temp: self.temperature, ..*model };
+                let mosfet = Mosfet::new(name, d, g, s, model);
+                c.add(Box::new(match b {
+                    Some(b) => mosfet.with_bulk(b),
+                    None => mosfet,
+                }));
             }
             Component::Bjt { name, collector, base, emitter, model } => {
                 let (col, b, e) =

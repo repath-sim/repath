@@ -219,6 +219,8 @@ const BJT: Record<string, string> = {
 const MOSFET: Record<string, string> = {
 	KP: 'kp',
 	LAMBDA: 'lambda',
+	GAMMA: 'gamma',
+	THETA: 'theta',
 	W: 'w',
 	L: 'l',
 	CGS: 'cgs',
@@ -260,6 +262,36 @@ export function bjtFromCard(card: ModelCard): Applied {
 	});
 }
 
+/** kT/q per kelvin, volts, and SPICE's TNOM in kelvin. */
+const VOLTS_PER_KELVIN = 8.617333262e-5;
+const SPICE_TNOM = 300.15;
+
+/** Permittivity of the gate oxide, F/m, and the charge of an electron, C. */
+const EPS_OXIDE = 3.9 * 8.8541878e-12;
+const ELECTRON = 1.602176634e-19;
+
+/**
+ * The subthreshold slope factor a card asks for, if it asks.
+ *
+ * `KSUBTHRES` is the width in volts of ngspice's and LTspice's VDMOS models,
+ * `2n·kT/q` at the temperature it was measured at. `NFS` is how SPICE levels 2
+ * and 3 say it, a density of surface states in cm⁻², which takes the oxide's
+ * thickness to turn into `n = 1 + q·NFS/Cox + γ/(2√φ)`.
+ */
+function slopeFactor(out: Record<string, number>, params: Map<string, number>): string[] {
+	const width = params.get('KSUBTHRES');
+	if (width !== undefined && width > 0) {
+		out.n = width / (2 * VOLTS_PER_KELVIN * (out.tnom ?? SPICE_TNOM));
+		return ['KSUBTHRES'];
+	}
+	const states = params.get('NFS');
+	const tox = params.get('TOX');
+	if (states === undefined || states <= 0 || tox === undefined || tox <= 0) return [];
+	const depletion = (params.get('GAMMA') ?? 0) / (2 * Math.sqrt(params.get('PHI') ?? 0.6));
+	out.n = 1 + (ELECTRON * states * 1e4) / (EPS_OXIDE / tox) + depletion;
+	return ['NFS'];
+}
+
 /**
  * Fold a card into a MOSFET model.
  *
@@ -272,6 +304,13 @@ export function bjtFromCard(card: ModelCard): Applied {
 export function mosfetFromCard(card: ModelCard): Applied {
 	const applied = take(card.params, MOSFET, (out, params) => {
 		const used = new Set<string>(measuredAt(out, params));
+		for (const key of slopeFactor(out, params)) used.add(key);
+		// The surface potential is the body effect's as much as the gate charge's.
+		const phi = params.get('PHI');
+		if ((params.get('GAMMA') ?? 0) > 0 && phi !== undefined && phi > 0) {
+			out.phi = phi;
+			used.add('PHI');
+		}
 		// SPICE signs a threshold with its channel: an enhancement PMOS that turns
 		// on at two volts below its source is `VTO=-2`. This engine takes a
 		// magnitude for both, so a P-channel card's is flipped. One of the wrong
@@ -311,7 +350,6 @@ export function mosfetFromCard(card: ModelCard): Applied {
 		if (tox !== undefined && tox > 0) {
 			out.tox = tox;
 			used.add('TOX');
-			const phi = params.get('PHI');
 			if (phi !== undefined && phi > 0) {
 				out.phi = phi;
 				used.add('PHI');
@@ -827,14 +865,6 @@ export function expandSubcircuit(
 						}
 					});
 				} else {
-					// The engine's MOSFET ties its bulk to its source, which is how a
-					// three-terminal part is drawn and is not what a `.subckt`
-					// necessarily says. Where the file puts it somewhere else the
-					// device really is a different one, so it is reported rather than
-					// quietly built as though the fourth node were not there.
-					if (n[3] !== undefined && n[3] !== n[2]) {
-						skipped.push(`${element.name} (a bulk that is not its source)`);
-					}
 					const applied = mosfetFromCard(sized(card, element));
 					// The bulk overlap goes by length, so the copies folded into the
 					// width are not in it yet.
@@ -854,6 +884,9 @@ export function expandSubcircuit(
 						drain: n[0],
 						gate: n[1],
 						source: n[2],
+						// Only a `.subckt` can put the bulk anywhere else: the drawn part
+						// has three legs, with the bulk on the source.
+						...(n[3] !== undefined && n[3] !== n[2] ? { bulk: n[3] } : {}),
 						model: {
 							channel: card.type === 'PMOS' ? 'p' : 'n',
 							...SPICE_MOSFET,
@@ -956,7 +989,13 @@ const TERMINAL_FLOW: Record<SubElement['kind'], Array<{ sign: number; series?: s
 	isource: [{ sign: -1 }, { sign: 1 }],
 	diode: [{ sign: -1 }, { sign: 1 }],
 	bjt: [{ sign: -1 }, { sign: -1, series: ':b' }, { sign: -1, series: ':e' }],
-	mosfet: [{ sign: -1 }, { sign: -1, series: ':g' }, { sign: -1, series: ':s' }, null],
+	// The engine reports a bulk current only where the bulk is off the source.
+	mosfet: [
+		{ sign: -1 },
+		{ sign: -1, series: ':g' },
+		{ sign: -1, series: ':s' },
+		{ sign: -1, series: ':b' }
+	],
 	vcvs: [{ sign: -1 }, { sign: 1 }, null, null],
 	vccs: [null, null, null, null],
 	// Two terminals each; what controls them is a name, not a pin.
@@ -989,7 +1028,8 @@ export function portInjections(sub: Subcircuit, instanceName: string): PortInjec
 	for (const element of sub.elements) {
 		const flow = TERMINAL_FLOW[element.kind];
 		element.nodes.forEach((node, index) => {
-			const terminal = flow[index];
+			const tied = element.kind === 'mosfet' && index === 3 && node.toUpperCase() === element.nodes[2].toUpperCase();
+			const terminal = tied ? null : flow[index];
 			const port = ports.get(node.toUpperCase());
 			if (!terminal || port === undefined || isGround(node)) return;
 			out.push({
