@@ -26,6 +26,7 @@ exact samples only.
 
 The motor on a PWM pin also costs a little less processor, with the same results
 to the last bit. It is still several times slower than the clock.
+([#198](https://github.com/repath-sim/repath/pull/198))
 
 ### 26 December 2026 — An Arduino Mega
 
