@@ -12,7 +12,7 @@
  */
 
 import type { BoardShape } from '../schematic/chips';
-import { chipOf, definitionFor, pinFacing, type Instance, type Point, type Rotation } from '../schematic/model';
+import { boardHole, chipOf, definitionFor, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
 import { holderShape, lookOf } from './modules';
 
@@ -137,10 +137,8 @@ export const turnOf = (kind: string): Rotation => {
 
 /** Where one of a circuit board's pins is on it, from its centre: its tip, moved in by the lead. Null for a pin it has not. */
 export function pinHole(board: BoardShape, name: string): Point | null {
-	const tip = board.pins[name];
-	if (!tip) return null;
-	const out = pinFacing({ ...tip, faces: board.faces });
-	return { x: tip.x - out.x * board.lead, y: tip.y - out.y * board.lead };
+	const pin = board.pins[name];
+	return pin ? boardHole(board, pin) : null;
 }
 
 /**

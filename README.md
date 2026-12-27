@@ -36,7 +36,7 @@ schematic, both domains, no converters placed by hand.</sub>
 - **You can watch it work.** Wires coloured by voltage and current animated along
   them, derived from the simulation rather than decorated on top of it.
 - **On a breadboard too.** Plug parts into an 830-hole board, wire them with
-  jumpers to an Arduino Uno or plug in a Nano, and run it; the board names the
+  jumpers to an Arduino Uno or Mega or plug in a Nano, and run it; the board names the
   beginner's mistakes.
 - **Shareable.** The whole circuit fits in a URL, so a link is a working circuit.
   It can also go live into a page of your own: see [docs/embed.md](docs/embed.md).
@@ -302,7 +302,7 @@ would show you.
 | **Analog** | op-amp with finite gain, bandwidth, slew rate and rail saturation; LM358, LM324, LM741, LM339 and LM393 packages; NE555 timer; voltage-controlled switch, VCVS, VCCS, CCCS and CCVS (`E`, `G`, `F`, `H`) inside an imported `.subckt` |
 | **Logic** | AND, NAND, OR, NOR, XOR, XNOR — two to four inputs each — NOT, buffer, D flip-flop, tri-state buffer, clock, logic toggle; the 74xx and 4000 series as packages, counters, shift registers, decoders, multiplexers and latches among them |
 | **Memory** | 62256 static RAM, 28C16 and 28C256 EEPROMs |
-| **Microcontrollers** | ATmega328P, an Arduino Uno board and an Arduino Nano that plugs into the breadboard, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor, SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, step, see the variables |
+| **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega), SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, step, see the variables |
 | **Blocks** | any part of a drawing boxed up as one part, edited inside, placed again and nested |
 | **Imported** | `.model` cards pasted onto a part, and `.subckt` definitions placed as one |
 | **Instruments** | probe, scope with cursors, measurements, per-channel gain and an edge trigger, FFT of a trace with THD, Bode plot |
@@ -516,7 +516,7 @@ Claude Desktop, Cursor, VS Code and what to do when it does not connect:
 [cli/README.md](cli/README.md).
 
 Schematics and breadboards both work. On a breadboard the agent says what is
-joined, and repath chooses the holes and the jumpers. An Uno or a Nano runs a
+joined, and repath chooses the holes and the jumpers. An Uno, a Nano or a Mega runs a
 sketch the agent writes. To compile one, stage the app's compiler first: `npm run avr` in
 `web/`. Without it the agent can still load a HEX file.
 
@@ -542,8 +542,8 @@ much they would change what repath is good for:
   high-level injection in it. The Early effect, channel-length modulation, the
   junction and gate capacitances and a diode's series resistance are all in, which
   is what gives a stage a top end and a rectifier a recovery.
-- **More of the microcontroller**: the ATmega328P is the one chip with a CPU;
-  other AVRs, and the peripherals it does not have yet, are in the backlog.
+- **More of the microcontroller**: the ATmega328P and the ATmega2560 are the chips
+  with a CPU; other AVRs, and the peripherals it does not have yet, are in the backlog.
 
 ## Testing
 

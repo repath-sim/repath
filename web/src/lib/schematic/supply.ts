@@ -15,6 +15,7 @@
  */
 
 import { mcuBlock, type ChipDef } from './chips';
+import { mcuFacts } from './chips-mcu';
 
 /** Amps, at 5 V with no load. */
 type Figure = number;
@@ -60,13 +61,6 @@ export const LCD_SUPPLY_CURRENT = 0.4e-3;
  * display, which one figure cannot.
  */
 export const MATRIX_SUPPLY_CURRENT = 150e-6;
-
-/**
- * The ATmega328P's active supply current at 5 V: 5.2 mA typical at 8 MHz
- * (datasheet, DC characteristics), and in the active modes it scales with the
- * clock — the core is static CMOS, so its current is charge per cycle.
- */
-const ATMEGA_PER_HERTZ = 5.2e-3 / 8e6;
 
 /**
  * 74LS parts, TI SN74LS datasheets: the typical I_CC, the mean of the
@@ -141,13 +135,12 @@ const isSeries74 = (id: string) => /^74/.test(id);
 export function quiescentCurrent(chip: ChipDef, family: string, clock?: number): number | null {
 	const known = BY_PART[chip.id];
 	if (known !== undefined) return known;
-	if (chip.id === 'ATmega328P' || mcuBlock(chip)?.model === 'atmega328p') {
-		return ATMEGA_PER_HERTZ * (clock ?? 16e6);
-	}
+	// It scales with the clock: the core is static CMOS, so its current is charge per cycle.
+	if (mcuBlock(chip)) return (mcuFacts(chip).active / 8e6) * (clock ?? 16e6);
 	// Memories draw milliamps while selected and microamps while not; that is
 	// a current that follows the chip select, not a figure.
 	if (chip.contents || chip.blocks.some((block) => block.kind === 'memory')) return null;
-	if (!chip.blocks.length || chip.blocks.some((block) => block.kind === 'mcu')) return null;
+	if (!chip.blocks.length) return null;
 	if (isSeries74(chip.id) && family === 'ttl') return LS[chip.id] ?? null;
 	return cmos(chip);
 }

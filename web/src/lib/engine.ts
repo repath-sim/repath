@@ -282,8 +282,8 @@ export interface McuState {
 	notices: McuNotice[];
 	/** Why its CPU stopped, and when: an instruction it does not know. */
 	fault: { message: string; time: number } | null;
-	/** The baud rate its receiver is set to, or null while the receiver is off. */
-	listening: number | null;
+	/** The baud rate each of its serial receivers is set to, by port, or null for one that is off. */
+	listening: Array<number | null>;
 }
 
 /**
@@ -433,7 +433,7 @@ export class LiveRun {
 			notices: McuNotice[];
 			fault: string | null;
 			fault_time: number | null;
-			listening?: number | null;
+			listening: Array<number | null>;
 		} | null;
 		if (!state) return null;
 		return {
@@ -442,7 +442,7 @@ export class LiveRun {
 			notices: state.notices,
 			fault:
 				state.fault === null ? null : { message: state.fault, time: state.fault_time ?? 0 },
-			listening: state.listening ?? null
+			listening: state.listening
 		};
 	}
 

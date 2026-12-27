@@ -58,7 +58,7 @@ export function boardPrintCanvas(limit = TEXTURE_LIMIT): HTMLCanvasElement {
  * sockets with its pins' names, for the outside of the headers.
  */
 export function holderPrintCanvas(kind: string, limit = TEXTURE_LIMIT): HTMLCanvasElement {
-	const { top, rows, height } = holderSheet(kind);
+	const { top, rows, columns, height } = holderSheet(kind);
 	const { canvas, painter } = sheet({ ...top, h: height }, limit);
 	const module = moduleOf(kind);
 	painter.rect(top, { color: module?.colour ?? BOARD_COLOURS.pcb });
@@ -78,7 +78,7 @@ export function holderPrintCanvas(kind: string, limit = TEXTURE_LIMIT): HTMLCanv
 
 	const { ctx } = painter;
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
-	rows.forEach((row, i) => {
+	[...rows, ...columns].forEach((row, i) => {
 		const y = (top.h + i * NAME_STRIP) * scale;
 		ctx.fillStyle = BOARD_COLOURS.header;
 		ctx.fillRect(0, y, canvas.width, NAME_STRIP * scale);
@@ -164,15 +164,21 @@ export function labelCanvas(): HTMLCanvasElement {
 	ctx.fillStyle = '#a9aeb6';
 	fitted(ctx, 'ATmega328P', cx + cw / 2, cy + ch * 0.54, cw * 0.6, ch * 0.62, 600);
 
-	const [sx, sy, side] = LABEL_BOX.squareChip;
-	ctx.fillStyle = BOARD_COLOURS.chip;
-	ctx.fillRect(sx, sy, side, side);
-	ctx.fillStyle = INKS.black;
-	ctx.beginPath();
-	ctx.arc(sx + side * 0.12, sy + side * 0.88, side * 0.05, 0, 2 * Math.PI);
-	ctx.fill();
-	ctx.fillStyle = '#a9aeb6';
-	fitted(ctx, 'ATmega', sx + side / 2, sy + side * 0.4, side * 0.8, side * 0.2, 600);
-	fitted(ctx, '328P', sx + side / 2, sy + side * 0.62, side * 0.8, side * 0.2, 600);
+	// The first pin's dot is at the corner that is at the left when the name is read.
+	for (const [box, number, dotAt] of [
+		[LABEL_BOX.squareChip, '328P', 0.88],
+		[LABEL_BOX.largeChip, '2560', 0.12]
+	] as const) {
+		const [sx, sy, side] = box;
+		ctx.fillStyle = BOARD_COLOURS.chip;
+		ctx.fillRect(sx, sy, side, side);
+		ctx.fillStyle = INKS.black;
+		ctx.beginPath();
+		ctx.arc(sx + side * 0.12, sy + side * dotAt, side * 0.05, 0, 2 * Math.PI);
+		ctx.fill();
+		ctx.fillStyle = '#a9aeb6';
+		fitted(ctx, 'ATmega', sx + side / 2, sy + side * 0.4, side * 0.8, side * 0.2, 600);
+		fitted(ctx, number, sx + side / 2, sy + side * 0.62, side * 0.8, side * 0.2, 600);
+	}
 	return canvas;
 }

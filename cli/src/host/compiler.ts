@@ -91,7 +91,7 @@ export async function compile(sketch: string, { clock, target }: { clock: number
 	return refuse({
 		code: 'does_not_compile',
 		at: 'sketch',
-		message: tooBig(log, target?.name) ?? (explain(log, sketchIncludes(sketch)) || 'It does not compile.')
+		message: tooBig(log, target) ?? (explain(log, sketchIncludes(sketch)) || 'It does not compile.')
 	});
 }
 
@@ -161,7 +161,7 @@ interface Modules {
 	arduino: {
 		ARDUINO_ROOT: string;
 		LIBRARIES_ROOT: string;
-		UNO: { fCpu: string };
+		UNO: { mcu: string; fCpu: string };
 		buildSketch(
 			toolchain: Toolchain,
 			options: { sketch: string; arduino: Files; libraries: Files; board: object; cache: Files }
@@ -207,29 +207,39 @@ async function load(folder: string): Promise<(request: Request) => Reply> {
 			return [name, { factory: factory.default, module: wasm }] as const;
 		})
 	);
-	const chain = toolchain.createToolchain({
-		tools: Object.fromEntries(tools),
-		install: tar.readTar(bytes('install.tar'), toolchain.PREFIX)
-	});
+	const install = tar.readTar(bytes('install.tar'), toolchain.PREFIX);
 	const core = tar.readTar(bytes('arduino.tar'), arduino.ARDUINO_ROOT);
 	for (const path of variants) core.set(`${arduino.ARDUINO_ROOT}/variants/${path}`, bytes(`variants/${path}`));
 	const own: Files = new Map(libraries.map((path) => [`${arduino.LIBRARIES_ROOT}/${path}`, bytes(`libraries/${path}`)]));
 	const cache = new Kept('core', version);
-	const watched = {
-		...chain,
-		run: (argv: string[], options: object) => {
-			const source = argv.find((arg) => /\.(c|cpp|S)$/.test(arg));
-			parentPort!.postMessage({ step: source ? basename(source) : argv[0] } satisfies Said);
-			return chain.run(argv, options);
-		}
+	/** What builds for a chip: for any but the Uno's, two more archives named for it. */
+	const files = (mcu: string) => {
+		const more = (name: string, root: string): Files => (mcu === arduino.UNO.mcu ? new Map() : tar.readTar(bytes(`${name}-${mcu}.tar`), root));
+		const chain = toolchain.createToolchain({
+			tools: Object.fromEntries(tools),
+			install: new Map([...install, ...more('install', toolchain.PREFIX)])
+		});
+		const watched = {
+			...chain,
+			run: (argv: string[], options: object) => {
+				const source = argv.find((arg) => /\.(c|cpp|S)$/.test(arg));
+				parentPort!.postMessage({ step: source ? basename(source) : argv[0] } satisfies Said);
+				return chain.run(argv, options);
+			}
+		};
+		return { chain: watched, core: new Map([...core, ...more('arduino', arduino.ARDUINO_ROOT)]) };
 	};
+	const chips = new Map<string, ReturnType<typeof files>>();
 	return ({ source, clock, target }) => {
 		const { name: _, ...build } = target ?? { name: '' };
-		const { ok, hex, log } = arduino.buildSketch(watched, {
+		const board = { ...arduino.UNO, ...build, fCpu: `${clock}L` };
+		const chip = chips.get(board.mcu) ?? files(board.mcu);
+		chips.set(board.mcu, chip);
+		const { ok, hex, log } = arduino.buildSketch(chip.chain, {
 			sketch: source,
-			arduino: core,
+			arduino: chip.core,
 			libraries: own,
-			board: { ...arduino.UNO, ...build, fCpu: `${clock}L` },
+			board,
 			cache
 		});
 		return ok && hex ? { ok: true, hex, log } : { ok: false, log };

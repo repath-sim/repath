@@ -3,7 +3,7 @@
 **Status: built, as described here.** What was left out is under Non-goals and
 [Limits](#limits). Claims about the
 compiler's output were read off programs built by the toolchain the site serves
-(avr-toolchain-wasm 1.0.0, GCC 7.3.0) and checked with `avr-objdump` and
+(avr-toolchain-wasm 1.1.0, GCC 7.3.0) and checked with `avr-objdump` and
 `avr-readelf` from the Arduino IDE.
 
 ## Why
@@ -168,8 +168,11 @@ Each variable has a location for a range of addresses: a RAM address, registers,
 a constant, or an expression. It is worked out against a copy of the chip's
 registers and RAM at the stop, by the DWARF rules. In a caller's frame the
 registers are the ones it will get back, from the frame information. That leaves
-out two things, which are read off the instructions instead: the push of the
-status register in an interrupt, and the way out of a function.
+out two things, which are read off the instructions instead: the push in an
+interrupt of the status register, and of RAMPZ on a Mega, and the way out of a
+function, which is a `ret`, a `reti` or a jump to the function it calls last. An
+ATmega2560 keeps three bytes of return address for each call where an ATmega328P
+keeps two; the frame information says which.
 
 A variable has a value or a reason for not having one:
 

@@ -437,6 +437,15 @@ The Nano plugs into the board instead. Its `BoardShape` says so (`plugs`), and
 then its pins are legs of a rigid footprint worked out from the same places, not
 sockets: a row on each side of the channel, 0.6 in apart.
 
+The Mega lies beside the board, as the Uno does. The pins of its double header
+face the right (`faces: 'x'` on a pin), towards the breadboard, so on the table
+they have no leads drawn: those would lie on the board.
+
+The Uno's drawing is in every page. The Nano's and the Mega's are modules of their
+own (`board-nano.ts`, `board-mega.ts`): the editor and the command line load them
+from the start (`every-board.ts`), an embed only for a circuit that has one
+(`board-loader.ts`).
+
 ## Modules beside the board
 
 A servo, an LCD, a motor and a relay do not plug into a board: they lie by it and

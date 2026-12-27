@@ -9,7 +9,7 @@
 import { BOARD_COLOURS } from '../../colours';
 import { INKS } from '../inks';
 import { MM } from '../space';
-import { block, diagonalChip, diagonalResonator, pinHeader, resetButton, standing, usbSocket, type Standing } from './soldered';
+import { block, darkLight, diagonalChip, diagonalResonator, pinHeader, resetButton, standing, usbSocket, type Standing } from './soldered';
 
 const PLACES = Array.from({ length: 15 }, (_, i) => -140 + 20 * i);
 
@@ -36,10 +36,6 @@ function soldered(x: number, z: number): Standing {
 	]);
 }
 
-/** An LED that nothing lights. */
-const dark = (name: string, z: number): Standing =>
-	standing(name, [53, z - 3.5, 65, z + 3.5], 0, 0.7 * MM, [block([53, z - 3.5, 65, z + 3.5], 0, 0.7 * MM, INKS.insert, 'plastic', 0.12 * MM)]);
-
 export const NANO_STANDING: readonly Standing[] = [
 	usbSocket({
 		box: [-183, -30, -113, 30],
@@ -53,8 +49,8 @@ export const NANO_STANDING: readonly Standing[] = [
 	diagonalChip(-46, 0, 27.5, 35, 6.3),
 	diagonalResonator(-19, -30, 20.5, 7.8),
 	...resetButton([13, -17, 35, 17], BOARD_COLOURS.silk),
-	dark('rx', -13),
-	dark('tx', -37),
+	darkLight('rx', 59, -13),
+	darkLight('tx', 59, -37),
 	...pinHeader('icsp', [130, -30, 170, 30], [140, 160], [-20, 0, 20]),
 	...[-60, 60].flatMap((z) => PLACES.map((x) => soldered(x, z)))
 ];

@@ -444,15 +444,15 @@ function nextGroupName(groups: readonly PartGroup[]): string {
 
 /** What a microcontroller has said during a run. */
 export interface McuLog {
-	/** Its serial output as text, the newest end of it. */
-	text: string;
+	/** The serial output of each of its ports as text, the newest end of it. */
+	text: string[];
 	/** How many bytes it has sent in all, which is where the next poll starts. */
 	bytes: number;
 	/** The parts of the chip it used that are not simulated, oldest first. */
 	notices: McuNotice[];
 	fault: { message: string; time: number } | null;
-	/** The baud rate its receiver is set to, or null while it is not listening. */
-	listening: number | null;
+	/** The baud rate the receiver of each port is set to, or null while it is not listening. */
+	listening: Array<number | null>;
 }
 
 export { appendSerial };
@@ -5792,15 +5792,15 @@ class AppState {
 
 	/**
 	 * Type into a microcontroller's serial monitor: `text` and the line ending
-	 * go out of its USB-serial converter at `baud`, from the instant the run
+	 * go out of the USB-serial converter on `port` at `baud`, from the instant the run
 	 * has reached. False when there is no transient run to send them into.
 	 */
-	sendSerial(mcu: string, text: string, ending: LineEnding, baud: number): boolean {
+	sendSerial(mcu: string, port: number, text: string, ending: LineEnding, baud: number): boolean {
 		const acquiring = this.acquiring;
 		if (!acquiring || this.analysis !== 'transient') return false;
 		const bytes = serialBytes(text, ending);
 		if (bytes.length === 0) return false;
-		return acquiring.sendSerial(usbSerialName(mcu), bytes, baud);
+		return acquiring.sendSerial(usbSerialName(mcu, port), bytes, baud);
 	}
 
 	/**
@@ -5811,11 +5811,11 @@ class AppState {
 	private readMcus(acquiring: Acquisition): void {
 		for (const name of this.mcuNames) {
 			const log = this.mcuLogs[name] ?? {
-				text: '',
+				text: [],
 				bytes: 0,
 				notices: [],
 				fault: null,
-				listening: null
+				listening: []
 			};
 			const state = acquiring.mcuState(name, log.bytes);
 			if (
@@ -5823,12 +5823,12 @@ class AppState {
 				(state.serial.length === 0 &&
 					state.notices.length === log.notices.length &&
 					(state.fault === null) === (log.fault === null) &&
-					state.listening === log.listening)
+					state.listening.every((baud, port) => baud === (log.listening[port] ?? null)))
 			) {
 				continue;
 			}
 			this.mcuLogs[name] = {
-				text: appendSerial(log.text, state.serial.map((b) => b.byte)),
+				text: state.listening.map((_, n) => appendSerial(log.text[n] ?? '', state.serial.filter(({ port = 0 }) => port === n).map((b) => b.byte))),
 				bytes: state.sent,
 				notices: state.notices,
 				fault: state.fault,

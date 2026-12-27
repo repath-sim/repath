@@ -40,9 +40,15 @@ interface Toolchain {
 	run(argv: string[], options: { files?: Map<string, Uint8Array> }): unknown;
 }
 
-interface ToolchainRuntime {
+/** What builds for one chip. */
+interface ChipFiles {
 	toolchain: Toolchain;
 	arduino: Map<string, Uint8Array>;
+}
+
+interface ToolchainRuntime {
+	/** The files for a chip, by the compiler's name for it: fetched on its first Compile where the release keeps them apart. */
+	forChip: (mcu: string) => Promise<ChipFiles>;
 	libraries: Map<string, Uint8Array>;
 	uno: Board;
 	buildSketch: (
@@ -67,8 +73,8 @@ const scope = self as unknown as {
 let base = '';
 let manifest: Promise<Manifest> | undefined;
 let runtime: Promise<ToolchainRuntime> | undefined;
-/** Whether everything the first Compile fetches has arrived, so later ones skip the 'download' stage. */
-let downloaded = false;
+/** The chips whose files have all arrived, so their next Compile skips the 'download' stage. */
+const downloaded = new Set<string>();
 /** How many times each module failed to import, for a fresh URL on the next try. */
 const failedImports = new Map<string, number>();
 
@@ -186,16 +192,26 @@ function loadRuntime(): Promise<ToolchainRuntime> {
 		]);
 
 		const tools = Object.fromEntries(toolEntries);
-		const toolchain = toolchainMod.createToolchain({
-			tools,
-			install: tarMod.readTar(installBytes, toolchainMod.PREFIX)
-		});
+		const install = tarMod.readTar(installBytes, toolchainMod.PREFIX);
 		const arduino = tarMod.readTar(arduinoBytes, arduinoMod.ARDUINO_ROOT);
 		for (const [path, bytes] of variantEntries) arduino.set(path, bytes);
 		const libraries = new Map<string, Uint8Array>(libraryEntries);
+		const chips = new Map([[arduinoMod.UNO.mcu, Promise.resolve({ toolchain: toolchainMod.createToolchain({ tools, install }), arduino })]]);
+		// The release has two archives named for each chip but the Uno's: what it needs on top of the others.
+		const load = async (mcu: string): Promise<ChipFiles> => {
+			const [moreInstall, moreArduino] = await Promise.all([fetchBytes(`install-${mcu}.tar`, version), fetchBytes(`arduino-${mcu}.tar`, version)]);
+			return {
+				toolchain: toolchainMod.createToolchain({ tools, install: new Map([...install, ...tarMod.readTar(moreInstall, toolchainMod.PREFIX)]) }),
+				arduino: new Map([...arduino, ...tarMod.readTar(moreArduino, arduinoMod.ARDUINO_ROOT)])
+			};
+		};
 		return {
-			toolchain,
-			arduino,
+			forChip(mcu) {
+				const files = chips.get(mcu) ?? load(mcu);
+				chips.set(mcu, files);
+				files.catch(() => chips.delete(mcu));
+				return files;
+			},
 			libraries,
 			uno: arduinoMod.UNO,
 			buildSketch: arduinoMod.buildSketch,
@@ -208,32 +224,32 @@ function loadRuntime(): Promise<ToolchainRuntime> {
 }
 
 async function compile({ source, fCpu, target }: CompileRequest, progress: (stage: 'download' | 'compile') => void) {
-	const fresh = !downloaded;
-	if (fresh) progress('download');
+	const chip = target?.mcu ?? '';
+	if (!downloaded.has(chip)) progress('download');
 	const loaded = await loadRuntime();
-	downloaded = true;
-	progress('compile');
-
-	const { name, ...build } = target ?? { name: undefined };
+	const { name: _, ...build } = target ?? { name: '' };
 	const board: Board = { ...loaded.uno, ...build, fCpu: `${fCpu}L` };
+	const files = await loaded.forChip(board.mcu);
+	downloaded.add(chip);
+	progress('compile');
 	// The build hands back the .hex alone. The last tool it runs makes that from the ELF
 	// file, which also says what line of the sketch each instruction is from.
 	let elf: Uint8Array | undefined;
 	const toolchain: Toolchain = {
 		run(argv, options) {
 			if (argv[0] === 'avr-objcopy') elf = options.files?.get(argv.find((arg) => arg.endsWith('.elf')) ?? '');
-			return loaded.toolchain.run(argv, options);
+			return files.toolchain.run(argv, options);
 		}
 	};
 	const result = loaded.buildSketch(toolchain, {
 		sketch: source,
-		arduino: loaded.arduino,
+		arduino: files.arduino,
 		libraries: loaded.libraries,
 		board,
 		cache: loaded.cache
 	});
 	if (!result.ok || !result.hex) {
-		throw new Error(tooBig(result.log, name) ?? (result.log.trim() || 'Compiling failed.'));
+		throw new Error(tooBig(result.log, target) ?? (result.log.trim() || 'Compiling failed.'));
 	}
 	return { hex: result.hex, elf, diagnostics: result.log };
 }
@@ -242,7 +258,7 @@ async function compile({ source, fCpu, target }: CompileRequest, progress: (stag
 function forget() {
 	manifest = undefined;
 	runtime = undefined;
-	downloaded = false;
+	downloaded.clear();
 }
 
 scope.onmessage = async ({ data }) => {

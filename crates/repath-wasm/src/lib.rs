@@ -373,8 +373,8 @@ impl Simulation {
     /// is not simulated, as `{ peripheral, time }`, all of them every time:
     /// there are at most a handful. `fault` is why the CPU stopped, if it
     /// has, and `fault_time` when, in seconds from the start of the run.
-    /// `listening` is the baud rate its first receiver is set to, or `null` while
-    /// that is off.
+    /// `listening` is the baud rate each of its receivers is set to, in order, or
+    /// `null` for one that is off.
     #[wasm_bindgen(js_name = mcuState)]
     pub fn mcu_state(&self, name: &str, serial_from: usize) -> Result<String, JsError> {
         #[derive(Serialize)]
@@ -396,7 +396,7 @@ impl Simulation {
             notices: Vec<Notice>,
             fault: Option<String>,
             fault_time: Option<f64>,
-            listening: Option<f64>,
+            listening: Vec<Option<f64>>,
         }
         let mcu = self
             .circuit
@@ -417,7 +417,7 @@ impl Simulation {
                 .collect(),
             fault: mcu.fault().map(|f| f.to_string()),
             fault_time: mcu.fault().map(|f| f.cycle as f64 / mcu.frequency()),
-            listening: mcu.listening(0),
+            listening: (0..mcu.usarts()).map(|port| mcu.listening(port)).collect(),
         });
         serde_json::to_string(&state).map_err(to_js_error)
     }

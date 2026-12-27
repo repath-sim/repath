@@ -231,6 +231,19 @@ export interface ChipDef {
 	board?: BoardShape;
 }
 
+/** The tip of a header pin, and what the board as a whole does not say of it. */
+export interface BoardPin {
+	x: number;
+	y: number;
+	faces?: 'x' | 'y';
+	/** Its hole, where that is not `lead` straight in from the tip. */
+	hole?: { x: number; y: number };
+	/** The middle of its print, where that is not `inset` in from the hole. */
+	print?: { x: number; y: number };
+	/** Its lead as SVG path data, where that is not one line from the tip to the hole. */
+	path?: string;
+}
+
 /**
  * The outline of a part that is a board, and where its header pins are.
  *
@@ -240,7 +253,7 @@ export interface ChipDef {
  */
 export interface BoardShape {
 	/** Every header place of `layout`, NC included, at the tip of its pin. */
-	pins: Readonly<Record<string, { x: number; y: number }>>;
+	pins: Readonly<Record<string, BoardPin>>;
 	/** From a pin's tip in to the hole it comes out of, along its axis. */
 	lead: number;
 	/** The way every pin faces, on a board so long that its end pins are further along than out. */
@@ -1777,6 +1790,11 @@ export function mcuLeg(chip: ChipDef, block: ChipBlock, name: string): string | 
 }
 
 const BY_ID = new Map(CHIPS.map((chip) => [chip.id, chip]));
+
+/** Add a chip that is not in the first download: see `registerChip` in `model.ts`, which is what to call. */
+export function addChip(chip: ChipDef): void {
+	BY_ID.set(chip.id, chip);
+}
 
 export function chipById(id: string): ChipDef | undefined {
 	return BY_ID.get(id);

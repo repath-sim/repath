@@ -2,6 +2,7 @@
 // information (.debug_frame).
 
 import { Reader } from './elf';
+import { decode } from './flash';
 
 /** A chip's registers and memory, as the engine gives them (`mcuSnapshot`). */
 export interface Snapshot {
@@ -46,12 +47,16 @@ interface Entry {
 /** The return address, in the compiler's numbering of registers. */
 const RETURN = 36;
 const IN_R0_SREG = 0xb60f;
+/** RAMPZ: the third byte of an address in the flash, which a Mega's interrupts keep as well. */
+const IN_R0_RAMPZ = 0xb60b;
 const PUSH_R0 = 0x920f;
 /** Registers a call leaves as they were. The rest are the called function's to use. */
 const KEPT = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29]);
 
 export class Unwinder {
 	private entries: Entry[] = [];
+	/** The bytes of a return address: 2, or 3 on a chip with more than 128 KB of flash. */
+	readonly link: number;
 
 	constructor(
 		frame: Uint8Array,
@@ -62,25 +67,35 @@ export class Unwinder {
 			const length = r.u32();
 			const end = r.at + length;
 			const id = r.u32();
-			if (id !== 0xffffffff) this.entries.push(this.addStatus(readEntry(frame, id, r, end)));
+			if (id !== 0xffffffff) this.entries.push(this.addPush(this.addPush(readEntry(frame, id, r, end), IN_R0_SREG), IN_R0_RAMPZ));
 			r.at = end;
 		}
 		this.entries.sort((a, b) => a.from - b.from);
+		this.link = 1 - (this.entries[0]?.rows[0].rules.saved.get(RETURN) ?? -1);
+	}
+
+	/** Where RAM starts, after the registers and the I/O. */
+	get ram(): number {
+		return this.link === 3 ? 0x200 : 0x100;
+	}
+
+	private entry(address: number): Entry | undefined {
+		return this.entries.find((e) => address >= e.from && address < e.to);
 	}
 
 	/** The rules at a byte address, if the compiler left any: the C library's assembler has none. */
 	rules(address: number): Rules | undefined {
-		const entry = this.entries.find((e) => address >= e.from && address < e.to);
-		return entry?.rows.findLast((row) => row.address <= address)?.rules;
+		return this.entry(address)?.rows.findLast((row) => row.address <= address)?.rules;
 	}
 
 	/**
-	 * An interrupt keeps the status register with a push the compiler leaves out of its
-	 * frame information: everything from there on is a byte further from the CFA.
+	 * An interrupt keeps the status register, read by `reads`, with a push the compiler
+	 * leaves out of its frame information: everything from there on is a byte further
+	 * from the CFA.
 	 */
-	private addStatus(entry: Entry): Entry {
+	private addPush(entry: Entry, reads: number): Entry {
 		let at = entry.from;
-		while (at < entry.from + 16 && !(this.word(at) === IN_R0_SREG && this.word(at + 2) === PUSH_R0)) at += 2;
+		while (at < entry.from + 16 && !(this.word(at) === reads && this.word(at + 2) === PUSH_R0)) at += 2;
 		if (at >= entry.from + 16) return entry;
 		const pushed = at + 4;
 		const before = entry.rows.findLast((row) => row.address < pushed)?.rules.saved ?? new Map();
@@ -107,6 +122,7 @@ export class Unwinder {
 	 * for the one place between two halves of moving Y.
 	 */
 	private leaving(address: number): Rules | null | undefined {
+		const entry = this.entry(address)!;
 		const pops: number[] = [];
 		let moved = 0;
 		let halves = 0;
@@ -115,16 +131,21 @@ export class Unwinder {
 			const op = this.word(at);
 			const immediate = ((op >> 4) & 0xf0) | (op & 0xf);
 			if (op === 0x9508 || op === 0x9518) break;
-			if ((op & 0xfe0f) === 0x900f) pops.push((op >> 4) & 0x1f);
+			// Its last call made as a jump, with its own frame already taken down.
+			if (((op & 0xfe0e) === 0x940c || (op & 0xf000) === 0xc000) && isPop(this.word(at - 2))) {
+				const target = decode(this.flash, at, entry.from, entry.to).leaves;
+				if (target !== undefined) break;
+			}
+			if (isPop(op)) pops.push((op >> 4) & 0x1f);
 			else if ((op & 0xff30) === 0x9620) moved += ((op >> 2) & 0x30) | (op & 0xf);
 			else if ((op & 0xf0f0) === 0x50c0) [moved, halves] = [moved - immediate, halves + 1];
 			else if ((op & 0xf0f0) === 0x40d0) [moved, halves] = [moved - (immediate << 8), halves + 1];
 			else if (op === 0xbfcd || op === 0xbfde) restores = true;
-			else if (op !== IN_R0_SREG && op !== 0xbe0f && op !== 0x94f8) return undefined;
+			else if (op !== IN_R0_SREG && op !== 0xbe0f && op !== 0xbe0b && op !== 0x94f8) return undefined;
 		}
 		if (restores && halves === 1) return null;
-		const offset = pops.length + 2;
-		const saved = new Map<number, number>([[RETURN, -1]]);
+		const offset = pops.length + this.link;
+		const saved = new Map<number, number>([[RETURN, 1 - this.link]]);
 		pops.forEach((register, k) => saved.set(register, k + 1 - offset));
 		// `subi` and `sbci` add by taking away: 16 bits of it.
 		const by = moved < 0 ? (moved & 0xffff) : moved;
@@ -146,12 +167,13 @@ export class Unwinder {
 			if (leaving === null) break;
 			const rules = leaving ?? known;
 			const cfa = measure(rules, registers, sp);
-			const byte = (address: number) => (address >= 0x100 ? snapshot.data[address] : undefined);
+			const byte = (address: number) => (address >= this.ram ? snapshot.data[address] : undefined);
 			if (cfa === undefined || cfa <= sp) break;
 			found.push({ pc, at, sp, registers, cfa });
-			const saved = rules.saved.get(RETURN) ?? -1;
-			const [high, low] = [byte(cfa + saved), byte(cfa + saved + 1)];
-			if (high === undefined || low === undefined) break;
+			// Its highest byte is at the lowest address, and its lowest at the CFA.
+			let back = 0;
+			for (let where = cfa + 1 - this.link; where <= cfa; where++) back = back * 256 + (byte(where) ?? NaN);
+			if (Number.isNaN(back)) break;
 			// An interrupt can come between any two instructions, and gives back every
 			// register: what it interrupted is about to run the one at the address. A
 			// call is over at its return address, which can be another line's.
@@ -160,7 +182,7 @@ export class Unwinder {
 				const where = rules.saved.get(n);
 				return where !== undefined ? byte(cfa + where) : interrupted || KEPT.has(n) ? value : undefined;
 			});
-			pc = ((high << 8) | low) * 2;
+			pc = back * 2;
 			at = interrupted ? pc : pc - 1;
 			sp = cfa;
 		}
@@ -172,6 +194,8 @@ export class Unwinder {
 		return this.rules(address)?.offset;
 	}
 }
+
+const isPop = (op: number) => (op & 0xfe0f) === 0x900f;
 
 function measure(rules: Rules, registers: (number | undefined)[], sp: number): number | undefined {
 	if (rules.register === 32) return sp + rules.offset;

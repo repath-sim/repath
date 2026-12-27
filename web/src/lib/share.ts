@@ -23,6 +23,7 @@ import {
 } from './schematic/model';
 import { t } from './i18n';
 import { registerBlocks } from './schematic/blocks';
+import { loadBoards } from './schematic/board-loader';
 import { mustFit, type Sheet } from './schematic/size';
 import { probePin } from './schematic/nets';
 import { compactTrigger, readTrigger } from './trigger';
@@ -616,8 +617,13 @@ export async function encodeCircuit(circuit: SharedCircuit): Promise<string> {
 	return squashed ? `${PREFIX}z${toBase64Url(squashed)}` : `${PREFIX}u${toBase64Url(bytes)}`;
 }
 
-/** Decode a fragment produced by `encodeCircuit`. Throws on anything malformed. */
-export async function decodeCircuit(fragment: string): Promise<SharedCircuit> {
+/**
+ * Decode a fragment produced by `encodeCircuit`. Throws on anything malformed.
+ * Reading a circuit registers the parts it brings, so one that is no longer
+ * `wanted` when its board has arrived is not read: it would replace those of the
+ * circuit that came after it.
+ */
+export async function decodeCircuit(fragment: string, wanted: () => boolean = () => true): Promise<SharedCircuit> {
 	const text = fragment.startsWith('#') ? fragment.slice(1) : fragment;
 	if (!text.startsWith(PREFIX)) throw new Error(t('That is not a repath link.'));
 
@@ -635,7 +641,10 @@ export async function decodeCircuit(fragment: string): Promise<SharedCircuit> {
 		throw new Error(t('That link is in a format repath does not recognise.'));
 	}
 
-	return expand(JSON.parse(new TextDecoder().decode(bytes)));
+	const json = new TextDecoder().decode(bytes);
+	await loadBoards(json);
+	if (!wanted()) throw new DOMException('Another circuit was opened.', 'AbortError');
+	return expand(JSON.parse(json));
 }
 
 /** Full shareable URL for a circuit, based on the page's current location. */

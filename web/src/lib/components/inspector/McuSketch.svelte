@@ -24,7 +24,7 @@ void loop() {
 	import { say, t } from '$lib/i18n';
 	import { Button, TextArea } from '$lib/ui';
 	import { mcuBlock } from '$lib/schematic/chips';
-	import { DEFAULT_CLOCK, FLASH_BYTES } from '$lib/schematic/chips-mcu';
+	import { DEFAULT_CLOCK, mcuFacts } from '$lib/schematic/chips-mcu';
 	import { readFirmware } from '$lib/schematic/firmware';
 	import { chipOf, type Instance } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
@@ -245,7 +245,7 @@ void loop() {
 				mcuBlock(chipOf(target.kind)!)?.target
 			);
 			if (!stillSelected()) return;
-			const { bytes, problem: invalid } = readFirmware(body.hex, FLASH_BYTES);
+			const { bytes, problem: invalid } = readFirmware(body.hex, mcuFacts(chipOf(target.kind)).flash);
 			if (invalid || !bytes) throw new Error(invalid || t('The compiled program is empty.'));
 			if (target.params.firmware !== before) throw new Error(t('The program changed while compiling. Compile again.'));
 			if (Number(target.params.frequency ?? DEFAULT_CLOCK) !== targetClock) {
@@ -285,7 +285,7 @@ void loop() {
 			target="_blank"
 			rel="noopener noreferrer"
 			class="text-3xs text-muted underline-offset-2 hover:text-fg hover:underline"
-			title={t('avr-toolchain-wasm v1.0.0 release and source code')}
+			title={t('avr-toolchain-wasm v1.1.0 release and source code')}
 		>
 			{t('Compiler source')}
 		</a>

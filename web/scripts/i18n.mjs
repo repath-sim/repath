@@ -38,6 +38,8 @@ const TABLES = {
 	'lib/schematic/chips-mcu.ts': { say: ['label', 'description', 'caveat'] },
 	'lib/schematic/chips-memory.ts': { say: ['label', 'description', 'caveat'] },
 	'lib/schematic/boards.ts': { say: ['description', 'caveat'] },
+	'lib/schematic/board-nano.ts': { say: ['description', 'caveat'] },
+	'lib/schematic/board-mega.ts': { say: ['description', 'caveat'] },
 	'lib/schematic/led.ts': { say: ['label'], beside: ['value'] },
 	'lib/schematic/oled.ts': { say: ['label'], beside: ['value'] },
 	'lib/schematic/serial.ts': { say: ['label'] },

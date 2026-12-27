@@ -57,7 +57,7 @@
 		app.reset();
 		try {
 			if (fragment.length < 3) throw new Error(t('The address has no circuit in it.'));
-			const circuit = await decodeCircuit(fragment);
+			const circuit = await decodeCircuit(fragment, () => mine === turn);
 			if (mine !== turn) return;
 			app.loadShared(circuit);
 			opened = true;

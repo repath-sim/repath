@@ -642,6 +642,10 @@ export function arrangeSchematic(
 				else label(end, 'right', net);
 			}
 		}
+		// A pin at an end of the board has room for its label where it is.
+		for (const side of ['left', 'right'] as const) {
+			for (const pin of pins) if (facing(board, pin) === side) label(pinPosition(board, pin), side, netOf(board, pin));
+		}
 	}
 
 	const left = sourceBoards.length > 0 ? boardsBox.left : 0;
