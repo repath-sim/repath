@@ -55,6 +55,12 @@ export const EDGE_DEPTH = 5_000;
  */
 export const DECODED_DEPTH = 60_000;
 
+/** Buckets of the envelope across one window: more than a screen has pixel columns. */
+export const ENVELOPE_BUCKETS = 2_000;
+
+/** Most points the envelope keeps, all signals together. A large circuit gets coarser buckets. */
+const ENVELOPE_POINTS = 1_000_000;
+
 /** One signal's history. */
 class Channel {
 	private data: Float64Array;
@@ -92,6 +98,99 @@ class Channel {
 
 	get view(): Float64Array {
 		return this.data.subarray(0, this.length);
+	}
+}
+
+/**
+ * What is left of samples the memory has let go: the lowest and the highest of
+ * every signal, bucket by bucket across one window.
+ *
+ * A screen shows no more of a long window than that, so a pulse narrower than a
+ * bucket still stands at its full height. It is a picture and not a record:
+ * nothing is measured on it.
+ *
+ * Each bucket is two points on a time axis the signals share, its first instant
+ * and its last, with each signal's two extremes in the order they came.
+ */
+class Envelope {
+	private readonly time: Channel;
+	private readonly signals: Channel[];
+	private readonly buckets: number;
+	/** The bucket still open: where it began and ended, and each signal's extremes. */
+	private from = 0;
+	private to = 0;
+	private samples = 0;
+	private readonly low: Float64Array;
+	private readonly high: Float64Array;
+	private readonly lowAt: Float64Array;
+	private readonly highAt: Float64Array;
+
+	constructor(signals: number) {
+		this.buckets = Math.max(
+			100,
+			Math.min(ENVELOPE_BUCKETS, Math.floor(ENVELOPE_POINTS / (2 * Math.max(signals, 1))))
+		);
+		this.time = new Channel(this.buckets * 2);
+		this.signals = Array.from({ length: signals }, () => new Channel(this.buckets * 2));
+		this.low = new Float64Array(signals);
+		this.high = new Float64Array(signals);
+		this.lowAt = new Float64Array(signals);
+		this.highAt = new Float64Array(signals);
+	}
+
+	add(time: Float64Array, values: readonly Float64Array[], window: number): void {
+		const width = window / this.buckets;
+		let start = 0;
+		while (start < time.length) {
+			if (this.samples > 0 && time[start] - this.from >= width) this.close();
+			if (this.samples === 0) {
+				this.from = time[start];
+				this.low.fill(Infinity);
+				this.high.fill(-Infinity);
+			}
+			let end = start + 1;
+			while (end < time.length && time[end] - this.from < width) end++;
+			for (let i = 0; i < this.signals.length; i++) {
+				const series = values[i];
+				if (!series) continue;
+				for (let k = start; k < end; k++) {
+					const v = series[k];
+					if (v < this.low[i]) {
+						this.low[i] = v;
+						this.lowAt[i] = time[k];
+					}
+					if (v > this.high[i]) {
+						this.high[i] = v;
+						this.highAt[i] = time[k];
+					}
+				}
+			}
+			this.to = time[end - 1];
+			this.samples += end - start;
+			start = end;
+		}
+	}
+
+	private close(): void {
+		const single = this.samples === 1;
+		this.time.append(single ? Float64Array.of(this.from) : Float64Array.of(this.from, this.to));
+		for (let i = 0; i < this.signals.length; i++) {
+			const rising = this.lowAt[i] <= this.highAt[i];
+			const first = rising ? this.low[i] : this.high[i];
+			const second = rising ? this.high[i] : this.low[i];
+			this.signals[i].append(single ? Float64Array.of(first) : Float64Array.of(first, second));
+		}
+		this.samples = 0;
+	}
+
+	/** The oldest instant it is sure to still cover once the next points are in. */
+	get earliest(): number | undefined {
+		const time = this.time.view;
+		return time[Math.max(0, time.length - this.buckets * 2)];
+	}
+
+	get view(): { time: Float64Array; signals: Float64Array[] } {
+		return { time: this.time.view, signals: this.signals.map((c) => c.view) };
 	}
 }
 
@@ -134,6 +233,12 @@ export class Capture {
 	/** Level each net was at before the oldest transition in `history`. */
 	private readonly beforeHistory: LogicState[];
 	private cached: TransientRun | null = null;
+	/** Further back than the samples: what a window longer than the memory shows. */
+	private readonly envelope: Envelope;
+	/** The window the screen shows, in seconds: what the envelope is to reach across. Zero for no envelope. */
+	window = 0;
+	/** Per net, the instant its transitions are complete from: older ones were over `EDGE_DEPTH`. */
+	private readonly complete: number[];
 	/** The nets whose newest transition belongs to `hold`, or null with nothing held. */
 	private held: number[] | null = null;
 	/**
@@ -155,6 +260,8 @@ export class Capture {
 		this.opening = netNames.map(() => 'unknown');
 		this.history = netNames.map(() => []);
 		this.beforeHistory = netNames.map(() => 'unknown');
+		this.envelope = new Envelope(unknownNames.length);
+		this.complete = netNames.map(() => -Infinity);
 	}
 
 	/** Simulated time of the newest sample. */
@@ -175,6 +282,7 @@ export class Capture {
 
 	add(chunk: Chunk): void {
 		this.release();
+		if (this.window > 0) this.envelope.add(chunk.time, chunk.signalsByIndex, this.window);
 		this.times.append(chunk.time);
 		for (let i = 0; i < this.signals.length; i++) {
 			this.signals[i].append(chunk.signalsByIndex[i] ?? new Float64Array(0));
@@ -203,10 +311,11 @@ export class Capture {
 			if (kept.length > depth) {
 				const drop = kept.length - depth;
 				this.opening[net] = kept[drop - 1].state;
+				this.complete[net] = kept[drop - 1].time;
 				kept.splice(0, drop);
 			}
 			const history = this.history[net];
-			history.push(...events);
+			for (const event of events) history.push(event);
 			if (history.length > EDGE_HISTORY) {
 				const drop = history.length - EDGE_HISTORY;
 				this.beforeHistory[net] = history[drop - 1].state;
@@ -219,7 +328,8 @@ export class Capture {
 		// for a run of four hundred.
 		this.stats = { ...chunk.stats };
 		this.elapsedMs += chunk.elapsedMs ?? 0;
-		this.forget(this.earliest);
+		// The lanes reach as far back as the traces do.
+		this.forget(Math.min(this.earliest, this.envelope.earliest ?? Infinity));
 		this.cached = null;
 		if (chunk.stopped) this.hold(chunk.stopped);
 	}
@@ -280,6 +390,11 @@ export class Capture {
 		this.kept = new Set(names.map((name) => this.netNames.indexOf(name)));
 	}
 
+	/** The instant a net's kept transitions are complete from. */
+	completeSince(net: number): number {
+		return this.complete[net] ?? -Infinity;
+	}
+
 	/** The level a net sits at when the visible history opens. */
 	openingState(net: number): LogicState {
 		return this.opening[net] ?? 'unknown';
@@ -293,6 +408,13 @@ export class Capture {
 	 */
 	edges(net: number): { events: readonly DigitalTransition[]; opening: LogicState } {
 		return { events: this.history[net] ?? [], opening: this.beforeHistory[net] ?? 'unknown' };
+	}
+
+	/** The envelope, where it says anything the samples do not: once some have been let go. */
+	private older(): TransientRun['older'] {
+		const from = this.envelope.earliest;
+		if (from === undefined || from >= this.earliest) return undefined;
+		return { ...this.envelope.view, from };
 	}
 
 	/** Everything remembered, in the shape a finished run has. */
@@ -314,7 +436,8 @@ export class Capture {
 			bursts: this.bursts,
 			failures: this.failures,
 			stats: { ...this.stats },
-			elapsedMs: this.elapsedMs
+			elapsedMs: this.elapsedMs,
+			older: this.older()
 		};
 		return this.cached;
 	}

@@ -36,6 +36,19 @@ scripts where it took 298. The scope is fetched when there is something to plot,
 and the menus of the editor are not fetched for a circuit that has none.
 ([#197](https://github.com/repath-sim/repath/pull/197))
 
+### 27 December 2026 — A long window keeps its past
+
+**The scope shows the whole of a long window.** It keeps a fixed number of samples,
+and a circuit with fast edges fills that in a fraction of a second: the motor on a
+breadboard showed about a quarter of a second of its four. What is older is now
+drawn as its minimum and maximum, so that a pulse stays visible. A note under the
+scope says from where the trace is exact. Cursors and measurements still use the
+exact samples only.
+
+The motor on a PWM pin also costs a little less processor, with the same results
+to the last bit. It is still several times slower than the clock.
+([#198](https://github.com/repath-sim/repath/pull/198))
+
 ### 26 December 2026 — An Arduino Mega
 
 **There is a third board: the Arduino Mega 2560.** Place it beside the breadboard,

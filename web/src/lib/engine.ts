@@ -108,6 +108,12 @@ export interface TransientRun {
 	 */
 	failures: PartFailure[];
 	stats: RunStats;
+	/**
+	 * For a live run whose samples no longer reach back a window: the envelope of
+	 * what was let go. Time and one array per unknown, as above; `from` is how
+	 * far back it is sure to reach. For drawing only.
+	 */
+	older?: { time: Float64Array; signals: Float64Array[]; from: number };
 	/** Wall-clock milliseconds spent inside the engine. */
 	elapsedMs: number;
 }

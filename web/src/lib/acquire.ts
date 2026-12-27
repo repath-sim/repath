@@ -203,6 +203,7 @@ export class Acquisition {
 			this.run.netNames,
 			this.run.nodeCount
 		);
+		this.capture.window = maxStep * SAMPLES_PER_WINDOW;
 		this.capture.add(this.run.first);
 		this.run.setTraceStep(maxStep);
 		this.follow();
@@ -347,6 +348,7 @@ export class Acquisition {
 	 */
 	setMaxStep(step: number): void {
 		this.fine = step;
+		this.capture.window = step * SAMPLES_PER_WINDOW;
 		this.run.setMaxStep(step);
 		this.run.setTraceStep(step);
 	}
