@@ -23,7 +23,7 @@ import type { Breadboard, LegEnd } from '../lower';
 import { BOARD_BODY, holeAt, type Table } from '../table';
 import { unitAt, type Ray, type ViewSize } from './camera';
 import { headerRuns } from './models/holder';
-import { bendPlaces, jumperLift, plugEnd } from './models/jumper';
+import { bendPlaces, plugEnd } from './models/jumper';
 import type { Piece, Quat } from './pieces';
 import type { BoardScene } from './scene';
 import { BOARD_TOP, SOCKET_TOP, endScenePoint, type Vec3 } from './space';
@@ -264,14 +264,14 @@ export function pickRay(ray: Ray, input: PickInput, reach: (distance: number) =>
 		if (!ids.has(placement.part)) continue;
 		for (const [leg, legEnd] of Object.entries(placement.legs)) handle(at(legEnd), { kind: 'leg', part: placement.part, leg });
 	}
-	breadboard.jumpers.forEach((jumper, index) => {
+	breadboard.jumpers.forEach((jumper) => {
 		const from = at(jumper.from);
 		const to = at(jumper.to);
 		handle(from, { kind: 'jumper-end', jumper: jumper.id, end: 'from' });
 		handle(to, { kind: 'jumper-end', jumper: jumper.id, end: 'to' });
 		if (!from || !to) return;
 		// A bend is taken hold of on the wire, where it pulls it.
-		bendPlaces(from, to, jumper.bends ?? [], jumperLift(index)).forEach((point, i) => handle(point, { kind: 'bend', jumper: jumper.id, index: i }));
+		bendPlaces(from, to, jumper.bends ?? [], scene.routes.get(jumper.id)?.rise).forEach((point, i) => handle(point, { kind: 'bend', jumper: jumper.id, index: i }));
 	});
 
 	// Then bodies and wires together: the nearest along the ray, whichever kind it is.

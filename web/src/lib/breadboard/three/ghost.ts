@@ -19,6 +19,8 @@ import { FRAME, frame } from './marks';
 import { jumperPieces } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import type { Piece } from './pieces';
+import { routeWire } from './route';
+import type { BoardScene } from './scene';
 import { BOARD_TOP, MM, SOCKET_TOP, endHeight, endScenePoint, surfaceHeight, toScene, type Vec3 } from './space';
 
 /** How far a held part or end is drawn above where it would go. */
@@ -28,6 +30,8 @@ export interface GhostInput {
 	schematic: Schematic;
 	breadboard: Breadboard;
 	table: Table;
+	/** The board as it is drawn: what a held wire goes over. */
+	scene?: Pick<BoardScene, 'obstacles' | 'wires'>;
 }
 
 export interface GhostColours {
@@ -124,8 +128,6 @@ function heldJumper(input: GhostInput, preview: NonNullable<BoardPreview['jumper
 	};
 	const from = lift(path[0], preview.held === 'start');
 	const to = lift(path[path.length - 1], preview.held === 'end');
-	const jumpers = input.breadboard.jumpers;
-	const at = preview.replaces ? jumpers.findIndex((j) => j.id === preview.replaces) : -1;
 	const wire: Jumper = {
 		id: 'ghost',
 		from: { x: path[0].x, y: path[0].y },
@@ -133,7 +135,10 @@ function heldJumper(input: GhostInput, preview: NonNullable<BoardPreview['jumper
 		colour: preview.colour,
 		bends: path.slice(1, -1).map((p) => ({ x: p.x, y: p.y }))
 	};
-	return jumperPieces(wire, from, to, at >= 0 ? at : jumpers.length);
+	// Over what is on the board, the wire it is a new place for apart.
+	const id = preview.replaces ?? wire.id;
+	const route = input.scene && routeWire({ id, from, to, bends: wire.bends ?? [] }, input.scene.obstacles, input.scene.wires.filter((other) => other.id !== id));
+	return jumperPieces(wire, from, to, route);
 }
 
 /** A preview as it is drawn on the 3D board; nothing with no preview. */

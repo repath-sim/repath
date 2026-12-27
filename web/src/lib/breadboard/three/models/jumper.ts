@@ -37,19 +37,19 @@ const SLEEVE_SIDES = 20;
 
 const TUBE_SIDES = 8;
 
-/** Each jumper is lifted a little more than the one before, in a cycle, so two that cross do not flicker through each other. */
-const LIFT_STEP = 0.4 * MM;
-const LIFT_CYCLE = 8;
-
 /** How far the arch's top is above the higher end, for a span: a short jumper sits low, a long one arches. */
 export function apexRise(span: number): number {
 	return Math.min(Math.max(0.3 * span, 9 * MM), 30 * MM);
 }
 
-/** How much higher the jumper at a place in the list is drawn. */
-export function jumperLift(index: number): number {
-	return (index % LIFT_CYCLE) * LIFT_STEP;
+/** How much higher than its plain arch a wire goes: before it leans over at each end, and at its top. */
+export interface Rise {
+	from: number;
+	to: number;
+	top: number;
 }
+
+export const NO_RISE: Rise = { from: 0, to: 0, top: 0 };
 
 const DOWN: Vec3 = [0, -1, 0];
 
@@ -60,34 +60,57 @@ const DOWN: Vec3 = [0, -1, 0];
  * over its sleeve.
  */
 const alongAt = (t: number) => t * t * (3 - 2 * t);
-const highAt = (t: number) => 4 * t * (1 - t);
+export const highAt = (t: number) => 4 * t * (1 - t);
 /** Which part of it is so far along: the way back. */
 const partAt = (s: number) => 0.5 - Math.sin(Math.asin(Math.min(Math.max(1 - 2 * s, -1), 1)) / 3);
 
 /** Points along an arch, before those its shape does not need are left out. */
 const ARCH_STEPS = 96;
 const PLAN_STEPS = 128;
+/** Enough to tell what a bent wire passes over. */
+const SAMPLE_STEPS = 32;
 
 /** A wire seen from above, how far along it each of its points is, and which of them each bend pulls. */
-function plan(from: Vec3, to: Vec3, bends: readonly Point[]): { points: Vec3[]; along: number[]; pulls: number[] } {
-	const { line, pulls } = pulledLine([[from[0], 0, from[2]], ...bends.map((bend): Vec3 => [bend.x, 0, bend.y]), [to[0], 0, to[2]]], PLAN_STEPS);
+function plan(from: Vec3, to: Vec3, bends: readonly Point[], steps = PLAN_STEPS): { points: Vec3[]; along: number[]; pulls: number[] } {
+	const through: Vec3[] = [[from[0], 0, from[2]], ...bends.map((bend): Vec3 => [bend.x, 0, bend.y]), [to[0], 0, to[2]]];
+	// With no bend it is straight, and needs no curve worked out.
+	const { line, pulls } = bends.length === 0 ? { line: through, pulls: [] } : pulledLine(through, steps);
 	const along = [0];
 	for (let i = 1; i < line.length; i++) along.push(along[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][2] - line[i - 1][2]));
 	return { points: line, along, pulls };
 }
 
 /** The height of a wire between two ends, at a part `t` of it. */
-function heightAt(from: Vec3, to: Vec3, lift: number, t: number): number {
-	const top = Math.max(from[1], to[1]) + apexRise(Math.hypot(to[0] - from[0], to[2] - from[2])) + lift;
-	const foot = (t < 0.5 ? from[1] : to[1]) + SLEEVE;
+export function heightAt(from: Vec3, to: Vec3, rise: Rise, t: number): number {
+	const top = Math.max(from[1], to[1]) + apexRise(Math.hypot(to[0] - from[0], to[2] - from[2])) + rise.top;
+	const foot = t < 0.5 ? from[1] + SLEEVE + rise.from : to[1] + SLEEVE + rise.to;
 	return foot + (top - foot) * highAt(t);
 }
 
+/**
+ * Places along a wire seen from above, from one end to the other, so far apart
+ * at most, each with the part of the arch that is over it.
+ */
+export function wireSamples(from: Vec3, to: Vec3, bends: readonly Point[], step: number): Array<{ x: number; z: number; t: number }> {
+	const { points, along } = plan(from, to, bends, SAMPLE_STEPS);
+	const total = along[along.length - 1];
+	const count = Math.min(Math.max(Math.ceil(total / step), 16), 512);
+	let k = 1;
+	return Array.from({ length: count + 1 }, (_, i) => {
+		const far = (i / count) * total;
+		while (k < along.length - 1 && along[k] < far) k++;
+		const piece = along[k] - along[k - 1];
+		const f = piece > 0 ? Math.min((far - along[k - 1]) / piece, 1) : 0;
+		const [a, b] = [points[k - 1], points[k]];
+		return { x: a[0] + (b[0] - a[0]) * f, z: a[2] + (b[2] - a[2]) * f, t: partAt(i / count) };
+	});
+}
+
 /** Where on a wire each of its bends pulls it: what a pointer takes hold of. */
-export function bendPlaces(from: Vec3, to: Vec3, bends: readonly Point[], lift = 0): Vec3[] {
+export function bendPlaces(from: Vec3, to: Vec3, bends: readonly Point[], rise: Rise = NO_RISE): Vec3[] {
 	const { points, along, pulls } = plan(from, to, bends);
 	const total = along[along.length - 1] || 1;
-	return pulls.map((i) => [points[i][0], heightAt(from, to, lift, partAt(along[i] / total)), points[i][2]]);
+	return pulls.map((i) => [points[i][0], heightAt(from, to, rise, partAt(along[i] / total)), points[i][2]]);
 }
 
 /**
@@ -96,7 +119,7 @@ export function bendPlaces(from: Vec3, to: Vec3, bends: readonly Point[], lift =
  * of each through a point over it, and is one arch between those: highest
  * half way along, whatever the bends.
  */
-export function wirePath(from: Vec3, to: Vec3, bends: readonly Point[] = [], lift = 0): Vec3[] {
+export function wirePath(from: Vec3, to: Vec3, bends: readonly Point[] = [], rise: Rise = NO_RISE): Vec3[] {
 	const { points: line, along } = plan(from, to, bends);
 	const total = along[along.length - 1];
 	let k = 1;
@@ -107,7 +130,7 @@ export function wirePath(from: Vec3, to: Vec3, bends: readonly Point[] = [], lif
 		const step = along[k] - along[k - 1];
 		const f = step > 0 ? Math.min((far - along[k - 1]) / step, 1) : 0;
 		const [a, b] = [line[k - 1], line[k]];
-		return [a[0] + (b[0] - a[0]) * f, heightAt(from, to, lift, t), a[2] + (b[2] - a[2]) * f];
+		return [a[0] + (b[0] - a[0]) * f, heightAt(from, to, rise, t), a[2] + (b[2] - a[2]) * f];
 	});
 	// The top of the arch is a point of it, however straight it is there.
 	return [from, ...thin(points, new Set([ARCH_STEPS / 2])), to];
@@ -199,15 +222,21 @@ export function wireTube(path: readonly Vec3[], colour: string, plugged: { from:
 
 const STRAIGHT: Point = { x: 0, y: 0 };
 
-/**
- * A jumper between two scene points, at its place in the list: its wire first,
- * then each end's pin and sleeve. The wire leaves each sleeve where it leans to.
- */
-export function jumperPieces(jumper: Jumper, from: Vec3, to: Vec3, index: number, leans: { from?: Point; to?: Point } = {}): Piece[] {
+/** How a jumper is drawn out of the way of what is near it: what `route.ts` finds. */
+export interface Course {
+	/** How far to the side of its hole each sleeve stands. */
+	leans?: { from?: Point; to?: Point };
+	rise?: Rise;
+	/** The bends it is drawn with; its own when there are none here. */
+	bends?: readonly Point[];
+}
+
+/** A jumper between two scene points: its wire first, then each end's pin and sleeve. The wire leaves each sleeve where it leans to. */
+export function jumperPieces(jumper: Jumper, from: Vec3, to: Vec3, { leans = {}, rise, bends = jumper.bends }: Course = {}): Piece[] {
 	const colour = JUMPER_INK[jumper.colour];
 	const beside = ([x, y, z]: Vec3, lean: Point = STRAIGHT): Vec3 => [x + lean.x, y, z + lean.y];
 	return [
-		wireTube(wirePath(beside(from, leans.from), beside(to, leans.to), jumper.bends, jumperLift(index)), colour, { from: true, to: true }),
+		wireTube(wirePath(beside(from, leans.from), beside(to, leans.to), bends, rise), colour, { from: true, to: true }),
 		...plugPieces(from, leans.from),
 		...plugPieces(to, leans.to)
 	];

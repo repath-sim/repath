@@ -172,7 +172,7 @@ function apart(a: readonly Vec2[], b: readonly Vec2[], by: number): boolean {
 }
 
 /** An outline's edges, each as its unit normal out of the outline and how far along that the edge is. */
-function edges(outline: readonly Vec2[]): Array<{ x: number; y: number; at: number }> {
+export function edges(outline: readonly Vec2[]): Array<{ x: number; y: number; at: number }> {
 	const inside = mean(outline);
 	return outline.map((a, i) => {
 		const b = outline[(i + 1) % outline.length];
@@ -188,26 +188,6 @@ export function covers(body: Body, hole: Point): boolean {
 	return body.outlines.some(
 		(outline) => !apart(outline, [hole], -PIN) && edges(outline).every((edge) => edge.at - (hole.x * edge.x + hole.y * edge.y) > PIN)
 	);
-}
-
-/** How far a point is from an outline, less than none inside it, and the unit way out of it from there. */
-export function clearance(outline: readonly Vec2[], p: Point): { by: number; x: number; y: number } {
-	const sides = edges(outline);
-	const past = sides.map((edge) => p.x * edge.x + p.y * edge.y - edge.at);
-	const out = Math.max(...past);
-	const side = sides[past.indexOf(out)];
-	if (out <= 0) return { by: out, x: side.x, y: side.y };
-	// Outside it: from the nearest point of its edge, which past a corner is the corner.
-	let best = { by: Infinity, x: side.x, y: side.y };
-	outline.forEach((a, i) => {
-		const b = outline[(i + 1) % outline.length];
-		const [dx, dy] = [b.x - a.x, b.y - a.y];
-		const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
-		const [x, y] = [p.x - a.x - t * dx, p.y - a.y - t * dy];
-		const by = Math.hypot(x, y);
-		if (by < best.by) best = { by, x: by > 1e-9 ? x / by : side.x, y: by > 1e-9 ? y / by : side.y };
-	});
-	return best;
 }
 
 /** Whether two bodies are in the same place, past what their legs give. */

@@ -42,6 +42,7 @@ Three things do **not** change:
   jumper, and two bodies are not in the same place (`bodies.ts`, `room.ts`).
   A body gives 1 mm on its legs. A hole right beside a body takes its pin, and
   the sleeve leans away, as does a bare leg that passes over a plugged hole.
+  A wire and a leg go over what they cross (see "Jumpers").
 - **No photographs and no photorealism.** No scanned textures, no ray traced
   shadows. Materials made in code, the colours the flat view already uses.
 - **Every part still needs a footprint**, and now a model as well.
@@ -382,9 +383,14 @@ the table "for drawing only". In 3D:
   the height of the top, and a jumper with two bends was a table with four
   corners. A bend is picked where the wire is, not where the point is
   (`bendPlaces`).
-- Each jumper is lifted a little more than the one before it in the list,
-  0.4 mm a step in a cycle of eight, so two that cross do not flicker
-  through each other.
+- **It does not go through anything** (`three/route.ts`). What is over the
+  board is taken as boxes and round bars, seen from above, each between two
+  heights. A wire that would meet one arches higher; by an end it goes
+  straight up further before it leans over. One that runs along another, or
+  is still in something however high it goes, bows 4 or 8 mm to one side. A
+  wire with a bend goes where it was led: it only goes higher. Wires are
+  laid in turn, one over another, and the ways are kept until something
+  moves. A bare leg that crosses another part's body goes up over it.
 - A battery's lead leaves its snap, goes round the corner of the block, never
   through it, and comes down into its hole from above. One with far to go
   lies on the table on the way.
@@ -849,8 +855,7 @@ Risks first:
 - **Two drawings of every part** is a standing cost, taken on knowingly (see
   "What becomes of the flat view").
 - **Bodies take room.** Placing, moving and turning refuse what would put one
-  part in another, and a saved board that has it is told so as a mistake. A bare
-  leg or a jumper's wire can still pass through a body it crosses.
+  part in another, and a saved board that has it is told so as a mistake.
 - **`CanvasEditor`'s pointer code is moved** for step 6. It is delicate, and
   the schematic depends on it. The step changes no behaviour and has the
   schematic's tool and browser checks to say so.
