@@ -27,7 +27,8 @@ over it in either direction, and it follows.
 light arrows cut short, no colour. It was a dark smear over the healthy symbol.
 A breadboard has the same bolt across a grey lens, in 3D and flat. With reduced
 motion set on your system, the light fades and nothing moves.
-([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+([#215](https://github.com/repath-sim/repath/pull/215))
+
 ### 27 December 2026 — A ringing circuit keeps its time
 
 **An LC tank, a filter or a crystal now rings much closer to its frequency.**
