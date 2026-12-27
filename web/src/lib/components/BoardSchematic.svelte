@@ -86,6 +86,7 @@
 			probeColours,
 			currentMarks: marks,
 			switchStates,
+			wrecks: player.animation.burns.wrecks,
 			junctions,
 			faultNets,
 			faultParts
@@ -210,7 +211,7 @@
 		}
 		if (!app.live) {
 			untrack(() => {
-				player.rest();
+				if (player.rest()) active.invalidate('schematic');
 				if (trackSwitches(null)) active.invalidate('schematic');
 				if (dynamicView) {
 					dynamicView = null;
@@ -220,18 +221,23 @@
 			return;
 		}
 		let frame = 0;
+		const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
 		player.restart();
 		const step = () => {
 			const context = flowContext;
 			const drawn = drawing;
 			const run = app.result;
 			if (context && drawn && run && app.analysis === 'transient' && app.live) {
-				const { flow, wall, multiple } = player.frame(context, run, {
+				const { flow, wall, multiple, burnt } = player.frame(context, run, {
 					time: app.playbackTime,
 					window: app.stopTime,
 					rate: app.playbackRate,
 					speed: typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1,
-					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id))
+					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id)),
+					playing: app.playing,
+					clock: performance.now() / 1000,
+					burnouts: burnoutMap,
+					quiet: !app.showLight || stillness.matches
 				});
 				const closed = closedSwitchesAt(app.playbackTime);
 				dynamicView = {
@@ -248,6 +254,7 @@
 					running: app.playing,
 					time: app.playbackTime,
 					stopTime: app.stopTime,
+					still: stillness.matches,
 					burnouts: burnoutMap,
 					displays: app.lcdHistory,
 					matrices: app.matrixHistory,
@@ -263,10 +270,13 @@
 				};
 				tick(dynamicView, wall, multiple);
 				active.invalidate('dynamic');
+				if (burnt) active.invalidate('schematic');
 				if (trackSwitches(app.playbackTime)) active.invalidate('schematic');
 			} else if (dynamicView) {
 				dynamicView = null;
 				active.invalidate('dynamic');
+				// A burnt LED is part of the run: whole again on the drawing without one.
+				if (player.rest()) active.invalidate('schematic');
 			}
 			frame = requestAnimationFrame(step);
 		};

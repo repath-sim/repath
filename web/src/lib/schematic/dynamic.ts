@@ -36,6 +36,9 @@ import {
 	DIGITS,
 	digitSegment
 } from './led';
+import { burnAt, drawBurn } from './burnout';
+import { drawLight, whiteHot } from './light';
+import { seeded } from './seeded';
 import { formatWithUnit } from '$lib/units';
 import {
 	chipOf,
@@ -93,8 +96,10 @@ export interface DynamicView {
 	running: boolean;
 	/** Where playback is, in simulated seconds. */
 	time: number;
-	/** Length of the run, which sets how long an explosion lasts on screen. */
+	/** The width of the screen in simulated seconds, which sets how long a blown fuse flashes. */
 	stopTime: number;
+	/** No motion wanted: an LED that burns goes dark, and nothing flies. */
+	still?: boolean;
 	/** Instance id -> the moment that LED failed. */
 	burnouts: ReadonlyMap<string, Burnout>;
 	/** What each LCD module showed during the run, by name, oldest first. */
@@ -195,7 +200,11 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 	if (view.showCurrent) {
 		const scale = view.animation.scale ?? context.currentScale;
 		const shows = ({ leg }: Piece) => segmentVisible({ x: leg.ax, y: leg.ay }, { x: leg.bx, y: leg.by }, region);
+		const { wrecks } = view.animation.burns;
 		for (const run of context.runs) {
+			// Nothing flows through a burnt LED, and the row that is still fading
+			// there would be drawn across the gap in it.
+			if (wrecks.size > 0 && run.pieces.some(({ leg }) => !leg.wire && wrecks.has(leg.key.slice(2)))) continue;
 			// Until the envelope exists — the first frame of a run, or a paused one
 			// just operated — the instant's own current stands in.
 			const held = view.animation.level.get(run.key);
@@ -217,7 +226,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 
 	// Not gated on `showLight`: a part that has been destroyed is a fact about the
 	// circuit, not a lighting effect. Switching the light layer off has to leave a
-	// burnt LED looking burnt, or the drawing contradicts both the panel and the
+	// blown fuse looking blown, or the drawing contradicts both the panel and the
 	// scope trace that steps at the moment it failed.
 	for (const instance of schematic.instances) {
 		const lights = chipOf(instance.kind)?.board?.lights;
@@ -512,9 +521,9 @@ function drawReadings(
  */
 const BURST_SPAN = 0.05;
 
-/** What is left of a part that has burnt, and the cracks through it. */
-export const CHAR = '#2b2521';
-export const CRACK = '#7a6250';
+/** What is left of a fuse or a bar of a display that has burnt, and the cracks through it. */
+const CHAR = '#2b2521';
+const CRACK = '#7a6250';
 
 /**
  * The lit bars of a seven-segment digit.
@@ -590,9 +599,9 @@ function drawSegments(
 
 /**
  * One LED of a display or a bar graph that has burnt: the bar charred, with
- * the flash a single LED goes out with at its middle. Like a single LED's
- * wreckage it is drawn whether or not the light layer is on, and only the
- * flash answers to it. True when the bar is burnt, so it is not also lit.
+ * a flash at its middle. The char is drawn whether or not the light layer is
+ * on, and only the flash answers to it. True when the bar is burnt, so it is
+ * not also lit.
  */
 function drawBurntBar(
 	painter: Painter,
@@ -620,7 +629,7 @@ function drawBurntBar(
 
 /**
  * A fuse that has blown: the body sooted over and the element parted in the
- * middle, with the same flash an LED goes out with.
+ * middle, with a flash.
  */
 function drawFuse(painter: Painter, view: DynamicView, instance: Instance): void {
 	const burn = view.burnouts.get(instance.id);
@@ -894,32 +903,6 @@ function drawLamp(painter: Painter, view: DynamicView, instance: Instance): void
 }
 
 /**
- * An LED's light at `at`, `lit` from `brightness`: three passes, all added
- * rather than painted over each other. A wide halo for the spill, a tight one
- * for the part of it that is genuinely bright, and a hot core so the LED reads
- * as the source of the light rather than as something sitting in a pool of
- * it. One pass alone cannot do both ends — wide enough to spill is too faint
- * to look lit at full current. `reach` is the halo at no light and what full
- * light adds to it; `core` the same for the dot, in screen pixels.
- */
-export function drawLight(
-	painter: Painter,
-	at: Vec2,
-	rgb: readonly [number, number, number],
-	lit: number,
-	reach: readonly [number, number] = [14, 34],
-	core: readonly [number, number] = [2.2, 4]
-): void {
-	const halo = reach[0] + reach[1] * lit;
-	painter.glow(at, halo, rgb, Math.min(0.2 + lit * 0.5, 0.9));
-	painter.glow(at, halo * 0.45, rgb, Math.min(0.25 + lit * 0.55, 1));
-	painter.dot(at, core[0] + core[1] * Math.min(lit, 1), {
-		color: whiteHot(rgb, Math.max(lit - 0.75, 0) * 0.5),
-		alpha: Math.min(0.55 + lit * 0.5, 1)
-	});
-}
-
-/**
  * The LEDs on a board: an LED's glow, smaller, where the board has the part.
  * They are surface-mount and a millimetre or two across, and a halo the size
  * of a through-hole one's would cover the headers beside them.
@@ -940,56 +923,27 @@ export function drawBoardLights(
 }
 
 function drawLed(painter: Painter, view: DynamicView, instance: Instance): void {
-	const at = { x: instance.x, y: instance.y };
+	if (!view.showLight) return;
 	const burn = view.burnouts.get(instance.id);
-
-	if (!burn || view.time < burn.time) {
-		if (!view.showLight) return;
-		const current = view.frame.instanceCurrent.get(instance.id) ?? 0;
-		const lit = lightLevel(current);
-		if (lit === 0) return;
-
-		drawLight(painter, at, ledColour(instance.params.colour).rgb, lit);
+	if (burn && view.time >= burn.time) {
+		// What is left of it is on the drawing underneath, light or no light.
+		drawBurn(painter, instance, burn, {
+			progress: view.animation.burns.progress.get(instance.id) ?? burnAt(view.time - burn.time, view.stopTime),
+			ink: view.selection.has(instance.id) ? view.selectionColour : view.ink,
+			still: view.still === true
+		});
 		return;
 	}
-
-	// Past the moment it failed. The char is drawn first and unconditionally, so
-	// a burnt part still looks burnt when the transport is paused long after the
-	// blast has finished — the failure is a fact about the circuit, not an effect.
-	const paths = symbolPaths(instance.kind, instance.params, instance.rotation, instance.mirrored);
-	painter.placed(instance, () => {
-		painter.strokePath(paths.stroke, { color: CHAR, width: 3 });
-		if (paths.hasFill) painter.fillPath(paths.fill, { color: CHAR });
-		painter.polyline(
-			[
-				{ x: -7, y: -6 },
-				{ x: -1, y: 1 },
-				{ x: -4, y: 4 },
-				{ x: 3, y: 8 }
-			],
-			{ color: CRACK, width: 1.4 }
-		);
-		painter.polyline(
-			[
-				{ x: -2, y: -8 },
-				{ x: 2, y: -2 },
-				{ x: 8, y: -3 }
-			],
-			{ color: CRACK, width: 1.2 }
-		);
-	});
-
-	// The blast itself is light, so it does answer to the toggle. The wreckage
-	// above does not.
-	const progress = (view.time - burn.time) / Math.max(view.stopTime * BURST_SPAN, 1e-15);
-	if (view.showLight && progress <= 1) drawBurst(painter, at, progress, instance.id);
+	const lit = lightLevel(view.frame.instanceCurrent.get(instance.id) ?? 0);
+	if (lit > 0) drawLight(painter, { x: instance.x, y: instance.y }, ledColour(instance.params.colour).rgb, lit);
 }
 
 /**
- * The explosion, as a function of how far through it we are.
+ * The flash a fuse or one bar of a display goes out with, as a function of
+ * how far through it we are.
  *
  * No state is kept between frames: the shard directions come from the instance
- * id, so the same LED blows apart the same way every time it is replayed, and
+ * id, so the same part blows the same way every time it is replayed, and
  * scrubbing backwards and forwards over the moment is stable rather than
  * reshuffling the debris on every pass.
  */
@@ -1029,33 +983,4 @@ function drawBurst(painter: Painter, at: Vec2, progress: number, seed: string): 
 		const drift = (progress - 0.3) / 0.7;
 		painter.glow({ x: at.x, y: at.y - 26 * drift }, 11 + 26 * drift, [128, 128, 140], 0.3 * (1 - drift));
 	}
-}
-
-/**
- * Pull a colour toward white.
- *
- * Real light sources desaturate at their centre once they are bright enough to
- * saturate whatever is looking at them, and that is the cue the eye reads as
- * "very bright" — a pure hue can only get so convincing before it just looks
- * like a bigger patch of the same colour.
- */
-function whiteHot(rgb: readonly [number, number, number], amount: number): string {
-	const t = Math.min(Math.max(amount, 0), 1);
-	const mix = (c: number) => Math.round(c + (255 - c) * t);
-	return `rgb(${mix(rgb[0])}, ${mix(rgb[1])}, ${mix(rgb[2])})`;
-}
-
-/** A small deterministic generator, seeded by text. */
-function seeded(text: string): () => number {
-	let state = 2166136261;
-	for (let i = 0; i < text.length; i++) {
-		state ^= text.charCodeAt(i);
-		state = Math.imul(state, 16777619);
-	}
-	return () => {
-		state = Math.imul(state ^ (state >>> 15), 2246822507);
-		state = Math.imul(state ^ (state >>> 13), 3266489909);
-		state ^= state >>> 16;
-		return (state >>> 0) / 4294967296;
-	};
 }

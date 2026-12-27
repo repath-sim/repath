@@ -13,10 +13,12 @@ import type { Painter } from '../canvas/painter';
 import { voltageColour } from '../schematic/animate';
 import { labelPlacement, labelPosition, type SymbolPaths, type Theme } from '../schematic/draw';
 import type { BoardShape } from '../schematic/chips';
-import { CHAR, CRACK, drawBoardLights, drawFace, drawLight, drawPixel, pixelsAt, writeSpeed, type FaceView } from '../schematic/dynamic';
+import { drawBoardLights, drawFace, drawPixel, pixelsAt, writeSpeed, type FaceView } from '../schematic/dynamic';
 import { MOTOR_KIND } from '../schematic/motor';
 import type { LcdFrame } from '../schematic/lcd';
+import { boltAcross } from '../schematic/burnout';
 import { ledColour, ledInk, lightLevel, type Burnout } from '../schematic/led';
+import { drawLight } from '../schematic/light';
 import type { MatrixFrame } from '../schematic/max7219';
 import type { OledFrame } from '../schematic/oled';
 import type { PixelFrame } from '../schematic/ws2812';
@@ -524,10 +526,13 @@ function pluggedBounds(body: Rect, legs: readonly Point[]): Rect {
 	return around(corners, 0);
 }
 
+/** Which way a part on two legs points, in degrees. */
+const legsAngle = (a: Point, b: Point) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+
 /** A resistor, a diode, an LED or a capacitor: a body between two legs. */
 function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, fault: string | null): void {
 	const span = Math.hypot(b.x - a.x, b.y - a.y);
-	const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+	const angle = legsAngle(a, b);
 	const mid = middle(a, b);
 	// Off to one side of the legs, square to them, so the name is not on the body.
 	const normal = span > 0 ? { x: -(b.y - a.y) / span, y: (b.x - a.x) / span } : { x: 0, y: -1 };
@@ -866,16 +871,11 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		const burn = live.burnouts.get(instance.id);
 		if (burn && live.time >= burn.time) {
 			// The failure is a fact about the circuit, not a lighting effect: drawn whatever the light toggle says.
-			painter.circle(at, LED.radius, { color: CHAR }, { color: CRACK, width: 1 });
-			painter.polyline(
-				[
-					{ x: at.x - 6, y: at.y - 5 },
-					{ x: at.x - 1, y: at.y + 1 },
-					{ x: at.x - 3, y: at.y + 4 },
-					{ x: at.x + 3, y: at.y + 7 }
-				],
-				{ color: CRACK, width: 1.4 }
-			);
+			// The symbol's bolt, across the lens as it is across the symbol.
+			painter.transformed(at, legsAngle(legs[0], legs[1]), () => {
+				painter.circle({ x: 0, y: 0 }, LED.radius, { color: BOARD_COLOURS.burnt }, { color: BOARD_COLOURS.bolt, width: 1 });
+				painter.polyline(boltAcross(LED.radius), { color: BOARD_COLOURS.bolt, width: px(painter, 2.6), cap: 'butt', join: 'miter' });
+			});
 			continue;
 		}
 		if (!live.showLight) continue;

@@ -179,6 +179,21 @@ export class Painter {
 	 * would flatten the falloff into a uniformly translucent disc.
 	 */
 	glow(centre: Vec2, radius: number, rgb: readonly [number, number, number], alpha: number): void {
+		this.cloud(centre, radius, rgb, alpha, 'lighter');
+	}
+
+	/** The same soft round, over what is there instead of added to it: smoke, which dims what is behind it. */
+	haze(centre: Vec2, radius: number, rgb: readonly [number, number, number], alpha: number): void {
+		this.cloud(centre, radius, rgb, alpha, 'source-over');
+	}
+
+	private cloud(
+		centre: Vec2,
+		radius: number,
+		rgb: readonly [number, number, number],
+		alpha: number,
+		how: GlobalCompositeOperation
+	): void {
 		if (!(radius > 0) || !(alpha > 0)) return;
 		const { ctx } = this;
 		const [r, g, b] = rgb;
@@ -188,7 +203,7 @@ export class Painter {
 		gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
 
 		const previous = ctx.globalCompositeOperation;
-		ctx.globalCompositeOperation = 'lighter';
+		ctx.globalCompositeOperation = how;
 		ctx.globalAlpha = 1;
 		ctx.fillStyle = gradient;
 		ctx.beginPath();
