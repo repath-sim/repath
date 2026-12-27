@@ -72,7 +72,7 @@ A circuit is named parts, and what each of their pins is on.
 
 ## Measuring
 
-- A \`multimeter\` on V and COM, or on A and COM in series, loads the circuit as a real one does. simulate says what it shows, under \`meters\`. A \`generator\` is a bench source with 50 Ω in series.
+- A \`multimeter\` on V and COM, or on A and COM in series, loads the circuit as a real one does. simulate says what it shows, under \`meters\`. A \`generator\` is a bench source with 50 Ω in series, and drives an ac run with 1 V.
 - \`V(out)\` is a net to 0 V, \`V(R1.a)\` a pin, \`V(a,b)\` a difference, \`I(R1)\` the current into the first pin of a part. In a source that gives it is below 0: hold \`I(V1)\` to a \`min\` of -2 mA for less than 2 mA.
 - Use \`from\` to leave out the settling, and \`at\` to read levels at given times.
 - For a filter use analysis \`ac\`, with \`"ac": 1\` on the source.

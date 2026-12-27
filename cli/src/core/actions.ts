@@ -8,6 +8,7 @@
 
 import { z } from 'zod';
 import type { LiveRun } from '$lib/engine';
+import type { MeterSpec } from '$lib/meter';
 import { liveChanges } from '$lib/retune';
 import { contactControl, isScheduled, restingContact } from '$lib/schematic/contacts';
 import { CONTACTS, OPERABLE, type Instance } from '$lib/schematic/model';
@@ -55,8 +56,14 @@ interface Move {
 	place: string;
 }
 
-/** What a list of actions comes to, or faults for those that cannot be done. */
-export function planActions(circuit: Circuit, actions: readonly Action[], stop: number, faults: Fault[]): Work[] {
+/** The meters as a turn of a part left them. */
+export interface Turn {
+	at: number;
+	meters: readonly MeterSpec[];
+}
+
+/** What a list of actions comes to, or faults for those that cannot be done. `turns` is given the meters after each new value. */
+export function planActions(circuit: Circuit, actions: readonly Action[], stop: number, faults: Fault[], turns: Turn[] = []): Work[] {
 	const thrown: Array<Move & { on: boolean; back: boolean }> = [];
 	const turned: Array<Move & { params: Params; was?: Params }> = [];
 	actions.forEach((action, i) => {
@@ -97,7 +104,7 @@ export function planActions(circuit: Circuit, actions: readonly Action[], stop: 
 	});
 	if (faults.length > 0) return [];
 	const inOrder = <T extends Move>(moves: T[]) => moves.sort((a, b) => a.at - b.at);
-	return [...planThrows(inOrder(thrown), faults), ...planTurns(circuit, inOrder(turned), faults)];
+	return [...planThrows(inOrder(thrown), faults), ...planTurns(circuit, inOrder(turned), faults, turns)];
 }
 
 /** Whether a word means the part moved or at rest, or null when it is not a word for that part. */
@@ -170,7 +177,7 @@ function planThrows(moves: ReadonlyArray<Move & { on: boolean; back: boolean }>,
 }
 
 /** Each new value as the change it makes to what the engine was given, which is how the app turns a knob. */
-function planTurns(circuit: Circuit, moves: ReadonlyArray<Move & { params: Params; was?: Params }>, faults: Fault[]): Work[] {
+function planTurns(circuit: Circuit, moves: ReadonlyArray<Move & { params: Params; was?: Params }>, faults: Fault[], turns: Turn[]): Work[] {
 	const works: Work[] = [];
 	let now = circuit;
 	for (const { at, part, params, was, place } of moves) {
@@ -188,6 +195,7 @@ function planTurns(circuit: Circuit, moves: ReadonlyArray<Move & { params: Param
 		}
 		for (const { element, change } of changes) works.push((run) => run.retune(element, change, at));
 		now = next;
+		turns.push({ at, meters: now.compiled.meters });
 	}
 	return works;
 }

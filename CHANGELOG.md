@@ -25,8 +25,11 @@ and it says so.
 
 **And a signal generator.** Sine, square with duty, triangle and ramp from 50 Ω,
 with the levels for a high-Z or a 50 Ω load. Turn it while the circuit runs and
-it goes on from the same place in its cycle. The command line and AI agents place
-both, and say what the meter shows.
+it goes on from the same place in its cycle. Put it on a filter and pick
+**Frequency** for the Bode plot, with its 50 Ω in it. The command line and AI
+agents place both, and say what the meter shows. The example **A filter on the
+bench** has both on a breadboard: an RC low-pass at its corner, where 1.768 V
+goes in and the meter reads 1.250 V.
 
 **Both have a body on the breadboard, in 3D and flat.** The meter's dial points at
 the function chosen. The generator has a BNC with a red post for the signal and a

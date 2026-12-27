@@ -396,6 +396,15 @@ function dcGraph(schematic: Schematic, connectivity: Connectivity) {
 			const index = connectivity.netOfPin.get(pinKey(instance.id, leg));
 			if (index !== undefined) sourced.add(index);
 		}
+		// A meter's current jack is a few ohms to COM, so a supply comes through it.
+		if (instance.kind === METER_KIND) {
+			const a = connectivity.netOfPin.get(pinKey(instance.id, 'A'));
+			const com = connectivity.netOfPin.get(pinKey(instance.id, 'COM'));
+			if (a !== undefined && com !== undefined) {
+				link(a, com);
+				link(com, a);
+			}
+		}
 		if (chipOf(instance.kind) || NO_DC_PATH.has(instance.kind)) continue;
 		const on = definitionFor(instance)
 			.pins.filter((pin) => pin.domain === 'analog')
@@ -437,7 +446,7 @@ const NO_DC_PATH = new Set([
 	PIXELS_KIND,
 	DHT_KIND,
 	OLED_KIND,
-	// Between its jacks a meter is 10 MΩ or a current shunt: no supply comes through it.
+	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
 
@@ -1891,7 +1900,8 @@ function compileFresh(
 				break;
 			// As a battery: the source reports the current, and its 50 Ω are
 			// between it and the output. `carry` says that a change to it keeps
-			// its phase, so the run goes on (see retune.ts).
+			// its phase, so the run goes on (see retune.ts). A frequency sweep
+			// is what a generator is put on a filter for, so it drives one.
 			case GENERATOR_KIND: {
 				const emf = `${name}__emf`;
 				if (generatorEmf(generatorSettings(instance.params)).limited) {
@@ -1904,7 +1914,7 @@ function compileFresh(
 					minus: analogOf(instance, 'GND'),
 					waveform: generatorWaveform(instance.params),
 					carry: true,
-					ac_magnitude: 0,
+					ac_magnitude: 1,
 					ac_phase: 0
 				});
 				components.push({

@@ -3,6 +3,7 @@
 import { acTap } from '$lib/current';
 import { runFrequencySweep } from '$lib/engine';
 import { valueAt } from '$lib/measure';
+import { drivesSweep } from '$lib/schematic/instruments';
 import { withoutInitialConditions } from '$lib/schematic/netlist';
 import type { Circuit } from './circuit';
 import { refuse, Refusal, type Fault } from './faults';
@@ -44,7 +45,7 @@ export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<A
 	}
 	const wanted = readWanted(circuit, asked, 'ac', { unit: 'Hz', ends: [start, stop] }, faults);
 	const sources = circuit.parts.filter((part) => part.kind === 'vsource' || part.kind === 'isource');
-	if (!sources.some((part) => Number(part.params.ac) > 0)) {
+	if (!circuit.parts.some(drivesSweep)) {
 		faults.push({
 			code: 'no_ac_source',
 			message:

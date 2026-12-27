@@ -26,8 +26,8 @@ import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
 import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
 import { Acquisition, type DebugListener } from './acquire';
-import { METER_ELEMENTS, METER_RATE, readMeter, type MeterReading } from './meter';
-import { INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
+import { dialled, dialSince, METER_RATE, readMeter, type Dialled, type MeterReading } from './meter';
+import { drivesSweep, INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
 import { liveChanges, type RetuneAt } from './retune';
 import { valueAt } from './measure';
 import { acTap, currentHandle, currentLabel, leadsOf, probeTerms, sumTerms, type Lead, type Term } from './current';
@@ -830,6 +830,8 @@ class AppState {
 	meterReadings = $state.raw<ReadonlyMap<string, MeterReading>>(new Map());
 	/** When the meters were last read, so a running display holds each figure a moment. */
 	private metersReadAt = 0;
+	/** What the meters' dials have put in the circuit during the run. */
+	private dials: readonly Dialled[] = [];
 	/** The servos in the run, and the last reading of each. */
 	private servoReads = new Map<string, ServoFrame | null>();
 	error = $state<string | null>(null);
@@ -918,11 +920,7 @@ class AppState {
 	}
 
 	/** Whether any source is set up to drive the frequency sweep. */
-	hasAcDrive = $derived(
-		this.schematic.instances.some(
-			(i) => (i.kind === 'vsource' || i.kind === 'isource') && Number(i.params.ac) > 0
-		)
-	);
+	hasAcDrive = $derived(this.schematic.instances.some(drivesSweep));
 
 	// -- acquisition -------------------------------------------------------
 
@@ -2947,6 +2945,7 @@ class AppState {
 		if (changes.length > 0) {
 			this.retunes = [...this.retunes, ...changes.map((c) => ({ ...c, at }))];
 		}
+		this.dials = dialled(this.dials, at, this.compiled.meters);
 		return true;
 	}
 
@@ -5875,6 +5874,8 @@ class AppState {
 				this.forgotten = new Map();
 				this.retunes = [];
 				this.liveNetlist = compiled.netlist;
+				this.capture.average(compiled.meters);
+				this.dials = dialled([], 0, compiled.meters);
 				this.mcuNames = devicesOfType(compiled.netlist, 'mcu');
 				this.lcdNames = devicesOfType(compiled.netlist, 'i2c_lcd');
 				this.lcdHistory = new Map();
@@ -6101,12 +6102,18 @@ class AppState {
 		}
 	}
 
+	/** Each meter's function and jack, which not every netlist shows: volts DC and AC are one circuit. */
+	get meterDials(): string {
+		return this.compiled.meters.map((meter) => `${meter.name} ${meter.mode} ${meter.jack}`).join();
+	}
+
 	/**
 	 * Read the multimeters at the playback instant: four times a second while
 	 * the run goes, as a real one does, and at once when it rests. A turn of a
-	 * meter's knob starts its average again.
+	 * meter's knob starts its average again, and an instant solved with the knob
+	 * elsewhere has no reading.
 	 */
-	private readMeters(now = false): void {
+	readMeters(now = false): void {
 		const meters = this.compiled.meters;
 		const run = this.result;
 		if (meters.length === 0 || !run) return;
@@ -6114,11 +6121,13 @@ class AppState {
 		if (!now && wall - this.metersReadAt < 1000 / METER_RATE) return;
 		this.metersReadAt = wall;
 		const time = this.playbackTime;
+		// A turn not yet carried into the run lands at the instant it has reached.
+		if (this.acquiring) this.dials = dialled(this.dials, this.acquiring.time, meters);
 		const readings = new Map<string, MeterReading>();
 		for (const meter of meters) {
-			const own: string[] = Object.values(METER_ELEMENTS).map((element) => element(meter.name));
-			const since = this.retunes.reduce((last, r) => (own.includes(r.element) && r.at <= time ? Math.max(last, r.at) : last), 0);
-			const reading = readMeter(meter, run, since, time, this.meterReadings.get(meter.name));
+			const since = dialSince(this.dials, meter, time);
+			if (since === null) continue;
+			const reading = readMeter(meter, run, since, time, this.meterReadings.get(meter.name), this.capture?.meterHistory);
 			if (reading) readings.set(meter.name, reading);
 		}
 		this.meterReadings = readings;
@@ -6183,6 +6192,7 @@ class AppState {
 		this.servoHistory = new Map();
 		this.meterReadings = new Map();
 		this.metersReadAt = 0;
+		this.dials = [];
 		this.held = null;
 		this.envelope = null;
 		this.playing = false;

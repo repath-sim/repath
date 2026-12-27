@@ -186,6 +186,9 @@ export function flowOf(kind: string, params: Record<string, unknown> = {}): Flow
 	return flow;
 }
 
+/** Whether a part has no element under its own name, only the series of its terminals: a meter. */
+export const namedApart = (flow: readonly FlowEntry[]): boolean => flow.every(([, , series]) => series !== undefined);
+
 /** One leg of one wire, as the flow graph sees it. */
 interface NetSegment {
 	id: string;
@@ -448,9 +451,8 @@ export function prepareFlow(
 
 	for (const instance of schematic.instances) {
 		const element = instanceElement.get(instance.id);
-		if (element === undefined) continue;
 		const flow = flowOf(instance.kind, instance.params);
-		if (!flow) continue;
+		if (!flow || (element === undefined && !namedApart(flow))) continue;
 
 		for (const { pin, at } of instancePins(instance)) {
 			for (const entry of flow) {

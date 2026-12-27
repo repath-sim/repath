@@ -64,6 +64,10 @@ export const BEEP_ON = 25;
 export const BEEP_OFF = 250;
 
 /** The generator's own resistance. */
+/** Whether a part drives a frequency sweep: a source with an AC magnitude, and a signal generator always. */
+export const drivesSweep = ({ kind, params }: { kind: string; params: Record<string, unknown> }): boolean =>
+	kind === GENERATOR_KIND || ((kind === 'vsource' || kind === 'isource') && Number(params.ac) > 0);
+
 export const GENERATOR_OHMS = 50;
 /** The most its source reaches either side of 0 V: 20 Vpp into an open circuit. */
 export const GENERATOR_PEAK = 10;

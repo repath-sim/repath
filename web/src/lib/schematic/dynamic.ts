@@ -297,7 +297,8 @@ export const SCREENS: Readonly<Record<string, Rect>> = {
 export function screenKey(view: FaceView, { kind, name, params }: Instance): string | null {
 	if (kind === METER_KIND) {
 		const reading = view.meters?.get(name);
-		return reading ? `${params.mode}/${reading.text}/${reading.unit}/${reading.beep}` : `${params.mode}`;
+		// A reading of another function is painted as dashes, whose unit is the jack's.
+		return reading?.mode === params.mode ? `${reading.mode}/${reading.text}/${reading.unit}/${reading.beep}` : `${params.mode}/${params.input}`;
 	}
 	if (kind === GENERATOR_KIND) return JSON.stringify(params);
 	if (kind === LCD_KIND) {

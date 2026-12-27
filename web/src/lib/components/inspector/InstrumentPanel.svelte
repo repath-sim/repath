@@ -6,6 +6,7 @@
 		GENERATOR_KIND,
 		METER_KIND,
 		METER_SHUNT,
+		drivesSweep,
 		generatorEmf,
 		generatorSettings,
 		meterJack,
@@ -40,6 +41,10 @@
 
 	const generator = $derived(instance.kind === GENERATOR_KIND ? generatorSettings(instance.params) : null);
 	const limited = $derived(generator !== null && generatorEmf(generator).limited);
+	/** The other sources of a frequency sweep, whose responses add to the generator's. */
+	const alsoDriving = $derived(
+		app.schematic.instances.filter((other) => other.id !== instance.id && drivesSweep(other)).map((other) => other.name)
+	);
 </script>
 
 {#if meter}
@@ -58,7 +63,7 @@
 			<p class={problem}>{t('A lead is in A. There are {ohms} from A to COM in all functions.', { ohms: shunt })}</p>
 		{/if}
 		<p class={hint}>
-			{#if !reading}
+			{#if !app.result}
 				{t('Run the circuit to read.')}
 			{/if}
 			{#if amps}
@@ -87,5 +92,13 @@
 				{t('Levels are for a high-Z load. A 50 Ω load gets half.')}
 			{/if}
 		</p>
+		{#if app.analysis === 'frequency'}
+			<p class={hint}>
+				{t('In a frequency sweep: 1 V AC behind 50 Ω. The level and the waveform have no effect.')}
+				{#if alsoDriving.length > 0}
+					{t('The sweep also has {names} as a source. The plot shows the sum.', { names: alsoDriving.join(', ') })}
+				{/if}
+			</p>
+		{/if}
 	</div>
 {/if}

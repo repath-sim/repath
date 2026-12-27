@@ -77,33 +77,147 @@ export function moments(
 	from: number,
 	to: number
 ): { mean: number; square: number } {
+	// The sample that closes the step `to` is in.
 	let last = time.length - 1;
-	while (last > 0 && time[last] > to) last--;
+	while (last > 0 && time[last - 1] >= to) last--;
 	const weight = (t: number) => 1 - Math.cos((2 * Math.PI * (t - from)) / (to - from));
 	let area = 0;
 	let squares = 0;
 	let span = 0;
 	for (let i = last; i > 0 && time[i] > from; i--) {
 		const t0 = Math.max(time[i - 1], from);
-		const dt = time[i] - t0;
+		const t1 = Math.min(time[i], to);
+		const dt = t1 - t0;
 		if (dt <= 0) continue;
-		const b = value(i);
 		let a = value(i - 1);
-		if (t0 > time[i - 1]) a += ((b - a) * (t0 - time[i - 1])) / (time[i] - time[i - 1]);
+		let b = value(i);
+		const slope = (b - a) / (time[i] - time[i - 1]);
+		if (t1 < time[i]) b -= slope * (time[i] - t1);
+		if (t0 > time[i - 1]) a += slope * (t0 - time[i - 1]);
 		// Simpson's rule, for the weight times a straight line and its square.
 		const m = (a + b) / 2;
 		const w0 = weight(t0);
 		const wm = 4 * weight(t0 + dt / 2);
-		const w1 = weight(time[i]);
+		const w1 = weight(t1);
 		area += (dt / 6) * (w0 * a + wm * m + w1 * b);
 		squares += (dt / 6) * (w0 * a * a + wm * m * m + w1 * b * b);
 		span += (dt / 6) * (w0 + wm + w1);
 	}
 	if (!(span > 0)) {
-		const at = last >= 0 ? value(last) : 0;
+		let at = last >= 0 ? value(last) : 0;
+		if (last > 0 && time[last] > to) at += ((value(last - 1) - at) * (time[last] - to)) / (time[last] - time[last - 1]);
 		return { mean: at, square: at * at };
 	}
 	return { mean: area / span, square: squares / span };
+}
+
+/** What a meter measures of a run. */
+type Quantity = 'volts' | 'input' | 'shunt';
+const QUANTITIES: readonly Quantity[] = ['volts', 'input', 'shunt'];
+
+/** The width of one stretch of a meter's history, two hundred to a window, and how many are kept: a second. */
+const STRETCH = METER_WINDOW / 200;
+const STRETCHES = 2048;
+
+/** One meter's history: for each stretch, the time it has, and the integral of each quantity and of its square. */
+class Stretches {
+	readonly which = new Float64Array(STRETCHES).fill(-1);
+	readonly time = new Float64Array(STRETCHES);
+	readonly sum = QUANTITIES.map(() => new Float64Array(STRETCHES));
+	readonly square = QUANTITIES.map(() => new Float64Array(STRETCHES));
+	/** The values at the sample before, where the next step starts. */
+	readonly last = [0, 0, 0];
+
+	add(from: number, to: number, values: readonly number[]): void {
+		const step = to - from;
+		const end = Math.floor(to / STRETCH);
+		for (let k = Math.max(Math.floor(from / STRETCH), end - STRETCHES + 1); k <= end; k++) {
+			const t0 = Math.max(from, k * STRETCH);
+			const t1 = Math.min(to, (k + 1) * STRETCH);
+			if (t1 <= t0) continue;
+			const slot = k % STRETCHES;
+			if (this.which[slot] !== k) {
+				this.which[slot] = k;
+				this.time[slot] = 0;
+				for (const series of [...this.sum, ...this.square]) series[slot] = 0;
+			}
+			this.time[slot] += t1 - t0;
+			for (let q = 0; q < QUANTITIES.length; q++) {
+				const slope = (values[q] - this.last[q]) / step;
+				const a = this.last[q] + slope * (t0 - from);
+				const b = this.last[q] + slope * (t1 - from);
+				this.sum[q][slot] += ((t1 - t0) * (a + b)) / 2;
+				this.square[q][slot] += ((t1 - t0) * (a * a + a * b + b * b)) / 3;
+			}
+		}
+	}
+
+	/** As `moments`, with the weight of each stretch taken at its middle. */
+	moments(quantity: Quantity, from: number, to: number): { mean: number; square: number } {
+		const q = QUANTITIES.indexOf(quantity);
+		let area = 0;
+		let squares = 0;
+		let span = 0;
+		for (let k = Math.floor(from / STRETCH); k * STRETCH < to; k++) {
+			const slot = k % STRETCHES;
+			if (this.which[slot] !== k) continue;
+			const t0 = Math.max(from, k * STRETCH);
+			const t1 = Math.min(to, (k + 1) * STRETCH);
+			const share = Math.min((t1 - t0) / this.time[slot], 1);
+			const weight = share * (1 - Math.cos((2 * Math.PI * ((t0 + t1) / 2 - from)) / (to - from)));
+			area += weight * this.sum[q][slot];
+			squares += weight * this.square[q][slot];
+			span += weight * this.time[slot];
+		}
+		return span > 0 ? { mean: area / span, square: squares / span } : { mean: 0, square: 0 };
+	}
+}
+
+/**
+ * The meters' own record of a run, taken as it arrives. The samples a scope
+ * keeps are a fixed number, which a fast signal uses up in milliseconds: less
+ * than a meter averages over.
+ */
+export class MeterHistory {
+	private readonly meters = new Map<string, Stretches>();
+	private readonly taps: Array<[Stretches, v: number, com: number, input: number, shunt: number]>;
+	private first: number | null = null;
+	private now = 0;
+
+	constructor(specs: readonly MeterSpec[], unknownNames: readonly string[], elementNames: readonly string[]) {
+		this.taps = specs.map((meter) => {
+			const stretches = new Stretches();
+			this.meters.set(meter.name, stretches);
+			return [
+				stretches,
+				unknownNames.indexOf(`v(${meter.v})`),
+				unknownNames.indexOf(`v(${meter.com})`),
+				elementNames.indexOf(METER_ELEMENTS.input(meter.name)),
+				elementNames.indexOf(METER_ELEMENTS.shunt(meter.name))
+			];
+		});
+	}
+
+	add(time: Float64Array, signals: readonly Float64Array[], currents: readonly Float64Array[]): void {
+		const values = [0, 0, 0];
+		for (let i = 0; i < time.length; i++) {
+			for (const [stretches, v, com, input, shunt] of this.taps) {
+				values[0] = (signals[v]?.[i] ?? 0) - (signals[com]?.[i] ?? 0);
+				values[1] = currents[input]?.[i] ?? 0;
+				values[2] = currents[shunt]?.[i] ?? 0;
+				if (this.first !== null && time[i] > this.now) stretches.add(this.now, time[i], values);
+				for (let q = 0; q < values.length; q++) stretches.last[q] = values[q];
+			}
+			this.first ??= time[i];
+			this.now = time[i];
+		}
+	}
+
+	/** The history of a meter, if it reaches back to `from`. */
+	of(name: string, from: number): Stretches | undefined {
+		const kept = this.now - (STRETCHES - 1) * STRETCH;
+		return this.first !== null && from >= Math.max(this.first, kept) ? this.meters.get(name) : undefined;
+	}
 }
 
 /** A range: its full scale in the unit shown, one of that unit, and the decimals of its last count. */
@@ -161,10 +275,16 @@ export function readMeter(
 	run: Samples,
 	since: number,
 	now: number,
-	before?: MeterReading | null
+	before?: MeterReading | null,
+	history?: MeterHistory | null
 ): MeterReading | null {
-	if (run.time.length === 0) return null;
+	// At the instant of a turn of the knob, nothing is solved with it there yet.
+	if (run.time.length === 0 || (since > 0 && now <= since)) return null;
 	const from = now - meterWindow(since, now);
+	// The samples are exact, and are what is read while they reach across the window.
+	const older = run.time[0] > from ? history?.of(meter.name, from) : undefined;
+	const average = (quantity: Quantity, sample: (index: number) => number) =>
+		older ? older.moments(quantity, from, now) : moments(run.time, sample, from, now);
 	const zero = new Float64Array(0);
 	// The reference has no signal of its own: it is 0 V.
 	const node = (name: string) => run.signals.get(`v(${name})`) ?? zero;
@@ -175,24 +295,61 @@ export function readMeter(
 	if (mode === 'vdc' || mode === 'vac' || mode === 'ohm' || mode === 'cont') {
 		const v = node(meter.v);
 		const com = node(meter.com);
-		const volts = moments(run.time, (i) => (v[i] ?? 0) - (com[i] ?? 0), from, now);
+		const volts = average('volts', (i) => (v[i] ?? 0) - (com[i] ?? 0));
 		if (mode === 'vdc') value = volts.mean;
 		else if (mode === 'vac') value = Math.sqrt(Math.max(volts.square - volts.mean ** 2, 0));
 		else {
 			// The source's current leaves by the V jack, against the input's direction.
 			const input = element(METER_ELEMENTS.input(meter.name));
-			const out = -moments(run.time, (i) => input[i] ?? 0, from, now).mean;
+			const out = -average('input', (i) => input[i] ?? 0).mean;
 			value = out > 1e-12 ? volts.mean / out : Infinity;
 		}
 	} else {
 		const shunt = element(METER_ELEMENTS.shunt(meter.name));
-		const amps = moments(run.time, (i) => shunt[i] ?? 0, from, now);
+		const amps = average('shunt', (i) => shunt[i] ?? 0);
 		value = mode === 'adc' ? amps.mean : Math.sqrt(Math.max(amps.square - amps.mean ** 2, 0));
 	}
 
 	const shown = onRange(value, mode, jack);
 	const beep = mode === 'cont' && value >= 0 && (value < BEEP_ON || (Boolean(before?.beep) && value <= BEEP_OFF));
 	return { ...shown, beep, mode };
+}
+
+/** What a meter's dial puts in the circuit: the ohms source, 10 MΩ or neither on V, and a shunt on A. */
+const meterCircuit = ({ mode, jack }: Pick<MeterSpec, 'mode' | 'jack'>) =>
+	`${mode === 'ohm' || mode === 'cont' ? 'Ω' : mode === 'vdc' || mode === 'vac' ? 'V' : 'A'} ${jack}`;
+
+/** What the dials put in the circuit of a run, and from when. */
+export interface Dialled {
+	at: number;
+	circuits: ReadonlyMap<string, string>;
+}
+
+/** `history` with what the dials of `meters` put in the circuit from `at` on. */
+export function dialled(history: readonly Dialled[], at: number, meters: readonly MeterSpec[]): readonly Dialled[] {
+	const circuits = new Map(meters.map((meter) => [meter.name, meterCircuit(meter)]));
+	const same = (other?: Dialled) => other !== undefined && meters.every((m) => other.circuits.get(m.name) === circuits.get(m.name));
+	if (same(history.at(-1))) return history;
+	// Turned twice at one instant, the dial was never in between.
+	const kept = history.filter((entry) => entry.at < at);
+	return same(kept.at(-1)) ? kept : [...kept, { at, circuits }];
+}
+
+/**
+ * Since when the circuit at `at` has been what the meter's dial makes it now,
+ * or null where it was another: those samples are no reading of this function.
+ */
+export function dialSince(history: readonly Dialled[], meter: MeterSpec, at: number): number | null {
+	let since = 0;
+	let circuit: string | undefined;
+	for (const entry of history) {
+		if (entry.at > at) break;
+		const next = entry.circuits.get(meter.name);
+		if (next === circuit) continue;
+		if (circuit !== undefined) since = entry.at;
+		circuit = next;
+	}
+	return circuit === undefined || circuit === meterCircuit(meter) ? since : null;
 }
 
 /** A reading in one line, as a report or a label says it. */

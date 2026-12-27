@@ -117,6 +117,10 @@
 		void app.netlistSignature;
 		untrack(() => app.retuneLive());
 	});
+	$effect(() => {
+		void app.meterDials;
+		untrack(() => app.readMeters(true));
+	});
 
 	/** Fingers on the drawing now. */
 	let fingers = 0;
