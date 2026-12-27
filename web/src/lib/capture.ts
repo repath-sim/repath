@@ -48,6 +48,13 @@ export const EDGE_HISTORY = 256;
  */
 export const EDGE_DEPTH = 5_000;
 
+/**
+ * The same for a net a protocol is read from: every edge of it as far back as
+ * the samples reach, which a few milliseconds of an OLED's redraw fill with
+ * more than a lane needs.
+ */
+export const DECODED_DEPTH = 60_000;
+
 /** One signal's history. */
 class Channel {
 	private data: Float64Array;
@@ -118,6 +125,8 @@ export class Capture {
 		digital_events: 0,
 		work: 0
 	};
+	/** The nets whose edges a protocol is read from. */
+	private kept = new Set<number>();
 	/** Level each net was at when the memory begins, for a trace with no edge in it. */
 	private readonly opening: LogicState[];
 	/** Per net, the last `EDGE_HISTORY` transitions, whether or not the memory still covers them. */
@@ -188,9 +197,11 @@ export class Capture {
 			const events = chunk.digital[net];
 			if (!events || !events.length) continue;
 			const kept = this.digital[net];
-			kept.push(...events);
-			if (kept.length > EDGE_DEPTH) {
-				const drop = kept.length - EDGE_DEPTH;
+			// Not spread into one call: a frame can hold more edges than a call takes.
+			for (const event of events) kept.push(event);
+			const depth = this.kept.has(net) ? DECODED_DEPTH : EDGE_DEPTH;
+			if (kept.length > depth) {
+				const drop = kept.length - depth;
 				this.opening[net] = kept[drop - 1].state;
 				kept.splice(0, drop);
 			}
@@ -262,6 +273,11 @@ export class Capture {
 			while (drop < spans.length && spans[drop].to < from) drop++;
 			if (drop > 0) spans.splice(0, drop);
 		}
+	}
+
+	/** Keep more of these nets' edges, by name, and of no others. */
+	keep(names: readonly string[]): void {
+		this.kept = new Set(names.map((name) => this.netNames.indexOf(name)));
 	}
 
 	/** The level a net sits at when the visible history opens. */

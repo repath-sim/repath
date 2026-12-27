@@ -15,6 +15,20 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — A logic analyzer in the scope
+
+**The scope reads I²C, SPI and serial for you.** Click *decode* and select the bus
+it found by the pins, or select the lines yourself. The bytes are boxes under the
+logic lanes and a list beside them; click a byte and the plot goes to it. A byte
+that was not acknowledged, and a serial character with a framing or parity error,
+are red. An agent gets the same with `decode` in `simulate`, and the command line
+with `repath run --decode`.
+
+**The logic lanes keep every edge.** At a short window, a fast bus was sometimes
+drawn as one solid band. And with a window over 10 ms, where I²C is not drawn, the
+scope now says so and offers to set 10 ms.
+([#198](https://github.com/repath-sim/repath/pull/198))
+
 ### 27 December 2026 — A lighter embed
 
 **An embedded circuit appears after a quarter less to download:** 227 kB of

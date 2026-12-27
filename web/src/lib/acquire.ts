@@ -50,6 +50,8 @@ export interface AcquisitionHost {
 	rate(): number;
 	/** The signals on the scope, by node or net name. None where there is no scope. */
 	watched?(): readonly string[];
+	/** The nets a protocol is being read from, by name: every edge of them is kept. */
+	decoded?(): readonly string[];
 }
 
 /**
@@ -145,6 +147,8 @@ export class Acquisition {
 	private lastWall = 0;
 	/** The signals the engine was last told are being looked at. */
 	private watching = '';
+	/** The nets the engine was last told to keep every edge of. */
+	private keptNets = '';
 	/** Simulated seconds that frames before this one were asked for and had no time to solve. */
 	private owed = 0;
 	/** Simulated time this sweep stops at, for a single-shot capture. */
@@ -200,13 +204,20 @@ export class Acquisition {
 			this.run.nodeCount
 		);
 		this.capture.add(this.run.first);
+		this.run.setTraceStep(maxStep);
 		this.follow();
 	}
 
 	/** Tell the engine what the scope looks at, if that changed: a probe goes in mid-run. */
 	private follow(): void {
+		const decoded = this.host.decoded?.() ?? [];
+		if (decoded.join() !== this.keptNets) {
+			this.keptNets = decoded.join();
+			this.run.keepEdges(decoded);
+			this.capture.keep(decoded);
+		}
 		// Within rounding of the step: a window of 10 ms is one.
-		const signals = (this.fine <= I2C_DRAWN_STEP * 1.001 && this.host.watched?.()) || [];
+		const signals = this.fine <= I2C_DRAWN_STEP * 1.001 ? [...(this.host.watched?.() ?? []), ...decoded] : [];
 		const key = signals.join();
 		if (key === this.watching) return;
 		this.watching = key;
@@ -337,6 +348,7 @@ export class Acquisition {
 	setMaxStep(step: number): void {
 		this.fine = step;
 		this.run.setMaxStep(step);
+		this.run.setTraceStep(step);
 	}
 
 	/** Carry the run to `until`, or to where a debugger stops it on the way. */

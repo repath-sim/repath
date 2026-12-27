@@ -1,0 +1,103 @@
+/**
+ * Which buses a circuit has, told from what its pins are: what a beginner can
+ * decode with one click.
+ */
+
+import { mcuBlock, mcuLeg } from '../schematic/chips';
+import { mcuFacts, mcuModel, mcuPin } from '../schematic/chips-mcu';
+import { chipOf, type Instance } from '../schematic/model';
+import { pinKey, probePin, type Connectivity } from '../schematic/nets';
+import { MATRIX_KIND } from '../schematic/max7219';
+import type { Protocol, Role } from './settings';
+
+export interface Suggestion {
+	protocol: Protocol;
+	lines: Partial<Record<Role, string>>;
+	/** The pins, as they are printed: `SDA A4, SCL A5`. */
+	pins: string;
+	/** Whether anything is wired to them. */
+	wired: boolean;
+}
+
+/** SPI's SCK, MOSI and MISO, by port. */
+const SPI: Record<string, { sck: string; mosi: string; miso: string }> = {
+	atmega328p: { sck: 'PB5', mosi: 'PB3', miso: 'PB4' },
+	atmega2560: { sck: 'PB1', mosi: 'PB2', miso: 'PB3' }
+};
+
+interface Found {
+	role: Role;
+	name: string;
+	net: number;
+	wired: boolean;
+}
+
+export function suggest(instances: readonly Instance[], connectivity: Connectivity): Suggestion[] {
+	const out: Suggestion[] = [];
+	const seen = new Set<string>();
+
+	const find = (instance: Instance, leg: string | undefined, role: Role, name: string): Found | null => {
+		if (leg === undefined) return null;
+		const net = connectivity.netOfPin.get(pinKey(instance.id, leg));
+		if (net === undefined || connectivity.nets[net].isGround) return null;
+		// Wired to something else, or to another of the board's own pins: an Uno's
+		// SDA header is A4 inside, which is no wire.
+		const wired = connectivity.nets[net].pins.some((ref) => ref.instance.id !== instance.id);
+		return { role, name, net, wired };
+	};
+	const add = (protocol: Protocol, found: Array<Found | null>, instance: Instance, legs: Array<string | undefined>) => {
+		const lines: Suggestion['lines'] = {};
+		const names: string[] = [];
+		found.forEach((line, k) => {
+			if (!line) return;
+			lines[line.role] = probePin(instance.id, legs[k]!);
+			names.push(`${line.role.toUpperCase()} ${line.name}`);
+		});
+		const key = `${protocol}:${found.slice(0, 2).map((line) => line?.net ?? '').join()}`;
+		if (names.length === 0 || seen.has(key)) return;
+		seen.add(key);
+		out.push({ protocol, lines, pins: names.join(', '), wired: found.some((line) => line?.wired) });
+	};
+
+	for (const instance of instances) {
+		const chip = chipOf(instance.kind);
+		const block = chip && mcuBlock(chip);
+		if (chip && block) {
+			const facts = mcuFacts(chip);
+			const spi = SPI[mcuModel(chip)];
+			const leg = (port: string) => mcuLeg(chip, block, port);
+			const line = (port: string, role: Role) => find(instance, leg(port), role, mcuPin(chip, port));
+			const wiredOnly = (port: string, role: Role) => {
+				const found = line(port, role);
+				return found?.wired ? found : null;
+			};
+
+			const i2c = [line(facts.sda, 'sda'), line(facts.scl, 'scl')];
+			if (i2c.every((l) => l?.wired)) add('i2c', i2c, instance, [leg(facts.sda), leg(facts.scl)]);
+
+			if (spi) {
+				const bus = [line(spi.sck, 'sck'), line(spi.mosi, 'mosi'), wiredOnly(spi.miso, 'miso'), wiredOnly(facts.ss, 'cs')];
+				// A clock and data out: one of them wired is a LED on pin 13.
+				if (bus[0]?.wired && bus[1]?.wired) {
+					add('spi', bus, instance, [leg(spi.sck), leg(spi.mosi), leg(spi.miso), leg(facts.ss)]);
+				}
+			}
+
+			const port = facts.serial[0];
+			// TX always: a sketch prints to it with nothing wired there.
+			add('uart', [line(port.tx, 'tx'), wiredOnly(port.rx, 'rx')], instance, [leg(port.tx), leg(port.rx)]);
+		} else if (instance.kind === MATRIX_KIND) {
+			// A module's own names: a sketch may clock it from any pins at all.
+			const bus = [
+				find(instance, 'CLK', 'sck', `${instance.name}.CLK`),
+				find(instance, 'DIN', 'mosi', `${instance.name}.DIN`),
+				find(instance, 'CS', 'cs', `${instance.name}.CS`)
+			];
+			if (bus[0]?.wired && bus[1]?.wired) add('spi', bus, instance, ['CLK', 'DIN', 'CS']);
+		}
+	}
+
+	// What is wired first, and of those the buses that are wired to be one.
+	const order: Protocol[] = ['i2c', 'spi', 'uart'];
+	return out.sort((a, b) => Number(b.wired) - Number(a.wired) || order.indexOf(a.protocol) - order.indexOf(b.protocol));
+}

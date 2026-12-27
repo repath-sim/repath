@@ -31,7 +31,7 @@ const EMBED_BUDGET = 300_000;
 /** An attribute only the embed's page has, which is how its node is told from the others. */
 const EMBED_MARK = 'data-embed';
 /** What an embed's first download must not hold, each by a mark only it has. */
-const LATER = { 'the scope': 'data-scope', 'a list to pick from': 'role="listbox"' };
+const LATER = { 'the scope': 'data-scope', 'a list to pick from': 'role="listbox"', 'the decoder': 'Go to the next error' };
 /** A name only three.js's renderer has, and that minifying keeps: it is an exported class. */
 const MARK = 'WebGLRenderer';
 

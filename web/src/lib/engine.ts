@@ -581,6 +581,24 @@ export class LiveRun {
 		this.simulation.watch([...signals]);
 	}
 
+	/**
+	 * Record the digital traces as finely as a step of `step` seconds resolves
+	 * from here on, whatever ceiling each stretch is solved with.
+	 */
+	setTraceStep(step: number): void {
+		if (this.freed || !(step > 0)) return;
+		this.simulation.setLiveTraceStep(step);
+	}
+
+	/**
+	 * Record every edge of these nets from here on, and of no others: what a
+	 * protocol is read from.
+	 */
+	keepEdges(signals: readonly string[]): void {
+		if (this.freed) return;
+		this.simulation.keepEdges([...signals]);
+	}
+
 	/** Change the step ceiling from here on: the resolution of what comes next. */
 	setMaxStep(step: number): void {
 		if (this.freed || !(step > 0)) return;

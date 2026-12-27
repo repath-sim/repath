@@ -1,0 +1,79 @@
+/** A frame in words: what a box says, at the width it has, and what the list says. */
+
+import { t } from '../i18n';
+import type { Frame } from './decode';
+
+export const hex = (value: number) => `0x${value.toString(16).toUpperCase().padStart(2, '0')}`;
+const bare = (value: number) => value.toString(16).toUpperCase().padStart(2, '0');
+/** A character that can be printed, in quotes. */
+const letter = (value: number) => (value >= 32 && value < 127 ? `'${String.fromCharCode(value)}'` : '');
+
+/** What a box says, from the fullest to the barest: the first that fits is written in it. */
+export function boxText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string[] {
+	const fault = frame.error ? ' !' : '';
+	switch (frame.kind) {
+		case 'start':
+			return ['START', 'S'];
+		case 'restart':
+			return ['RESTART', 'Sr'];
+		case 'stop':
+			return ['STOP', 'P'];
+		case 'partial':
+			return ['?', '!'];
+		case 'break':
+			return ['BREAK', '!'];
+		case 'address': {
+			const way = frame.read ? 'R' : 'W';
+			const ack = frame.ack ? 'ACK' : 'NACK';
+			return [`${way} ${hex(frame.value!)} ${ack}`, `${way} ${bare(frame.value!)}${fault}`, `${bare(frame.value!)}${fault}`, ...(fault ? ['!'] : [])];
+		}
+		case 'data': {
+			const ack = frame.ack ? 'ACK' : 'NACK';
+			return [`${hex(frame.value!)} ${ack}`, `${bare(frame.value!)}${fault}`, ...(fault ? ['!'] : [])];
+		}
+		case 'word': {
+			if (protocol === 'uart') {
+				const value = frame.value!;
+				return [`${hex(value)} ${letter(value)}${fault}`.trim(), `${letter(value).slice(1, -1) || bare(value)}${fault}`, ...(fault ? ['!'] : [])];
+			}
+			const both = [frame.value, frame.miso].filter((v) => v !== undefined);
+			return [both.map(hex).join(' / '), both.map(bare).join('/'), bare(both[0]!)];
+		}
+	}
+}
+
+/** What the list says of a frame. Null for the marks of a transfer, which it does not list. */
+export function listText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string | null {
+	const fault =
+		frame.error === 'nack'
+			? t('no ACK')
+			: frame.error === 'framing'
+				? t('framing error')
+				: frame.error === 'parity'
+					? t('parity error')
+					: frame.error === 'partial'
+						? t('incomplete byte')
+						: '';
+	const ack = frame.error ? fault : frame.ack ? 'ACK' : 'NACK';
+	switch (frame.kind) {
+		case 'start':
+		case 'restart':
+		case 'stop':
+			return null;
+		case 'partial':
+			return fault;
+		case 'break':
+			return `BREAK, ${fault}`;
+		case 'address':
+			return `${frame.read ? t('Read') : t('Write')} ${hex(frame.value!)}, ${ack}`;
+		case 'data':
+			return `  ${hex(frame.value!)}, ${ack}`;
+		case 'word': {
+			if (protocol === 'uart') return [hex(frame.value!), letter(frame.value!), fault].filter(Boolean).join(' ');
+			const parts = [];
+			if (frame.value !== undefined) parts.push(`MOSI ${hex(frame.value)}`);
+			if (frame.miso !== undefined) parts.push(`MISO ${hex(frame.miso)}`);
+			return parts.join('  ');
+		}
+	}
+}
