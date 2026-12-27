@@ -2189,7 +2189,8 @@ impl Simulator {
             }
 
             // Which elements take this step damped: all of them while the whole
-            // circuit owes damped steps, otherwise those a corner reached.
+            // circuit owes damped steps, otherwise those a corner reached and those
+            // that ring.
             for (flag, &owed) in self.damped.iter_mut().zip(&run.damp) {
                 *flag = euler_steps > 0 || owed > 0;
             }
@@ -2386,15 +2387,16 @@ impl Simulator {
 
             // Anything alternating step by step is the integrator, not the
             // circuit. One damped step kills the mode; backward Euler has no
-            // ringing in it at all. Damped where it rings, and what that reaches.
-            let ringing: Vec<Origin> = circuit
-                .elements()
-                .iter()
-                .enumerate()
-                .filter(|(_, e)| e.is_ringing())
-                .map(|(k, _)| Origin::Element(k))
-                .collect();
-            run.coupling.damp(&ringing, 1, &mut run.damp);
+            // ringing in it at all. Damped in the element that rings and no
+            // other: what it is coupled to may well be moving, and these steps
+            // are sized for the trapezoidal rule, far too long for backward
+            // Euler to follow anything with. A motor lost a seventh of its
+            // speed that way, to the rounding on a node that had settled.
+            for (owed, element) in run.damp.iter_mut().zip(circuit.elements()) {
+                if element.is_ringing() {
+                    *owed = (*owed).max(1);
+                }
+            }
 
             // Having just landed on a corner, take the next couple of steps with
             // backward Euler.
