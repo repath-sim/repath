@@ -177,6 +177,18 @@ Sources, capacitors, inductors and logic are silent. The terminal resistances of
 a bipolar transistor are not modelled, so its noise at a low source resistance
 reads low.
 
+### Tolerances
+
+Resistors, capacitors, inductors and potentiometers have a tolerance. **nominal**
+draws each one from inside its band, and **sweep** does that 25 times and shades
+the spread. A random draw can miss the corner that matters, so **worst case**
+goes to it: for one result it gives the lowest and the highest, which value of
+each part takes it there, and how much each part counts. It moves each part on
+its own, runs the corner that follows, and moves each part again from there.
+Where a result does not go one way with a part, as at a resonance, it says so,
+and the range can be wider than the one found. Parts given the same **Matched
+set** number move together.
+
 ### The digital side
 
 Nothing steps through time. Devices run only when an input changes, and schedule
@@ -323,7 +335,7 @@ would show you.
 | **Blocks** | any part of a drawing boxed up as one part, edited inside, placed again and nested |
 | **Imported** | `.model` cards pasted onto a part, and `.subckt` definitions placed as one |
 | **Instruments** | voltage and current probes, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot, noise plot |
-| **Analyses** | DC operating point, mixed-signal transient, AC frequency sweep, noise, tolerance sweep |
+| **Analyses** | DC operating point, mixed-signal transient, AC frequency sweep, noise, tolerance sweep and worst case |
 
 ## Using the editor
 
@@ -495,7 +507,10 @@ node dist/repath.mjs run circuit.repath --noise --signal "V(out)"
 
 `--question` asks more, from a JSON file: buttons and knobs worked during the
 run, a sweep of a source, and limits the circuit must keep. The exit code is 1
-when it does not, so a script can test a circuit.
+when it does not, so a script can test a circuit. With `"worst_case": true` a
+limit has to hold at the worst of the part tolerances, and the answer says which
+values are worst; a limit may then leave out `min` and `max` to ask for the
+range alone.
 
 ```json
 {

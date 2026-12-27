@@ -317,3 +317,23 @@ export function valueAt(time: Float64Array, samples: Float64Array, t: number): n
 	const alpha = span > 0 ? (t - time[lo]) / span : 0;
 	return samples[lo] + (samples[hi] - samples[lo]) * alpha;
 }
+
+/**
+ * The peak of a gain in dB against frequency, as the index it is at, and every
+ * frequency where the gain is 3 dB below it.
+ */
+export function cornersOf(frequencies: Float64Array, db: Float64Array): { top: number; corners: number[] } {
+	let top = 0;
+	db.forEach((v, i) => {
+		if (v > db[top]) top = i;
+	});
+	const corners: number[] = [];
+	const line = db[top] - 10 * Math.log10(2);
+	for (let i = 1; i < db.length; i++) {
+		if (db[i - 1] > line === db[i] > line) continue;
+		const part = (line - db[i - 1]) / (db[i] - db[i - 1]);
+		const [low, high] = [Math.log10(frequencies[i - 1]), Math.log10(frequencies[i])];
+		corners.push(10 ** (low + part * (high - low)));
+	}
+	return { top, corners };
+}

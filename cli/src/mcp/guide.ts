@@ -78,6 +78,7 @@ A circuit is named parts, and what each of their pins is on.
 - For noise use analysis \`noise\`. The band is \`ac_start\` to \`ac_stop\`, and the total depends on it. \`noise_input\` names the source it is also referred to.
 - For a transfer curve or a threshold use analysis \`dc\`: \`{ "analysis": "dc", "dc_source": "V2", "dc_start": "0 V", "dc_stop": "5 V", "at": ["2.5 V"] }\`. Each point is a circuit at rest, so a circuit with memory needs a transient run with a slow ramp.
 - Work out by hand what you expect, and hold the circuit to it with \`limits\`.
+- With \`worst_case: true\` a limit must hold at the worst of the part tolerances, and \`min\` and \`max\` may be left out to ask for the range. Each part has a \`tolerance\` in percent; parts with the same \`match\` number move together. A part marked \`not_one_way\` can make the true range wider than the one found.
 
 ## Working it by hand
 

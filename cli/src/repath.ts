@@ -165,8 +165,13 @@ function table(answer: Answer): string {
 		for (const burned of answer.burned_out ?? []) line(`${burned.part} burned out`, { ...burned, part: undefined });
 		if (answer.partial) lines.push(`Stopped at ${answer.simulated_s} s of ${answer.partial.wanted_s} s. ${answer.partial.reason}`);
 	}
-	for (const { signal, measure, passed, ...rest } of answer.limits?.results ?? []) {
+	for (const { signal, measure, passed, worst_case: worst, ...rest } of answer.limits?.results ?? []) {
 		line(`${passed ? 'pass' : 'FAIL'}  ${signal}${measure ? ` ${measure}` : ''}`, rest);
+		if (!worst) continue;
+		lines.push(`  worst case  min=${worst.min}  max=${worst.max}`);
+		for (const { part, share, not_one_way, ...values } of worst.parts) {
+			line(`    ${part} ${Math.round(share * 1000) / 10}%${not_one_way ? ' (not one way)' : ''}`, values);
+		}
 	}
 	return lines.join('\n');
 }

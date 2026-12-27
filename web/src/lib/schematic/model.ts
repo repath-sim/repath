@@ -610,6 +610,20 @@ const tolerance = (percent: number) => ({
 	description: 'Used only when sampling is on.'
 });
 
+/** Ties parts together for tolerances, as two resistors of one network are. */
+const MATCHED: ParamDef = {
+	key: 'match',
+	label: 'Matched set',
+	unit: '',
+	default: 0,
+	min: 0,
+	plain: true,
+	step: 1,
+	advanced: true,
+	unset: true,
+	description: 'Parts with the same number change together. 0 is no set.'
+};
+
 /**
  * What each diode preset fills the fields in with.
  *
@@ -1031,6 +1045,7 @@ export const CATALOG: ComponentDef[] = [
 		params: [
 			{ key: 'resistance', label: 'Resistance', unit: 'Ω', default: 1000, min: 0, nonZero: true },
 			tolerance(1),
+			MATCHED,
 			{
 				key: 'tc1',
 				label: 'Temperature coefficient',
@@ -1062,7 +1077,8 @@ export const CATALOG: ComponentDef[] = [
 				description:
 					'Voltage from pin a to pin b when the run starts, as though it were already charged. Zero leaves the start to the operating point.'
 			},
-			tolerance(10)
+			tolerance(10),
+			MATCHED
 		]
 	},
 	{
@@ -1082,7 +1098,8 @@ export const CATALOG: ComponentDef[] = [
 				description:
 					'Current from pin a to pin b when the run starts, as though a field were already built. Zero leaves the start to the operating point.'
 			},
-			tolerance(10)
+			tolerance(10),
+			MATCHED
 		]
 	},
 	{
@@ -1270,7 +1287,8 @@ export const CATALOG: ComponentDef[] = [
 			},
 			// Pots are sold at twenty percent. A divider that only works at the
 			// printed value is a divider that has to be trimmed on every board.
-			tolerance(20)
+			tolerance(20),
+			MATCHED
 		]
 	},
 	{

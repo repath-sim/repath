@@ -67,6 +67,26 @@ export interface Verdict {
 	passed: boolean;
 	/** Why there is no value. */
 	reason?: string;
+	/** Where it goes over the tolerances of the parts. */
+	worst_case?: WorstCase;
+}
+
+export interface WorstCase {
+	min: number;
+	max: number;
+	/** Most telling first. */
+	parts: Array<{
+		part: string;
+		/** Its part of all the change, 0 to 1. */
+		share: number;
+		/** Its value where the result is lowest, and where it is highest. */
+		at_min: number;
+		at_max: number;
+		/** The matched set it moves with. */
+		set?: number;
+		/** The result does not go one way with it, so the range may be wider than found. */
+		not_one_way?: true;
+	}>;
 }
 
 /** One limit as it was written, with `at` read already. */
@@ -75,7 +95,9 @@ export function readLimit(
 	at: number | undefined,
 	analysis: Analysis,
 	place: string,
-	faults: Fault[]
+	faults: Fault[],
+	/** A worst case is asked for, where a limit may only name what to range. */
+	ranged = false
 ): Limit | null {
 	const known = faults.length;
 	const units: Partial<Record<Analysis, string>> | undefined = measure && MEASURES[measure];
@@ -95,7 +117,7 @@ export function readLimit(
 	if (measure && measure !== 'gain_db' && measure !== 'phase_deg' && measure !== 'density' && at !== undefined) {
 		faults.push({ code: 'one_of', at: `${place}.at`, message: `${measure} is of the whole run. Leave out at, and give min and max.${analysis === 'ac' ? '' : ' Or leave out measure for the level at that time.'}` });
 	}
-	if (min === undefined && max === undefined && is === undefined) {
+	if (min === undefined && max === undefined && is === undefined && !ranged) {
 		faults.push({ code: 'missing_field', at: place, message: 'Give min, max or both. For a logic signal, give is.' });
 	}
 	if (is !== undefined && (measure || min !== undefined || max !== undefined)) {
@@ -149,13 +171,13 @@ function judge(limits: readonly Limit[], answer: Answer): { passed: boolean; res
 }
 
 /** How far outside its limit a value is. */
-function excess({ min, max, is }: Limit, value: Level): number {
+export function excess({ min, max, is }: Limit, value: Level): number {
 	if (is !== undefined || typeof value !== 'number') return value === is ? 0 : Infinity;
 	return Math.max((min ?? -Infinity) - value, value - (max ?? Infinity), 0);
 }
 
 /** The numbers a limit is about, or why there are none. */
-function valuesOf({ signal, measure, at }: Limit, answer: Answer): Level[] | string {
+export function valuesOf({ signal, measure, at }: Limit, answer: Answer): Level[] | string {
 	const some = (value: Level | undefined, otherwise: string) => (value === undefined ? otherwise : [value]);
 	if (answer.analysis === 'ac') {
 		const reading = answer.signals[signal];
