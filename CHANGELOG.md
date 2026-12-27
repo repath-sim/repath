@@ -15,6 +15,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — A motor at its real speed
+
+**Switching circuits are more accurate.** The motor of the breadboard example
+came out a seventh slow, and relays and transformers lost some of their
+waveform too: the simulator took the rounding of its own numbers for an
+oscillation, and smoothed the whole circuit to stop it. The motor example takes
+about a quarter more work to simulate.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 27 December 2026 — Nothing lies on the board that is not on it
 
 **The Uno, batteries and modules stay off every board.** With two or three boards
