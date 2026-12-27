@@ -18,7 +18,7 @@
 	import { untrack } from 'svelte';
 	import type { Vec2 } from '$lib/canvas';
 	import { stripOf } from '$lib/breadboard/board';
-	import { partBody } from '$lib/breadboard/draw';
+	import { leadArrow, partBody } from '$lib/breadboard/draw';
 	import { onBoard } from '$lib/breadboard/edit';
 	import { socketPrint } from '$lib/breadboard/footprints';
 	import type { Hovered } from '$lib/breadboard/hover';
@@ -31,10 +31,11 @@
 	import { NO_GHOST, ghostOf } from '$lib/breadboard/three/ghost';
 	import { insetBox } from '$lib/breadboard/three/inset';
 	import { liveLook, liveTriangles } from '$lib/breadboard/three/live';
-	import { bodyFrame, markScene, netFrames, netHoles } from '$lib/breadboard/three/marks';
-	import { pieceTriangles, type Piece } from '$lib/breadboard/three/pieces';
+	import { arrow, bodyFrame, markScene, netFrames, netHoles } from '$lib/breadboard/three/marks';
+	import { currentMarks } from '$lib/current';
+	import { pieceTriangles, SKIN, type Piece } from '$lib/breadboard/three/pieces';
 	import { boardScene, sceneTriangles } from '$lib/breadboard/three/scene';
-	import { surfaceHeight, toScene } from '$lib/breadboard/three/space';
+	import { SOCKET_TOP, surfaceHeight, toScene } from '$lib/breadboard/three/space';
 	import { Stage } from '$lib/breadboard/three/stage';
 	import { DRAWER_QUERY } from '$lib/drawers';
 	import { readTheme, type Theme } from '$lib/schematic/draw';
@@ -96,7 +97,7 @@
 	/** The magnified square above a finger that drags an end: where it is on the screen, null when there is none. */
 	const inset = $derived(ghost.inset ? insetBox(ghost.inset.finger, rig.size) : null);
 
-	/** What is drawn over the board: a frame round each strip of the hovered net, and round each selected part. */
+	/** What is drawn over the board: a frame round each strip of the hovered net and each selected part, and an arrow at each probed lead. */
 	const marks = $derived.by((): { pieces: Piece[]; holes: Map<string, string> } => {
 		const pieces: Piece[] = [];
 		let holes = new Map<string, string>();
@@ -114,6 +115,13 @@
 			const { x, y, w, h } = body.bounds;
 			const on = surfaceHeight(app.breadboard, { x: x + w / 2, y: y + h / 2 });
 			pieces.push(...bodyFrame(body.bounds, on, theme.accent));
+		}
+		for (const mark of currentMarks(app.currentProbes)) {
+			const instance = app.schematic.instances.find((i) => i.id === mark.instance);
+			const found = instance && leadArrow(table, app.breadboard, instance, mark.pin);
+			if (!found) continue;
+			const on = found.socket ? SOCKET_TOP : surfaceHeight(app.breadboard, found.at);
+			pieces.push(arrow(found.arrow, on + SKIN, mark.colour));
 		}
 		pieces.push(...ghost.marks);
 		for (const [key, colour] of ghost.holes) holes.set(key, colour);

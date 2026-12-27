@@ -35,6 +35,7 @@ import {
 } from './model';
 import { GROUP_LABEL_GAP, groupLabelSize, placeGroups } from './groups';
 import { instanceBounds, instancePins } from './scene';
+import type { CurrentMark } from '../current';
 import {
 	shapeToPathData,
 	symbolGeometry,
@@ -287,6 +288,8 @@ export interface SchematicView {
 	probeColours: ReadonlyMap<number, string>;
 	/** Probe instance id -> the name and colour it appears under on the scope. */
 	probes?: ReadonlyMap<string, { label: string; colour: string }>;
+	/** The leads whose current is plotted: an arrow on each, pointing into its part. */
+	currentMarks?: readonly CurrentMark[];
 	/** The group whose name is being typed over, so it is not drawn twice. */
 	renamingGroup?: string | null;
 	/**
@@ -825,6 +828,42 @@ export function probeLabelPlace(instance: Instance): {
 	return { at, align: 'center', baseline: out.y < 0 ? 'bottom' : 'top' };
 }
 
+/**
+ * An arrow just outside a pin, pointing in: the way a current counts as
+ * positive. Into the nearest edge of the part, which is the way its lead runs.
+ */
+export function currentArrow(instance: Instance, at: Vec2): [Vec2, Vec2, Vec2] {
+	const box = instanceBounds(instance);
+	const edges: Array<[number, number, number]> = [
+		[at.x - box.x, 1, 0],
+		[box.x + box.w - at.x, -1, 0],
+		[at.y - box.y, 0, 1],
+		[box.y + box.h - at.y, 0, -1]
+	];
+	const [, dx, dy] = edges.reduce((best, edge) => (edge[0] < best[0] ? edge : best));
+	const back = (along: number, across: number): Vec2 => ({
+		x: at.x - dx * along - dy * across,
+		y: at.y - dy * along + dx * across
+	});
+	return [back(4, 0), back(14, 6), back(14, -6)];
+}
+
+function drawCurrentMarks(painter: Painter, view: SchematicView, region: Rect): void {
+	for (const mark of view.currentMarks ?? []) {
+		const instance = view.schematic.instances.find((i) => i.id === mark.instance);
+		if (!instance || !instanceVisible(instance, region)) continue;
+		const pin = instancePins(instance).find((p) => p.pin.name === mark.pin);
+		if (!pin) continue;
+		const [tip, left, right] = currentArrow(instance, pin.at);
+		const path = new Path2D();
+		path.moveTo(tip.x, tip.y);
+		path.lineTo(left.x, left.y);
+		path.lineTo(right.x, right.y);
+		path.closePath();
+		painter.fillPath(path, { color: mark.colour });
+	}
+}
+
 export function drawSchematic(painter: Painter, view: SchematicView, visible: Rect): void {
 	const { theme } = view;
 	const scale = painter.viewport.scale;
@@ -985,4 +1024,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 			}
 		}
 	}
+
+	// Over everything: an arrow under a neighbour's lead would be half an arrow.
+	drawCurrentMarks(painter, view, region);
 }

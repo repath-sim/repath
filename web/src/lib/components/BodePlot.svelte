@@ -32,7 +32,18 @@
 		phase: Float64Array;
 	}
 
-	const traces = $derived.by((): Trace[] => {
+	/** A magnitude in decibels, re 1 V or 1 A as it is one or the other. */
+	function decibels(magnitude: Float64Array): Float64Array {
+		const db = new Float64Array(magnitude.length);
+		for (let i = 0; i < magnitude.length; i++) {
+			// A true zero is minus infinity decibels; floor it well below
+			// anything a plot would show rather than letting it break the scale.
+			db[i] = 20 * Math.log10(Math.max(magnitude[i], 1e-12));
+		}
+		return db;
+	}
+
+	const voltages = $derived.by((): Trace[] => {
 		const run = app.acResult;
 		if (!run) return [];
 		const out: Trace[] = [];
@@ -40,25 +51,29 @@
 			if (!probe.analog || probe.analog === 'gnd') continue;
 			const index = run.unknownNames.indexOf(`v(${probe.analog})`);
 			if (index < 0) continue;
-			const magnitude = run.magnitude[index];
-			const db = new Float64Array(magnitude.length);
-			for (let i = 0; i < magnitude.length; i++) {
-				// A true zero is minus infinity decibels; floor it well below
-				// anything a plot would show rather than letting it break the scale.
-				db[i] = 20 * Math.log10(Math.max(magnitude[i], 1e-12));
-			}
 			out.push({
-			key: probe.key,
-			label: probe.label,
-			colour: probe.colour,
-			magnitudeDb: db,
-			phase: run.phase[index]
-		});
+				key: probe.key,
+				label: probe.label,
+				colour: probe.colour,
+				magnitudeDb: decibels(run.magnitude[index]),
+				phase: run.phase[index]
+			});
 		}
 		return out;
 	});
 
-	const dbRange = $derived.by(() => {
+	const currents = $derived.by((): Trace[] => {
+		const run = app.acResult;
+		if (!run) return [];
+		return app.currentProbes.flatMap(({ key, label, colour }) => {
+			const found = run.currents.get(key);
+			return found ? [{ key, label, colour, magnitudeDb: decibels(found.magnitude), phase: found.phase }] : [];
+		});
+	});
+
+	const traces = $derived([...voltages, ...currents]);
+
+	function magnitudeRange(traces: Trace[]): { lo: number; hi: number } {
 		let lo = Infinity;
 		let hi = -Infinity;
 		for (const trace of traces) {
@@ -74,7 +89,12 @@
 		lo = Math.max(lo, hi - 140);
 		const pad = Math.max((hi - lo) * 0.08, 3);
 		return { lo: lo - pad, hi: hi + pad };
-	});
+	}
+
+	const dbRange = $derived(magnitudeRange(voltages.length > 0 ? voltages : currents));
+	/** The currents' own, where they have a panel under the voltages'. */
+	const currentRange = $derived(magnitudeRange(currents));
+	const both = $derived(voltages.length > 0 && currents.length > 0);
 
 	const phaseRange = $derived.by(() => {
 		let lo = Infinity;
@@ -159,9 +179,8 @@
 		ctx.clearRect(0, 0, size.width, size.height);
 		ctx.font = `11px ${colour('--font-mono') || 'monospace'}`;
 
-		const panels = bodePanels(size, PADDING, MAGNITUDE_SHARE);
+		const panels = bodePanels(size, PADDING, MAGNITUDE_SHARE, both ? 14 : 10, both);
 		const plotW = panels.magnitude.w;
-		const magH = panels.magnitude.h;
 		const phaseTop = panels.phase.y;
 		const phaseH = panels.phase.h;
 
@@ -171,8 +190,19 @@
 		const f1 = Math.log10(Math.max(run.frequencies[run.frequencies.length - 1], 1e-11));
 		const toX = (hz: number) =>
 			PADDING.left + ((Math.log10(Math.max(hz, 1e-12)) - f0) / Math.max(f1 - f0, 1e-9)) * plotW;
-		const toMagY = (db: number) =>
-			PADDING.top + magH - ((db - dbRange.lo) / (dbRange.hi - dbRange.lo)) * magH;
+		const magnitudes = [
+			{
+				rect: panels.magnitude,
+				range: dbRange,
+				traces: voltages.length > 0 ? voltages : currents,
+				title: voltages.length > 0 ? tc('axis', 'magnitude') : tc('axis', 'current magnitude, dB re 1 A')
+			},
+			...(panels.current
+				? [{ rect: panels.current, range: currentRange, traces: currents, title: tc('axis', 'current magnitude, dB re 1 A') }]
+				: [])
+		];
+		const toY = (rect: Rect, range: { lo: number; hi: number }, db: number) =>
+			rect.y + rect.h - ((db - range.lo) / (range.hi - range.lo)) * rect.h;
 		const toPhaseY = (deg: number) =>
 			phaseTop + phaseH - ((deg - phaseRange.lo) / (phaseRange.hi - phaseRange.lo)) * phaseH;
 
@@ -187,8 +217,10 @@
 				ctx.strokeStyle = m === 1 ? colour('--grid-line') : colour('--grid-minor');
 				ctx.lineWidth = 1;
 				ctx.beginPath();
-				ctx.moveTo(x, PADDING.top);
-				ctx.lineTo(x, PADDING.top + magH);
+				for (const { rect } of magnitudes) {
+					ctx.moveTo(x, rect.y);
+					ctx.lineTo(x, rect.y + rect.h);
+				}
 				ctx.moveTo(x, phaseTop);
 				ctx.lineTo(x, phaseTop + phaseH);
 				ctx.stroke();
@@ -208,16 +240,19 @@
 
 		ctx.textAlign = 'right';
 		ctx.textBaseline = 'middle';
-		const dbStep = niceStep(dbRange.hi - dbRange.lo, 4);
-		for (let db = Math.ceil(dbRange.lo / dbStep) * dbStep; db <= dbRange.hi; db += dbStep) {
-			const y = toMagY(db);
-			ctx.strokeStyle = Math.abs(db) < 1e-9 ? colour('--scope-axis') : colour('--grid-line');
-			ctx.beginPath();
-			ctx.moveTo(PADDING.left, y);
-			ctx.lineTo(PADDING.left + plotW, y);
-			ctx.stroke();
-			ctx.fillStyle = colour('--label-dim');
-			ctx.fillText(`${db.toFixed(0)} dB`, PADDING.left - 8, y);
+		for (const { rect, range } of magnitudes) {
+			// Fewer in a short panel, so the labels do not touch.
+			const step = niceStep(range.hi - range.lo, Math.min(4, Math.floor(rect.h / 16)));
+			for (let db = Math.ceil(range.lo / step) * step; db <= range.hi; db += step) {
+				const y = toY(rect, range, db);
+				ctx.strokeStyle = Math.abs(db) < 1e-9 ? colour('--scope-axis') : colour('--grid-line');
+				ctx.beginPath();
+				ctx.moveTo(PADDING.left, y);
+				ctx.lineTo(PADDING.left + plotW, y);
+				ctx.stroke();
+				ctx.fillStyle = colour('--label-dim');
+				ctx.fillText(`${db.toFixed(0)} dB`, PADDING.left - 8, y);
+			}
 		}
 
 		// In divisions of a turn: a phase axis marked 0° and −100° is one nobody
@@ -238,20 +273,25 @@
 		// null below that ran the magnitude curve down through the phase panel.
 		ctx.lineWidth = 1.6;
 		ctx.lineJoin = 'round';
+		for (const { rect, range, traces } of magnitudes) {
+			for (const trace of traces) {
+				ctx.strokeStyle = trace.colour;
+				within(ctx, rect, () => {
+					ctx.setLineDash([]);
+					ctx.beginPath();
+					for (let i = 0; i < run.frequencies.length; i++) {
+						const x = toX(run.frequencies[i]);
+						const y = toY(rect, range, trace.magnitudeDb[i]);
+						if (i === 0) ctx.moveTo(x, y);
+						else ctx.lineTo(x, y);
+					}
+					ctx.stroke();
+				});
+			}
+		}
+
 		for (const trace of traces) {
 			ctx.strokeStyle = trace.colour;
-			within(ctx, panels.magnitude, () => {
-				ctx.setLineDash([]);
-				ctx.beginPath();
-				for (let i = 0; i < run.frequencies.length; i++) {
-					const x = toX(run.frequencies[i]);
-					const y = toMagY(trace.magnitudeDb[i]);
-					if (i === 0) ctx.moveTo(x, y);
-					else ctx.lineTo(x, y);
-				}
-				ctx.stroke();
-			});
-
 			within(ctx, panels.phase, () => {
 				ctx.setLineDash([4, 3]);
 				ctx.beginPath();
@@ -281,7 +321,7 @@
 		ctx.textAlign = 'left';
 		// Each in the gap over its panel: inside it, its own curve ran through the words.
 		ctx.textBaseline = 'bottom';
-		ctx.fillText(tc('axis', 'magnitude'), PADDING.left + 6, PADDING.top);
+		for (const { rect, title } of magnitudes) ctx.fillText(title, PADDING.left + 6, rect.y);
 		ctx.fillText(tc('axis', 'phase (dashed)'), PADDING.left + 6, phaseTop);
 	}
 
@@ -320,7 +360,7 @@
 	});
 
 	$effect(() => {
-		void [app.acResult, traces, dbRange, phaseRange, size, cursor, dpr];
+		void [app.acResult, traces, dbRange, currentRange, phaseRange, size, cursor, dpr];
 		draw();
 	});
 </script>
@@ -343,14 +383,21 @@
 		<p class="empty">{t('Tick a net to plot its response.')}</p>
 	{/if}
 
-	{#if readout && readout.values.length > 0}
+	{#if (readout && readout.values.length > 0) || (app.acResult && app.unswept.length > 0)}
 		<div class="readout">
-			<span class="freq">{formatWithUnit(readout.hz, 'Hz', 4)}</span>
-			{#each readout.values as entry (entry.key)}
-				<span style:color={entry.colour}>
-					{entry.label} {(Math.round(entry.db * 10) / 10 || 0).toFixed(1)} dB · {Math.round(entry.phase) || 0}°
-				</span>
-			{/each}
+			{#if readout && readout.values.length > 0}
+				<span class="freq">{formatWithUnit(readout.hz, 'Hz', 4)}</span>
+				{#each readout.values as entry (entry.key)}
+					<span style:color={entry.colour}>
+						{entry.label} {(Math.round(entry.db * 10) / 10 || 0).toFixed(1)} dB · {Math.round(entry.phase) || 0}°
+					</span>
+				{/each}
+			{/if}
+			{#if app.acResult}
+				{#each app.unswept as probe (probe.key)}
+					<span style:color={probe.colour}>{t('{name}: no figure in a sweep', { name: probe.label })}</span>
+				{/each}
+			{/if}
 		</div>
 	{/if}
 </div>

@@ -179,20 +179,40 @@ export function remapProbes(
 	probes: readonly string[],
 	remap: ReadonlyMap<string, string>
 ): string[] {
-	const out: string[] = [];
-	for (const handle of probes) {
-		if (!handle.startsWith('pin:')) {
-			// A grid point. The drawing did not move, so neither did it.
-			out.push(handle);
+	return probes.flatMap(
+		(handle) => mapProbePins(handle, (id, pin) => {
+			const moved = remap.get(id);
+			return moved ? probePin(moved, pin) : null;
+		}) ?? []
+	);
+}
+
+/** What a current probe's handle starts with: the pins it is on follow, with `|` between them. */
+export const CURRENT_PROBE = 'i:';
+
+/**
+ * A probe handle with each pin it names changed, or null where one of them is
+ * gone. A grid point stays as it is: the drawing did not move, so neither did it.
+ */
+export function mapProbePins(
+	handle: string,
+	change: (instanceId: string, pinName: string) => string | null
+): string | null {
+	const current = handle.startsWith(CURRENT_PROBE);
+	const pins = current ? handle.slice(CURRENT_PROBE.length).split('|') : [handle];
+	const changed: string[] = [];
+	for (const pin of pins) {
+		if (!pin.startsWith('pin:')) {
+			changed.push(pin);
 			continue;
 		}
-		const rest = handle.slice('pin:'.length);
+		const rest = pin.slice('pin:'.length);
 		const cut = rest.indexOf(':');
-		if (cut < 0) continue;
-		const moved = remap.get(rest.slice(0, cut));
-		if (moved) out.push(probePin(moved, rest.slice(cut + 1)));
+		const next = cut < 0 ? null : change(rest.slice(0, cut), rest.slice(cut + 1));
+		if (next === null) return null;
+		changed.push(next);
 	}
-	return out;
+	return current ? CURRENT_PROBE + changed.join('|') : changed[0];
 }
 
 /** Does `(x, y)` land strictly inside an axis-aligned segment, not on its ends? */

@@ -2061,7 +2061,12 @@ function compileFresh(
 						later('{name} is not powered: {reason} The screen stays dark and it does not answer on the bus.', { name, reason: unpowered })
 					);
 					// With only GND off, the lines are still pulled up, and with VCC on ground they are pulled down.
-					if (high !== undefined) pullUps();
+					if (high !== undefined) {
+						const [firstComponent, firstDevice] = [components.length, devices.length];
+						pullUps();
+						// What the pull-ups carry still comes in at the module's legs.
+						closeSupply(instance, OLED_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
+					}
 					break;
 				}
 				if (high !== undefined && low !== undefined) {
@@ -2203,7 +2208,11 @@ function compileFresh(
 					unpoweredChips++;
 					warnings.push(later('{name} is not powered: {reason} It does not answer.', { name, reason: unpowered }));
 					// With only GND off, DATA is still pulled up, and with VCC on ground it is pulled down.
-					if (high !== undefined) pullUps();
+					if (high !== undefined) {
+						const [firstComponent, firstDevice] = [components.length, devices.length];
+						pullUps();
+						closeSupply(instance, DHT_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
+					}
 					break;
 				}
 				if (high !== undefined && low !== undefined) {

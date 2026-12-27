@@ -25,7 +25,7 @@ const USAGE = `repath <command>
       --warm                   Build the Arduino core at the start, so that no sketch waits for it
 
 Options for run
-  -s, --signal <signal>        V(net), V(R1.a), V(a,b) or I(R1). Repeat for more
+  -s, --signal <signal>        V(net), V(R1.a), V(a,b), I(R1) or I(R1.a). Repeat for more
   -a, --at <time>              Read every signal at this time, or frequency. Repeat for more
       --stop <time>            How long to simulate
       --from <time>            Measure from this time on

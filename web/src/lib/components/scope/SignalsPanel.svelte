@@ -6,9 +6,10 @@
 	import { netLabel } from '$lib/schematic/nets';
 	import { search } from '$lib/search';
 	import { app } from '$lib/state.svelte';
+	import { currentHandle, currentLabel, probedPins } from '$lib/current';
 
 	/**
-	 * Which nets the scope plots, and the knobs on each.
+	 * Which nets and currents the scope plots, and the knobs on each.
 	 *
 	 * Plotted signals first, each with its knobs; everything else is found by
 	 * name underneath. The list used to be every net in the circuit with a box
@@ -78,9 +79,28 @@
 	const chip =
 		'rounded px-1 text-3xs font-medium leading-4 whitespace-nowrap';
 
+	/** The traces up: the nets, then the currents. */
+	const plotted = $derived([...app.activeProbes, ...app.currentProbes]);
+	const currentKeys = $derived(new Set(app.currentProbes.map((p) => p.key)));
+
+	/** The leads whose current can be added, listed only for what is typed: a drawing has many. */
+	const leads = $derived.by(() => {
+		// None inside a block, which is not run.
+		if (!query.trim() || app.depth > 0) return [];
+		const all = app.schematic.instances.flatMap((instance) =>
+			probedPins(instance, app.compiled).map((pin) => {
+				const lead = { instance: instance.id, pin };
+				return { lead, label: currentLabel([lead], app.schematic.instances) };
+			})
+		);
+		return search(all, query, (c) => ({ label: c.label, keywords: [] }))
+			.filter((c) => !currentKeys.has(currentHandle([c.lead])))
+			.slice(0, SHOWN);
+	});
+
 	/**
-	 * Parts whose current a DC sweep can plot and is not plotting yet. Only
-	 * there: the time-domain scope and the Bode plot draw voltages alone.
+	 * Parts whose current a DC sweep can plot by name and is not plotting yet:
+	 * the whole of a two-terminal part, without picking a lead.
 	 */
 	const unplottedCurrents = $derived(
 		app.analysis === 'dc'
@@ -143,8 +163,9 @@
 		back the other way: pointing at a wire lights its name here.
 	-->
 	<ul class="m-0 flex list-none flex-col gap-0.5 px-1.5 py-0">
-		{#each app.activeProbes as probe (probe.key)}
-			{@const c = byIndex.get(probe.netIndex)}
+		{#each plotted as probe (probe.key)}
+			{@const current = currentKeys.has(probe.key)}
+			{@const c = current ? undefined : byIndex.get(probe.netIndex)}
 			{@const knob = app.channels[probe.key] ?? { gain: 1, offset: 0 }}
 			{@const turned = (probe.analog && knob.gain !== 1) || knob.offset !== 0}
 			<li
@@ -158,7 +179,7 @@
 					<span class="size-2.5 shrink-0 rounded-sm" style:background={probe.colour}></span>
 					<span class="min-w-0 flex-1 truncate font-mono text-fg" title={probe.label}>{probe.label}</span>
 					{#if c}{@render badge(c)}{/if}
-					{#if c}
+					{#if c || current}
 						{@const placed = app.isPlacedProbe(probe.key)}
 						{@const what = placed ? t('Delete probe {name}', { name: probe.label }) : t('Stop plotting {name}', { name: probe.label })}
 						<Pressable
@@ -215,7 +236,7 @@
 		{/each}
 	</ul>
 
-	{#if unplotted.length > 0}
+	{#if app.schematic.instances.length > 0}
 		<section class="mt-2 flex flex-col gap-1 border-t border-border px-1.5 pt-2">
 			<label
 				class="mx-1 flex h-6 items-center gap-1.5 rounded-control border border-border bg-control px-1.5 text-muted field"
@@ -230,6 +251,9 @@
 					onkeydown={(e) => {
 						if (e.key === 'Enter' && listed[0]) {
 							app.toggleProbe(listed[0].point);
+							query = '';
+						} else if (e.key === 'Enter' && leads[0]) {
+							app.toggleCurrentProbe([leads[0].lead]);
 							query = '';
 						} else if (e.key === 'Escape') query = '';
 					}}
@@ -255,7 +279,22 @@
 						</Pressable>
 					</li>
 				{:else}
-					<li class="px-1 py-0.5 text-muted">{t('No match for “{query}”.', { query: query.trim() })}</li>
+					{#if query.trim() && leads.length === 0}
+						<li class="px-1 py-0.5 text-muted">{t('No match for “{query}”.', { query: query.trim() })}</li>
+					{/if}
+				{/each}
+				{#each leads as c (currentHandle([c.lead]))}
+					<li>
+						<Pressable
+							type="button"
+							class="flex w-full cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-1 py-0.5 text-start text-strong hover:bg-hover hover:text-fg"
+							onclick={() => app.toggleCurrentProbe([c.lead])}
+							title={t('Plot {name}', { name: c.label })}
+						>
+							<Plus class="size-3 shrink-0 text-muted" />
+							<span class="min-w-0 flex-1 truncate font-mono">{c.label}</span>
+						</Pressable>
+					</li>
 				{/each}
 			</ul>
 			{#if found.length > listed.length}

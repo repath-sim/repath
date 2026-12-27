@@ -31,7 +31,9 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | 555 | Its two comparators have a 100 MHz gain-bandwidth, so they answer the ramp a fraction of a microsecond late, and the capacitor overshoots both thresholds a little | An astable runs slow against the datasheet's formula, which has no delay in it: 1.6 % at 5 kHz, 4 % at 48 kHz, 7 % at 100 kHz, 9 % at 218 kHz. A real one is late too, by 0.1 to 0.2 us an edge where this is 0.2 |
 | Temperature | One number for the whole circuit; no self-heating and no per-part rise | A resistor dissipating a watt is at the same temperature as the air around it |
 | Logic analyzer | I²C is drawn on SDA and SCL only while something looks at them and the window is 10 ms or less, and drawing it costs about ten times the run without it | A bus opened in the middle of a run is read from the next START, and the OLED voltmeter runs far under real time while its bus is on the scope. The scope says when a bus is not drawn and how to get it |
-| Probe | Voltage only; no current probe and no differential pair | Measuring a current means reading it off the component, not putting a probe in the branch |
+| Probe | No differential pair | A difference is read with `V(a,b)` in the command line; the scope plots each net against ground |
+| Current probe | It is put on pins of parts. A probe taken from a wire or a jumper is the sum into the pins on one side of it at that moment, and a wire with a second path around it has none | A part added later to that side is not counted until the probe is put on again |
+| Current probe | No figure for a net with logic only, an op-amp's input or a gate symbol's pin. In a sweep in frequency, none either for one of two legs of a part on the same net, as in a transistor wired as a diode, or for the supply legs of a logic output. In a long window its past reaches only as far back as the samples still held when it was put on. A manual trigger level keeps its number when the trigger moves between a voltage and a current | A 0 V source in series gives a figure where there is none |
 | Monte Carlo | Uniform draws, no correlation between parts, no worst-case corner search | Two halves of a matched pair drift independently here, and a random sweep can miss a corner a deliberate search would find |
 | Solver | At the default tolerances a switching circuit carries an error of a percent or two, and nothing tightens them | The motor of the breadboard example turns 1.7 % fast; with tolerances ten times tighter, 0.3 % |
 | Solver | A solved step is checked against its own charge-and-flux error estimate and taken again shorter when it was too long, but the heat a fuse or an LED takes is not: its limit is read from the accepted current, so a step into a sudden overload is sized by the current before it | A fuse or an LED meeting a surge with no corner to announce it heats over one step a little longer than the surge warrants, and blows up to that step late |
@@ -392,7 +394,10 @@ because each step is what makes the next one worth having:
       auto, normal and single, level and hysteresis (both automatic until set),
       holdoff and the share of the screen before the trigger. Not yet: triggering
       on a logic lane, on a pulse width or on a pattern.
-- [ ] **Current and differential probes**, not just node voltages.
+- [x] **Current probes**: the current into a pin, or through a wire or jumper,
+      on the scope, in both sweeps, in measurements and the spectrum, in links
+      and files, and as `I(R1.b)` in the command line.
+- [ ] **Differential probes**, not just node voltages.
 - [ ] **Export** — PNG/SVG of the schematic, CSV of the traces, SPICE netlist out.
 - [ ] **Print / PDF** of a schematic that looks like a schematic.
 - [ ] **Snapshot comparison** — overlay the previous run's traces to see what a

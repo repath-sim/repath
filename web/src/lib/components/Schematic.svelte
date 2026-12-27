@@ -47,6 +47,7 @@
 	import { drawnText } from '$lib/schematic/appearance';
 	import { createPlaceTool, createSelectTool, createWireTool } from '$lib/schematic/tools';
 	import { app } from '$lib/state.svelte';
+	import { currentMarks } from '$lib/current';
 	import { formatWithUnit, parseQuantity } from '$lib/units';
 
 	let host = $state<HTMLDivElement | null>(null);
@@ -84,6 +85,8 @@
 	const probeColours = $derived(
 		app.live ? new Map(app.activeProbes.map((p) => [p.netIndex, p.colour] as const)) : new Map()
 	);
+
+	const marks = $derived(currentMarks(app.currentProbes));
 
 	// The live overlay. Planned once per run, evaluated once per frame.
 	const animation = createAnimationState();
@@ -239,6 +242,7 @@
 			netOfPoint: app.compiled.connectivity.netOfPoint,
 			probeColours,
 			probes: probeLabels,
+			currentMarks: marks,
 			switchStates,
 			junctions,
 			renamingGroup: app.renamingGroup,
@@ -536,7 +540,7 @@
 	// drawing between them changes, and the paths are rebuilt on their own
 	// because the standard is part of their cache key.
 	$effect(() => {
-		void [selectionSet, probeColours, app.hoverNet, app.symbolStandard, faultNets, faultParts];
+		void [selectionSet, probeColours, marks, app.hoverNet, app.symbolStandard, faultNets, faultParts];
 		// A value or a name set on a part in place, from the inspector: the
 		// drawing is the same object, so nothing above changed for it.
 		void drawnText(app.schematic);

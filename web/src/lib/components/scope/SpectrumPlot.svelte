@@ -38,11 +38,13 @@
 		/** Whether that stretch is a whole number of periods. */
 		whole: boolean;
 		colour: string;
+		/** The trace's unit: a voltage or a current. */
+		unit: 'V' | 'A';
 		/** The analog traces the spectrum can be of, by their place in the scope's list. */
 		sources: Array<{ value: string; label: string }>;
 	};
 
-	let { time, samples, from, to, whole, colour, sources }: Props = $props();
+	let { time, samples, from, to, whole, colour, unit, sources }: Props = $props();
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let host = $state<HTMLDivElement | null>(null);
@@ -63,10 +65,17 @@
 		{ value: 'periods', label: t('Periods'), description: t('Whole periods, up to the right edge of the screen') },
 		{ value: 'memory', label: t('Memory'), description: t('All samples in memory: finest frequency step') }
 	]);
-	const scaleItems = $derived([
-		{ value: 'db', label: 'dBV', description: t('dB re 1 V peak') },
-		{ value: 'linear', label: 'V', description: t('Peak volts') }
-	]);
+	const scaleItems = $derived(
+		unit === 'V'
+			? [
+					{ value: 'db', label: 'dBV', description: t('dB re 1 V peak') },
+					{ value: 'linear', label: 'V', description: t('Peak volts') }
+				]
+			: [
+					{ value: 'db', label: 'dBA', description: t('dB re 1 A peak') },
+					{ value: 'linear', label: 'A', description: t('Peak amperes') }
+				]
+	);
 	const axisItems = $derived([
 		{ value: 'log', label: t('log f'), description: t('Logarithmic frequency axis') },
 		{ value: 'linear', label: t('lin f'), description: t('Linear frequency axis') }
@@ -145,8 +154,8 @@
 	});
 
 	const level = (volts: number) => (app.spectrum.scale === 'db' ? dbv(volts) : volts);
-	const levelText = (volts: number) =>
-		app.spectrum.scale === 'db' ? `${dbv(volts).toFixed(1)} dBV` : formatWithUnit(volts, 'V', 3);
+	const levelText = (value: number) =>
+		app.spectrum.scale === 'db' ? `${dbv(value).toFixed(1)} dB${unit}` : formatWithUnit(value, unit, 3);
 
 	let colours = new Map<string, string>();
 	function themeColour(name: string): string {
@@ -240,7 +249,7 @@
 			if (y - written < FONT_PX + 2) continue;
 			written = y;
 			ctx.fillStyle = themeColour('--label-dim');
-			ctx.fillText(app.spectrum.scale === 'db' ? `${v.toFixed(0)} dB` : formatWithUnit(v, 'V', 2), plot.x - 8, y);
+			ctx.fillText(app.spectrum.scale === 'db' ? `${v.toFixed(0)} dB` : formatWithUnit(v, unit, 2), plot.x - 8, y);
 		}
 
 		ctx.textAlign = 'center';
@@ -376,7 +385,7 @@
 	});
 
 	$effect(() => {
-		void [result, tones, top, bottom, levelRange, size, cursor, dpr, colour, app.spectrum.scale, app.spectrum.axis];
+		void [result, tones, top, bottom, levelRange, size, cursor, dpr, colour, unit, app.spectrum.scale, app.spectrum.axis];
 		untrack(draw);
 	});
 </script>
@@ -461,7 +470,7 @@
 					<span class="dim">{formatWithUnit(readout.hz, 'Hz', 4)} · {levelText(readout.volts)}</span>
 				{/if}
 				<span title={t('Time average (bin 0)')}>
-					<span class="dim">DC</span> {formatWithUnit(result.dc, 'V', 3)}
+					<span class="dim">DC</span> {formatWithUnit(result.dc, unit, 3)}
 				</span>
 				{#each tones as tone, i (tone.bin)}
 					<span style:color={colour}>

@@ -84,6 +84,19 @@ export function scopeLayout(options: {
 	return at(available - shown * lane, lane, shown);
 }
 
+/** Between the volts' panel and the amperes' under it. */
+const UNIT_GAP = 12;
+
+/**
+ * The plot with a panel for each unit on it, one under another on one time axis:
+ * volts and amperes on one scale would leave the smaller numbers flat.
+ */
+export function unitPanels(plot: Rect, units: number): Rect[] {
+	const count = Math.max(units, 1);
+	const h = Math.max((plot.h - UNIT_GAP * (count - 1)) / count, 1);
+	return Array.from({ length: count }, (_, i) => ({ ...plot, y: plot.y + i * (h + UNIT_GAP), h }));
+}
+
 /** The room a split trace has: a band of the plot for itself, one under another. */
 export interface SplitBand {
 	top: number;
@@ -220,15 +233,19 @@ export function bodePanels(
 	size: { width: number; height: number },
 	padding: { left: number; right: number; top: number; bottom: number },
 	share = 0.62,
-	gap = 10
-): { magnitude: Rect; phase: Rect } {
+	gap = 10,
+	both = false
+): { magnitude: Rect; current: Rect | null; phase: Rect } {
 	const w = Math.max(size.width - padding.left - padding.right, 10);
 	const total = Math.max(size.height - padding.top - padding.bottom, 20);
-	const magH = total * share;
-	const phaseTop = padding.top + magH + gap;
+	// Volts and amperes in decibels are two scales, so two panels share the magnitudes' part.
+	const magH = both ? Math.max((total * Math.max(share, 0.7) - gap) / 2, 10) : total * share;
+	const mags = both ? 2 * magH + gap : magH;
+	const phaseTop = padding.top + mags + gap;
 	return {
 		magnitude: { x: padding.left, y: padding.top, w, h: magH },
-		phase: { x: padding.left, y: phaseTop, w, h: Math.max(total - magH - gap, 10) }
+		current: both ? { x: padding.left, y: padding.top + magH + gap, w, h: magH } : null,
+		phase: { x: padding.left, y: phaseTop, w, h: Math.max(total - mags - gap, 10) }
 	};
 }
 

@@ -18,13 +18,15 @@
 		/** The analog traces it can trigger on, by their place in the scope's list. */
 		sources: Array<{ value: string; label: string }>;
 		status: TriggerStatus | null;
-		/** What an automatic level and hysteresis come to on the source, in volts. */
+		/** What an automatic level and hysteresis come to on the source. */
 		resolved: { level: number; hysteresis: number } | null;
+		/** The source's unit: a voltage or a current. */
+		unit: 'V' | 'A';
 		/** Catch the next trigger, in single. */
 		arm: () => void;
 	};
 
-	let { sources, status, resolved, arm }: Props = $props();
+	let { sources, status, resolved, unit, arm }: Props = $props();
 
 	const modes: Array<{ value: TriggerMode; label: string; description: string }> = $derived([
 		{ value: 'off', label: t('Off'), description: t('The screen rolls') },
@@ -95,7 +97,7 @@
 		<div class="grid grid-cols-1 gap-1 px-1 pb-1">
 			<UnitField
 				prefix={tc('trigger', 'level')}
-				unit="V"
+				{unit}
 				width="100%"
 				value={app.trigger.level === null
 					? `auto ${resolved ? formatValue(resolved.level, 3) : ''}`.trim()
@@ -110,7 +112,7 @@
 			/>
 			<UnitField
 				prefix={tc('trigger', 'hyst')}
-				unit="V"
+				{unit}
 				width="100%"
 				value={app.trigger.hysteresis === null
 					? `auto ${resolved ? formatValue(resolved.hysteresis, 3) : ''}`.trim()
