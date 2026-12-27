@@ -15,6 +15,20 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — A multimeter and a signal generator
+
+**There is a multimeter on the bench.** Put its leads on a schematic or a
+breadboard: DC and true RMS AC volts and amperes, ohms and continuity. It loads
+the circuit as a real one does: 10 MΩ on volts, 2 Ω or 37 mΩ in the current
+jacks, a 0.66 V test source on ohms. Ohms on a circuit with power reads wrong,
+and it says so.
+
+**And a signal generator.** Sine, square with duty, triangle and ramp from 50 Ω,
+with the levels for a high-Z or a 50 Ω load. Turn it while the circuit runs and
+it goes on from the same place in its cycle. The command line and AI agents place
+both, and say what the meter shows.
+([#207](https://github.com/repath-sim/repath/pull/207))
+
 ### 27 December 2026 — A 2N7000 from the palette
 
 **A new NMOS behaves like a 2N7000.** It passes over half as much current again at
