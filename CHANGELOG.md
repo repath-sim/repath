@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 4 to 5 V of gate drive, and its inspector has the mobility reduction and the
 subthreshold slope under More settings, where 0 is off. NMOS parts in saved
 files, links and examples keep their old figures.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#204](https://github.com/repath-sim/repath/pull/204))
 
 ### 27 December 2026 — Transistors that match their datasheets
 
