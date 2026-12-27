@@ -686,8 +686,8 @@ function battery(instance: Instance, legs: readonly LegPoint[], site: PartSite):
 	return pieces;
 }
 
-/** A mark on a flat face, and how wide its row of the sheet is over it. */
-const MARK = { width: 5.2 * MM, height: (5.2 * MM * 36) / 78 };
+/** A mark on a flat face, 4.1 mm across: a row of the sheet, inside it. */
+const MARK = { width: 3.9 * MM, height: (3.9 * MM * 36) / 78 };
 
 /** A small transistor's case. Seen from its flat side, its legs are 1, 2 and 3 from the left. */
 function to92(legs: readonly LegPoint[], mark: string, lean: Point = { x: 0, y: 0 }): Piece[] {

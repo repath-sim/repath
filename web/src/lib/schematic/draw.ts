@@ -576,7 +576,7 @@ export function partLabels(instance: Instance): PartLabel[] {
 	const lead = (way: 1 | -1) => sideways && instance.kind !== 'supply' && pins.some((at) => Math.abs(at.x) < 1 && at.y * way > 1);
 	const place = (way: 1 | -1) =>
 		lead(way)
-			? { x: instance.x + 6, y: instance.y + way * 9, align: 'left' as const }
+			? { x: instance.x + 6, y: instance.y + way * clear, align: 'left' as const }
 			: { x: tx, y: sideways ? instance.y + way * clear : way < 0 ? instance.y - 6 - apart : instance.y + 8 + apart, align };
 	const [top, bottom] = [place(-1), place(1)];
 	if (rail) {
