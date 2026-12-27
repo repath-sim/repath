@@ -15,6 +15,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — Names you can read on the multimeter and the generator
+
+**The generator's screen no longer covers its OUT name**, and the multimeter's
+jack names keep clear of the jacks, however either is turned or flipped.
+([#216](https://github.com/repath-sim/repath/pull/216))
+
 ### 27 December 2026 — Current dots on the project's page, and on a turned meter
 
 **The dots on the project's page move as the app's do.** And a multimeter lying

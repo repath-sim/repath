@@ -433,7 +433,7 @@ const METER_MODULE: Module = {
  * dark front that looks up. Its BNC is on the side nearest the board, with an
  * adapter on it to two posts, 19 mm apart: the signal's red, 0 V's black.
  */
-const GENERATOR_FACE = { x: -174, y: -36, scale: 6 };
+const GENERATOR_FACE = { x: -174, y: -75, scale: 6 };
 const GENERATOR_CASE_AT = { x: -433, y: -252, w: 866, h: 504 };
 export const GENERATOR_CASE = roundRect(GENERATOR_CASE_AT, 34);
 export const GENERATOR_FRONT = roundRect(grown(GENERATOR_CASE_AT, -22), 18);
