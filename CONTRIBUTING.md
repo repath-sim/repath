@@ -76,9 +76,10 @@ cd ../cli && npm test       # the command line
 ```
 
 And the browser checks, in `tests/e2e`: the built site served by `vite preview`
-on `127.0.0.1:5202` and driven by a headless Chromium — every example opened
-and run, the editing gestures, sharing and saving, the layout at three widths.
-CI runs them against the same build it deploys.
+on `127.0.0.1`, on a port of the checkout's own, and driven by a headless
+Chromium — every example opened and run, the editing gestures, sharing and
+saving, the layout at three widths. CI runs them against the same build it
+deploys.
 
 ```sh
 cd web

@@ -15,6 +15,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — Automatic baud finds the right rate
+
+**Decoding a sketch's serial port reads its text again.** Automatic baud took
+the microsecond before the sketch drives TX for a bit, picked 1000000 and read
+every byte as a break. It now takes the rate that most of what is on the line
+fits, so one short pulse does not set it, and it corrects itself as more bytes
+arrive.
+([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+
 ### 27 December 2026 — A drawn bus runs faster
 
 **The OLED example with its bus on the scope runs one and a half to two times as
