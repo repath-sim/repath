@@ -24,7 +24,7 @@ flicker or seem to run backwards, and they turn with the current at once, also
 after you drag the timeline back. Wires that carried a current with no dots now
 have them, and so do both halves of a potentiometer, the other side of a
 changeover switch or relay, and a transformer's secondary.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#210](https://github.com/repath-sim/repath/pull/210))
 
 ### 27 December 2026 — Automatic baud finds the right rate
 
