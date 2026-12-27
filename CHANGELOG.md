@@ -27,7 +27,7 @@ with `repath run --decode`.
 **The logic lanes keep every edge.** At a short window, a fast bus was sometimes
 drawn as one solid band. And with a window over 10 ms, where I²C is not drawn, the
 scope now says so and offers to set 10 ms.
-([#198](https://github.com/repath-sim/repath/pull/198))
+([#199](https://github.com/repath-sim/repath/pull/199))
 
 ### 27 December 2026 — Nothing lies on the board that is not on it
 
@@ -60,7 +60,7 @@ exact samples only.
 
 The motor on a PWM pin also costs a little less processor, with the same results
 to the last bit. It is still several times slower than the clock.
-([#198](https://github.com/repath-sim/repath/pull/198))
+([#199](https://github.com/repath-sim/repath/pull/199))
 
 ### 26 December 2026 — An Arduino Mega
 
