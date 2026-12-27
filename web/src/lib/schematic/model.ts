@@ -194,6 +194,16 @@ export interface ParamDef {
 	 * percentage, or as itself if it has a unit.
 	 */
 	knob?: boolean;
+	/**
+	 * What a stored part without this field has, where that is not what a new
+	 * one gets: a default moved since parts were saved without it.
+	 */
+	absent?: number;
+}
+
+/** What a part has in a field, whether or not it stores it. */
+export function paramValue(instance: Instance, param: ParamDef): number | string {
+	return instance.params[param.key] ?? param.absent ?? param.default;
 }
 
 /** The parameter a part is turned by, if it has a knob. */
@@ -663,15 +673,14 @@ const BASE_CHARGE = [
 ] as const;
 
 /**
- * The MOSFETs' default transconductance, `kp·W/L` with W/L at one: a small
- * discrete part rather than a transistor on a chip.
+ * The MOSFETs' transconductance, `kp·W/L` with W/L at one, on the square law
+ * alone: a small discrete part rather than a transistor on a chip.
  *
- * Level 1 puts the on-resistance at `1 / (β·(Vgs − Vt))`. A 2N7000's datasheet
- * gives at most 5.3 Ω at 4.5 V of gate drive and about 1.2 Ω at 10 V, which a
- * β of 0.1 A/V² meets with its 2 V threshold: 4 Ω and 1.25 Ω. Holes are slower
- * than electrons, and a BS250's 6 Ω or so at 10 V makes the p-channel one a
- * fifth of that. The old 20 µA/V² at W/L 10 was an integrated device's — a
- * kilohm and a half on, too weak to light an LED.
+ * Level 1 puts the on-resistance at `1 / (β·(Vgs − Vt))`. A BS250's 6 Ω or so
+ * at 10 V makes the p-channel one 0.02 A/V². The n-channel figure is what an
+ * NMOS had before a new one became a 2N7000, and one saved then keeps it. The
+ * older 20 µA/V² at W/L 10 was an integrated device's — a kilohm and a half on,
+ * too weak to light an LED.
  */
 export const NMOS_KP = 0.1;
 export const PMOS_KP = 0.02;
@@ -2368,24 +2377,51 @@ export const CATALOG: ComponentDef[] = [
 		group: 'semiconductor',
 		prefix: 'M',
 		pins: [analog('gate', -30, 0), analog('drain', 10, -30), analog('source', 10, 30)],
+		// A new one is a 2N7000, fitted to onsemi's typical curves. `absent` is
+		// what an NMOS was before, which saved ones stay.
 		params: [
-			{ key: 'vto', label: 'Threshold', unit: 'V', default: 2 },
+			{ key: 'vto', label: 'Threshold', unit: 'V', default: 2.45, absent: 2 },
 			{
 				key: 'kp',
 				label: 'Transconductance',
 				unit: 'A/V²',
-				default: NMOS_KP,
+				default: 0.68,
+				absent: NMOS_KP,
 				min: 0,
 				nonZero: true,
-				description: 'A small discrete part, about a 2N7000: 3 Ω on at 5 V of gate drive.'
+				description: 'A new part is a 2N7000.'
 			},
 			{ key: 'ratio', label: 'W/L', unit: '', default: 1, min: 0, nonZero: true },
 			{
 				key: 'lambda',
 				label: 'Channel-length modulation',
 				unit: '1/V',
-				default: 0.02,
+				default: 0,
+				absent: 0.02,
 				min: 0
+			},
+			{
+				key: 'theta',
+				label: 'Mobility reduction (θ)',
+				unit: '1/V',
+				default: 0.71,
+				absent: 0,
+				min: 0,
+				plain: true,
+				step: 0.05,
+				advanced: true,
+				description: 'It bends the square law. 0 is off.'
+			},
+			{
+				key: 'n',
+				label: 'Subthreshold slope (n)',
+				unit: '',
+				default: 0,
+				unset: true,
+				min: 0,
+				plain: true,
+				step: 0.1,
+				description: 'Current below the threshold, usually 1 to 2. 0 is off.'
 			},
 			...GATE_CHARGE,
 			...SPICE_CARD

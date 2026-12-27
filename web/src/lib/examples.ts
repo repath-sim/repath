@@ -8,7 +8,7 @@
 import { shelve } from './example-shelf';
 import type { Instance, Point, Rotation, Schematic } from './schematic/model';
 import './schematic/every-board';
-import { chipOf, defaultParams, definitionOf, DIODE_PRESETS } from './schematic/model';
+import { chipOf, defaultParams, definitionOf, DIODE_PRESETS, NMOS_KP } from './schematic/model';
 import { SEGMENTS } from './schematic/led';
 import { intelHex } from './schematic/firmware';
 import {
@@ -58,6 +58,8 @@ interface Placed {
 	y: number;
 	rotation?: 0 | 90 | 180 | 270;
 	params?: Record<string, number | string>;
+	/** Fields left off, so the part has what one saved without them has. */
+	without?: string[];
 	/** Labels moved off their usual place, where that place is taken. */
 	labels?: Instance['labels'];
 }
@@ -71,7 +73,9 @@ function build(parts: Placed[], wires: Array<[number, number, number, number]>):
 			x: p.x,
 			y: p.y,
 			rotation: p.rotation ?? 0,
-			params: { ...defaultParams(p.kind), ...(p.params ?? {}) },
+			params: Object.fromEntries(
+				Object.entries({ ...defaultParams(p.kind), ...(p.params ?? {}) }).filter(([key]) => !p.without?.includes(key))
+			),
 			...(p.labels ? { labels: p.labels } : {})
 		})),
 		// Written as plain runs and stored as short polylines; connectivity joins
@@ -3458,7 +3462,8 @@ export const EXAMPLES: Example[] = [
 						params: { waveform: 'pulse', value: 5, offset: 0, frequency: 10000, duty: 0.5 }
 					},
 					{ kind: 'pmos', name: 'M1', x: 400, y: 180 },
-					{ kind: 'nmos', name: 'M2', x: 400, y: 320 },
+					// The square-law pair the inverter is about, not the 2N7000 a new NMOS is.
+					{ kind: 'nmos', name: 'M2', x: 400, y: 320, params: { vto: 2, kp: NMOS_KP, lambda: 0.02 }, without: ['theta'] },
 					{ kind: 'ground', name: 'GND1', x: 120, y: 410 }
 				],
 				[
