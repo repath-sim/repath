@@ -140,7 +140,8 @@ import {
 	type Rotation,
 	type Schematic,
 	type SubcircuitDef,
-	type Wire
+	type Wire,
+	paramValue
 } from './schematic/model';
 import { elbow, rerouteMoved, routeWire, type RouteBetween } from './schematic/route';
 import { compileSchematic, railWarningsBeyond, withoutInitialConditions, type CompileResult } from './schematic/netlist';
@@ -1000,7 +1001,7 @@ class AppState {
 		const keys = new Set<string>();
 		for (const param of definitionFor(instance).params) {
 			if (param.hidden || typeof param.default === 'string') continue;
-			const value = Number(instance.params[param.key] ?? param.default);
+			const value = Number(paramValue(instance, param));
 			const tries = [value * 1.5, value * 0.5, ((param.min ?? 0) + (param.max ?? 1)) / 2];
 			const moved = tries.find((v) => v !== value && validateParam(param, v) === null);
 			if (moved !== undefined && this.takesLive(instance, param.key, moved)) keys.add(param.key);
