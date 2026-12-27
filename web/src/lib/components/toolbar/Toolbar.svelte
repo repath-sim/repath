@@ -85,7 +85,7 @@
 
 	<div
 		use:overflowHint
-		class="scroll-row relative flex min-w-0 flex-1 items-center gap-1.5 p-0.5"
+		class="scroll-row relative -my-0.5 flex min-w-0 flex-1 items-center gap-1.5 p-0.5"
 	>
 		<AnalysisControls />
 	</div>
