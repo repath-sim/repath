@@ -200,10 +200,11 @@ export function compileBreadboard(
 	breadboard: Breadboard,
 	temperature?: number,
 	seed?: number,
-	family = DEFAULT_FAMILY
+	family = DEFAULT_FAMILY,
+	heard?: ReadonlySet<string>
 ): CompiledBreadboard {
 	const lowered = lowerBreadboard(schematic, breadboard);
-	const compiled = compileSchematic(lowered.schematic, temperature, seed, family, lowered.ties);
+	const compiled = compileSchematic(lowered.schematic, temperature, seed, family, lowered.ties, heard);
 	return { lowered, compiled, holeNet: holeNet(lowered, compiled.connectivity) };
 }
 

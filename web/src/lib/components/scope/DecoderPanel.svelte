@@ -1,0 +1,329 @@
+<script module lang="ts">
+	import type { Frame } from '$lib/decode/decode';
+
+	/** What the panel gives the plot to draw under the logic lanes. */
+	export interface DecodeLayer {
+		/** The name of each lane. */
+		names: string[];
+		/** Draw one of the lanes; `colour` reads a theme token. */
+		draw(
+			ctx: CanvasRenderingContext2D,
+			row: number,
+			place: {
+				top: number;
+				height: number;
+				from: number;
+				to: number;
+				toX: (t: number) => number;
+				colour: (token: string) => string;
+			}
+		): void;
+	}
+
+	/** A pause between two looks at a running capture: the whole of it is read again each time. */
+	const EVERY_MS = 250;
+	/** The most rows listed: the newest. */
+	const LISTED = 400;
+</script>
+
+<script lang="ts">
+	/**
+	 * The logic analyzer: what to read and from which lines, and what was read.
+	 *
+	 * Loaded only when it is opened, with all that decodes: none of it is in the
+	 * first download.
+	 */
+	import { t, tn } from '$lib/i18n';
+	import { X } from '@lucide/svelte';
+	import { untrack } from 'svelte';
+	import { Button, Pressable, Select } from '$lib/ui';
+	import { app } from '$lib/state.svelte';
+	import { chipOf } from '$lib/schematic/model';
+	import { probePin } from '$lib/schematic/nets';
+	import { formatWithUnit } from '$lib/units';
+	import { BAUD_RATES, decode, type Decoded } from '$lib/decode/decode';
+	import { drawBoxes } from '$lib/decode/draw';
+	import { DEFAULT_DECODE, ROLES, type DecodeSettings, type Protocol, type Role } from '$lib/decode/settings';
+	import { completeLines } from '$lib/decode/span';
+	import { suggest, type Suggestion } from '$lib/decode/suggest';
+	import { listStep, listText } from '$lib/decode/text';
+	import { timeLabel } from '$lib/plot';
+
+	type Props = {
+		/** What the plot is to draw of it; null while there is nothing. */
+		layer: DecodeLayer | null;
+		/** Take the plot to a frame. */
+		onjump: (from: number, to: number) => void;
+	};
+
+	let { layer = $bindable(), onjump }: Props = $props();
+
+	const names: Record<Protocol, string> = { i2c: 'I²C', spi: 'SPI', uart: 'UART' };
+	const required: Partial<Record<Role, true>> = { scl: true, sda: true, sck: true };
+
+	const settings = $derived(app.decoder ?? DEFAULT_DECODE);
+	const protocol = $derived(settings.protocol);
+
+	function change(next: Partial<DecodeSettings>) {
+		app.decoder = { ...settings, ...next };
+		selected = null;
+	}
+
+	/** Every net with a logic signal, by the pin that names it for good. */
+	const nets = $derived.by(() =>
+		app.compiled.connectivity.nets.flatMap((net) => {
+			const signal = app.compiled.names.get(net.index)?.digital;
+			// A chip's own pin is the shortest name of a bus, and the one on the board.
+			const pin = net.pins.find((ref) => chipOf(ref.instance.kind)) ?? net.pins[0];
+			if (!signal || !pin || net.isGround) return [];
+			const label = `${pin.instance.name}.${pin.pin.name}`;
+			return [{ value: probePin(pin.instance.id, pin.pin.name), label, net: net.index }];
+		})
+	);
+
+	/** The entry of `nets` a probe handle is on. */
+	function onNet(key: string | undefined): string {
+		if (!key) return '';
+		const signal = app.signalOfProbe(key);
+		return nets.find((n) => app.compiled.names.get(n.net)?.digital === signal)?.value ?? '';
+	}
+
+	const suggestions = $derived(suggest(app.schematic.instances, app.compiled.connectivity));
+
+	/** Read these lines, and put them on the scope so their edges are under what is read. */
+	function read(chosen: Protocol, lines: DecodeSettings['lines']) {
+		app.plot(Object.values(lines));
+		change({ protocol: chosen, lines });
+	}
+
+	const take = (s: Suggestion) => read(s.protocol, s.lines);
+
+	/** A protocol picked by name takes the lines suggested for it, where there are any. */
+	function pick(chosen: Protocol) {
+		if (chosen === protocol) return;
+		read(chosen, suggestions.find((s) => s.protocol === chosen)?.lines ?? {});
+	}
+
+	function setLine(role: Role, value: string) {
+		const lines = { ...settings.lines };
+		if (value) lines[role] = value;
+		else delete lines[role];
+		read(protocol!, lines);
+	}
+
+	let decoded = $state.raw<Decoded | null>(null);
+	/** Where the list starts, where that is not where the run did. */
+	let late = $state<number | null>(null);
+	/** Whether the lines move, which with nothing read is the middle of an I²C transfer. */
+	let moving = $state(false);
+
+	function run() {
+		const result = app.result;
+		const now = app.decoder;
+		if (!result || !now?.protocol || result.time.length === 0) {
+			decoded = null;
+			late = null;
+			return;
+		}
+		const nets = (ROLES[now.protocol] as readonly Role[]).flatMap((role) => {
+			const key = now.lines[role];
+			const signal = key ? app.signalOfProbe(key) : undefined;
+			const net = signal ? result.netNames.indexOf(signal) : -1;
+			return net < 0 ? [] : [{ role, net }];
+		});
+		const { lines, from, to } = completeLines(result, app.capture, nets, now.protocol === 'i2c');
+		late = from > 0 ? from : null;
+		moving = now.protocol === 'i2c' && Object.values(lines).some((line) => line.events.length > 0);
+		decoded = decode(now, lines, { from, to });
+	}
+
+	let last = 0;
+	let waiting: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		void [app.result, app.decoder];
+		untrack(() => {
+			clearTimeout(waiting);
+			const wait = app.playing ? Math.max(0, last + EVERY_MS - performance.now()) : 0;
+			waiting = setTimeout(() => {
+				last = performance.now();
+				run();
+			}, wait);
+		});
+	});
+	$effect(() => () => clearTimeout(waiting));
+
+	/** The frame picked in the list, by where it starts: a new look makes new objects. */
+	let selected = $state<{ row: string; from: number } | null>(null);
+
+	$effect(() => {
+		const rows = decoded?.rows ?? [];
+		const chosen = selected;
+		const read = protocol;
+		layer =
+			read && rows.length > 0
+				? {
+						names: rows.map((row) => row.name),
+						draw(ctx, index, place) {
+							const row = rows[index];
+							drawBoxes({
+								...place,
+								ctx,
+								frames: row.frames,
+								protocol: read,
+								selected: chosen?.row === row.name ? (row.frames.find((f) => f.from === chosen.from) ?? null) : null
+							});
+						}
+					}
+				: null;
+	});
+	$effect(() => () => (layer = null));
+
+	const listed = $derived.by(() => {
+		const out: Array<{ row: string; frame: Frame; text: string }> = [];
+		for (const row of decoded?.rows ?? []) {
+			for (const frame of row.frames) {
+				const text = listText(frame, protocol!);
+				if (text !== null) out.push({ row: row.name, frame, text });
+			}
+		}
+		out.sort((a, b) => a.frame.from - b.frame.from);
+		return out;
+	});
+	const faults = $derived(listed.filter((entry) => entry.frame.error));
+	const shown = $derived(listed.slice(-LISTED));
+	const step = $derived(listStep(shown));
+	const two = $derived((decoded?.rows.length ?? 0) > 1);
+
+	let list = $state<HTMLElement>();
+
+	function go(entry: { row: string; frame: Frame }) {
+		selected = { row: entry.row, from: entry.frame.from };
+		onjump(entry.frame.from, entry.frame.to);
+	}
+
+	/** The fault after the one picked, round and round. */
+	function nextFault() {
+		const after = faults.find((f) => f.frame.from > (selected?.from ?? -1)) ?? faults[0];
+		if (!after) return;
+		go(after);
+		list?.querySelector(`[data-from="${after.frame.from}"]`)?.scrollIntoView({ block: 'nearest' });
+	}
+
+	const modes = [0, 1, 2, 3].map((m) => ({ value: String(m), label: t('Mode {mode}', { mode: m }) }));
+	const orders = $derived([
+		{ value: 'msb', label: t('MSB first') },
+		{ value: 'lsb', label: t('LSB first') }
+	]);
+	const bauds = $derived([
+		{ value: '0', label: decoded?.baud && settings.baud === 0 ? t('Auto: {baud}', { baud: decoded.baud }) : t('Auto baud') },
+		...BAUD_RATES.map((b) => ({ value: String(b), label: String(b) }))
+	]);
+	const widths = [5, 6, 7, 8, 9].map((b) => ({ value: String(b), label: t('{bits} data', { bits: b }) }));
+	const parities = $derived([
+		{ value: 'none', label: t('No parity') },
+		{ value: 'even', label: t('Even parity') },
+		{ value: 'odd', label: t('Odd parity') }
+	]);
+	const stops = $derived([
+		{ value: '1', label: t('1 stop') },
+		{ value: '2', label: t('2 stops') }
+	]);
+</script>
+
+<section
+	class="flex min-h-0 w-64 flex-col gap-1.5 border-s border-border p-2 text-2xs"
+	aria-label={t('Decoder')}
+>
+	<div class="flex items-center gap-1">
+		{#each ['i2c', 'spi', 'uart'] as const as p (p)}
+			<Button size="sm" class="h-6 px-1.5" active={protocol === p} aria-pressed={protocol === p} onclick={() => pick(p)}>
+				{names[p]}
+			</Button>
+		{/each}
+		<Button size="sm" class="ms-auto h-6 px-1" onclick={() => (app.decoder = null)} title={t('Close the decoder')} aria-label={t('Close the decoder')}>
+			<X />
+		</Button>
+	</div>
+
+	{#if !protocol}
+		{#if suggestions.length > 0}
+			<p class="m-0 text-muted">{t('Buses in this circuit')}</p>
+			{#each suggestions as s (s.protocol + s.pins)}
+				<Button size="sm" class="h-auto justify-start gap-2 py-1 text-start" onclick={() => take(s)}>
+					<strong>{names[s.protocol]}</strong>
+					<span class="font-mono text-3xs text-muted">{s.pins}</span>
+				</Button>
+			{/each}
+		{:else}
+			<p class="m-0 text-muted">{t('No bus found. Select a protocol, then its lines.')}</p>
+		{/if}
+	{:else}
+		<div class="grid grid-cols-2 gap-1">
+			{#each ROLES[protocol] as role (role)}
+				<span class="flex min-w-0 items-center gap-1">
+					<span class="w-8 shrink-0 font-mono text-3xs text-muted">{role.toUpperCase()}</span>
+					<Select
+						size="sm"
+						class="h-6 px-1.5"
+						items={required[role] ? nets : [{ value: '', label: t('None'), net: -1 }, ...nets]}
+						value={onNet(settings.lines[role])}
+						onChange={(value) => setLine(role, value)}
+						aria-label={t('Line {role}', { role: role.toUpperCase() })}
+					/>
+				</span>
+			{/each}
+		</div>
+		{#if protocol === 'spi'}
+			<div class="flex flex-wrap items-center gap-1">
+				<Select size="sm" class="h-6 px-1.5" items={modes} value={String(settings.mode)} onChange={(v) => change({ mode: Number(v) as DecodeSettings['mode'] })} aria-label={t('SPI mode')} />
+				<Select size="sm" class="h-6 px-1.5" items={orders} value={settings.order} onChange={(v) => change({ order: v as DecodeSettings['order'] })} aria-label={t('Bit order')} />
+			</div>
+		{:else if protocol === 'uart'}
+			<div class="flex flex-wrap items-center gap-1">
+				<Select size="sm" class="h-6 px-1.5" items={bauds} value={String(settings.baud)} onChange={(v) => change({ baud: Number(v) })} aria-label={t('Baud rate')} />
+				<Select size="sm" class="h-6 px-1.5" items={widths} value={String(settings.bits)} onChange={(v) => change({ bits: Number(v) })} aria-label={t('Data bits')} />
+				<Select size="sm" class="h-6 px-1.5" items={parities} value={settings.parity} onChange={(v) => change({ parity: v as DecodeSettings['parity'] })} aria-label={t('Parity')} />
+				<Select size="sm" class="h-6 px-1.5" items={stops} value={String(settings.stop)} onChange={(v) => change({ stop: Number(v) as DecodeSettings['stop'] })} aria-label={t('Stop bits')} />
+			</div>
+		{/if}
+
+		{#if faults.length > 0}
+			<Button size="sm" class="h-6 justify-start text-danger" onclick={nextFault} title={t('Go to the next error')}>
+				{tn(faults.length, '{count} error', '{count} errors')}
+			</Button>
+		{/if}
+
+		{#if late !== null}
+			<p class="m-0 text-3xs text-muted">
+				{t('The list starts at {time}. There are no older edges.', { time: formatWithUnit(late, 's', 3) })}
+			</p>
+		{/if}
+
+		{#if listed.length === 0}
+			<p class="m-0 text-muted" role="status">
+				{moving
+					? t('Waiting for the start of the next transfer.')
+					: app.running
+						? t('Nothing decoded.')
+						: t('Nothing decoded. Run the circuit.')}
+			</p>
+		{:else}
+			<ol class="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 font-mono" bind:this={list} aria-label={t('Decoded bytes')}>
+				{#each shown as entry (entry.row + entry.frame.from)}
+					{@const on = selected?.row === entry.row && selected.from === entry.frame.from}
+					<li data-from={entry.frame.from}>
+						<Pressable
+							class="flex w-full cursor-pointer gap-2 rounded border-0 px-1 py-px text-start font-mono whitespace-pre outline-none hover:bg-hover focus-visible:focus-ring {on ? 'bg-hover' : 'bg-transparent'} {entry.frame.error ? 'text-danger' : 'text-fg'}"
+							aria-current={on}
+							onclick={() => go(entry)}
+						>
+							<span class="text-muted">{timeLabel(entry.frame.from, step)}</span>
+							{#if two}<span class="text-muted">{entry.row}</span>{/if}
+							<span>{entry.text}</span>
+						</Pressable>
+					</li>
+				{/each}
+			</ol>
+		{/if}
+	{/if}
+</section>
