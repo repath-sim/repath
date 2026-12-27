@@ -15,6 +15,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — Nothing lies on the board that is not on it
+
+**The Uno, batteries and modules stay off every board.** With two or three boards
+they are laid past all of them. Two transistors in neighbouring rows lean apart,
+a trimmer's legs come out from under it, and a transistor carries its type on its
+flat face. In the schematics of the examples, names no longer lie on wires, and
+no wire runs through a part. At laptop and phone widths, File and Share stay on
+screen, a long link wraps, and the names on a plot no longer run into each other.
+([#196](https://github.com/repath-sim/repath/pull/196))
+
 ### 26 December 2026 — Slow pages keep up with the clock
 
 **The PWM dimmer and the LED ring on a breadboard now keep up with the clock.**
