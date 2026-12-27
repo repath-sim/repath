@@ -542,16 +542,19 @@ export function partLabels(instance: Instance): PartLabel[] {
 	const reach = drawnReach(def, instance.rotation);
 	// Above and below when the leads go sideways; stacked to the right when
 	// they go up and down. Either way the labels land where no wire does.
+	const pins = def.pins.map((pin) => transformPoint(pin.x, pin.y, instance.rotation, instance.mirrored));
+	// A package with all its pins down its two sides has wires beside it, however tall it is.
+	const flanked = pins.length > 2 && pins.every((at) => Math.abs(at.x) >= reach.x - 0.5) && pins.some((at) => at.x < 0) && pins.some((at) => at.x > 0);
 	//
 	// A rail is forced above regardless. Its one lead points down, so the
 	// stacked-to-the-right placement puts its label level with the pin —
 	// which is exactly where the live reading for that net is drawn, and two
 	// "5 V" on top of each other read as a rendering fault rather than as a
 	// setting and a measurement agreeing.
-	const sideways = instance.kind === 'supply' || leadAxis(def, instance.rotation) === 'x';
+	const sideways = instance.kind === 'supply' || flanked || leadAxis(def, instance.rotation) === 'x';
 	const clear = (sideways ? reach.y : reach.x) + LABEL_GAP;
 	const tx = sideways ? instance.x : instance.x + clear;
-	const align = sideways ? 'center' : 'left';
+	const align: PartLabel['align'] = sideways ? 'center' : 'left';
 	const moved = (slot: LabelSlot, x: number, y: number): Vec2 => {
 		const by = instance.labels?.[slot];
 		return by ? { x: x + by.x, y: y + by.y } : { x, y };
@@ -566,24 +569,27 @@ export function partLabels(instance: Instance): PartLabel[] {
 	// wire or the net's tag on it.
 	const beside =
 		!sideways &&
-		def.pins.some((pin) => {
-			const at = transformPoint(pin.x, pin.y, instance.rotation, instance.mirrored);
-			return at.x > 0 && Math.abs(at.y) < 5;
-		});
+		pins.some((at) => at.x > 0 && Math.abs(at.y) < 5);
 	const apart = beside ? 5 : 0;
-	const top = { y: sideways ? instance.y - clear : instance.y - 6 - apart, baseline: 'bottom' as const };
+	// A lead that leaves straight up or down, a wiper's, takes its wire through
+	// the place above or below: what was printed there stands beside the lead.
+	const lead = (way: 1 | -1) => sideways && instance.kind !== 'supply' && pins.some((at) => Math.abs(at.x) < 1 && at.y * way > 1);
+	const place = (way: 1 | -1) =>
+		lead(way)
+			? { x: instance.x + 6, y: instance.y + way * 9, align: 'left' as const }
+			: { x: tx, y: sideways ? instance.y + way * clear : way < 0 ? instance.y - 6 - apart : instance.y + 8 + apart, align };
+	const [top, bottom] = [place(-1), place(1)];
 	if (rail) {
 		const value = valueLabel(instance);
 		if (value) {
-			labels.push({ slot: 'value', text: value, at: moved('value', tx, top.y), align, baseline: top.baseline, strong: true });
+			labels.push({ slot: 'value', text: value, at: moved('value', top.x, top.y), align: top.align, baseline: 'bottom', strong: true });
 		}
 		return labels;
 	}
-	labels.push({ slot: 'name', text: instance.name, at: moved('name', tx, top.y), align, baseline: top.baseline, strong: true });
+	labels.push({ slot: 'name', text: instance.name, at: moved('name', top.x, top.y), align: top.align, baseline: 'bottom', strong: true });
 	const value = valueLabel(instance);
 	if (value) {
-		const y = sideways ? instance.y + clear : instance.y + 8 + apart;
-		labels.push({ slot: 'value', text: value, at: moved('value', tx, y), align, baseline: 'top', strong: false });
+		labels.push({ slot: 'value', text: value, at: moved('value', bottom.x, bottom.y), align: bottom.align, baseline: 'top', strong: false });
 	}
 	return labels;
 }

@@ -1935,7 +1935,7 @@ export const EXAMPLES: Example[] = [
 				{ kind: 'ground', name: 'GND2', x: 440, y: 520 },
 				{ kind: 'ground', name: 'GND3', x: 620, y: 320 },
 				{ kind: 'ground', name: 'GND4', x: 870, y: 730 },
-				{ kind: 'ground', name: 'GND5', x: 1120, y: 750 },
+				{ kind: 'ground', name: 'GND5', x: 1160, y: 750 },
 				// The spare half's outputs, on probes rather than on nothing.
 				...[0, 1, 2, 3].map(
 					(n): Placed => ({ kind: 'probe', name: `S${n}`, x: 1080, y: 660 + n * 20, rotation: 90 })
@@ -2006,10 +2006,10 @@ export const EXAMPLES: Example[] = [
 				[1060, 600, 1080, 600],
 				[1080, 600, 1080, 580],
 				[1080, 580, 1060, 580],
-				[1060, 620, 1120, 620],
-				[1060, 640, 1120, 640],
-				[1120, 620, 1120, 640],
-				[1120, 640, 1120, 740],
+				[1060, 620, 1160, 620],
+				[1060, 640, 1160, 640],
+				[1160, 620, 1160, 640],
+				[1160, 640, 1160, 740],
 				[940, 580, 870, 580],
 				[870, 580, 870, 720],
 				[940, 720, 870, 720],
@@ -2089,7 +2089,7 @@ export const EXAMPLES: Example[] = [
 					{ kind: 'led', name: 'D1', x: 820, y: 350, params: { colour: 'red' } },
 					{ kind: 'led', name: 'D2', x: 820, y: 430, params: { colour: 'green' } },
 					{ kind: 'probe', name: 'BUTTON', x: 410, y: 230 },
-					{ kind: 'probe', name: 'D13', x: 620, y: 350 },
+					{ kind: 'probe', name: 'D13', x: 690, y: 350 },
 					{ kind: 'probe', name: 'D12', x: 620, y: 430 }
 				],
 				[
@@ -2109,8 +2109,8 @@ export const EXAMPLES: Example[] = [
 					[320, 230, 290, 230],
 					[290, 230, 290, 250],
 					// D13, pin 19, through a resistor and an LED to ground.
-					[560, 350, 620, 350],
-					[620, 350, 700, 350],
+					[560, 350, 690, 350],
+					[690, 350, 700, 350],
 					[760, 350, 790, 350],
 					[850, 350, 880, 350],
 					[880, 350, 880, 360],
@@ -2150,7 +2150,7 @@ export const EXAMPLES: Example[] = [
 					{ kind: 'pushbutton', name: 'S1', x: 470, y: 660 },
 					{ kind: 'ground', name: 'GND3', x: 530, y: 670 },
 					{ kind: 'probe', name: 'D13', x: 400, y: 170 },
-					{ kind: 'probe', name: 'D12', x: 420, y: 150 },
+					{ kind: 'probe', name: 'D12', x: 420, y: 150, rotation: 90 },
 					{ kind: 'probe', name: 'BUTTON', x: 640, y: 160, rotation: 270 }
 				],
 				[
@@ -2189,9 +2189,9 @@ export const EXAMPLES: Example[] = [
 					{ kind: 'max7219', name: 'MX1', x: 200, y: 0 },
 					{ kind: 'supply', name: 'PWR1', x: 40, y: -30, params: { voltage: 5 } },
 					{ kind: 'ground', name: 'GND1', x: 60, y: 0 },
-					{ kind: 'probe', name: 'SCK', x: 400, y: 170 },
+					{ kind: 'probe', name: 'SCK', x: 400, y: 170, rotation: 270 },
 					{ kind: 'probe', name: 'MOSI', x: 440, y: 140 },
-					{ kind: 'probe', name: 'CS', x: 460, y: 170 }
+					{ kind: 'probe', name: 'CS', x: 460, y: 170, rotation: 90 }
 				],
 				[
 					// The module's own 5 V and ground.
@@ -2205,9 +2205,9 @@ export const EXAMPLES: Example[] = [
 					[100, 20, 120, 20],
 					// Pin 10 to CS.
 					[460, 190, 460, 170],
-					[460, 170, 460, 130],
-					[460, 130, 90, 130],
-					[90, 130, 90, 10],
+					[460, 170, 460, 90],
+					[460, 90, 90, 90],
+					[90, 90, 90, 10],
 					[90, 10, 120, 10],
 					// Pin 11 (MOSI) to DIN.
 					[440, 190, 440, 170],
@@ -2281,8 +2281,10 @@ export const EXAMPLES: Example[] = [
 					[640, 700, 610, 700],
 					// 5V on round to the servo's supply wire.
 					[640, 760, 800, 760],
-					[800, 760, 800, 80],
-					[800, 80, 640, 80]
+					[800, 760, 800, 30],
+					[800, 30, 620, 30],
+					[620, 30, 620, 80],
+					[620, 80, 640, 80]
 				]
 			)
 	},
@@ -2474,8 +2476,10 @@ export const EXAMPLES: Example[] = [
 					[230, 180, 320, 180],
 					[230, 320, 320, 320],
 					[380, 170, 420, 170],
-					[420, 170, 420, 300],
-					[420, 300, 320, 300],
+					[420, 170, 420, 270],
+					[420, 270, 300, 270],
+					[300, 270, 300, 300],
+					[300, 300, 320, 300],
 					[420, 140, 570, 140],
 					[420, 140, 420, 170],
 					[380, 310, 450, 310],
@@ -2567,8 +2571,10 @@ export const EXAMPLES: Example[] = [
 					// The first gate feeds the second as well as the pair, so an enable of
 					// low leaves both of them high and the pair holds what it has.
 					[x + 280, Y + 50, x + 320, Y + 50],
-					[x + 320, Y + 50, x + 320, Y + 180],
-					[x + 220, Y + 180, x + 320, Y + 180],
+					[x + 320, Y + 50, x + 320, Y + 150],
+					[x + 200, Y + 150, x + 320, Y + 150],
+					[x + 200, Y + 150, x + 200, Y + 180],
+					[x + 200, Y + 180, x + 220, Y + 180],
 					[x + 320, Y + 20, x + 320, Y + 50],
 					[x + 320, Y + 20, x + 470, Y + 20],
 					[x + 280, Y + 190, x + 350, Y + 190],
@@ -3278,7 +3284,7 @@ export const EXAMPLES: Example[] = [
 					{ kind: 'resistor', name: 'RF', x: 400, y: 100, params: { resistance: 47000 } },
 					{ kind: 'opamp', name: 'U1', x: 400, y: 200 },
 					{ kind: 'ground', name: 'GND1', x: 100, y: 340 },
-					{ kind: 'ground', name: 'GND2', x: 320, y: 200 }
+					{ kind: 'ground', name: 'GND2', x: 350, y: 250 }
 				],
 				[
 					[100, 210, 220, 210],
@@ -3289,7 +3295,8 @@ export const EXAMPLES: Example[] = [
 					[430, 100, 470, 100],
 					[470, 100, 470, 200],
 					[430, 200, 470, 200],
-					[320, 190, 370, 190],
+					[350, 190, 370, 190],
+					[350, 190, 350, 240],
 					[100, 270, 100, 330]
 				]
 			)
