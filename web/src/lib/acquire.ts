@@ -102,6 +102,17 @@ const MOST_LATE = 0.1;
  */
 const ENGINE_MS = 8;
 
+/**
+ * The share of a longer frame the engine may have, and the most that comes to.
+ *
+ * A page that draws thirty times a second has twice the simulated time to cover
+ * in each frame: held to the eight milliseconds of a short one, the engine got a
+ * quarter of the clock, and a circuit it could have kept up with ran at half
+ * speed. A run that needs less than this still stops at the frame's target.
+ */
+const ENGINE_SHARE = 0.5;
+const MOST_ENGINE_MS = 20;
+
 /** Steps allowed before anything has been measured. */
 const OPENING_BUDGET = 2_000;
 
@@ -355,8 +366,9 @@ export class Acquisition {
 		const from = this.run.time;
 		// Where this frame ends: for one a debugger stopped, where it would have.
 		const end = this.unfinished.at(-1)?.until ?? until;
+		const engineMs = Math.min(Math.max(ENGINE_MS, wall * 1000 * ENGINE_SHARE), MOST_ENGINE_MS);
 		const budget =
-			this.stepsPerMs === null ? OPENING_BUDGET : Math.max(LEAST_BUDGET, this.stepsPerMs * ENGINE_MS);
+			this.stepsPerMs === null ? OPENING_BUDGET : Math.max(LEAST_BUDGET, this.stepsPerMs * engineMs);
 		this.run.setFrameBudget(budget);
 		const began = performance.now();
 		try {

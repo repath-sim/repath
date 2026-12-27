@@ -15,6 +15,18 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — Slow pages keep up with the clock
+
+**The PWM dimmer and the LED ring on a breadboard now keep up with the clock.**
+The engine had 8 milliseconds of each frame, however long the frame was. With a
+scope and a breadboard to draw, a frame can take 30 milliseconds: the dimmer then
+ran at little more than half speed while the computer had time to spare. The
+engine now gets half of each frame, at most 20 milliseconds, and the scope and the
+board cost less to draw. What is simulated does not change.
+
+A motor on a PWM pin, through a transistor, is still much slower than the clock:
+each second of it takes several seconds of processor.
+
 ### 26 December 2026 — The servo and the motor have their wires
 
 **A servo and a motor are joined to their plugs.** In 3D the servo now has its
