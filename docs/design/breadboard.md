@@ -461,6 +461,10 @@ with no placement, and a jumper's end can be in one of its sockets.
   enlarged, and what a run shows (text, dots, the horn) is drawn there by the
   schematic's own code.
 - **Sockets** are named by pin, a pitch apart, along the edge nearest the board.
+- **Instruments:** the multimeter and the signal generator have a `casing` in
+  place of a circuit board, and 4 mm jacks 19 mm apart in place of a header.
+  `table.jacks` has the height and the width of each one's jacks: a jack is found
+  over the whole of its mouth. `dial` is what a setting turns, in both views.
 - **Place:** a row over the board, from its left, in the document's order. The
   Uno stays on the left and batteries below.
 - **Mistakes:** a module joins no nets of its own for "what powers this rail".

@@ -368,7 +368,8 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 			}
 			continue;
 		}
-		const { face } = module;
+		const { dial, face } = module;
+		if (dial) painter.transformed({ x: at.x + dial.x, y: at.y + dial.y }, dial.turn(instance.params), () => painter.strokePath(new Path2D(dial.grip), { color: view.theme.symbol, width: 1.5 }));
 		if (!face) continue;
 		if (instance.kind === MOTOR_KIND) {
 			// Text is placed on the screen and not in a part's frame, so it is told its own size.

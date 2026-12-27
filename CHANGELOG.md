@@ -27,6 +27,10 @@ and it says so.
 with the levels for a high-Z or a 50 Ω load. Turn it while the circuit runs and
 it goes on from the same place in its cycle. The command line and AI agents place
 both, and say what the meter shows.
+
+**Both have a body on the breadboard, in 3D and flat.** The meter's dial points at
+the function chosen. The generator has a BNC with a red post for the signal and a
+black one for 0 V. A jumper in a jack of either ends in a banana plug.
 ([#207](https://github.com/repath-sim/repath/pull/207))
 
 ### 27 December 2026 — A 2N7000 from the palette

@@ -59,7 +59,8 @@ function generatorScreen(painter: Painter, instance: Instance): void {
 	const { x, y, w, h } = GENERATOR_SCREEN;
 	const line = { size: 6, color: GREEN, family: MONO, weight: '600', align: 'left' as const };
 	painter.rect(GENERATOR_SCREEN, { color: DARK });
-	painter.transformed({ x: x + 9, y: y + 9 }, 0, () => painter.strokePath(new Path2D(TRACES[settings.wave]), { color: GREEN, width: 1 }));
+	// As wide as the letters are, however much larger the screen is than the sheet: a stroke is told its width in pixels.
+	painter.transformed({ x: x + 9, y: y + 9 }, 0, () => painter.strokePath(new Path2D(TRACES[settings.wave]), { color: GREEN, width: 0.9 * painter.viewport.scale }));
 	const name = tr(GENERATOR_WAVES.find((wave) => wave.value === settings.wave)!.label);
 	painter.print(name, { x: x + 18, y: y + 11 }, line, w - 20);
 	painter.print(formatWithUnit(settings.frequency, 'Hz'), { x: x + 4, y: y + 20 }, line, w - 8);

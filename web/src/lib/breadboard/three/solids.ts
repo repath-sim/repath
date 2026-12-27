@@ -252,8 +252,25 @@ function wall(solid: Solid, outline: readonly Vec2[], depth: number, hole: boole
 	});
 }
 
+/** An outline with every side so far in: each corner along the middle of its two sides. */
+function inset(outline: readonly Vec2[], by: number): Vec2[] {
+	const count = outline.length;
+	const area = outline.reduce((sum, p, i) => sum + p.x * outline[(i + 1) % count].y - outline[(i + 1) % count].x * p.y, 0);
+	const turn = area < 0 ? 1 : -1;
+	const inward = outline.map((p, i) => {
+		const q = outline[(i + 1) % count];
+		const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+		return { x: (turn * (q.y - p.y)) / length, y: (-turn * (q.x - p.x)) / length };
+	});
+	return outline.map((p, i) => {
+		const [a, b] = [inward[(i + count - 1) % count], inward[i]];
+		const reach = by / Math.max(1 + a.x * b.x + a.y * b.y, 0.2);
+		return { x: p.x + (a.x + b.x) * reach, y: p.y + (a.y + b.y) * reach };
+	});
+}
+
 /** An outline raised by a depth, with any holes through it, and apart from it its top, which can hold a texture. */
-export function extrudeSolids(outline: readonly Vec2[], depth: number, holes: readonly Vec2[][] = []): { top: Solid; rest: Solid } {
+export function extrudeSolids(outline: readonly Vec2[], depth: number, holes: readonly Vec2[][] = [], bevel = 0): { top: Solid; rest: Solid } {
 	const top = empty();
 	const rest = empty();
 	const xs = outline.map((p) => p.x);
@@ -262,7 +279,8 @@ export function extrudeSolids(outline: readonly Vec2[], depth: number, holes: re
 	const [w, h] = [Math.max(...xs) - x || 1, Math.max(...ys) - y || 1];
 	top.uv = [];
 	const points = [...outline, ...holes.flat()];
-	const upper = points.map((p) => {
+	const rim = bevel > 0 ? inset(outline, bevel) : outline;
+	const upper = [...rim, ...holes.flat()].map((p) => {
 		top.uv!.push((p.x - x) / w, (p.y - y) / h);
 		return vertex(top, p.x, depth, p.y, 0, 1, 0);
 	});
@@ -272,7 +290,20 @@ export function extrudeSolids(outline: readonly Vec2[], depth: number, holes: re
 		face(top, upper[a], upper[b], upper[c]);
 		face(rest, lower[a], lower[b], lower[c]);
 	}
-	wall(rest, outline, depth, false);
+	wall(rest, outline, depth - bevel, false);
+	if (bevel > 0) {
+		// From the wall's own way of facing to the top's, so the light rolls over the edge.
+		const low = outline.map((p, i) => {
+			const [x, y] = [p.x - rim[i].x, p.y - rim[i].y];
+			const length = Math.hypot(x, y) || 1;
+			return vertex(rest, p.x, depth - bevel, p.y, x / length, 0, y / length);
+		});
+		const high = rim.map((p) => vertex(rest, p.x, depth, p.y, 0, 1, 0));
+		outline.forEach((_, i) => {
+			const next = (i + 1) % outline.length;
+			quad(rest, low[i], low[next], high[next], high[i]);
+		});
+	}
 	for (const hole of holes) wall(rest, hole, depth, true);
 	return { top, rest };
 }
@@ -318,7 +349,7 @@ export function pieceSolids(piece: Piece): { plain: Solid | null; painted: Solid
 			return { plain: tubeSolid(path, radius, sides, capped), painted: null };
 		}
 		case 'extrude': {
-			const { top, rest } = extrudeSolids(piece.geometry.outline, piece.geometry.depth, piece.geometry.holes);
+			const { top, rest } = extrudeSolids(piece.geometry.outline, piece.geometry.depth, piece.geometry.holes, piece.geometry.bevel);
 			if (piece.geometry.texture) return { plain: rest, painted: top };
 			const base = rest.position.length / 3;
 			return {

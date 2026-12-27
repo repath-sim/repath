@@ -1119,7 +1119,7 @@ export function boardSymbol(board: BoardShape, onTable = false): SymbolGeometry 
 			labels.push({
 				...(tip.print ?? { x: hole.x - out.x * inset, y: hole.y - out.y * inset }),
 				text,
-				size: 7,
+				size: board.printSize ?? 7,
 				anchor: 'middle',
 				fine: true
 			});
