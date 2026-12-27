@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 else on the page scrolled, such as the decoded bytes following the newest, so
 the baud rate of the decoder could not be chosen while it read. A list now
 closes on a scroll only when that moves what it hangs from.
-([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+([#212](https://github.com/repath-sim/repath/pull/212))
 
 ### 27 December 2026 — The worst case of your part tolerances
 
