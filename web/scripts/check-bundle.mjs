@@ -3,7 +3,7 @@
  * opens a board in 3D downloads none of it, and nobody downloads a language
  * they do not read.
  *
- * Four things, read off `build/` after `vite build`:
+ * Five things, read off `build/` after `vite build`:
  *
  * 1. No file loaded on a first visit holds three.js. A first visit loads the
  *    entry, every route node but the embed's, and whatever those import
@@ -13,6 +13,8 @@
  *    its own, and holds no three.js either.
  * 4. No file loaded on a first visit holds a language, and each language is a
  *    file of its own.
+ * 5. An embed fetches the scope only when it has something to plot, and the
+ *    editor's menus and lists not even then, until the scope asks.
  *
  * Raising a budget is a decision made in a pull request, as `RUST_VERSION`
  * is in `ci.yml`.
@@ -28,6 +30,8 @@ const BUDGET = 200_000;
 const EMBED_BUDGET = 300_000;
 /** An attribute only the embed's page has, which is how its node is told from the others. */
 const EMBED_MARK = 'data-embed';
+/** What an embed's first download must not hold, each by a mark only it has. */
+const LATER = { 'the scope': 'data-scope', 'a list to pick from': 'role="listbox"' };
 /** A name only three.js's renderer has, and that minifying keeps: it is an exported class. */
 const MARK = 'WebGLRenderer';
 
@@ -105,6 +109,18 @@ console.log(`embed: ${kB(embedSize)} gzipped in ${embed.size} scripts (budget ${
 if (embedSize > EMBED_BUDGET) {
 	console.error(`the embed is over its budget by ${kB(embedSize - EMBED_BUDGET)}`);
 	failed = true;
+}
+
+for (const [what, mark] of Object.entries(LATER)) {
+	if (![...sources.values()].some((text) => text.includes(mark))) {
+		console.error(`no script holds ${mark}: the check for ${what} has nothing to look at`);
+		failed = true;
+	}
+	for (const file of embed) {
+		if (!sources.get(file).includes(mark)) continue;
+		console.error(`${file} holds ${what} and is in the embed's first download`);
+		failed = true;
+	}
 }
 
 // A language file says which it is, in a field nothing else has.

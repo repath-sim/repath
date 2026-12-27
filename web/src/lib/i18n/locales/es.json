@@ -165,6 +165,7 @@
 		"Cannot open the file: {block} is placed inside itself.": "No se puede abrir el archivo: {block} está colocado dentro de sí mismo.",
 		"Cannot open the file: {reason}": "No se puede abrir el archivo: {reason}",
 		"Cannot open this circuit. {reason}": "No se puede abrir este circuito. {reason}",
+		"Cannot load the scope. Reload the page.": "No se puede cargar el osciloscopio. Recargue la página.",
 		"Cannot paste here: {name} would be inside itself.": "No se puede pegar aquí: {name} quedaría dentro de sí mismo.",
 		"Cannot put {block} here: it would be inside itself.": "No se puede poner {block} aquí: quedaría dentro de sí mismo.",
 		"Canvas": "Lienzo",
