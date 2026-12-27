@@ -2,9 +2,10 @@
 
 import { I2C_DRAWN_STEP, LiveRun, type Burst, type DigitalTransition, type LogicState, type PartFailure } from '$lib/engine';
 import { measure, measureBurst, measureLogic, valueAt } from '$lib/measure';
-import { unsimulatedMessage } from '$lib/schematic/chips-mcu';
+import { mcuFacts, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 import { partOf } from '$lib/schematic/culprits';
-import type { Instance } from '$lib/schematic/model';
+import { chipOf, type Instance } from '$lib/schematic/model';
+import { serialPortName } from '$lib/schematic/serial';
 import { appendSerial } from '$lib/serial-log';
 import { formatWithUnit } from '$lib/units';
 import { planActions } from './actions';
@@ -46,6 +47,9 @@ export interface LedReading {
 export interface ChipReport {
 	/** What it printed, the end of it if that was long. */
 	serial?: string;
+	/** The same of its other serial ports, by what a sketch calls them. */
+	other_serial?: Record<string, string>;
+	/** What all of them sent. */
 	serial_bytes?: number;
 	/** What it used that is not simulated, or that did not answer. */
 	notices?: string[];
@@ -275,13 +279,18 @@ const SERIAL_LIMIT = 1500;
 
 function chipReports(circuit: Circuit, run: LiveRun): Record<string, ChipReport> {
 	const reports: Record<string, ChipReport> = {};
-	for (const { name, params } of circuit.parts) {
+	for (const { name, kind, params } of circuit.parts) {
 		const state = 'firmware' in params ? run.mcuState(name, 0) : null;
 		if (!state) continue;
 		const { serial, sent, notices, fault } = state;
+		const chip = chipOf(kind);
+		const printed = mcuFacts(chip).serial.map((_, n) => appendSerial('', serial.filter(({ port = 0 }) => port === n).map(({ byte }) => byte)).slice(-SERIAL_LIMIT));
+		const others = printed.flatMap((text, n) => (n > 0 && text ? [[serialPortName(n), text]] : []));
 		const report: ChipReport = {
-			...(sent > 0 ? { serial: appendSerial('', serial.map(({ byte }) => byte)).slice(-SERIAL_LIMIT), serial_bytes: sent } : {}),
-			...(notices.length > 0 ? { notices: notices.map(({ peripheral }) => unsimulatedMessage(peripheral)) } : {}),
+			...(printed[0] ? { serial: printed[0] } : {}),
+			...(others.length > 0 ? { other_serial: Object.fromEntries(others) } : {}),
+			...(sent > 0 ? { serial_bytes: sent } : {}),
+			...(notices.length > 0 ? { notices: notices.map(({ peripheral }) => unsimulatedMessage(peripheral, chip)) } : {}),
 			...(fault ? { stopped: { reason: fault.message, time_s: round(fault.time) } } : {})
 		};
 		if (Object.keys(report).length > 0) reports[name] = report;

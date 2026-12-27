@@ -37,6 +37,49 @@ export const ARDUINO_NAMES: Readonly<Record<string, string>> = Object.fromEntrie
 /** Flash, in bytes: the most program a 328P holds, and what a HEX file is checked against. */
 export const FLASH_BYTES = 32 * 1024;
 
+/** What differs from one microcontroller to another, besides its pins. */
+export interface McuFacts {
+	/** Flash, in bytes. */
+	flash: number;
+	/** The ports each serial port is on, in order: RXD0 and TXD0 first. */
+	serial: ReadonlyArray<{ rx: string; tx: string }>;
+	/** Those of I²C and of SPI's slave select. */
+	sda: string;
+	scl: string;
+	ss: string;
+	/** Active supply current at 5 V and 8 MHz, in amps, typical (datasheet, DC characteristics). */
+	active: number;
+}
+
+const FACTS: Readonly<Record<string, McuFacts>> = {
+	atmega328p: { flash: FLASH_BYTES, serial: [{ rx: 'PD0', tx: 'PD1' }], sda: 'PC4', scl: 'PC5', ss: 'PB2', active: 5.2e-3 },
+	atmega2560: {
+		flash: 256 * 1024,
+		serial: [
+			{ rx: 'PE0', tx: 'PE1' },
+			{ rx: 'PD2', tx: 'PD3' },
+			{ rx: 'PH0', tx: 'PH1' },
+			{ rx: 'PJ0', tx: 'PJ1' }
+		],
+		sda: 'PD1',
+		scl: 'PD0',
+		ss: 'PB0',
+		active: 10e-3
+	}
+};
+
+const programmed = (chip: ChipDef | undefined) => chip?.blocks.find(({ kind }) => kind === 'mcu');
+
+/** The engine's name for the microcontroller in a chip. */
+export const mcuModel = (chip: ChipDef | undefined): string => programmed(chip)?.model ?? 'atmega328p';
+
+export const mcuFacts = (chip: ChipDef | undefined): McuFacts => FACTS[mcuModel(chip)];
+
+/** What people call a port's pin: by the number printed on the board, or on the Uno a bare chip would be in. */
+export function mcuPin(chip: ChipDef | undefined, port: string): string {
+	return (chip?.board ? programmed(chip)?.legs?.[port] : ARDUINO_NAMES[port]) ?? port;
+}
+
 /** The clock an Uno runs its 328P at, and the one a fresh part starts with. */
 export const DEFAULT_CLOCK = 16e6;
 
@@ -55,12 +98,20 @@ export const PORT_PULL_UP_OHMS = 35e3;
  * measurement, and a sketch must not seem to work when it is talking to
  * nobody.
  */
-const UNSIMULATED: Readonly<Record<string, () => string>> = {
+const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string>> = {
 	temperature: () => t('Temperature sensor not simulated: a conversion reads 0 V.'),
 	'adc-trigger':
 		() => t('ADC auto-trigger not simulated: only free-running mode works. Triggered conversions never start.'),
-	i2c: () => t('No device answered the I²C address. Wire.endTransmission() returns 2, Wire.requestFrom() returns 0. Check the address (usually 0x27, 0x3F or 0x3C), SDA on A4 and SCL on A5.'),
-	spi: () => t('SPI slave mode not simulated: SCK and MOSI stop, SPI.transfer() never returns. Cause: the program set slave mode, or D10 (SS, PB2) was a low input in master mode. SPI.begin() makes D10 an output: keep it an output, or hold it high.'),
+	i2c: (chip) =>
+		t('No device answered the I²C address. Wire.endTransmission() returns 2, Wire.requestFrom() returns 0. Check the address (usually 0x27, 0x3F or 0x3C), SDA on {sda} and SCL on {scl}.', {
+			sda: mcuPin(chip, mcuFacts(chip).sda),
+			scl: mcuPin(chip, mcuFacts(chip).scl)
+		}),
+	spi: (chip) =>
+		t('SPI slave mode not simulated: SCK and MOSI stop, SPI.transfer() never returns. Cause: the program set slave mode, or {pin} (SS, {port}) was a low input in master mode. SPI.begin() makes {pin} an output: keep it an output, or hold it high.', {
+			pin: mcuPin(chip, mcuFacts(chip).ss),
+			port: mcuFacts(chip).ss
+		}),
 	comparator: () => t('Analog comparator not simulated: its output reads 0 and it never interrupts.')
 };
 
@@ -74,10 +125,10 @@ export function isUnsimulated(peripheral: string): boolean {
 	return peripheral !== 'i2c';
 }
 
-/** The message for a notice, from the engine's name for the peripheral. */
-export function unsimulatedMessage(peripheral: string): string {
+/** The message for a notice, from the engine's name for the peripheral and the chip it is of. */
+export function unsimulatedMessage(peripheral: string, chip?: ChipDef): string {
 	return (
-		UNSIMULATED[peripheral]?.() ??
+		UNSIMULATED[peripheral]?.(chip) ??
 		t('Peripheral not simulated: {name}.', { name: peripheral })
 	);
 }

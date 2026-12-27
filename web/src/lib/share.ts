@@ -23,6 +23,7 @@ import {
 } from './schematic/model';
 import { t } from './i18n';
 import { registerBlocks } from './schematic/blocks';
+import { loadBoards } from './schematic/board-loader';
 import { mustFit, type Sheet } from './schematic/size';
 import { probePin } from './schematic/nets';
 import { compactTrigger, readTrigger } from './trigger';
@@ -635,7 +636,9 @@ export async function decodeCircuit(fragment: string): Promise<SharedCircuit> {
 		throw new Error(t('That link is in a format repath does not recognise.'));
 	}
 
-	return expand(JSON.parse(new TextDecoder().decode(bytes)));
+	const json = new TextDecoder().decode(bytes);
+	await loadBoards(json);
+	return expand(JSON.parse(json));
 }
 
 /** Full shareable URL for a circuit, based on the page's current location. */

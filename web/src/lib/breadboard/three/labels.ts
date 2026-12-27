@@ -23,7 +23,9 @@ export const LABEL_BOX = {
 	/** The top of an Uno's chip. */
 	chip: [8, 936, 640, 80],
 	/** The same chip in its square package. */
-	squareChip: [664, 832, 176, 176]
+	squareChip: [664, 832, 176, 176],
+	/** A Mega's chip. */
+	largeChip: [848, 832, 168, 168]
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
 const region = (x: number, y: number, w: number, h: number): PieceTexture['region'] =>

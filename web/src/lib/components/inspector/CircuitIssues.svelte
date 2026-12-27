@@ -5,6 +5,7 @@
 	import { CircleX, Cpu, Flame, Info, TriangleAlert } from '@lucide/svelte';
 	import { isUnsimulated, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 	import { burnoutKey } from '$lib/schematic/led';
+	import { chipOf } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 
@@ -45,6 +46,7 @@
 			log.notices.map((notice) => ({ name, peripheral: notice.peripheral }))
 		)
 	);
+	const chipNamed = (name: string) => chipOf(app.schematic.instances.find((instance) => instance.name === name)?.kind ?? '');
 	const unsimulated = $derived(notices.filter((notice) => isUnsimulated(notice.peripheral)));
 	/**
 	 * What a program met on its bus that a real board would let pass in
@@ -203,7 +205,7 @@
 		<ul class="m-0 flex list-none flex-col gap-1 p-0 text-2xs leading-snug text-strong">
 			{#each unanswered as notice (`${notice.name}:${notice.peripheral}`)}
 				<li>
-					<strong class="text-fg">{notice.name}</strong>: {unsimulatedMessage(notice.peripheral)}
+					<strong class="text-fg">{notice.name}</strong>: {unsimulatedMessage(notice.peripheral, chipNamed(notice.name))}
 				</li>
 			{/each}
 		</ul>
@@ -218,7 +220,7 @@
 		<ul class="m-0 flex list-none flex-col gap-1 p-0 text-2xs leading-snug text-strong">
 			{#each unsimulated as notice (`${notice.name}:${notice.peripheral}`)}
 				<li>
-					<strong class="text-fg">{notice.name}</strong>: {unsimulatedMessage(notice.peripheral)}
+					<strong class="text-fg">{notice.name}</strong>: {unsimulatedMessage(notice.peripheral, chipNamed(notice.name))}
 				</li>
 			{/each}
 		</ul>

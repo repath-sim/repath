@@ -10,6 +10,7 @@
 import { t, tr } from '../i18n';
 import { BARS, DIGITS, LED_COLOURS, RATED, SEGMENTS } from './led';
 import {
+	addChip,
 	analogTerminals,
 	CHIPS,
 	chipById,
@@ -18,6 +19,8 @@ import {
 	isUnused,
 	mcuBlock,
 	mcuLeg,
+	type BoardPin,
+	type BoardShape,
 	type ChipDef
 } from './chips';
 import { DEFAULT_CLOCK } from './chips-mcu';
@@ -120,6 +123,13 @@ export interface PinDef {
 export function pinFacing(pin: Pick<PinDef, 'x' | 'y' | 'faces'>): Point {
 	const sideways = pin.faces ? pin.faces === 'x' : Math.abs(pin.x) >= Math.abs(pin.y);
 	return sideways ? { x: Math.sign(pin.x), y: 0 } : { x: 0, y: Math.sign(pin.y) };
+}
+
+/** Where the hole of a circuit board's pin is, from the board's centre: its own, or the tip moved in by the lead. */
+export function boardHole(board: BoardShape, pin: BoardPin): Point {
+	if (pin.hole) return pin.hole;
+	const out = pinFacing({ ...pin, faces: pin.faces ?? board.faces });
+	return { x: pin.x - out.x * board.lead, y: pin.y - out.y * board.lead };
 }
 
 export interface ParamDef {
@@ -2899,7 +2909,10 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 		}
 	}
 
-	if (chip.board?.faces) for (const pin of pins) pin.faces = chip.board.faces;
+	for (const pin of pins) {
+		const faces = chip.board?.pins[pin.name].faces ?? chip.board?.faces;
+		if (faces) pin.faces = faces;
+	}
 
 	const half = chipReach(chip.layout.length);
 	const body = chip.board?.body ?? {
@@ -2958,6 +2971,17 @@ export function chipOf(kind: string): ChipDef | undefined {
 const BY_KIND = new Map(
 	[...CATALOG, ...CHIPS.map(chipDefinition)].map((d) => [d.kind, d])
 );
+
+/**
+ * Add a chip to the catalog. For a board whose drawing is too large for every
+ * page to load: the editor registers it at once, an embed only for a circuit
+ * that has one.
+ */
+export function registerChip(chip: ChipDef): void {
+	addChip(chip);
+	const def = chipDefinition(chip);
+	BY_KIND.set(def.kind, def);
+}
 
 /**
  * Definitions that stand in front of the catalog for the length of a

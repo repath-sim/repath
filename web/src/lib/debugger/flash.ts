@@ -37,8 +37,9 @@ export function decode(flash: Uint8Array, at: number, from: number, to: number):
 		return { size, next: [after, after + (long(word(after)) ? 4 : 2)] };
 	}
 	if (op === 0x9508 || op === 0x9518) return { size, next: [] };
-	if (op === 0x9409) return { size, next: [], anywhere: true };
-	if (op === 0x9509) return { size, next: [after], call: true };
+	// ijmp and icall, and eijmp and eicall of a chip with more than 128 KB.
+	if (op === 0x9409 || op === 0x9419) return { size, next: [], anywhere: true };
+	if (op === 0x9509 || op === 0x9519) return { size, next: [after], call: true };
 	if ((op & 0xfe0f) === 0x9200) return { size, next: [after], stores: word(at + 2) };
 	const pointer =
 		(op & 0xd200) === 0x8200 || [0x1, 0x2, 0x9, 0xa, 0xc, 0xd, 0xe].some((low) => (op & 0xfe0f) === (0x9200 | low));

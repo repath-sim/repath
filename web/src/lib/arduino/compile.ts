@@ -31,7 +31,7 @@ export type CompileReply =
 	| { id: number; ok: false; error: string };
 
 /** The pinned toolchain release (and its corresponding source). */
-export const TOOLCHAIN_RELEASE_URL = 'https://github.com/repath-sim/avr-toolchain-wasm/releases/tag/v1.0.0';
+export const TOOLCHAIN_RELEASE_URL = 'https://github.com/repath-sim/avr-toolchain-wasm/releases/tag/v1.1.0';
 
 /**
  * Where the compiler's files are served: the site's own static/avr (made by

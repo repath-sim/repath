@@ -1104,6 +1104,14 @@ impl Mcu {
         on!(&self.0, d => d.fault)
     }
 
+    /// How many USARTs the chip has.
+    pub fn usarts(&self) -> usize {
+        fn count<C: Chip>(_: &Device<C>) -> usize {
+            C::USARTS.len()
+        }
+        on!(&self.0, d => count(d))
+    }
+
     /// The baud rate the receiver of USART `port` is set to, as of the last
     /// instant the device was brought up to, or `None` while it is off.
     pub fn listening(&self, port: usize) -> Option<f64> {

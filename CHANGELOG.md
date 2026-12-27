@@ -15,6 +15,24 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 26 December 2026 — An Arduino Mega
+
+**There is a third board: the Arduino Mega 2560.** Place it beside the breadboard,
+as the Uno. It has all its pins: 54 digital, 16 analog, and the double header at
+the far end. Write a sketch and compile it in the inspector, stop it in the
+debugger, or let an agent build with it. The compiler's files for a Mega are
+downloaded the first time you compile for one, and never for an Uno or a Nano.
+
+**The serial monitor has all four ports of a Mega.** Select Serial, Serial1,
+Serial2 or Serial3; what you type goes to that one. The new example, *Mega and Nano
+by serial*, has a knob on a Nano that sets an LED on a Mega.
+A list in the monitor, such as the baud rate, now stays open while text arrives,
+and you can scroll up to read what came before.
+
+In the debugger, the functions that called the one you stopped in are no longer
+lost where the compiler ends a function with a jump to another.
+([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+
 ### 26 December 2026 — Sketches run twice as fast
 
 **An Arduino takes about half the time to simulate.** Before each instruction the

@@ -71,7 +71,7 @@ import {
 	type ChipDef,
 	type ChipVolts
 } from './chips';
-import { DEFAULT_CLOCK, MCU_FALLING, MCU_RISING, PORT_PULL_UP_OHMS } from './chips-mcu';
+import { DEFAULT_CLOCK, MCU_FALLING, MCU_RISING, mcuFacts, mcuPin, PORT_PULL_UP_OHMS } from './chips-mcu';
 import { USB_SERIAL_OHMS, usbSerialName } from './serial';
 import { unfoldBlocks, type Tie } from './blocks';
 import { pinLabel } from './nets';
@@ -1267,7 +1267,7 @@ function compileFresh(
 			const node = index === undefined ? undefined : names.get(index)?.analog;
 			if (node) inputs[input] = { analog: node };
 		}
-		emitUsbSerial(instance, deviceName, pins, net, mcuLeg(chip, block, 'PD0'));
+		for (const [n, { rx }] of mcuFacts(chip).serial.entries()) emitUsbSerial(instance, deviceName, n, rx, pins, net, mcuLeg(chip, block, rx));
 		const reset = block.reset;
 		// On a board the converter's supply and reference come out on header
 		// pins of other names: AVCC is the 5V rail.
@@ -1293,8 +1293,8 @@ function compileFresh(
 	}
 
 	/**
-	 * The serial monitor's USB-serial converter on a microcontroller's D0, as
-	 * on an Uno (see `serial.ts`). It lets go of the line until something is
+	 * The serial monitor's USB-serial converter on one of a microcontroller's
+	 * RX pins, the first being D0 as on an Uno (see `serial.ts`). It lets go of the line until something is
 	 * typed, so a chip nobody types to has its D0 to itself.
 	 *
 	 * Where D0's net reaches the analog side the converter drives it through
@@ -1307,22 +1307,25 @@ function compileFresh(
 	function emitUsbSerial(
 		instance: Instance,
 		deviceName: string,
+		n: number,
+		port: string,
 		pins: Record<string, { input: string; output: string; pullup?: string }>,
 		net: (pin: string) => string,
-		// On a board PD0 is the header pin printed 0.
+		// On a board the port has a header pin of another name: PD0 is the one printed 0.
 		rxLeg: string | undefined
 	) {
-		const name = usbSerialName(deviceName);
-		const rx = pins.PD0;
+		const name = usbSerialName(deviceName, n);
+		const suffix = n === 0 ? '' : String(n);
+		const rx = pins[port];
 		const index = rxLeg === undefined ? undefined : connectivity.netOfPin.get(pinKey(instance.id, rxLeg));
 		const node = rx && index !== undefined ? names.get(index)?.analog : undefined;
 		let line: string;
 		if (!rx) {
-			line = net('usb_rx');
-			pins.PD0 = { input: line, output: line };
+			line = net(`usb_rx${suffix}`);
+			pins[port] = { input: line, output: line };
 		} else if (node) {
-			line = net('usb_tx');
-			const drive = `${instance.id}_an_usb_tx`;
+			line = net(`usb_tx${suffix}`);
+			const drive = `${instance.id}_an_usb_tx${suffix}`;
 			chipBridges.push({ direction: 'to_analog', name: `${name}_drive`, net: line, node: drive });
 			components.push({
 				type: 'resistor',
@@ -1348,16 +1351,17 @@ function compileFresh(
 		const { name } = instance;
 		const netOf = (part: Instance, pin: string) => connectivity.netOfPin.get(pinKey(part.id, pin));
 		const [sda, scl] = [netOf(instance, 'SDA'), netOf(instance, 'SCL')];
-		// The chips and boards that can be its master, with the legs their
-		// PC4 and PC5 come out on: on an Uno that is A4 and A5, which the
-		// board joins to its SDA and SCL pins, so either pair is one net.
+		// The chips and boards that can be its master, with the legs their I²C
+		// ports come out on: on an Uno that is A4 and A5, which the board
+		// joins to its SDA and SCL pins, so either pair is one net.
 		const masters = schematic.instances.flatMap((part) => {
 			const chip = chipOf(part.kind);
 			const block = chip && mcuBlock(chip);
-			if (!chip || !block || !(block.ports ?? []).includes('PC4')) return [];
-			const data = mcuLeg(chip, block, 'PC4');
-			const clock = mcuLeg(chip, block, 'PC5');
-			return data && clock ? [{ part, data, clock }] : [];
+			if (!chip || !block) return [];
+			const facts = mcuFacts(chip);
+			const data = mcuLeg(chip, block, facts.sda);
+			const clock = mcuLeg(chip, block, facts.scl);
+			return data && clock ? [{ part, data, clock, ports: [facts.sda, facts.scl].map((port) => `${mcuPin(chip, port)} (${port})`) }] : [];
 		});
 		const wired = (master: (typeof masters)[number], a: number | undefined, b: number | undefined) =>
 			a !== undefined &&
@@ -1366,10 +1370,11 @@ function compileFresh(
 			netOf(master.part, master.clock) === b;
 		if (masters.length === 0 || masters.some((master) => wired(master, sda, scl))) return;
 		const swapped = masters.find((master) => wired(master, scl, sda));
+		const { part, ports } = swapped ?? masters[0];
 		warnings.push(
 			swapped
-				? later('{name}: SDA and SCL are swapped. Connect SDA to {chip} A4 (PC4) and SCL to A5 (PC5).', { name, chip: swapped.part.name })
-				: later('{name} is not on an I²C bus. Connect SDA to A4 (PC4) and SCL to A5 (PC5), or to SDA and SCL on an Uno.', { name })
+				? later('{name}: SDA and SCL are swapped. Connect SDA to {chip} {sda} and SCL to {scl}.', { name, chip: part.name, sda: ports[0], scl: ports[1] })
+				: later('{name} is not on an I²C bus. Connect SDA to {sda} and SCL to {scl}, or to SDA and SCL on an Arduino.', { name, sda: ports[0], scl: ports[1] })
 		);
 	};
 

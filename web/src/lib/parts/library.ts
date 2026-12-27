@@ -1,5 +1,6 @@
 import { BLOCK_PREFIX, CATALOG, chipDefinition, SUBCIRCUIT_PREFIX, type Group } from '$lib/schematic/model';
 import { CHIP_ROLES, CHIPS } from '$lib/schematic/chips';
+import { MORE_BOARDS } from '$lib/schematic/every-board';
 import { tr } from '$lib/i18n';
 import { search } from '$lib/search';
 import { PART_INFO } from './info';
@@ -54,6 +55,8 @@ export const partName = (part: { kind: string; label: string }): string =>
  */
 const OFF_SHELF = new Set(['port']);
 
+const EVERY_CHIP = [...CHIPS, ...MORE_BOARDS];
+
 export const BUILT_IN: readonly PartEntry[] = [
 	...CATALOG.filter((def) => !OFF_SHELF.has(def.kind)).map((def) => ({
 		kind: def.kind,
@@ -63,7 +66,7 @@ export const BUILT_IN: readonly PartEntry[] = [
 		keywords: PART_INFO[def.kind]?.keywords ?? []
 	})),
 	// Filed by job, in the order the roles are listed, and by number within one.
-	...CHIP_ROLES.flatMap((role) => CHIPS.filter((chip) => chip.role === role.id)).map((chip) => {
+	...CHIP_ROLES.flatMap((role) => EVERY_CHIP.filter((chip) => chip.role === role.id)).map((chip) => {
 		const def = chipDefinition(chip);
 		const role = CHIP_ROLES.find((r) => r.id === chip.role)!;
 		return {

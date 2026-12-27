@@ -47,6 +47,36 @@ void loop() {
   delay(10);
 }`;
 
+/** A knob on a Nano, sent by serial to a Mega: the Nano's half. */
+export const REMOTE_SKETCH = `// Remote knob: the potentiometer on A7, sent on TX as one byte.
+
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  Serial.write(analogRead(A7) / 4);   // 0-1023 in, 0-255 out
+  delay(25);
+}`;
+
+/** And the Mega's, which has a serial port for the Nano and one for the monitor. */
+export const RECEIVER_SKETCH = `// Remote dimmer: a byte from the Nano on Serial1 sets the brightness
+// of the LED on pin 44. Serial stays free for the monitor.
+// An Uno has no Serial1 and no pin 44.
+
+void setup() {
+  Serial.begin(9600);    // USB
+  Serial1.begin(9600);   // pins 18 (TX) and 19 (RX)
+}
+
+void loop() {
+  if (Serial1.available()) {
+    int level = Serial1.read();
+    analogWrite(44, level);
+    Serial.println(level);
+  }
+}`;
+
 /** A MAX7219 8×8 matrix on the SPI, with LedControl's set-up words written directly. */
 export const MATRIX_SKETCH = `// A MAX7219 8x8 matrix on the SPI: DIN on 11, CLK on 13, CS on 10.
 // Shows a smiley and a heart, half a second each.

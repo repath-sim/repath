@@ -11,7 +11,8 @@
 import type { Rect, Vec2 } from '../canvas/geometry';
 import type { Painter } from '../canvas/painter';
 import { voltageColour } from '../schematic/animate';
-import { labelPlacement, labelPosition, symbolPaths, type SymbolPaths, type Theme } from '../schematic/draw';
+import { labelPlacement, labelPosition, type SymbolPaths, type Theme } from '../schematic/draw';
+import type { BoardShape } from '../schematic/chips';
 import { CHAR, CRACK, drawBoardLights, drawFace, drawLight, drawPixel, pixelsAt, writeSpeed, type FaceView } from '../schematic/dynamic';
 import { MOTOR_KIND } from '../schematic/motor';
 import type { LcdFrame } from '../schematic/lcd';
@@ -29,7 +30,7 @@ import { diodeCase } from './diode';
 import { boardPlace, footprintOf } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
-import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf, type Module } from './modules';
+import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK } from './colours';
 import { BUTTON, DISC, LED, RESISTOR, TO92, TRIMMER, stands } from './bodies';
 import { paintBoardPrint } from './print';
@@ -262,19 +263,19 @@ export function markEnd(painter: Painter, view: BreadboardView, end: LegEnd, col
 	painter.rect({ x: at.x - half, y: at.y - half, w: 2 * half, h: 2 * half }, undefined, { color: colour, width: 2 });
 }
 
-const modulePathsByKind = new Map<string, SymbolPaths>();
+const holderPathsByKind = new Map<string, SymbolPaths>();
 
-/** A module's own drawing, the size it is beside a board: made once. */
-function modulePaths(kind: string, module: Module): SymbolPaths {
-	const known = modulePathsByKind.get(kind);
+/** The drawing of a part that holds sockets, the size it is beside a board: made once. */
+function holderPaths(kind: string, shape: BoardShape): SymbolPaths {
+	const known = holderPathsByKind.get(kind);
 	if (known) return known;
 	const stroke = new Path2D();
 	const fill = new Path2D();
-	for (const shape of boardSymbol(module).shapes) {
-		if (shape.kind === 'path') (shape.fill ? fill : stroke).addPath(new Path2D(shape.d));
+	for (const line of boardSymbol(shape, true).shapes) {
+		if (line.kind === 'path') (line.fill ? fill : stroke).addPath(new Path2D(line.d));
 	}
 	const paths = { stroke, fill, hasFill: true };
-	modulePathsByKind.set(kind, paths);
+	holderPathsByKind.set(kind, paths);
 	return paths;
 }
 
@@ -334,12 +335,14 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 	const scale = painter.viewport.scale;
 	const colour = partMark(view, instance.id) ?? theme.symbol;
 	const module = moduleOf(lookOf(instance));
-	const paths = module ? modulePaths(lookOf(instance), module) : symbolPaths(instance.kind, instance.params, 0);
+	const shape = holderShape(lookOf(instance));
+	if (!shape) return;
+	const paths = holderPaths(lookOf(instance), shape);
 	painter.transformed(at, 0, () => {
 		painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
 		if (paths.hasFill) painter.fillPath(paths.fill, { color: colour });
 	});
-	const { labels } = module ? boardSymbol(module) : symbolGeometry(instance.kind, instance.params);
+	const { labels } = boardSymbol(shape);
 	for (const label of labels) {
 		const place = labelPosition(label, 0);
 		painter.text(

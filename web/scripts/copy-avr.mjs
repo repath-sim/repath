@@ -41,11 +41,11 @@ if (compilerUrl.trim()) {
 	process.exit(0);
 }
 
-const RELEASE_VERSION = '1.0.0';
+const RELEASE_VERSION = '1.1.0';
 const RELEASE_TAG = `v${RELEASE_VERSION}`;
 const ARCHIVE_NAME = `avr-toolchain-wasm-${RELEASE_VERSION}.tar.gz`;
 const RELEASE_URL = `https://github.com/repath-sim/avr-toolchain-wasm/releases/download/${RELEASE_TAG}/${ARCHIVE_NAME}`;
-const ARCHIVE_SHA256 = '849496c2e1f8542cf79d0981dc31bb50e7896b1fc1c7944cf5a0b4a799ed3f9c';
+const ARCHIVE_SHA256 = 'f8112d1843977ec06b4e5eb59762cd61d703a3036a11684386e75afcbda4961a';
 
 const cacheDir = join(web, '.cache', 'avr');
 const cachedArchive = join(cacheDir, ARCHIVE_NAME);

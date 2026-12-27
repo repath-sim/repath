@@ -52,15 +52,15 @@ A circuit is named parts, and what each of their pins is on.
 - \`jumpers\` is for a board you have in front of you: \`[{ "from": "a4", "to": "U1.D13", "colour": "blue" }]\`. Then every leg needs its hole, and the board is exactly as you say, its mistakes included. If you give \`pins\` too, they are compared with the board.
 - Holes are \`a1\` to \`j63\`. Holes a to e of a column are joined, and so are f to j. The rails are \`top+1\` to \`top+50\`, \`top-\`, \`bottom+\` and \`bottom-\`.
 - A breadboard keeps no net names. A net is then called by one of its pins, such as \`V(U1.D13)\`.
-- An \`ic:ArduinoNano\` has pins, not sockets: it plugs in across the channel, and a jumper goes in a hole beside its pin. An Uno lies beside the board.
-- 0 V is the GND of the Uno or the Nano, or else the minus of the first battery.
+- An \`ic:ArduinoNano\` has pins, not sockets: it plugs in across the channel, and a jumper goes in a hole beside its pin. An Uno or an \`ic:ArduinoMega\` lies beside the board.
+- 0 V is the GND of the Arduino, or else the minus of the first battery.
 
 ## Programs
 
-- An Uno or a Nano does nothing until program_chip gives it a sketch. The circuit is written first, and the sketch after.
+- An Arduino does nothing until program_chip gives it a sketch. The circuit is written first, and the sketch after.
 - The program stays through edits. Writing the whole circuit again removes it.
-- A run is 1 s when there is an Uno or a Nano, unless \`stop\` says otherwise. Make the times in a sketch short: \`delay(50)\` shows ten blinks in that second.
-- What the sketch prints with \`Serial\` is in the answer of simulate, under \`chips\`.
+- A run is 1 s when there is an Arduino, unless \`stop\` says otherwise. Make the times in a sketch short: \`delay(50)\` shows ten blinks in that second.
+- What the sketch prints with \`Serial\` is in the answer of simulate, under \`chips\`. A Mega's \`Serial1\` to \`Serial3\` are there too, in \`other_serial\`.
 
 ## Changing a circuit
 
