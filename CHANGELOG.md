@@ -28,6 +28,15 @@ can hold a limit at the worst case, and a gain or phase read at one frequency is
 now worked out there, not read between points of the sweep.
 ([#000](https://github.com/repath-sim/repath/pull/000))
 
+### 27 December 2026 — Automatic baud finds the right rate
+
+**Decoding a sketch's serial port reads its text again.** Automatic baud took
+the microsecond before the sketch drives TX for a bit, picked 1000000 and read
+every byte as a break. It now takes the rate that most of what is on the line
+fits, so one short pulse does not set it, and it corrects itself as more bytes
+arrive.
+([#209](https://github.com/repath-sim/repath/pull/209))
+
 ### 27 December 2026 — How much noise a circuit makes
 
 **There is a Noise analysis.** Choose it beside Transient and Frequency. For each

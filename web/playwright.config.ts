@@ -1,4 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 /**
  * The browser checks: the built site, served the way it is deployed, driven by
@@ -10,8 +12,15 @@ import { defineConfig, devices } from '@playwright/test';
  * checks exist for were in the shipped bundle.
  */
 
-/** Fixed rather than picked: a port that moves cannot be reused by a second run. */
-const PORT = 5202;
+/**
+ * A port of this checkout's own, taken from where it is, so that several
+ * worktrees can run these at once. `E2E_PORT` names another, and tells the
+ * specs which one it is.
+ */
+const PORT =
+	Number(process.env.E2E_PORT) ||
+	20_000 + (createHash('sha1').update(fileURLToPath(import.meta.url)).digest().readUInt16BE(0) % 10_000);
+process.env.E2E_PORT = String(PORT);
 const CI = !!process.env.CI;
 
 export default defineConfig({
@@ -61,7 +70,9 @@ export default defineConfig({
 		// is deployed. Bound to 127.0.0.1 only, by the config it is given.
 		command: `npx vite preview --config e2e.vite.config.ts --port ${PORT} --strictPort`,
 		url: `http://127.0.0.1:${PORT}`,
-		reuseExistingServer: !CI,
+		// Never a server that is already there: it may serve another build. A port
+		// in use stops the run and says so.
+		reuseExistingServer: false,
 		timeout: 60_000
 	}
 });

@@ -10,13 +10,18 @@ import {
 	decodeI2c,
 	decodeSpi,
 	decodeUart,
+	levelLengths,
 	noMark,
-	shortestLevel,
+	noTiming,
 	type Mark,
-	type Row
+	type Row,
+	type Timing
 } from './decode';
 import { ROLES, type DecodeSettings, type Role } from './settings';
 import { completeLines } from './span';
+
+/** The level lengths a UART's rate is judged by: the newest. */
+const TIMED = 1000;
 
 type Run = Pick<TransientRun, 'time' | 'digital' | 'bursts' | 'netNames'>;
 type Edges = Pick<Capture, 'completeSince' | 'drawnSince' | 'openingState'>;
@@ -35,9 +40,10 @@ export class Reader {
 	private capture: Edges | null = null;
 	private nets = '';
 	private end = -1;
-	/** Of a UART with no rate set: its shortest level so far, and how far that has been looked. */
-	private shortest = Infinity;
-	private measured: Partial<Record<Role, number>> = {};
+	/** Of a UART with no rate set: how long its levels lasted, how far each line is timed, and the rate they give. */
+	private lengths: number[] = [];
+	private timings: Partial<Record<Role, Timing>> = {};
+	private found: number | null = null;
 
 	constructor(private readonly settings: DecodeSettings) {}
 
@@ -47,8 +53,9 @@ export class Reader {
 		this.end = -1;
 		this.from = 0;
 		this.moving = false;
-		this.shortest = Infinity;
-		this.measured = {};
+		this.lengths = [];
+		this.timings = {};
+		this.found = null;
 		this.baud = undefined;
 	}
 
@@ -125,16 +132,8 @@ export class Reader {
 
 	private uart(run: Run, capture: Edges | null, nets: Array<{ role: Role; net: number }>, to: number) {
 		if (nets.length === 0) return;
-		if (this.settings.baud === 0) {
-			for (const { role, net } of nets) {
-				// From the edge before the last one looked at: the level across the seam counts.
-				const { lines } = completeLines(run, capture, [{ role, net }], false, this.measured[role]);
-				const { events } = lines[role]!;
-				this.shortest = Math.min(this.shortest, shortestLevel(events));
-				this.measured[role] = events.at(-2)?.time ?? this.measured[role];
-			}
-		}
-		const baud = this.settings.baud || baudOf(this.shortest) || 9600;
+		if (this.settings.baud === 0) this.time(run, capture, nets);
+		const baud = this.settings.baud || this.found || 9600;
 		// Another rate reads everything another way.
 		if (baud !== this.baud) {
 			this.rows = [];
@@ -145,5 +144,20 @@ export class Reader {
 			const read = this.next(index, role === 'tx' ? 'TX' : 'RX', run, capture, [{ role, net }]);
 			decodeUart(read.lines[role]!, this.settings, baud, { from: this.from, to }, read.row.frames, read.mark);
 		});
+	}
+
+	/** Time what is new on the lines, and judge the rate again where something was. */
+	private time(run: Run, capture: Edges | null, nets: Array<{ role: Role; net: number }>) {
+		const before = this.lengths.length;
+		for (const { role, net } of nets) {
+			const timing = (this.timings[role] ??= noTiming());
+			const { lines, from } = completeLines(run, capture, [{ role, net }], false, Math.max(0, timing.seen));
+			// Edges were let go before they were timed: what was under way cannot be.
+			if (from > timing.seen) Object.assign(timing, noTiming());
+			levelLengths(lines[role]!, timing, this.lengths);
+		}
+		if (this.lengths.length === before) return;
+		this.lengths.splice(0, this.lengths.length - TIMED);
+		this.found = baudOf(this.lengths);
 	}
 }
