@@ -61,7 +61,12 @@ export class Moving {
 			window: this.span,
 			rate: 1 / this.slowed,
 			speed: 1,
-			operated: operatedAt(schematic.instances, now, subject.operationsOf ?? (() => []))
+			operated: operatedAt(schematic.instances, now, subject.operationsOf ?? (() => [])),
+			playing: running,
+			clock: now * this.slowed,
+			// Nothing on the page burns.
+			burnouts: NONE,
+			quiet: true
 		});
 		const view: DynamicView = {
 			schematic,
