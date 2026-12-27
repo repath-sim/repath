@@ -4048,8 +4048,8 @@ export const EXAMPLES: Example[] = [
 		name: 'A filter on the bench',
 		description:
 			'A signal generator and a multimeter on an RC low-pass at its corner: 151.5 Hz for 1 kΩ, the 50 Ω of the generator and 1 µF. The generator makes 5 V peak to peak, which is 1.768 V RMS, and the meter reads 1.250 V AC across the capacitor, 3 dB down. Frequency draws the Bode plot.',
-		// Two periods on the screen: fine enough a step for the last digit of the meter.
-		stopTime: 13.2e-3,
+		// One period on the screen: the step is then fine enough to hold the meter's last digit.
+		stopTime: 6.6e-3,
 		frequencyRange: { start: 1, stop: 10e3 },
 		build: () =>
 			build(
