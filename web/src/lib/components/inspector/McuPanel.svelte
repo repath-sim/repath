@@ -249,7 +249,7 @@
 				})}
 			</p>
 		{/if}
-		<!-- Turned over, so that the newest line stays in view with nothing scrolling it: a scroll closes any list that is open. -->
+		<!-- Turned over, so that the newest line stays in view with nothing scrolling it. -->
 		<pre
 			aria-label={t('Serial output')}
 			class="m-0 flex max-h-40 min-h-12 flex-col-reverse overflow-auto rounded-control border border-border bg-canvas px-2 py-1.5 font-mono text-3xs leading-normal whitespace-pre-wrap break-all text-fg"><span class="mb-auto">{log?.text[port] ?? ''}</span></pre>

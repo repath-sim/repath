@@ -24,6 +24,14 @@ oscillator that was 8.6 % out is 2.1 %. The simulator gives such a circuit more
 steps a cycle; every built-in example runs as before.
 ([#213](https://github.com/repath-sim/repath/pull/213))
 
+### 27 December 2026 — A list stays open while the circuit runs
+
+**You can pick from a list during a run.** A list closed as soon as anything
+else on the page scrolled, such as the decoded bytes following the newest, so
+the baud rate of the decoder could not be chosen while it read. A list now
+closes on a scroll only when that moves what it hangs from.
+([#212](https://github.com/repath-sim/repath/pull/212))
+
 ### 27 December 2026 — The worst case of your part tolerances
 
 **Find how low and how high a result can go.** A random sweep shows a spread,
