@@ -277,18 +277,18 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 	tool({
 		name: 'program_chip',
 		title: 'Program an Arduino',
-		description: `Put a program in an Arduino Uno, Nano or Mega 2560, or an ATmega328P: an Arduino sketch, compiled here, or a compiled HEX file.
+		description: `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a sketch, compiled here, or a HEX file.
 Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute. If the fault is still_compiling, make the same call again. If it does not compile, nothing is written and the fault has the compiler's messages.`,
 		input: z.strictObject({
 			file: File,
 			revision: Revision,
-			part: z.string().max(100).optional().describe('The chip. Example: "U1". Needed only if there is more than one'),
+			part: z.string().max(100).optional().describe('The chip. Example: "U1". Only if there is more than one'),
 			sketch: z.string().max(200_000).optional().describe('Arduino C++, with setup() and loop()'),
 			hex: z.string().max(750_000).optional().describe('Intel HEX. Give this or sketch')
 		}),
 		output: Saved.extend({
 			part: z.string(),
-			bytes: z.number().describe('Flash used. A Mega has 262144, the others 32768'),
+			bytes: z.number().describe('Flash used'),
 			compiler: z.string().optional().describe('What the compiler warned of')
 		}),
 		repeats: true,
@@ -392,7 +392,7 @@ limits says if the circuit does what it must. Example: [{"signal": "V(out)", "mi
 						stopped: z.object({ reason: z.string(), time_s: z.number() }).optional()
 					})
 				),
-				'Of each chip: serial, the end of what it printed; other_serial, the same of Serial1 to Serial3; notices, what it used that is not simulated; stopped, if it crashed'
+				'Of each chip: serial, the end of what it printed; other_serial, the same of Serial1 to 3; notices, what it used that is not simulated; stopped, if it crashed'
 			).optional(),
 			burned_out: inWords(
 				z.array(z.object({ part: z.string(), time_s: z.number(), peak_a: z.number(), rated_a: z.number() })),
