@@ -131,6 +131,12 @@ being watched through. Below a noise floor derived from floating-point precision
 estimate is ignored — a straight line's third divided difference is rounding error
 amplified by `1/h³`, and steering by it would collapse the timestep for no reason.
 
+That estimate bounds one step, and the trapezoidal rule's error on an oscillator is its
+period, which adds up cycle after cycle. So a charge or flux that is seen to ring — round
+turning points, half cycles alike in length and size — also gets fifty steps a cycle, what
+a sine source asks for. A tank of 1 mH and 1 µF used to run 0.8 % slow and be a fifth of
+its swing out after 25 cycles; it is now 0.15 % and 5 %.
+
 The loop never steps *over* a discontinuity. Before each step it takes the minimum
 of the error budget, the shortest feature of any source waveform, the next waveform
 corner, the next digital event, and the end of any digital-to-analog ramp in flight.

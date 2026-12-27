@@ -15,6 +15,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — A ringing circuit keeps its time
+
+**An LC tank, a filter or a crystal now rings at the right frequency.** It ran
+0.8 % slow: after 25 cycles the trace was a fifth of its swing away from the
+truth. It now runs 0.15 % slow and stays within 5 %. A Colpitts oscillator that
+was 8.6 % out is 2.1 %. The simulator gives such a circuit more steps a cycle;
+every built-in example runs as before.
+
 ### 27 December 2026 — The worst case of your part tolerances
 
 **Find how low and how high a result can go.** A random sweep shows a spread,

@@ -32,6 +32,104 @@ impl Default for Tolerances {
     }
 }
 
+/// Steps a cycle of something that rings is given, the same as a sine source
+/// asks for, so that a circuit such a source drives is stepped as it was.
+const STEPS_PER_CYCLE: f64 = 50.0;
+
+/// How alike two half cycles have to be to count as an oscillation that lasts:
+/// the ratio of their swings, for a Q of about 7 and up, and of their lengths.
+const SWINGS_ALIKE: std::ops::RangeInclusive<f64> = 0.8..=1.25;
+const LENGTHS_ALIKE: std::ops::RangeInclusive<f64> = 0.67..=1.5;
+
+/// The share of a half cycle's mean slope that the slope next to a turning
+/// point stays under when the turn is a sine's and not a corner or the elbow
+/// of an exponential.
+const ROUND_TURN: f64 = 0.75;
+
+/// What a trace has seen of its own oscillation.
+///
+/// The truncation error bounds one step, and the trapezoidal rule's is a phase
+/// error: it adds up cycle after cycle. At the default tolerances a tank got
+/// twenty steps a cycle, ran 0.8 % slow and was a fifth of its swing out after
+/// 25 cycles. So a state seen to ring is stepped by the cycle as well.
+#[derive(Debug, Clone, Copy, Default)]
+struct Ring {
+    /// Which way the value last moved: 1, -1, or 0 before it has.
+    direction: f64,
+    /// The furthest sample in that direction, and the slope into it.
+    extreme: (f64, f64, f64),
+    /// The slope out of the extreme.
+    leaving: f64,
+    /// The last turning point, and the slope out of it.
+    turn: Option<(f64, f64, f64)>,
+    /// Samples taken since it.
+    samples: u32,
+    /// Length and swing of the half cycle that ended at it, if that was round.
+    half: Option<(f64, f64)>,
+    /// The period, while the state rings.
+    period: Option<f64>,
+}
+
+impl Ring {
+    /// Take the sample `(t, v)` that follows `(t0, v0)`. A move smaller than
+    /// `floor` turns nothing.
+    fn push(&mut self, (t0, v0): (f64, f64), (t, v): (f64, f64), floor: f64) {
+        let slope = (v - v0) / (t - t0);
+        self.samples = self.samples.saturating_add(1);
+        if self.direction == 0.0 {
+            if (v - v0).abs() > floor {
+                self.direction = (v - v0).signum();
+                self.extreme = (t, v, slope);
+            }
+        } else if (v - self.extreme.1) * self.direction >= 0.0 {
+            self.extreme = (t, v, slope);
+            self.leaving = 0.0;
+        } else {
+            if self.leaving == 0.0 {
+                self.leaving = slope;
+            }
+            if (v - self.extreme.1).abs() > floor {
+                self.turned();
+                self.direction = -self.direction;
+                self.extreme = (t, v, slope);
+                self.leaving = 0.0;
+            }
+        }
+        // Stopped, or no longer the same oscillation.
+        if let (Some((at, ..)), Some((half, _))) = (self.turn, self.half)
+            && t - at > LENGTHS_ALIKE.end() * half
+        {
+            self.half = None;
+            self.period = None;
+        }
+    }
+
+    fn turned(&mut self) {
+        let (at, value, arriving) = self.extreme;
+        let round = self.turn.and_then(|(from, start, departing)| {
+            let (length, swing) = (at - from, (value - start).abs());
+            let limit = ROUND_TURN * swing / length;
+            (departing.abs() < limit && arriving.abs() < limit && self.samples >= 4)
+                .then_some((length, swing))
+        });
+        self.period = match (self.half, round) {
+            (Some((length, swing)), Some((l, s)))
+                if LENGTHS_ALIKE.contains(&(l / length)) && SWINGS_ALIKE.contains(&(s / swing)) =>
+            {
+                Some(l + length)
+            }
+            _ => None,
+        };
+        self.half = round;
+        self.turn = Some((at, value, self.leaving));
+        self.samples = 0;
+    }
+
+    fn step(&self) -> f64 {
+        self.period.map_or(f64::INFINITY, |period| period / STEPS_PER_CYCLE)
+    }
+}
+
 /// Rolling window of the last four accepted `(time, value)` samples.
 #[derive(Debug, Clone)]
 pub struct Trace {
@@ -41,12 +139,17 @@ pub struct Trace {
     /// twice, and this stands for the difference between the two.
     slope: f64,
     filled: usize,
+    ring: Ring,
+    /// The largest value the state has had.
+    peak: f64,
     tol: Tolerances,
 }
 
 impl Default for Trace {
     fn default() -> Self {
-        Self { t: [0.0; 4], v: [0.0; 4], slope: 0.0, filled: 0, tol: Tolerances::default() }
+        let ring = Ring::default();
+        let tol = Tolerances::default();
+        Self { t: [0.0; 4], v: [0.0; 4], slope: 0.0, filled: 0, ring, peak: 0.0, tol }
     }
 }
 
@@ -57,6 +160,14 @@ impl Trace {
 
     /// Record an accepted sample. Index 0 is always the most recent.
     pub fn push(&mut self, time: f64, value: f64) {
+        if self.filled > 0 && time > self.t[0] {
+            // A swing inside what one step may err by is not worth a cycle's
+            // worth of steps: the last of a ring that has died away, or the
+            // solver's own noise on a winding with nothing left in it.
+            let floor = self.tol.trtol * self.tol.reltol * self.peak + self.tol.chgtol;
+            self.ring.push((self.t[0], self.v[0]), (time, value), floor);
+        }
+        self.peak = self.peak.max(value.abs());
         self.t.rotate_right(1);
         self.v.rotate_right(1);
         self.t[0] = time;
@@ -128,6 +239,11 @@ impl Trace {
     /// divided difference overstates that rule's error; backward Euler's error
     /// is exactly what it says, and gets no such allowance.
     pub fn suggested_step_for(&self, integration: Integration) -> f64 {
+        self.truncation_step(integration).min(self.ring.step())
+    }
+
+    /// Largest next step by the error of one step alone.
+    fn truncation_step(&self, integration: Integration) -> f64 {
         let (order, allowance) = match integration {
             Integration::Trapezoidal => (3, self.tol.trtol),
             Integration::BackwardEuler => (2, 1.0),
@@ -166,6 +282,8 @@ impl Trace {
         self.v[1] = self.v[0];
         self.slope = slope;
         self.filled = 2;
+        // What rang before the corner was another curve.
+        self.ring = Ring::default();
     }
 
     /// Largest next step under `integration` were `(time, value)` the newest
@@ -321,6 +439,69 @@ mod tests {
         let be = tr.suggested_step_for(Integration::BackwardEuler);
         assert!((be / expected - 1.0).abs() < 0.05, "{be} s, not {expected} s");
         assert!(be < tr.suggested_step_for(Integration::Trapezoidal) / 3.0);
+    }
+
+    /// Four cycles of `f(turns)`, `per_cycle` samples to a cycle of 1 ms.
+    fn cycles(f: impl Fn(f64) -> f64, per_cycle: usize) -> Trace {
+        let mut tr = Trace::default();
+        for k in 0..=4 * per_cycle {
+            let turns = k as f64 / per_cycle as f64;
+            tr.push(turns * 1e-3, 1e-6 * f(turns));
+        }
+        tr
+    }
+
+    fn sine(turns: f64) -> f64 {
+        (std::f64::consts::TAU * turns).cos()
+    }
+
+    /// Twenty samples a cycle is what the truncation error alone settles for.
+    #[test]
+    fn an_oscillation_that_lasts_is_stepped_by_its_cycle() {
+        for q in [1e9, 100.0, 15.0] {
+            let tr = cycles(|t| sine(t) * (-std::f64::consts::PI * t / q).exp(), 20);
+            let step = tr.suggested_step();
+            assert!((step / (1e-3 / 50.0) - 1.0).abs() < 0.11, "Q {q}: {step} s");
+        }
+    }
+
+    #[test]
+    fn what_only_goes_up_and_down_is_left_to_the_truncation_error() {
+        // A ring that is gone in a few cycles has no time to drift.
+        let damped = |t: f64| sine(t) * (-std::f64::consts::PI * t / 3.0).exp();
+        let triangle = |t: f64| (2.0 * (t - (t + 0.5).floor())).abs();
+        // A capacitor taken between a third and two thirds of a supply, as a
+        // 555's is: two exponential elbows for turning points.
+        let relaxation = |t: f64| {
+            let phase = t.fract();
+            let up = 1.0 - 2.0 / 3.0 * (-2.0 * phase * 2f64.ln()).exp();
+            if phase < 0.5 { up } else { 2.0 / 3.0 * (-2.0 * (phase - 0.5) * 2f64.ln()).exp() }
+        };
+        for (name, tr) in [
+            ("damped", cycles(damped, 20)),
+            ("triangle", cycles(triangle, 20)),
+            ("relaxation", cycles(relaxation, 20)),
+        ] {
+            assert_eq!(tr.ring.period, None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_ring_that_has_died_away_costs_nothing() {
+        let mut tr = cycles(sine, 20);
+        assert!(tr.ring.period.is_some());
+        for k in 81..=160 {
+            let t = k as f64 / 20.0;
+            tr.push(t * 1e-3, 1e-9 * sine(t));
+        }
+        assert_eq!(tr.ring.period, None);
+    }
+
+    #[test]
+    fn a_corner_forgets_what_rang_before_it() {
+        let mut tr = cycles(sine, 20);
+        tr.restart(0.0);
+        assert_eq!(tr.ring.period, None);
     }
 
     #[test]
