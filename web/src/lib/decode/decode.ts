@@ -72,18 +72,43 @@ function* instants(lines: ReadonlyArray<Line | undefined>) {
 	}
 }
 
-export function decodeI2c(scl: Line, sda: Line): Frame[] {
-	const frames: Frame[] = [];
-	let open = false;
+/**
+ * Where a decoder may go on from as more of a run comes in: the last instant it
+ * had no word half read, how many frames it had then, and what it knew.
+ */
+export interface Mark {
+	at: number;
+	count: number;
+	/** Of I²C: inside a transfer, what it is for, and when SCL last rose. */
+	open: boolean;
+	first: boolean;
+	read: boolean;
+	rose: number;
+}
+
+export const noMark = (at = -Infinity): Mark => ({ at, count: 0, open: false, first: false, read: false, rose: 0 });
+
+/**
+ * Each decoder appends to `frames` what the lines say. Given a `mark`, the
+ * lines are the ones after it, `frames` those it counted, and it is moved on.
+ */
+export function decodeI2c(scl: Line, sda: Line, frames: Frame[] = [], mark = noMark()): Frame[] {
+	let open = mark.open;
 	/** The next byte is an address. */
-	let first = false;
-	let read = false;
+	let first = mark.first;
+	let read = mark.read;
 	let bits = 0;
 	let word = 0;
 	let ack = false;
 	let began = 0;
-	let rose = 0;
+	let rose = mark.rose;
+	const keep = (at: number) => {
+		if (bits === 0) Object.assign(mark, { at, count: frames.length, open, first, read, rose });
+	};
+	let previous = mark.at;
 	for (const { time, before, after } of instants([scl, sda])) {
+		if (previous > mark.at) keep(previous);
+		previous = time;
 		const [clock, data] = after;
 		if (before[0] === 1 && clock === 1 && before[1] !== data && before[1] !== null && data !== null) {
 			// SDA moves while SCL is high: the start or the end of a transfer. The one
@@ -130,6 +155,7 @@ export function decodeI2c(scl: Line, sda: Line): Frame[] {
 			bits = 0;
 		}
 	}
+	if (previous > mark.at) keep(previous);
 	return frames;
 }
 
@@ -138,9 +164,10 @@ const PAUSE = 2.5;
 
 export function decodeSpi(
 	lines: { sck: Line; mosi?: Line; miso?: Line; cs?: Line },
-	{ mode, order }: Pick<DecodeSettings, 'mode' | 'order'>
+	{ mode, order }: Pick<DecodeSettings, 'mode' | 'order'>,
+	frames: Frame[] = [],
+	mark = noMark()
 ): Frame[] {
-	const frames: Frame[] = [];
 	// CPOL and CPHA alike sample on the rising edge: modes 0 and 3.
 	const onRise = mode === 0 || mode === 3;
 	/** The bits of the byte so far: when each was taken, and what the data lines had. */
@@ -155,7 +182,13 @@ export function decodeSpi(
 	const word = (line: 1 | 2) =>
 		taken.reduce((value, bits, k) => (order === 'msb' ? (value << 1) | bits[line] : value | (bits[line] << k)), 0);
 
+	let previous = mark.at;
+	const keep = () => {
+		if (taken.length === 0 && previous > mark.at) Object.assign(mark, { at: previous, count: frames.length });
+	};
 	for (const { time, before, after } of instants([lines.sck, lines.mosi, lines.miso, lines.cs])) {
+		keep();
+		previous = time;
 		if (lines.cs && before[3] !== after[3]) {
 			if (after[3] === 1) cut(time);
 			else taken = [];
@@ -187,6 +220,7 @@ export function decodeSpi(
 		});
 		taken = [];
 	}
+	keep();
 	return frames;
 }
 
@@ -199,14 +233,20 @@ export const BAUD_RATES = [
  * a standard rate where it is within 4 % of one: an Uno's 115200 is 2 % fast.
  */
 export function detectBaud(lines: ReadonlyArray<Line | undefined>): number | null {
+	return baudOf(Math.min(...lines.map((line) => (line ? shortestLevel(line.events) : Infinity))));
+}
+
+/** The shortest a level of these lasted: not counting what is too short to be a bit. */
+export function shortestLevel(events: readonly DigitalTransition[]): number {
 	let shortest = Infinity;
-	for (const line of lines) {
-		if (!line) continue;
-		for (let k = 1; k < line.events.length; k++) {
-			const gap = line.events[k].time - line.events[k - 1].time;
-			if (gap > 2e-7 && gap < shortest) shortest = gap;
-		}
+	for (let k = 1; k < events.length; k++) {
+		const gap = events[k].time - events[k - 1].time;
+		if (gap > 2e-7 && gap < shortest) shortest = gap;
 	}
+	return shortest;
+}
+
+export function baudOf(shortest: number): number | null {
 	if (shortest === Infinity) return null;
 	const rate = 1 / shortest;
 	const near = BAUD_RATES.reduce((best, r) => (Math.abs(r - rate) < Math.abs(best - rate) ? r : best));
@@ -218,9 +258,11 @@ export function decodeUart(
 	{ bits, parity, stop }: Pick<DecodeSettings, 'bits' | 'parity' | 'stop'>,
 	baud: number,
 	/** How far the lines are known, and where what is kept of them begins. */
-	span: { from: number; to: number }
+	span: { from: number; to: number },
+	frames: Frame[] = [],
+	mark = noMark()
 ): Frame[] {
-	const frames: Frame[] = [];
+	const keep = (at: number) => Object.assign(mark, { at, count: frames.length });
 	const bit = 1 / baud;
 	const { events, opening } = line;
 	const at = (time: number) => {
@@ -235,6 +277,8 @@ export function decodeUart(
 		const was = level(k === 0 ? opening : events[k - 1].state);
 		// A start bit: the line falls from idle, and is still low half a bit later.
 		if (level(events[k].state) !== 0 || was !== 1 || at(start + bit / 2) !== 0) {
+			// One whose half bit is still to come may yet be a start.
+			if (start + bit / 2 <= span.to) keep(start);
 			k++;
 			continue;
 		}
@@ -260,6 +304,7 @@ export function decodeUart(
 		};
 		// What the memory begins in the middle of reads as a fault and is none.
 		if (!(framing && frames.length === 0 && start - span.from < length * bit)) frames.push(frame);
+		keep(stops);
 		k = firstAfter(events, stops);
 	}
 	return frames;

@@ -16,7 +16,9 @@ export function completeLines(
 	capture: Pick<Capture, 'completeSince' | 'drawnSince' | 'openingState'> | null,
 	nets: ReadonlyArray<{ role: Role; net: number }>,
 	/** The lines are on the wires only while they are looked at, as I²C's are. */
-	drawn = false
+	drawn = false,
+	/** Where reading has got to: what is up to here is not asked for again. */
+	after = 0
 ): { lines: Lines; from: number; to: number } {
 	const from = Math.max(
 		0,
@@ -28,13 +30,14 @@ export function completeLines(
 			)
 		)
 	);
+	const start = Math.max(from, after);
 	const lines: Lines = {};
 	for (const { role, net } of nets) {
 		let events = run.digital[net];
 		let opening = capture?.openingState(net) ?? 'unknown';
-		if (from > 0) {
-			opening = levelAt(events, from, opening);
-			events = events.slice(firstAfter(events, from));
+		if (start > 0) {
+			opening = levelAt(events, start, opening);
+			events = events.slice(firstAfter(events, start));
 		}
 		lines[role] = { events, opening };
 	}
