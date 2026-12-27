@@ -14,6 +14,7 @@ use crate::element::{
 };
 use crate::linalg::LinearSystem;
 use crate::lte::Trace;
+use crate::noise::{Generator, NoiseCtx, NoiseKind};
 use serde::{Deserialize, Serialize};
 
 /// Everything about an op-amp that the first page of a datasheet tells you.
@@ -52,6 +53,13 @@ pub struct OpAmpModel {
     /// current in, a PNP one (an LM358, an LM324) pushes it out, and a source
     /// resistance turns the two into offsets of opposite sign.
     pub i_bias: f64,
+    /// Input noise voltage density, V/√Hz, and current density at each input,
+    /// A/√Hz. Zero makes none.
+    pub v_noise: f64,
+    pub i_noise: f64,
+    /// Where the voltage noise turns into 1/f, Hz: its density squared is
+    /// `v_noise²·(1 + noise_corner/f)`.
+    pub noise_corner: f64,
     pub v_max: f64,
     pub v_min: f64,
 }
@@ -66,6 +74,9 @@ impl Default for OpAmpModel {
             r_out: 75.0,
             v_os: 1e-3,
             i_bias: 80e-9,
+            v_noise: 20e-9,
+            i_noise: 0.0,
+            noise_corner: 0.0,
             v_max: 15.0,
             v_min: -15.0,
         }
@@ -486,6 +497,24 @@ impl Element for OpAmp {
         }
     }
 
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        // The data sheet's noise is referred to the inputs. A voltage in series
+        // with one is, at the gain node, a current of gm times it, so it goes
+        // silent with the part, as the signal does.
+        let gain_node = Some(self.first);
+        let into = self.op_gm * self.op_gm * self.model.v_noise * self.model.v_noise;
+        let corner = self.model.noise_corner.max(0.0) / ctx.hz();
+        let current = self.model.i_noise * self.model.i_noise;
+        for (kind, from, density) in [
+            (NoiseKind::Voltage, gain_node, into),
+            (NoiseKind::Flicker, gain_node, into * corner),
+            (NoiseKind::Current, node_index(self.np), current),
+            (NoiseKind::Current, node_index(self.nn), current),
+        ] {
+            out.push(Generator { kind, from, to: None, density });
+        }
+    }
+
     fn current(&self, x: &[f64]) -> Option<f64> {
         x.get(self.first + 1).copied()
     }
@@ -666,6 +695,11 @@ impl Element for Switch {
         sys.add_current(p, m, ieq);
 
         StampReport::CLEAN
+    }
+
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        let (p, m) = (node_index(self.p), node_index(self.m));
+        out.push(Generator::thermal(p, m, self.op_g.max(0.0), ctx.temp));
     }
 
     fn ac_stamp(&self, sys: &mut ComplexSystem, _ctx: &AcCtx) {

@@ -257,8 +257,36 @@ function diodeModel(instance: Instance): Record<string, unknown> {
 		cj0: num(instance, 'cj0', 4e-12),
 		tt: num(instance, 'tt', 5e-9),
 		bv: kind === 'zener' ? Math.abs(num(instance, 'breakdown', 5.1)) : null,
-		temp: 300.15
+		temp: 300.15,
+		...flicker(instance)
 	};
+}
+
+/** A part's flicker noise, where it was given any. */
+function flicker(instance: Instance): { kf?: number; af?: number } {
+	const kf = num(instance, 'kf', 0);
+	return kf > 0 ? { kf, af: num(instance, 'af', 1) } : {};
+}
+
+/** The engine's op-amp noise, which a netlist need not repeat. */
+const OPAMP_NOISE = { v_noise: 20e-9, i_noise: 0, noise_corner: 0 } as const;
+
+/** What of an op-amp's noise differs from the engine's own. */
+function opampNoise(noise: Partial<Record<keyof typeof OPAMP_NOISE, number>>) {
+	return Object.fromEntries(
+		Object.entries(noise).filter(([key, value]) => value !== OPAMP_NOISE[key as keyof typeof OPAMP_NOISE])
+	);
+}
+
+/**
+ * Flicker noise is over the gate's area, so a channel that has any needs a
+ * length: a level 1 part carries only W/L, over a length of one metre. SPICE's
+ * default of 100 µm stands in, at the same ratio.
+ */
+function sizedForNoise(card: unknown): unknown {
+	const model = card as Record<string, unknown>;
+	if (!(Number(model.kf) > 0) || model.l !== 1) return model;
+	return { ...model, w: Number(model.w) * 1e-4, l: 1e-4 };
 }
 
 
@@ -1060,6 +1088,7 @@ function compileFresh(
 						r_out: block.spec.rOut,
 						v_os: block.spec.vOs,
 						i_bias: block.spec.iBias,
+						...opampNoise({ v_noise: block.spec.vNoise, i_noise: block.spec.iNoise ?? 0 }),
 						...rails
 					});
 					break;
@@ -2397,6 +2426,7 @@ function compileFresh(
 						r_out: 1,
 						v_os: 0,
 						i_bias: 0,
+						v_noise: 0,
 						supply_plus: rail,
 						supply_minus: gnd,
 						headroom_high: 0,
@@ -2482,9 +2512,10 @@ function compileFresh(
 					drain: analogOf(instance, 'drain'),
 					gate: analogOf(instance, 'gate'),
 					source: analogOf(instance, 'source'),
-					model: withCard(
+					model: sizedForNoise(withCard(
 						instance,
 						{
+							...flicker(instance),
 							channel: instance.kind === 'nmos' ? 'n' : 'p',
 							vto: num(instance, 'vto', 2),
 							kp: num(instance, 'kp', instance.kind === 'nmos' ? NMOS_KP : PMOS_KP),
@@ -2500,7 +2531,7 @@ function compileFresh(
 						},
 						mosfetFromCard,
 						(m) => warnings.push(m)
-					)
+					))
 				});
 				break;
 			}
@@ -2522,7 +2553,8 @@ function compileFresh(
 							vaf: num(instance, 'vaf', 100),
 							cjc: num(instance, 'cjc', 3.6e-12),
 							tf: num(instance, 'tf', 301e-12),
-							temp: 300.15
+							temp: 300.15,
+							...flicker(instance)
 						},
 						bjtFromCard,
 						(m) => warnings.push(m)
@@ -2641,7 +2673,12 @@ function compileFresh(
 					slew: num(instance, 'slew', 0.5e6),
 					r_out: num(instance, 'r_out', 75),
 					v_os: num(instance, 'v_os', 1e-3),
-					i_bias: num(instance, 'i_bias', 80e-9)
+					i_bias: num(instance, 'i_bias', 80e-9),
+					...opampNoise({
+						v_noise: num(instance, 'v_noise', OPAMP_NOISE.v_noise),
+						i_noise: num(instance, 'i_noise', OPAMP_NOISE.i_noise),
+						noise_corner: num(instance, 'noise_corner', OPAMP_NOISE.noise_corner)
+					})
 				});
 				break;
 			case 'and':

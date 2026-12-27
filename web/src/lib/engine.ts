@@ -11,6 +11,7 @@ import init, {
 	lastFailure,
 	runDcSweep as dcSweep,
 	runFrequencySweep as sweep,
+	runNoise as noise,
 	version
 } from './wasm/repath.js';
 import type { LcdFrame } from './schematic/lcd';
@@ -20,6 +21,7 @@ import type { OledFrame } from './schematic/oled';
 import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
 import type { ServoFrame } from './schematic/servo';
+import type { NoiseRun } from './noise';
 
 /** The picture of an OLED that has not changed. */
 const NO_PIXELS = new Uint8Array(0);
@@ -687,6 +689,43 @@ export async function runFrequencySweep(
 			magnitude: meta.names.map((_, i) => run!.magnitude(i)),
 			phase: meta.names.map((_, i) => run!.phase(i)),
 			elapsedMs
+		};
+	} catch (cause) {
+		throw toEngineError(cause);
+	} finally {
+		run?.free();
+	}
+}
+
+/** The noise at the net `output` over a band, referred back to the source `input` too. */
+export async function runNoise(
+	netlist: unknown,
+	startHz: number,
+	stopHz: number,
+	output: string,
+	input?: string,
+	pointsPerDecade = 20,
+	/** Measured against this node rather than ground. */
+	outputMinus?: string
+): Promise<NoiseRun> {
+	await ensureEngine();
+
+	let run;
+	try {
+		const json = JSON.stringify(netlist);
+		run = noise(json, startHz, stopHz, pointsPerDecade, output, outputMinus, input);
+		const meta = JSON.parse(run.meta()) as {
+			total: number;
+			input_total: number | null;
+			contributions: NoiseRun['contributions'];
+		};
+		return {
+			frequencies: run.frequencies(),
+			output: run.output(),
+			input: run.input(),
+			total: meta.total,
+			inputTotal: meta.input_total,
+			contributions: meta.contributions
 		};
 	} catch (cause) {
 		throw toEngineError(cause);

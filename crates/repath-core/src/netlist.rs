@@ -274,6 +274,14 @@ pub enum Component {
         v_os: f64,
         #[serde(default = "default_i_bias")]
         i_bias: f64,
+        /// Input noise voltage and current densities, V/√Hz and A/√Hz, and the
+        /// frequency below which the voltage one rises as 1/f.
+        #[serde(default = "default_v_noise")]
+        v_noise: f64,
+        #[serde(default)]
+        i_noise: f64,
+        #[serde(default)]
+        noise_corner: f64,
         /// Supply nodes the rails follow, in place of `v_max` and `v_min`.
         #[serde(default)]
         supply_plus: Option<String>,
@@ -348,6 +356,10 @@ fn default_r_out() -> f64 {
 
 fn default_v_os() -> f64 {
     1e-3
+}
+
+fn default_v_noise() -> f64 {
+    OpAmpModel::default().v_noise
 }
 
 fn default_i_bias() -> f64 {
@@ -850,6 +862,7 @@ impl Netlist {
         }
 
         let mut circuit = Circuit::new();
+        circuit.temperature = self.temperature;
 
         for component in &self.components {
             self.add_component(&mut circuit, component)?;
@@ -1036,6 +1049,9 @@ impl Netlist {
                 r_out,
                 v_os,
                 i_bias,
+                v_noise,
+                i_noise,
+                noise_corner,
                 supply_plus,
                 supply_minus,
                 headroom_high,
@@ -1044,6 +1060,9 @@ impl Netlist {
                 let (o, p, n) =
                     (self.node(c, output), self.node(c, input_plus), self.node(c, input_minus));
                 let model = OpAmpModel {
+                    v_noise: *v_noise,
+                    i_noise: *i_noise,
+                    noise_corner: *noise_corner,
                     gain: *gain,
                     gbw: *gbw,
                     slew: *slew,

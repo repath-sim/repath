@@ -29,6 +29,8 @@ const INTERNAL_COMPARATOR: OpAmpSpec = {
 	rOut: 100,
 	vOs: 0,
 	iBias: 0,
+	// It drives logic: there is no noise figure to have.
+	vNoise: 0,
 	swing: { fixed: [0, 5] }
 };
 
@@ -49,6 +51,8 @@ const LM358: OpAmpSpec = {
 	// than into it, as TI's datasheet says in so many words. Through a source
 	// resistance it lifts the input instead of pulling it down.
 	iBias: -45e-9,
+	// TI's typical at 1 kHz; the data sheet gives no noise current.
+	vNoise: 40e-9,
 	// Down to within millivolts of ground, and a volt and a half short of the
 	// top: the reason it is the single-supply part, and the reason a 5 V one
 	// cannot give a 5 V output.
@@ -63,6 +67,9 @@ const TL072: OpAmpSpec = {
 	rOut: 75,
 	vOs: 3e-3,
 	iBias: 65e-12,
+	// The original TL07x's typicals at 1 kHz, which the newer silicon does not meet.
+	vNoise: 18e-9,
+	iNoise: 10e-15,
 	swing: [1.5, 1.5]
 };
 
@@ -73,6 +80,8 @@ const LM741: OpAmpSpec = {
 	rOut: 75,
 	vOs: 1e-3,
 	iBias: 80e-9,
+	// No maker promises one; this is the figure usually quoted.
+	vNoise: 20e-9,
 	swing: [1, 1]
 };
 

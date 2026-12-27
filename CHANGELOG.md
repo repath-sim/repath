@@ -15,6 +15,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — How much noise a circuit makes
+
+**There is a Noise analysis.** Choose it beside Transient and Frequency. For each
+plotted net it draws the noise density over the band, and the same referred to
+an input source, and it lists the RMS totals and the parts that make the noise.
+Resistors, diodes, transistors and op-amps make noise; op-amps have their data
+sheet figures, and a part or a SPICE card can set the flicker noise with `KF`
+and `AF`. The command line has `--noise`, and an agent can ask for it and hold
+a circuit to a noise limit.
+([#205](https://github.com/repath-sim/repath/pull/205))
+
 ### 27 December 2026 — A 2N7000 from the palette
 
 **A new NMOS behaves like a 2N7000.** It passes over half as much current again at
