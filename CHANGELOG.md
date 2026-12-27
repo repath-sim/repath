@@ -22,7 +22,7 @@ the microsecond before the sketch drives TX for a bit, picked 1000000 and read
 every byte as a break. It now takes the rate that most of what is on the line
 fits, so one short pulse does not set it, and it corrects itself as more bytes
 arrive.
-([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+([#209](https://github.com/repath-sim/repath/pull/209))
 
 ### 27 December 2026 — A drawn bus runs faster
 
