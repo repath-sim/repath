@@ -11,12 +11,15 @@
 
 	let { wire }: { wire: Wire } = $props();
 
-	const found = $derived(wireLeads(app.schematic, app.compiled, wire.id));
+	/** Nothing inside a block, which is not run: its copies share it. */
+	const found = $derived(app.depth > 0 ? null : wireLeads(app.schematic, app.compiled, wire.id));
 </script>
 
 <section class="flex flex-col gap-2">
 	<h3 class={sectionTitle}>{t('Wire')}</h3>
-	{#if 'options' in found}
+	{#if !found}
+		<!-- A block's inside has no currents to plot. -->
+	{:else if 'options' in found}
 		<CurrentLeads options={found.options} />
 		{#if found.partial}
 			<p class={hint}>{t('One part of this wire has no figure: there is a second path around it.')}</p>

@@ -85,7 +85,8 @@
 
 	/** The leads whose current can be added, listed only for what is typed: a drawing has many. */
 	const leads = $derived.by(() => {
-		if (!query.trim()) return [];
+		// None inside a block, which is not run.
+		if (!query.trim() || app.depth > 0) return [];
 		const all = app.schematic.instances.flatMap((instance) =>
 			probedPins(instance, app.compiled).map((pin) => {
 				const lead = { instance: instance.id, pin };
