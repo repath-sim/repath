@@ -159,7 +159,7 @@ export function readBuses(
 			lines: names,
 			...(decoded.baud ? { baud: decoded.baud } : {}),
 			errors: decoded.errors,
-			transfers: all.slice(0, TRANSFERS).map(({ time_s, text }) => ({ time_s: Number(time_s.toPrecision(6)), text })),
+			transfers: all.slice(0, TRANSFERS).map(({ time_s, text }) => ({ time_s: Number(time_s.toPrecision(9)), text })),
 			...(all.length > TRANSFERS ? { of: all.length } : {})
 		};
 	});

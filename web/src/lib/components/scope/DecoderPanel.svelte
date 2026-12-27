@@ -46,7 +46,8 @@
 	import { DEFAULT_DECODE, ROLES, type DecodeSettings, type Protocol, type Role } from '$lib/decode/settings';
 	import { completeLines } from '$lib/decode/span';
 	import { suggest, type Suggestion } from '$lib/decode/suggest';
-	import { listText } from '$lib/decode/text';
+	import { listStep, listText } from '$lib/decode/text';
+	import { timeLabel } from '$lib/plot';
 
 	type Props = {
 		/** What the plot is to draw of it; null while there is nothing. */
@@ -190,6 +191,7 @@
 	});
 	const faults = $derived(listed.filter((entry) => entry.frame.error));
 	const shown = $derived(listed.slice(-LISTED));
+	const step = $derived(listStep(shown));
 	const two = $derived((decoded?.rows.length ?? 0) > 1);
 
 	let list = $state<HTMLElement>();
@@ -315,7 +317,7 @@
 							aria-current={on}
 							onclick={() => go(entry)}
 						>
-							<span class="text-muted">{formatWithUnit(entry.frame.from, 's', 6)}</span>
+							<span class="text-muted">{timeLabel(entry.frame.from, step)}</span>
 							{#if two}<span class="text-muted">{entry.row}</span>{/if}
 							<span>{entry.text}</span>
 						</Pressable>

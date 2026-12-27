@@ -77,3 +77,18 @@ export function listText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string
 		}
 	}
 }
+
+/**
+ * The least time between two frames of one line, for `timeLabel` to write as many
+ * digits as tell them apart: a byte of SPI takes a microsecond of a run of seconds.
+ */
+export function listStep(rows: ReadonlyArray<{ row: string; frame: Frame }>): number {
+	const last = new Map<string, number>();
+	let step = Infinity;
+	for (const { row, frame } of rows) {
+		const gap = frame.from - (last.get(row) ?? -Infinity);
+		if (gap > 0 && gap < step) step = gap;
+		last.set(row, frame.from);
+	}
+	return step;
+}
