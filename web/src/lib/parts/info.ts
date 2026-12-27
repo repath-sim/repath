@@ -91,7 +91,15 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	vsource: {
 		description: 'DC, sine, square or pulse voltage, with an AC magnitude for sweeps',
-		keywords: ['v', 'battery', 'signal', 'generator', 'sine', 'square', 'pulse', 'ac', 'dc', 'function generator']
+		keywords: ['v', 'battery', 'signal', 'sine', 'square', 'pulse', 'ac', 'dc']
+	},
+	generator: {
+		description: 'Bench instrument: sine, square, triangle or ramp from 50 Ω',
+		keywords: ['signal generator', 'function generator', 'waveform', 'sine', 'square', 'triangle', 'sawtooth', 'awg', 'instrument']
+	},
+	multimeter: {
+		description: 'Volts, amperes, ohms and continuity, as a real meter loads them',
+		keywords: ['dmm', 'voltmeter', 'ammeter', 'ohmmeter', 'continuity', 'meter', 'tester', 'measure', 'instrument']
 	},
 	isource: {
 		description: 'DC, sine, square or pulse current',

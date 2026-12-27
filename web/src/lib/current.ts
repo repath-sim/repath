@@ -6,7 +6,7 @@
  */
 
 import { later } from './i18n';
-import { flowOf } from './schematic/flow';
+import { flowOf, namedApart } from './schematic/flow';
 import {
 	chipOf,
 	definitionFor,
@@ -90,8 +90,9 @@ export function leadTerms(instance: Instance, pin: string, compiled: Compiled): 
 	const terms: Term[] = (compiled.portFlow.get(instance.id) ?? [])
 		.filter((entry) => entry.port === pin)
 		.map(({ element, sign }) => ({ element, factor: -sign }));
-	if (built(compiled.netlist).has(instance.name)) {
-		for (const [name, sign, series] of flowOf(instance.kind, instance.params) ?? []) {
+	const flow = flowOf(instance.kind, instance.params);
+	if (flow && (namedApart(flow) || built(compiled.netlist).has(instance.name))) {
+		for (const [name, sign, series] of flow) {
 			if (name === pin) terms.push({ element: `${instance.name}${series ?? ''}`, factor: -sign });
 		}
 	}
@@ -144,7 +145,7 @@ export function sumTerms(
 }
 
 /** Parts that are a source: named last where either end of a wire would say the same. */
-const SOURCES = new Set(['supply', 'vsource', 'isource', 'battery']);
+const SOURCES = new Set(['supply', 'vsource', 'isource', 'battery', 'generator']);
 
 /** A conductor between two points: a stretch of wire, a jumper, a strip, a leg. */
 interface Edge {

@@ -361,6 +361,12 @@
 		return () => clearTimeout(pending);
 	});
 
+	// Volts DC and AC are one circuit, so a turn from one to the other changes no netlist: the meters are read for it here.
+	$effect(() => {
+		void app.meterDials;
+		untrack(() => app.readMeters(true));
+	});
+
 	/**
 	 * Put the circuit in a link and make the draft continue that link.
 	 *

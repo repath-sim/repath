@@ -15,13 +15,13 @@ import { footprintOf } from '../footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd } from '../lower';
 import type { BoardPreview } from '../preview';
 import type { Table } from '../table';
-import { FRAME, frame } from './marks';
+import { FRAME, frame, socketFrame } from './marks';
 import { jumperPieces } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import type { Piece } from './pieces';
 import { routeWire } from './route';
 import type { BoardScene } from './scene';
-import { BOARD_TOP, MM, SOCKET_TOP, endHeight, endScenePoint, surfaceHeight, toScene, type Vec3 } from './space';
+import { BOARD_TOP, MM, PLUG_LIFT, endHeight, endScenePoint, socketTop, surfaceHeight, toScene, type Vec3 } from './space';
 
 /** How far a held part or end is drawn above where it would go. */
 export const LIFT = 4 * MM;
@@ -82,20 +82,25 @@ function endFrames({ breadboard, table }: GhostInput, end: LegEnd, colour: strin
 	const at = table.holes.get(holeKey(end.on, end.hole));
 	if (!at) return [];
 	const board = breadboard.boards.find((b) => b.id === end.on);
+	if (!board) return socketFrame(table, end.on, at, colour);
 	const pad = FRAME.pad;
-	const hole = frame({ x: at.x - pad, y: at.y - pad, w: 2 * pad, h: 2 * pad }, board ? BOARD_TOP : SOCKET_TOP, colour);
-	const name = board && stripOf(end.hole);
+	const hole = frame({ x: at.x - pad, y: at.y - pad, w: 2 * pad, h: 2 * pad }, BOARD_TOP, colour);
+	const name = stripOf(end.hole);
 	const strip = name ? STRIPS.find((s) => s.name === name) : undefined;
-	return board && strip ? [...frame(stripRect(board, strip.holes), BOARD_TOP, colour), ...hole] : hole;
+	return strip ? [...frame(stripRect(board, strip.holes), BOARD_TOP, colour), ...hole] : hole;
+}
+
+/** Whose hole or socket a point of the table is, or null. */
+function holderAt({ table }: GhostInput, point: Vec2): string | null {
+	for (const [key, at] of table.holes) if (at.x === point.x && at.y === point.y) return key.slice(0, key.indexOf(':'));
+	return null;
 }
 
 /** How high a point of the table is where a jumper's end is drawn: the hole there, the pointer's own place, or what is under it. */
-function endHeightAt({ breadboard, table }: GhostInput, point: Vec2, tip: Tip | null): number {
-	for (const [key, at] of table.holes) {
-		if (at.x !== point.x || at.y !== point.y) continue;
-		const on = key.slice(0, key.indexOf(':'));
-		return endHeight(breadboard, { on, hole: '' });
-	}
+function endHeightAt(input: GhostInput, point: Vec2, tip: Tip | null): number {
+	const { breadboard, table } = input;
+	const on = holderAt(input, point);
+	if (on !== null) return table.jacks.has(on) ? socketTop(table, on) + PLUG_LIFT : endHeight(table, breadboard, { on, hole: '' });
 	if (tip && tip.point.x === point.x && tip.point.y === point.y) return tip.height;
 	return surfaceHeight(breadboard, point);
 }
@@ -138,7 +143,8 @@ function heldJumper(input: GhostInput, preview: NonNullable<BoardPreview['jumper
 	// Over what is on the board, the wire it is a new place for apart.
 	const id = preview.replaces ?? wire.id;
 	const route = input.scene && routeWire({ id, from, to, bends: wire.bends ?? [] }, input.scene.obstacles, input.scene.wires.filter((other) => other.id !== id));
-	return jumperPieces(wire, from, to, route);
+	const jack = (point: Vec2) => input.table.jacks.has(holderAt(input, point) ?? '');
+	return jumperPieces(wire, from, to, { ...route, jacks: { from: jack(path[0]), to: jack(path[path.length - 1]) } });
 }
 
 /** A preview as it is drawn on the 3D board; nothing with no preview. */

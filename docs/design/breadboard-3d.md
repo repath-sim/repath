@@ -93,6 +93,8 @@ Heights, from real parts, are the only new geometry facts:
 | Breadboard, 8.5 mm thick | 8.5 mm |
 | Uno PCB, 1.6 mm | 1.6 mm |
 | Uno header sockets, 8.5 mm on the PCB | 10.1 mm |
+| 4 mm jacks of the multimeter | 25.5 mm |
+| 4 mm posts of the signal generator | 26 mm |
 
 `breadboard/three/space.ts` holds these and the mapping, with no import of
 three.js, so the flat code can read a height if it ever needs one.
@@ -330,6 +332,9 @@ recording painter gives the flat one: something a test in Node can read.
 | **Arduino Uno** | The PCB extruded 1.6 mm from the outline in `UNO_ART`, with real screw holes. Its silkscreen is the existing art and `silkscreen` labels painted to a texture, and each pin's name again on the outside of its header, where it is read from the front. Standing on it: the headers with a hole per socket, a USB-B shell with its opening, the barrel jack with its mouth, the reset button, the socketed DIP chip with its 28 legs, the ICSP pins, two can capacitors, the regulator, the USB chip, the crystal, a few small parts, and the L and ON lights as small pieces that glow. No logo, as now. | `chipOf(kind).board`: `body`, `pins`, `silkscreen`, `lights`; `socketOffset`; `models/uno.ts` |
 | **Arduino Nano** | The same, on its pins in the breadboard: the PCB stands 2.5 mm over the holes on two black strips. On it are the tops of the pins, a USB mini-B socket, the chip in its flat package turned 45°, the reset button, the ICSP pins, the resonator, and the L and PWR lights. | `chipOf(kind).board`; `boardPlace` for where it is and which way round; `models/nano.ts` |
 | **Arduino Mega** | As the Uno, longer: the 100-pin chip flat on the board on its legs, 25 a side, and across the far end a header of two rows of 18, one block, with the names of each row on its own side. A leg and the one across from it are one flat strip under the chip, to keep the board within 4000 triangles. | `chipOf(kind).board`; `faces` for the pins of the double header; `models/mega.ts` |
+| **Multimeter** | 70 by 126 by 27 mm, lying face up: a yellow holster round a dark face, the glass, a dial whose grip points at the function, and three jacks, red but for COM. | `casing`, `dial`; `models/instruments.ts` |
+| **Signal generator** | 110 by 64 by 30 mm: a light case framed round a dark face, the glass, a knob, a key for each waveform, and a BNC with an adapter to a red and a black post. | `casing`; `models/instruments.ts` |
+| **Banana plug** | A jumper's end in a jack: a shroud in the wire's colour, 5 mm down the jack, and a dark relief round the wire. | `table.jacks`; `plugPieces` |
 
 Decisions inside that table:
 
@@ -430,7 +435,8 @@ table it is, and **what** is under it.
 
 1. The ray from the camera through the pointer.
 2. Its hit with each **holder's top**: the rectangle of each board at 8.5
-   mm, of each Uno header at 10.1 mm. The nearest one wins.
+   mm, of each Uno header at 10.1 mm, of each 4 mm jack at its mouth. The
+   nearest one wins.
 3. Failing those, its hit with the **table** at 0, for an end put down in
    the air.
 4. That hit is the **table point** `(x, y)`, and it goes to the tools as

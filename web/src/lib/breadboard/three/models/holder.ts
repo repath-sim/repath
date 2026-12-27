@@ -15,18 +15,17 @@ import { boardPlace, pinHole, socketsOf } from '../../footprints';
 import { holeKey } from '../../lower';
 import { PIXEL, circuitBoard, lookOf, moduleOf } from '../../modules';
 import { socketOffset } from '../../table';
+import { holderPrint } from '../labels';
 import { SKIN, moved, shadow, slab, turned, upright, type HoleSet, type Piece, type PieceTexture } from '../pieces';
-import { MM, PCB_TOP, SOCKET_TOP } from '../space';
+import { JACK_DEPTH, MM, PCB_TOP, SOCKET_TOP } from '../space';
 import { SHADOW_MARGIN } from './board';
+import { dialPieces } from './instruments';
 import { MODULE_STANDING } from './modules';
 import { MEGA_STANDING } from './mega';
 import { NANO_STANDING } from './nano';
 import type { LegPoint } from './parts';
 import type { Standing } from './soldered';
 import { UNO_STANDING } from './uno';
-
-/** The texture a board's print is painted to, by the kind of board. */
-export const holderPrint = (kind: string) => `holder-print/${kind}`;
 
 /** What stands on each kind of board, by the chip's id. */
 const STANDING: Readonly<Record<string, readonly Standing[]>> = { ArduinoUno: UNO_STANDING, ArduinoNano: NANO_STANDING, ArduinoMega: MEGA_STANDING };
@@ -206,8 +205,8 @@ export function holderSheet(kind: string): {
 	const top = outline.length > 0 ? boundsOf(outline) : { x: 0, y: 0, w: 1, h: 1 };
 	const rows = new Map<number, PinName[]>();
 	const columns = new Map<number, PinName[]>();
-	// A board on pins has no header to print them on.
-	for (const [name, tip] of Object.entries(shape?.plugs ? {} : (shape?.pins ?? {}))) {
+	// A board on pins has no header to print them on, and nor has a case with jacks.
+	for (const [name, tip] of Object.entries(shape?.plugs || moduleOf(kind)?.casing ? {} : (shape?.pins ?? {}))) {
 		const { x, y } = boardHole(shape!, tip);
 		const [lines, at] = (tip.faces ?? shape!.faces) === 'x' ? [columns, x] : [rows, y];
 		lines.set(at, [...(lines.get(at) ?? []), { name, x, y, text: shape!.silkscreen[name] ?? '', along: 0 }]);
@@ -264,7 +263,8 @@ const holeSides = (radius: number) => Math.max(HOLE_SIDES, Math.round(radius / 3
 function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 	const outline = holderOutline(lookOf(instance));
 	const pieces: Piece[] = [];
-	if (outline.length >= 3) {
+	const module = moduleOf(lookOf(instance));
+	if (outline.length >= 3 && !module?.casing) {
 		const holes = mountingHoles(lookOf(instance)).map(({ x, y, radius }) =>
 			Array.from({ length: holeSides(radius) }, (_, i) => {
 				const angle = (i / holeSides(radius)) * 2 * Math.PI;
@@ -282,10 +282,11 @@ function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 			},
 			at: { position: [0, 0, 0] },
 			material: 'print',
-			colour: moduleOf(lookOf(instance))?.colour ?? BOARD_COLOURS.pcb
+			colour: module?.colour ?? BOARD_COLOURS.pcb
 		});
 	}
 	for (const thing of standingOn(lookOf(instance))) for (const piece of thing.pieces) pieces.push(moved(piece, [0, PCB_TOP, 0]));
+	pieces.push(...dialPieces(instance).map((piece) => moved(piece, [0, PCB_TOP, 0])));
 	for (const light of shape.lights) {
 		pieces.push({
 			...slab(light.x - LIGHT.w / 2, light.y - LIGHT.d / 2, LIGHT.w, LIGHT.d, PCB_TOP, PCB_TOP + LIGHT.height, lensInk(light.colour), 0.12 * MM),
@@ -294,7 +295,7 @@ function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 			light: light.name
 		});
 	}
-	for (const [i, pixel] of (moduleOf(lookOf(instance))?.pixels ?? []).entries()) pieces.push(...pixelPieces(pixel, i));
+	for (const [i, pixel] of (module?.pixels ?? []).entries()) pieces.push(...pixelPieces(pixel, i));
 	return pieces;
 }
 
@@ -311,6 +312,7 @@ export function holderPieces(instance: Instance, at: Point): Piece[] {
 	const shape = circuitBoard(kind);
 	if (!shape) return [];
 	const pieces = [...shadowUnder(kind), ...bareBoard(instance, shape)].map((piece) => moved(piece, [at.x, 0, at.y]));
+	if (moduleOf(kind)?.casing) return pieces;
 	for (const block of headerBlocks(instance)) {
 		const { x, y, count, rows } = block;
 		pieces.push(slab(at.x + x - PITCH / 2, at.y + y - PITCH / 2, count * PITCH, rows * PITCH, PCB_TOP, SOCKET_TOP, BOARD_COLOURS.header, HEADER_BEVEL));
@@ -343,13 +345,15 @@ export function pluggedPieces(instance: Instance, legs: readonly LegPoint[]): Pi
 	);
 }
 
-/** The part's sockets, each a mark on the top of its header. */
+/** The part's sockets, each a mark on the top of its header, or on the contact in its jack. */
 export function holderHoles(instance: Instance, at: Point): HoleSet {
 	const all = sockets(instance);
+	const casing = moduleOf(lookOf(instance))?.casing;
+	const height = casing ? casing.sockets - JACK_DEPTH : SOCKET_TOP;
 	return {
 		holder: instance.id,
 		keys: all.map((socket) => holeKey(instance.id, socket.name)),
-		points: all.map((socket) => [at.x + socket.at.x, SOCKET_TOP + SKIN, at.y + socket.at.y]),
+		points: all.map((socket) => [at.x + socket.at.x, height + SKIN, at.y + socket.at.y]),
 		size: HOLE_SIZE
 	};
 }

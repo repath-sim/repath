@@ -2,7 +2,9 @@
  * What a noise analysis is asked and what it answers, apart from the engine
  * that works it out.
  */
-import type { SweepSource } from './dc-sweep';
+import { sweepSources, type SweepSource } from './dc-sweep';
+import { unfoldBlocks } from './schematic/blocks';
+import { drivesSweep, GENERATOR_KIND } from './schematic/instruments';
 import type { Schematic } from './schematic/model';
 
 export type NoiseKind = 'thermal' | 'shot' | 'flicker' | 'voltage' | 'current';
@@ -29,16 +31,23 @@ export interface NoiseRun {
 	contributions: NoiseContribution[];
 }
 
+/** What noise can be referred back to: what a DC sweep turns, and a signal generator. */
+export function noiseInputs(schematic: Schematic, netlist: unknown): SweepSource[] {
+	const generators = unfoldBlocks(schematic).schematic.instances.filter((i) => i.kind === GENERATOR_KIND);
+	return [...sweepSources(schematic, netlist), ...generators.map((i): SweepSource => ({ name: i.name, unit: 'V' }))];
+}
+
 /**
  * The source noise is referred back to: the one asked for while it is there,
  * or else the one that drives a frequency sweep, or else one that carries a
  * signal, and only then a supply.
  */
 export function noiseSource(schematic: Schematic, sources: SweepSource[], wanted: string): SweepSource | null {
+	const { instances } = unfoldBlocks(schematic).schematic;
 	const rank = (source: SweepSource): number => {
 		if (source.name === wanted) return 0;
-		const part = schematic.instances.find((i) => i.name === source.name);
-		if (part && Number(part.params.ac) > 0) return 1;
+		const part = instances.find((i) => i.name === source.name);
+		if (part && drivesSweep(part)) return 1;
 		if (part && (part.kind === 'vsource' || part.kind === 'isource')) {
 			return String(part.params.waveform ?? 'dc') === 'dc' ? 3 : 2;
 		}

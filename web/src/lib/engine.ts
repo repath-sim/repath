@@ -305,7 +305,8 @@ export type Retune =
 	| { capacitance: number }
 	| { inductance: number }
 	| { current: number }
-	| { waveform: unknown };
+	| { waveform: unknown }
+	| { generator: unknown };
 
 /** One piece of a live run: the timepoints solved since the last call. */
 export interface Chunk {

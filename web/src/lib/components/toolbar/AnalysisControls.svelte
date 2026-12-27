@@ -16,6 +16,7 @@
 
 	/** The sources the sweep can turn, for the picker. */
 	const sourceItems = $derived(app.dcSources.map((s) => ({ value: s.name, label: s.name })));
+	const inputItems = $derived(app.noiseInputs.map((s) => ({ value: s.name, label: s.name })));
 	const sweptUnit = $derived(app.dcSwept?.unit ?? 'V');
 
 	/** Whether anything on the drawing has a digital pin to speak of. */
@@ -62,9 +63,9 @@
 	/>
 	{#if app.analysis === 'noise' && app.noiseSource}
 		<!-- Noise is measured at the plotted nets; this is where it is referred back to. -->
-		{#if sourceItems.length > 1}
+		{#if inputItems.length > 1}
 			<Select
-				items={sourceItems}
+				items={inputItems}
 				value={app.noiseSource.name}
 				onChange={(value) => (app.noiseInput = value)}
 				aria-label={t('Input source')}

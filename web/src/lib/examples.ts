@@ -4042,6 +4042,41 @@ export const EXAMPLES: Example[] = [
 					['a45', 'bottom+36', 'red']
 				]
 			)
+	},
+	{
+		id: 'breadboard-bench-filter',
+		name: 'A filter on the bench',
+		description:
+			'A signal generator and a multimeter on an RC low-pass at its corner: 151.5 Hz for 1 kΩ, the 50 Ω of the generator and 1 µF. The generator makes 5 V peak to peak, which is 1.768 V RMS, and the meter reads 1.250 V AC across the capacitor, 3 dB down. Frequency draws the Bode plot.',
+		// One period on the screen: the step is then fine enough to hold the meter's last digit.
+		stopTime: 6.6e-3,
+		frequencyRange: { start: 1, stop: 10e3 },
+		build: () =>
+			build(
+				[
+					// Left to right as they stand over the board: the generator's posts beside the meter's jacks.
+					{ kind: 'generator', name: 'GEN1', x: 0, y: 0, params: { frequency: 151.5 } },
+					{ kind: 'multimeter', name: 'DMM1', x: 0, y: 0, params: { mode: 'vac' } },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 1000, tolerance: 1 } },
+					{ kind: 'capacitor', name: 'C1', x: 0, y: 0, params: { capacitance: 1e-6 } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					R1: { a: 'h40', b: 'h46' },
+					C1: { a: 'g46', b: 'g49' }
+				},
+				[
+					['GEN1.OUT', 'j40', 'yellow'],
+					['GEN1.GND', 'top-31', 'black'],
+					['j49', 'top-43', 'black'],
+					['DMM1.V', 'j46', 'red'],
+					['DMM1.COM', 'top-47', 'black']
+				]
+			)
 	}
 ];
 

@@ -27,6 +27,7 @@ import {
 	isGroundName,
 	netNameOf,
 	pointKey,
+	rotatePoint,
 	wireSegments,
 	type Instance,
 	type Point,
@@ -107,6 +108,10 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		] as Array<[pin: string, sign: number, series?: string]>;
 	}),
 	vsource: [['plus', -1], ['minus', 1]],
+	// The source and its 50 Ω are one path, so the source's current is it.
+	generator: [['OUT', -1], ['GND', 1]],
+	// The shunt and the input each come back through COM.
+	multimeter: [['A', -1, ':a'], ['COM', 1, ':a'], ['V', -1, ':v'], ['COM', 1, ':v']],
 	// One pin, like an op-amp output: the return is the ground the symbol means
 	// rather than a terminal on the drawing.
 	supply: [['v', -1]],
@@ -184,6 +189,9 @@ export function flowOf(kind: string, params: Record<string, unknown> = {}): Flow
 	return flow;
 }
 
+/** Whether a part has no element under its own name, only the series of its terminals: a meter. */
+export const namedApart = (flow: readonly FlowEntry[]): boolean => flow.every(([, , series]) => series !== undefined);
+
 /**
  * The legs a part's dots run on, from pin to pin, or to null: the middle of
  * the symbol, for a part that branches inside. `take` is the pin whose current
@@ -199,12 +207,18 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	spdt: [['com', 'no', 'no'], ['com', 'nc', 'nc']],
 	relay: [['a', 'b', 'a'], ['com', 'no', 'no'], ['com', 'nc', 'nc']],
 	transformer: [['p1', 'p2', 'p1'], ['s1', 's2', 's1']],
+	generator: [['OUT', 'GND', 'OUT']],
+	// In at A or at V, and back out at COM, meeting by the jacks.
+	multimeter: [['A', null, 'A'], ['V', null, 'V'], [null, 'COM', 'COM']],
 	bargraph: BARS.map((bar) => [`a${bar}`, `k${bar}`, `a${bar}`]),
 	// Segments to a common pin, inside a box: a line through it would show one
 	// segment's current as though it were the digit's.
 	display7: [],
 	display7x4: []
 };
+
+/** Where a part branches, from its own origin, when that is not the middle: clear of a meter's glass. */
+const BRANCH: Partial<Record<string, { x: number; y: number }>> = { multimeter: { x: 0, y: 34 } };
 
 /** The legs of one part: for two terminals, or a transistor's channel, the first two pins of its table. */
 function partLegs(kind: string, flow: FlowEntry[]): PartLeg[] {
@@ -516,14 +530,20 @@ export function prepareFlow(
 		}
 	}
 
+	// A pin with nothing on it: its leg can carry nothing, and left in it splits
+	// the path through the other two, as with a meter's empty jack.
+	const bare = (at: Point) => {
+		const index = connectivity.netOfPoint.get(pointKey(at.x, at.y));
+		return index !== undefined && connectivity.nets[index].pins.length < 2 && !segmentsByNet.has(index);
+	};
+
 	/** Each part's legs, and whose pin is at either end of one. */
 	const partPaths: Leg[] = [];
 	const legPins = new Map<Leg, [from: string | null, to: string | null]>();
 	for (const instance of schematic.instances) {
 		const element = instanceElement.get(instance.id);
-		if (element === undefined) continue;
 		const flow = flowOf(instance.kind, instance.params);
-		if (!flow) continue;
+		if (!flow || (element === undefined && !namedApart(flow))) continue;
 		// A terminal with a series of its own, or the element's own current.
 		const sourceOf = (series?: string) => (series ? elementByName.get(`${instance.name}${series}`) : element);
 
@@ -538,10 +558,13 @@ export function prepareFlow(
 
 		const where = new Map(pins.map(({ pin, at }) => [pin.name, at] as const));
 		for (const [n, [from, to, take]] of partLegs(instance.kind, flow).entries()) {
-			const centre = { x: instance.x, y: instance.y };
+			const off = BRANCH[instance.kind] ?? { x: 0, y: 0 };
+			const turned = rotatePoint(off.x, off.y, instance.rotation);
+			const centre = { x: instance.x + turned.x, y: instance.y + turned.y };
 			const a = from === null ? centre : where.get(from);
 			const b = to === null ? centre : where.get(to);
 			if (!a || !b) continue;
+			if ((from === null && bare(b)) || (to === null && bare(a))) continue;
 			const terms: Array<[number, number]> = [];
 			for (const [name, sign, series] of flow) {
 				const source = sourceOf(series);

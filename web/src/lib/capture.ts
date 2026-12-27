@@ -16,6 +16,7 @@
 
 import { sumTerms, type Term } from './current';
 import type { Burst, Chunk, DigitalTransition, LogicState, PartFailure, TransientRun } from './engine';
+import { MeterHistory, type MeterSpec } from './meter';
 
 /**
  * Samples kept per channel.
@@ -244,6 +245,8 @@ export class Capture {
 	private cached: TransientRun | null = null;
 	/** Further back than the samples: what a window longer than the memory shows. */
 	private readonly envelope: Envelope;
+	/** What the multimeters read of the run, kept for longer than a fast signal's samples; null with none. */
+	meterHistory: MeterHistory | null = null;
 	/** The window the screen shows, in seconds: what the envelope is to reach across. Zero for no envelope. */
 	window = 0;
 	/** The same for the sums of currents that are probed, or null with none. */
@@ -291,8 +294,14 @@ export class Capture {
 		return this.times.length;
 	}
 
+	/** Keep a history for these meters from the next samples on. */
+	average(meters: readonly MeterSpec[]): void {
+		this.meterHistory = meters.length > 0 ? new MeterHistory(meters, this.unknownNames, this.elementNames) : null;
+	}
+
 	add(chunk: Chunk): void {
 		this.release();
+		this.meterHistory?.add(chunk.time, chunk.signalsByIndex, chunk.currents);
 		if (this.window > 0) this.envelope.add(chunk.time, chunk.signalsByIndex, this.window);
 		if (this.window > 0 && this.tapped) {
 			const sums = this.sums(this.tapped.taps, chunk.currents, chunk.time.length);

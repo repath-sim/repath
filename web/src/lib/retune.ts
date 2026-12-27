@@ -111,6 +111,11 @@ export function liveChanges(from: unknown, to: unknown): ElementRetune[] | null 
 		if (!differsOnlyIn(a, b, new Set([key, ...IGNORED]))) return null;
 		if (same(a[key], b[key])) continue;
 		if (key === 'waveform') {
+			// A generator takes any change: the engine carries it on at the phase it was at.
+			if (b.carry) {
+				changes.push({ element: String(b.name), change: { generator: b.waveform } });
+				continue;
+			}
 			if (!levelsOnly(a.waveform, b.waveform)) return null;
 			changes.push({ element: String(b.name), change: { waveform: b.waveform } });
 			continue;

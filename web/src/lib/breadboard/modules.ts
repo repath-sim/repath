@@ -11,9 +11,11 @@
  * No import of the drawing: the compiler's code reads this too.
  */
 
+import type { Vec2 } from '../canvas/geometry';
 import type { BoardShape } from '../schematic/chips';
 import { chipOf, type Instance } from '../schematic/model';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
+import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_MODES, METER_SCREEN, meterMode, type MeterMode } from '../schematic/instruments';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
@@ -28,7 +30,14 @@ export interface Module extends BoardShape {
 	face?: { x: number; y: number; scale: number };
 	/** Where each of its addressable LEDs is, the first one first, and how far it is turned clockwise. */
 	pixels?: ReadonlyArray<{ x: number; y: number; turn: number }>;
-	/** The colour of its circuit board, or of its plug, in 3D. */
+	/**
+	 * It has a case of its own and 4 mm jacks, in place of a circuit board and a
+	 * header: how high over the table its printed face is, and the mouths of its jacks.
+	 */
+	casing?: { face: number; sockets: number };
+	/** A dial that its settings turn: its middle, its grip as it is drawn pointing up, and how far it is turned, clockwise in degrees. */
+	dial?: { x: number; y: number; grip: string; turn: (params: Instance['params']) => number };
+	/** The colour of its circuit board, of its plug, or of its face, in 3D. */
 	colour: string;
 }
 
@@ -316,7 +325,165 @@ function pixelModule(shape: PixelShape, count: number): Module {
 	};
 }
 
+/** A millimetre on the table. */
+const MM = PITCH / 2.54;
+
+/** A rectangle with round corners, as its corners' points. */
+function roundRect({ x, y, w, h }: Rectangle, r: number): Vec2[] {
+	const STEPS = 6;
+	return [
+		[x + r, y + r, 180],
+		[x + w - r, y + r, 270],
+		[x + w - r, y + h - r, 0],
+		[x + r, y + h - r, 90]
+	].flatMap(([cx, cy, from]) =>
+		Array.from({ length: STEPS + 1 }, (_, i) => {
+			const angle = ((from + (i * 90) / STEPS) * Math.PI) / 180;
+			return { x: Math.round((cx + r * Math.cos(angle)) * 10) / 10, y: Math.round((cy + r * Math.sin(angle)) * 10) / 10 };
+		})
+	);
+}
+const closed = (points: readonly Vec2[]) => `M${points.map((p) => `${p.x} ${p.y}`).join(' L')} Z`;
+/** A rectangle with every side so far out. */
+export const grown = ({ x, y, w, h }: Rectangle, by: number): Rectangle => ({ x: x - by, y: y - by, w: w + 2 * by, h: h + 2 * by });
+
+/** A 4 mm jack in its collar, from the middle of it. */
+export const JACK = { radius: 5.2 * MM, well: 3.9 * MM };
+
+/**
+ * A handheld multimeter lying face up, 70 mm by 126 mm, its jacks on the edge
+ * nearest the board: a holster round a dark face. The jacks are 19 mm apart,
+ * as they are on every meter.
+ */
+const METER_FACE = { x: 0, y: -110, scale: 6 };
+const METER_BODY_AT = { x: -276, y: -496, w: 552, h: 992 };
+export const METER_HOLSTER = roundRect(METER_BODY_AT, 72);
+export const METER_FRONT = roundRect(grown(METER_BODY_AT, -36), 46);
+export const METER_BEZEL = roundRect(grown(onFace(METER_FACE, METER_SCREEN), 14), 16);
+const JACKS_AT = 400;
+
+/** The dial, and the grip across it, which points up the face until it is turned. */
+export const METER_DIAL = { x: 0, y: 80, r: 120 };
+export const METER_GRIP: readonly Vec2[] = [
+	{ x: -20, y: 106 },
+	{ x: 20, y: 106 },
+	{ x: 28, y: 92 },
+	{ x: 28, y: -76 },
+	{ x: 0, y: -112 },
+	{ x: -28, y: -76 },
+	{ x: -28, y: 92 }
+];
+/** How far the dial is turned for a function, clockwise in degrees: the six of them round its upper side. */
+export const dialTurn = (mode: MeterMode) => -125 + 50 * METER_MODES.findIndex(({ value }) => value === mode);
+/** A place so far from the dial's middle, where it points for a function. */
+const byDial = (mode: MeterMode, r: number): Vec2 => {
+	const angle = (dialTurn(mode) * Math.PI) / 180;
+	return { x: Math.round(METER_DIAL.x + r * Math.sin(angle)), y: Math.round(METER_DIAL.y - r * Math.cos(angle)) };
+};
+/** What is by each function: a letter, a mark that is drawn as no font has them all, or both. */
+const FUNCTIONS: Readonly<Record<MeterMode, { text?: string; mark?: 'dc' | 'ac' | 'sound' }>> = {
+	vdc: { text: 'V', mark: 'dc' },
+	vac: { text: 'V', mark: 'ac' },
+	adc: { text: 'A', mark: 'dc' },
+	aac: { text: 'A', mark: 'ac' },
+	ohm: { text: 'Ω' },
+	cont: { mark: 'sound' }
+};
+const MARKS = {
+	dc: ({ x, y }: Vec2) => `M${x + 2} ${y - 5} h22 M${x + 2} ${y + 5} h5 m3.5 0 h5 m3.5 0 h5`,
+	ac: ({ x, y }: Vec2) => `M${x + 2} ${y} c5.5 -14 5.5 -14 11 0 s5.5 14 11 0`,
+	sound: ({ x, y }: Vec2) => `M${x - 13} ${y} h1 M${x - 6} ${y - 6} q6 6 0 12 M${x + 2} ${y - 10} q10 10 0 20 M${x + 10} ${y - 14} q14 14 0 28`
+};
+const functionPlaces = METER_MODES.map(({ value }) => ({ ...FUNCTIONS[value], at: byDial(value, 200), tick: [byDial(value, 128), byDial(value, 148)] }));
+
+const METER_MODULE: Module = {
+	pins: Object.fromEntries(METER_LEGS.map((leg, i) => [leg, { x: (i - 1) * 150, y: JACKS_AT }])),
+	lead: 0,
+	silkscreen: { A: 'A', COM: 'COM', V: 'V Ω' },
+	// Up the face with a line to each, where a plug in the jack does not hide it.
+	inset: JACKS_AT - 262,
+	printSize: 32,
+	body: METER_BODY_AT,
+	lights: [],
+	face: METER_FACE,
+	casing: { face: 24.5 * MM, sockets: 25.5 * MM },
+	dial: { ...METER_DIAL, grip: `${closed(METER_GRIP)} M0 -94 V-24`, turn: (params) => dialTurn(meterMode(params.mode)) },
+	colour: '#2b2e35',
+	art: {
+		strokes: [
+			closed(METER_HOLSTER),
+			closed(METER_FRONT),
+			closed(METER_BEZEL),
+			circle(METER_DIAL.x, METER_DIAL.y, METER_DIAL.r),
+			...functionPlaces.map(({ tick: [a, b] }) => `M${a.x} ${a.y} L${b.x} ${b.y}`),
+			...functionPlaces.flatMap(({ mark, at }) => (mark ? [MARKS[mark](at)] : [])),
+			...METER_LEGS.map((_, i) => `M${(i - 1) * 150} 286 V350`),
+			...METER_LEGS.flatMap((_, i) => [JACK.radius, JACK.well].map((r) => circle((i - 1) * 150, JACKS_AT, r)))
+		],
+		fills: [],
+		print: [
+			{ x: 0, y: -148, text: 'MULTIMETER', size: 24 },
+			...functionPlaces.flatMap(({ text, mark, at }) => (text ? [{ x: at.x - (mark ? 12 : 0), y: at.y, text, size: 32 }] : []))
+		]
+	}
+};
+
+/**
+ * A compact bench generator, 110 mm by 64 mm: a light case framed round a
+ * dark front that looks up. Its BNC is on the side nearest the board, with an
+ * adapter on it to two posts, 19 mm apart: the signal's red, 0 V's black.
+ */
+const GENERATOR_FACE = { x: -174, y: -36, scale: 6 };
+const GENERATOR_CASE_AT = { x: -433, y: -252, w: 866, h: 504 };
+export const GENERATOR_CASE = roundRect(GENERATOR_CASE_AT, 34);
+export const GENERATOR_FRONT = roundRect(grown(GENERATOR_CASE_AT, -22), 18);
+export const GENERATOR_BEZEL = roundRect(grown(onFace(GENERATOR_FACE, GENERATOR_SCREEN), 12), 10);
+export const GENERATOR_KNOB = { x: 240, y: -70, r: 78 };
+/** The BNC: across, and where its flange, the adapter's collar and the adapter's block each end. */
+export const BNC = { x: 240, face: 252, flange: 262, barrel: 5.4 * MM, collar: { from: 282, to: 340, r: 7 * MM } };
+export const ADAPTER = { x: BNC.x - 134, y: BNC.collar.to, w: 268, h: 96 };
+const POST_APART = 75;
+const POSTS_AT = ADAPTER.y + ADAPTER.h / 2;
+/** A key for each waveform under the screen, its shape printed under it. */
+export const GENERATOR_KEYS: readonly Rectangle[] = [0, 1, 2, 3].map((i) => ({ x: -378 + i * 94, y: 74, w: 78, h: 42 }));
+const WAVE_MARKS = ['c7 -26 13 -26 20 0 s13 26 20 0', 'm0 10 v-20 h20 v20 h20 v-20', 'm0 10 l20 -20 l20 20', 'm0 10 l20 -20 v20 l20 -20 v20'];
+
+const GENERATOR_MODULE: Module = {
+	pins: { OUT: { x: BNC.x - POST_APART, y: POSTS_AT }, GND: { x: BNC.x + POST_APART, y: POSTS_AT } },
+	lead: 0,
+	silkscreen: { OUT: 'OUT', GND: 'GND' },
+	inset: POSTS_AT - 182,
+	printSize: 32,
+	body: { x: GENERATOR_CASE_AT.x, y: GENERATOR_CASE_AT.y, w: GENERATOR_CASE_AT.w, h: ADAPTER.y + ADAPTER.h + 4 - GENERATOR_CASE_AT.y },
+	lights: [],
+	face: GENERATOR_FACE,
+	casing: { face: 28 * MM, sockets: 26 * MM },
+	colour: '#262b33',
+	art: {
+		strokes: [
+			closed(GENERATOR_CASE),
+			closed(GENERATOR_FRONT),
+			closed(GENERATOR_BEZEL),
+			circle(GENERATOR_KNOB.x, GENERATOR_KNOB.y, GENERATOR_KNOB.r),
+			`M${GENERATOR_KNOB.x} ${GENERATOR_KNOB.y - 62} v30`,
+			...GENERATOR_KEYS.map(boxOf),
+			...GENERATOR_KEYS.map((key, i) => `M${key.x + 19} 142 ${WAVE_MARKS[i]}`),
+			box(BNC.x - BNC.barrel, BNC.face, 2 * BNC.barrel, BNC.collar.from - BNC.face),
+			box(BNC.x - BNC.collar.r, BNC.collar.from, 2 * BNC.collar.r, BNC.collar.to - BNC.collar.from),
+			boxOf(ADAPTER),
+			...[-1, 1].flatMap((side) => [JACK.radius, JACK.well].map((r) => circle(BNC.x + side * POST_APART, POSTS_AT, r)))
+		],
+		fills: [],
+		print: [
+			{ x: GENERATOR_FACE.x - 24, y: -208, text: 'SIGNAL GENERATOR', size: 24 },
+			{ x: BNC.x, y: 132, text: '50 Ω', size: 24 }
+		]
+	}
+};
+
 const MODULES: Readonly<Record<string, Module>> = {
+	[METER_KIND]: METER_MODULE,
+	[GENERATOR_KIND]: GENERATOR_MODULE,
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
 	[ULTRASONIC_KIND]: ULTRASONIC,

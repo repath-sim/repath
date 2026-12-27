@@ -68,6 +68,10 @@ import {
 	matrixDot,
 	type MatrixFrame
 } from './max7219';
+import { currentLanguage } from '../i18n';
+import type { MeterReading } from '../meter';
+import { drawInstrumentScreen } from './instrument-screen';
+import { GENERATOR_KIND, GENERATOR_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN } from './instruments';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
@@ -101,6 +105,8 @@ export interface DynamicView {
 	oleds?: ReadonlyMap<string, readonly OledFrame[]>;
 	/** What the addressable LEDs showed during the run, by name, oldest first. */
 	pixels?: ReadonlyMap<string, readonly PixelFrame[]>;
+	/** What each multimeter shows, by name. */
+	meters?: ReadonlyMap<string, MeterReading>;
 	/** What each buzzer played during the run, by name. */
 	buzzers: ReadonlyMap<string, BuzzerTrack>;
 	/** Where each servo's horn was during the run, by name, oldest first. */
@@ -236,7 +242,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 /** What a module shows of a run: all its face needs, on the schematic or beside a breadboard. */
 export type FaceView = Pick<
 	DynamicView,
-	'displays' | 'matrices' | 'oleds' | 'pixels' | 'servos' | 'time' | 'ink' | 'selection' | 'selectionColour'
+	'displays' | 'matrices' | 'oleds' | 'pixels' | 'servos' | 'meters' | 'time' | 'ink' | 'selection' | 'selectionColour'
 >;
 
 /** What a module shows at the playback instant: a display's picture, a servo's horn. */
@@ -246,17 +252,26 @@ export function drawFace(painter: Painter, view: FaceView, instance: Instance): 
 	else if (instance.kind === OLED_KIND) drawOled(painter, view, instance);
 	else if (instance.kind === PIXELS_KIND) drawPixels(painter, view, instance);
 	else if (instance.kind === SERVO_KIND) drawServo(painter, view, instance);
+	else if (INSTRUMENT_KINDS.has(instance.kind)) drawInstrumentScreen(painter, instance, view.meters?.get(instance.name));
 }
 
 /** The part of a display's symbol `drawFace` paints all of. */
 export const SCREENS: Readonly<Record<string, Rect>> = {
 	[LCD_KIND]: LCD_GLASS,
 	[MATRIX_KIND]: MATRIX_FACE,
-	[OLED_KIND]: OLED_GLASS
+	[OLED_KIND]: OLED_GLASS,
+	[METER_KIND]: METER_SCREEN,
+	[GENERATOR_KIND]: GENERATOR_SCREEN
 };
 
 /** Another string whenever `drawFace` would paint another picture on a display, or null where it paints none. */
-export function screenKey(view: FaceView, { kind, name }: Instance): string | null {
+export function screenKey(view: FaceView, { kind, name, params }: Instance): string | null {
+	if (kind === METER_KIND) {
+		const reading = view.meters?.get(name);
+		// A reading of another function is painted as dashes, whose unit is the jack's.
+		return reading?.mode === params.mode ? `${reading.mode}/${reading.text}/${reading.unit}/${reading.beep}` : `${params.mode}/${params.input}`;
+	}
+	if (kind === GENERATOR_KIND) return `${currentLanguage()}/${JSON.stringify(params)}`;
 	if (kind === LCD_KIND) {
 		const frame = frameAt(view.displays.get(name) ?? [], view.time);
 		const blink = frame?.blink == null ? 0 : Math.floor(view.time / frame.blinkInterval) % 2;
@@ -648,7 +663,9 @@ const LIT = new Set([
 	OLED_KIND,
 	PIXELS_KIND,
 	MOTOR_KIND,
-	BUZZER_KIND
+	BUZZER_KIND,
+	METER_KIND,
+	GENERATOR_KIND
 ]);
 
 /** The colours of addressable LEDs at the playback instant, or null for a part the run has not reached. */

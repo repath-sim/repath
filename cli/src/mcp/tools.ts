@@ -209,7 +209,7 @@ export const toolsOf = (files: Workspace): Tool[] => [
 		description: `Create a circuit file from named parts and what each pin is on. repath draws it. No coordinates.
 A pin is on a net name ("out") or on another pin ("U1.D13"). GND is 0 V, and every circuit needs it.
 Example: {"parts": {"V1": {"type": "vsource", "params": {"value": "9 V"}, "pins": {"plus": "vcc", "minus": "GND"}}, "R1": {"type": "resistor", "params": {"resistance": "4k7"}, "pins": {"a": "vcc", "b": "GND"}}}}
-For a breadboard, add "view": "breadboard". repath chooses the holes and the jumpers, or takes yours. These parts go on one: ${ON_BOARD.join(', ')}. 0 V is the GND of the Arduino, or the minus of a battery.
+For a breadboard, add "view": "breadboard". repath picks holes and jumpers, or takes yours. These parts go on one: ${ON_BOARD.join(', ')}. 0 V is the Arduino's GND or a battery's minus.
 At most ${PART_LIMIT} parts. If anything is wrong, nothing is written and every fault is listed. Read the checks in the answer.`,
 		input: z.strictObject({
 			file: File,
