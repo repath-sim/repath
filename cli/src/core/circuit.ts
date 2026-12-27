@@ -66,6 +66,15 @@ export interface Circuit {
 	checks: Check[];
 }
 
+/** The netlist with `heard`, pins as `pinKey`s, driven though nothing else is on them: see compileSchematic. */
+export function hearing({ opened, settings }: Circuit, heard: ReadonlySet<string>): CompileResult {
+	const { schematic, breadboard } = opened;
+	const kelvin = settings.temperature + 273.15;
+	return breadboard
+		? compileBreadboard(schematic, breadboard, kelvin, settings.sample, settings.logicFamily, heard).compiled
+		: compileSchematic(schematic, kelvin, settings.sample, settings.logicFamily, [], heard);
+}
+
 /** Read a document's text. Throws a `Refusal` when it is not a circuit this can open. */
 export function readCircuit(text: string): Circuit {
 	let document: RepathDocument;

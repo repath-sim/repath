@@ -40,6 +40,13 @@ export const QuestionShape = {
 		.max(ACTION_LIMIT)
 		.optional()
 		.describe('Buttons, switches and knobs worked during a transient run. The file does not change'),
+	decode: z
+		.array(z.string().max(300))
+		.max(4)
+		.optional()
+		.describe(
+			'Buses to decode: "i2c", "spi", "uart", or with lines and format: "spi sck=U1.D13 mosi=U1.D11 mode=0"'
+		),
 	ac_start: Value.optional().describe('First frequency. Example: "10 Hz"'),
 	ac_stop: Value.optional().describe('Last frequency. Example: "1 MHz"'),
 	dc_source: z.string().max(100).optional().describe('Source to sweep. Needed only if there is more than one'),
@@ -58,6 +65,7 @@ const ONLY = {
 	from: 'transient',
 	max_step: 'transient',
 	actions: 'transient',
+	decode: 'transient',
 	ac_start: 'ac',
 	ac_stop: 'ac',
 	dc_source: 'dc',
@@ -69,7 +77,7 @@ const ONLY = {
 /** One quantity of a question in its base unit, or undefined when it was left out or is wrong. */
 export function quantity(
 	asked: Asked,
-	field: Exclude<keyof typeof ONLY, 'actions' | 'dc_source'>,
+	field: Exclude<keyof typeof ONLY, 'actions' | 'decode' | 'dc_source'>,
 	unit: string,
 	faults: Fault[]
 ): number | undefined {

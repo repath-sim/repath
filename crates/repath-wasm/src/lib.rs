@@ -299,6 +299,25 @@ impl Simulation {
         }
     }
 
+    /// Record the digital traces at the resolution of this step from here on,
+    /// whatever the step ceiling is. See `Running::set_trace_step`.
+    #[wasm_bindgen(js_name = setLiveTraceStep)]
+    pub fn set_live_trace_step(&mut self, step: f64) {
+        if let Some(run) = self.running.as_mut() {
+            run.set_trace_step(step);
+        }
+    }
+
+    /// The nets, by name, whose every edge is to be recorded from now on: the
+    /// lines a protocol is read from. Those of no other net are.
+    #[wasm_bindgen(js_name = keepEdges)]
+    pub fn keep_edges(&mut self, signals: Vec<String>) {
+        let nets: Vec<_> = signals.iter().filter_map(|name| self.circuit.net_id(name)).collect();
+        if let Some(run) = self.running.as_mut() {
+            run.keep_edges(&nets);
+        }
+    }
+
     /// The signals being looked at, by node or net name, from now on: an I²C
     /// bus among them is drawn on its wires. See `Circuit::watch`.
     pub fn watch(&mut self, signals: Vec<String>) {

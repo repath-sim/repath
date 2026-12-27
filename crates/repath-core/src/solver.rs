@@ -343,6 +343,9 @@ struct Ledger {
     pacing: Vec<Pacing>,
     /// The digital log, taken a step at a time; kept so it is not reallocated.
     changes: Vec<Transition>,
+    /// The step whose resolution the traces are recorded at, where that is not
+    /// the step ceiling of the solve. See [`Running::set_trace_step`].
+    trace_step: Option<f64>,
 }
 
 /// How a net's trace is being recorded: edge by edge, or as a burst.
@@ -354,6 +357,8 @@ struct Tracing {
     fast_run: u32,
     /// The burst being folded into, if the net is in one.
     burst: Option<Burst>,
+    /// Whether every edge is recorded, however close: somebody reads them.
+    every: bool,
 }
 
 /// A change on a bridged net, with what the bridge is to do about it.
@@ -746,6 +751,27 @@ impl Running {
     pub fn set_max_step(&mut self, step: f64) {
         if step.is_finite() && step > 0.0 {
             self.cfg.max_step = step.max(self.min_step);
+        }
+    }
+
+    /// Record the digital traces at the resolution of this step from here on,
+    /// whatever the step ceiling is.
+    ///
+    /// A live run solves what will not be on screen with a much higher ceiling,
+    /// and a frame that runs out of time in that stretch leaves it on screen:
+    /// edges folded to the ceiling's resolution were then one solid band across
+    /// a screen that could have shown each of them.
+    pub fn set_trace_step(&mut self, step: f64) {
+        if step.is_finite() && step > 0.0 {
+            self.ledger.trace_step = Some(step);
+        }
+    }
+
+    /// Record every edge of these nets from here on, and of no others: nothing
+    /// of them is folded into a burst, as a protocol cannot be read out of one.
+    pub fn keep_edges(&mut self, nets: &[NetId]) {
+        for (net, tracing) in self.ledger.tracing.iter_mut().enumerate() {
+            tracing.every = nets.contains(&net);
         }
     }
 
@@ -1921,6 +1947,7 @@ impl Simulator {
                 })
                 .collect(),
             changes: Vec::new(),
+            trace_step: None,
         };
         self.hand_over_crossings(circuit, 0.0, &mut stats);
         // A chip stopped before its first instruction is found stopped by the
@@ -2785,7 +2812,8 @@ impl Simulator {
         ledger: &mut Ledger,
         max_step: f64,
     ) {
-        let Ledger { last, tracing, pacing, changes } = ledger;
+        let Ledger { last, tracing, pacing, changes, trace_step } = ledger;
+        let trace_step = trace_step.unwrap_or(max_step);
         let mut rewatch = false;
         // Into the recorded waveforms, at the instant the net actually took the
         // value and not at the end of the analog step that happened to notice.
@@ -2819,7 +2847,7 @@ impl Simulator {
                     change.time,
                     *previous,
                     change.state,
-                    max_step,
+                    trace_step,
                 );
                 *previous = change.state;
             }
@@ -3076,6 +3104,15 @@ fn record(
 ) {
     let gap = time - tracing.last_change;
     tracing.last_change = time;
+    if tracing.every {
+        if let Some(burst) = tracing.burst.take().filter(|burst| burst.edges > 0) {
+            bursts.push(burst);
+            trace.push((burst.to, before));
+        }
+        tracing.fast_run = 0;
+        trace.push((time, state));
+        return;
+    }
     tracing.fast_run = if gap < max_step * UNRESOLVED_SPACING { tracing.fast_run + 1 } else { 0 };
     if let Some(burst) = tracing.burst.as_mut() {
         if gap <= max_step * RESOLVED_SPACING {

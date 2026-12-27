@@ -58,11 +58,11 @@ export class Shown<T = unknown> {
 const tool = <In extends z.ZodType, Out extends z.ZodType>(definition: Tool<In, Out>) => definition as unknown as Tool;
 
 const File = z.string().describe('A circuit file. Example: "filter.repath"');
-const Revision = z.string().describe('The revision your last read or write of the file returned');
+const Revision = z.string().describe('From your last read or write of the file');
 
 const Checks = z
 	.array(z.object({ level: z.enum(['error', 'warning', 'note']), message: z.string() }))
-	.describe('An error keeps it from running. A warning looks wrong. A note is only information');
+	.describe('error: cannot run. warning: looks wrong. note: information');
 
 const Saved = z.object({ file: z.string(), revision: z.string(), checks: Checks });
 
@@ -320,10 +320,10 @@ Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute. If the f
 		name: 'simulate',
 		title: 'Simulate and measure',
 		description: `Run a circuit and measure it. The answer has numbers, not samples.
-transient: least, greatest, average, RMS, frequency and duty of each signal, LED currents, what programs printed, and parts that burned out. actions work its buttons, switches and knobs. Example: [{"at": "0.1 s", "part": "S1", "to": "pressed", "for": "50 ms"}, {"at": "0.5 s", "part": "RV1", "set": {"position": "75%"}}]
+transient: least, greatest, average, RMS, frequency and duty of each signal, LED currents, what programs printed, and parts that burned out. Example of actions: [{"at": "0.1 s", "part": "S1", "to": "pressed", "for": "50 ms"}]
 ac: gain in dB and phase of each signal, its peak, and its -3 dB corners. One voltage source must have the param "ac": 1.
 dc: walks a source from dc_start to dc_stop, and reads where each signal settles.
-limits says if the circuit does what it must. Example: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
+Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 		input: z.strictObject({
 			file: File,
 			...QuestionShape,
@@ -393,6 +393,19 @@ limits says if the circuit does what it must. Example: [{"signal": "V(out)", "mi
 					})
 				),
 				'Of each chip: serial, the end of what it printed; other_serial, the same of Serial1 to 3; notices, what it used that is not simulated; stopped, if it crashed'
+			).optional(),
+			decoded: inWords(
+				z.array(
+					z.object({
+						protocol: z.string(),
+						lines: z.record(z.string(), z.string()),
+						baud: z.number().optional(),
+						errors: z.number(),
+						transfers: z.array(z.object({ time_s: z.number(), text: z.string() })),
+						of: z.number().optional()
+					})
+				),
+				'Errors and transfers of each bus'
 			).optional(),
 			burned_out: inWords(
 				z.array(z.object({ part: z.string(), time_s: z.number(), peak_a: z.number(), rated_a: z.number() })),
