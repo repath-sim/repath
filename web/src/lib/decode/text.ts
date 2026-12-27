@@ -1,6 +1,7 @@
 /** A frame in words: what a box says, at the width it has, and what the list says. */
 
 import { t } from '../i18n';
+import { formatWithUnit } from '../units';
 import type { Frame } from './decode';
 
 export const hex = (value: number) => `0x${value.toString(16).toUpperCase().padStart(2, '0')}`;
@@ -91,4 +92,21 @@ export function listStep(rows: ReadonlyArray<{ row: string; frame: Frame }>): nu
 		last.set(row, frame.from);
 	}
 	return step;
+}
+
+const UNITS: Record<string, number> = { s: 1, ms: 1e-3, µs: 1e-6, ns: 1e-9 };
+
+/**
+ * The times down a list, in one unit and to one number of places, so that they
+ * line up: as many places as tell apart two frames of a line.
+ */
+export function listTimes(rows: ReadonlyArray<{ row: string; frame: Frame }>): string[] {
+	const latest = Math.max(0, ...rows.map(({ frame }) => frame.from));
+	const unit = formatWithUnit(latest, 's', 3).split(' ')[1];
+	const scale = UNITS[unit] ?? 1;
+	const step = listStep(rows);
+	const places = Number.isFinite(step) ? Math.min(Math.max(Math.ceil(-Math.log10(step / scale)), 0), 9) : 3;
+	const numbers = rows.map(({ frame }) => (frame.from / scale).toFixed(places));
+	const width = Math.max(0, ...numbers.map((n) => n.length));
+	return numbers.map((n) => `${n.padStart(width)} ${unit}`);
 }

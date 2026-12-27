@@ -408,6 +408,11 @@ export class Capture {
 		this.kept = new Set(names.map((name) => this.netNames.indexOf(name)));
 	}
 
+	/** Whether more of a net's edges are kept, reaching back past the samples. */
+	keeps(net: number): boolean {
+		return this.kept.has(net);
+	}
+
 	/** These nets, by name, are looked at from `time` on. */
 	drawing(names: readonly string[], time: number): void {
 		for (const name of names) this.looked[this.netNames.indexOf(name)] = time;

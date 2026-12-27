@@ -26,6 +26,14 @@ A DHT22 or an OLED that is not powered now also shows what its pull-ups take in
 at VCC. The fifth trace now has a colour you cannot take for the fourth.
 ([#202](https://github.com/repath-sim/repath/pull/202))
 
+### 27 December 2026 — The analyzer keeps up with the run
+
+**What is on the plot is decoded as it is drawn.** While a fast bus ran, the lane
+under it was mostly empty, a step behind the plot. The list now follows the newest
+byte until you scroll back or select one, its times are written to the same number
+of places, and the lines of the bus are still drawn for a byte from a while back.
+([#201](https://github.com/repath-sim/repath/pull/201))
+
 ### 27 December 2026 — A motor at its real speed
 
 **Switching circuits are more accurate.** The motor of the breadboard example
