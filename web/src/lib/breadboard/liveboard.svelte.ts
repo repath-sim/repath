@@ -26,8 +26,8 @@ export class BoardRun {
 		return untrack(() => {
 			const run = app.result;
 			if (!run || !board) return null;
-			const { connectivity, names, portFlow } = board.compiled;
-			return prepareFlow(board.lowered.schematic, connectivity, names, run, family, portFlow);
+			const { connectivity, names, portFlow, netlist } = board.compiled;
+			return prepareFlow(board.lowered.schematic, connectivity, names, run, family, portFlow, netlist);
 		});
 	});
 	private readonly burnouts = $derived(burnoutsById(app.burnouts));
