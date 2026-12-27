@@ -629,10 +629,8 @@
 		const tStep = niceStep(width, Math.max(2, Math.min(6, Math.floor(plot.w / 70))));
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'top';
-		for (const t of ticks(from, to, tStep, tStep / 2)) {
+		for (const t of ticks(from, to, tStep)) {
 			const x = toX(t);
-			// Ticks just outside the window are offered, and have no place on it.
-			if (x < plot.x - 0.5 || x > plot.x + plot.w + 0.5) continue;
 			ctx.beginPath();
 			ctx.moveTo(x, plot.y);
 			ctx.lineTo(x, plot.y + plot.h + laneHeight);
