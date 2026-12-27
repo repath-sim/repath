@@ -6,7 +6,7 @@
 	import { logicFamily } from '$lib/schematic/logic';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
-	import { axisNames, decimate, extent, laneShape, ticks, timeLabel, visibleRange, wheelFactor } from '$lib/plot';
+	import { axisNames, decimate, extent, laneShape, laneStart, ticks, timeLabel, visibleRange, wheelFactor } from '$lib/plot';
 	import { firstAfter, levelAt } from '$lib/transitions';
 	import { advance, freshScan, pickFrame, resolveLevels, type TriggerScan } from '$lib/trigger';
 	import { spectrumSpan } from '$lib/spectrum';
@@ -129,6 +129,8 @@
 			opening: LogicState;
 			/** The instant its transitions are complete from. */
 			since: number;
+			/** Whether its edges reach back past what the samples do. */
+			kept: boolean;
 			/** Where the lane sits, in lane heights. The one knob a lane has. */
 			offset: number;
 		}> = [];
@@ -146,6 +148,7 @@
 				bursts: run.bursts?.[index] ?? [],
 				opening: app.capture?.openingState(index) ?? 'unknown',
 				since: app.capture?.completeSince(index) ?? -Infinity,
+				kept: app.capture?.keeps(index) ?? false,
 				offset: app.channels[probe.key]?.offset ?? 0
 			});
 		}
@@ -833,7 +836,7 @@
 			// the net switched faster than that. Only what is in the window, and of
 			// that only what has been simulated: the line starts from what the net was
 			// already at, the last edge before it, and ends where the traces above do.
-			const since = Math.max(first, trace.since);
+			const since = laneStart(first, from, trace.since, trace.kept);
 			const shape = laneShape(trace.events, trace.bursts, since, last, toX, trace.opening);
 			ctx.strokeStyle = trace.colour;
 			ctx.beginPath();

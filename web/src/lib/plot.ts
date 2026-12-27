@@ -264,6 +264,16 @@ export function timeLabel(t: number, step: number): string {
 }
 
 /**
+ * Where a logic lane is drawn from, in a window that starts at `from`. A lane
+ * starts where the traces do (`first`), except one whose edges are kept further
+ * back, for a bus to be read from: that one is drawn as far as they are whole
+ * (`since`), so that a byte picked from a while ago still has its lines.
+ */
+export function laneStart(first: number, from: number, since: number, kept: boolean): number {
+	return Math.max(kept ? Math.max(from, 0) : first, since);
+}
+
+/**
  * How far one wheel event turns the timebase, or null for one that should not.
  *
  * A mouse wheel sends a notch at a time and a trackpad sends dozens of small
