@@ -15,6 +15,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+### 27 December 2026 — Transistors that match their datasheets
+
+**A MOSFET card can ask for more.** `THETA` bends the square law into the nearly
+straight transfer curve of a real part, `KSUBTHRES` or `NFS` adds the current
+below threshold, and `GAMMA` gives the body effect where a `.subckt` puts the
+bulk on its own node. Such a subcircuit is no longer built with its bulk moved to
+the source. Parts and cards that ask for none of this give the same results as
+before.
+([#203](https://github.com/repath-sim/repath/pull/203))
+
 ### 27 December 2026 — Current on the scope
 
 **You can plot a current.** Select a part, a wire or a jumper, on the schematic

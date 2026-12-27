@@ -914,6 +914,7 @@ function compileFresh(
 					at(c.drain, c.name, -1);
 					at(c.gate, `${c.name}:g`, -1);
 					at(c.source, `${c.name}:s`, -1);
+					at(c.bulk, `${c.name}:b`, -1);
 					break;
 				case 'op_amp':
 					at(c.output, c.name, -1);

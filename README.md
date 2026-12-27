@@ -53,7 +53,7 @@ schematic, both domains, no converters placed by hand.</sub>
 Usable, and honest about what it does. The engine handles DC, transient, AC and
 mixed-signal, and every claim in this file is covered by a test that checks the
 answer against something derived independently. What is not here yet — a sparse
-solver, noise and distortion analysis, MOSFET models past Shichman-Hodges — is in
+solver, noise and distortion analysis, short-channel MOSFET models — is in
 the [Roadmap](#roadmap) rather than half-implemented.
 
 ## Running it
@@ -540,8 +540,9 @@ much they would change what repath is good for:
 - **Noise and distortion analysis**, once AC has proved itself.
 - **Netlist export** in SPICE format. Import is in: `.model` cards and `.subckt`
   definitions.
-- **Richer device models** — MOSFET levels beyond Shichman-Hodges, and a BJT with
-  high-level injection in it. The Early effect, channel-length modulation, the
+- **Richer device models** — MOSFET models of short channels, and a BJT with
+  high-level injection in it. A MOSFET card can ask for subthreshold conduction,
+  mobility reduction and body effect. The Early effect, channel-length modulation, the
   junction and gate capacitances and a diode's series resistance are all in, which
   is what gives a stage a top end and a rectifier a recovery.
 - **More of the microcontroller**: the ATmega328P and the ATmega2560 are the chips
