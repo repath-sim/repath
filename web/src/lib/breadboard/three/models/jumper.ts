@@ -53,6 +53,9 @@ export const NO_RISE: Rise = { from: 0, to: 0, top: 0 };
 
 const DOWN: Vec3 = [0, -1, 0];
 
+/** How tight a wire turns over from going straight up, where it is lifted high over its sleeve. */
+export const BEND = 4 * MM;
+
 /**
  * A wire held upright at both ends is a cubic between them, its handles
  * straight up. For a part `t` of it: how far along it is over the table, and
@@ -80,11 +83,20 @@ function plan(from: Vec3, to: Vec3, bends: readonly Point[], steps = PLAN_STEPS)
 	return { points: line, along, pulls };
 }
 
-/** The height of a wire between two ends, at a part `t` of it. */
+/**
+ * The height of a wire between two ends, at a part `t` of it. An end that is
+ * lifted has little of its arch left to lean over with, and would turn at a
+ * corner: it goes a quarter round first, never lower than the arch alone.
+ */
 export function heightAt(from: Vec3, to: Vec3, rise: Rise, t: number): number {
-	const top = Math.max(from[1], to[1]) + apexRise(Math.hypot(to[0] - from[0], to[2] - from[2])) + rise.top;
-	const foot = t < 0.5 ? from[1] + SLEEVE + rise.from : to[1] + SLEEVE + rise.to;
-	return foot + (top - foot) * highAt(t);
+	const span = Math.hypot(to[0] - from[0], to[2] - from[2]);
+	const top = Math.max(from[1], to[1]) + apexRise(span) + rise.top;
+	const [end, up] = t < 0.5 ? [from, rise.from] : [to, rise.to];
+	const foot = end[1] + SLEEVE + up;
+	// No wider than three eighths of the span, or the arch alone would be the higher.
+	const bend = up > 0 ? Math.max(0, Math.min(BEND, top - foot, 0.375 * span)) : 0;
+	const along = bend > 0 ? Math.min((alongAt(t < 0.5 ? t : 1 - t) * span) / bend, 1) : 0;
+	return foot + bend * Math.sqrt(along * (2 - along)) + (top - foot - bend) * highAt(t);
 }
 
 /**
