@@ -435,8 +435,8 @@
 	/** The analog traces by their place in the list, for the pickers that choose one. */
 	const sourceItems = $derived(traces.map((t, i) => ({ value: String(i), label: t.label })));
 
-	/** One range per trace, for when they are drawn separated. */
-	const lanes = $derived(traces.map((t) => spanOf([t.samples, t.low, t.high])));
+	/** One range per trace, for when they are drawn separated: nothing to read through otherwise. */
+	const lanes = $derived(separate ? traces.map((t) => spanOf([t.samples, t.low, t.high])) : []);
 
 	/** Vertical range of the analog traces, padded so nothing touches the frame. */
 	const range = $derived.by(() => {
@@ -585,20 +585,22 @@
 
 		// Where each trace lives and what it is scaled against. Shared, they all
 		// have the whole plot and one range; separated, a band each and their own.
-		const bandOf = (index: number) =>
-			separate
+		// Worked out once a paint and not for every point: each point of each trace
+		// asks, and built there they were a large part of what a paint cost.
+		const bands = traces.map((t, index) => {
+			const band = separate
 				? { ...splitBand(plot, index, traces.length, FONT_PX + 3), span: lanes[index] }
 				: { top: plot.y, h: plot.h, span: range, name: null };
+			return { ...band, centre: (band.span.lo + band.span.hi) / 2, gain: t.gain, offset: t.offset };
+		});
 		const mapY = (index: number, v: number) => {
-			const b = bandOf(index);
-			const t = traces[index];
+			const b = bands[index];
 			// Gain about the middle of the band, so turning it up expands the trace
 			// where it is rather than launching it off the top; offset in divisions,
 			// which is what the marks on the screen are.
-			const centre = (b.span.lo + b.span.hi) / 2;
-			const scaled = centre + (v - centre) * (t?.gain ?? 1);
+			const scaled = b.centre + (v - b.centre) * b.gain;
 			const y = b.top + b.h - ((scaled - b.span.lo) / (b.span.hi - b.span.lo)) * b.h;
-			return y - (t?.offset ?? 0) * (b.h / 5);
+			return y - b.offset * (b.h / 5);
 		};
 		// Grid. On the axis itself, not through any channel's knobs: mapped through
 		// the first trace's gain, the gridlines and their volts followed that one
@@ -695,7 +697,7 @@
 		ctx.restore();
 		if (separate) {
 			traces.forEach((trace, index) => {
-				const b = bandOf(index);
+				const b = bands[index];
 				ctx.fillStyle = trace.colour;
 				ctx.textAlign = 'right';
 				if (b.name === null) {
