@@ -217,8 +217,12 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	display7x4: []
 };
 
-/** Where a part branches, from its own origin, when that is not the middle: clear of a meter's glass. */
-const BRANCH: Partial<Record<string, { x: number; y: number }>> = { multimeter: { x: 0, y: 34 } };
+/**
+ * Where a part branches, from its own origin, when that is not the middle: the
+ * edge of a meter's case, clear of its glass and of the names of its jacks, which
+ * stay upright when it is turned.
+ */
+const BRANCH: Partial<Record<string, { x: number; y: number }>> = { multimeter: { x: 0, y: 40 } };
 
 /** The legs of one part: for two terminals, or a transistor's channel, the first two pins of its table. */
 function partLegs(kind: string, flow: FlowEntry[]): PartLeg[] {

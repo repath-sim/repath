@@ -215,11 +215,11 @@ export class Sheet {
 		const closed = isActuatedAt(s1, now, run.operations);
 		if (this.thrown.get(s1.id) !== closed) {
 			this.thrown = new Map([[s1.id, closed]]);
-			this.moving.forget();
 			this.repaint();
 		}
 
-		const view = this.moving.at({ schematic, compiled, junctions: this.junctions, running: run.running }, result, now);
+		const operationsOf = (id: string) => (id === s1.id ? run.operations : []);
+		const view = this.moving.at({ schematic, compiled, junctions: this.junctions, running: run.running, operationsOf }, result, now);
 		for (const band of this.bands) {
 			band.behind = !this.inWindow(band);
 			if (band.behind) continue;
