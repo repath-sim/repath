@@ -145,6 +145,7 @@ function table(answer: Answer): string {
 	for (const [name, reading] of Object.entries(answer.signals)) line(name, reading);
 	if (answer.analysis === 'transient') {
 		for (const [name, led] of Object.entries(answer.leds ?? {})) line(name, led);
+		for (const [name, shown] of Object.entries(answer.meters ?? {})) lines.push(`${name}  ${shown}`);
 		for (const [name, { serial, ...said }] of Object.entries(answer.chips ?? {})) {
 			line(name, said);
 			if (serial) lines.push(serial);

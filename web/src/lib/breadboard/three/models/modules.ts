@@ -7,12 +7,14 @@
  */
 
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
+import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_SCREEN } from '../../../schematic/instruments';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
 import { OLED_GLASS, OLED_KIND } from '../../../schematic/oled';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schematic/servo';
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
+import { PITCH } from '../../board';
 import { BOARD_COLOURS } from '../../colours';
 import { DHT_CASE_AT, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, type Cable } from '../../modules';
 import { slab, type Piece, type PieceMaterial } from '../pieces';
@@ -131,8 +133,25 @@ function dht(): Standing[] {
 	return [{ ...case_, to: top + 0.1 * MM, pieces: [...case_.pieces, ...slots] }];
 }
 
+/**
+ * An instrument, until it has a body of its own: a box short of its row of
+ * sockets, and its glass on top, where the run paints the reading (role
+ * `screen`).
+ */
+function instrument(kind: string, glass: Rectangle, height: number, colour: string): Standing[] {
+	const { body, face, pins } = moduleOf(kind)!;
+	const short = Math.min(...Object.values(pins).map((pin) => pin.y)) - 2 * PITCH;
+	const top = height - PCB_TOP;
+	return [
+		block('case', { ...body, h: short - body.y }, 0, top, colour),
+		screen('glass', onFace(face!, glass), top, top + 0.2 * MM, '#10160f', 'gloss')
+	];
+}
+
 /** What stands on each kind of module. */
 export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
+	[METER_KIND]: instrument(METER_KIND, METER_SCREEN, 27 * MM, '#d9a21b'),
+	[GENERATOR_KIND]: instrument(GENERATOR_KIND, GENERATOR_SCREEN, 40 * MM, '#d5d7da'),
 	[LCD_KIND]: [
 		block('bezel', onFace(lcdFace, LCD_BEZEL), 0, 7 * MM, BOARD_COLOURS.chip),
 		screen('glass', onFace(lcdFace, LCD_GLASS), 7 * MM, 7.2 * MM, '#22408f', 'gloss')

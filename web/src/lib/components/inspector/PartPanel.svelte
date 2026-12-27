@@ -27,6 +27,8 @@
 	import NameField from './NameField.svelte';
 	import McuPanel from './McuPanel.svelte';
 	import BuzzerPanel from './BuzzerPanel.svelte';
+	import InstrumentPanel from './InstrumentPanel.svelte';
+	import { INSTRUMENT_KINDS } from '$lib/schematic/instruments';
 	import CurrentLeads from './CurrentLeads.svelte';
 	import { probedPins } from '$lib/current';
 	import MemoryContents from './MemoryContents.svelte';
@@ -169,6 +171,11 @@
 	-->
 	{#if app.selectedBlock}
 		<BlockPanel boxed={app.selectedBlock} />
+	{/if}
+
+	<!-- The meter's reading stands over its settings, as its glass does over its dial. -->
+	{#if INSTRUMENT_KINDS.has(instance.kind)}
+		<InstrumentPanel {instance} />
 	{/if}
 
 	{#if essential.length > 0}

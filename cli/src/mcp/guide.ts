@@ -53,7 +53,7 @@ A circuit is named parts, and what each of their pins is on.
 - Holes are \`a1\` to \`j63\`. Holes a to e of a column are joined, and so are f to j. The rails are \`top+1\` to \`top+50\`, \`top-\`, \`bottom+\` and \`bottom-\`.
 - A breadboard keeps no net names. A net is then called by one of its pins, such as \`V(U1.D13)\`.
 - An \`ic:ArduinoNano\` has pins, not sockets: it plugs in across the channel, and a jumper goes in a hole beside its pin. An Uno or an \`ic:ArduinoMega\` lies beside the board.
-- 0 V is the GND of the Arduino, or else the minus of the first battery.
+- 0 V is the GND of the Arduino, or else the minus of the first battery, or else the GND of a \`generator\`, or the COM of a \`multimeter\`.
 
 ## Programs
 
@@ -72,6 +72,7 @@ A circuit is named parts, and what each of their pins is on.
 
 ## Measuring
 
+- A \`multimeter\` on V and COM, or on A and COM in series, loads the circuit as a real one does. simulate says what it shows, under \`meters\`. A \`generator\` is a bench source with 50 Ω in series.
 - \`V(out)\` is a net to 0 V, \`V(R1.a)\` a pin, \`V(a,b)\` a difference, \`I(R1)\` the current into the first pin of a part. In a source that gives it is below 0: hold \`I(V1)\` to a \`min\` of -2 mA for less than 2 mA.
 - Use \`from\` to leave out the settling, and \`at\` to read levels at given times.
 - For a filter use analysis \`ac\`, with \`"ac": 1\` on the source.

@@ -14,6 +14,7 @@
 import type { BoardShape } from '../schematic/chips';
 import { chipOf, type Instance } from '../schematic/model';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
+import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN } from '../schematic/instruments';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
@@ -316,7 +317,53 @@ function pixelModule(shape: PixelShape, count: number): Module {
 	};
 }
 
+/**
+ * The two instruments, lying face up at their real sizes: the meter 70 mm by
+ * 126 mm with its jacks on the near edge, the generator 150 mm by 100 mm with
+ * the two leads of its BNC. Their glass is their symbol's, on the module's face.
+ */
+const METER_FACE = { x: 0, y: -115.5, scale: 6.64 };
+const METER_BODY_AT = { x: -276, y: -496, w: 552, h: 992 };
+const METER_MODULE: Module = {
+	pins: Object.fromEntries(METER_LEGS.map((leg, i) => [leg, { x: (i - 1) * 150, y: 440 }])),
+	lead: 0,
+	silkscreen: Object.fromEntries(METER_LEGS.map((leg) => [leg, leg])),
+	body: METER_BODY_AT,
+	lights: [],
+	face: METER_FACE,
+	colour: '#d9a21b',
+	art: {
+		strokes: [
+			boxOf(METER_BODY_AT),
+			boxOf(onFace(METER_FACE, METER_SCREEN)),
+			circle(0, 100, 157),
+			...METER_LEGS.map((_, i) => circle((i - 1) * 150, 440, 24))
+		],
+		fills: [],
+		print: []
+	}
+};
+
+const GENERATOR_FACE = { x: -268.5, y: -128.8, scale: 7.87 };
+const GENERATOR_BODY_AT = { x: -590, y: -394, w: 1180, h: 788 };
+const GENERATOR_MODULE: Module = {
+	pins: { OUT: { x: -40, y: 340 }, GND: { x: 40, y: 340 } },
+	lead: 0,
+	silkscreen: { OUT: 'OUT', GND: 'GND' },
+	body: GENERATOR_BODY_AT,
+	lights: [],
+	face: GENERATOR_FACE,
+	colour: '#d5d7da',
+	art: {
+		strokes: [boxOf(GENERATOR_BODY_AT), boxOf(onFace(GENERATOR_FACE, GENERATOR_SCREEN)), circle(300, -60, 130), circle(0, 340, 62)],
+		fills: [],
+		print: []
+	}
+};
+
 const MODULES: Readonly<Record<string, Module>> = {
+	[METER_KIND]: METER_MODULE,
+	[GENERATOR_KIND]: GENERATOR_MODULE,
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
 	[ULTRASONIC_KIND]: ULTRASONIC,

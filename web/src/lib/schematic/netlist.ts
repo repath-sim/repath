@@ -9,6 +9,24 @@
  * converter symbol to remember to place.
  */
 
+import { METER_ELEMENTS, type MeterSpec } from '../meter';
+import {
+	GENERATOR_KIND,
+	GENERATOR_OHMS,
+	METER_INPUT,
+	METER_KIND,
+	METER_OPEN,
+	METER_SHUNT,
+	METER_TEST_OHMS,
+	METER_TEST_VOLTS,
+	generatorEmf,
+	generatorSettings,
+	generatorWaveform,
+	meterJack,
+	meterMode,
+	spareJack
+} from './instruments';
+import { powered } from './powered';
 import { later } from '../i18n';
 import { contactControl, restingContact } from './contacts';
 import { BARS, DIGITS, ledDiodeModel, ledRating, SEGMENTS } from './led';
@@ -150,6 +168,8 @@ export interface CompileResult {
 	 * carrying nothing.
 	 */
 	portFlow: Map<string, PortInjection[]>;
+	/** The multimeters, and where each reads. */
+	meters: MeterSpec[];
 }
 
 function num(instance: Instance, key: string, fallback = 0): number {
@@ -381,7 +401,7 @@ function dcGraph(schematic: Schematic, connectivity: Connectivity) {
 			.pins.filter((pin) => pin.domain === 'analog')
 			.map((pin) => connectivity.netOfPin.get(pinKey(instance.id, pin.name)))
 			.filter((index): index is number => index !== undefined);
-		if (instance.kind === 'supply' || instance.kind === 'vsource' || instance.kind === 'battery') {
+		if (instance.kind === 'supply' || instance.kind === 'vsource' || instance.kind === 'battery' || instance.kind === GENERATOR_KIND) {
 			for (const index of on) sourced.add(index);
 		}
 		for (let i = 1; i < on.length; i++) {
@@ -416,7 +436,9 @@ const NO_DC_PATH = new Set([
 	ULTRASONIC_KIND,
 	PIXELS_KIND,
 	DHT_KIND,
-	OLED_KIND
+	OLED_KIND,
+	// Between its jacks a meter is 10 MΩ or a current shunt: no supply comes through it.
+	METER_KIND
 ]);
 
 /** The last compile, and what it was a compile of. */
@@ -631,6 +653,8 @@ function compileFresh(
 			// Or a digit's decimal point, left unwired on every clock and counter
 			// that shows whole numbers.
 			if ((instance.kind === 'display7' || instance.kind === 'display7x4') && pin.name === 'dp') continue;
+			// Or the meter's jack its function does not use.
+			if (instance.kind === METER_KIND && pin.name === spareJack(instance.params)) continue;
 			const index = connectivity.netOfPin.get(pinKey(instance.id, pin.name));
 			const net = index === undefined ? undefined : connectivity.nets[index];
 			// A pin with a wire hanging off it is fine — that is how you leave a
@@ -771,6 +795,7 @@ function compileFresh(
 
 	// ---- components ------------------------------------------------------
 	const components: unknown[] = [];
+	const meters: MeterSpec[] = [];
 	const devices: unknown[] = [];
 	/** Crossings between the domains inside a chip, joined to the automatic ones below. */
 	const chipBridges: unknown[] = [];
@@ -1863,6 +1888,78 @@ function compileFresh(
 					ac_phase: 0
 				});
 				break;
+			// As a battery: the source reports the current, and its 50 Ω are
+			// between it and the output. `carry` says that a change to it keeps
+			// its phase, so the run goes on (see retune.ts).
+			case GENERATOR_KIND: {
+				const emf = `${name}__emf`;
+				if (generatorEmf(generatorSettings(instance.params)).limited) {
+					warnings.push(later('{name}: the output is limited to ±10 V.', { name: instance.name }));
+				}
+				components.push({
+					type: 'voltage_source',
+					name,
+					plus: emf,
+					minus: analogOf(instance, 'GND'),
+					waveform: generatorWaveform(instance.params),
+					carry: true,
+					ac_magnitude: 0,
+					ac_phase: 0
+				});
+				components.push({
+					type: 'resistor',
+					name: `${name}:r`,
+					a: emf,
+					b: analogOf(instance, 'OUT'),
+					resistance: GENERATOR_OHMS
+				});
+				break;
+			}
+			// Every function is the same three elements with other values, so
+			// turning the dial is a retune and not a new run.
+			case METER_KIND: {
+				const mode = meterMode(instance.params.mode);
+				const jack = meterJack(instance.params.input);
+				const ohms = mode === 'ohm' || mode === 'cont';
+				const volts = mode === 'vdc' || mode === 'vac';
+				const emf = METER_ELEMENTS.emf(name);
+				const com = analogOf(instance, 'COM');
+				components.push({
+					type: 'resistor',
+					name: METER_ELEMENTS.input(name),
+					a: analogOf(instance, 'V'),
+					b: emf,
+					resistance: ohms ? METER_TEST_OHMS : volts ? METER_INPUT : METER_OPEN
+				});
+				components.push({
+					type: 'voltage_source',
+					name: emf,
+					plus: emf,
+					minus: com,
+					waveform: { type: 'dc', value: ohms ? METER_TEST_VOLTS : 0 },
+					ac_magnitude: 0,
+					ac_phase: 0
+				});
+				// The current jack's shunt is across it whatever the dial says.
+				components.push({
+					type: 'resistor',
+					name: METER_ELEMENTS.shunt(name),
+					a: analogOf(instance, 'A'),
+					b: com,
+					resistance: METER_SHUNT[jack]
+				});
+				meters.push({
+					id: instance.id,
+					name,
+					mode,
+					jack,
+					v: analogOf(instance, 'V'),
+					com,
+					a: analogOf(instance, 'A'),
+					powered: powered(unfolded.schematic, connectivity, instance)
+				});
+				break;
+			}
 			// The source reports the current, as a supply's does; the resistance
 			// is inside it, between the EMF and the terminal anyone can touch.
 			case 'battery': {
@@ -2947,7 +3044,8 @@ function compileFresh(
 		errors,
 		warnings,
 		connectivity,
-		portFlow
+		portFlow,
+		meters
 	};
 }
 

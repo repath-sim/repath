@@ -105,6 +105,10 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		] as Array<[pin: string, sign: number, series?: string]>;
 	}),
 	vsource: [['plus', -1], ['minus', 1]],
+	// The source and its 50 Ω are one path, so the source's current is it.
+	generator: [['OUT', -1], ['GND', 1]],
+	// The shunt and the input each come back through COM.
+	multimeter: [['A', -1, ':a'], ['COM', 1, ':a'], ['V', -1, ':v'], ['COM', 1, ':v']],
 	// One pin, like an op-amp output: the return is the ground the symbol means
 	// rather than a terminal on the drawing.
 	supply: [['v', -1]],

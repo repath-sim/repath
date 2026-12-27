@@ -27,6 +27,7 @@ import { BARS, DIGITS, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
 import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Rotation } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chips';
 import { chipIcon } from './chip-icon';
+import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN } from './instruments';
 import {
 	DOT_SIZE,
 	LCD_BEZEL,
@@ -1159,6 +1160,8 @@ export function symbolGeometry(
 	else if (kind === ULTRASONIC_KIND) geometry = ultrasonicSymbol();
 	else if (kind === DHT_KIND) geometry = dhtSymbol();
 	else if (kind === OLED_KIND) geometry = oledSymbol();
+	else if (kind === GENERATOR_KIND) geometry = generatorSymbol();
+	else if (kind === METER_KIND) geometry = meterSymbol();
 	else if (kind === PIXELS_KIND) geometry = pixelsSymbol(params as PixelParams);
 	else if (kind === SERVO_KIND) geometry = servoSymbol(params.horn !== 'live');
 	else if (GATES.has(kind)) {
@@ -1228,6 +1231,42 @@ function oledSymbol(): SymbolGeometry {
 			...OLED_LEGS.map((_, i) => path(`M${oledLegX(i)} ${OLED_LEG_Y} V${OLED_BOARD.y}`))
 		],
 		labels: OLED_LEGS.map((leg, i) => ({ x: oledLegX(i), y: OLED_BOARD.y + 9, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
+	};
+}
+
+/**
+ * A signal generator as a bench one is: a box with its glass, a knob, and its
+ * two leads where a source has them. What the glass says is painted over it.
+ */
+function generatorSymbol(): SymbolGeometry {
+	return {
+		shapes: [
+			rectShape({ x: -40, y: -30, w: 80, h: 60 }),
+			rectShape(GENERATOR_SCREEN),
+			{ kind: 'circle', cx: 33, cy: 8, r: 5 },
+			path('M0 -40 V-30 M0 30 V40 M33 8 V4')
+		],
+		labels: [
+			{ x: 14, y: -24, text: 'OUT', size: 6.5, anchor: 'middle' as const, fine: true },
+			{ x: 14, y: 23, text: 'GND', size: 6.5, anchor: 'middle' as const, fine: true }
+		]
+	};
+}
+
+/** A handheld multimeter from the front: the glass, the dial and the three jacks. */
+function meterSymbol(): SymbolGeometry {
+	return {
+		shapes: [
+			rectShape({ x: -40, y: -58, w: 80, h: 98 }),
+			rectShape(METER_SCREEN),
+			{ kind: 'circle', cx: 0, cy: 5, r: 14 },
+			path('M0 5 L-9 -4'),
+			...METER_LEGS.flatMap((_, i): Shape[] => [
+				{ kind: 'circle', cx: (i - 1) * 20, cy: 34, r: 3.5 },
+				path(`M${(i - 1) * 20} 37.5 V50`)
+			])
+		],
+		labels: METER_LEGS.map((leg, i) => ({ x: (i - 1) * 20, y: 28, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
 	};
 }
 

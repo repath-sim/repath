@@ -28,6 +28,10 @@ pub enum Retune {
     /// A voltage or current source's whole waveform. Its time is the run's,
     /// so a sine handed a new amplitude carries on at the phase it was at.
     Waveform(Waveform),
+    /// A signal generator's waveform: any of it may change, and the new one
+    /// carries on at the point of its cycle the old one had reached, as the
+    /// phase accumulator of a generator does.
+    Generator(Waveform),
     /// What a supply current draws. Zero is a value: a motor with no load.
     Current(f64),
 }
@@ -456,13 +460,14 @@ impl Circuit {
             Retune::Capacitance(_) => any.is::<Capacitor>(),
             Retune::Inductance(_) => any.is::<Inductor>(),
             Retune::Waveform(_) => any.is::<VoltageSource>() || any.is::<CurrentSource>(),
+            Retune::Generator(_) => any.is::<VoltageSource>(),
             Retune::Current(_) => any.is::<SupplyCurrent>(),
         };
         let valid = match &change {
             Retune::Resistance(v) | Retune::Capacitance(v) | Retune::Inductance(v) => {
                 v.is_finite() && *v > 0.0
             }
-            Retune::Waveform(_) => true,
+            Retune::Waveform(_) | Retune::Generator(_) => true,
             Retune::Current(i) => i.is_finite() && *i >= 0.0,
         };
         if !fits || !valid || !at.is_finite() {
@@ -522,7 +527,7 @@ impl Circuit {
             return Vec::new();
         }
         let mut changed = Vec::with_capacity(due);
-        for Scheduled { element, change, .. } in self.retunes.drain(..due) {
+        for Scheduled { at, element, change, .. } in self.retunes.drain(..due) {
             changed.push(element);
             let any = (*self.elements[element]).as_any_mut();
             match change {
@@ -545,6 +550,13 @@ impl Circuit {
                     if let Some(source) = any.downcast_mut::<VoltageSource>() {
                         source.waveform = waveform;
                     } else if let Some(source) = any.downcast_mut::<CurrentSource>() {
+                        source.waveform = waveform;
+                    }
+                }
+                Retune::Generator(mut waveform) => {
+                    if let Some(source) = any.downcast_mut::<VoltageSource>() {
+                        // At the instant asked for, not `t`: a replay lands there too.
+                        waveform.carry_on(&source.waveform, at);
                         source.waveform = waveform;
                     }
                 }

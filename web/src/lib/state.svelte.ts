@@ -26,6 +26,8 @@ import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
 import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
 import { Acquisition, type DebugListener } from './acquire';
+import { METER_ELEMENTS, METER_RATE, readMeter, type MeterReading } from './meter';
+import { INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
 import { liveChanges, type RetuneAt } from './retune';
 import { valueAt } from './measure';
 import { acTap, currentHandle, currentLabel, leadsOf, probeTerms, sumTerms, type Lead, type Term } from './current';
@@ -823,6 +825,10 @@ class AppState {
 	 * reactive, like `lcdHistory`; `servoAt` reads it for the inspector.
 	 */
 	servoHistory = new Map<string, ServoFrame[]>();
+	/** What each multimeter shows, by name: read at the instant playback is at. */
+	meterReadings = $state.raw<ReadonlyMap<string, MeterReading>>(new Map());
+	/** When the meters were last read, so a running display holds each figure a moment. */
+	private metersReadAt = 0;
 	/** The servos in the run, and the last reading of each. */
 	private servoReads = new Map<string, ServoFrame | null>();
 	error = $state<string | null>(null);
@@ -999,9 +1005,16 @@ class AppState {
 		const instance = this.selectedInstances[0];
 		const keys = new Set<string>();
 		for (const param of definitionFor(instance).params) {
-			if (param.hidden || typeof param.default === 'string') continue;
-			const value = Number(instance.params[param.key] ?? param.default);
-			const tries = [value * 1.5, value * 0.5, ((param.min ?? 0) + (param.max ?? 1)) / 2];
+			if (param.hidden) continue;
+			// An instrument's selectors are turned with the circuit running.
+			const chosen = typeof param.default === 'string';
+			if (chosen && !INSTRUMENT_KINDS.has(instance.kind)) continue;
+			const value = chosen ? String(instance.params[param.key] ?? param.default) : Number(instance.params[param.key] ?? param.default);
+			const tries =
+				typeof value === 'string'
+					? (param.choices ?? []).map((c) => c.value)
+					: // The last is for a level at 0 in a range about it, as an offset is.
+						[value * 1.5, value * 0.5, ((param.min ?? 0) + (param.max ?? 1)) / 2, value + 1];
 			const moved = tries.find((v) => v !== value && validateParam(param, v) === null);
 			if (moved !== undefined && this.takesLive(instance, param.key, moved)) keys.add(param.key);
 		}
@@ -1096,6 +1109,7 @@ class AppState {
 		this.acquiring?.stop();
 		this.hush();
 		this.debugger?.rest();
+		this.readMeters(true);
 	}
 
 	/**
@@ -1194,6 +1208,7 @@ class AppState {
 	seek(time: number): void {
 		if (this.playing || !this.capture) return;
 		this.playbackTime = Math.min(Math.max(time, this.capture.earliest), this.capture.now);
+		this.readMeters(true);
 	}
 
 	private undoStack: HistoryEntry[] = [];
@@ -4805,6 +4820,8 @@ class AppState {
 			for (const net of compiled.connectivity.nets) {
 				if (chosen.length >= 4) break;
 				if (net.isGround || joinedInside(net)) continue;
+				// A meter's bare lead has nothing on it to plot.
+				if (net.pins.every((ref) => ref.instance.kind === METER_KIND) && internal(net)) continue;
 				const names = compiled.names.get(net.index);
 				if (!names?.analog && !names?.digital) continue;
 				if ((net.points.length >= 2 && !internal(net)) !== wired) continue;
@@ -5918,6 +5935,7 @@ class AppState {
 			const from = this.playbackTime;
 			this.playbackTime = capture.now;
 			this.sound(from, capture.now);
+			this.readMeters();
 			return;
 		}
 		this.hush();
@@ -5927,6 +5945,7 @@ class AppState {
 			this.playbackTime = capture.now;
 			this.debugger?.rest();
 		}
+		this.readMeters(true);
 		// A single sweep that has finished is a window with two ends, which is the
 		// only shape a tolerance band fits: every sample of it can be put beside the
 		// same instant of another run. A sweep that is still rolling has no such
@@ -6082,6 +6101,29 @@ class AppState {
 	}
 
 	/**
+	 * Read the multimeters at the playback instant: four times a second while
+	 * the run goes, as a real one does, and at once when it rests. A turn of a
+	 * meter's knob starts its average again.
+	 */
+	private readMeters(now = false): void {
+		const meters = this.compiled.meters;
+		const run = this.result;
+		if (meters.length === 0 || !run) return;
+		const wall = performance.now();
+		if (!now && wall - this.metersReadAt < 1000 / METER_RATE) return;
+		this.metersReadAt = wall;
+		const time = this.playbackTime;
+		const readings = new Map<string, MeterReading>();
+		for (const meter of meters) {
+			const own: string[] = Object.values(METER_ELEMENTS).map((element) => element(meter.name));
+			const since = this.retunes.reduce((last, r) => (own.includes(r.element) && r.at <= time ? Math.max(last, r.at) : last), 0);
+			const reading = readMeter(meter, run, since, time, this.meterReadings.get(meter.name));
+			if (reading) readings.set(meter.name, reading);
+		}
+		this.meterReadings = readings;
+	}
+
+	/**
 	 * A servo as the run had it at the playback instant, or null with no run
 	 * or before the run has read it. Reactive through the result and the
 	 * playback instant, which move whenever its history can have.
@@ -6138,6 +6180,8 @@ class AppState {
 		this.dhtHistory = new Map();
 		this.servoReads = new Map();
 		this.servoHistory = new Map();
+		this.meterReadings = new Map();
+		this.metersReadAt = 0;
 		this.held = null;
 		this.envelope = null;
 		this.playing = false;
