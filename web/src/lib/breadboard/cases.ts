@@ -32,13 +32,19 @@ export const LAMP = { radius: 2.85, height: 13.2, clear: 3, legs: 1.27 };
 export const FUSE = { length: 22.5, width: 9.6, height: 11.5, base: 3, wall: 0.8, clip: { from: 5.6, to: 9.4 }, glass: { radius: 2.5, length: 20, cap: 5, axis: 6.4 } };
 /** A film trimmer capacitor, as Vishay's BFC2 808: its middle is off the line of its two rotor legs. */
 export const FILM = { radius: 5, off: 2.5, clear: 0.5, body: 6, stack: 7.4, plate: 3.4, height: 11, shaft: 0.8, head: 1.25, slot: { width: 0.6, depth: 0.7 } };
-/** A TO-220 on its legs: its plastic in front of a steel tab, which is taller. */
+/**
+ * A TO-220 on its legs: its plastic in front of a steel tab, which is taller. By mccsemi.com, TO-220AB Package:
+ * 9.65 to 10.9 mm wide, 3.56 to 5.1 mm deep, 14.2 to 15.9 mm high, 5.8 to 6.9 mm of it over the plastic,
+ * the tab 1.14 to 1.39 mm thick with a hole of 3.3 to 4.3 mm.
+ */
 export const TO220 = { width: 10.16, front: 2, back: -2.5, tab: 1.3, clear: 3.6, plastic: 9.1, height: 15.2, hole: 1.8 };
 /**
  * A SOT-223 on a circuit board that stands on three pins, its face to the front as a TO-220's is. The board
  * is behind the line of its pins, which are soldered up its face; the chip's own legs come down to them.
+ * The chip, by vishay.com/docs/91363/sot223.pdf: 6.3 to 6.7 mm by 3.3 to 3.7 mm, 1.55 to 1.8 mm high, 6.7 to 7.3 mm
+ * from its feet to the end of its tab. The board is 8.6 mm by 12.3 mm, as Abra's MOD-AMS1117-3.3V; others differ.
  */
-export const SOT223 = { board: { width: 9, back: -1.52, face: -0.32, height: 13.8 }, strip: 3.81, pin: 4.6, body: { width: 6.5, front: 1.3, from: 7.5, to: 11 }, lead: { apart: 2.3, wide: 0.7, foot: 6.3 }, tab: { wide: 3, to: 12.7 } };
+export const SOT223 = { board: { width: 8.6, back: -1.52, face: -0.32, height: 14.8 }, strip: 3.81, pin: 4.6, body: { width: 6.5, front: 1.3, from: 8, to: 11.5 }, lead: { apart: 2.3, wide: 0.7, foot: 6.4 }, tab: { wide: 3, to: 13.4 } };
 /** A photoresistor, as Senba's GL5528: a disc with two flat sides, on wires 3 mm apart. */
 export const LDR = { radius: 2.55, flat: 2.15, clear: 3, thick: 2.1, legs: 3, track: { reach: 1.75, step: 0.5, half: 1.15 } };
 /** A bead of epoxy on two wires, as an MF52. */

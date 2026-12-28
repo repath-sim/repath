@@ -34,7 +34,11 @@ export const DISC = { radius: 2.5 * MM, thick: 2 * MM, clear: 2 * MM };
 export const BUTTON = { side: 6 * MM, height: 3.5 * MM, clear: 0.3 * MM, plate: 0.3 * MM, cap: { radius: 1.75 * MM, height: 1.5 * MM } };
 /** A trimmer: a 9.5 mm square body 5 mm high, a shaft with a slot. */
 export const TRIMMER = { side: 9.5 * MM, height: 5 * MM, clear: 1 * MM, shaft: { radius: 3 * MM, height: 1.6 * MM } };
-/** A TO-92 case: 4.8 mm across, its front cut flat, standing on its three legs. */
+/**
+ * A TO-92 case: 4.8 mm across, its front cut flat, standing on its three legs. A transistor's is 4.3 to 4.7 mm
+ * across and high and 3.3 to 3.7 mm deep (mccsemi.com, TO-92 Package). A regulator's is 4.4 to 5.2 mm across,
+ * 4.3 to 5.3 mm high and 3.2 to 4.2 mm deep (ti.com/lit/pdf/msot002).
+ */
 export const TO92 = { radius: 2.4 * MM, flat: 1.25 * MM, height: 4.6 * MM, clear: 3 * MM };
 /** A chip's plastic: how far it stands clear of the board on its legs' shoulders, how thick it is, and the notch at the end pin 1 is at. */
 export const DIP = { clear: 0.8 * MM, height: 3.3 * MM, notch: 1 * MM };

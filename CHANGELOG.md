@@ -17,6 +17,22 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Case sizes come from the makers' drawings
+
+**Small diodes and the AMS1117 are nearer to the real ones on a breadboard.** A
+glass diode is shorter and thinner, a 1N4007 has thicker leads, and the board of
+an AMS1117 is narrower and taller. The other cases were already in the makers'
+limits. Each size in the code now names its source.
+([#259](https://github.com/repath-sim/repath/pull/259))
+
+### 28 December 2026 — A serial plotter
+
+**Plot**, beside a board's serial monitor, draws the numbers the sketch prints as
+they arrive: one sample on each line, several signals apart by commas or spaces,
+named `label:value`, as the Arduino IDE's Serial Plotter reads them. It keeps the
+last 500 samples, more than the monitor holds text for.
+([#254](https://github.com/repath-sim/repath/pull/254))
+
 ### 28 December 2026 — Math channels, XY, cursors and a reference on the scope
 
 **Math channels** add, subtract or multiply two traces: the voltage across a
