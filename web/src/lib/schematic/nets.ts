@@ -1210,6 +1210,7 @@ const NO_DC_PATH = new Set([
 	'ultrasonic',
 	'ws2812',
 	'dht22',
+	'ds18b20',
 	'ssd1306',
 	...HAND_KINDS
 ]);

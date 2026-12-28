@@ -566,6 +566,7 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 			return drawPot(painter, instance, legs, fault);
 		case 'temperature':
 			return drawTo92(painter, instance, String(instance.params.part), legs, fault);
+		case 'ds18b20':
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
@@ -1012,6 +1013,7 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		case 'potentiometer':
 			return boxBody(squareOver(legs, TRIMMER.side));
 		case 'temperature':
+		case 'ds18b20':
 		case 'npn':
 		case 'pnp':
 		case 'nmos':

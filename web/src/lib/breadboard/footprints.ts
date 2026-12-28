@@ -13,6 +13,7 @@
 
 import type { BoardShape } from '../schematic/chips';
 import { boardHole, chipOf, definitionFor, SUBCIRCUIT_PREFIX, type Instance, type Point, type Rotation } from '../schematic/model';
+import { DS_LEGS } from '../schematic/ds18b20';
 import { PITCH } from './board';
 import { carrierOf, isCarried, type Carrier } from './carriers';
 import { packageOf } from './dip';
@@ -119,6 +120,7 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 		}
 	},
 	temperature: to92('VCC', 'OUT', 'GND'),
+	ds18b20: to92(...DS_LEGS),
 	// As a 2N3904, a 2N3906, a 2N7000 and a TP2104 have them. Other parts in the same case differ.
 	npn: to92('emitter', 'base', 'collector'),
 	pnp: to92('emitter', 'base', 'collector'),

@@ -34,6 +34,7 @@ pub mod circuit;
 pub mod complex;
 pub mod dht22;
 pub mod digital;
+pub mod ds18b20;
 pub mod element;
 pub mod elements;
 pub mod i2c;
