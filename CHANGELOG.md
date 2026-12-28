@@ -23,6 +23,8 @@ then. Each group's date is the day its last entry reached `main`.
 The examples now come after the editor has started. An embed fetches the chips,
 and the code of a DS18B20, only for a circuit that has one.
 
+([#247](https://github.com/repath-sim/repath/pull/247))
+
 ### 28 December 2026 — The first Compile takes seconds
 
 **The first Compile of a sketch is some five times shorter.** The Arduino core
