@@ -25,7 +25,7 @@ by address, with the registers and vectors by name. Click an address to stop
 there, step one instruction or over a call, or run to an instruction, and see
 the pins, registers and memory as they are. With a sketch compiled here, the
 debugger shows the sketch as before.
-([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+([#264](https://github.com/repath-sim/repath/pull/264))
 
 ### 28 December 2026 — Two ATtiny85 circuits to start from
 
