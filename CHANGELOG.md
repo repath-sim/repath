@@ -17,6 +17,30 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — What a first user of the plugin stumbled on
+
+**A share link no longer opens another run in silence.** When `simulate` runs
+something the file does not hold, such as a sweep in frequency, it says so and
+how to keep it, and `share_link` says what the link runs.
+
+**The plot shows the output.** When you name no probes, a net called `out` or
+`q` and the end of the signal path come first, the unused half of a dual op-amp
+is left out, and the answer says which named nets are not plotted.
+
+**A sketch goes with the circuit where there is no compiler.** The plugin keeps
+its text in the Arduino: open the link, press Compile, then Run. A link also
+says what you find on opening it: that it needs the internet, waits for Run, and
+how to work a switch or a button.
+
+**There is a `truth_table` tool** for gates and switches, and
+**`repath link circuit.repath page.html` writes a page that opens the circuit**,
+so that nobody copies a long link by hand.
+
+**Smaller things.** A part search can be paged, and finds some of your words
+when nothing has all of them. A field given in the wrong place is told where it
+goes. A logic toggle on a breadboard is noted as something you cannot buy. A
+tool's name works without `call`. ([#232](https://github.com/repath-sim/repath/pull/232))
+
 ### 28 December 2026 — Current you can read in a picture
 
 **Current in 3D looks like light in the wire.** Each dot is now a pulse with a
