@@ -692,7 +692,10 @@ computed.
 - **A push button's cap** is 0.6 mm lower while it is in `live.pressed`. The
   real travel is 0.25 mm, which cannot be seen.
 - **A pot's shaft** is turned to its value, over the 270° a trimmer has.
-- **No current dots**, as on the flat board, for the same reason.
+- **Current dots** are those of the flat board, each put as far along the
+  jumper or the lead drawn here as it is along the flat one
+  (`three/flow.ts`), as balls a little proud of the wire. They are one
+  instanced mesh, so they cost one draw call however many there are.
 
 **Bloom is rejected.** Real bloom is a chain of full-screen passes on float
 render targets. Its code is small, 4.7 kB gzipped; its frames are not. It

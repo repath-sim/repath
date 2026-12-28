@@ -125,7 +125,6 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Editor | Deleting heals a gap only for a two-pin part wired on both sides | Anything with three pins leaves stubs, since no pairing is obviously right |
 | Editor | History still stores whole-document snapshots | Bounded now (100 entries or 8 MB, whichever comes first) but not a delta log |
 | Breadboard | The rail holes sit on the same 0.1 in lattice as the columns, where many real boards set them half a pitch over; the rails run unbroken end to end, and there is only the 830-hole board | Nothing electrical changes, since nothing is plugged across a rail and a column. A board whose rails stop halfway, the classic "my rail is dead past the middle", cannot be built yet |
-| Breadboard | No current dots on the board: the conductors are strips and jumpers, not wires, and the dots are spread along wire segments | Current is read on a part or a jumper by hover and in the inspector, and the schematic still animates it |
 | Breadboard | The scope's traces are named after nets; no probe clips onto a hole | A board's signals are plotted by what they join (`U1.A0 · RV1.wiper`), not by a name chosen for them |
 | Breadboard | A chip's package is the plastic DIP of its leg count, the middle of what makers' drawings allow, with the name of the part as the catalog has it | A chip from another maker is up to a millimetre longer or shorter. Two 14-pin chips here need a free column between them, where some short ones fit side by side |
 | Breadboard | Two jumpers with ends in holes next to each other, each over the other's end, can touch in 3D: about 2 of 90 crowded boards built at random have one | One wire is up to 0.7 mm into another. Nothing electrical is wrong. Bend one of them |
@@ -380,8 +379,7 @@ because each step is what makes the next one worth having:
       them.
 - [ ] **More on the board** — split rails as a board setting, the 400-hole
       board, the plug-in power module (5 V and 3.3 V onto the rails), a
-      scope probe clipped onto a hole, current dots
-      along strips and jumpers, and the Uno and battery moved by hand. The Nano
+      and the Uno and battery moved by hand. The Nano
       plugs in (#185) the Mega lies beside the board (#194) and
       every chip has its DIP package (#219), and the LED displays have theirs
       (#221), and the switches, coils, crystal, fuse, lamp, buzzer, trimmer,

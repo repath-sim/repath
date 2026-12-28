@@ -44,6 +44,8 @@ import { paintCarrierPrint } from './carrier-print';
 import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, onCase } from './cases';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
+import { CURRENT_DOT } from '../schematic/animate';
+import { currentDots, type BoardCurrent } from './flow';
 import type { CurrentMark } from '../current';
 import { segmentDistance, type Body } from './edit';
 
@@ -95,6 +97,8 @@ export interface LiveBoard {
 	pressed: ReadonlySet<string>;
 	showVoltage: boolean;
 	showLight: boolean;
+	/** The current's dots, or none with the Current switch off. */
+	current?: BoardCurrent | null;
 }
 
 /** A millimetre on the table. */
@@ -149,9 +153,16 @@ export const BOARD_LAYERS: Readonly<
 	parts: drawParts,
 	dynamic: (painter, view, live) => {
 		drawModules(painter, view, live);
-		if (live) drawLive(painter, view, live);
+		if (!live) return;
+		drawLive(painter, view, live);
+		if (live.current) drawCurrent(painter, live.current);
 	}
 };
+
+/** The dots that show current, along the jumpers and the legs. */
+function drawCurrent(painter: Painter, current: BoardCurrent): void {
+	currentDots(current, (x, y, radius, alpha) => painter.dot({ x, y }, radius, { color: CURRENT_DOT, alpha }));
+}
 
 /** The bare boards. */
 export function drawBoards(painter: Painter, view: BreadboardView): void {

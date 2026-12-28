@@ -14,8 +14,10 @@ import {
 	Color,
 	DataTexture,
 	Group,
+	InstancedMesh,
 	LinearFilter,
 	Material,
+	Matrix4,
 	Mesh,
 	MeshBasicMaterial,
 	NeutralToneMapping,
@@ -24,6 +26,7 @@ import {
 	PerspectiveCamera,
 	PlaneGeometry,
 	Scene,
+	SphereGeometry,
 	SRGBColorSpace,
 	Sprite,
 	SpriteMaterial,
@@ -33,6 +36,7 @@ import {
 	type MeshStandardMaterial,
 	type WebGLRenderTarget
 } from 'three';
+import { CURRENT_DOT } from '../../schematic/animate';
 import { BOARD_COLOURS } from '../colours';
 import { FIELD_OF_VIEW, type Frame } from './camera';
 import { mixColour } from './inks';
@@ -272,6 +276,8 @@ export class Stage {
 	private readonly pools: Mesh[] = [];
 	private queued = 0;
 	private disposed = false;
+	/** The dots that show current, one ball drawn as many times as there are. */
+	private dots: InstancedMesh | null = null;
 
 	constructor(canvas: HTMLCanvasElement) {
 		this.canvas = canvas;
@@ -642,6 +648,30 @@ export class Stage {
 		this.invalidate();
 	}
 
+	/** Put the current's dots where they are now: x, y, z and radius of each, one after another. */
+	setDots(places: readonly number[]): void {
+		const count = places.length / 4;
+		if (!this.dots && count === 0) return;
+		if (!this.dots || this.dots.instanceMatrix.count < count) {
+			const [geometry, material] = this.dots ? [this.dots.geometry, this.dots.material] : [new SphereGeometry(1, 10, 8), new MeshBasicMaterial({ color: CURRENT_DOT, toneMapped: false })];
+			if (this.dots) {
+				this.scene.remove(this.dots);
+				this.dots.dispose();
+			}
+			this.dots = new InstancedMesh(geometry, material, Math.max(256, 2 * count));
+			this.dots.frustumCulled = false;
+			this.scene.add(this.dots);
+		}
+		const at = new Matrix4();
+		for (let i = 0; i < count; i++) {
+			const [x, y, z, radius] = places.slice(4 * i, 4 * i + 4);
+			this.dots.setMatrixAt(i, at.makeScale(radius, radius, radius).setPosition(x, y, z));
+		}
+		this.dots.count = count;
+		this.dots.instanceMatrix.needsUpdate = true;
+		this.invalidate();
+	}
+
 	/** Ask for one frame, on the next animation frame. There is no loop: an idle board draws nothing. */
 	invalidate(): void {
 		if (this.queued || this.disposed) return;
@@ -725,6 +755,9 @@ export class Stage {
 			shine.dispose();
 		}
 		this.flat.dispose();
+		this.dots?.geometry.dispose();
+		(this.dots?.material as Material | undefined)?.dispose();
+		this.dots?.dispose();
 		this.glow?.dispose();
 		for (const glow of [...this.sprites, ...this.pools]) (glow.material as Material).dispose();
 		this.room.dispose();

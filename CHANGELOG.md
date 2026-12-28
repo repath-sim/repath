@@ -17,6 +17,19 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Probes and current on a breadboard
+
+**Clip a probe onto a hole or a leg.** It has a name of its own, and its trace
+has that name. A probe or a net label of a drawing keeps its name when the
+drawing is made into a board, and a probe keeps it on the way back. A new
+Trace setting makes a probe name its net and draw nothing. You can put a probe
+on while a run is going.
+
+**The current moves along the jumpers and the legs**, flat and in 3D, the way it
+does along the wires of a drawing, and the Current switch turns it off. A strip
+shows none, and neither does a jumper that shares its current with another way
+round.
+
 ### 28 December 2026 — Copy and move parts on a breadboard
 
 **Copy, cut, paste and duplicate work on a board.** The jumpers between the

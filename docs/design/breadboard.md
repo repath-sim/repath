@@ -485,10 +485,15 @@ From the same `FlowFrame` and `CompileResult`, mapped through `holeNet`:
   the Uno's 5 V burns, as it does on the bench.
 - **The Uno's L and ON LEDs** light from its `lights`, as now.
 - **Buttons** are drawn pressed while held, pots with their wiper turned.
-- **Current dots** are not drawn in stage 1. `prepareFlow` spreads currents
-  along wire segments; on a board the conductors are strips and jumpers, and
-  that is a spanning tree over a different graph. It can come later without
-  touching the model.
+- **Current dots** go along the jumpers and the legs, with the rules of the dots
+  on a drawing's wires (`breadboard/flow.ts`), and follow the Current switch.
+  The graph is the strips and the parts' pins, joined by jumpers and legs. A
+  jumper or a leg carries what the pins on one side of it take; where another
+  way joins its two ends, or a pin beyond it has no figure on both sides, it
+  has no dots. A strip has none. Legs show dots where they can be seen: the
+  leads of a part that bends to fit, and a battery's. Dots on a jumper that
+  passes under a part are not drawn. One row goes on through a bend, a strip
+  with two things in it, and a part with two pins.
 
 ## Mistakes the board shows
 

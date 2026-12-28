@@ -9,48 +9,68 @@
 
 import { untrack } from 'svelte';
 import { isActuatedAt, isClosedAt, isHighAt } from '../schematic/contacts';
-import { prepareFlow, rescale, sampleFlow, sampleIndexAt } from '../schematic/flow';
+import { advance } from '../schematic/animate';
+import { prepareFlow } from '../schematic/flow';
 import { burnoutsById } from '../schematic/led';
 import { logicFamily } from '../schematic/logic';
 import { CONTACTS, SINGLE_CONTACTS } from '../schematic/model';
+import { createFlowPlayer, operatedAt } from '../schematic/player';
 import { app } from '../state.svelte';
 import type { LiveBoard } from './draw';
+import { boardPaths } from './flow';
+import { layTable } from './table';
 
 export class BoardRun {
+	/** The dots' clock, as the schematic has one. */
+	private readonly player = createFlowPlayer();
 	/** Planned once per run, as on the schematic; the samples are read per frame. */
-	private readonly context = $derived.by(() => {
+	private readonly plan = $derived.by(() => {
 		void app.acquiring;
 		const board = app.compiledBreadboard;
 		const family = logicFamily(app.logicFamily);
 		// Not tracked: a run is read as it grows, and a plan is not made again for each sample.
 		return untrack(() => {
 			const run = app.result;
-			if (!run || !board) return null;
+			const breadboard = app.breadboard;
+			if (!run || !board || !breadboard) return null;
 			const { connectivity, names, portFlow, netlist } = board.compiled;
-			return prepareFlow(board.lowered.schematic, connectivity, names, run, family, portFlow, netlist);
+			const paths = boardPaths(layTable(app.schematic, breadboard), app.schematic, breadboard, board.compiled, run.elementNames);
+			const context = prepareFlow(board.lowered.schematic, connectivity, names, run, family, portFlow, netlist);
+			// The dots go along the board's own jumpers and legs, not along a drawing's wires.
+			return { paths, context: { ...context, runs: paths.runs } };
 		});
 	});
 	private readonly burnouts = $derived(burnoutsById(app.burnouts));
 	/** The floating nets for one set of closed contacts, kept until either changes. */
 	private floating: { compiled: unknown; closed: string; nets: Set<number> } | null = null;
-	private last: number | null = null;
 
 	/** Forget where the playhead was: the next sample starts a run afresh. */
 	reset(): void {
-		this.last = null;
+		this.player.restart();
 	}
 
 	/** The run at the playhead, or null with none to show. */
 	sample(): LiveBoard | null {
-		const context = this.context;
+		const plan = this.plan;
 		const run = app.result;
 		const board = app.compiledBreadboard;
-		if (!context || !run || !board || app.analysis !== 'transient') return null;
+		if (!plan || !run || !board || app.analysis !== 'transient') return null;
+		const { context, paths } = plan;
 		const time = app.playbackTime;
-		const index = sampleIndexAt(run.time, time);
-		const since = this.last === null || this.last > time ? index : sampleIndexAt(run.time, this.last);
-		rescale(context, run, sampleIndexAt(run.time, time - app.stopTime), index);
-		const sampled = sampleFlow(context, run, index, since);
+		const { flow: sampled, wall, multiple } = this.player.frame(context, run, {
+			time,
+			window: app.stopTime,
+			rate: app.playbackRate,
+			speed: typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1,
+			operated: operatedAt(app.schematic.instances, time, (id) => app.operationsOf(id)),
+			playing: app.playing,
+			clock: performance.now() / 1000,
+			burnouts: this.burnouts,
+			quiet: !app.showLight
+		});
+		const { animation } = this.player;
+		const scale = animation.scale ?? context.currentScale;
+		if (app.showCurrent && wall !== 0) advance(animation, sampled, scale, wall, multiple, paths.runs);
 		const closed = new Set<string>();
 		const pressed = new Set<string>();
 		for (const instance of app.schematic.instances) {
@@ -63,8 +83,8 @@ export class BoardRun {
 		if (this.floating?.compiled !== board.compiled || this.floating.closed !== key) {
 			this.floating = { compiled: board.compiled, closed: key, nets: board.compiled.floatingAt(closed) };
 		}
-		this.last = time;
 		return {
+			current: app.showCurrent ? { paths, animation, frame: sampled, scale } : null,
 			netVoltage: sampled.netVoltage,
 			voltageRange: context.voltageRange,
 			floating: new Set([...this.floating.nets, ...sampled.netUndriven]),

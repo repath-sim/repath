@@ -21,6 +21,7 @@
 	import { onBoard } from '$lib/breadboard/edit';
 	import { holeTitle, type Hovered } from '$lib/breadboard/hover';
 	import { BoardRun } from '$lib/breadboard/liveboard.svelte';
+	import { dotPlaces } from '$lib/breadboard/three/flow';
 	import BoardClips from './BoardClips.svelte';
 	import { drawnRatio, webglProbe } from '$lib/breadboard/probe';
 	import { layTable } from '$lib/breadboard/table';
@@ -421,6 +422,7 @@
 		if (!active || !element || !shown) return;
 		const none = () => {
 			active.setLive(null);
+			active.setDots([]);
 			delete element.dataset.lit;
 			if (liveExtra !== 0) liveExtra = 0;
 			if (hoverVolts !== null) hoverVolts = null;
@@ -440,10 +442,13 @@
 				const source = { schematic: app.schematic, breadboard: app.breadboard, scene: shown, holeNet: board.holeNet };
 				const now = liveLook(source, live);
 				// What is shown, not the instant: a stopped run seeks to a time, and the next sample of it settles to other values.
-				const key = [live.time, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed];
+				const key = [live.time, !!live.current, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed];
 				if (key !== last) {
 					last = key;
 					active.setLive(now);
+					const dots = live.current ? dotPlaces(shown, live.current) : [];
+					element.dataset.dots = String(dots.length / 4);
+					active.setDots(dots);
 					element.dataset.lit = [...now.lit].map(([name, lit]) => `${name}=${lit.toFixed(2)}`).join(' ');
 					const extra = liveTriangles(now);
 					if (extra !== liveExtra) liveExtra = extra;
