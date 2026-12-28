@@ -84,10 +84,11 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 		}
 	},
 	temperature: to92('VCC', 'OUT', 'GND'),
-	// As a 2N3904, a 2N3906 and a 2N7000 have them. Other parts in the same case differ.
+	// As a 2N3904, a 2N3906, a 2N7000 and a TP2104 have them. Other parts in the same case differ.
 	npn: to92('emitter', 'base', 'collector'),
 	pnp: to92('emitter', 'base', 'collector'),
 	nmos: to92('source', 'gate', 'drain'),
+	pmos: to92('source', 'gate', 'drain'),
 	// Three legs in a row, 0.2 in apart.
 	potentiometer: {
 		legs: [

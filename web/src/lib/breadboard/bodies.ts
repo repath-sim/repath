@@ -151,7 +151,8 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 		case 'temperature':
 		case 'npn':
 		case 'pnp':
-		case 'nmos': {
+		case 'nmos':
+		case 'pmos': {
 			const { way } = span(first, last);
 			return {
 				outlines: [about(centre, flangeOutline(TO92.radius, TO92.flat, { x: -way.y, z: way.x }))],

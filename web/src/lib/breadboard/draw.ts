@@ -488,6 +488,7 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
+		case 'pmos':
 			return drawTo92(painter, instance, instance.kind.toUpperCase(), legs, fault);
 	}
 	const display = displayOf(instance.kind);
@@ -885,6 +886,7 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
+		case 'pmos':
 			return roundBody(centre(around(legs, 0)), TO92.radius, legs);
 	}
 	const pack = packageOf(instance.kind);

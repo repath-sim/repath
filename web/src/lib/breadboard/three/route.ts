@@ -527,7 +527,7 @@ function clearance(outline: readonly Point[], sides: ReturnType<typeof edges>, p
 }
 
 /** The kinds that are a case up on three thin legs: what can be leaned to one side. */
-const LOOSE = new Set(['temperature', 'npn', 'pnp', 'nmos']);
+const LOOSE = new Set(['temperature', 'npn', 'pnp', 'nmos', 'pmos']);
 
 /** How far a case can be leaned, and the air it is left with. */
 const CASE = { give: 1.2 * MM, gap: 0.05 * MM };

@@ -52,7 +52,7 @@ export function label(name: keyof typeof LABEL_BOX): PieceTexture {
 /** The grey of the print on a package. */
 export const MARK_INK = BOARD_COLOURS.mark;
 /** The marks there are, as the flat view writes them. */
-export const MARKS: readonly string[] = ['NPN', 'PNP', 'NMOS', 'TMP36', 'LM35'];
+export const MARKS: readonly string[] = ['NPN', 'PNP', 'NMOS', 'PMOS', 'TMP36', 'LM35'];
 
 /** One mark of the column; null for one the sheet has not. */
 export function markLabel(mark: string): PieceTexture | null {

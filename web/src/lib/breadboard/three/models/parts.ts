@@ -765,6 +765,7 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
+		case 'pmos':
 			// As the flat view writes it.
 			return to92(legs, instance.kind === 'temperature' ? String(instance.params.part) : instance.kind.toUpperCase(), site.lean);
 		case 'battery':
