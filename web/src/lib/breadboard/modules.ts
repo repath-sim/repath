@@ -14,6 +14,7 @@
 import type { Vec2 } from '../canvas/geometry';
 import type { BoardShape } from '../schematic/chips';
 import { chipOf, numberedTransistor, type Instance } from '../schematic/model';
+import { BUZZER_KIND, isActiveBuzzer } from '../schematic/buzzer';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
 import {
 	GENERATOR_KIND,
@@ -737,6 +738,7 @@ const MODULES: Readonly<Record<string, Module>> = {
 	relay: RELAY,
 	[ULTRASONIC_KIND]: ULTRASONIC,
 	[DHT_KIND]: DHT,
+	[`${DHT_KIND}-DHT11`]: { ...DHT, art: { ...DHT.art!, print: [{ x: 0, y: 76, text: 'DHT11', size: 11 }] } },
 	[KEYPAD_KIND]: KEYPAD,
 	[JOYSTICK_KIND]: JOYSTICK,
 	[ENCODER_KIND]: ENCODER,
@@ -760,6 +762,8 @@ const pixelModules = new Map<string, Module>();
 export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string {
 	if (kind === 'regulator' || numberedTransistor({ kind, params })) return `${kind}-${params.part}`;
 	if (kind === SUPPLY_KIND && supplyChannels(params) === 2) return `${kind}-2`;
+	if (kind === DHT_KIND && params.part === 'DHT11') return `${kind}-DHT11`;
+	if (kind === BUZZER_KIND && isActiveBuzzer(params)) return `${kind}-${params.part}`;
 	return kind === PIXELS_KIND ? `${kind}-${pixelShape(params)}-${pixelCount(params)}` : (gateLook({ kind, params }) ?? kind);
 }
 

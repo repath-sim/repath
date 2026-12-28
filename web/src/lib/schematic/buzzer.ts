@@ -1,5 +1,6 @@
 /**
- * A passive piezo buzzer: what it is, electrically, and what it is playing.
+ * The piezo buzzer, passive or active: what it is, electrically, and what it
+ * is playing.
  *
  * A passive piezo is a ceramic disc with a terminal on each face, which is a
  * capacitor: 20 nF is typical of the 12 mm ones in Arduino kits. Driven by a
@@ -25,6 +26,22 @@
  */
 
 export const BUZZER_KIND = 'buzzer';
+
+/**
+ * The active buzzer of the kits, a TMB12A05 (Huaneng's sheet): its own
+ * oscillator at 2400 ± 300 Hz from 3 to 7 V, and at most 30 mA at 5 V, which
+ * is what it is taken to draw.
+ */
+export const ACTIVE_BUZZER = {
+	part: 'TMB12A05',
+	frequency: 2400,
+	resistance: 5 / 0.03,
+	/** Volts from + to − at which it starts and stops sounding. */
+	on: 3,
+	off: 2.5
+};
+
+export const isActiveBuzzer = (params: Record<string, unknown>) => params.part === ACTIVE_BUZZER.part;
 
 /** The disc's capacitance, as the catalog's default. */
 export const PIEZO_CAPACITANCE = 20e-9;

@@ -7,7 +7,7 @@
 import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
-import { BPW34_CASE, BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, SLIDE, SOT223, TO220, atRest, caseOf, casePlace, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium } from '../../cases';
+import { BPW34_CASE, BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, SLIDE, SOT223, TILT, TO220, atRest, caseOf, casePlace, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium } from '../../cases';
 import { caseKind, to220Print } from '../../footprints';
 import { INKS } from '../inks';
 import { MARK_INK, nameLabel } from '../labels';
@@ -88,6 +88,10 @@ function modelled(instance: Instance): Piece[] {
 				raised(flattened(LDR.radius, LDR.flat), LDR.clear, top, BOARD_COLOURS.ldr, 0.15),
 				{ ...tube(ldrTrack().map(({ x, y }): [number, number, number] => [x, top, y]), 0.13, BOARD_COLOURS.track), material: 'plastic' }
 			];
+		}
+		case 'tilt': {
+			const { radius, clear, height } = TILT;
+			return [gloss(round([[0, clear], [radius, clear], [radius, clear + height], [0, clear + height]], BOARD_COLOURS.chip))];
 		}
 		case 'thermistor': {
 			const { radius: r, clear, height } = NTC;

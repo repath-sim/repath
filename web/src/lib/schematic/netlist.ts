@@ -37,7 +37,7 @@ import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey, ZENERS 
 import { LCD_KIND, LCD_LEGS, LCD_PULL_UP, lcdAddress } from './lcd';
 import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
 import { LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
-import { BUZZER_KIND, PIEZO_CAPACITANCE, buzzerDevice, piezoResistance } from './buzzer';
+import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE, buzzerDevice, isActiveBuzzer, piezoResistance } from './buzzer';
 import { SERVO_KIND, SERVO_LOAD_OHMS, servoDeviceName } from './servo';
 import {
 	TEMPERATURE_BANDWIDTH,
@@ -68,7 +68,7 @@ import {
 	DHT_LOW,
 	DHT_OWN_PULL_UP,
 	DHT_PULL_UP,
-	DHT_STANDBY,
+	dhtModel,
 	DHT_SUPPLY,
 	DHT_SUPPLY_SLACK,
 	DHT_VOLTS_PER_UNIT,
@@ -2049,6 +2049,17 @@ function compileFresh(
 			case BUZZER_KIND: {
 				const plus = analogOf(instance, 'plus');
 				const minus = analogOf(instance, 'minus');
+				// An active one is switched by the volts across it, so that it
+				// sounds from a low side switch as from a pin, and not reversed.
+				if (isActiveBuzzer(instance.params)) {
+					const [across, net] = [`${name}__across`, `${instance.id}_across`];
+					components.push({ type: 'resistor', name, a: plus, b: minus, resistance: ACTIVE_BUZZER.resistance });
+					components.push({ type: 'vcvs', name: `${name}:across`, plus: across, minus: 'gnd', control_plus: plus, control_minus: minus, gain: 1 });
+					const thresholds = { ...logicFamily(family), v_ih: ACTIVE_BUZZER.on, v_il: ACTIVE_BUZZER.off };
+					chipBridges.push({ direction: 'to_digital', name: `${name}:sense`, node: across, net, delay: 0, family: thresholds });
+					devices.push({ type: 'buzzer', name: buzzerDevice(name), plus: net, minus: null, oscillator: ACTIVE_BUZZER.frequency });
+					break;
+				}
 				components.push({
 					type: 'resistor',
 					name,
@@ -2070,6 +2081,7 @@ function compileFresh(
 				break;
 			}
 			case 'switch':
+			case 'tilt':
 			case 'pushbutton': {
 				// The engine's switch is voltage-controlled, which is the general
 				// case and the one the digital output drivers are built on. A switch
@@ -2676,7 +2688,8 @@ function compileFresh(
 				}
 				const [firstComponent, firstDevice] = [components.length, devices.length];
 				const [plus, minus, data] = ['VCC', 'GND', 'DATA'].map((leg) => analogOf(instance, leg));
-				components.push({ type: 'supply_current', name, plus, minus, current: DHT_STANDBY });
+				const sensor = dhtModel(instance.params);
+				components.push({ type: 'supply_current', name, plus, minus, current: sensor.standby });
 				pullUps();
 				const air = (quantity: string, value: number) => {
 					const node = `${name}__${quantity}`;
@@ -2711,7 +2724,9 @@ function compileFresh(
 					plus,
 					minus,
 					draws: name,
-					wake: `wake_${instance.id}`
+					wake: `wake_${instance.id}`,
+					// The engine's default is the DHT22.
+					...(sensor.model === 'dht22' ? {} : { model: sensor.model })
 				});
 				closeSupply(instance, DHT_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
 				break;

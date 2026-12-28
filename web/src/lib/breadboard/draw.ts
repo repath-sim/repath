@@ -1126,6 +1126,7 @@ function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, i
 	const { at, angle } = casePlace(instance.kind, legs);
 	switch (instance.kind) {
 		case 'switch':
+		case 'tilt':
 		case 'spdt': {
 			const thrown = live.pressed.has(instance.id);
 			if (thrown === atRest(instance).thrown) return false;

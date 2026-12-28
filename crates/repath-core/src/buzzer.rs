@@ -18,6 +18,10 @@
 //! notes is one — and a gap longer than [`LONGEST_PERIOD`] is silence. Only
 //! the frequency is kept: a piezo's loudness and timbre depend on its
 //! resonance and its mounting, which no drawing says anything about.
+//!
+//! An active buzzer has its own oscillator: given an `oscillator` pitch, it
+//! sounds that one for as long as the drive is there, whatever the drive does
+//! within it.
 
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
 
@@ -87,6 +91,8 @@ pub struct Buzzer {
     tones: Vec<Tone>,
     /// How many finished tones have been dropped from the front of `tones`.
     dropped: usize,
+    /// The pitch of an active buzzer's own oscillator, in hertz.
+    oscillator: Option<f64>,
 }
 
 impl Buzzer {
@@ -104,6 +110,26 @@ impl Buzzer {
             pending: None,
             tones: Vec::new(),
             dropped: 0,
+            oscillator: None,
+        }
+    }
+
+    /// The same buzzer as an active one, sounding at `frequency` while driven.
+    pub fn with_oscillator(mut self, frequency: Option<f64>) -> Self {
+        self.oscillator = frequency;
+        self
+    }
+
+    /// An active buzzer's drive came or went. While it is there the tone has
+    /// no end yet: the caller knows how far the run has got.
+    fn switched(&mut self, time: f64, on: bool) {
+        let Some(frequency) = self.oscillator else { return };
+        if on {
+            self.open = Some(Tone { start: time, last: time + 1.0 / frequency, cycles: 1, end: f64::MAX });
+        } else if let Some(tone) = self.open.as_mut() {
+            let cycles = ((time - tone.start) * frequency).round().max(1.0) as u32;
+            *tone = Tone { start: tone.start, last: tone.start + f64::from(cycles) / frequency, cycles, end: time };
+            self.finish();
         }
     }
 
@@ -195,6 +221,9 @@ impl DigitalDevice for Buzzer {
 
     fn initialize(&mut self, ctx: &mut EvalCtx) {
         self.driven = self.drive(ctx);
+        if self.driven {
+            self.switched(ctx.now, true);
+        }
     }
 
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
@@ -203,7 +232,9 @@ impl DigitalDevice for Buzzer {
             return;
         }
         self.driven = driven;
-        if driven {
+        if self.oscillator.is_some() {
+            self.switched(ctx.now, driven);
+        } else if driven {
             self.rise(ctx.now);
         }
     }

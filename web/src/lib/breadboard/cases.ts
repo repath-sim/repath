@@ -20,6 +20,8 @@ const MM = PITCH / 2.54;
 
 /** An SS-12D00 slide switch: a steel frame, and a knob that goes 2 mm along a slot in it. */
 export const SLIDE = { length: 8.5, width: 3.5, height: 3.5, clear: 0.3, slot: { length: 3.6, width: 1.64 }, knob: { side: 1.5, height: 4 }, travel: 2 };
+/** An SW-520D tilt switch: a can 5.2 mm across and 11.5 mm long, standing on its pins. */
+export const TILT = { radius: 2.6, height: 11.5, clear: 0.3 };
 /** A radial inductor wound on a drum of ferrite, as Bourns' RLB0914. */
 export const DRUM = { radius: 4.35, flange: 3.8, height: 12, clear: 1, legs: 5 };
 /** A crystal's HC-49/U can, on the flange it is welded to. */
@@ -95,6 +97,7 @@ const slide: Case = { outlines: [oblong(SLIDE.length, SLIDE.width)], from: SLIDE
 const CASES: Readonly<Record<string, Case>> = {
 	switch: slide,
 	spdt: slide,
+	tilt: { outlines: [ring(TILT.radius)], from: TILT.clear, to: TILT.clear + TILT.height },
 	inductor: { outlines: [ring(DRUM.radius)], from: DRUM.clear, to: DRUM.clear + DRUM.height },
 	ldr: { outlines: [flattened(LDR.radius, LDR.flat)], from: LDR.clear, to: LDR.clear + LDR.thick },
 	thermistor: { outlines: [ring(NTC.radius)], from: NTC.clear, to: NTC.clear + NTC.height },
@@ -150,8 +153,8 @@ export const atRest = (instance: Instance): CaseState => ({
 	thrown: instance.kind === 'toggle' ? instance.params.state === 'high' : restingContact(instance) === 1
 });
 
-/** The parts a click puts over: each has a knob that slides. */
-export const SLIDES: ReadonlySet<string> = new Set(['switch', 'spdt', 'toggle']);
+/** The parts a click puts over: each has a knob that slides, or tips. */
+export const SLIDES: ReadonlySet<string> = new Set(['switch', 'spdt', 'toggle', 'tilt']);
 
 /** Where the slider is along its slot: by leg 1 when it is thrown, where it joins that leg to the middle one. */
 export const slideAt = (thrown: boolean): number => ((thrown ? -1 : 1) * SLIDE.travel) / 2;
@@ -199,6 +202,11 @@ export function caseMarks(instance: Instance, state: CaseState = atRest(instance
 				fill(block(x - half, -half, x + half, half), BOARD_COLOURS.mark)
 			];
 		}
+		case 'tilt':
+			// From above, its end while it stands, and its length once it is tipped over.
+			return state.thrown
+				? [fill(ring(TILT.radius), BOARD_COLOURS.chip), fill(ring(0.9), BOARD_COLOURS.mark)]
+				: [fill(block(-TILT.radius, -TILT.radius, TILT.radius, TILT.height - TILT.radius), BOARD_COLOURS.chip)];
 		case 'inductor':
 			return [fill(ring(DRUM.radius), BOARD_COLOURS.copper), fill(ring(DRUM.flange), BOARD_COLOURS.ferrite), fill(ring(1), BOARD_COLOURS.chip)];
 		case 'ldr':

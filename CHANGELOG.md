@@ -15,6 +15,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+## Unreleased
+
+### 28 December 2026 — DHT11, an active buzzer and a tilt switch
+
+**Three more parts from the starter kit.** The DHT11 is the humidity sensor's
+other part: it wants its own 18 ms start, and answers in whole percent. The
+buzzer can now be an active one, which sounds on plain DC, so a `digitalWrite`
+is enough. The tilt switch stands closed on the board and opens when a click
+tips it over ([#000](https://github.com/repath-sim/repath/pull/000)).
+
 ## 0.8.0 — 28 December 2026
 
 ### 28 December 2026 — Type a number, get that part
