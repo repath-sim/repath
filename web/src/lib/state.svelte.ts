@@ -114,15 +114,15 @@ import {
 	BLOCK_PREFIX,
 	blockOf,
 	GRID,
-	defaultParams,
+	entryKey,
+	keyParts,
+	newParams,
+	partChoice,
+	presetOf,
 	freshLabelName,
 	definitionFor,
 	definitionOf,
 	CONTACTS,
-	DIODE_PRESETS,
-	TRANSISTORS,
-	transistorPreset,
-	REGULATOR_PRESETS,
 	followRenames,
 	nextName,
 	OPERABLE,
@@ -216,7 +216,7 @@ import {
  * anyway, and a wire has to land on something at both ends regardless — so a
  * mode whose whole job was drawing freely had nothing left to do.
  */
-export type Tool = { mode: 'select' } | { mode: 'place'; kind: string } | { mode: 'wire' };
+export type Tool = { mode: 'select' } | { mode: 'place'; kind: string; part?: string } | { mode: 'wire' };
 
 const SELECT_TOOL: Tool = { mode: 'select' };
 
@@ -1816,7 +1816,7 @@ class AppState {
 
 	// -- editing ----------------------------------------------------------
 
-	place(kind: string, x: number, y: number, rotation: Rotation = 0): Instance | null {
+	place(kind: string, x: number, y: number, rotation: Rotation = 0, part?: string): Instance | null {
 		// A probe measures and adds nothing to the circuit, so it goes in mid-run.
 		if (kind !== 'probe' && this.refuse()) return null;
 		// The palette keeps such a block out of reach; this is for every other
@@ -1839,7 +1839,7 @@ class AppState {
 			x,
 			y,
 			rotation,
-			params: defaultParams(kind)
+			params: newParams(kind, part)
 		};
 		// A new label is named for itself, so it joins nothing until it is
 		// renamed or copied, and what it is called is on the drawing. Never a
@@ -1858,7 +1858,7 @@ class AppState {
 			return null;
 		}
 		// Written down once placed: a replay stops at a step that is refused.
-		this.trace.record({ op: 'place', kind, x, y, rotation });
+		this.trace.record({ op: 'place', kind: entryKey({ kind, part }), x, y, rotation });
 		this.selection = [instance.id];
 		return instance;
 	}
@@ -2860,16 +2860,8 @@ class AppState {
 		// Choosing a preset fills the fields in rather than replacing what they
 		// mean. They stay editable afterwards: the preset is where a part starts,
 		// not what it is allowed to be.
-		if (instance.kind === 'diode' && key === 'model') {
-			const preset = DIODE_PRESETS[String(value)];
-			if (preset) for (const [k, v] of Object.entries(preset)) instance.params[k] = v;
-		}
-		if (instance.kind === 'regulator' && key === 'part') {
-			const preset = REGULATOR_PRESETS[String(value)];
-			if (preset) for (const [k, v] of Object.entries(preset)) instance.params[k] = v;
-		}
-		if (Object.hasOwn(TRANSISTORS, instance.kind) && key === 'part') {
-			for (const [k, v] of Object.entries(transistorPreset(instance.kind, String(value)))) instance.params[k] = v;
+		if (key === partChoice(instance.kind)?.key) {
+			for (const [k, v] of Object.entries(presetOf(instance.kind, instance.params))) instance.params[k] = v;
 		}
 		return null;
 	}
@@ -3219,7 +3211,7 @@ class AppState {
 	 * say why not. A part that holds sockets, as an Uno does, has no legs: it
 	 * sits beside the board.
 	 */
-	addToBoard(kind: string, legs: Record<string, LegEnd>, rotation: Rotation = 0): string | null {
+	addToBoard(kind: string, legs: Record<string, LegEnd>, rotation: Rotation = 0, part?: string): string | null {
 		// A probe measures and adds nothing to the circuit, so it goes in mid-run.
 		if (kind !== 'probe' && this.refuse()) return LOCKED_NOTE;
 		if (this.dragging) return MID_DRAG;
@@ -3233,14 +3225,16 @@ class AppState {
 			x: 0,
 			y: 0,
 			rotation: 0,
-			params: defaultParams(kind)
+			params: newParams(kind, part)
 		};
-		const placement: Placement | null = footprintOf(kind) ? { part: instance.id, legs, rotation } : null;
+		// By the number it has, which may give its legs another order than the kind's.
+		const look = lookOf(instance);
+		const placement: Placement | null = footprintOf(look) ? { part: instance.id, legs, rotation } : null;
 		if (placement) {
 			const refused = this.legsRefusal(instance, placement, breadboard);
 			if (refused) return refused;
 		}
-		this.trace.record({ op: 'add', kind, ends: placement ? this.legTokens(kind, placement) : [], rotation });
+		this.trace.record({ op: 'add', kind: entryKey({ kind, part }), ends: placement ? this.legTokens(look, placement) : [], rotation });
 		this.checkpoint();
 		this.schematic.instances.push(instance);
 		if (placement) breadboard.placements.push($state.snapshot(placement) as Placement);
@@ -5926,15 +5920,16 @@ class AppState {
 					break;
 				}
 				case 'add': {
+					const { kind, part } = keyParts(step.kind);
 					try {
-						definitionOf(step.kind);
+						definitionOf(kind);
 					} catch {
-						return stop(`no part type ${step.kind}`);
+						return stop(`no part type ${kind}`);
 					}
-					const footprint = footprintOf(step.kind);
+					const footprint = footprintFor({ kind, params: newParams(kind, part) });
 					const legs = footprint ? this.legsFromTokens(footprint, step.ends) : {};
 					if (typeof legs === 'string') return stop(legs);
-					const refused = this.addToBoard(step.kind, legs, step.rotation);
+					const refused = this.addToBoard(kind, legs, step.rotation, part);
 					if (refused) return stop(refused);
 					break;
 				}
@@ -6001,18 +5996,20 @@ class AppState {
 					if (!this.removeBlock(block.id)) return stop(this.notice ?? `${step.name} stays`);
 					break;
 				}
-				case 'place':
+				case 'place': {
 					// Asked for by name, so it can name something this editor does not
 					// have — an older trace, or one whose import failed above.
+					const { kind, part } = keyParts(step.kind);
 					try {
-						definitionOf(step.kind);
+						definitionOf(kind);
 					} catch {
-						return stop(`no part type ${step.kind}`);
+						return stop(`no part type ${kind}`);
 					}
-					if (!this.place(step.kind, step.x, step.y, step.rotation)) {
-						return stop(this.notice ?? `${step.kind} cannot be placed here`);
+					if (!this.place(kind, step.x, step.y, step.rotation, part)) {
+						return stop(this.notice ?? `${kind} cannot be placed here`);
 					}
 					break;
+				}
 				case 'wire':
 					this.addWirePath(step.points);
 					break;

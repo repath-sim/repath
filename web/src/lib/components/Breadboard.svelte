@@ -20,7 +20,7 @@
 	import { createBoardPlaceTool, createBoardTool, type BoardSource } from '$lib/breadboard/tools';
 	import { drawnText } from '$lib/schematic/appearance';
 	import { readTheme, setCurrentTheme, type Theme } from '$lib/schematic/draw';
-	import type { Point } from '$lib/schematic/model';
+	import { entryKey, type Point } from '$lib/schematic/model';
 	import { netLabel } from '$lib/schematic/nets';
 	import { app } from '$lib/state.svelte';
 	import { boardKey } from './board-keys';
@@ -151,9 +151,10 @@
 	const boardTool = createBoardTool(source);
 	// Built once per kind and kept, as on the schematic: a tool holds the turn it was given.
 	const placeTools = new Map<string, Tool>();
-	function placeTool(kind: string): Tool {
-		let tool = placeTools.get(kind);
-		if (!tool) placeTools.set(kind, (tool = createBoardPlaceTool(kind, source)));
+	function placeTool(kind: string, part?: string): Tool {
+		const key = entryKey({ kind, part });
+		let tool = placeTools.get(key);
+		if (!tool) placeTools.set(key, (tool = createBoardPlaceTool(kind, source, part)));
 		return tool;
 	}
 
@@ -224,7 +225,7 @@
 			untrack(() => (app.tool = { mode: 'select' }));
 			return;
 		}
-		active.setTool(tool.mode === 'place' ? placeTool(tool.kind) : boardTool);
+		active.setTool(tool.mode === 'place' ? placeTool(tool.kind, tool.part) : boardTool);
 	});
 
 	// What a fit takes in, and what a finger can land on.

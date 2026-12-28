@@ -14,13 +14,12 @@ import { parseDocument, serializeDocument, toDocument, type CircuitSettings, typ
 import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from '$lib/open';
 import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
-import { chipOf, definitionFor, definitionOf, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
+import { chipOf, definitionFor, definitionOf, netNameOf, partChoice, presetOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
 import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
 import {
 	isSymbol,
-	presetOf,
 	readParam,
 	readQuantity,
 	resolveType,
@@ -651,7 +650,8 @@ function applyParams(part: PartIntent, given: Record<string, string | number | n
 	const base = startingParams(part.kind, chosen);
 	// A choice that fills in others does so only when it is the one being made,
 	// going back to the default included.
-	const chooses = ['model', 'part'].some((key) => key in read || reset.includes(key));
+	const choice = partChoice(part.kind)?.key;
+	const chooses = choice !== undefined && (choice in read || reset.includes(choice));
 	const preset = chooses ? presetOf(part.kind, { ...base, ...chosen }) : {};
 	part.params = { ...part.params, ...preset, ...Object.fromEntries(reset.map((key) => [key, base[key]])), ...read };
 	for (const key of reset) if (part.params[key] === undefined) delete part.params[key];

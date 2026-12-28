@@ -2,7 +2,8 @@
 	import { CornerDownLeft, Search } from '@lucide/svelte';
 	import PartIcon from '$lib/components/palette/PartIcon.svelte';
 	import { allParts, behindReal, noMatch, pickPart } from '$lib/parts/drawing';
-	import { partName, sectionLabel, type PartEntry } from '$lib/parts/library';
+	import { entryFor, partName, searchParts, sectionLabel, type PartEntry } from '$lib/parts/library';
+	import { entryKey } from '$lib/schematic/model';
 	import { recentParts } from '$lib/parts/recent.svelte';
 	import { t, tr } from '$lib/i18n';
 	import { fold, search } from '$lib/search';
@@ -49,11 +50,11 @@
 		if (!q) {
 			const byKind = new Map(parts.map((part) => [part.kind, part]));
 			const recent = recentParts.kinds
-				.map((kind) => byKind.get(kind))
+				.map((key) => entryFor(byKind, key))
 				.filter((part): part is PartEntry => !!part)
 				.slice(0, 5);
 			return [
-				...recent.map((part): Row => ({ type: 'part', key: 'p:' + part.kind, part })),
+				...recent.map((part): Row => ({ type: 'part', key: 'p:' + entryKey(part), part })),
 				...commands.map((command): Row => ({ type: 'command', key: 'c:' + command.id, command }))
 			];
 		}
@@ -64,20 +65,14 @@
 			group: command.group,
 			description: command.description
 		}));
-		const matchedParts = search(parts, q, (part) => ({
-			label: part.label,
-			id: part.kind.replace(/^[a-z]+:/, ''),
-			keywords: part.keywords,
-			group: sectionLabel(part.section),
-			description: part.description
-		}), behindReal(app));
+		const matchedParts = searchParts(parts, q, behindReal(app));
 		// A command whose name starts with the query goes first; otherwise parts
 		// lead, since most typing in here is somebody naming a part.
 		const token = fold(q);
 		const [leading, trailing] = partition(matchedCommands, (c) => fold(c.label).startsWith(token) || fold(said(c)).startsWith(token));
 		return [
 			...leading.map((command): Row => ({ type: 'command', key: 'c:' + command.id, command })),
-			...matchedParts.slice(0, 30).map((part): Row => ({ type: 'part', key: 'p:' + part.kind, part })),
+			...matchedParts.slice(0, 30).map((part): Row => ({ type: 'part', key: 'p:' + entryKey(part), part })),
 			...trailing.map((command): Row => ({ type: 'command', key: 'c:' + command.id, command }))
 		];
 	});
@@ -108,7 +103,7 @@
 		query = '';
 		// After the dialog has let go of the focus, so what runs gets it back.
 		queueMicrotask(() => {
-			if (row.type === 'part') pickPart(app, row.part.kind);
+			if (row.type === 'part') pickPart(app, row.part.kind, row.part.part);
 			else row.command.run();
 		});
 	}

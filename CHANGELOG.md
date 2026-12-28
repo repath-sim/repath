@@ -17,6 +17,22 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Type a number, get that part
+
+**The search gives you the part.** Type BC547, 1N5408, AMS1117 or LM35 in the
+parts list or in Ctrl+K, and the first answer is that part: place it and it has
+its figures, and on a breadboard its own order of legs. There is nothing to set
+up afterwards. PN2222, LM7805 and other names of the same part find it too.
+
+**The drawing says which part it is.** A diode, a transistor, a regulator or a
+thermistor shows its number beside its symbol, as a resistor shows its value. A
+generic transistor shows none, and nor does a zener or a regulator set to
+another voltage by hand.
+
+**Agents find numbers too.** The command line's and MCP's part search gives the
+type and what to set on it.
+(PR)
+
 ### 28 December 2026 — Parts by their number
 
 **Pick the transistor you have in your hand.** An NPN can be a 2N2222, 2N3904,

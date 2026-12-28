@@ -38,7 +38,7 @@
 	import { burnoutsById } from '$lib/schematic/led';
 	import { closedByHand, LIVE_HANDS } from '$lib/schematic/hands';
 	import { SERVO_KIND } from '$lib/schematic/servo';
-	import { CONTACTS, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
+	import { CONTACTS, entryKey, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
 	import { groupLabelBox, groupLabelSize, placeGroups } from '$lib/schematic/groups';
 	import { routeWire } from '$lib/schematic/route';
 	import { Pressable, TextInput } from '$lib/ui';
@@ -65,9 +65,10 @@
 	// rebuilding one mid-interaction quietly discards it.
 	const placeTools = new Map<string, ReturnType<typeof createPlaceTool>>();
 
-	function placeTool(kind: string) {
-		let tool = placeTools.get(kind);
-		if (!tool) placeTools.set(kind, (tool = createPlaceTool(kind)));
+	function placeTool(kind: string, part?: string) {
+		const key = entryKey({ kind, part });
+		let tool = placeTools.get(key);
+		if (!tool) placeTools.set(key, (tool = createPlaceTool(kind, part)));
 		return tool;
 	}
 
@@ -510,7 +511,7 @@
 		const tool = app.tool;
 		if (!active) return;
 		active.setTool(
-			tool.mode === 'place' ? placeTool(tool.kind) : tool.mode === 'wire' ? wireTool : selectTool
+			tool.mode === 'place' ? placeTool(tool.kind, tool.part) : tool.mode === 'wire' ? wireTool : selectTool
 		);
 	});
 
