@@ -24,6 +24,39 @@ glass diode is shorter and thinner, a 1N4007 has thicker leads, and the board of
 an AMS1117 is narrower and taller. The other cases were already in the makers'
 limits. Each size in the code now names its source.
 
+### 28 December 2026 — Math channels, XY, cursors and a reference on the scope
+
+**Math channels** add, subtract or multiply two traces: the voltage across a
+part, or its power from its voltage and its current. They are measured,
+triggered on and taken to the spectrum as any trace is.
+
+**XY** shows one trace against another. **Cursors** are dragged by mouse or by
+finger: two instants with Δt and 1/Δt, two levels, and every trace at both
+instants. **Ref** keeps what is on the screen, to compare the next run with it.
+
+On the XY display a circle is round: two traces in the same unit share one
+scale, unless one of them is too small to see on it. A bright dot is where the
+run is now, and a dense figure is brighter where it passes more often. The
+reference is a wide pale band behind the thin traces.
+([#244](https://github.com/repath-sim/repath/pull/244))
+
+### 28 December 2026 — An assistant is told when a file is too large for it
+
+**A file of more than 1,000 parts gets a short answer from the MCP server**, not
+megabytes of one, and the plugin installs from a repository of it with two
+commands.
+([#245](https://github.com/repath-sim/repath/pull/245))
+
+### 28 December 2026 — Schematics an assistant wrote, made to be read
+
+**A schematic from `write_circuit` is laid out around what the parts join.** A
+chip stands among its parts with short wires to them, supplies are above and
+grounds below, and names replace wires only where a wire would not do. A divider
+stands upright and an output runs to the right where nothing is harder to read
+for it. The names stay readable at the size a circuit opens at. The circuit
+itself is the same.
+([#245](https://github.com/repath-sim/repath/pull/245))
+
 ### 28 December 2026 — Numbered parts look like the real ones
 
 **An AMS1117 is the small chip it is.** On a breadboard it is a SOT-223 on a
@@ -44,6 +77,18 @@ and the code of a DS18B20, only for a circuit that has one. A first Compile
 downloads 0.2 MB less.
 
 ([#247](https://github.com/repath-sim/repath/pull/247))
+
+### 28 December 2026 — A serial or SPI line read from the middle of a run
+
+On a long run the oldest edges are let go, and a decoder starts where they end.
+That could be the middle of a byte, and it showed a wrong one.
+
+- SPI reads nothing until CS has been high.
+- A serial line reads from the first idle of one whole frame and marks what is
+  before as **not read**. A line that never idles is read at once, with **may be
+  out of step**.
+
+([#250](https://github.com/repath-sim/repath/pull/250))
 
 ### 28 December 2026 — A part you have not wired yet no longer stops the run
 

@@ -20,6 +20,7 @@ import { readBreadboard } from './breadboard/stored';
 import { documentMustFit } from './schematic/size';
 import { t } from './i18n';
 import type { SpectrumSettings } from './spectrum';
+import type { MathChannel, XyPair } from './math-channels';
 import type { TriggerSettings } from './trigger';
 
 /**
@@ -52,6 +53,10 @@ export interface CircuitSettings {
 	trigger?: Partial<TriggerSettings>;
 	/** The scope's spectrum, only what differs from its defaults. */
 	spectrum?: Partial<SpectrumSettings>;
+	/** The scope's math channels. */
+	math?: MathChannel[];
+	/** The traces the scope's XY display plots, when it is on. */
+	xy?: XyPair;
 }
 
 /**

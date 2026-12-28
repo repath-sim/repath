@@ -11,7 +11,7 @@ import { LIBRARIES } from '$lib/arduino/messages';
 import { LONG_LINK, shareUrl } from '$lib/share';
 import { describeType, resolveType, searchTypes } from '../core/catalog';
 import { chipToProgram, keepSketch, program, programsIn } from '../core/program';
-import { describe, editCircuit, readCircuit, writeCircuit, PART_LIMIT, type Check, type Circuit } from '../core/circuit';
+import { describe, editCircuit, readCircuit, refuseFarOver, writeCircuit, PART_LIMIT, type Check, type Circuit } from '../core/circuit';
 import { refuse, Refusal, type Fault } from '../core/faults';
 import { analysisOf, ANALYSES, BRIEF, Description, Patch } from '../core/language';
 import { QuestionShape } from '../core/question';
@@ -142,6 +142,13 @@ export function onOpening(circuit: Circuit): string {
 
 /** The tools of this install: without a canvas there is none that looks, and without the compiler no sketch. */
 export const toolsOf = (files: Workspace): Tool[] => all(files, hasCompiler()).filter((t) => t.name !== 'render_circuit' || canDraw());
+
+/** A file as a tool takes it: one far over the part limit is told so at once. */
+const taken = async (files: Workspace, name: string) => {
+	const stored = await files.read(name);
+	refuseFarOver(stored.text);
+	return stored;
+};
 
 const all = (files: Workspace, compiles: boolean): Tool[] => [
 	tool({
@@ -279,6 +286,7 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 		run: async ({ file, revision, changes, redraw }) => {
 			let notes: Check[] = [];
 			const stored = await files.write(file, revision, (before) => {
+				refuseFarOver(before!);
 				const written = editCircuit(readCircuit(before!), changes, { redraw });
 				notes = written.notes;
 				return written.text;
@@ -304,7 +312,7 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 		}),
 		reads: true,
 		run: async ({ file, sketches }) => {
-			const { text, revision } = await files.read(file);
+			const { text, revision } = await taken(files, file);
 			const circuit = readCircuit(text);
 			const programs = Object.entries(programsIn(circuit)).map(
 				([name, { bytes, sketch }]) => [name, { bytes, ...(sketches && sketch ? { sketch } : {}) }] as const
@@ -343,7 +351,7 @@ This install has no Arduino compiler: a sketch is kept in the file as text, and 
 			if ((sketch === undefined) === (hex === undefined)) {
 				refuse({ code: 'one_of', at: 'sketch', message: 'Give a sketch or a hex, and not both.' });
 			}
-			const before = await files.read(file);
+			const before = await taken(files, file);
 			const chip = chipToProgram(readCircuit(before.text), part);
 			// The write below refuses a stale revision. No need to compile for that.
 			const stale = before.revision !== revision;
@@ -485,7 +493,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 		}),
 		reads: true,
 		run: async ({ file, timeout_s, ...asked }, { signal }) => {
-			const { text, revision } = await files.read(file);
+			const { text, revision } = await taken(files, file);
 			return { file, revision, ...(await run(text, asked, timeout_s, signal)) };
 		}
 	}),
@@ -503,7 +511,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 		}),
 		reads: true,
 		run: async ({ file, ...table }, { signal }) => {
-			const { text, revision } = await files.read(file);
+			const { text, revision } = await taken(files, file);
 			const circuit = readCircuit(text);
 			const answers = await runEach(text, planTable(circuit, table), TABLE_SECONDS, signal);
 			// Half a row is not a row.
@@ -524,7 +532,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 		output: z.object({ file: z.string(), revision: z.string(), width: z.number(), height: z.number() }),
 		reads: true,
 		run: async ({ file, width: most }) => {
-			const { text, revision } = await files.read(file);
+			const { text, revision } = await taken(files, file);
 			const { png, width, height } = await draw(readCircuit(text), { width: most, height: most });
 			return new Shown({ file, revision, width, height }, png);
 		}
@@ -549,7 +557,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 		}),
 		reads: true,
 		run: async ({ file, allow_long }) => {
-			const { text, revision } = await files.read(file);
+			const { text, revision } = await taken(files, file);
 			const circuit = readCircuit(text);
 			const url = await shareUrl(circuit.document, SITE);
 			if (url.length > LONG_LINK && !allow_long) {

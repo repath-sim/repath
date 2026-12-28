@@ -94,6 +94,8 @@ function uart({ name, frames }: Row): Line[] {
 		faults = [];
 	};
 	for (const frame of frames) {
+		// Marks of the plot's reader, which joins a run; a whole run has none.
+		if (frame.kind === 'unread' || frame.kind === 'unsure') continue;
 		if (text === '' && faults.length === 0) began = frame.from;
 		if (frame.error) faults.push(`${FAULT[frame.error]} at ${hex(frame.value ?? 0)}`);
 		else text += String.fromCharCode(frame.value!);
