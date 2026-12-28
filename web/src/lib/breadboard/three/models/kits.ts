@@ -86,7 +86,7 @@ export function relayStanding(): Standing[] {
 	const mouth = 2.6 * MM;
 	return [
 		standing('relay', boxOf(relay), 0, height, [block(relay, 0, height, '#2459a8', 'plastic', 0.6 * MM)]),
-		standing('terminal', boxOf(terminal), 0, TERMINAL_TOP, [
+		standing('terminal', boxOf(terminal), 0, TERMINAL_TOP + 0.25 * MM, [
 			block(terminal, 0, TERMINAL_TOP, '#2f7d5a'),
 			// Dark on its top, as a header's holes are: the socket's own mark is on this.
 			...ways.map((x) => block({ x: x - mouth / 2, y: wires - mouth / 2, w: mouth, h: mouth }, TERMINAL_TOP - SKIN, TERMINAL_TOP + SKIN / 2, BOARD_COLOURS.chip, 'plastic', 0)),
