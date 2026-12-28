@@ -33,6 +33,33 @@ another voltage by hand.
 type and what to set on it.
 (PR)
 
+### 28 December 2026 — A part you have not wired yet no longer stops the run
+
+**Set a part down beside a circuit and the circuit runs as before.** A capacitor
+with nothing on its legs stopped the run with "circuit matrix is singular", on a
+drawing and on a breadboard. So did a capacitor past an open switch.
+
+- A current source with a leg wired to nothing gives no current.
+- A voltage regulator with fewer than two legs wired does nothing.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
+
+### 28 December 2026 — A supply of 0 V goes to a breadboard
+
+**"Make a breadboard" takes a supply set to 0 V** and joins its net to 0 V. It
+refused: there was no breadboard part for it.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
+
+### 28 December 2026 — The debugger: conditions, watches and memory
+
+A breakpoint can now have a condition, as `i == 3 && D13`, and a hit number to
+stop from. A list of watches shows variables, registers, pins and sums of them,
+and any global, pin or port register can stop the run when it changes. The stopped
+chip also shows each peripheral register bit by bit, its RAM and EEPROM in hex,
+and how much RAM the stack and the heap have taken. A check on a line that runs
+very often slows the run, and the panel says so. ([#242](https://github.com/repath-sim/repath/pull/242))
+
 ### 28 December 2026 — Parts by their number
 
 **Pick the transistor you have in your hand.** An NPN can be a 2N2222, 2N3904,

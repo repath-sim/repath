@@ -53,6 +53,8 @@ export interface AcquisitionHost {
 	watched?(): readonly string[];
 	/** The nets a protocol is being read from, by name: every edge of them is kept. */
 	decoded?(): readonly string[];
+	/** Asked where a debugger has stopped the run: true to go on through it. */
+	passes?(): boolean;
 }
 
 /**
@@ -64,6 +66,8 @@ export interface DebugListener {
 	begin(run: Acquisition): void;
 	/** The run is about to go on. True to have it stay: there is more to see where it is. */
 	stays(): boolean;
+	/** A stop of the engine's: true to go on through it, for one that is not to stay at. */
+	passes(): boolean;
 	/** The run has come to rest, at a stop of the debugger's or for any other reason. */
 	rest(): void;
 	end(): void;
@@ -298,9 +302,18 @@ export class Acquisition {
 		return this.run.mcuSnapshot(name);
 	}
 
+	mcuEeprom(name: string): Uint8Array | null {
+		return this.run.mcuEeprom(name);
+	}
+
 	/** Stop the sweep before each of these instructions of a microcontroller. */
 	setBreakpoints(name: string, words: Uint32Array): void {
 		this.run.setBreakpoints(name, words);
+	}
+
+	/** Stop the sweep after a microcontroller changes one of these; see `LiveRun.setWatches`. */
+	setWatches(name: string, watches: Uint32Array): void {
+		this.run.setWatches(name, watches);
 	}
 
 	/** Stop the sweep once, at one of `targets`; see `LiveRun.setStep`. */
@@ -367,7 +380,7 @@ export class Acquisition {
 		this.run.setMaxStep(maxStep);
 		const chunk = this.run.advance(until);
 		this.capture.add(chunk);
-		if (chunk.stopped) {
+		if (chunk.stopped && !this.host.passes?.()) {
 			this.halted = true;
 			// The limit stays, for the sweep to end at once it goes on.
 			if (this.frame !== null) cancelAnimationFrame(this.frame);
@@ -405,12 +418,21 @@ export class Acquisition {
 			if (!resumed && opens > from + this.fine) {
 				slices.unshift({ until: opens, maxStep: Math.max(this.fine, (opens - from) / SAMPLES_BETWEEN_WINDOWS) });
 			}
+			// Whether a debugger's stop has been gone through: the slice it was in is then to be finished.
+			let passed = false;
 			while (slices.length) {
 				const slice = slices[0];
 				// A stop at the very end of one still has its last instant to finish.
-				if (resumed || slice.until > this.run.time) work = this.advance(slice).stats.work;
+				const chunk = resumed || passed || slice.until > this.run.time ? this.advance(slice) : null;
+				if (chunk) work = chunk.stats.work;
+				if (chunk?.stopped && !this.halted) {
+					passed = true;
+					// Over and over, for as long as the frame has: the rest is for the next.
+					if (performance.now() - began < engineMs) continue;
+					break;
+				}
 				// To the end, for one that was stopped: the solver leaves off within its smallest step of it.
-				const short = resumed ? Math.min(this.fine, 1e-12 + 1e-14 * slice.until) : this.fine;
+				const short = resumed || passed ? Math.min(this.fine, 1e-12 + 1e-14 * slice.until) : this.fine;
 				if (this.halted || this.run.time < slice.until - short) break;
 				slices.shift();
 				// What is left of the frame's share, for the next of them.
@@ -420,7 +442,7 @@ export class Acquisition {
 			}
 			this.run.setMaxStep(this.fine);
 			// One that ran out of its share is planned again, from the time it is then.
-			this.unfinished = resumed || this.halted ? slices : [];
+			this.unfinished = resumed || passed || this.halted ? slices : [];
 			// Work is counted from the start of the run; the frame's share is the
 			// difference. Timed around the whole call, since the samples coming back
 			// across the boundary are part of what the frame paid for.
