@@ -3664,31 +3664,41 @@ export function blockOf(schematic: Schematic, kind: string): BlockDef | null {
 	return schematic.blocks?.find((b) => b.id === id) ?? null;
 }
 
-/**
- * Bring an instance up to date with the current catalog.
- *
- * An LED used to be one of the diode's model choices, from before it could light
- * up. Someone's saved file or shared link still says so, and dropping the choice
- * without this would leave them holding a plain silicon diode that no longer
- * glows and no longer has the forward voltage their circuit was designed around.
- */
-/** The parts made of LEDs, each with a rating. */
+/** The parts made of LEDs whose rating once defaulted to 20 mA. */
 const LED_KINDS = new Set(['led', 'display7', 'display7x4', 'bargraph']);
 
-export function migrateInstance(instance: Instance): Instance {
+/**
+ * Bring a part of an old document up to date with the current catalog.
+ * `written` is the format its document was written in, 0 for one that does not
+ * say. `migrate` is the one caller.
+ *
+ * A rule that knows an old default by its value cannot tell it from the same
+ * value chosen since, so it stops at the first format that no build with that
+ * default wrote: a later document is as somebody left it. A new rule of this
+ * kind needs a new format with the new default.
+ *
+ * - The diode's "led" model, from before an LED was a part: any format, since
+ *   no diode offers it now.
+ * - A switch that toggles at 1 ms, and its 1 GΩ open contact: both changed on
+ *   13 August 2026, before format 2. Formats 0 and 1.
+ * - The 20 mA LED rating and the MOSFETs' kp and W/L: changed on 21 November,
+ *   a day after format 2, which v0.3.0 wrote with the old ones. Formats 0 to 2.
+ */
+export function migrateInstance(instance: Instance, written: number): Instance {
 	if (instance.kind === 'diode' && instance.params.model === 'led') {
 		return { ...instance, kind: 'led', params: defaultParams('led') };
 	}
 	// An LED's default rating used to be its 20 mA test current, which burnt out
 	// an LED run at 21 mA within a few tens of milliseconds. Only the untouched
 	// default moves to the absolute maximum: a rating somebody typed is theirs.
-	if (LED_KINDS.has(instance.kind) && instance.params.imax === 0.02) {
+	if (written < 3 && LED_KINDS.has(instance.kind) && instance.params.imax === 0.02) {
 		return { ...instance, params: { ...instance.params, imax: RATED } };
 	}
 	// The MOSFETs used to default to an integrated device's 20 µA/V² at a W/L of
 	// ten, an on-resistance of kilohms. Both numbers untouched is the old default
 	// and nothing anybody chose; the threshold and the rest stay as they are.
 	if (
+		written < 3 &&
 		(instance.kind === 'nmos' || instance.kind === 'pmos') &&
 		instance.params.kp === 2e-5 &&
 		instance.params.ratio === 10
@@ -3708,7 +3718,7 @@ export function migrateInstance(instance: Instance): Instance {
 	// Accumulated rather than returned one at a time, because a switch drawn early
 	// enough carries both of these defaults and an early return would have applied
 	// whichever was written first and silently dropped the other.
-	if (instance.kind === 'switch') {
+	if (written < 2 && instance.kind === 'switch') {
 		const params = { ...instance.params };
 		if (
 			params.action === 'toggle' &&

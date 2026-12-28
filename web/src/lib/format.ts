@@ -14,7 +14,7 @@
  * build happens to understand it.
  */
 
-import type { Schematic } from './schematic/model';
+import { migrateInstance, type Instance, type Schematic } from './schematic/model';
 import type { Breadboard } from './breadboard/lower';
 import { readBreadboard } from './breadboard/stored';
 import { documentMustFit } from './schematic/size';
@@ -240,6 +240,28 @@ export function versionOf(raw: Raw): number {
 		: 0;
 }
 
+/** The drawing with every part, those of its blocks too, brought up from the format it was written in. */
+function upgradeParts(schematic: Schematic, written: number): Schematic {
+	const parts = (instances: Instance[]) =>
+		instances.map((part) => (isObject(part) && isObject(part.params) ? migrateInstance(part, written) : part));
+	const { blocks } = schematic;
+	return {
+		...schematic,
+		instances: parts(schematic.instances),
+		...(Array.isArray(blocks)
+			? { blocks: blocks.map((b) => (Array.isArray(b?.instances) ? { ...b, instances: parts(b.instances) } : b)) }
+			: {})
+	};
+}
+
+/** The blocks a draft was left inside, brought up as the drawing is. */
+function upgradeLevels(editor: EditorState, written: number): EditorState {
+	const levels = editor.levels.map((level) =>
+		Array.isArray(level?.schematic?.instances) ? { ...level, schematic: upgradeParts(level.schematic, written) } : level
+	);
+	return { ...editor, levels };
+}
+
 /**
  * Bring a document of any version this build knows up to the current one.
  *
@@ -264,16 +286,21 @@ export function migrate(raw: unknown, what = 'file'): RepathDocument {
 	// A draft is what was on this screen, and nobody else can have made it: it
 	// comes back whatever its size, rather than keep somebody from their work.
 	if (what !== 'saved draft') documentMustFit(schematic);
+	// A draft keeps its values, being what was on this screen: it gets only what
+	// holds for a document of the current format.
+	const written = what === 'saved draft' ? FORMAT_VERSION : found;
+	const drawing = upgradeParts(schematic, written);
+	const editor = isObject(doc.editor) ? readEditor(doc.editor) : null;
 	const stopTime = doc.stopTime;
 	return {
 		format: FORMAT,
 		version: FORMAT_VERSION,
-		schematic: { ...schematic, wires: Array.isArray(schematic.wires) ? schematic.wires : [] },
+		schematic: { ...drawing, wires: Array.isArray(drawing.wires) ? drawing.wires : [] },
 		stopTime: typeof stopTime === 'number' && Number.isFinite(stopTime) && stopTime > 0 ? stopTime : 1e-3,
 		probes: Array.isArray(doc.probes) ? doc.probes.filter((p): p is string => typeof p === 'string') : [],
 		settings: isObject(doc.settings) ? (doc.settings as CircuitSettings) : {},
 		...(doc.breadboard !== undefined ? { breadboard: readBreadboard(doc.breadboard, what) } : {}),
-		...(isObject(doc.editor) ? { editor: readEditor(doc.editor) } : {})
+		...(editor ? { editor: upgradeLevels(editor, written) } : {})
 	};
 }
 
