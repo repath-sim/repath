@@ -760,6 +760,13 @@ function compileFresh(
 			// Or a digit's decimal point, left unwired on every clock and counter
 			// that shows whole numbers.
 			if ((instance.kind === 'display7' || instance.kind === 'display7x4') && pin.name === 'dp') continue;
+			// Or a bar of a bar graph with neither of its legs wired: nobody uses it.
+			if (instance.kind === 'bargraph') {
+				const other = `${pin.name[0] === 'a' ? 'k' : 'a'}${pin.name.slice(1)}`;
+				const net = connectivity.nets[connectivity.netOfPin.get(pinKey(instance.id, other)) ?? -1];
+				const spare = connectivity.lone ? connectivity.lone.has(pinKey(instance.id, other)) : !net || (net.pins.length < 2 && net.points.length < 2);
+				if (spare) continue;
+			}
 			// Or the meter's jack its function does not use.
 			if (instance.kind === METER_KIND && pin.name === spareJack(instance.params)) continue;
 			const index = connectivity.netOfPin.get(pinKey(instance.id, pin.name));

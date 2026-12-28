@@ -41,6 +41,7 @@ import { netNameOf } from '../schematic/model';
 import { stripOf } from './board';
 import { dipOf } from './dip';
 import { lowerBreadboard, type Breadboard, type LegEnd } from './lower';
+import { displayOf } from './displays';
 import { moduleOf } from './modules';
 import { endPoint, layTable } from './table';
 
@@ -66,6 +67,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
 
 /** Up to the next 0.1 in, the pitch the Uno's pins are on, so every pin lands on the grid. */
 const onLattice = (value: number) => Math.ceil(value / 20) * 20;
+const onGrid = (value: number) => Math.ceil(value / 10) * 10;
 
 const ROTATION_OF: Readonly<Record<Direction, Rotation>> = { right: 0, down: 90, left: 180, up: 270 };
 
@@ -523,8 +525,10 @@ export function arrangeSchematic(
 	};
 	/** The way a placed part's pin points, out from the part. */
 	const facing = (part: Instance, pin: PinDef): Direction => {
-		// A chip's legs are at its sides, the ones at its corners too.
-		const out = dipOf(part.kind) ? { x: pin.x, y: 0 } : pinFacing(pin);
+		// A chip's legs are at its sides, the ones at its corners too. So are a display's, but for those along its bottom.
+		const { box } = definitionFor(part);
+		const atSide = dipOf(part.kind) || (displayOf(part.kind) && (pin.x === box.x || pin.x === box.x + box.w));
+		const out = atSide ? { x: pin.x, y: 0 } : displayOf(part.kind) ? { x: 0, y: pin.y } : pinFacing(pin);
 		const p = transformPoint(out.x, out.y, part.rotation, part.mirrored);
 		if (Math.abs(p.x) >= Math.abs(p.y)) return p.x < 0 ? 'left' : 'right';
 		return p.y < 0 ? 'up' : 'down';
@@ -537,12 +541,14 @@ export function arrangeSchematic(
 		}
 	};
 	/**
-	 * The same for a module, whose legs are nearer each other than two labels
-	 * can be: their wires spread to 20 apart first. The outermost turns first,
-	 * so none crosses another.
+	 * The same for a module or an LED display, whose legs are nearer each other
+	 * than two labels can be: their wires spread to 20 apart first. The outermost
+	 * turns first, so none crosses another. A digit's pins are between the lines
+	 * of the grid, and what is on the ends of their wires is on them.
 	 */
 	const attachSpread = (copy: Instance) => {
 		const joined = (net: number) => net >= 0 && (isGround(net) || (connectivity.nets[net]?.pins.length ?? 0) > 1);
+		let lowest = -Infinity;
 		for (const side of ['left', 'right'] as const) {
 			const pins = pinsOf(copy)
 				.filter((pin) => facing(copy, pin) === side)
@@ -559,19 +565,26 @@ export function arrangeSchematic(
 					continue;
 				}
 				const turn = at.x + out * (1 + Math.min(i, pins.length - 1 - i));
-				const end = { x: at.x + out * (2 + middle), y: at.y - pin.y + pins[middle].y + (i - middle) * 20 };
+				const end = { x: at.x + out * (2 + middle), y: onGrid(at.y - pin.y + pins[middle].y) + (i - middle) * 20 };
+				lowest = Math.max(lowest, end.y);
 				wire(end.y === at.y ? [at, end] : [at, { x: turn, y: at.y }, { x: turn, y: end.y }, end]);
 				attach(end, side, net);
 			}
 		}
-		// A row of legs below or above goes half to each side, the outermost turning first.
+		// A row of legs below or above goes half to each side, the outermost turning first, clear of the wires that came down beside it.
 		for (const edge of ['down', 'up'] as const) {
 			const legs = pinsOf(copy)
 				.filter((pin) => facing(copy, pin) === edge)
 				.sort((a, b) => pinPosition(copy, a).x - pinPosition(copy, b).x);
-			// One leg above has room for its label where it is.
-			if (edge === 'up' && legs.length < 2) {
-				for (const pin of legs) attach(pinPosition(copy, pin), 'up', netOf(copy, pin));
+			// One leg above has room for its label where it is, and so has a display's one below.
+			if (legs.length < 2 && (edge === 'up' || displayOf(copy.kind))) {
+				for (const pin of legs) {
+					const at = pinPosition(copy, pin);
+					const net = netOf(copy, pin);
+					const end = { x: at.x, y: edge === 'up' ? at.y : onGrid(at.y) };
+					if (joined(net) && end.y !== at.y) wire([at, end]);
+					attach(end, edge, net);
+				}
 				continue;
 			}
 			const half = Math.ceil(legs.length / 2);
@@ -582,7 +595,7 @@ export function arrangeSchematic(
 				const outermost = side === 'left' ? legs[0] : legs[legs.length - 1];
 				const at = pinPosition(copy, pin);
 				const run = 20 * (1 + (side === 'left' ? i : legs.length - 1 - i));
-				const turn = { x: at.x, y: at.y + (edge === 'down' ? run : -run) };
+				const turn = { x: at.x, y: edge === 'down' ? Math.max(onGrid(at.y), lowest) + run : at.y - run };
 				const end = { x: pinPosition(copy, outermost).x + (side === 'left' ? -20 : 20), y: turn.y };
 				wire([at, turn, end]);
 				attach(end, side, net);
@@ -759,7 +772,7 @@ export function arrangeSchematic(
 						const bounds = instanceBounds(copy);
 						// A symbol's box need not start on the grid, as a relay's does not: its pins do.
 						copy.x = Math.ceil((cursor + 40 - bounds.x) / 10) * 10;
-						if (moduleOf(item.part.kind)) {
+						if (moduleOf(item.part.kind) || displayOf(item.part.kind)) {
 							copy.x += 40;
 							cursor += 80;
 							attachSpread(copy);

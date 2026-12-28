@@ -2,7 +2,8 @@
  * The run on the 3D board, from the same `LiveBoard` the flat view draws:
  * each hole tinted with its net's voltage, an LED's lens glowing by its
  * current or burnt, the Uno's own lights, addressable LEDs in their colours,
- * what each display shows, and a push button's cap held down.
+ * what each display shows, a digit's segments, and a push button's cap held
+ * down.
  *
  * Pure, as the scene is: what changes is given as pieces and plain numbers,
  * and the stage applies them to what it has drawn already, with no board made
@@ -18,8 +19,10 @@ import { ledColour, lightLevel } from '../../schematic/led';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
 import { facesOf, uprightOf, type LiveBoard } from '../draw';
-import { BOARD_COLOURS } from '../colours';
+import { BOARD_COLOURS, lampInk } from '../colours';
+import { crackAcross, displayOf, type Lamp } from '../displays';
 import type { Breadboard } from '../lower';
+import { LAMP_PROUD } from './models/display';
 import { SKIN, pieceTriangles, type Piece } from './pieces';
 import type { BoardScene } from './scene';
 import { MM, surfaceHeight, type Vec3 } from './space';
@@ -59,7 +62,7 @@ export interface LiveLook {
 	holes: Map<string, string>;
 	glows: Glow[];
 	screens: Screen[];
-	/** Drawn besides: the bolt through a burnt LED. */
+	/** Drawn besides, in their own colour whatever the light: the bolt through a burnt LED, and each LED of a display that is lit or burnt. */
 	extras: Piece[];
 	/** How lit each light is, 0 for one that is not: `D1`, or `U1.L` for a board's own. */
 	lit: Map<string, number>;
@@ -94,6 +97,8 @@ const LED_HALO = { from: 6 * MM, more: 7 * MM };
 const FLOOR_HALO = { from: 9 * MM, more: 12 * MM, alpha: 0.42 };
 /** A board's own light is a millimetre or two across: a halo the size of an LED's would cover the headers by it. */
 const BOARD_HALO = { from: 2.5 * MM, more: 3.5 * MM };
+/** Over the face of a display, by how much of a digit is lit: it must leave the bars that are off dark. */
+const FACE_HALO = 0.34;
 /** An addressable LED is brighter than either, and its neighbour is a few millimetres off. */
 const PIXEL_HALO = { from: 3 * MM, more: 5 * MM };
 
@@ -128,6 +133,22 @@ function boltOver(dome: Vec3, radius: number, pieces: readonly Piece[]): Piece {
 		at: { position: [0, 0, 0] },
 		material: 'mark',
 		colour: BOARD_COLOURS.bolt
+	};
+}
+
+/** Whether a shape on a display is turned end for end: about the upright axis is the only way one is. */
+const facesBack = (shape: Piece): boolean => Math.abs(shape.at.quaternion?.[3] ?? 1) < 0.5;
+
+/** The crack across a burnt LED of a display, on the shape it was. */
+function crackOver(lamp: Lamp, shape: Piece): Piece {
+	const [x, y, z] = shape.at.position;
+	const way = facesBack(shape) ? -1 : 1;
+	return {
+		shape: 'tube',
+		geometry: { path: crackAcross(lamp).map((p): Vec3 => [x + way * p.x * MM, y + 2 * LAMP_PROUD, z + way * p.y * MM]), radius: 0.09 * MM, sides: 4 },
+		at: { position: [0, 0, 0] },
+		material: 'mark',
+		colour: BOARD_COLOURS.crack
 	};
 }
 
@@ -201,6 +222,51 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 				alpha: FLOOR_HALO.alpha * level,
 				flat: true
 			});
+			continue;
+		}
+
+		const display = item.kind === 'part' ? displayOf(instance.kind) : null;
+		if (display) {
+			const { rgb } = ledColour(instance.params.colour);
+			/** Each digit's or bar's light: how much, of how many, and the middle of it. */
+			const groups = new Map<string, { lit: number; of: number; x: number; y: number; z: number }>();
+			for (const lamp of display.lamps) {
+				const shape = item.pieces.find((piece) => piece.light === lamp.key);
+				if (shape?.shape !== 'extrude') continue;
+				const key = `${instance.id}:${lamp.key}`;
+				const burn = live.burnouts.get(key);
+				const burnt = burn !== undefined && live.time >= burn.time;
+				const lit = !burnt && live.showLight ? lightLevel(live.segmentCurrent.get(key) ?? 0) : 0;
+				look.lit.set(`${instance.name}.${lamp.key}`, lit);
+				const group = groups.get(lamp.group) ?? { lit: 0, of: 0, x: 0, y: 0, z: 0 };
+				groups.set(lamp.group, group);
+				const { outline } = shape.geometry;
+				const way = facesBack(shape) ? -1 : 1;
+				group.lit += lit;
+				group.of++;
+				group.x += shape.at.position[0] + (way * outline.reduce((sum, p) => sum + p.x, 0)) / outline.length;
+				group.y = shape.at.position[1];
+				group.z += shape.at.position[2] + (way * outline.reduce((sum, p) => sum + p.y, 0)) / outline.length;
+				if (!burnt && lit === 0) continue;
+				// Over the shape that is there, which is part of the board and is not made again.
+				look.extras.push({
+					...shape,
+					geometry: { ...shape.geometry, depth: 2 * LAMP_PROUD },
+					material: 'mark',
+					colour: burnt ? BOARD_COLOURS.burntLamp : lampInk(rgb, lit)
+				});
+				if (burnt) look.extras.push(crackOver(lamp, shape));
+			}
+			for (const { lit, of, x, y, z } of groups.values()) {
+				if (lit === 0) continue;
+				look.glows.push({
+					at: [x / of, y + 3 * LAMP_PROUD, z / of],
+					radius: display.halo * MM,
+					rgb,
+					alpha: FACE_HALO * Math.min(Math.sqrt(lit / of), 1),
+					flat: true
+				});
+			}
 			continue;
 		}
 
@@ -280,7 +346,7 @@ export function livePieces(look: LiveLook, item: { id: string; pieces: readonly 
 	return changed ? item.pieces.map((piece, i) => changed.get(i) ?? piece) : [...item.pieces];
 }
 
-/** How many triangles the run adds to a frame: two a glow and two a display, the bolts, and each lit lens a second time, for its light. */
+/** How many triangles the run adds to a frame: two a glow and two a display, the bolts, the LEDs of the displays, and each lit lens a second time, for its light. */
 export function liveTriangles(look: LiveLook): number {
 	let count = 2 * (look.glows.length + look.screens.length);
 	for (const piece of look.extras) count += pieceTriangles(piece);

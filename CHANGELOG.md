@@ -17,6 +17,23 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 27 December 2026 — LED displays on the breadboard
+
+**The 7-segment digit, the 4-digit display and the LED bar graph now plug into
+the board**, in their real packages: a 0.56 in digit on ten pins, four digits on
+twelve, and a bar graph on twenty. Each pin is where the data sheet puts it, and
+the two common pins of the single digit are one, as inside the part. Common
+anode and common cathode are both there.
+
+**Segments light by their current, and burn on their own**, in 3D and in the
+flat view. A segment with no wire is named with its pin number.
+
+**A new example, "Digit counter on a breadboard"**: a 555, a 7490 and a 4511
+count from 0 to 9 on a digit, with a resistor for each segment.
+([#221](https://github.com/repath-sim/repath/pull/221))
+
+---
+
 ### 27 December 2026 — Chips on the breadboard
 
 **Every chip of the catalog now plugs into the board**: 80 of them, from an

@@ -206,6 +206,23 @@ are 0.3 in, the 28-pin ATmega328P included. The body sizes are by leg count.
   before them. They were drawn under every part, which hid the middle of each
   jumper from one side of a chip to the other.
 
+The LED displays are packages too (`displays.ts`), and go through all of the
+above by `packageOf`. A chip's legs are its pins in order; a display's are
+written out, since the symbol has them by name and the part by place:
+
+| Part | Body | Pins, from 1 along the bottom and back along the top |
+| --- | --- | --- |
+| 7-segment, 0.56 in | 12.6 × 19 × 8 mm | e d common c dp, b a common f g; rows 0.6 in apart |
+| 4-digit, 0.56 in | 50.3 × 19 × 8 mm | e d dp c g d4, b d3 d2 f a d1; rows 0.6 in apart |
+| Bar graph, 10 bars | 25.4 × 10.16 × 6.1 mm | anodes 1 to 10, cathodes 10 to 1; rows 0.3 in apart |
+
+- **Two legs, one pin.** The digit has two commons and the symbol one. The
+  second is the leg `common2` on the same pin, joined as a push button's are.
+- **Common anode and common cathode have one pinout**; `polarity` says which.
+- **An open segment is a mistake, an open point is not**, nor is a digit or a
+  bar that nothing uses.
+- **A jumper over a display is drawn again over its light**, in the flat view.
+
 ## Placement
 
 A part on the board is the same `Instance` the schematic uses: id, kind, name,

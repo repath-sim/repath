@@ -14,7 +14,7 @@
 import type { BoardShape } from '../schematic/chips';
 import { boardHole, chipOf, definitionFor, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
-import { dipOf } from './dip';
+import { packageOf } from './dip';
 import { holderShape, lookOf } from './modules';
 
 /** One place on the hole lattice, in pitches from a part's first leg; `row` grows down the board. */
@@ -123,19 +123,20 @@ function boardFootprint(kind: string): Footprint | undefined {
 }
 
 /**
- * A chip: a leg for each name of its pinout. Its notch is at the left and pin
- * 1 under it, in the lower row, which reads to the right; the upper one goes
- * on from its right end back to the left. That is counterclockwise from above.
+ * A chip or a display: a leg for each name of its pinout. A chip's notch is at
+ * the left and pin 1 under it, in the lower row, which reads to the right; the
+ * upper one goes on from its right end back to the left. That is
+ * counterclockwise from above. A display is the same with its digits upright.
  * A leg that is not connected inside is a leg all the same, on no pin.
  */
 function dipFootprint(kind: string): Footprint | undefined {
-	const dip = dipOf(kind);
-	if (!dip) return undefined;
-	const { layout, rows } = dip;
-	const side = layout.length / 2;
+	const pack = packageOf(kind);
+	if (!pack) return undefined;
+	const { legs, rows } = pack;
+	const side = legs.length / 2;
 	return {
-		legs: layout.map((name) => ({ name, pin: name })),
-		shape: { kind: 'rigid', long: true, at: layout.map((_, i) => (i < side ? { col: i, row: 0 } : { col: layout.length - 1 - i, row: -rows })) }
+		legs,
+		shape: { kind: 'rigid', long: true, at: legs.map((_, i) => (i < side ? { col: i, row: 0 } : { col: legs.length - 1 - i, row: -rows })) }
 	};
 }
 
@@ -155,7 +156,7 @@ export const turnOf = (kind: string): Rotation => {
 	return shape?.kind === 'rigid' && shape.long ? 180 : 90;
 };
 
-/** Whether jumpers are drawn over a part of this kind: a chip or a Nano, long and low, which they have to cross. */
+/** Whether jumpers are drawn over a part of this kind: a chip, a display or a Nano, long and low, which they have to cross. */
 export const liesUnder = (kind: string): boolean => turnOf(kind) === 180;
 
 /** Where one of a circuit board's pins is on it, from its centre: its tip, moved in by the lead. Null for a pin it has not. */

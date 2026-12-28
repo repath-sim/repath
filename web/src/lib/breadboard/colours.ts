@@ -51,7 +51,11 @@ export const BOARD_COLOURS = {
 	/** The black plastic of a chip, a jack, a pin header's base. */
 	chip: '#25272c',
 	/** The grey of the print on it. */
-	mark: '#a9aeb6'
+	mark: '#a9aeb6',
+	/** An LED of a display that is off, and one that has burnt, with the crack across it. */
+	lamp: '#666a72',
+	burntLamp: '#35271f',
+	crack: '#9aa1ac'
 } as const;
 
 export const JUMPER_INK: Readonly<Record<JumperColour, string>> = {
@@ -76,6 +80,25 @@ export function lensInk(value: unknown): string {
 			.padStart(2, '0');
 	const [r, g, b] = ledColour(value).rgb;
 	return `#${part(r)}${part(g)}${part(b)}`;
+}
+
+/**
+ * A display's LED with so much light in it, in both views: from its own grey
+ * to its colour, and towards white past full. In steps the eye does not see,
+ * so a run that hardly changes it changes nothing drawn.
+ */
+export function lampInk(rgb: readonly [number, number, number], lit: number): string {
+	const level = Math.round(lit * 24) / 24;
+	const share = Math.min(0.25 + 0.85 * level, 1);
+	const hot = Math.max(level - 0.9, 0) * 0.5;
+	const off = [1, 3, 5].map((i) => parseInt(BOARD_COLOURS.lamp.slice(i, i + 2), 16));
+	const parts = rgb.map((c, i) => {
+		const own = off[i] + (c - off[i]) * share;
+		return Math.round(own + (255 - own) * hot)
+			.toString(16)
+			.padStart(2, '0');
+	});
+	return `#${parts.join('')}`;
 }
 
 /** Side of a drawn hole, in world units. */

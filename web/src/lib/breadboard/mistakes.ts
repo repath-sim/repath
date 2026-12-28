@@ -18,12 +18,13 @@ import { pinKey, type Connectivity } from '../schematic/nets';
 import { formatWithUnit } from '../units';
 import { PITCH, holeAtOffset, holeOffset, railName, stripOf, type Sign, type Side } from './board';
 import { clash, covers } from './bodies';
-import { dipOf } from './dip';
+import { dipOf, packageOf } from './dip';
+import { displayOf } from './displays';
 import { footprintOf, socketPrint, turnOf } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 import { circuitBoard, moduleOf } from './modules';
 import { GENERATOR_KIND } from '../schematic/instruments';
-import { needed } from './needed';
+import { needed, unlit } from './needed';
 import { bodiesOn, placeOf } from './room';
 
 export interface BoardMistake {
@@ -193,6 +194,16 @@ function legName(part: Instance, leg: string): string {
 	}
 	if (part.kind === 'potentiometer' && leg === 'wiper') return later("{name}'s wiper", { name });
 	return later("{name}'s leg {leg}", { name, leg });
+}
+
+/** Pins of a chip or a display that have nothing in their strips and need it. */
+function openPins(part: Instance, layout: readonly string[], missing: readonly string[], strips: string[]): BoardMistake {
+	const values = { part: part.name, pins: listed(missing.map((pin) => chipPin(layout, pin))) };
+	const message =
+		missing.length === 1
+			? later('{part} needs a connection on pin {pins}.', values)
+			: later('{part} needs a connection on pins {pins}.', values);
+	return { id: `open:${part.id}`, message, strips, marks: [part.id], select: part.id };
 }
 
 /** A chip's pin as a sentence names it, by its number and its name: `16 (VDD)`. */
@@ -469,20 +480,22 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			];
 		}
 		const missing = needed(chipOf(part.kind)!, open);
+		return missing.length === 0 ? [] : [openPins(part, layout, missing, stripsOf(missing))];
+	};
+
+	/** What a display has to have: a way out of each of its LEDs that has a way in. */
+	const displayMistakes = (part: Instance, pins: ReadonlyMap<string, { nodes: string[] }>, open: (pin: string) => boolean): BoardMistake[] => {
+		const missing = unlit(part.kind, open);
 		if (missing.length === 0) return [];
-		const values = { part: part.name, pins: listed(missing.map((pin) => chipPin(layout, pin))) };
-		const message =
-			missing.length === 1
-				? later('{part} needs a connection on pin {pins}.', values)
-				: later('{part} needs a connection on pins {pins}.', values);
-		return [{ id: `open:${part.id}`, message, strips: stripsOf(missing), marks: [part.id], select: part.id }];
+		const names = displayOf(part.kind)!.legs.map(({ pin }) => pin);
+		return [openPins(part, names, missing, missing.flatMap((pin) => pins.get(pin)?.nodes ?? []))];
 	};
 
 	// Floating legs: one in the air, or a pin whose strips have nothing else in them.
 	for (const { part, pins, air } of placed) {
 		// A Nano off the end of a board is one mistake, not one for each of its pins, and it needs nothing on most of them.
 		const dip = dipOf(part.kind);
-		if (air.length > 0 && (dip || circuitBoard(part.kind))) {
+		if (air.length > 0 && (packageOf(part.kind) || circuitBoard(part.kind))) {
 			const message = later('{part} has pins in no hole. Move it along the board.', { part: part.name });
 			mistakes.push({ id: `air:${part.id}`, message, strips: [], marks: [part.id], select: part.id });
 			continue;
@@ -496,6 +509,10 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 		}
 		if (dip) {
 			mistakes.push(...chipMistakes(part, dip.layout, pins, (pin) => alone(part, pin, pins.get(pin)?.nodes ?? [])));
+			continue;
+		}
+		if (displayOf(part.kind)) {
+			mistakes.push(...displayMistakes(part, pins, (pin) => alone(part, pin, pins.get(pin)?.nodes ?? [])));
 			continue;
 		}
 		const optional = chipOf(part.kind)?.optional ?? [];

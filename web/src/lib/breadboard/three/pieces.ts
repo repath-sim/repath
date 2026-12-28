@@ -45,7 +45,7 @@ interface PieceBase {
 	emissive?: Vec3;
 	/** A piece that moves or changes during a run: a button's cap, a pot's shaft, an LED's lens, a display's glass. */
 	role?: 'cap' | 'shaft' | 'lens' | 'screen';
-	/** For a lens that is one of a board's own lights: its name, `L` or `ON`. */
+	/** For a lens that is one of a board's own lights: its name, `L` or `ON`. For a flat shape on a display's face: which LED it is, `a` or `3g`. */
 	light?: string;
 	/** For a lens: it is seen through, in its colour. */
 	clear?: boolean;

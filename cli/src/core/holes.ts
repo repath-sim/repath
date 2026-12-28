@@ -14,7 +14,8 @@ import {
 	STRIPS,
 	terminalName
 } from '$lib/breadboard/board';
-import { dipOf } from '$lib/breadboard/dip';
+import { packageOf } from '$lib/breadboard/dip';
+import { DISPLAY_KINDS } from '$lib/breadboard/displays';
 import { turnStep } from '$lib/breadboard/edit';
 import { FOOTPRINTS, footprintOf, type Footprint } from '$lib/breadboard/footprints';
 import { circuitBoard } from '$lib/breadboard/modules';
@@ -78,9 +79,12 @@ export function besides(hole: string): string[] {
 export function bodyOf(kind: string, holes: readonly string[]): Rect {
 	const footprint = footprintOf(kind)!;
 	const spots = holes.map(spotOf);
-	const wide = footprint.shape.kind === 'rigid' && spots.every((p) => p.y === spots[0].y) ? 1 : 0;
-	// A chip is a little longer than its rows. A Nano is more so, by its USB socket at one end and its screw holes at the other.
-	const longer = dipOf(kind) ? 1 : isLong(footprint) ? 2 : 0;
+	const pack = packageOf(kind);
+	// How far a package goes past its outer legs, in holes.
+	const past = (size: number, legs: number) => Math.max(0, Math.ceil((size / 2.54 - legs) / 2));
+	const wide = pack ? past(pack.width, pack.rows) : footprint.shape.kind === 'rigid' && spots.every((p) => p.y === spots[0].y) ? 1 : 0;
+	// A Nano is longer than its rows by its USB socket at one end and its screw holes at the other.
+	const longer = pack ? past(pack.length, pack.legs.length / 2 - 1) : isLong(footprint) ? 2 : 0;
 	return {
 		left: Math.min(...spots.map((p) => p.x)) - longer,
 		right: Math.max(...spots.map((p) => p.x)) + longer,
@@ -148,6 +152,7 @@ const onBoard = (kind: string): boolean => footprintOf(kind) !== undefined || ci
 /** The types that go on a breadboard, the ones with sockets beside it included. The chips are said as one: there are too many to list. */
 export const ON_BOARD: readonly string[] = [
 	...Object.keys(FOOTPRINTS),
+	...DISPLAY_KINDS,
 	...BUILT_IN.map(({ kind }) => kind).filter((kind) => !kind.startsWith(CHIP_PREFIX) && circuitBoard(kind)),
 	`every ${CHIP_PREFIX} type`
 ];
@@ -162,14 +167,14 @@ export function sitting(kind: string): string {
 	}
 	const { legs, shape } = footprint;
 	const names = legs.map(({ name, pin }) => (name === pin ? name : `${name} (pin ${pin})`)).join(', ');
-	if (shape.kind === 'rigid') return `Legs ${names}. They do not bend. ${isLong(footprint) ? ACROSS : ''}${example(footprint, dipOf(kind) || !isLong(footprint) ? 'e10' : 'h10')}`;
+	if (shape.kind === 'rigid') return `Legs ${names}. They do not bend. ${isLong(footprint) ? ACROSS : ''}${example(footprint, packageOf(kind) || !isLong(footprint) ? 'e10' : 'h10')}`;
 	const reach = Number.isFinite(shape.maxSpan) ? `${shape.minSpan} to ${shape.maxSpan} holes apart` : 'any distance apart';
 	return `Legs ${names}, ${reach}.`;
 }
 
 const isLong = ({ shape }: Footprint) => shape.kind === 'rigid' && Boolean(shape.long);
 
-/** Of a chip, and of a Nano. */
+/** Of a chip, a display, and a Nano. */
 const ACROSS = 'It lies across the channel, a row of legs on each side. ';
 const FREE = 'Give one leg only, and the rest are found.';
 
