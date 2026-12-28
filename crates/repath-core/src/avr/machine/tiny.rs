@@ -3,12 +3,11 @@
 //! machine's; only the map differs, and all of it is below 0x60.
 //!
 //! The addresses are of the data space, the datasheet's (Atmel-2586) I/O
-//! addresses plus 0x20. The converter and the USI are not here yet: their
-//! registers hold what is written to them and nothing more.
+//! addresses plus 0x20.
 
 use super::{
-    Bits, Chip, MCUCR, MCUSR, Machine, OCF1A, OCF1B, OCFA, SPH, SPL, SREG, Source, TOV, TOV1,
-    Timer1, WDRF,
+    Bits, Chip, MCUCR, MCUSR, Machine, OCF1A, OCF1B, OCFA, Peripheral, PinOutputs, SPH, SPL, SREG,
+    Source, TOV, TOV1, Timer1, WDRF,
 };
 use crate::avr::timer1::FLAGS;
 
@@ -22,6 +21,20 @@ const OCR1C: u8 = 0x4D;
 const OCR1A: u8 = 0x4E;
 const TCNT1: u8 = 0x4F;
 const TCCR1: u8 = 0x50;
+const ADCSRB: u8 = 0x23;
+const ADCL: u8 = 0x24;
+const ADCH: u8 = 0x25;
+const ADCSRA: u8 = 0x26;
+const ADMUX: u8 = 0x27;
+pub(super) const ACSR: u8 = 0x28;
+pub(super) const USICR: u8 = 0x2D;
+pub(super) const USISR: u8 = 0x2E;
+const USIDR: u8 = 0x2F;
+const USIBR: u8 = 0x30;
+/// The USI's pins: DI or SDA on PB0, DO on PB1 and USCK or SCL on PB2.
+const DI: u32 = 0;
+const DO: u32 = 1;
+const USCK: u32 = 2;
 const DIDR0: u8 = 0x34;
 const PCMSK: u8 = 0x35;
 const PINB: u8 = 0x36;
@@ -54,6 +67,73 @@ fn timer0(bits: u8) -> u8 {
 }
 
 impl<C: Chip> Machine<C> {
+    /// Whether a write to `address` may move what the USI, or an I2C device
+    /// on the chip's own wires, is listening to.
+    pub(super) fn wired(&self, address: u16) -> bool {
+        self.usi.active() || !self.twi.bus.is_empty() || address == u16::from(USICR)
+    }
+
+    /// What the USI's wire modes make of its pins.
+    pub(super) fn usi_outputs(&self, out: &mut PinOutputs<C::Pins>) {
+        let pin = C::Pins::pin;
+        if self.usi.three_wire() {
+            out.put(pin(DO), self.usi.output());
+        }
+        let lines = pin(DI) | pin(USCK);
+        if self.usi.two_wire() {
+            // Open drain: each pin that is an output pulls low or lets go, and
+            // neither has its pull-up.
+            out.driven &= !lines;
+            out.level &= !lines;
+            out.pullup &= !lines;
+            let kept_low = |n| !(self.port & pin(n)).any();
+            let sda = !self.usi.output() || kept_low(DI);
+            let scl = kept_low(USCK) || self.usi.holds_clock();
+            out.driven |= (pin(DI).when(sda) | pin(USCK).when(scl)) & self.ddr;
+        }
+        // A backpack's pull-ups are on the lines whoever moves them.
+        if self.twi.bus.has_pull_ups() {
+            out.held_up = lines & !out.driven;
+        }
+    }
+
+    /// Tell the USI of the edges on its pins, `after` being their new levels.
+    pub(super) fn usi_edges(&mut self, changed: C::Pins, after: C::Pins) {
+        let at = |n| (after & C::Pins::pin(n)).any();
+        let moved = |n| (changed & C::Pins::pin(n)).any();
+        if moved(DI) || moved(USCK) {
+            self.usi.pins(at(USCK), at(DI), moved(USCK), moved(DI));
+        }
+    }
+
+    /// What follows a write or a change outside, once the edges are seen:
+    /// the USI counts its strobe and the I2C devices hear the wires. `seen`
+    /// is what the pins read when the edges were last looked at.
+    pub(super) fn settle_tiny(&mut self, seen: C::Pins) {
+        self.usi.settle();
+        if !self.twi.bus.is_empty() {
+            let out = self.own_outputs();
+            let low = out.driven & !out.level;
+            let up = |n| !(low & C::Pins::pin(n)).any();
+            let time = self.cycle as f64 / self.frequency;
+            // No pull-ups and nothing holding the lines up: an OLED is not heard.
+            let resting = self.inputs.high | self.inputs.floating;
+            if up(USCK) && up(DI) && !self.twi.bus.has_pull_ups() {
+                let lines = C::Pins::pin(DI) | C::Pins::pin(USCK);
+                self.twi.bus.set_floating(resting & lines != lines);
+            }
+            if self.wire.lines(up(USCK), up(DI), &mut self.twi.bus, time) {
+                self.note(Peripheral::I2c);
+            }
+        }
+        let now = self.pin_bits();
+        if now != seen {
+            self.pin_edges(now ^ seen, now);
+            self.outputs_dirty = true;
+        }
+        self.refresh_next_event();
+    }
+
     fn timer1(&mut self) -> &mut Timer1 {
         let cycle = self.cycle;
         self.timer1.sync(cycle);
@@ -62,6 +142,24 @@ impl<C: Chip> Machine<C> {
 
     pub(super) fn read_tiny(&mut self, a: u8) -> u8 {
         match a {
+            ADCSRB => self.adc.adcsrb,
+            ADCL => self.adc.read_low(),
+            ADCH => self.adc.read_high(),
+            ADCSRA => self.adc.status(),
+            ADMUX => self.adc.admux,
+            ACSR => {
+                if self.data[usize::from(ACSR)] & 0x80 == 0 {
+                    self.note(Peripheral::Comparator);
+                }
+                self.data[usize::from(ACSR)]
+            }
+            USICR => self.usi.control(),
+            USISR => {
+                let sda = (self.pin_bits() & C::Pins::pin(DI)).any();
+                self.usi.status(sda)
+            }
+            USIDR => self.usi.data,
+            USIBR => self.usi.buffer,
             PINB => self.read_pins(0),
             DDRB => self.ddr.byte(0),
             PORTB => self.port.byte(0),
@@ -98,6 +196,45 @@ impl<C: Chip> Machine<C> {
 
     pub(super) fn write_tiny(&mut self, a: u8, v: u8) {
         match a {
+            ADCSRA => {
+                let lands = self.cycle + self.store_lands;
+                if self.adc.write_status(v, lands) && self.adc.on_thermometer() {
+                    self.note(Peripheral::Thermometer);
+                }
+                if self.adc.foreign_trigger() {
+                    self.note(Peripheral::AdcTrigger);
+                }
+            }
+            ADCSRB => {
+                self.adc.write_trigger(v, self.cycle + self.store_lands);
+                if self.adc.foreign_trigger() {
+                    self.note(Peripheral::AdcTrigger);
+                }
+            }
+            ADMUX => self.adc.write_mux(v, self.cycle + self.store_lands),
+            // The result registers are read-only.
+            ADCL | ADCH => {}
+            ACSR => {
+                // As on the others: an interrupt asked of it says it is in use.
+                if v & 0x88 == 0x08 {
+                    self.note(Peripheral::Comparator);
+                }
+                self.data[usize::from(ACSR)] = v;
+            }
+            USICR => {
+                let pins = self.pin_bits();
+                let at = |n| (pins & C::Pins::pin(n)).any();
+                let strobe = self.usi.write_control(v, at(USCK), at(DI));
+                if strobe.toggle {
+                    self.write_port(0, 0, 1 << USCK);
+                }
+                if strobe.timer_clock {
+                    self.note(Peripheral::UsiClock);
+                }
+            }
+            USISR => self.usi.write_status(v),
+            USIDR => self.usi.data = v,
+            USIBR => {}
             PINB => self.write_port(0, 0, v),
             DDRB => self.write_port(0, 1, v),
             PORTB => self.write_port(0, 2, v),
@@ -188,6 +325,9 @@ impl<C: Chip> Machine<C> {
         if self.eeprom.interrupt() {
             return Some(Source::Eeprom);
         }
+        if self.adc.interrupt() {
+            return Some(Source::Adc);
+        }
         if second & OCF1B != 0 {
             return Some(Source::Timer(1, OCF1B));
         }
@@ -196,6 +336,12 @@ impl<C: Chip> Machine<C> {
                 return Some(Source::Timer(0, compare));
             }
         }
-        self.watchdog.pending().then_some(Source::Watchdog)
+        if self.watchdog.pending() {
+            return Some(Source::Watchdog);
+        }
+        if self.usi.start_interrupt() {
+            return Some(Source::UsiStart);
+        }
+        self.usi.overflow_interrupt().then_some(Source::UsiOverflow)
     }
 }
