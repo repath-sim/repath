@@ -916,6 +916,8 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 		// through the parameters the symbol is built from, so it goes on sharing
 		// the geometry cache with every other switch in that position.
 		const live = view.switchStates?.get(instance.id);
+		// A toggle's digit is on the side its knob is not, so it is of the same position.
+		const params = live !== undefined && instance.kind === 'toggle' ? { ...instance.params, state: live ? 'high' : 'low' } : instance.params;
 		const paths = symbolPaths(
 			instance.kind,
 			live === undefined
@@ -923,7 +925,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 					? { ...instance.params, across: true }
 					: instance.params
 				: instance.kind === 'toggle'
-					? { ...instance.params, state: live ? 'high' : 'low' }
+					? params
 					: instance.kind === SERVO_KIND
 						? { ...instance.params, horn: 'live' }
 						: { ...instance.params, start: live ? 'closed' : 'open' },
@@ -945,7 +947,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 
 		// Symbol text is positioned by the rotation but drawn upright, which stays
 		// legible on a component turned on its side.
-		for (const label of symbolGeometry(instance.kind, instance.params).labels) {
+		for (const label of symbolGeometry(instance.kind, params).labels) {
 			const at = labelPosition(label, instance.rotation, instance.mirrored);
 			painter.text(
 				label.text,

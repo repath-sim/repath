@@ -13,7 +13,6 @@ import { describeType, resolveType, searchTypes } from '../core/catalog';
 import { chipToProgram, program, programsIn } from '../core/program';
 import { describe, editCircuit, readCircuit, writeCircuit, PART_LIMIT, type Check, type Circuit } from '../core/circuit';
 import { refuse, Refusal, type Fault } from '../core/faults';
-import { OFF_BOARD } from '../core/holes';
 import { ANALYSES, BRIEF, Description, Patch } from '../core/language';
 import { QuestionShape } from '../core/question';
 import { compile } from '../host/compiler';
@@ -209,7 +208,7 @@ export const toolsOf = (files: Workspace): Tool[] => [
 		description: `Create a circuit file from named parts and what each pin is on. repath draws it. No coordinates.
 A pin is on a net name ("out") or on another pin ("U1.D13"). GND is 0 V, and every circuit needs it.
 Example: {"parts": {"V1": {"type": "vsource", "params": {"value": "9 V"}, "pins": {"plus": "vcc", "minus": "GND"}}, "R1": {"type": "resistor", "params": {"resistance": "4k7"}, "pins": {"a": "vcc", "b": "GND"}}}}
-For a breadboard, add "view": "breadboard". repath picks holes and jumpers, or takes yours. Not on one: ${OFF_BOARD.join(', ')}. 0 V is the Arduino's GND or a battery's minus.
+For a breadboard, add "view": "breadboard". repath picks holes and jumpers, or takes yours. 0 V is the Arduino's GND or a battery's minus.
 At most ${PART_LIMIT} parts. If anything is wrong, nothing is written and every fault is listed. Read the checks in the answer.`,
 		input: z.strictObject({
 			file: File,

@@ -290,7 +290,7 @@
 	});
 
 	$effect(() => {
-		void [app.hoverNet, faultNets, faultParts, compiled, selection, marks, drawnText(app.schematic), app.boardMistakes, app.hoverMistake];
+		void [app.hoverNet, app.symbolStandard, faultNets, faultParts, compiled, selection, marks, drawnText(app.schematic), app.boardMistakes, app.hoverMistake];
 		editor?.invalidate('board', 'voltages', 'parts', 'dynamic');
 	});
 

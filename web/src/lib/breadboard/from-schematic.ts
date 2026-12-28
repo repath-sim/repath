@@ -45,7 +45,7 @@ import { DEFAULT_FAMILY, logicFamily } from '../schematic/logic';
 import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } from '../schematic/nets';
 import { CONNECTIONS } from './convertible';
 import { footprintFor } from './footprints';
-import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, type Breadboard } from './lower';
+import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, referenceSources, type Breadboard } from './lower';
 import { holderShape, lookOf } from './modules';
 import { MAX_BOARDS, drain, layOut, type Placing } from './place';
 
@@ -497,9 +497,9 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 		changes.push(later('{names}: now a changeover switch.', { names: listed(levers.map((lever) => lever.name)) }));
 	}
 
-	// A board's 0 V is an Arduino's GND, or else the minus of a battery: there is no symbol to put it elsewhere.
+	// A board's 0 V is an Arduino's GND, or else the minus of a battery, or of a source with no battery: there is no symbol to put it elsewhere.
 	const onZero = (part: Instance, pin: string) => nets.get(pinKey(part.id, pin)) === ZERO;
-	const cells = instances.filter((part) => part.kind === 'battery');
+	const cells = referenceSources(instances);
 	const grounded =
 		instances.some((part) => definitionFor(part).pins.some((pin) => pin.reference && onZero(part, pin.name))) ||
 		cells.some((part) => onZero(part, 'minus')) ||
@@ -508,7 +508,7 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 		changes.push(later('0 V is now at the minus of {name}.', { name: cells[0].name }));
 	}
 	// A drawing with a ground and no source: the board has nothing to be 0 V until one is added.
-	const referenced = cells.length > 0 || instances.some((part) => definitionFor(part).pins.some((pin) => pin.reference));
+	const referenced = cells.length > 0 || instances.some((part) => part.kind === 'generator' || definitionFor(part).pins.some((pin) => pin.reference));
 	if (!referenced && [...nets.values()].includes(ZERO)) changes.push(NO_SUPPLY);
 	return { instances, nets, pins, absorbed, supplies, renamed, changes, held, grounded };
 }

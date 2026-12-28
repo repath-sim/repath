@@ -3,7 +3,7 @@
 	import { t, tr } from '$lib/i18n';
 	import { partName, SECTIONS, searchParts, sectionLabel, type PartEntry, type SectionId } from '$lib/parts/library';
 	import { SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
-	import { allParts, isArmed, noMatch, pickPart, removeDrawingPart } from '$lib/parts/drawing';
+	import { allParts, behindReal, isArmed, noMatch, pickPart, removeDrawingPart } from '$lib/parts/drawing';
 	import { Disclosure, SearchField, toasts } from '$lib/ui';
 	import { recentParts } from '$lib/parts/recent.svelte';
 	import { app } from '$lib/state.svelte';
@@ -39,7 +39,7 @@
 		if (focusSearch) searchInput?.focus();
 	});
 	let active = $state(0);
-	const results = $derived(query.trim() ? searchParts(parts, query) : []);
+	const results = $derived(query.trim() ? searchParts(parts, query, behindReal(app)) : []);
 	$effect(() => {
 		void results;
 		active = 0;
@@ -292,7 +292,7 @@
 						promise about a gesture the palette does not explain. Imported is
 						always there, because it is also the way in.
 					-->
-					{#if shelf.length > 0 || (section.id === 'imported' && !app.onBoard)}
+					{#if shelf.length > 0 || section.id === 'imported'}
 						<Disclosure
 							open={!folded.has(section.id)}
 							onOpenChange={() => toggleShelf(section.id)}

@@ -20,7 +20,7 @@ import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
 import { WAVES, WAVE_SWEEP, facesOf, uprightOf, type LiveBoard } from '../draw';
-import { atRest } from '../cases';
+import { SLIDES, atRest } from '../cases';
 import { BOARD_COLOURS, lampInk } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
 import type { Breadboard } from '../lower';
@@ -214,7 +214,7 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 		const instance = instances.get(item.id);
 		if (!instance) continue;
 
-		if (item.kind === 'part' && (instance.kind === 'switch' || instance.kind === 'spdt')) {
+		if (item.kind === 'part' && SLIDES.has(instance.kind)) {
 			// The board has the knob where a run starts: it is moved where a hand has put it since.
 			if (live.pressed.has(instance.id) === atRest(instance).thrown) continue;
 			move(item, change);

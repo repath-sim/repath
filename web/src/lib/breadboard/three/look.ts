@@ -5,7 +5,12 @@
  */
 
 import type { Pick } from '../edit';
+import { PITCH } from '../board';
+import { NAME_IN, isCarried } from '../carriers';
 import type { Breadboard, LegEnd } from '../lower';
+import { placeOf } from '../room';
+import type { Schematic } from '../../schematic/model';
+import type { Picked } from './pick';
 
 /** The hole an end is in, or null for one in the air. */
 const holeOf = (end: LegEnd | undefined) => (end && 'on' in end ? { on: end.on, hole: end.hole } : null);
@@ -22,6 +27,22 @@ export function holeUnder(pick: Pick | null, breadboard: Breadboard, hidden = fa
 	if (pick.kind === 'leg') return holeOf(breadboard.placements.find((p) => p.part === pick.part)?.legs[pick.leg]);
 	if (pick.kind === 'jumper-end') return holeOf(breadboard.jumpers.find((j) => j.id === pick.jumper)?.[pick.end]);
 	return null;
+}
+
+/**
+ * The hole of the pin a point of a carrier is on, or whose name it is on: the
+ * board hides its own holes, and its pins come up through it.
+ */
+export function pinUnder(front: Picked['front'], schematic: Schematic, breadboard: Breadboard): { on: string; hole: string } | null {
+	const part = front && schematic.instances.find((i) => i.id === front.part);
+	if (!part || !isCarried(part.kind)) return null;
+	const legs = breadboard.placements.find((p) => p.part === part.id)?.legs ?? {};
+	return holeOf(
+		Object.values(legs).find((end) => {
+			const at = placeOf(breadboard, end);
+			return at && Math.abs(at.x - front.at.x) <= PITCH / 2 && Math.abs(at.y - front.at.y) <= NAME_IN + PITCH / 4;
+		})
+	);
 }
 
 /** What a click on a pick selects: the part a leg or a body is of, the jumper an end, a bend or a wire is of. */

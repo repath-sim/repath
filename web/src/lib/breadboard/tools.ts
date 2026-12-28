@@ -20,6 +20,7 @@ import { app } from '../state.svelte';
 import { dragTo, rangeOf, wheelTo } from '../ui/knob/knob';
 import { defaultParams, knobOf, nextName, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
+import { SLIDES } from './cases';
 import { buttonAt, partBody, type BreadboardView } from './draw';
 import {
 	bendIndex,
@@ -241,7 +242,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			const under = source.pick ? seen : pick(board, pointer, ctx);
 			// A switch goes over at a click, as on the schematic. Anything else is picked to be read: the Uno for its serial output.
 			const slide = under?.kind === 'part' || under?.kind === 'leg' ? instanceOf(under.part) : undefined;
-			if (slide?.kind === 'switch' || slide?.kind === 'spdt') app.toggleSwitch(slide.id);
+			if (slide && SLIDES.has(slide.kind)) app.toggleSwitch(slide.id);
 			if (under?.kind === 'part' || under?.kind === 'leg') app.selection = [under.part];
 			else if (under?.kind === 'jumper' || under?.kind === 'jumper-end' || under?.kind === 'bend') {
 				app.selection = [under.jumper];

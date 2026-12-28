@@ -37,7 +37,7 @@ import { BOARD_COLOURS } from '../colours';
 import { FIELD_OF_VIEW, type Frame } from './camera';
 import { mixColour } from './inks';
 import { insetHalfExtent, type InsetBox } from './inset';
-import { CHIP_NAMES, LABELS, isPrintOnly } from './labels';
+import { CARRIER_PRINT, CHIP_NAMES, LABELS, isPrintOnly } from './labels';
 import { aimKey, keyLight, roomLight } from './light';
 import type { Painter } from '../../canvas/painter';
 import { LENS_GAIN, type Glow, type LiveLook, type Screen } from './live';
@@ -58,7 +58,7 @@ import {
 import { concat, merge, partsOf, type Merged, type Part } from './merge';
 import { BOARD_PRINT } from './models/board';
 import type { HoleSet, Piece } from './pieces';
-import { boardPrintCanvas, chipNamesCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
+import { boardPrintCanvas, chipNamesCanvas, carrierPrintCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
 import type { BoardScene } from './scene';
 import { farthestFirst, type Vec3 } from './space';
 
@@ -144,6 +144,7 @@ function painterOf(name: string): (() => HTMLCanvasElement) | null {
 	if (name === CHIP_NAMES) return () => chipNamesCanvas();
 	const holder = /^holder-print\/(.+)$/.exec(name);
 	if (holder) return () => holderPrintCanvas(holder[1]);
+	if (name.startsWith(CARRIER_PRINT)) return () => carrierPrintCanvas(name.slice(CARRIER_PRINT.length));
 	return null;
 }
 
@@ -399,6 +400,7 @@ export class Stage {
 			mesh.renderOrder = isPrintOnly(name) ? ORDER.label : ORDER.print;
 			mesh.onBeforeRender = this.afterShadows;
 		}
+		this.dropPrints(new Set(painted.keys()));
 		if (patches.length > 0) this.addPatches(patches);
 		this.addHoles(scene.holes);
 		this.layTable(scene);
@@ -772,6 +774,17 @@ export class Stage {
 		material = printMaterial(texture, isPrintOnly(name));
 		this.prints.set(name, material);
 		return material;
+	}
+
+	/** Free the prints of carriers that are gone: each value a source is set to is another. */
+	private dropPrints(used: ReadonlySet<string>): void {
+		for (const [name, material] of this.prints) {
+			if (!name.startsWith(CARRIER_PRINT) || used.has(name)) continue;
+			this.textures.get(name)?.dispose();
+			material.dispose();
+			this.textures.delete(name);
+			this.prints.delete(name);
+		}
 	}
 
 	/** The next material no lens of this board has yet. */
