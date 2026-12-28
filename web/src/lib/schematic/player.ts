@@ -12,6 +12,7 @@ import { createAnimationState, forget, type AnimationState } from './animate';
 import { followBurns } from './burnout';
 import { isClosedAt, isHighAt } from './contacts';
 import { rescale, sampleFlow, sampleIndexAt, type FlowContext, type FlowFrame } from './flow';
+import type { HandState } from './hands';
 import type { Burnout } from './led';
 import { CONTACTS, type Instance } from './model';
 
@@ -65,9 +66,10 @@ export interface Step {
 export function operatedAt(
 	instances: readonly Instance[],
 	time: number,
-	operationsOf: (id: string) => readonly number[]
+	operationsOf: (id: string) => readonly number[],
+	hands: ReadonlyMap<string, HandState> = new Map()
 ): string {
-	const parts: string[] = [];
+	const parts = [...hands].map(([id, { down }]) => `${id}:${[...down].join('')}`);
 	for (const instance of instances) {
 		if (CONTACTS.has(instance.kind)) {
 			parts.push(`${instance.id}:${isClosedAt(instance, time, operationsOf(instance.id)) ? 1 : 0}`);

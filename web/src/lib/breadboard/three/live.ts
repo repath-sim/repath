@@ -16,6 +16,7 @@ import type { Painter } from '../../canvas/painter';
 import { boltAcross } from '../../schematic/burnout';
 import { SCREENS, SOUND, drawFace, pixelsAt, screenKey } from '../../schematic/dynamic';
 import { FILAMENT, RGB_CHANNELS, RGB_KIND, lampLevel, ledColour, lightLevel, rgbLight } from '../../schematic/led';
+import { HAND_KINDS } from '../../schematic/hands';
 import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
@@ -25,9 +26,10 @@ import { BOARD_COLOURS, lampInk } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
 import type { Breadboard } from '../lower';
 import { LAMP_PROUD } from './models/display';
+import { capPieces, handMarks } from './models/hands';
 import { SKIN, moved, pieceTriangles, type Piece, type SceneItem } from './pieces';
 import type { BoardScene } from './scene';
-import { MM, surfaceHeight, type Vec3 } from './space';
+import { MM, PCB_TOP, surfaceHeight, type Vec3 } from './space';
 
 /** How far a held push button's cap goes down. The real travel is 0.25 mm, which cannot be seen. */
 export const CAP_TRAVEL = 0.6 * MM;
@@ -238,6 +240,19 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			if (!toneAt(live.buzzers?.get(instance.name), live.time)) continue;
 			look.lit.set(`${instance.name}.sound`, 1);
 			look.extras.push(...soundWaves(item.pieces));
+			continue;
+		}
+
+		if (item.kind === 'holder' && HAND_KINDS.has(instance.kind)) {
+			const state = live.hands?.get(instance.id);
+			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
+			const caps = capPieces(instance, state);
+			item.pieces.forEach((piece, i) => {
+				const cap = piece.role === 'cap' && caps.shift();
+				if (cap) change(item.id, i, moved(cap, [x, PCB_TOP, z]));
+			});
+			for (const key of state?.down ?? []) look.lit.set(`${instance.name}.${key}`, 1);
+			look.extras.push(...handMarks(instance, state, SOUND).map((piece) => moved(piece, [x, PCB_TOP, z])));
 			continue;
 		}
 

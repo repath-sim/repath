@@ -25,6 +25,84 @@ and any global, pin or port register can stop the run when it changes. The stopp
 chip also shows each peripheral register bit by bit, its RAM and EEPROM in hex,
 and how much RAM the stack and the heap have taken.
 
+### 28 December 2026 — What a first user of the plugin stumbled on
+
+**A share link no longer opens another run in silence.** When `simulate` runs
+something the file does not hold, such as a sweep in frequency, it says so and
+how to keep it, and `share_link` says what the link runs.
+
+**The plot shows the output.** When you name no probes, a net called `out` or
+`q` and the end of the signal path come first, the unused half of a dual op-amp
+is left out, and the answer says which named nets are not plotted.
+
+**A sketch goes with the circuit where there is no compiler.** The plugin keeps
+its text in the Arduino: open the link, press Compile, then Run. A link also
+says what you find on opening it: that it needs the internet, waits for Run, and
+how to work a switch or a button.
+
+**There is a `truth_table` tool** for gates and switches, and
+**`repath link circuit.repath page.html` writes a page that opens the circuit**,
+so that nobody copies a long link by hand.
+
+**Smaller things.** A part search can be paged, and finds some of your words
+when nothing has all of them. A field given in the wrong place is told where it
+goes. A logic toggle on a breadboard is noted as something you cannot buy. A
+tool's name works without `call`. ([#232](https://github.com/repath-sim/repath/pull/232))
+
+### 28 December 2026 — Current you can read in a picture
+
+**Current in 3D looks like light in the wire.** Each dot is now a pulse with a
+bright head and a tail behind it, so that you see which way the current goes
+also in a still picture. More current is larger, whiter and glows more. A part
+or a wire in front of a pulse hides it.
+
+**A probe in 3D looks like a test clip.** Its flag leans to the first camera
+and is larger where there is room, so that you can read the name without
+zooming in.
+
+([#233](https://github.com/repath-sim/repath/pull/233))
+
+### 28 December 2026 — A trace replays what was done
+
+**A trace reads text back as text.** An I²C address of 0x26 replayed as the
+number 38, and a function generator set to a 50 Ω load replayed without it. A
+value or a name with several spaces in a row, such as a line of a sketch, keeps
+them.
+
+**Copy on a jumper into a socket of a module no longer empties the
+clipboard.** There is nothing to copy there, and a trace with that step did not
+replay. Cut still removes the jumper.
+
+### 28 December 2026 — Parts you work by hand: keypad, joystick, rotary encoder, motion sensor
+
+**Press, push, turn and move during a run**, on the part itself, in the drawing
+and on the breadboard, flat or 3D, with a mouse or a finger:
+
+- **Keypad (4×4).** Hold a key down. With the keypad selected, type it: `0` to
+  `9`, `A` to `D`, `*` and `#`.
+- **Joystick (KY-023).** Drag the stick; it goes back to the middle when you let
+  go. A click is its switch.
+- **Rotary encoder (KY-040).** Drag, or use the wheel: 20 detents a turn. A
+  click is its switch.
+- **Motion sensor (HC-SR501).** Click it: its output is high for the time you
+  set, with the repeat jumper at H or at L.
+
+The inspector has the same controls, larger. Each part can also work by itself
+at a time you set, so a circuit you share shows what it does. The contacts
+bounce, and you can turn that off.
+
+A new example, **Uno keypad on a breadboard**, prints each key on serial with no
+library.
+
+([#235](https://github.com/repath-sim/repath/pull/235))
+
+### 28 December 2026 — The logic row of an input pin moves
+
+**The logic row of a pin that reads shows what it reads.** A0 of the night light
+stayed at high-Z while its voltage rose and fell, because the row showed what
+the pin drives. The decoders read the same level, so a UART or I²C line that a
+source drives into a pin, or that comes through analog parts, is read too.
+
 ### 28 December 2026 — Your settings stay as you set them
 
 **A circuit opens with the settings you saved.** A switch set to Operates once

@@ -36,6 +36,7 @@ import {
 import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
 import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './led';
 import { CURRENT_FLOOR } from './animate';
+import { HAND_FLOW, HAND_KINDS } from './hands';
 import { MOTOR_KIND, isSpeed } from './motor';
 import { LineIndex, type Connectivity } from './nets';
 import type { NetNames } from './netlist';
@@ -57,6 +58,7 @@ import { buildRuns, type Leg, type Run, type Terms } from './runs';
  * column here names that series. The three add to zero, so the net adds up.
  */
 const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string]>> = {
+	...HAND_FLOW,
 	resistor: [['a', -1], ['b', 1]],
 	capacitor: [['a', -1], ['b', 1]],
 	inductor: [['a', -1], ['b', 1]],
@@ -227,7 +229,8 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	// segment's current as though it were the digit's.
 	display7: [],
 	display7x4: [],
-	[RGB_KIND]: []
+	[RGB_KIND]: [],
+	...Object.fromEntries([...HAND_KINDS].map((kind) => [kind, []]))
 };
 
 /**

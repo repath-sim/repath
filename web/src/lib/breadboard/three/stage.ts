@@ -29,6 +29,7 @@ import {
 	SRGBColorSpace,
 	Sprite,
 	SpriteMaterial,
+	Quaternion,
 	Vector3,
 	WebGLRenderer,
 	type InstancedBufferAttribute,
@@ -76,7 +77,7 @@ export interface StageInfo {
 	calls: number;
 	triangles: number;
 	textures: number;
-	/** The current's dots in the view, one instanced draw: left out of `triangles`, which is the scene's. */
+	/** The current's dots in the view, two instanced draws: left out of `triangles`, which is the scene's. */
 	dots: number;
 	/** Times the shadows were drawn, and what the last time cost. */
 	shadows: { frames: number; calls: number; triangles: number };
@@ -198,16 +199,18 @@ const blockOf = (item: BoardScene['items'][number], sign: string): Block => ({
 	...joined(item.pieces.filter((piece) => piece.role !== 'lens' && piece.role !== 'cap' && piece.material !== 'shadow'))
 });
 
+/** A piece as it is made, turned no way. */
+const NOT_TURNED = [0, 0, 0, 1] as const;
+
 /**
  * What is drawn when. First what is solid, nearest first: a print hides the
  * plastic just under it and the board hides the table, and what is hidden by
  * then costs nothing to shade. Then flat things on a face one after another,
- * then what is clear: the glows, and over them each lens and the light in it,
+ * then the current's dots, which light what is behind them, then what is
+ * clear: the glows, and over them each lens and the light in it,
  * by `orderLenses`. A glow drawn after its own lens cuts it where the two meet.
  */
-/** The faces of a dot: an icosahedron, which is round enough at its size. */
-
-const ORDER = { print: -2, solid: -1, table: 0, patch: 1, label: 2, hole: 3, glow: 4, lens: 5 };
+const ORDER = { print: -2, solid: -1, table: 0, patch: 1, label: 2, hole: 3, dots: 3.5, glow: 4, lens: 5 };
 
 export class Stage {
 	readonly renderer: WebGLRenderer;
@@ -279,7 +282,7 @@ export class Stage {
 	private readonly pools: Mesh[] = [];
 	private queued = 0;
 	private disposed = false;
-	/** The dots that show current, one ball drawn as many times as there are. */
+	/** The dots that show current, one shape drawn as many times as there are. */
 	private dots: Dots | null = null;
 
 	constructor(canvas: HTMLCanvasElement) {
@@ -477,10 +480,12 @@ export class Stage {
 			const { mesh } = part;
 			// Its vertices are where the scene has it: it is moved by how far it is from there.
 			const [from, to] = [part.piece.at.position, piece.at.position];
-			const by = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
+			const turn = new Quaternion(...(piece.at.quaternion ?? NOT_TURNED)).multiply(new Quaternion(...(part.piece.at.quaternion ?? NOT_TURNED)).invert());
+			const place = new Vector3(...to).sub(new Vector3(...from).applyQuaternion(turn));
 			// The run hands over a new piece each frame: only one that went somewhere needs the shadows again.
-			if (mesh.position.x === by[0] && mesh.position.y === by[1] && mesh.position.z === by[2]) continue;
-			mesh.position.set(...by);
+			if (mesh.position.equals(place) && mesh.quaternion.equals(turn)) continue;
+			mesh.position.copy(place);
+			mesh.quaternion.copy(turn);
 			this.renderer.shadowMap.needsUpdate = true;
 		}
 		for (const lens of this.lenses) {
@@ -657,11 +662,11 @@ export class Stage {
 		if (!this.dots && count === 0) return;
 		if (!this.dots || this.dots.room < count) {
 			if (this.dots) {
-				this.scene.remove(this.dots.mesh);
+				this.scene.remove(this.dots.group);
 				this.dots.dispose();
 			}
-			this.dots = new Dots(Math.max(256, 2 * count));
-			this.scene.add(this.dots.mesh);
+			this.dots = new Dots(Math.max(256, 2 * count), ORDER.dots);
+			this.scene.add(this.dots.group);
 		}
 		this.dots.set(places);
 		this.invalidate();

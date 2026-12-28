@@ -23,6 +23,7 @@ import {
 	MATRIX_SKETCH,
 	MELODY_SKETCH,
 	MOTOR_SKETCH,
+	KEYPAD_SKETCH,
 	NIGHT_LIGHT_SKETCH,
 	POT_SKETCH,
 	RECEIVER_SKETCH,
@@ -137,6 +138,14 @@ const UNDER_5V: Point[] = [
 	{ x: -360, y: 420 },
 	{ x: 200, y: 420 }
 ];
+/** Pins 9 to 2, from the left, to the eight wires of a keypad, which is over the board. */
+const overToKey = (pin: number): Point[] => {
+	const lane = -32 - 8 * (pin - 2);
+	return [
+		{ x: pin > 7 ? -180 - 20 * pin : -160 - 20 * pin, y: lane },
+		{ x: 340 - 20 * pin, y: lane }
+	];
+};
 /** Pins 9 and 10 to a distance sensor, which is over the board. */
 const OVER_TO_TRIG: Point[] = [
 	{ x: -360, y: -70 },
@@ -1446,6 +1455,62 @@ const NIGHT_LIGHT_PROGRAM: ReadonlyArray<readonly [words: readonly number[], sou
 	[[0xf370], 'brlo loop'],
 	[[0x9829], 'cbi  PORTB, 1'],
 	[[0xcfec], 'rjmp loop']
+];
+
+/**
+ * The program the keypad example runs, assembled by hand the same way: about a
+ * hundred times a second each row is held low in turn and the four columns are
+ * read, and a key that was not down the time before is sent.
+ */
+const KEYPAD_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe008], 'start: ldi r16, 0x08  ; the stack at RAMEND, 0x08FF'],
+	[[0xbf0e], 'out  SPH, r16'],
+	[[0xef0f], 'ldi  r16, 0xFF'],
+	[[0xbf0d], 'out  SPL, r16'],
+	[[0xe607], 'ldi  r16, 103         ; UBRR0L: 9600 baud at 16 MHz'],
+	[[0x9300, 0x00c4], 'sts  UBRR0L, r16'],
+	[[0xe008], 'ldi  r16, 0x08        ; UCSR0B: transmitter on'],
+	[[0x9300, 0x00c1], 'sts  UCSR0B, r16'],
+	[[0xe30c], 'ldi  r16, 0x3C        ; pull-ups on pins 5 to 2, the columns'],
+	[[0xb90b], 'out  PORTD, r16'],
+	[[0x2744], 'clr  r20              ; no key was down'],
+	[[0xe6e4], 'scan: ldi r30, lo8(keys); Z: the first row\'s keys'],
+	[[0xe0f0], 'ldi  r31, hi8(keys)'],
+	[[0x2755], 'clr  r21              ; no key found'],
+	[[0x9a21], 'sbi  DDRB, 1          ; pin 9, the first row, low'],
+	[[0xd016], 'rcall columns'],
+	[[0x9821], 'cbi  DDRB, 1          ; and let go'],
+	[[0x9a20], 'sbi  DDRB, 0          ; pin 8'],
+	[[0xd013], 'rcall columns'],
+	[[0x9820], 'cbi  DDRB, 0'],
+	[[0x9a57], 'sbi  DDRD, 7          ; pin 7'],
+	[[0xd010], 'rcall columns'],
+	[[0x9857], 'cbi  DDRD, 7'],
+	[[0x9a56], 'sbi  DDRD, 6          ; pin 6'],
+	[[0xd00d], 'rcall columns'],
+	[[0x9856], 'cbi  DDRD, 6'],
+	[[0x1754], 'cp   r21, r20         ; the same as before?'],
+	[[0xf029], 'breq rest'],
+	[[0x2f45], 'mov  r20, r21'],
+	[[0x2355], 'tst  r21              ; let go: nothing to send'],
+	[[0xf011], 'breq rest'],
+	[[0x9350, 0x00c6], 'sts  UDR0, r21'],
+	[[0xe480], 'rest: ldi r24, 0x40   ; 40000 rounds of four clocks: 10 ms'],
+	[[0xe99c], 'ldi  r25, 0x9C'],
+	[[0x9701], 'round: sbiw r24, 1'],
+	[[0xf7f1], 'brne round'],
+	[[0xcfe5], 'rjmp scan'],
+	[[0x0000], 'columns: nop          ; for the pins to settle'],
+	[[0xb129], 'in   r18, PIND'],
+	[[0xe034], 'ldi  r19, 4'],
+	[[0x9115], 'column: lpm r17, Z+   ; the key where this row and this column cross'],
+	[[0xff25], 'sbrs r18, 5           ; low: it is down'],
+	[[0x2f51], 'mov  r21, r17'],
+	[[0x0f22], 'lsl  r18              ; the next column, one pin down'],
+	[[0x953a], 'dec  r19'],
+	[[0xf7d1], 'brne column'],
+	[[0x9508], 'ret'],
+	[[0x3231, 0x4133, 0x3534, 0x4236, 0x3837, 0x4339, 0x302a, 0x4423], 'keys: .ascii "123A456B789C*0#D"']
 ];
 
 /**
@@ -4155,6 +4220,34 @@ export const EXAMPLES: Example[] = [
 					['U1.GND3', 'top-2', 'black', OVER_GND_TO_4],
 					['top-8', 'j9', 'black']
 				]
+			)
+	},
+	{
+		id: 'breadboard-uno-keypad',
+		name: 'Uno keypad on a breadboard',
+		description:
+			'A 4×4 keypad on pins 9 to 2. The sketch holds each row low in turn and reads the columns, which have their pull-ups on. It prints each key on serial. Press a key while it runs, or type 0 to 9, A to D, * and # with the keypad selected.',
+		stopTime: 2,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(KEYPAD_PROGRAM.flatMap(([words]) => words)), sketch: KEYPAD_SKETCH }
+					},
+					{ kind: 'keypad', name: 'KP1', x: 0, y: 0, params: { typed: '159D' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{},
+				// Every other wire first: the ones between go over them, and no wire over more than that.
+				[9, 7, 5, 3, 8, 6, 4, 2].map((pin) => [`U1.D${pin}`, `KP1.${pin > 5 ? `R${10 - pin}` : `C${6 - pin}`}`, pin > 5 ? 'yellow' : 'blue', overToKey(pin)])
 			)
 	},
 	{

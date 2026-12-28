@@ -343,10 +343,10 @@ export function drawRun(
 }
 
 /** How the dots of a run are drawn, or null where it has none. */
-export function dotLook(level: number, glow: number, scale: number): { radius: number; alpha: number } | null {
+export function dotLook(level: number, glow: number, scale: number): { radius: number; alpha: number; strength: number } | null {
 	if (glow <= 0 || !isFlowing(level, scale)) return null;
 	// Bigger dots for bigger currents, but only mildly: the position and speed
 	// carry the quantity, the size is just emphasis.
 	const strength = Math.min(Math.abs(level / scale), 1);
-	return { radius: 2 + strength * 1.6, alpha: (0.55 + strength * 0.45) * Math.min(glow, 1) };
+	return { radius: 2 + strength * 1.6, alpha: (0.55 + strength * 0.45) * Math.min(glow, 1), strength };
 }

@@ -317,6 +317,39 @@ void loop() {
   delay(100);
 }`;
 
+/** A keypad, a row at a time, with no library. */
+export const KEYPAD_SKETCH = `// Keypad: rows on pins 9 to 6, columns on pins 5 to 2. Prints each key.
+
+const char KEYS[4][5] = {"123A", "456B", "789C", "*0#D"};
+const byte ROWS[] = {9, 8, 7, 6};
+const byte COLUMNS[] = {5, 4, 3, 2};
+char held = 0;
+
+void setup() {
+  Serial.begin(9600);
+  for (byte pin : COLUMNS) pinMode(pin, INPUT_PULLUP);
+}
+
+// The key that is down, or 0. Only one row is low at a time: the others are inputs.
+char readKeypad() {
+  char key = 0;
+  for (byte row = 0; row < 4; row++) {
+    pinMode(ROWS[row], OUTPUT);
+    for (byte column = 0; column < 4; column++) {
+      if (digitalRead(COLUMNS[column]) == LOW) key = KEYS[row][column];
+    }
+    pinMode(ROWS[row], INPUT);
+  }
+  return key;
+}
+
+void loop() {
+  char key = readKeypad();
+  if (key != held && key) Serial.print(key);
+  held = key;
+  delay(10);   // longer than the contacts bounce
+}`;
+
 /** An LED that comes on when it gets dark, by a photoresistor. */
 export const NIGHT_LIGHT_SKETCH = `// Night light: a photoresistor from 5 V to A0, and 10 k from A0 to ground.
 

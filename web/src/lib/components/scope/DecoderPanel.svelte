@@ -41,6 +41,7 @@
 	import { Button, Pressable, Select } from '$lib/ui';
 	import { app } from '$lib/state.svelte';
 	import { chipOf } from '$lib/schematic/model';
+	import { levelSignal } from '$lib/schematic/netlist';
 	import { probePin } from '$lib/schematic/nets';
 	import { formatWithUnit } from '$lib/units';
 	import { BAUD_RATES, type Decoded } from '$lib/decode/decode';
@@ -87,7 +88,7 @@
 	function onNet(key: string | undefined): string {
 		if (!key) return '';
 		const signal = app.signalOfProbe(key);
-		return nets.find((n) => app.compiled.names.get(n.net)?.digital === signal)?.value ?? '';
+		return nets.find((n) => levelSignal(app.compiled.names.get(n.net)) === signal)?.value ?? '';
 	}
 
 	const suggestions = $derived(suggest(app.schematic.instances, app.compiled.connectivity));
