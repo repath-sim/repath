@@ -232,6 +232,11 @@ it takes, the flat drawing and the 3D model all read from there.
 | --- | --- | --- |
 | Switch, SPDT | SS-12D00 slide switch, 8.5 × 3.5 mm | 1 2 3 in a row, 2 common; the plain switch does not use 3 |
 | Inductor | Radial drum, 8.7 mm across, 12 mm high | 5 mm apart, 2 or 3 holes |
+| Photoresistor | GL5528, a 5.1 mm disc cut to 4.3 mm, lying face up 3 mm over the board | 3 mm apart, 1 to 3 holes |
+| Thermistor | MF52, a 3.2 mm drop of black epoxy | 2 mm apart, 1 to 4 holes |
+| Photodiode | BPW34, 4.3 × 4.65 mm clear, 2 mm high, a tab on its cathode | 5.1 mm apart, 2 or 3 holes |
+| Phototransistor | TEPT5600, the 5 mm lens of an LED, clear | Emitter, then collector by the flat side, 1 to 5 holes |
+| RGB LED | The 5 mm lens of an LED, clear | red, common, green, blue, 1 hole apart, flat by the red one |
 | Crystal | HC-49/U, 11 × 4.7 mm, 13.5 mm high | 4.9 mm apart, 2 or 3 holes |
 | Buzzer | Piezo, 12.6 mm across, 6.9 mm high | plus, minus, 2 holes apart |
 | Lamp | T1 3/4 on wires, 5.7 mm across | as an LED; the 0.1 in is an estimate, the wires bend |

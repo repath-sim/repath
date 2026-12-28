@@ -49,6 +49,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Resistance track with a wiper: an adjustable divider',
 		keywords: ['pot', 'trimmer', 'trimpot', 'rheostat', 'variable resistor', 'wiper', 'volume', 'divider', 'knob']
 	},
+	ldr: {
+		description: 'Resistance that falls with light: GL5528, 15 kΩ at 10 lx',
+		keywords: ['ldr', 'photoresistor', 'light dependent resistor', 'photocell', 'gl5528', 'gl5516', 'cds', 'light sensor', 'light', 'lux', 'sensor', 'night light', 'dark']
+	},
+	thermistor: {
+		description: 'Resistance that falls with temperature: MF52 or NTCLE100E3, or by R25 and B',
+		keywords: ['ntc', 'thermistor', 'mf52', 'ntcle100e3', '3950', '10k ntc', 'temperature', 'thermometer', 'sensor', 'celsius', 'beta', 'heat']
+	},
 	crystal: {
 		description: 'Quartz resonator, modelled as its motional arm and holder capacitance',
 		keywords: ['xtal', 'quartz', 'resonator', 'oscillator', 'clock', '16mhz', '32.768khz', 'watch crystal']
@@ -124,6 +132,18 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	led: {
 		description: 'Lights with its current; burns out above its rating',
 		keywords: ['light', 'indicator', 'lamp', 'diode', 'red', 'green', 'blue']
+	},
+	rgbled: {
+		description: 'Red, green and blue LEDs in one 5 mm lens, common cathode or anode',
+		keywords: ['rgb', 'rgb led', 'led', 'colour', 'color', 'multicolour', 'multicolor', 'common cathode', 'common anode', 'light', 'red', 'green', 'blue', 'ky-016']
+	},
+	photodiode: {
+		description: 'Current in proportion to light: BPW34, 75 µA at 1 klx',
+		keywords: ['photodiode', 'bpw34', 'light sensor', 'light', 'lux', 'sensor', 'pin diode', 'transimpedance', 'optical', 'solar']
+	},
+	phototransistor: {
+		description: 'Transistor worked by light: TEPT5600, 350 µA at 100 lx',
+		keywords: ['phototransistor', 'photo transistor', 'tept5600', 'temt6000', 'light sensor', 'light', 'lux', 'sensor', 'optical']
 	},
 	display7: {
 		description: 'Seven LED segments and a decimal point, common anode or cathode',

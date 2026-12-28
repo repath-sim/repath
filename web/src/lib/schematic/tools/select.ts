@@ -28,7 +28,7 @@ import {
 import { app } from '$lib/state.svelte';
 import { currentTheme, editableValue, labelAt } from '../draw';
 import { knobOf, OPERABLE, wireSegments, type Instance, type LabelSlot, type Point } from '../model';
-import { dragTo, rangeOf, wheelTo } from '$lib/ui/knob/knob';
+import { dragTo, knobRange, wheelTo, type KnobRange } from '$lib/ui/knob/knob';
 import { elbow, fallback, lastResort, previewRouter, routeWire } from '../route';
 import { groupLabelAt } from '../groups';
 import { blockOf } from '../model';
@@ -42,9 +42,9 @@ import { connectsAt, drawSnapHint, netAt } from './shared';
 type Mode = 'idle' | 'move' | 'marquee' | 'wire' | 'label' | 'operate' | 'turn' | 'still';
 
 /** The knob of a part, as a key and a range, or null for a part with none. */
-function knobFor(part: Instance | undefined): { key: string; range: ReturnType<typeof rangeOf> } | null {
+function knobFor(part: Instance | undefined): { key: string; range: KnobRange } | null {
 	const param = part && knobOf(part);
-	return param ? { key: param.key, range: rangeOf(param.min, param.max) } : null;
+	return param ? { key: param.key, range: knobRange(param) } : null;
 }
 
 /** Milliseconds of stillness after which a roll of the wheel is a new turn, and a new undo step. */
@@ -123,7 +123,7 @@ export function createSelectTool(): Tool {
 	let turning: {
 		id: string;
 		key: string;
-		range: ReturnType<typeof rangeOf>;
+		range: KnobRange;
 		from: number;
 		y: number;
 		first: boolean;

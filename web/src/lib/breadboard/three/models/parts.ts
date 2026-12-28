@@ -14,7 +14,7 @@ import * as bodies from '../../bodies';
 import { isCarried } from '../../carriers';
 import { caseOf } from '../../cases';
 import { flangeOutline } from '../../bodies';
-import { BOARD_COLOURS, JUMPER_INK, lensInk } from '../../colours';
+import { BOARD_COLOURS, JUMPER_INK, lensColour, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
@@ -329,8 +329,6 @@ function led(instance: Instance, legs: readonly LegPoint[]): Piece[] {
 	const stands = Math.max(...(plugged.length > 0 ? plugged : legs).map((l) => l.at[1]));
 	const base = stands + LED.clear;
 	const centre = mid(anode.at, cathode.at);
-	const colour = lensInk(instance.params.colour);
-	const { flange } = LED;
 	// Straight up out of its hole, then over to where it goes into the flange.
 	const post = (end: Vec3, side: number, capped: boolean): Piece => {
 		const [x, z] = [centre[0] + side * way.x * LED.legs, centre[2] + side * way.z * LED.legs];
@@ -341,10 +339,34 @@ function led(instance: Instance, legs: readonly LegPoint[]): Piece[] {
 	const short: Vec3 = cathode.plugged
 		? cathode.at
 		: [cathode.at[0], Math.min(cathode.at[1] + LED.shorter, base - LED.shorter), cathode.at[2]];
+	return [post(anode.at, -1, !anode.plugged), post(short, 1, !cathode.plugged), ...lensPieces(centre, base, way, lensInk(lensColour(instance)), stands)];
+}
+
+/** Four legs, of which the common one is the longest: each up out of its hole, then in to where it goes into the flange. */
+function rgbLed(legs: readonly LegPoint[]): Piece[] {
+	const [first, last] = [legs[0].at, legs[legs.length - 1].at];
+	// Flat by its red leg.
+	const way = along(last, first);
+	const plugged = legs.filter((l) => l.plugged);
+	const stands = Math.max(...(plugged.length > 0 ? plugged : legs).map((l) => l.at[1]));
+	const base = stands + LED.clear;
+	const centre = mid(first, last);
+	const posts = legs.map(({ at: [x, y, z], plugged }, i) => {
+		const into = (from: number, to: number) => to + (from - to) * 0.4;
+		const end: Vec3 = plugged ? [x, y, z] : [x, Math.min(y + LED.shorter * RGB_SHORT[i], base - LED.shorter), z];
+		return leg([end, [x, Math.max(stands + 1.1 * MM, end[1] + 0.6 * MM), z], [into(x, centre[0]), base - 0.9 * MM, into(z, centre[2])], [into(x, centre[0]), base + INTO, into(z, centre[2])]], !plugged);
+	});
+	return [...posts, ...lensPieces(centre, base, way, lensInk('white'), stands)];
+}
+
+/** How much shorter than the common leg each of an RGB LED is, in turn. */
+const RGB_SHORT = [1.5, 0, 1, 2];
+
+/** A 5 mm lens on its flange, flat on the side of `way`, with what is in it and its shadow. */
+function lensPieces(centre: Vec3, base: number, way: { x: number; z: number }, colour: string, stands: number): Piece[] {
+	const { flange } = LED;
 	const lens = { material: 'lens', colour, role: 'lens', clear: true } as const;
 	return [
-		post(anode.at, -1, !anode.plugged),
-		post(short, 1, !cathode.plugged),
 		...ledFrame(centre, base + flange.height * 0.6, way),
 		{
 			shape: 'extrude',
@@ -764,7 +786,10 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'diode':
 			return diode(instance, legs);
 		case 'led':
+		case 'phototransistor':
 			return led(instance, legs);
+		case 'rgbled':
+			return rgbLed(legs);
 		case 'capacitor':
 			return capacitor(instance, legs);
 		case 'pushbutton':

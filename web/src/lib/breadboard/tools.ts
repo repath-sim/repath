@@ -17,7 +17,7 @@ import { later } from '../i18n';
 import type { EditorPointer, EditorWheel, Tool, ToolContext } from '../canvas';
 import { recentParts } from '../parts/recent.svelte';
 import { app } from '../state.svelte';
-import { dragTo, rangeOf, wheelTo } from '../ui/knob/knob';
+import { dragTo, knobRange, wheelTo, type KnobRange } from '../ui/knob/knob';
 import { defaultParams, knobOf, nextName, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
 import { SLIDES } from './cases';
@@ -137,7 +137,7 @@ type Gesture =
 	| { mode: 'rejumper'; jumper: string; end: 'from' | 'to'; preview: { from: LegEnd; to: LegEnd } | null }
 	| { mode: 'bend-point'; jumper: string; index: number; at: Point | null }
 	| { mode: 'jumper'; from: { on: string; hole: string }; to: Point | null }
-	| { mode: 'turn'; part: string; key: string; from: number; y: number; min: number; max: number; first: boolean }
+	| { mode: 'turn'; part: string; key: string; from: number; y: number; range: KnobRange; first: boolean }
 	| { mode: 'press' }
 	/** Several held together: `on` is the one pressed, selected by itself if nothing is dragged. */
 	/** `had`: picked before this press, so that a tap on it takes it out. */
@@ -258,8 +258,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			key: knob.key,
 			from: Number(part.params[knob.key]),
 			y: pointer.screen.y,
-			min: knob.min ?? 0,
-			max: knob.max ?? 1,
+			range: knobRange(knob),
 			first: true
 		};
 	}
@@ -407,8 +406,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 				return ctx.invalidate('overlay');
 			}
 			if (gesture.mode === 'turn') {
-				const range = rangeOf(gesture.min, gesture.max);
-				const value = dragTo(gesture.from, pointer.screen.y - gesture.y, range, pointer.shift);
+				const value = dragTo(gesture.from, pointer.screen.y - gesture.y, gesture.range, pointer.shift);
 				const id = gesture.part;
 				const now = app.schematic.instances.find((i) => i.id === id)?.params[gesture.key];
 				// Only a change is a step: the first one is the one undo goes back to.
@@ -561,7 +559,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			const part = board && knobUnder(board, wheel, source.pick ? source.pick(wheel) : null, ctx);
 			const knob = part && knobOf(part);
 			if (!part || !knob) return false;
-			const value = wheelTo(Number(part.params[knob.key]), wheel.deltaY, rangeOf(knob.min, knob.max), wheel.shift);
+			const value = wheelTo(Number(part.params[knob.key]), wheel.deltaY, knobRange(knob), wheel.shift);
 			app.turn(part.id, knob.key, value, true);
 			return true;
 		},
