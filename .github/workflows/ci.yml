@@ -109,7 +109,11 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
           targets: wasm32-unknown-unknown
+      # A key of its own for the engine built with its paths rewritten, or the
+      # cache from before would be restored and never saved over.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: remapped
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
@@ -136,10 +140,10 @@ jobs:
           wasm-pack --version
 
       # The web app cannot type-check without the generated bindings.
+      # The same script the package is built with, so that the command line's
+      # tests, which build the package, find it built already.
       - name: Build the engine for the browser
-        run: |
-          wasm-pack build crates/repath-wasm --release --target web \
-            --out-dir ../../web/src/lib/wasm --out-name repath
+        run: node web/scripts/wasm.mjs
 
       - run: npm ci
         working-directory: web
