@@ -22,7 +22,9 @@ export interface Suggestion {
 /** SPI's SCK, MOSI and MISO, by port. */
 const SPI: Record<string, { sck: string; mosi: string; miso: string }> = {
 	atmega328p: { sck: 'PB5', mosi: 'PB3', miso: 'PB4' },
-	atmega2560: { sck: 'PB1', mosi: 'PB2', miso: 'PB3' }
+	atmega2560: { sck: 'PB1', mosi: 'PB2', miso: 'PB3' },
+	// The USI in three-wire mode: DO is data out and DI data in.
+	attiny85: { sck: 'PB2', mosi: 'PB1', miso: 'PB0' }
 };
 
 interface Found {
@@ -76,16 +78,16 @@ export function suggest(instances: readonly Instance[], connectivity: Connectivi
 			if (i2c.every((l) => l?.wired)) add('i2c', i2c, instance, [leg(facts.sda), leg(facts.scl)]);
 
 			if (spi) {
-				const bus = [line(spi.sck, 'sck'), line(spi.mosi, 'mosi'), wiredOnly(spi.miso, 'miso'), wiredOnly(facts.ss, 'cs')];
+				const bus = [line(spi.sck, 'sck'), line(spi.mosi, 'mosi'), wiredOnly(spi.miso, 'miso'), facts.ss ? wiredOnly(facts.ss, 'cs') : null];
 				// A clock and data out: one of them wired is a LED on pin 13.
 				if (bus[0]?.wired && bus[1]?.wired) {
-					add('spi', bus, instance, [leg(spi.sck), leg(spi.mosi), leg(spi.miso), leg(facts.ss)]);
+					add('spi', bus, instance, [leg(spi.sck), leg(spi.mosi), leg(spi.miso), facts.ss ? leg(facts.ss) : undefined]);
 				}
 			}
 
 			const port = facts.serial[0];
 			// TX always: a sketch prints to it with nothing wired there.
-			add('uart', [line(port.tx, 'tx'), wiredOnly(port.rx, 'rx')], instance, [leg(port.tx), leg(port.rx)]);
+			if (port) add('uart', [line(port.tx, 'tx'), wiredOnly(port.rx, 'rx')], instance, [leg(port.tx), leg(port.rx)]);
 		} else if (instance.kind === MATRIX_KIND) {
 			// A module's own names: a sketch may clock it from any pins at all.
 			const bus = [
