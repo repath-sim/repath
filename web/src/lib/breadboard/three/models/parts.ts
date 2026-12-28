@@ -18,11 +18,11 @@ import { BOARD_COLOURS, JUMPER_INK, lensColour, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
-import { caseKind, to92Print } from '../../footprints';
+import { caseKind, to92Lines } from '../../footprints';
 import { PLATE_LEAN, probeName, probePlate, type Plate } from '../../flags';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { INKS } from '../inks';
-import { MARK_INK, capacitorCode, digitLabel, label, markLabel, probePrintName, voltageGlyphs } from '../labels';
+import { MARK_ASPECT, MARK_INK, capacitorCode, digitLabel, label, markLabel, probePrintName, voltageGlyphs } from '../labels';
 import { SKIN, shadow, slab, turnTo, upright, wire, type Piece } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import { SHADOW_MARGIN } from './board';
@@ -56,8 +56,11 @@ const PLUG = { near: 1.5 * MM, top: 6 * MM, full: 1.4 * MM, gone: 2.6 * MM, end:
 /** Sleeves this near each other along a leg, two holes, are passed in one bend. */
 const PASS = 6 * MM;
 
-/** A leg's path, bent round the jumpers in the holes it passes over, as a bare leg is pushed aside. Its ends stay. */
-function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
+/** A leg's path, bent round the jumpers in the holes it passes over, as a bare leg is pushed aside: a thick one further. Its ends stay. */
+function giveWay(path: Vec3[], plugs: readonly Point[], radius: number): Vec3[] {
+	const near = PLUG.near + radius - LEG.radius;
+	// It has further to go in the same length, so it starts nearer its ends.
+	const free = (PLUG.end * LEG.radius) / radius;
 	const foot = Math.min(path[0][1], path[path.length - 1][1]);
 	const points: Vec3[] = [path[0]];
 	for (let i = 1; i < path.length; i++) {
@@ -72,7 +75,7 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
 
 	const pushes = plugs.flatMap((plug) => {
 		let nearest: { at: number; by: number; x: number; z: number } | null = null;
-		let least = PLUG.near;
+		let least = near;
 		for (let i = 1; i < points.length; i++) {
 			const [a, b] = [points[i - 1], points[i]];
 			const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
@@ -81,11 +84,11 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
 			const t = Math.max(0, Math.min(1, ((plug.x - a[0]) * dx + (plug.y - a[2]) * dz) / (length * length)));
 			const away = Math.hypot(plug.x - a[0] - t * dx, plug.y - a[2] - t * dz);
 			const at = along[i - 1] + t * length;
-			if (away >= least || at < PLUG.end || at > total - PLUG.end || a[1] - foot >= PLUG.top) continue;
+			if (away >= least || at < free || at > total - free || a[1] - foot >= PLUG.top) continue;
 			least = away;
 			// To the side of the leg away from the hole: straight under it, to one.
 			const side = (plug.x - a[0]) * dz - (plug.y - a[2]) * dx > 0 ? -1 : 1;
-			nearest = { at, by: PLUG.near - away, x: (side * dz) / length, z: (-side * dx) / length };
+			nearest = { at, by: near - away, x: (side * dz) / length, z: (-side * dx) / length };
 		}
 		return nearest ? [nearest] : [];
 	});
@@ -98,7 +101,7 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
 	});
 
 	return points.map((p, i): Vec3 => {
-		const held = Math.min(1, along[i] / PLUG.end, (total - along[i]) / PLUG.end);
+		const held = Math.min(1, along[i] / free, (total - along[i]) / free);
 		let [x, z] = [0, 0];
 		// The most that any one hole asks: two side by side push once.
 		for (const push of pushes) {
@@ -302,15 +305,15 @@ function resistorBody(instance: Instance, centre: Vec3, direction: Vec3): Piece[
 
 /** A diode's body about a point, along a unit direction from its anode, and the band at its cathode. */
 function diodeBody(instance: Instance, centre: Vec3, direction: Vec3): Piece[] {
-	const { length, radius, body, band } = diodeCase(instance);
+	const { length, radius, body, band, wide } = diodeCase(instance);
 	const [half, thick] = [(length / 2) * MM, radius * MM];
 	const at = { position: centre, quaternion: turnTo(direction) };
-	const turned = (profile: Vec2[], colour: string): Piece => ({ shape: 'lathe', geometry: { profile, sides: RESISTOR_SIDES }, at, material: 'gloss', colour });
-	const bevel = 0.25 * MM;
+	const turned = (profile: Vec2[], colour: string): Piece => ({ shape: 'lathe', geometry: { profile, sides: wide > 1 ? 2 * RESISTOR_SIDES : RESISTOR_SIDES }, at, material: 'gloss', colour });
+	const bevel = 0.25 * wide * MM;
 	const proud = thick + BAND.proud;
 	return [
 		turned([{ x: 0, y: -half }, { x: thick - bevel, y: -half }, { x: thick, y: bevel - half }, { x: thick, y: half - bevel }, { x: thick - bevel, y: half }, { x: 0, y: half }], body),
-		turned([{ x: proud, y: half - 1.3 * MM }, { x: proud, y: half - 0.6 * MM }], band)
+		turned([{ x: proud, y: half - 1.3 * wide * MM }, { x: proud, y: half - 0.6 * wide * MM }], band)
 	];
 }
 
@@ -319,12 +322,12 @@ function resistor(instance: Instance, legs: readonly LegPoint[]): Piece[] {
 }
 
 function diode(instance: Instance, legs: readonly LegPoint[]): Piece[] {
-	const { length, radius } = diodeCase(instance);
-	return axial(legs, { length: length * MM, radius: radius * MM }, (centre, direction) => diodeBody(instance, centre, direction));
+	const { length, radius, lead } = diodeCase(instance);
+	return axial(legs, { length: length * MM, radius: radius * MM, lead: lead * MM }, (centre, direction) => diodeBody(instance, centre, direction));
 }
 
 /** A body lying between its two legs, or standing on the first where they are too close. */
-function axial(legs: readonly LegPoint[], { length, radius }: { length: number; radius: number }, body: (centre: Vec3, direction: Vec3) => Piece[]): Piece[] {
+function axial(legs: readonly LegPoint[], { length, radius, lead }: { length: number; radius: number; lead?: number }, body: (centre: Vec3, direction: Vec3) => Piece[]): Piece[] {
 	const [a, b] = [legs[0].at, legs[1].at];
 	const way = along(a, b);
 	const top = Math.max(a[1], b[1]);
@@ -334,9 +337,9 @@ function axial(legs: readonly LegPoint[], { length, radius }: { length: number; 
 		const head = foot + length;
 		const over = head + 1.5 * MM;
 		return [
-			leg([a, [a[0], foot + INTO, a[2]]]),
+			leg([a, [a[0], foot + INTO, a[2]]], false, lead),
 			...body([a[0], foot + length / 2, a[2]], [0, 1, 0]),
-			leg([b, [b[0], over, b[2]], [a[0], over, a[2]], [a[0], head - INTO, a[2]]]),
+			leg([b, [b[0], over, b[2]], [a[0], over, a[2]], [a[0], head - INTO, a[2]]], false, lead),
 			shadow(a[0] - radius, a[2] - radius, 2 * radius, 2 * radius, 1.2 * MM, top)
 		];
 	}
@@ -347,8 +350,8 @@ function axial(legs: readonly LegPoint[], { length, radius }: { length: number; 
 	const end = (side: number): Vec3 => [centre[0] + side * way.x * reach, height, centre[2] + side * way.z * reach];
 	const over = (hole: Vec3): Vec3 => [hole[0], height, hole[2]];
 	return [
-		leg([a, over(a), end(-1)]),
-		leg([b, over(b), end(1)]),
+		leg([a, over(a), end(-1)], false, lead),
+		leg([b, over(b), end(1)], false, lead),
 		...body(centre, direction),
 		{ ...shadow(centre[0] - length / 2, centre[2] - radius, length, 2 * radius, 1.6 * MM, top), at: { position: [centre[0], top + SKIN / 2, centre[2]], quaternion: facing(way.x, way.z) } }
 	];
@@ -785,10 +788,10 @@ function battery(instance: Instance, legs: readonly LegPoint[], site: PartSite):
 }
 
 /** A mark on a flat face, 4.1 mm across: a row of the sheet, inside it. */
-const MARK = { width: 3.9 * MM, height: (3.9 * MM * 36) / 78 };
+const MARK = { width: 3.9 * MM, height: 3.9 * MM * MARK_ASPECT };
 
 /** A small transistor's case. Seen from its flat side, its legs are 1, 2 and 3 from the left. */
-function to92(legs: readonly LegPoint[], mark: string, lean: Point = { x: 0, y: 0 }): Piece[] {
+function to92(legs: readonly LegPoint[], marks: readonly string[], lean: Point = { x: 0, y: 0 }): Piece[] {
 	const [first, last] = [legs[0].at, legs[legs.length - 1].at];
 	const way = along(first, last);
 	const stands = Math.max(...legs.map((l) => l.at[1]));
@@ -798,18 +801,20 @@ function to92(legs: readonly LegPoint[], mark: string, lean: Point = { x: 0, y: 
 	const { radius, height } = TO92;
 	// The flat face looks this way.
 	const face = { x: -way.z, z: way.x };
-	const texture = markLabel(mark);
-	const printed: Piece[] = texture
-		? [
-				{
-					shape: 'quad',
-					geometry: { width: MARK.width, depth: MARK.height, texture },
-					at: { position: [centre[0] + face.x * (TO92.flat + 0.03 * MM), base + height * 0.55, centre[2] + face.z * (TO92.flat + 0.03 * MM)], quaternion: upright(face.x, face.z) },
-					material: 'print',
-					colour: MARK_INK
-				}
-			]
-		: [];
+	const printed = marks.flatMap((mark, i): Piece[] => {
+		const texture = markLabel(mark);
+		if (!texture) return [];
+		const high = base + height * 0.55 + ((marks.length - 1) / 2 - i) * 0.85 * MARK.height;
+		return [
+			{
+				shape: 'quad',
+				geometry: { width: MARK.width, depth: MARK.height, texture },
+				at: { position: [centre[0] + face.x * (TO92.flat + 0.03 * MM), high, centre[2] + face.z * (TO92.flat + 0.03 * MM)], quaternion: upright(face.x, face.z) },
+				material: 'print',
+				colour: MARK_INK
+			}
+		];
+	});
 	return [
 		...legs.map((l, i) => {
 			const side = (i - (legs.length - 1) / 2) * TO92.legs;
@@ -837,7 +842,7 @@ export function partPieces(instance: Instance, legs: readonly LegPoint[], site: 
 	const { plugs = [] } = site;
 	if (plugs.length === 0 || instance.kind === 'battery') return pieces;
 	return pieces.map((piece) =>
-		piece.shape === 'tube' && piece.material === 'metal' ? { ...piece, geometry: { ...piece.geometry, path: giveWay(piece.geometry.path, plugs) } } : piece
+		piece.shape === 'tube' && piece.material === 'metal' ? { ...piece, geometry: { ...piece.geometry, path: giveWay(piece.geometry.path, plugs, piece.geometry.radius) } } : piece
 	);
 }
 
@@ -862,8 +867,7 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'potentiometer':
 			return potentiometer(instance, legs);
 		case 'to92':
-			// As the flat view writes it.
-			return to92(legs, to92Print(instance), site.lean);
+			return to92(legs, to92Lines(instance), site.lean);
 		case 'battery':
 			return battery(instance, legs, site);
 	}
