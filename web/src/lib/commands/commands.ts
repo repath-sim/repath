@@ -2,12 +2,14 @@ import {
 	clearAndReport,
 	copyEmbedAndReport,
 	copyStepsAndReport,
+	makeBreadboardAndReport,
 	newBreadboardAndReport,
 	openAsSchematicAndReport,
 	openFromFile,
 	saveToFile,
 	shareAndReport
 } from '$lib/document';
+import { offersBreadboard } from '$lib/breadboard/convertible';
 import { EXAMPLES, exampleDomain } from '$lib/examples';
 import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
 import { currentLanguage, t, tr } from '$lib/i18n';
@@ -263,6 +265,14 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			keywords: ['board', 'breadboard', 'new', 'empty', 'build'],
 			available: editing,
 			run: () => newBreadboardAndReport(app)
+		},
+		{
+			id: 'make-breadboard',
+			label: 'Make a breadboard',
+			group: 'Edit',
+			keywords: ['board', 'breadboard', 'convert', 'place', 'wire', 'layout', 'build'],
+			available: () => offersBreadboard(app),
+			run: () => makeBreadboardAndReport(app)
 		},
 		{
 			id: 'open-as-schematic',

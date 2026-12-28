@@ -1,4 +1,4 @@
-import { t, tn } from '$lib/i18n';
+import { later, say, sentences, t, tn } from '$lib/i18n';
 import type { App } from '$lib/state.svelte';
 import { toasts } from '$lib/ui/toast/toasts.svelte';
 import { embedCode } from '$lib/embed';
@@ -174,6 +174,25 @@ export function clearAndReport(app: App): void {
 export function newBreadboardAndReport(app: App): void {
 	const refused = app.newBreadboard();
 	toasts.show(refused ?? t('New breadboard. Ctrl+Z to undo.'));
+}
+
+/**
+ * Put a breadboard made of the drawing in its place, as one step. The placing
+ * is loaded when first asked for. A refusal names parts, so it stays on screen.
+ */
+export async function makeBreadboardAndReport(app: App): Promise<void> {
+	let placer: typeof import('$lib/breadboard/from-schematic');
+	try {
+		placer = await import('$lib/breadboard/from-schematic');
+	} catch (cause) {
+		app.notice = t('Could not load the breadboard code. Reload the page. {reason}', {
+			reason: cause instanceof Error ? cause.message : String(cause)
+		});
+		return;
+	}
+	const made = app.makeBreadboard(placer.boardFromSchematic);
+	if ('refused' in made) app.notice = made.refused;
+	else toasts.show(say(sentences([later('Made a breadboard.'), ...made.changes, later('Ctrl+Z to undo.')])));
 }
 
 /** Put the board's schematic in place of the board, as one step. */

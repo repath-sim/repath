@@ -15,6 +15,25 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+## Unreleased
+
+### 27 December 2026 — Make a breadboard from a schematic
+
+**A drawing turns into a board you can run**: the parts in the holes, the
+jumpers laid, power on the rails. "Make a breadboard" is on the canvas, in the
+File menu, in the three-dot menu on a phone and in the command search. Undo
+brings the drawing back as it was.
+
+The board has to be the same circuit as the drawing, connection for
+connection, and it is checked before it is shown. A DC source becomes a
+battery, a sine or pulse source the signal generator where it can give that
+signal, a boxed block its parts, and gates the chips that hold them. A part with
+no board shape yet is named, and nothing changes. Nothing is made with a part
+left out, and a circuit too large for one board says how many parts are over.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
+---
+
 ## 0.7.0 — 27 December 2026
 
 ### 27 December 2026 — Screens that read right on a flipped part

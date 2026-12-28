@@ -30,6 +30,9 @@
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
 	import { decodeCircuit, shareUrl } from '$lib/share';
 	import { app } from '$lib/state.svelte';
+	import { offersBreadboard } from '$lib/breadboard/convertible';
+	import { makeBreadboardAndReport } from '$lib/document';
+	import { CircuitBoard } from '@lucide/svelte';
 	import { DRAWER_QUERY, drawerClosed } from '$lib/drawers';
 
 	let schematic = $state<{ fitToContent(): void } | null>(null);
@@ -542,6 +545,14 @@
 				</div>
 			{:else}
 				<Schematic bind:this={schematic} />
+				<!-- Where a board has its Board and Schematic buttons, for who looks for the board there. -->
+				{#if offersBreadboard(app)}
+					<div class="views">
+						<Button size="sm" class="h-6.5 px-2" onclick={() => makeBreadboardAndReport(app)}>
+							<CircuitBoard /> {t('Make a breadboard')}
+						</Button>
+					</div>
+				{/if}
 			{/if}
 		</section>
 		<aside class="right" class:open={panel === 'details'} inert={drawerClosed(narrow, panel, 'details')}>

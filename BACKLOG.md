@@ -357,6 +357,11 @@ because each step is what makes the next one worth having:
       after it; the Uno's symbol is large beside a small circuit, so a fitted
       view shows the circuit small; a part with three or more pins other than
       a potentiometer is drawn on its own with a label on each pin.
+- [x] **A breadboard made from a schematic** — the parts placed and the jumpers
+      laid, checked net for net before it is shown; gates packed into chips,
+      sources into a battery or the generator, blocks opened out. *Open:* a
+      part with no footprint refuses the whole circuit; one board only; the
+      drawing is replaced, with undo, not kept beside the board.
 - [ ] **Board and schematic kept in step** (stage 3) — a part added in one
       view appears unplaced in the other; a connection one has and the other
       lacks is drawn as a dashed line until someone wires it, never wired for

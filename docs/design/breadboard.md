@@ -34,7 +34,8 @@ sit in. A jumper joins two strips.
 - Make the common beginner mistakes visible, and say what they are, in the
   board's own words ("both legs of R1 are in strip 12 a-e").
 - An Uno beside the board, with jumpers to its headers, running a sketch.
-- Later: a schematic generated from a board, then both views kept in step.
+- A schematic generated from a board, and a board made from a schematic. Later:
+  both views kept in step.
 
 ## Non-goals
 
@@ -47,8 +48,8 @@ sit in. A jumper joins two strips.
 - **Mechanical truth.** Bodies do not collide, legs do not bend in 3D, a part
   does not fall out. Only where a leg goes in matters.
 - **Every part.** A part is offered on the board only once it has a footprint.
-  Ideal sources, gate symbols, blocks and imported subcircuits have no physical
-  shape and stay on the schematic.
+  Some have no physical shape; see [A board from a schematic](#a-board-from-a-schematic)
+  for what each becomes.
 
 ## What the code already gives us
 
@@ -546,6 +547,49 @@ Risks:
   automatically, so nothing can be rewired wrongly.
 - **Undo** must undo a change in both views as one step. History stores whole
   documents, so it does, but the cost of a snapshot grows with the board.
+
+## A board from a schematic
+
+"Make a breadboard" puts a board in place of the drawing, as one step of undo.
+The board takes the drawing's parts with their names and values, so a sketch,
+a colour or a set fault goes with them. The drawing itself is not kept beside
+the board: a board document's schematic is generated from the board, and two
+drawings of one circuit would drift apart at the first edit.
+
+**All of the circuit or none of it.** A board with a part missing is a wrong
+circuit, so a part with no way across is named and nothing changes.
+
+| In the drawing | On the board |
+|---|---|
+| A part with a footprint, or an Uno, a module, an instrument | itself |
+| Ground, net labels, probes, ports | connections; a probe moves to a pin of its net |
+| A supply symbol, or a DC voltage source | a battery of that voltage, one for each net; a negative one is turned round |
+| A 5 V or 3.3 V supply beside an Arduino | the Arduino's pin |
+| A sine or pulse source the generator can give exactly | the signal generator |
+| Gates, NOT, buffer, tri-state, D flip-flop | 74xx and 4000-series chips, several to a package, powered from the rails, spare inputs tied off |
+| A boxed block | its parts, named `B1.R1` |
+| Anything else with no footprint | refused, by name, until it has one |
+
+A kind goes across by itself once `footprintOf` gives it a footprint: the
+placer (`breadboard/place.ts`) reads only shapes.
+
+**The nets are checked before the board is shown** (`boardMismatch`): the
+board is lowered as a run lowers it, and its nets must be one to one with the
+drawing's, with every part's kind, name and parameters the same. A difference
+refuses the whole board. What the check cannot see is a translation that is
+wrong in itself, a gate given the wrong chip, which the tests cover by running
+both.
+
+**What differs in a run.** A battery has 1.5 Ω inside and the generator 50 Ω,
+where a drawing's sources are ideal, and a board's 0 V is an Arduino's GND or
+the minus of the first battery: a circuit with only a negative source has its
+0 V moved, and the message says so.
+
+**Layout.** Power on the rails along the bottom, every other net in column
+strips. Parts go in along the signal from left to right, each where it costs
+least: a leg in a strip its net already has costs nothing, a jumper by its
+length, a body or a wire in another's way most. It is a function of the
+drawing, so the same drawing gives the same board.
 
 ## Stage 1, PR by PR
 

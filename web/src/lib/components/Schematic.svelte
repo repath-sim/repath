@@ -451,15 +451,20 @@
 				 * Routed through the select tool's own router, so a replay reproduces
 				 * this editor rather than a slightly different one.
 				 */
-				replay: (text: string) =>
-					app.replay(parseTrace(text), (from, to, settling, prefer) =>
-						routeWire(app.schematic, from, to, {
-							grid: GRID,
-							ignoreWires: settling,
-							prefer,
-							effort: 4000
-						})
-					)
+				replay: async (text: string) => {
+					const { boardFromSchematic } = await import('$lib/breadboard/from-schematic');
+					return app.replay(
+						parseTrace(text),
+						(from, to, settling, prefer) =>
+							routeWire(app.schematic, from, to, {
+								grid: GRID,
+								ignoreWires: settling,
+								prefer,
+								effort: 4000
+							}),
+						boardFromSchematic
+					);
+				}
 			};
 		}
 

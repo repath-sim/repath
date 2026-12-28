@@ -169,6 +169,7 @@ import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
 import { layTable } from './breadboard/table';
 import { findMistakes, reversedLeds, unreplaced, type BoardMistake } from './breadboard/mistakes';
 import { drawBoard, type BoardDrawing } from './breadboard/schematic';
+import type { boardFromSchematic } from './breadboard/from-schematic';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
 import { appendSerial } from './serial-log';
 import { bridgedByPaste, joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
@@ -3178,6 +3179,43 @@ class AppState {
 	}
 
 	/**
+	 * Put a breadboard made of the drawing in its place, in one step that can
+	 * be undone: the same parts, placed and wired. A run is stopped first, as
+	 * the board is another thing to run. Why not, when the drawing has parts
+	 * with no real one, in which case nothing changes. `build` does the
+	 * placing, and is handed in so that only who asks for it loads it.
+	 */
+	makeBreadboard(build: typeof boardFromSchematic): { refused: string } | { changes: string[] } {
+		if (this.dragging) return { refused: MID_DRAG };
+		// A run that is still loading the engine would start on the board.
+		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
+		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
+		const built = build($state.snapshot(this.schematic) as Schematic, [...this.probes], freshId);
+		if ('refused' in built) return built;
+		this.stop();
+		this.trace.record({ op: 'make-breadboard' });
+		this.checkpoint(true);
+		this.schematic = adopt(built.schematic);
+		this.breadboard = built.breadboard;
+		this.probes = built.probes;
+		this.selection = [];
+		this.tool = SELECT_TOOL;
+		// What is asked of a supply by name is asked of the battery it is now.
+		const named = (name: string) => built.renamed.get(name) ?? name;
+		this.dcSource = named(this.dcSource);
+		this.noiseInput = named(this.noiseInput);
+		this.dcCurrents = this.dcCurrents.map(named);
+		this.live = false;
+		this.discardRun();
+		this.acResult = null;
+		this.dcResult = null;
+		this.noiseResult = null;
+		this.boardView = 'board';
+		this.arrivals++;
+		return { changes: built.changes };
+	}
+
+	/**
 	 * Put the schematic drawn from the board in place of the board, as an
 	 * ordinary drawing that can be edited, in one step that can be undone. Its
 	 * labels and ground symbols become parts of the drawing; the board is gone.
@@ -5368,7 +5406,7 @@ class AppState {
 	 * is not there means the replay had already diverged from the recording before
 	 * whatever anyone was trying to look at.
 	 */
-	replay(steps: readonly Step[], route: RouteBetween): { done: number; failed?: string } {
+	replay(steps: readonly Step[], route: RouteBetween, build?: typeof boardFromSchematic): { done: number; failed?: string } {
 		const partId = (name: string) => this.schematic.instances.find((i) => i.name === name)?.id;
 		const wireId = (token: string) => {
 			const [ref, nth = '1'] = token.split('#');
@@ -5390,6 +5428,11 @@ class AppState {
 				case 'breadboard': {
 					const refused = this.newBreadboard();
 					if (refused) return stop(refused);
+					break;
+				}
+				case 'make-breadboard': {
+					const made = build ? this.makeBreadboard(build) : { refused: 'the placer is not loaded' };
+					if ('refused' in made) return stop(made.refused);
 					break;
 				}
 				case 'schematic': {
