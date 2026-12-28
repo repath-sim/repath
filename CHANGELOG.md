@@ -31,7 +31,7 @@ another voltage by hand.
 
 **Agents find numbers too.** The command line's and MCP's part search gives the
 type and what to set on it.
-(PR)
+([#252](https://github.com/repath-sim/repath/pull/252))
 
 ### 28 December 2026 — A part you have not wired yet no longer stops the run
 
