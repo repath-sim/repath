@@ -34,6 +34,11 @@ const COMMAND = /^avr-\S+ .*: exit status \d+$/gm;
 /** Beside the program, or where the web app keeps it in a checkout. */
 const FOLDERS = ['./avr', '../../web/static/avr'].map((folder) => fileURLToPath(new URL(folder, import.meta.url)));
 
+const installed = () => FOLDERS.find((at) => existsSync(join(at, 'manifest.json')));
+
+/** Whether sketches can be compiled here. The plugin leaves the compiler out. */
+export const hasCompiler = (): boolean => installed() !== undefined;
+
 interface Request {
 	source: string;
 	clock: number;
@@ -64,9 +69,12 @@ export type Progress = (step: string) => void;
 /** Build the Arduino core before anybody waits for it. What goes wrong is told to the first sketch. */
 export const warm = (clock: number): void => void compile(BLANK, { clock }).catch(() => {});
 
-/** Compile a sketch for `target`, an Uno unless given, at `clock` hertz. Refuses with the compiler's own messages. */
-export async function compile(sketch: string, { clock, target }: { clock: number; target?: SketchTarget }, signal?: AbortSignal, progress?: Progress): Promise<Compiled> {
-	const folder = FOLDERS.find((at) => existsSync(join(at, 'manifest.json')));
+/**
+ * Compile a sketch for `target`, an Uno unless given, at `clock` hertz. Refuses with the compiler's own messages.
+ * `waits`: the caller has no time limit of its own, so it is not told to ask again.
+ */
+export async function compile(sketch: string, { clock, target }: { clock: number; target?: SketchTarget }, signal?: AbortSignal, progress?: Progress, waits = false): Promise<Compiled> {
+	const folder = installed();
 	if (!folder) {
 		return refuse({
 			code: 'no_compiler',
@@ -84,7 +92,7 @@ export async function compile(sketch: string, { clock, target }: { clock: number
 	});
 	queue = mine.catch(() => {});
 	if (progress) waiting.add(progress);
-	const reply = await Promise.race([mine, aborted(signal), impatient()]).finally(() => progress && waiting.delete(progress));
+	const reply = await Promise.race([mine, aborted(signal), ...(waits ? [] : [impatient()])]).finally(() => progress && waiting.delete(progress));
 	if ('error' in reply) throw new Error(reply.error);
 	if (reply.ok) return reply;
 	const log = reply.log.replace(COMMAND, '').trim();

@@ -17,6 +17,18 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A plugin for Claude, and pictures as SVG
+
+**`npm run plugin` in `cli/` builds a plugin for Claude** that needs no install
+and no network: Claude can make a circuit, run it and give you a share link or a
+picture. It compiles no Arduino sketch. It is not in any store yet.
+
+**`repath draw` writes SVG** when the file name ends in `.svg`, of a schematic or
+a breadboard, and `repath call` runs the tools of the MCP server from a shell.
+
+**A share link can be made on Node 18.** It is longer, because it is not
+compressed there. ([#228](https://github.com/repath-sim/repath/pull/228))
+
 ### 28 December 2026 — Current in 3D, and probes that follow
 
 **The current shows in 3D.** Its dots are bright, have a dark rim and keep a
