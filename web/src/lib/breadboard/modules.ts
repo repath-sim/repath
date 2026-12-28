@@ -647,16 +647,17 @@ const GENERATOR_MODULE: Module = {
 };
 
 /**
- * A bench supply lying face up, 112 mm by 91 mm: a dark case round a light
+ * A bench supply lying face up, 112 mm by 95 mm: a dark case round a light
  * front, with the glass across it and under it, for each channel, a voltage
  * and a current knob, the output key and a red and a black post, 19 mm apart.
  */
 const SUPPLY_FACE = { x: 0, y: -58, scale: 10.5 };
-const SUPPLY_CASE_AT = { x: -440, y: -336, w: 880, h: 720 };
+const SUPPLY_CASE_AT = { x: -440, y: -336, w: 880, h: 750 };
 export const SUPPLY_CASE = roundRect(SUPPLY_CASE_AT, 30);
 export const SUPPLY_FRONT = roundRect(grown(SUPPLY_CASE_AT, -20), 14);
 export const SUPPLY_BEZEL = roundRect(grown(onFace(SUPPLY_FACE, SUPPLY_SCREEN), 12), 10);
-const SUPPLY_POSTS_AT = 294;
+/** As near the edge and as low as they go, for a lead not to pass in front of the knobs and the glass. */
+const SUPPLY_POSTS_AT = 324;
 /** Far enough under the glass not to hide it from the first camera. */
 export const SUPPLY_KNOB = { y: 90, r: 46 };
 /** The collar under a post: wide, to be seen round a plug of any colour. */
@@ -697,7 +698,7 @@ function supplyModule(channels: 1 | 2): Module {
 		body: { ...SUPPLY_CASE_AT, h: SUPPLY_CASE_AT.h + 4 },
 		lights: [],
 		face: SUPPLY_FACE,
-		casing: { face: 28 * MM, sockets: 33 * MM },
+		casing: { face: 28 * MM, sockets: 30.5 * MM },
 		knobs,
 		keys,
 		posts,
@@ -711,7 +712,7 @@ function supplyModule(channels: 1 | 2): Module {
 				...knobs.map((knob) => circle(knob.x, knob.y, SUPPLY_KNOB.r)),
 				...keys.map(boxOf),
 				...posts.flatMap(({ x, y, r }) => [r, JACK.well].map((radius) => circle(x, y, radius))),
-				...(channels === 2 ? ['M0 30 V356'] : [])
+				...(channels === 2 ? ['M0 30 V386'] : [])
 			],
 			fills: [],
 			print: [

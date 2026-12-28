@@ -214,8 +214,8 @@ export function supply(channels: 1 | 2): Standing[] {
 		...Object.keys(module.pins).map((name, i) => {
 			const { x, y, r: wide, colour } = module.posts![i];
 			const out = wide + COVER;
-			const made = jack(`post-${name}`, x, y, mouth, colour, mouth - face);
-			const collar = round([[out, 0], [out, 1.6 * MM], [out - 0.6 * MM, 2.2 * MM], [JACK.radius, 2.2 * MM], [JACK.radius, -2 * MM]], [x, face, y], colour, { sides: 32 });
+			const made = jack(`post-${name}`, x, y, mouth, colour, JACK_DEPTH);
+			const collar = round([[out, 0], [out, 1.6 * MM], [out - 0.6 * MM, 2.2 * MM], [JACK.radius, 2.2 * MM], [JACK.radius, -JACK_DEPTH]], [x, face, y], colour, { sides: 32 });
 			return standing(made.name, [x - out, y - out, x + out, y + out], made.from, made.to, [collar, ...made.pieces]);
 		})
 	];
