@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — The logic row of an input pin moves
+
+**The logic row of a pin that reads shows what it reads.** A0 of the night light
+stayed at high-Z while its voltage rose and fell, because the row showed what
+the pin drives. The decoders read the same level, so a UART or I²C line that a
+source drives into a pin, or that comes through analog parts, is read too.
+
 ### 28 December 2026 — Make a breadboard refuses less
 
 **"Make a breadboard" no longer says that the result does not match the
