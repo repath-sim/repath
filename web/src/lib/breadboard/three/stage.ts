@@ -76,7 +76,7 @@ export interface StageInfo {
 	calls: number;
 	triangles: number;
 	textures: number;
-	/** The current's dots in the view, one instanced draw: left out of `triangles`, which is the scene's. */
+	/** The current's dots in the view, two instanced draws: left out of `triangles`, which is the scene's. */
 	dots: number;
 	/** Times the shadows were drawn, and what the last time cost. */
 	shadows: { frames: number; calls: number; triangles: number };
@@ -202,12 +202,11 @@ const blockOf = (item: BoardScene['items'][number], sign: string): Block => ({
  * What is drawn when. First what is solid, nearest first: a print hides the
  * plastic just under it and the board hides the table, and what is hidden by
  * then costs nothing to shade. Then flat things on a face one after another,
- * then what is clear: the glows, and over them each lens and the light in it,
+ * then the current's dots, which light what is behind them, then what is
+ * clear: the glows, and over them each lens and the light in it,
  * by `orderLenses`. A glow drawn after its own lens cuts it where the two meet.
  */
-/** The faces of a dot: an icosahedron, which is round enough at its size. */
-
-const ORDER = { print: -2, solid: -1, table: 0, patch: 1, label: 2, hole: 3, glow: 4, lens: 5 };
+const ORDER = { print: -2, solid: -1, table: 0, patch: 1, label: 2, hole: 3, dots: 3.5, glow: 4, lens: 5 };
 
 export class Stage {
 	readonly renderer: WebGLRenderer;
@@ -279,7 +278,7 @@ export class Stage {
 	private readonly pools: Mesh[] = [];
 	private queued = 0;
 	private disposed = false;
-	/** The dots that show current, one ball drawn as many times as there are. */
+	/** The dots that show current, one shape drawn as many times as there are. */
 	private dots: Dots | null = null;
 
 	constructor(canvas: HTMLCanvasElement) {
@@ -657,11 +656,11 @@ export class Stage {
 		if (!this.dots && count === 0) return;
 		if (!this.dots || this.dots.room < count) {
 			if (this.dots) {
-				this.scene.remove(this.dots.mesh);
+				this.scene.remove(this.dots.group);
 				this.dots.dispose();
 			}
-			this.dots = new Dots(Math.max(256, 2 * count));
-			this.scene.add(this.dots.mesh);
+			this.dots = new Dots(Math.max(256, 2 * count), ORDER.dots);
+			this.scene.add(this.dots.group);
 		}
 		this.dots.set(places);
 		this.invalidate();
