@@ -28,6 +28,7 @@ capacitor lagged its resistor by 12 %. Now they agree.
 Voltages are the same as before, and so is what burns and when. On a few edges,
 zoomed to nanoseconds, a current can look fuzzy: that is the step size of the
 simulation, which the average used to hide.
+([#263](https://github.com/repath-sim/repath/pull/263))
 
 ### 28 December 2026 — A serial plotter
 
