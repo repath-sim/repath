@@ -115,7 +115,12 @@ export interface CaseState {
 }
 
 /** How a part is with no run. */
-export const atRest = (instance: Instance): CaseState => ({ thrown: restingContact(instance) === 1 });
+export const atRest = (instance: Instance): CaseState => ({
+	thrown: instance.kind === 'toggle' ? instance.params.state === 'high' : restingContact(instance) === 1
+});
+
+/** The parts a click puts over: each has a knob that slides. */
+export const SLIDES: ReadonlySet<string> = new Set(['switch', 'spdt', 'toggle']);
 
 /** Where the slider is along its slot: by leg 1 when it is thrown, where it joins that leg to the middle one. */
 export const slideAt = (thrown: boolean): number => ((thrown ? -1 : 1) * SLIDE.travel) / 2;

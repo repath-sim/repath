@@ -8,7 +8,7 @@
  */
 
 import { untrack } from 'svelte';
-import { isActuatedAt, isClosedAt } from '../schematic/contacts';
+import { isActuatedAt, isClosedAt, isHighAt } from '../schematic/contacts';
 import { prepareFlow, rescale, sampleFlow, sampleIndexAt } from '../schematic/flow';
 import { burnoutsById } from '../schematic/led';
 import { logicFamily } from '../schematic/logic';
@@ -56,7 +56,8 @@ export class BoardRun {
 		for (const instance of app.schematic.instances) {
 			const flips = app.operationsOf(instance.id);
 			if (SINGLE_CONTACTS.has(instance.kind) && isClosedAt(instance, time, flips)) closed.add(instance.id);
-			if (CONTACTS.has(instance.kind) && isActuatedAt(instance, time, flips)) pressed.add(instance.id);
+			const over = instance.kind === 'toggle' ? isHighAt(instance, time, flips) : CONTACTS.has(instance.kind) && isActuatedAt(instance, time, flips);
+			if (over) pressed.add(instance.id);
 		}
 		const key = [...closed].sort().join(',');
 		if (this.floating?.compiled !== board.compiled || this.floating.closed !== key) {

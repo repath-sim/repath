@@ -26,7 +26,7 @@ import { bodyOn, clash, covers, edges, type Body } from './bodies';
 import { DISPLAY_KINDS } from './displays';
 import { turnStep } from './edit';
 import { footprintFor, type Footprint } from './footprints';
-import type { Jumper, JumperColour, LegEnd, Placement } from './lower';
+import { referenceSources, type Jumper, type JumperColour, type LegEnd, type Placement } from './lower';
 import { holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_BODY, endPoint, layTable } from './table';
 
@@ -293,7 +293,7 @@ const lengthOf = (path: readonly Point[]) =>
 	path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0) / PITCH;
 
 /** The parts that are operated or read: a wire over one is in the way of a finger or of the eye. */
-const HANDLED: ReadonlySet<string> = new Set(['switch', 'spdt', 'pushbutton', 'potentiometer', 'varcap', 'led', 'lamp', ...DISPLAY_KINDS]);
+const HANDLED: ReadonlySet<string> = new Set(['switch', 'spdt', 'toggle', 'pushbutton', 'potentiometer', 'varcap', 'led', 'lamp', ...DISPLAY_KINDS]);
 
 /** What going over a body costs a jumper, and over a handled one. */
 const OVER = 60;
@@ -998,9 +998,10 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 
 	// ---- jumpers to the sockets beside the board --------------------------
 	if (!wireSockets()) return { unplaced: 1 };
-	// The first battery placed gives a board its 0 V: one whose minus is on it, if any.
+	// The first battery placed gives a board its 0 V, or the first source with no battery: one whose minus is on it, if any.
+	const givers = new Set(referenceSources(schematic.instances).map((part) => part.id));
 	const onGround = new Set(
-		plugged.filter((p) => p.part.kind === 'battery' && p.groupOf[p.footprint.legs.findIndex((leg) => leg.pin === 'minus')].net === ground).map((p) => p.part.id)
+		plugged.filter((p) => givers.has(p.part.id) && p.groupOf[p.footprint.legs.findIndex((leg) => leg.pin === 'minus')].net === ground).map((p) => p.part.id)
 	);
 	placements.sort((a, b) => Number(onGround.has(b.part)) - Number(onGround.has(a.part)));
 

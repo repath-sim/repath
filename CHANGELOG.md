@@ -38,6 +38,34 @@ path when one of them is moved. A board cannot be moved or removed from under a
 part that reaches onto the next; you are told which part.
 ([#225](https://github.com/repath-sim/repath/pull/225))
 
+### 28 December 2026 — Every part of a schematic has a place on the breadboard
+
+**What no maker sells in a package now comes on a small plug-in board**: a
+single gate, an ideal op-amp, voltage, current and controlled sources, a logic
+clock, a logic toggle, and the subcircuits you import. The symbol is printed on
+it, in the symbol standard you draw in, with a name by each pin. A source and a
+clock show what they are set to. It is the same part as in a schematic, with no
+supply pins; the hole under the pointer says that it is ideal.
+
+**Flip a logic toggle on the board** with a click or a tap while the circuit
+runs. A gate with one more input gets a new board, and what was wired to each
+pin stays wired to it, with a jumper where it moved. So does a subcircuit
+imported again with other pins.
+
+**Real chips come first.** A search for "nand" on a board shows the 7400 before
+the ideal gate.
+
+**Every schematic example now becomes a breadboard**, and so does a drawing
+with a source the generator cannot give, or an op-amp with no supply. Gates
+still go into real chips, a toggle into a switch and a clock into the
+generator; the plug-in boards are for the rest.
+
+Also fixed: on a schematic, the digit of a logic toggle did not change when it
+was flipped in a run; on the flat board, a slide switch moved in a run hid the
+jumper over it; the command line lost imported subcircuits when it changed a
+board; and a subcircuit in use can no longer be replaced in a run.
+([#224](https://github.com/repath-sim/repath/pull/224))
+
 ### 28 December 2026 — Breadboards that clip together
 
 **Add a second board, or a third, as on a bench.** A "+" at the right and at

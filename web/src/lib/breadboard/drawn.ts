@@ -18,6 +18,7 @@ import { app } from '../state.svelte';
 import { dragTo, rangeOf, wheelTo } from '../ui/knob/knob';
 import { knobOf, pointKey, wireStart, type Instance } from '../schematic/model';
 import { instancePins, type SchematicItem } from '../schematic/scene';
+import { SLIDES } from './cases';
 import type { BoardDrawing } from './schematic';
 
 export interface DrawnSource {
@@ -92,7 +93,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 				gesture = { mode: 'press' };
 				return;
 			}
-			if (part.kind === 'switch' || part.kind === 'spdt') {
+			if (SLIDES.has(part.kind)) {
 				app.toggleSwitch(part.id);
 				return;
 			}

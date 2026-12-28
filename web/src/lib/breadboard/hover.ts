@@ -10,6 +10,7 @@
 import type { Tool } from '../canvas/tool';
 import type { Point, Schematic } from '../schematic/model';
 import { stripOf } from './board';
+import { idealNote, isCarried } from './carriers';
 import { legLabel, socketPrint } from './footprints';
 import type { Breadboard } from './lower';
 import { hoverAt, type Table } from './table';
@@ -25,7 +26,8 @@ export interface Hovered {
 /**
  * What a hole is called beside the pointer: a socket by its part, a hole by
  * its strip, and the leg in it where a part has more than two, which are not
- * told apart by looking: `c12 · 12 a-e · U1 1 (IN)`.
+ * told apart by looking: `c12 · 12 a-e · U1 1 (IN)`. One on a carrier is said
+ * to be ideal, for nothing else on it says where its supply comes from.
  */
 export function holeTitle(schematic: Schematic, breadboard: Breadboard, { on, hole }: { on: string; hole: string }): string {
 	const holder = schematic.instances.find((i) => i.id === on);
@@ -39,7 +41,9 @@ export function holeTitle(schematic: Schematic, breadboard: Breadboard, { on, ho
 		});
 		if (leg === undefined) continue;
 		const instance = schematic.instances.find((i) => i.id === part);
-		return instance && Object.keys(legs).length > 2 ? `${title} · ${instance.name} ${legLabel(instance, leg)}` : title;
+		if (!instance || (Object.keys(legs).length <= 2 && !isCarried(instance.kind))) return title;
+		const ideal = idealNote(instance.kind);
+		return `${title} · ${instance.name} ${legLabel(instance, leg)}${ideal ? ` · ${ideal}` : ''}`;
 	}
 	return title;
 }

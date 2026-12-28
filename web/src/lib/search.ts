@@ -93,17 +93,24 @@ function scoreToken(item: Indexed, token: string): number {
 	return 0;
 }
 
+/** The best a thing that is kept behind can fit, all words together: less than a keyword of another, or the start of one. */
+const BEHIND = 39;
+
 /**
  * The items that fit a query, best first; all of them, in order, for an empty one.
  *
  * `fields` is asked once per item and remembered, since a catalog only grows
  * and the query changes on every keystroke. Items are therefore expected to
  * be objects that are not mutated while being searched.
+ *
+ * One that `behind` names comes after all that fit by a name or a keyword,
+ * however well its own name fits.
  */
 export function search<T extends object>(
 	items: readonly T[],
 	query: string,
-	fields: (item: T) => SearchFields
+	fields: (item: T) => SearchFields,
+	behind?: (item: T) => boolean
 ): T[] {
 	const tokens = fold(query).split(/\s+/).filter(Boolean);
 	if (tokens.length === 0) return [...items];
@@ -113,7 +120,7 @@ export function search<T extends object>(
 		cache = new WeakMap();
 		cachedFor = language;
 	}
-	const scored: Array<{ item: T; score: number; order: number }> = [];
+	const scored: Array<{ item: T; rank: number; score: number; order: number }> = [];
 	items.forEach((item, order) => {
 		let indexed = cache.get(item);
 		if (!indexed) {
@@ -127,9 +134,9 @@ export function search<T extends object>(
 			if (fit === 0) return;
 			score += fit;
 		}
-		scored.push({ item, score, order });
+		scored.push({ item, rank: behind?.(item) ? Math.min(score, BEHIND) : score, score, order });
 	});
-	return scored.sort((a, b) => b.score - a.score || a.order - b.order).map((s) => s.item);
+	return scored.sort((a, b) => b.rank - a.rank || b.score - a.score || a.order - b.order).map((s) => s.item);
 }
 
 let cache = new WeakMap<object, Indexed[]>();

@@ -183,6 +183,7 @@
 		"Both NL & CR": "Ambos, NL y CR",
 		"Both leads of {part} are in {where}. This shorts the battery.": "Los dos cables de {part} están en {where}. Esto pone la batería en cortocircuito.",
 		"Both legs of {part} are in {where}, so no current goes through it.": "Las dos patas de {part} están en {where}, así que no pasa corriente por él.",
+		"Both legs of {part} are in {where}. This shorts the source.": "Las dos patas de {part} están en {where}. Esto pone la fuente en corto.",
 		"Box resistors and box gates with & and ≥1 (IEC 60617)": "Resistores y compuertas rectangulares, con & y ≥1 (IEC 60617)",
 		"Box selection as a block": "Encerrar selección en un bloque",
 		"Box up": "Crear bloque",
@@ -1311,6 +1312,8 @@
 		"its {leg} leg is on the ground net.": "su pata {leg} está en la red de tierra.",
 		"its {leg} leg reaches neither ground nor a supply.": "su pata {leg} no llega ni a tierra ni a una alimentación.",
 		"its {leg} leg reaches no supply.": "su pata {leg} no llega a ninguna alimentación.",
+		"ideal": "ideal",
+		"ideal, no supply pins": "ideal, sin pines de alimentación",
 		"jumpers": {
 			"one": "puente",
 			"other": "puentes"
@@ -1557,6 +1560,8 @@
 		"{part} is always closed: its sides are in {start} and {end}, and {links} joins them.": "{part} está siempre cerrado: sus lados están en {start} y {end}, y {links} las une.",
 		"{part} is in {hole}.": "{part} está en {hole}.",
 		"{part} is not across the channel, so its pins are joined. Put a row of pins on each side.": "{part} no está sobre el canal, así que sus pines quedan unidos. Ponga una fila de pines a cada lado.",
+		"{part}: no room for its new pins. Move it first.": "{part}: no hay lugar para sus pines nuevos. Muévalo primero.",
+		"{part} has its pins in one rail, so they are joined. Put it in rows a to j.": "{part} tiene los pines en un solo riel, así que quedan unidos. Póngalo en las filas a a j.",
 		"{part} is not connected to 0 V.": "{part} no está conectado a 0 V.",
 		"{part} is shorted: its leads are in {start} and {end}, and these are joined.": "{part} está en cortocircuito: sus cables están en {start} y {end}, que están unidas.",
 		"{part} is shorted: its leads are in {start} and {end}, and {links} join them.": "{part} está en cortocircuito: sus cables están en {start} y {end}, y {links} las unen.",

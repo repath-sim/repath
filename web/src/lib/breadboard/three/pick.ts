@@ -55,6 +55,8 @@ export interface Picked {
 	 * taken hold of, as on the flat board, but it is not what is seen there.
 	 */
 	hidden: boolean;
+	/** The part whose body is what is seen there, and where on it. */
+	front?: { part: string; at: Point };
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -299,15 +301,17 @@ export function pickRay(ray: Ray, input: PickInput, reach: (distance: number) =>
 	const hole = under && under.on === landed?.holder ? under : null;
 	const found = end as { pick: Pick; distance: number } | null;
 	const solid = body as { pick: Pick; distance: number; holder: boolean } | null;
+	const met = solid && along(ray, solid.distance);
+	const front = met && solid.pick.kind === 'part' ? { part: solid.pick.part, at: { x: met[0], y: met[2] } } : undefined;
 	if (found) {
 		// Its own leg or pin is met where the end is. Anything met well before that is in front of it.
 		const hidden = solid !== null && solid.distance < found.distance - reach(found.distance);
-		return { pick: found.pick, distance: found.distance, landing: landed, hidden };
+		return { pick: found.pick, distance: found.distance, landing: landed, hidden, ...(hidden && front ? { front } : {}) };
 	}
 	if (solid) {
 		// A socket is a hole to run a jumper from, not the board to pick up.
 		const socket = solid.holder && hole && hole.on === (solid.pick as { part: string }).part;
-		if (!socket) return { pick: solid.pick, distance: solid.distance, landing: landed, hidden: false };
+		if (!socket) return { pick: solid.pick, distance: solid.distance, landing: landed, hidden: false, ...(front ? { front } : {}) };
 	}
 	if (hole && landed) return { pick: { kind: 'hole', end: hole }, distance: landed.distance, landing: landed, hidden: false };
 	return { pick: null, distance: null, landing: landed, hidden: false };

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { CornerDownLeft, Search } from '@lucide/svelte';
 	import PartIcon from '$lib/components/palette/PartIcon.svelte';
-	import { allParts, noMatch, pickPart } from '$lib/parts/drawing';
+	import { allParts, behindReal, noMatch, pickPart } from '$lib/parts/drawing';
 	import { partName, sectionLabel, type PartEntry } from '$lib/parts/library';
 	import { recentParts } from '$lib/parts/recent.svelte';
 	import { t, tr } from '$lib/i18n';
@@ -70,7 +70,7 @@
 			keywords: part.keywords,
 			group: sectionLabel(part.section),
 			description: part.description
-		}));
+		}), behindReal(app));
 		// A command whose name starts with the query goes first; otherwise parts
 		// lead, since most typing in here is somebody naming a part.
 		const token = fold(q);

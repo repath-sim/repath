@@ -36,6 +36,8 @@ export const BOARD_COLOURS = {
 	/** An Uno's circuit board and the sockets on it; the flat view draws both as lines. */
 	pcb: '#1d7a7e',
 	header: '#1d1f23',
+	/** The circuit board of a carrier: another colour than a board that is for sale. */
+	carrier: '#3a4568',
 	/** What is printed on an Uno's circuit board. */
 	silk: '#e9f2f1',
 	/** A probe's grip and flag. */
