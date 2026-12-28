@@ -24,6 +24,14 @@ stayed at high-Z while its voltage rose and fell, because the row showed what
 the pin drives. The decoders read the same level, so a UART or I²C line that a
 source drives into a pin, or that comes through analog parts, is read too.
 
+### 28 December 2026 — Your settings stay as you set them
+
+**A circuit opens with the settings you saved.** A switch set to Operates once
+with the default times came back as Stays put, from a file or a link, and the
+run changed with no warning. An open resistance of 1 GΩ, an LED rating of 20 mA
+and a MOSFET with kp 20 µA/V² and W/L 10 changed the same way. Circuits saved
+before those defaults changed are still brought up to date.
+
 ### 28 December 2026 — Make a breadboard refuses less
 
 **"Make a breadboard" no longer says that the result does not match the

@@ -14,7 +14,6 @@ import {
 	BLOCK_PREFIX,
 	SUBCIRCUIT_PREFIX,
 	isKnownKind,
-	migrateInstance,
 	registerSubcircuits,
 	type BlockDef,
 	type Instance,
@@ -225,9 +224,8 @@ function unpackInstance(
 	[kind, name, x, y, rotation, params, labels, mirrored]: TravellingInstance,
 	id: string
 ): Instance {
-	// A link outlives the catalog it was written against, so what comes out of
-	// one is brought up to date before anything else touches it.
-	return migrateInstance({
+	// As the link has it: `migrate` brings it up from the link's format.
+	return {
 		id,
 		kind,
 		name,
@@ -237,7 +235,7 @@ function unpackInstance(
 		params: params ?? {},
 		...(labels ? { labels } : {}),
 		...(mirrored ? { mirrored: true } : {})
-	});
+	};
 }
 
 /**
@@ -558,7 +556,7 @@ function expand(raw: unknown): SharedCircuit {
 	const known = (kind: string) =>
 		kind.startsWith(SUBCIRCUIT_PREFIX) || kind.startsWith(BLOCK_PREFIX)
 			? defined.has(kind)
-			: isKnownKind(migrateInstance({ id: '', kind, name: '', x: 0, y: 0, rotation: 0, params: {} }).kind);
+			: isKnownKind(kind);
 	for (const [kind] of [...(data.i ?? []), ...(data.b ?? []).flatMap((block) => block[2])]) {
 		if (!known(kind)) throw new Error(t('The link has a part type this version does not know ({kind}).', { kind }));
 	}
