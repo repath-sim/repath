@@ -14,7 +14,6 @@ import {
 	Color,
 	DataTexture,
 	Group,
-	IcosahedronGeometry,
 	InstancedMesh,
 	LinearFilter,
 	Material,
@@ -36,9 +35,9 @@ import {
 	type MeshStandardMaterial,
 	type WebGLRenderTarget
 } from 'three';
-import { CURRENT_DOT } from '../../schematic/animate';
 import { BOARD_COLOURS } from '../colours';
 import { FIELD_OF_VIEW, type Frame } from './camera';
+import { DOT_TRIANGLES, DOT_VALUES, Dots } from './dots';
 import { mixColour } from './inks';
 import { insetHalfExtent, type InsetBox } from './inset';
 import { CARRIER_PRINT, CHIP_NAMES, LABELS, PROBE_PRINT, isPrintOnly } from './labels';
@@ -207,7 +206,6 @@ const blockOf = (item: BoardScene['items'][number], sign: string): Block => ({
  * by `orderLenses`. A glow drawn after its own lens cuts it where the two meet.
  */
 /** The faces of a dot: an icosahedron, which is round enough at its size. */
-const DOT_TRIANGLES = 20;
 
 const ORDER = { print: -2, solid: -1, table: 0, patch: 1, label: 2, hole: 3, glow: 4, lens: 5 };
 
@@ -282,7 +280,7 @@ export class Stage {
 	private queued = 0;
 	private disposed = false;
 	/** The dots that show current, one ball drawn as many times as there are. */
-	private dots: InstancedMesh | null = null;
+	private dots: Dots | null = null;
 
 	constructor(canvas: HTMLCanvasElement) {
 		this.canvas = canvas;
@@ -653,27 +651,19 @@ export class Stage {
 		this.invalidate();
 	}
 
-	/** Put the current's dots where they are now: x, y, z and radius of each, one after another. */
+	/** Put the current's dots where they are now: `DOT_VALUES` numbers for each, one after another. */
 	setDots(places: readonly number[]): void {
-		const count = places.length / 4;
+		const count = places.length / DOT_VALUES;
 		if (!this.dots && count === 0) return;
-		if (!this.dots || this.dots.instanceMatrix.count < count) {
-			const [geometry, material] = this.dots ? [this.dots.geometry, this.dots.material] : [new IcosahedronGeometry(1, 0), new MeshBasicMaterial({ color: CURRENT_DOT, toneMapped: false })];
+		if (!this.dots || this.dots.room < count) {
 			if (this.dots) {
-				this.scene.remove(this.dots);
+				this.scene.remove(this.dots.mesh);
 				this.dots.dispose();
 			}
-			this.dots = new InstancedMesh(geometry, material, Math.max(256, 2 * count));
-			this.dots.frustumCulled = false;
-			this.scene.add(this.dots);
+			this.dots = new Dots(Math.max(256, 2 * count));
+			this.scene.add(this.dots.mesh);
 		}
-		const at = new Matrix4();
-		for (let i = 0; i < count; i++) {
-			const radius = places[4 * i + 3];
-			this.dots.setMatrixAt(i, at.makeScale(radius, radius, radius).setPosition(places[4 * i], places[4 * i + 1], places[4 * i + 2]));
-		}
-		this.dots.count = count;
-		this.dots.instanceMatrix.needsUpdate = true;
+		this.dots.set(places);
 		this.invalidate();
 	}
 
@@ -761,8 +751,6 @@ export class Stage {
 			shine.dispose();
 		}
 		this.flat.dispose();
-		this.dots?.geometry.dispose();
-		(this.dots?.material as Material | undefined)?.dispose();
 		this.dots?.dispose();
 		this.glow?.dispose();
 		for (const glow of [...this.sprites, ...this.pools]) (glow.material as Material).dispose();
