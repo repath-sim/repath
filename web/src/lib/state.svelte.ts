@@ -170,6 +170,7 @@ import { type Footprint, footprintFor, footprintOf, socketPrint } from './breadb
 import { lookOf } from './breadboard/modules';
 import { otherOrder, relaid, sitsAs } from './breadboard/relay';
 import { roomRefusal } from './breadboard/room';
+import { diodeCase } from './breadboard/diode';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/stored';
 import {
 	blockedText,
@@ -2885,6 +2886,11 @@ class AppState {
 		if (!board || !footprint) return null;
 		// A regulator's legs are numbered: another one can sit the same and have its pins in another order.
 		const was = this.schematic.instances.find((i) => i.id === part.id);
+		// A diode in a larger case keeps its holes, if there is room round it.
+		if (was && part.kind === 'diode' && diodeCase(part) !== diodeCase(was)) {
+			const others = { ...board, placements: board.placements.filter((p) => p !== placement) };
+			return roomRefusal(this.schematic, others, was, placement) ? null : roomRefusal(this.schematic, others, part, placement);
+		}
 		if (sitsAs(board, placement, footprint) && !otherOrder(was && footprintFor(was), footprint)) return null;
 		const kept = $state.snapshot(keptBreadboard(this.schematic, board)) as Breadboard;
 		const found = relaid(this.schematic, kept, part, freshId);

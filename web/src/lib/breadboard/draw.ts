@@ -482,8 +482,8 @@ function passesOver(table: Table, jumper: Jumper, { x, y, w, h }: Rect): boolean
 	});
 }
 
-function drawLegs(painter: Painter, from: Point, to: readonly Point[]): void {
-	for (const end of to) painter.line(from, end, { color: BOARD_COLOURS.leg, width: px(painter, 1.6) });
+function drawLegs(painter: Painter, from: Point, to: readonly Point[], width = 1.6): void {
+	for (const end of to) painter.line(from, end, { color: BOARD_COLOURS.leg, width: px(painter, width) });
 	for (const end of to) painter.circle(end, 1.8, { color: BOARD_COLOURS.leg });
 }
 
@@ -781,13 +781,21 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 			if (fault) painter.rect({ x: -length / 2, y: -r - 2, w: length, h: 2 * r + 4 }, undefined, { color: fault, width: 1.5 });
 		});
 	} else if (instance.kind === 'diode') {
-		const { length, radius, body, band } = diodeSize(instance);
-		drawLegs(painter, mid, [a, b]);
-		reach = radius + 2;
-		painter.transformed(mid, angle, () => {
+		const { length, radius, body, band, lead, wide } = diodeSize(instance);
+		const standing = stands(span, length);
+		drawLegs(painter, standing ? a : mid, [a, b], (1.6 * lead) / 0.3);
+		// The large one's name is nearer, clear of a small one two rows on.
+		reach = wide > 1 ? radius - 3 : radius + 2;
+		painter.transformed(standing ? a : mid, angle, () => {
+			if (standing) {
+				// Its cathode is up, with the other lead bent over from it.
+				painter.circle({ x: 0, y: 0 }, radius, { color: body }, { color: fault ?? band, width: px(painter, 1.6) });
+				painter.line({ x: 0, y: 0 }, { x: radius, y: 0 }, { color: BOARD_COLOURS.leg, width: px(painter, (1.6 * lead) / 0.3) });
+				return;
+			}
 			painter.rect({ x: -length / 2, y: -radius, w: length, h: 2 * radius }, { color: body });
 			// The band, by the cathode.
-			painter.rect({ x: length / 2 - 0.35 * PITCH, y: -radius, w: 0.2 * PITCH, h: 2 * radius }, { color: band });
+			painter.rect({ x: length / 2 - 0.35 * wide * PITCH, y: -radius, w: 0.2 * wide * PITCH, h: 2 * radius }, { color: band });
 			if (fault) painter.rect({ x: -length / 2, y: -radius - 2, w: length, h: 2 * radius + 4 }, undefined, { color: fault, width: 1.5 });
 		});
 	} else if (instance.kind === 'led' || instance.kind === 'phototransistor') {
@@ -991,7 +999,8 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		}
 		case 'diode': {
 			const [a, b] = legs;
-			const { radius } = diodeSize(instance);
+			const { length, radius } = diodeSize(instance);
+			if (stands(Math.hypot(b.x - a.x, b.y - a.y), length)) return roundBody(a, radius, [b]);
 			return { bounds: around([a, b], radius), hit: (p, tolerance) => segmentDistance(p, a, b) <= radius + tolerance };
 		}
 		case 'led':
@@ -1086,9 +1095,9 @@ function drawCase(painter: Painter, instance: Instance, legs: readonly Point[], 
 			else if (mark.shape === 'line') painter.polyline(mark.points.map(({ x, y }) => ({ x: x * MM, y: y * MM })), { color: mark.colour, width: px(painter, mark.width * MM) });
 		}
 	});
-	// Print is kept the right way up, as a chip's is. A TO-220 turned a quarter has the room for its pins and not
+	// Print is kept the right way up, as a chip's is. A TO-220 or a SOT-223 turned a quarter has the room for its pins and not
 	// for its number, which goes with its name.
-	const number = cased === 'regulator' && Math.abs(Math.round(angle)) % 180 === 90 ? to220Print(instance).name : null;
+	const number = (cased === 'regulator' || cased === 'sot223') && Math.abs(Math.round(angle)) % 180 === 90 ? to220Print(instance).name : null;
 	for (const mark of marks) {
 		if (mark.shape !== 'text' || mark.text === number) continue;
 		const size = mark.size * MM * painter.viewport.scale;
