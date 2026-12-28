@@ -186,10 +186,24 @@ A resistor's colour bands are worked out from its resistance and tolerance.
 Reading bands is half of what a beginner has to learn, and a band that changes
 when the value does teaches it.
 
-DIP chips come after stage 1. Their footprint follows from `ChipDef.layout` and
-the leg count (legs down one side in e, up the other in f), so every chip in
-the catalog gets one at once; that is why it is worth waiting for, not worth
-squeezing in.
+The chips come in dual in-line packages, all worked out in `dip.ts` from
+`ChipDef.layout`: legs from pin 1 along row e, back along row f, so a new chip
+in the catalog has a footprint with no more written. Only the row spacing is not
+in the pinout: `ChipDef.wide` says 0.6 in, for the four memories, and the rest
+are 0.3 in, the 28-pin ATmega328P included. The body sizes are by leg count.
+
+- **Across the channel, always.** A chip is held by its middle and turns end for
+  end only. `acrossChannel` puts it on the nearest pair of rows that are on
+  different sides, so it cannot be dropped with both rows in the same strips; a
+  document that has it so gets a mistake that says it.
+- **Its supply is a mistake of its own.** `supplyFaults` in `netlist.ts` is what
+  the schematic warns with; the board says the same by pin number and what each
+  goes to, once, in place of the compile's warning.
+- **An open input counts only for an output in use** (`needed.ts`): the spare
+  gates of a 7400 are nobody's mistake.
+- **Flat, jumpers are drawn over chips and the Nano** (`liesUnder`), and picked
+  before them. They were drawn under every part, which hid the middle of each
+  jumper from one side of a chip to the other.
 
 ## Placement
 

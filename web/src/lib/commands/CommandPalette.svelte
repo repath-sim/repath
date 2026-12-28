@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { CornerDownLeft, Search } from '@lucide/svelte';
 	import PartIcon from '$lib/components/palette/PartIcon.svelte';
-	import { allParts, pickPart } from '$lib/parts/drawing';
+	import { allParts, noMatch, pickPart } from '$lib/parts/drawing';
 	import { partName, sectionLabel, type PartEntry } from '$lib/parts/library';
 	import { recentParts } from '$lib/parts/recent.svelte';
 	import { t, tr } from '$lib/i18n';
@@ -220,7 +220,7 @@
 				{#if i === active}<CornerDownLeft class="size-3.5 shrink-0 text-muted" />{/if}
 			</div>
 		{:else}
-			<p class="m-0 px-2 py-6 text-center text-ui text-muted">{t('No match for “{query}”.', { query: query.trim() })}</p>
+			<p class="m-0 px-2 py-6 text-center text-ui text-muted">{noMatch(app, query)}</p>
 		{/each}
 	</div>
 </Dialog>

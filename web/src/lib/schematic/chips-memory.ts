@@ -87,6 +87,7 @@ export const MEMORY_CHIPS: ChipDef[] = [
 		description: '2K × 8 static RAM',
 		aliases: ['hm6116', 'sram', 'ram', '2k'],
 		layout: DIP24,
+		wide: true,
 		blocks: byteWide(11, 150e-9),
 		caveat: RAM_CAVEAT
 	},
@@ -96,6 +97,7 @@ export const MEMORY_CHIPS: ChipDef[] = [
 		description: '32K × 8 static RAM',
 		aliases: ['as6c62256', 'hm62256', 'sram', 'ram', '32k'],
 		layout: DIP28,
+		wide: true,
 		blocks: byteWide(15, 70e-9),
 		caveat: RAM_CAVEAT
 	},
@@ -105,6 +107,7 @@ export const MEMORY_CHIPS: ChipDef[] = [
 		description: '2K × 8 EEPROM, programmed from the inspector',
 		aliases: ['at28c16', 'eeprom', 'rom', 'eprom', '2716', 'lookup table'],
 		layout: DIP24,
+		wide: true,
 		// A byte at a time, a millisecond each.
 		blocks: byteWide(11, 150e-9, { writeTime: 1e-3 }),
 		contents: { erased: 0xff },
@@ -116,6 +119,7 @@ export const MEMORY_CHIPS: ChipDef[] = [
 		description: '32K × 8 EEPROM, programmed from the inspector',
 		aliases: ['at28c256', 'eeprom', 'rom', 'eprom', '27256', 'lookup table'],
 		layout: DIP28,
+		wide: true,
 		// Up to 64 bytes of one page, each loaded within 150 µs of the last, then
 		// ten milliseconds for the lot.
 		blocks: byteWide(15, 150e-9, { writeTime: 10e-3, page: 64, loadWindow: 150e-6 }),

@@ -12,7 +12,7 @@ import type { Rect, Vec2 } from '../canvas/geometry';
 import type { Painter } from '../canvas/painter';
 import { voltageColour } from '../schematic/animate';
 import { labelPlacement, labelPosition, type SymbolPaths, type Theme } from '../schematic/draw';
-import type { BoardShape } from '../schematic/chips';
+import { chipName, type BoardShape } from '../schematic/chips';
 import { drawBoardLights, drawFace, drawPixel, pixelsAt, writeSpeed, type FaceView } from '../schematic/dynamic';
 import { MOTOR_KIND } from '../schematic/motor';
 import type { LcdFrame } from '../schematic/lcd';
@@ -29,13 +29,14 @@ import { formatWithUnit } from '../units';
 import { BAND_INK, resistorBands, type BandColour } from './bands';
 import { COLUMNS, HOLES, PITCH, STRIPS, holeOffset, stripOf, type Board, type Strip } from './board';
 import { diodeCase } from './diode';
-import { boardPlace, footprintOf } from './footprints';
+import { dipOf, type Dip } from './dip';
+import { boardPlace, footprintOf, liesUnder } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
 import type { MeterReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK } from './colours';
-import { BUTTON, DISC, LED, RESISTOR, TO92, TRIMMER, stands } from './bodies';
+import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, stands } from './bodies';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
 import type { CurrentMark } from '../current';
@@ -89,6 +90,9 @@ export interface LiveBoard {
 	showLight: boolean;
 }
 
+/** A millimetre on the table. */
+const MM = PITCH / 2.54;
+
 /** How far past its legs a push button is pressed or picked. */
 const BUTTON_PAD = 0.3 * PITCH;
 
@@ -98,7 +102,7 @@ const px = (painter: Painter, world: number) => world * painter.viewport.scale;
 /** A diode's case, in the table's units. */
 function diodeSize(instance: Instance) {
 	const { length, radius, ...colours } = diodeCase(instance);
-	return { length: (length / 2.54) * PITCH, radius: (radius / 2.54) * PITCH, ...colours };
+	return { length: length * MM, radius: radius * MM, ...colours };
 }
 
 /** Where a part's legs are drawn, in its footprint's order; null if any is in a hole not on the table. */
@@ -198,12 +202,17 @@ export function drawParts(painter: Painter, view: BreadboardView): void {
 		const instance = view.schematic.instances.find((i) => i.id === id);
 		if (instance) drawHolder(painter, view, instance, at);
 	}
-	for (const jumper of view.breadboard.jumpers) drawJumper(painter, view, jumper);
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
-	for (const placement of view.breadboard.placements) {
-		const instance = instances.get(placement.part);
-		if (instance) drawPart(painter, view, placement, instance);
-	}
+	const drawAll = (under: boolean) => {
+		for (const placement of view.breadboard.placements) {
+			const instance = instances.get(placement.part);
+			if (instance && liesUnder(instance.kind) === under) drawPart(painter, view, placement, instance);
+		}
+	};
+	// A jumper goes over a chip and never under it.
+	drawAll(true);
+	for (const jumper of view.breadboard.jumpers) drawJumper(painter, view, jumper);
+	drawAll(false);
 	drawCurrentMarks(painter, view);
 	if (!view.selection?.size) return;
 	const placements = new Map(view.breadboard.placements.map((p) => [p.part, p] as const));
@@ -468,7 +477,42 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 		case 'nmos':
 			return drawTo92(painter, instance, instance.kind.toUpperCase(), legs, fault);
 	}
-	if (circuitBoard(instance.kind)) drawPlugged(painter, instance, legs, fault);
+	const dip = dipOf(instance.kind);
+	if (dip) drawDip(painter, instance, dip, legs, fault);
+	else if (circuitBoard(instance.kind)) drawPlugged(painter, instance, legs, fault);
+}
+
+/** A chip from above, its notch at the end pin 1 is at and a dot by that pin. What it is printed with is the right way up. */
+function drawDip(painter: Painter, instance: Instance, dip: Dip, legs: readonly Point[], fault: string | null): void {
+	const { at, rotation } = boardPlace(legs);
+	const [length, width] = [dip.length * MM, dip.width * MM];
+	const edge = width / 2 - 1;
+	painter.transformed(at, rotation, () => {
+		dip.layout.forEach((_, i) => {
+			const near = i < dip.layout.length / 2;
+			const x = ((near ? i : dip.layout.length - 1 - i) - (dip.layout.length / 2 - 1) / 2) * PITCH;
+			const y = (dip.rows / 2) * PITCH;
+			painter.rect({ x: x - 5, y: near ? edge : -y + 1, w: 10, h: y - 1 - edge }, { color: BOARD_COLOURS.leg });
+			painter.rect({ x: x - 2, y: near ? y - 2 : -y - 2, w: 4, h: 4 }, { color: BOARD_COLOURS.leg });
+		});
+		const [x, y] = [length / 2, width / 2];
+		const notch = DIP.notch;
+		const body = new Path2D(`M${-x} ${-y} H${x} V${y} H${-x} V${notch} A${notch} ${notch} 0 0 0 ${-x} ${-notch} Z`);
+		painter.fillPath(body, { color: BOARD_COLOURS.chip });
+		painter.strokePath(body, { color: fault ?? '#0f1013', width: fault ? 1.5 : 1 });
+		painter.circle({ x: -x + 9, y: y - 9 }, 2.5, { color: BOARD_COLOURS.cap });
+	});
+	// Clear of the notch and the dot, which are at one end.
+	const middle = { x: at.x + (rotation === 180 ? -1 : 1) * 4, y: at.y };
+	const chip = chipOf(instance.kind)!;
+	painter.text(chipName(chip), { x: middle.x, y: middle.y - 7 }, {
+		size: Math.min(12 * painter.viewport.scale, 15),
+		color: BOARD_COLOURS.mark,
+		baseline: 'middle',
+		minSize: 5,
+		weight: '600'
+	});
+	drawName(painter, instance.name, { x: middle.x, y: middle.y + 9 }, BOARD_COLOURS.silk);
 }
 
 const pluggedPaths = new Map<string, { board: Path2D; stroke: Path2D; fill: Path2D }>();
@@ -519,11 +563,14 @@ function pluggedBounds(body: Rect, legs: readonly Point[]): Rect {
 	const corners = [
 		{ x: body.x, y: body.y },
 		{ x: body.x + body.w, y: body.y + body.h }
-	].map((p) => {
-		const turned = transformPoint(p.x, p.y, rotation, false);
-		return { x: at.x + turned.x, y: at.y + turned.y };
-	});
+	].map((p) => turnedAbout({ at, rotation }, p.x, p.y));
 	return around(corners, 0);
+}
+
+/** A point of a part's own frame on the table. */
+function turnedAbout({ at, rotation }: { at: Point; rotation: Rotation }, x: number, y: number): Point {
+	const turned = transformPoint(x, y, rotation, false);
+	return { x: at.x + turned.x, y: at.y + turned.y };
 }
 
 /** Which way a part on two legs points, in degrees. */
@@ -777,6 +824,8 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		case 'nmos':
 			return roundBody(centre(around(legs, 0)), TO92.radius, legs);
 	}
+	const dip = dipOf(instance.kind);
+	if (dip) return boxBody(around([{ x: -dip.length / 2, y: -dip.width / 2 }, { x: dip.length / 2, y: dip.width / 2 }].map((p) => turnedAbout(boardPlace(legs), p.x * MM, p.y * MM)), 0));
 	const plugged = circuitBoard(instance.kind)?.body;
 	return plugged ? boxBody(pluggedBounds(plugged, legs)) : null;
 }

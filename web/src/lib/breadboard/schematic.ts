@@ -39,6 +39,7 @@ import { buildConnectivity, pinKey, type Connectivity } from '../schematic/nets'
 import { instanceBounds } from '../schematic/scene';
 import { netNameOf } from '../schematic/model';
 import { stripOf } from './board';
+import { dipOf } from './dip';
 import { lowerBreadboard, type Breadboard, type LegEnd } from './lower';
 import { moduleOf } from './modules';
 import { endPoint, layTable } from './table';
@@ -522,7 +523,8 @@ export function arrangeSchematic(
 	};
 	/** The way a placed part's pin points, out from the part. */
 	const facing = (part: Instance, pin: PinDef): Direction => {
-		const out = pinFacing(pin);
+		// A chip's legs are at its sides, the ones at its corners too.
+		const out = dipOf(part.kind) ? { x: pin.x, y: 0 } : pinFacing(pin);
 		const p = transformPoint(out.x, out.y, part.rotation, part.mirrored);
 		if (Math.abs(p.x) >= Math.abs(p.y)) return p.x < 0 ? 'left' : 'right';
 		return p.y < 0 ? 'up' : 'down';

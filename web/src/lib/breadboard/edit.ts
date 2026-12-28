@@ -10,8 +10,8 @@
 
 import type { Rect } from '../canvas/geometry';
 import type { Instance, Point, Rotation, Schematic } from '../schematic/model';
-import { PITCH, stripOf } from './board';
-import { footprintOf, turnOf, type LatticeStep } from './footprints';
+import { COLUMNS, PITCH, holeOffset, railName, stripOf, terminalName, type Row } from './board';
+import { footprintOf, liesUnder, turnOf, type LatticeStep } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { holderShape } from './modules';
 import { endPoint, holeAt, type Table } from './table';
@@ -58,6 +58,33 @@ export function latticePoint(breadboard: Breadboard, point: Point): Point {
 	};
 }
 
+/**
+ * How many rows a part with two rows of legs has to go down, or up, for one of
+ * them to be on each side of the channel: 0 when it is so already, when it is
+ * not over a board's holes, or when it is turned across. Along the board it
+ * stays where it was put, off its end included.
+ */
+function acrossChannel(breadboard: Breadboard, points: readonly Point[]): number {
+	const xs = points.map((p) => p.x);
+	const ys = points.map((p) => p.y);
+	const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+	const middle = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (top + bottom) / 2 };
+	const board = breadboard.boards.find((b) => {
+		const [x, y] = [middle.x - b.x, middle.y - b.y];
+		return x >= 0 && x <= (COLUMNS - 1) * PITCH && y >= -PITCH && y <= LAST_ROW + PITCH;
+	});
+	const apart = (bottom - top) / PITCH;
+	const row = (name: Row) => holeOffset(terminalName(name, 1))!.y / PITCH;
+	if (!board || new Set(ys).size !== 2 || apart < row('e') - row('f') || apart > row('a') - row('j')) return 0;
+	const at = (top - board.y) / PITCH;
+	const least = Math.max(row('j'), row('e') - apart);
+	const most = Math.min(row('f'), row('a') - apart);
+	return Math.min(Math.max(at, least), most) - at;
+}
+
+/** Down to the last line of holes, from the first. */
+const LAST_ROW = holeOffset(railName('bottom', '-', 1))!.y;
+
 /** What an end at a point is in: the hole or socket there, or the air. */
 export function endAt(table: Table, breadboard: Breadboard, point: Point): LegEnd {
 	return holeAt(table, breadboard, point) ?? { x: point.x, y: point.y };
@@ -74,7 +101,8 @@ export interface Drop {
  * Where the legs of a part of `kind` land when it is dropped at `at`. With a
  * mouse the first leg goes in the hole under the pointer. With a finger,
  * which hides that hole, the part's centre goes under it and each leg in the
- * hole nearest where it falls; a long part is held so with a mouse too.
+ * hole nearest where it falls; a long part is held so with a mouse too, and
+ * goes to the nearest rows that are across the channel.
  * `swapped` puts a flexible part's legs the other way round, which is what
  * turning one does.
  */
@@ -88,10 +116,11 @@ export function dropLegs(
 	const footprint = footprintOf(kind);
 	const resting = restingSteps(kind);
 	if (!footprint || !resting) return null;
+	const long = turnOf(kind) === 180;
 	const steps = resting.map((step) => turnStep(step, options.rotation ?? 0));
 	if (options.swapped && footprint.shape.kind === 'flexible') steps.reverse();
 	let anchor = at;
-	if (options.fromCentre || turnOf(kind) === 180) {
+	if (options.fromCentre || long) {
 		const col = steps.reduce((sum, s) => sum + s.col, 0) / steps.length;
 		const row = steps.reduce((sum, s) => sum + s.row, 0) / steps.length;
 		anchor = { x: at.x - col * PITCH, y: at.y - row * PITCH };
@@ -99,7 +128,9 @@ export function dropLegs(
 	// Over a hole, from the hole itself: a second board need not sit on the first one's lattice.
 	const hole = holeAt(table, breadboard, anchor);
 	anchor = (hole && endPoint(table, hole)) ?? latticePoint(breadboard, anchor);
-	const points = steps.map((step) => ({ x: anchor.x + step.col * PITCH, y: anchor.y + step.row * PITCH }));
+	const landed = steps.map((step) => ({ x: anchor.x + step.col * PITCH, y: anchor.y + step.row * PITCH }));
+	const down = long ? acrossChannel(breadboard, landed) * PITCH : 0;
+	const points = landed.map(({ x, y }) => ({ x, y: y + down }));
 	const legs: Record<string, LegEnd> = {};
 	footprint.legs.forEach((leg, i) => (legs[leg.name] = endAt(table, breadboard, points[i])));
 	return { legs, points };
@@ -117,14 +148,16 @@ function legPointsByName(table: Table, placement: Placement): Map<string, Point>
 
 /**
  * A placement moved by a number of pitches, its legs keeping their shape: each
- * leg goes in the hole it is over after the move, or into the air.
+ * leg goes in the hole it is over after the move, or into the air. A `long`
+ * part stays across the channel.
  */
-export function movedPlacement(table: Table, breadboard: Breadboard, placement: Placement, by: LatticeStep): Placement {
+export function movedPlacement(table: Table, breadboard: Breadboard, placement: Placement, by: LatticeStep, long = false): Placement {
 	const points = legPointsByName(table, placement);
+	const down = long ? acrossChannel(breadboard, [...points.values()].map(({ x, y }) => ({ x: x + by.col * PITCH, y: y + by.row * PITCH }))) : 0;
 	const legs: Record<string, LegEnd> = {};
 	for (const [leg, end] of Object.entries(placement.legs)) {
 		const at = points.get(leg);
-		legs[leg] = at ? endAt(table, breadboard, { x: at.x + by.col * PITCH, y: at.y + by.row * PITCH }) : end;
+		legs[leg] = at ? endAt(table, breadboard, { x: at.x + by.col * PITCH, y: at.y + (by.row + down) * PITCH }) : end;
 	}
 	return { ...placement, legs };
 }
@@ -207,11 +240,12 @@ export function turnedPlacement(
 	const origin = { ...start };
 	const rotation = ((placement.rotation + turnOf(instance.kind)) % 360) as Rotation;
 	const steps = shape.map((step) => turnStep(step, rotation));
-	// A long part turns about its middle: its first leg goes where its last one was.
+	// A long part turns about its middle: its first leg goes as far past that as it was before it.
 	if (turnOf(instance.kind) === 180) {
-		const before = turnStep(shape[shape.length - 1], placement.rotation);
-		origin.x += before.col * PITCH;
-		origin.y += before.row * PITCH;
+		const before = shape.map((step) => turnStep(step, placement.rotation));
+		const ends = (axis: 'col' | 'row') => before.map((step) => step[axis]);
+		origin.x += (Math.min(...ends('col')) + Math.max(...ends('col'))) * PITCH;
+		origin.y += (Math.min(...ends('row')) + Math.max(...ends('row'))) * PITCH;
 	}
 	const legs: Record<string, LegEnd> = {};
 	footprint.legs.forEach((leg, i) => {
@@ -302,9 +336,25 @@ export function pickAt(
 		const index = (jumper.bends ?? []).findIndex((bend) => near(bend, point, reach));
 		if (index >= 0) return { kind: 'bend', jumper: jumper.id, index };
 	}
-	for (const placement of [...placements].reverse()) {
-		if (bodyOf(instances.get(placement.part)!)?.hit(point, tolerance)) return { kind: 'part', part: placement.part };
-	}
+	const partAt = (under: boolean): Pick | null => {
+		const found = placements.findLast(({ part }) => {
+			const instance = instances.get(part)!;
+			return liesUnder(instance.kind) === under && bodyOf(instance)?.hit(point, tolerance);
+		});
+		return found ? { kind: 'part', part: found.part } : null;
+	};
+	const jumperAt = (): Pick | null => {
+		const found = breadboard.jumpers.findLast((jumper) => {
+			const path = jumperPath(table, jumper);
+			return path && onJumper(path, point, tolerance);
+		});
+		return found ? { kind: 'jumper', jumper: found.id } : null;
+	};
+	const over = partAt(false);
+	if (over) return over;
+	// What is drawn over is taken first: a jumper that crosses a chip before the chip.
+	const under = partAt(true);
+	if (under) return jumperAt() ?? under;
 	for (const id of [...table.holders.keys()].reverse()) {
 		const holder = instances.get(id);
 		// A socket is a hole to draw a jumper from, not the board to pick up.
@@ -312,10 +362,8 @@ export function pickAt(
 			return { kind: 'part', part: id };
 		}
 	}
-	for (const jumper of [...breadboard.jumpers].reverse()) {
-		const path = jumperPath(table, jumper);
-		if (path && onJumper(path, point, tolerance)) return { kind: 'jumper', jumper: jumper.id };
-	}
+	const jumper = jumperAt();
+	if (jumper) return jumper;
 	const hole = holeAt(table, breadboard, point);
 	return hole ? { kind: 'hole', end: hole } : null;
 }

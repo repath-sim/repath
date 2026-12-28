@@ -1,9 +1,9 @@
 import { BLOCK_PREFIX, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
 import { blockPorts } from '$lib/schematic/blocks';
-import { t } from '$lib/i18n';
+import { listed, t } from '$lib/i18n';
 import type { App } from '$lib/state.svelte';
 import { onBoard } from '$lib/breadboard/edit';
-import { BUILT_IN, type PartEntry } from './library';
+import { BUILT_IN, partName, searchParts, type PartEntry } from './library';
 
 /**
  * The parts this drawing brings with it: blocks boxed up from a piece of it,
@@ -48,6 +48,14 @@ export function drawingParts(app: App): PartEntry[] {
 export function allParts(app: App): PartEntry[] {
 	if (app.onBoard) return BUILT_IN.filter((part) => onBoard(part.kind));
 	return [...BUILT_IN, ...drawingParts(app)];
+}
+
+/** What a list of parts says of a search that found none: on a breadboard, the part it is that has no shape for one. */
+export function noMatch(app: App, query: string): string {
+	const text = query.trim();
+	const beside = app.onBoard ? searchParts(BUILT_IN, text).slice(0, 3) : [];
+	if (beside.length > 0) return t('Not on a breadboard: {parts}.', { parts: listed(beside.map(partName)) });
+	return t('No match for “{query}”.', { query: text });
 }
 
 /**

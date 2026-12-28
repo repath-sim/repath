@@ -14,6 +14,7 @@
 import type { BoardShape } from '../schematic/chips';
 import { boardHole, chipOf, definitionFor, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
+import { dipOf } from './dip';
 import { holderShape, lookOf } from './modules';
 
 /** One place on the hole lattice, in pitches from a part's first leg; `row` grows down the board. */
@@ -29,7 +30,7 @@ export interface Footprint {
 	 * Rigid: the legs keep fixed offsets, one per leg. Flexible: each leg goes
 	 * where it is put, its ends between the spans apart, in pitches. Long: it
 	 * only fits along the board, so it is held by its middle and turned end for
-	 * end, as a Nano is.
+	 * end, as a Nano and every chip are.
 	 */
 	shape:
 		| { kind: 'rigid'; at: readonly LatticeStep[]; long?: boolean }
@@ -105,28 +106,47 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	}
 };
 
-const boardFootprints = new Map<string, Footprint>();
+/** The footprints made from the catalog, by kind. */
+const madeFootprints = new Map<string, Footprint>();
 
 /** A board that plugs in: a leg under each of its pins, by the pin's name. */
 function boardFootprint(kind: string): Footprint | undefined {
-	const known = boardFootprints.get(kind);
-	if (known) return known;
 	const chip = chipOf(kind);
 	const shape = chip?.board;
 	if (!chip || !shape?.plugs) return undefined;
 	const places = chip.layout.map((name) => pinHole(shape, name)!);
 	const [first] = places;
-	const made: Footprint = {
+	return {
 		legs: chip.layout.map((name) => ({ name, pin: name })),
 		shape: { kind: 'rigid', long: true, at: places.map(({ x, y }) => ({ col: (x - first.x) / PITCH, row: (y - first.y) / PITCH })) }
 	};
-	boardFootprints.set(kind, made);
-	return made;
+}
+
+/**
+ * A chip: a leg for each name of its pinout. Its notch is at the left and pin
+ * 1 under it, in the lower row, which reads to the right; the upper one goes
+ * on from its right end back to the left. That is counterclockwise from above.
+ * A leg that is not connected inside is a leg all the same, on no pin.
+ */
+function dipFootprint(kind: string): Footprint | undefined {
+	const dip = dipOf(kind);
+	if (!dip) return undefined;
+	const { layout, rows } = dip;
+	const side = layout.length / 2;
+	return {
+		legs: layout.map((name) => ({ name, pin: name })),
+		shape: { kind: 'rigid', long: true, at: layout.map((_, i) => (i < side ? { col: i, row: 0 } : { col: layout.length - 1 - i, row: -rows })) }
+	};
 }
 
 /** How a part of this kind sits in holes, or undefined if it cannot go on a board. */
 export function footprintOf(kind: string): Footprint | undefined {
-	return Object.hasOwn(FOOTPRINTS, kind) ? FOOTPRINTS[kind] : boardFootprint(kind);
+	if (Object.hasOwn(FOOTPRINTS, kind)) return FOOTPRINTS[kind];
+	const known = madeFootprints.get(kind);
+	if (known) return known;
+	const made = boardFootprint(kind) ?? dipFootprint(kind);
+	if (made) madeFootprints.set(kind, made);
+	return made;
 }
 
 /** How far a turn of a part of this kind takes it: a long one has no use for a quarter. */
@@ -135,6 +155,9 @@ export const turnOf = (kind: string): Rotation => {
 	return shape?.kind === 'rigid' && shape.long ? 180 : 90;
 };
 
+/** Whether jumpers are drawn over a part of this kind: a chip or a Nano, long and low, which they have to cross. */
+export const liesUnder = (kind: string): boolean => turnOf(kind) === 180;
+
 /** Where one of a circuit board's pins is on it, from its centre: its tip, moved in by the lead. Null for a pin it has not. */
 export function pinHole(board: BoardShape, name: string): Point | null {
 	const pin = board.pins[name];
@@ -142,8 +165,8 @@ export function pinHole(board: BoardShape, name: string): Point | null {
 }
 
 /**
- * Where a board that is plugged in is: the middle of its legs, and how it is
- * turned, read off its first two, which are side by side.
+ * Where a board that is plugged in is, or a chip: the middle of its legs, and
+ * how it is turned, read off its first two, which are side by side.
  */
 export function boardPlace(legs: readonly Point[]): { at: Point; rotation: Rotation } {
 	const xs = legs.map((p) => p.x);

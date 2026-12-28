@@ -127,6 +127,8 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Breadboard | The rail holes sit on the same 0.1 in lattice as the columns, where many real boards set them half a pitch over; the rails run unbroken end to end, and there is only the 830-hole board | Nothing electrical changes, since nothing is plugged across a rail and a column. A board whose rails stop halfway, the classic "my rail is dead past the middle", cannot be built yet |
 | Breadboard | No current dots on the board: the conductors are strips and jumpers, not wires, and the dots are spread along wire segments | Current is read on a part or a jumper by hover and in the inspector, and the schematic still animates it |
 | Breadboard | The scope's traces are named after nets; no probe clips onto a hole | A board's signals are plotted by what they join (`U1.A0 · RV1.wiper`), not by a name chosen for them |
+| Breadboard | A chip's package is the plastic DIP of its leg count, the middle of what makers' drawings allow, with the name of the part as the catalog has it | A chip from another maker is up to a millimetre longer or shorter. Two 14-pin chips here need a free column between them, where some short ones fit side by side |
+| Breadboard | Parts with no real package or not drawn yet are not on the board: 7-segment displays, the bar graph, switches, an inductor, a crystal, a fuse, a lamp, a buzzer, a regulator, and symbols such as a single gate, an ideal op-amp or a source | A search on a board says "Not on a breadboard". Use a chip for a gate or an op-amp, and a battery or the generator for a source |
 | Breadboard | A module beside the board has its sockets on the edge nearest the board, whatever edge its header is on, and in 3D a servo's horn stays at 90° | The flat board and the schematic show the angle. On the bench an LCD's four pins come out of the left of its backpack |
 | Breadboard | The Uno, the modules and a battery's body are laid out beside the board, not placed by hand; jumpers from the Uno's headers in the examples carry bends that assume that layout | Neither can be moved out of the way. A change to where the Uno is laid out moves its sockets out from under the examples' bends, which still connect but no longer run neatly round the board |
 | Breadboard | In 3D a wire or a leg goes over what it crosses, but not in every case. In 300 random crowded boards, a sleeve sat 1 mm into the case of a transistor 7 times, a leg met a sleeve or the body of a diode 24 times (0.8 mm), and two wires touched twice. The banana plug on a meter's or a generator's jack is wider than what a jumper is routed around, so a lead that crosses right beside it can cut into it. The legs of a held part are not raised until it is let go, and a held jumper can arch differently once it is placed | The board is electrically right; something is drawn a little inside something else |
@@ -362,11 +364,11 @@ because each step is what makes the next one worth having:
       lacks is drawn as a dashed line until someone wires it, never wired for
       them.
 - [ ] **More on the board** — split rails as a board setting, the 400-hole
-      board, the plug-in power module (5 V and 3.3 V onto the rails), DIP
-      chips straddling the channel (each footprint from the chip's pin
-      layout), a scope probe clipped onto a hole, current dots
+      board, the plug-in power module (5 V and 3.3 V onto the rails), the
+      parts that still have no board shape, a scope probe clipped onto a hole, current dots
       along strips and jumpers, and the Uno and battery moved by hand. The Nano
-      plugs in (#185) and the Mega lies beside the board (#194).
+      plugs in (#185) the Mega lies beside the board (#194) and
+      every chip has its DIP package (#PR).
 - [ ] **The breadboard in 3D** — real 3D parts under a free camera, built in that view; designed in [docs/design/breadboard-3d.md](docs/design/breadboard-3d.md). Steps 1 to 3 of 10 are done (#134, #135, #136): a 3D preview of a board with the real parts' shapes, behind the 3D preview / Flat switch. A hovered hole lights its net and a click selects a part or a jumper; the board is not built in 3D yet. Flat is the default. Open edge: a part's selection frame is the flat body's box, so it is a little wide of the 3D resistor.
 - [x] **Net names that join** — a net label joins every label of its name on
       its sheet (the drawing, or the inside of one placed block), and supplies

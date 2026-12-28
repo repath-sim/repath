@@ -11,6 +11,7 @@
 
 import { holePoint, parseHole, PITCH, stripOf, STRIPS, type Board } from '$lib/breadboard/board';
 import { bodyOn, clash, covers, type Body } from '$lib/breadboard/bodies';
+import { dipOf } from '$lib/breadboard/dip';
 import { restingSteps } from '$lib/breadboard/edit';
 import { footprintOf, socketsOf } from '$lib/breadboard/footprints';
 import {
@@ -24,6 +25,7 @@ import {
 } from '$lib/breadboard/lower';
 import { layTable } from '$lib/breadboard/table';
 import { chipOf, type Instance, type Point, type Rotation } from '$lib/schematic/model';
+import { isUnused } from '$lib/schematic/chips';
 import { pinKey } from '$lib/schematic/nets';
 import { choices, type Fault } from './faults';
 import { besides, bodyOf, misfit, ON_BOARD, readHole, spotOf, waysToSit, type Holes, type Rect, type Way } from './holes';
@@ -58,6 +60,11 @@ const STRIP_HOLES: ReadonlyMap<string, readonly string[]> = new Map(STRIPS.map((
 
 const isSocket = (end: End) => end.includes('.');
 const isBoard = ({ kind }: Instance) => Boolean(chipOf(kind)?.board);
+/** What takes the most room goes first. */
+const room = (instance: Instance) => (isBoard(instance) ? 2 : isChip(instance) ? 1 : 0);
+const isChip = ({ kind }: Instance) => dipOf(kind) !== null;
+/** Columns left clear between two chips, for the parts and the jumpers between them. */
+const BETWEEN_CHIPS = 3;
 const within = (r: Rect, p: Point) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
 const isRail = (strip: string) => /^(top|bottom) /.test(strip);
 const partOf = (pin: string) => pin.slice(0, pin.indexOf('.'));
@@ -100,13 +107,20 @@ class Bench {
 	private readonly sockets = new Map<End, Point>();
 	private readonly base: Board;
 
+	private readonly wired: Wired;
+
 	constructor(
-		private readonly wired: Wired,
+		wired: Wired,
 		private readonly ask: BoardAsk,
 		private readonly faults: Fault[]
 	) {
 		this.instances = new Map(wired.instances.map((instance) => [instance.name, instance]));
-		wired.nets.forEach((net, index) => net.pins.forEach((pin) => this.netOf.set(pin, index)));
+		// A leg that is not connected inside is on a net of its own: nothing else goes in its strip.
+		const alone = wired.instances.flatMap(({ name, kind }) =>
+			(dipOf(kind)?.layout ?? []).filter(isUnused).map((pin) => ({ name: `${name}.${pin}`, pins: [`${name}.${pin}`] }))
+		);
+		this.wired = { ...wired, nets: [...wired.nets, ...alone] };
+		this.wired.nets.forEach((net, index) => net.pins.forEach((pin) => this.netOf.set(pin, index)));
 		this.base = ask.before?.breadboard.boards[0] ?? { id: 'board', x: 0, y: 0, size: '830', rails: 'continuous' };
 		const table = layTable(asSchematic(wired.instances), { boards: [this.base], placements: [], jumpers: [] });
 		for (const instance of wired.instances) {
@@ -142,10 +156,10 @@ class Bench {
 		}
 		if (faults.length > start) return;
 
-		// What was asked for first, then what is there and stays, then what may have to move. A board before the rest: they keep out from under it.
+		// What was asked for first, then what is there and stays, then what may have to move. A board before the rest, then a chip: they keep out from under it.
 		const legged = [...this.instances.values()]
 			.filter((instance) => footprintOf(instance.kind))
-			.sort((a, b) => Number(isBoard(b)) - Number(isBoard(a)));
+			.sort((a, b) => room(b) - room(a));
 		const unsaid = legged.filter((instance) => !this.asked(instance));
 		const mayMove = (instance: Instance) => (ask.changed?.has(instance.name) ? 1 : 0);
 		const loose = unsaid.sort((a, b) => mayMove(a) - mayMove(b)).filter((instance) => !this.stays(instance));
@@ -168,7 +182,8 @@ class Bench {
 		// A board first: it takes the most room, and the rest go by its pins.
 		const boards = loose.filter(isBoard);
 		for (const board of boards) this.settle(board);
-		for (const instance of this.inOrder(loose.filter((i) => i.kind !== 'battery' && !isBoard(i)))) this.settle(instance);
+		for (const chip of this.inOrder(loose.filter(isChip))) this.settle(chip);
+		for (const instance of this.inOrder(loose.filter((i) => i.kind !== 'battery' && room(i) === 0))) this.settle(instance);
 		this.layRails(batteries);
 		for (const battery of batteries) this.plugLeads(battery);
 		this.wired.nets.forEach((_, net) => this.connect(net));
@@ -206,8 +221,8 @@ class Bench {
 
 		const ways = waysToSit(footprint, holes);
 		const whole = known.every((leg) => holes[leg]);
-		// One leg fits somewhere, or there is no room. Two that do not are too far apart, or too near.
-		if (ways.length === 0 && Object.keys(holes).length > 1) {
+		// One leg fits somewhere, or there is no room, but for a part that lies across the channel. Two that do not are too far apart, or too near.
+		if (ways.length === 0 && (Object.keys(holes).length > 1 || isChip(instance) || isBoard(instance))) {
 			this.faults.push({ code: 'bad_shape', at, message: misfit(name, footprint, holes) });
 			return true;
 		}
@@ -343,7 +358,7 @@ class Bench {
 		}
 		// A battery is beside the board: only its leads are on it.
 		if (instance.kind !== 'battery' && Object.keys(holes).length > 0) {
-			const body = bodyOf(footprint, Object.values(holes));
+			const body = bodyOf(instance.kind, Object.values(holes));
 			this.bodies.push(body);
 			if (isBoard(instance)) {
 				for (const hole of [...STRIP_HOLES.values()].flat()) if (within(body, spotOf(hole))) this.hidden.add(hole);
@@ -400,10 +415,18 @@ class Bench {
 	private cost(instance: Instance, holes: Holes, enough: number): number {
 		const footprint = footprintOf(instance.kind)!;
 		const ends = Object.values(holes);
-		const body = bodyOf(footprint, ends);
+		const body = bodyOf(instance.kind, ends);
 		// To the left, near the Uno, with room for a jumper to come in.
 		let cost = body.left * 0.1 + (body.left < 3 ? 1 : 0);
-		if (isBoard(instance)) {
+		if (isChip(instance)) {
+			for (const [name, { legs }] of this.placed) {
+				if (!isChip(this.instances.get(name)!)) continue;
+				const columns = Object.values(legs).flatMap((end) => (typeof end === 'string' ? [spotOf(end).x] : []));
+				const gap = Math.max(body.left - Math.max(...columns), Math.min(...columns) - body.right);
+				cost += Math.max(0, BETWEEN_CHIPS - gap) * 0.6;
+			}
+		}
+		if (room(instance) > 0) {
 			// Across the channel with as many holes free on each side as there can be.
 			cost += Math.abs(body.top - 5.5) * 0.12;
 		} else if (footprint.shape.kind === 'flexible') {

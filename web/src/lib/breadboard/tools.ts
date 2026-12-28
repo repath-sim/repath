@@ -346,7 +346,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 						row: Math.round((pointer.world.y - gesture.from.y) / PITCH)
 					};
 					const still = by.col === 0 && by.row === 0;
-					gesture.preview = part && !still ? movedPlacement(table, breadboard, part.placement, by) : null;
+					gesture.preview = part && !still ? movedPlacement(table, breadboard, part.placement, by, turnOf(part.instance.kind) === 180) : null;
 					ctx.setCursor('grabbing');
 					break;
 				}
