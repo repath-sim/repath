@@ -38,6 +38,8 @@ bounce, and you can turn that off.
 A new example, **Uno keypad on a breadboard**, prints each key on serial with no
 library.
 
+([#235](https://github.com/repath-sim/repath/pull/235))
+
 ### 28 December 2026 — Make a breadboard refuses less
 
 **"Make a breadboard" no longer says that the result does not match the
