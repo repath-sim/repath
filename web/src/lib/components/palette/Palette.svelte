@@ -3,7 +3,7 @@
 	import { t, tr } from '$lib/i18n';
 	import { partName, SECTIONS, searchParts, sectionLabel, type PartEntry, type SectionId } from '$lib/parts/library';
 	import { SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
-	import { allParts, isArmed, pickPart, removeDrawingPart } from '$lib/parts/drawing';
+	import { allParts, isArmed, noMatch, pickPart, removeDrawingPart } from '$lib/parts/drawing';
 	import { Disclosure, SearchField, toasts } from '$lib/ui';
 	import { recentParts } from '$lib/parts/recent.svelte';
 	import { app } from '$lib/state.svelte';
@@ -217,7 +217,7 @@
 					</div>
 				{:else}
 					<p class="m-0 px-1 py-4 text-center text-2xs text-muted">
-						{t('No match for “{query}”.', { query: query.trim() })}
+						{noMatch(app, query)}
 					</p>
 				{/each}
 			</div>

@@ -4,11 +4,19 @@
  * chip's number. The regions are here, plain numbers; `print.ts` paints them.
  */
 
+import { CHIPS, chipName } from '../../schematic/chips';
 import { formatWithUnit } from '../../units';
+import { BOARD_COLOURS } from '../colours';
 import type { PieceTexture } from './pieces';
 
 /** The texture they are painted on, once for every part. */
 export const LABELS = 'labels';
+
+/** The texture the chips' names are painted on: a sheet of its own, made for a board that has a chip on it. */
+export const CHIP_NAMES = 'chip-names';
+
+/** Whether a texture is print with nothing behind it, which goes over what it is on. */
+export const isPrintOnly = (texture: string): boolean => texture === LABELS || texture === CHIP_NAMES;
 
 /** The texture a board's print is painted to, by the kind of board. */
 export const holderPrint = (kind: string) => `holder-print/${kind}`;
@@ -42,7 +50,7 @@ export function label(name: keyof typeof LABEL_BOX): PieceTexture {
 }
 
 /** The grey of the print on a package. */
-export const MARK_INK = '#a9aeb6';
+export const MARK_INK = BOARD_COLOURS.mark;
 /** The marks there are, as the flat view writes them. */
 export const MARKS: readonly string[] = ['NPN', 'PNP', 'NMOS', 'TMP36', 'LM35'];
 
@@ -51,6 +59,29 @@ export function markLabel(mark: string): PieceTexture | null {
 	const [x, y, w, h] = LABEL_BOX.marks;
 	const row = MARKS.indexOf(mark);
 	return row < 0 ? null : { name: LABELS, region: region(x, y + (row * h) / MARKS.length, w, h / MARKS.length) };
+}
+
+/** The names that are printed on a package, by the chip's id, and their sheet: so many side by side. */
+export const PACKAGED: ReadonlyMap<string, string> = new Map(CHIPS.filter((chip) => !chip.board).map((chip) => [chip.id, chipName(chip)] as const));
+const NAME_COLUMNS = 4;
+const NAME_ROWS = Math.ceil(PACKAGED.size / NAME_COLUMNS);
+/** The size its letters are set in, in pixels, and the room one takes at the most. */
+export const NAME_EM = 42;
+const LETTER = 0.72;
+
+/** The middle of a name on its sheet, and how much of the sheet it has. */
+export function nameCell(index: number): { x: number; y: number; w: number; h: number } {
+	const [w, h] = [LABEL_SHEET / NAME_COLUMNS, LABEL_SHEET / NAME_ROWS];
+	return { x: ((index % NAME_COLUMNS) + 0.5) * w, y: (Math.floor(index / NAME_COLUMNS) + 0.5) * h, w: w - 4, h: h - 2 };
+}
+
+/** A chip's name, and how wide it is for its height; null for one that has none printed. */
+export function chipNameLabel(id: string): { texture: PieceTexture; aspect: number; ems: number } | null {
+	const index = [...PACKAGED.keys()].indexOf(id);
+	if (index < 0) return null;
+	const cell = nameCell(index);
+	const w = Math.min(cell.w, PACKAGED.get(id)!.length * LETTER * NAME_EM);
+	return { texture: { name: CHIP_NAMES, region: region(cell.x - w / 2, cell.y - cell.h / 2, w, cell.h) }, aspect: w / cell.h, ems: cell.h / NAME_EM };
 }
 
 /** The characters of a voltage, in the order they are on the sheet, and how wide each is set, in ems. */

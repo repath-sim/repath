@@ -9,6 +9,7 @@ import type { Vec2 } from '../canvas/geometry';
 import type { Instance, Point } from '../schematic/model';
 import { PITCH } from './board';
 import { diodeCase } from './diode';
+import { dipOf } from './dip';
 import { boardPlace } from './footprints';
 import { circuitBoard } from './modules';
 
@@ -32,6 +33,8 @@ export const BUTTON = { side: 6 * MM, height: 3.5 * MM, clear: 0.3 * MM, plate: 
 export const TRIMMER = { side: 9.5 * MM, height: 5 * MM, clear: 1 * MM, shaft: { radius: 3 * MM, height: 1.6 * MM } };
 /** A TO-92 case: 4.8 mm across, its front cut flat, standing on its three legs. */
 export const TO92 = { radius: 2.4 * MM, flat: 1.25 * MM, height: 4.6 * MM, clear: 3 * MM };
+/** A chip's plastic: how far it stands clear of the board on its legs' shoulders, how thick it is, and the notch at the end pin 1 is at. */
+export const DIP = { clear: 0.8 * MM, height: 3.3 * MM, notch: 1 * MM };
 
 /**
  * Whether an axial part with its legs this far apart stands on one of them: the
@@ -153,6 +156,12 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 				to: TO92.clear + TO92.height
 			};
 		}
+	}
+	const dip = dipOf(part.kind);
+	if (dip) {
+		const { at, rotation } = boardPlace(legs);
+		const way = rotation % 180 === 0 ? { x: 1, y: 0 } : { x: 0, y: 1 };
+		return { outlines: [rect(at, dip.length * MM, dip.width * MM, way)], from: DIP.clear, to: DIP.clear + DIP.height };
 	}
 	const over = circuitBoard(part.kind)?.over;
 	if (!over) return null;

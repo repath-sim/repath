@@ -37,7 +37,7 @@ import { BOARD_COLOURS } from '../colours';
 import { FIELD_OF_VIEW, type Frame } from './camera';
 import { mixColour } from './inks';
 import { insetHalfExtent, type InsetBox } from './inset';
-import { LABELS } from './labels';
+import { CHIP_NAMES, LABELS, isPrintOnly } from './labels';
 import { aimKey, keyLight, roomLight } from './light';
 import type { Painter } from '../../canvas/painter';
 import { LENS_GAIN, type Glow, type LiveLook, type Screen } from './live';
@@ -58,7 +58,7 @@ import {
 import { concat, merge, partsOf, type Merged, type Part } from './merge';
 import { BOARD_PRINT } from './models/board';
 import type { HoleSet, Piece } from './pieces';
-import { boardPrintCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
+import { boardPrintCanvas, chipNamesCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
 import type { BoardScene } from './scene';
 import { farthestFirst, type Vec3 } from './space';
 
@@ -141,6 +141,7 @@ interface Shown {
 function painterOf(name: string): (() => HTMLCanvasElement) | null {
 	if (name === BOARD_PRINT) return () => boardPrintCanvas();
 	if (name === LABELS) return () => labelCanvas();
+	if (name === CHIP_NAMES) return () => chipNamesCanvas();
 	const holder = /^holder-print\/(.+)$/.exec(name);
 	if (holder) return () => holderPrintCanvas(holder[1]);
 	return null;
@@ -165,12 +166,11 @@ interface Block {
 	painted: Map<string, Merged>;
 }
 
-/** The solids of an item, joined. Its lenses, caps and patches of shadow are not in it: the stage draws those one by one. */
-function blockOf(item: BoardScene['items'][number], sign: string): Block {
+/** Pieces joined: their plain solids, and their painted faces by texture. */
+function joined(pieces: readonly Piece[]): Omit<Block, 'sign'> {
 	const solids: Part[] = [];
 	const painted = new Map<string, Part[]>();
-	for (const piece of item.pieces) {
-		if (piece.role === 'lens' || piece.role === 'cap' || piece.material === 'shadow') continue;
+	for (const piece of pieces) {
 		for (const part of partsOf(piece)) {
 			const texture = part.painted && (piece.shape === 'quad' || piece.shape === 'extrude') ? piece.geometry.texture?.name : undefined;
 			if (!texture) solids.push(part);
@@ -179,12 +179,17 @@ function blockOf(item: BoardScene['items'][number], sign: string): Block {
 		}
 	}
 	return {
-		sign,
 		solid: solids.length > 0 ? merge(solids) : null,
 		// The paint has its own colours: a marked face is a part of the way to the mark's.
 		painted: new Map([...painted].map(([name, parts]) => [name, merge(parts, ({ piece }) => (piece.tint ? mixColour('#ffffff', piece.tint, TINT) : '#ffffff'))]))
 	};
 }
+
+/** An item's pieces, joined. Its lenses, caps and patches of shadow are not in it: the stage draws those one by one. */
+const blockOf = (item: BoardScene['items'][number], sign: string): Block => ({
+	sign,
+	...joined(item.pieces.filter((piece) => piece.role !== 'lens' && piece.role !== 'cap' && piece.material !== 'shadow'))
+});
 
 /**
  * What is drawn when. First what is solid, nearest first: a print hides the
@@ -391,7 +396,7 @@ export class Stage {
 		for (const [name, blocks] of painted) {
 			const mesh = this.add(geometryOf(concat(blocks), true), this.print(name));
 			mesh.receiveShadow = true;
-			mesh.renderOrder = name === LABELS ? ORDER.label : ORDER.print;
+			mesh.renderOrder = isPrintOnly(name) ? ORDER.label : ORDER.print;
 			mesh.onBeforeRender = this.afterShadows;
 		}
 		if (patches.length > 0) this.addPatches(patches);
@@ -424,15 +429,16 @@ export class Stage {
 		for (const thing of this.ghostOwned) thing.dispose();
 		this.ghostOwned = [];
 		// A patch of shadow is a flat black face as a solid: the part is lifted, and its shadow is not where it was.
-		const solids = pieces.filter((piece) => piece.material !== 'shadow');
-		if (solids.length > 0) {
-			const geometry = geometryOf(merge(solids.flatMap(partsOf)));
+		const { solid, painted } = joined(pieces.filter((piece) => piece.material !== 'shadow'));
+		const add = (geometry: BufferGeometry, material: Material, order: number) => {
 			this.ghostOwned.push(geometry);
-			const mesh = new Mesh(geometry, this.solid);
+			const mesh = new Mesh(geometry, material);
 			mesh.frustumCulled = false;
-			mesh.renderOrder = ORDER.solid;
+			mesh.renderOrder = order;
 			this.ghost.add(mesh);
-		}
+		};
+		if (solid) add(geometryOf(solid), this.solid, ORDER.solid);
+		for (const [name, merged] of painted) add(geometryOf(merged, true), this.print(name), isPrintOnly(name) ? ORDER.label : ORDER.print);
 		this.invalidate();
 	}
 
@@ -761,7 +767,7 @@ export class Stage {
 		texture.colorSpace = SRGBColorSpace;
 		texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
 		this.textures.set(name, texture);
-		material = printMaterial(texture, name === LABELS);
+		material = printMaterial(texture, isPrintOnly(name));
 		this.prints.set(name, material);
 		return material;
 	}

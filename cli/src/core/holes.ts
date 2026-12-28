@@ -14,11 +14,12 @@ import {
 	STRIPS,
 	terminalName
 } from '$lib/breadboard/board';
+import { dipOf } from '$lib/breadboard/dip';
 import { turnStep } from '$lib/breadboard/edit';
 import { FOOTPRINTS, footprintOf, type Footprint } from '$lib/breadboard/footprints';
 import { circuitBoard } from '$lib/breadboard/modules';
 import { BUILT_IN } from '$lib/parts/library';
-import type { Point, Rotation } from '$lib/schematic/model';
+import { CHIP_PREFIX, type Point, type Rotation } from '$lib/schematic/model';
 import type { Fault } from './faults';
 
 /** Which hole each leg is in, by leg name. */
@@ -74,11 +75,12 @@ export function besides(hole: string): string[] {
 }
 
 /** The holes a part's body is over. One whose legs are in a line and do not bend is wider than the line. */
-export function bodyOf(footprint: Footprint, holes: readonly string[]): Rect {
+export function bodyOf(kind: string, holes: readonly string[]): Rect {
+	const footprint = footprintOf(kind)!;
 	const spots = holes.map(spotOf);
 	const wide = footprint.shape.kind === 'rigid' && spots.every((p) => p.y === spots[0].y) ? 1 : 0;
-	// A Nano is longer than its rows, by its USB socket at one end and its screw holes at the other.
-	const longer = isLong(footprint) ? 2 : 0;
+	// A chip is a little longer than its rows. A Nano is more so, by its USB socket at one end and its screw holes at the other.
+	const longer = dipOf(kind) ? 1 : isLong(footprint) ? 2 : 0;
 	return {
 		left: Math.min(...spots.map((p) => p.x)) - longer,
 		right: Math.max(...spots.map((p) => p.x)) + longer,
@@ -95,14 +97,17 @@ export function waysToSit(footprint: Footprint, given: Holes): Way[] {
 	const found: Way[] = [];
 
 	if (shape.kind === 'rigid') {
-		for (const rotation of held.length > 0 ? ([0, 90, 180, 270] as const) : ([0] as const)) {
+		const turns = held.length === 0 ? ([0] as const) : shape.long ? ([0, 180] as const) : ([0, 90, 180, 270] as const);
+		// A row on each side of the channel: in one strip, two pins of a chip are one.
+		const apartEnough = (holes: Holes) => !shape.long || new Set(Object.values(holes).map(stripOf)).size === legs.length;
+		for (const rotation of turns) {
 			for (const anchor of ANCHORS) {
 				const holes: Holes = {};
 				legs.forEach((leg, i) => {
 					const hole = stepFrom(anchor, turnStep(shape.at[i], rotation));
 					if (hole) holes[leg.name] = hole;
 				});
-				if (Object.keys(holes).length === legs.length && matches(holes)) found.push({ holes, rotation });
+				if (Object.keys(holes).length === legs.length && matches(holes) && apartEnough(holes)) found.push({ holes, rotation });
 			}
 		}
 		return found;
@@ -138,29 +143,34 @@ const stepFrom = (hole: string, step: { col: number; row: number }): string | nu
 	return holeAtOffset({ x: from.x + step.col * PITCH, y: from.y + step.row * PITCH });
 };
 
-/** The types that go on a breadboard, the ones with sockets beside it included. */
+const onBoard = (kind: string): boolean => footprintOf(kind) !== undefined || circuitBoard(kind) !== undefined;
+
+/** The types that go on a breadboard, the ones with sockets beside it included. The chips are said as one: there are too many to list. */
 export const ON_BOARD: readonly string[] = [
 	...Object.keys(FOOTPRINTS),
-	...BUILT_IN.map(({ kind }) => kind).filter((kind) => circuitBoard(kind))
+	...BUILT_IN.map(({ kind }) => kind).filter((kind) => !kind.startsWith(CHIP_PREFIX) && circuitBoard(kind)),
+	`every ${CHIP_PREFIX} type`
 ];
 
 /** How a type goes on a breadboard, in words. */
 export function sitting(kind: string): string {
 	const footprint = footprintOf(kind);
 	if (!footprint) {
-		return ON_BOARD.includes(kind)
+		return onBoard(kind)
 			? 'Beside the board. Jumpers go in its sockets, which have the names of its pins: "U1.D13".'
 			: 'Does not go on a breadboard.';
 	}
 	const { legs, shape } = footprint;
 	const names = legs.map(({ name, pin }) => (name === pin ? name : `${name} (pin ${pin})`)).join(', ');
-	if (shape.kind === 'rigid') return `Legs ${names}. They do not bend. ${isLong(footprint) ? 'It lies across the channel. ' : ''}${example(footprint, isLong(footprint) ? 'h10' : 'e10')}`;
+	if (shape.kind === 'rigid') return `Legs ${names}. They do not bend. ${isLong(footprint) ? ACROSS : ''}${example(footprint, dipOf(kind) || !isLong(footprint) ? 'e10' : 'h10')}`;
 	const reach = Number.isFinite(shape.maxSpan) ? `${shape.minSpan} to ${shape.maxSpan} holes apart` : 'any distance apart';
 	return `Legs ${names}, ${reach}.`;
 }
 
 const isLong = ({ shape }: Footprint) => shape.kind === 'rigid' && Boolean(shape.long);
 
+/** Of a chip, and of a Nano. */
+const ACROSS = 'It lies across the channel, a row of legs on each side. ';
 const FREE = 'Give one leg only, and the rest are found.';
 
 /** Where the other legs of a part that do not bend are, with the first in `hole`. */
@@ -168,9 +178,11 @@ function example(footprint: Footprint, hole: string | undefined): string {
 	if (hole === undefined) return FREE;
 	const { legs, shape } = footprint;
 	const steps = shape.kind === 'rigid' ? shape.at : [];
-	let rest = legs.slice(1).map((leg, i) => ({ leg: leg.name, hole: stepFrom(hole, steps[i + 1]) }));
+	// A long part may go there the other way round only.
+	const way = isLong(footprint) ? waysToSit(footprint, { [legs[0].name]: hole })[0] : undefined;
+	let rest = legs.slice(1).map((leg, i) => ({ leg: leg.name, hole: way ? way.holes[leg.name] : stepFrom(hole, steps[i + 1]) }));
 	if (rest.some((other) => !other.hole)) return FREE;
-	// Two rows of fifteen: their ends say it.
+	// Two rows: their ends say it.
 	const row = legs.length / 2;
 	if (isLong(footprint)) rest = [rest[row - 2], rest[row - 1], rest[2 * row - 2]];
 	return `With ${legs[0].name} in ${hole}: ${rest.map((other) => `${other.leg} in ${other.hole}`).join(', ')}.`;
@@ -185,5 +197,8 @@ export function misfit(name: string, footprint: Footprint, holes: Holes): string
 		const span = Math.round(apart(first, second) * 10) / 10;
 		return `The legs of ${name} reach ${shape.minSpan} to ${shape.maxSpan} holes apart. ${first} and ${second} are ${span} apart.`;
 	}
-	return `The legs of ${name} do not bend, and do not fit there. ${example(footprint, first)}`;
+	if (!isLong(footprint)) return `The legs of ${name} do not bend, and do not fit there. ${example(footprint, first)}`;
+	// An example from the hole given, if its first leg can go there at all.
+	const can = first && waysToSit(footprint, { [footprint.legs[0].name]: first }).length > 0;
+	return `The legs of ${name} do not bend, and do not fit there. ${ACROSS}${example(footprint, can ? first : 'e10')}`;
 }

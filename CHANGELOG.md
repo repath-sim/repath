@@ -32,6 +32,26 @@ no board shape yet is named, and nothing changes. Nothing is made with a part
 left out, and a circuit too large for one board says how many parts are over.
 ([#220](https://github.com/repath-sim/repath/pull/220))
 
+### 27 December 2026 — Chips on the breadboard
+
+**Every chip of the catalog now plugs into the board**: 80 of them, from an
+NE555 to an ATmega328P and a 28C256. They were in schematics only, and a search
+for "4511" on a board said there was no match. Each is in its real package, 8 to
+28 legs, across the channel, with its notch, a dot by pin 1 and its name on the
+top. The four memories are 0.6 in wide and leave the holes they leave on a
+bench: one row on one side, four on the other.
+
+**The board tells you what a chip still needs.** With no supply it says which
+pin goes to the supply and which to 0 V, by number and name. An input left open
+under an output you use is named; gates you do not use are not. A chip with both
+its rows on one side of the channel is a mistake too, and the board puts it
+across for you when you place it.
+
+**A search for a part with no board shape says so**: "Not on a breadboard",
+with its name. In the flat view, jumpers go over a chip or a Nano and not under
+it, as they do in 3D.
+([#219](https://github.com/repath-sim/repath/pull/219))
+
 ---
 
 ## 0.7.0 — 27 December 2026

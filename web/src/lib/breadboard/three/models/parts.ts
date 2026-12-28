@@ -14,6 +14,7 @@ import * as bodies from '../../bodies';
 import { flangeOutline } from '../../bodies';
 import { BOARD_COLOURS, JUMPER_INK, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
+import { dipOf } from '../../dip';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { rounded } from '../curve';
 import { INKS } from '../inks';
@@ -21,6 +22,7 @@ import { MARK_INK, capacitorCode, digitLabel, label, markLabel, voltageGlyphs } 
 import { SKIN, shadow, slab, turnTo, upright, type Piece, type Quat } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import { SHADOW_MARGIN } from './board';
+import { chipPieces } from './dip';
 import { pluggedPieces } from './holder';
 import { leadPath, plugPieces, wireTube } from './jumper';
 
@@ -766,5 +768,5 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'battery':
 			return battery(instance, legs, site);
 	}
-	return pluggedPieces(instance, legs);
+	return dipOf(instance.kind) ? chipPieces(instance, legs) : pluggedPieces(instance, legs);
 }

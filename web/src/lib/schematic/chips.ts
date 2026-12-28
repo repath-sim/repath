@@ -168,6 +168,8 @@ export interface ChipDef {
 	 * which is the whole reason they are here.
 	 */
 	layout: readonly string[];
+	/** Its two rows of legs are 0.6 in apart, where most packages have 0.3 in. */
+	wide?: boolean;
 	/** What is inside, written against the pin names above. */
 	blocks: readonly ChipBlock[];
 	/**

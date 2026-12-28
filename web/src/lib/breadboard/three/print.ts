@@ -16,7 +16,7 @@ import { circuitBoard, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
 import { INKS } from './inks';
-import { LABEL_BOX, LABEL_SHEET, MARKS, MARK_INK, VOLTS, VOLTS_EM, voltsCell } from './labels';
+import { LABEL_BOX, LABEL_SHEET, MARKS, MARK_INK, NAME_EM, PACKAGED, VOLTS, VOLTS_EM, nameCell, voltsCell } from './labels';
 import { BOARD_PRINT_SIZE, NUMBERS } from './models/board';
 import { NAME_STRIP, holderSheet, mountingHoles } from './models/holder';
 
@@ -107,6 +107,21 @@ function fitted(ctx: CanvasRenderingContext2D, text: string, x: number, y: numbe
 	const wide = ctx.measureText(text).width;
 	if (wide > width) ctx.font = `${weight} ${(size * width) / wide}px ${DEFAULT_FAMILY}`;
 	ctx.fillText(text, x, y);
+}
+
+/** The names of the chips, each in its cell, on nothing. */
+export function chipNamesCanvas(): HTMLCanvasElement {
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = LABEL_SHEET;
+	const ctx = canvas.getContext('2d')!;
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.fillStyle = MARK_INK;
+	[...PACKAGED.values()].forEach((name, i) => {
+		const { x, y, w } = nameCell(i);
+		fitted(ctx, name, x, y + 0.04 * NAME_EM, w, NAME_EM, 600);
+	});
+	return canvas;
 }
 
 /** Every label a part has, each at its place on one sheet, on nothing where there is no paint. */
