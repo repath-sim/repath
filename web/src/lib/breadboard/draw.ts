@@ -33,7 +33,7 @@ import { COLUMNS, HOLES, PITCH, STRIPS, holeOffset, stripOf, type Board, type St
 import { diodeCase } from './diode';
 import { dipOf, packageOf, type Dip } from './dip';
 import { crackAcross, displayOf, displayOutline, type Display } from './displays';
-import { boardPlace, footprintFor, liesUnder } from './footprints';
+import { boardPlace, caseKind, footprintFor, liesUnder, to220Print, to92Print } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
 import type { InstrumentReading } from '../meter';
@@ -549,7 +549,8 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 	const legs = legPoints(view.table, placement, instance);
 	if (!legs) return;
 	const fault = partMark(view, instance.id);
-	switch (instance.kind) {
+	const cased = caseKind(instance);
+	switch (cased) {
 		case 'probe':
 			return drawProbe(painter, instance, legs[0], fault, row);
 		case 'resistor':
@@ -566,15 +567,10 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 			return drawButton(painter, instance, legs, fault);
 		case 'potentiometer':
 			return drawPot(painter, instance, legs, fault);
-		case 'temperature':
-			return drawTo92(painter, instance, String(instance.params.part), legs, fault);
-		case 'npn':
-		case 'pnp':
-		case 'nmos':
-		case 'pmos':
-			return drawTo92(painter, instance, instance.kind.toUpperCase(), legs, fault);
+		case 'to92':
+			return drawTo92(painter, instance, to92Print(instance), legs, fault);
 	}
-	if (caseOf(instance.kind)) return drawCase(painter, instance, legs, fault);
+	if (caseOf(cased)) return drawCase(painter, instance, legs, fault);
 	if (isCarried(instance.kind)) return drawCarrier(painter, instance, legs, fault);
 	const display = displayOf(instance.kind);
 	if (display) return drawDisplay(painter, instance, display, legs, fault);
@@ -979,7 +975,8 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 	if (holder && shape) return boxBody({ ...shape, x: holder.x + shape.x, y: holder.y + shape.y });
 	const legs = placement && legPoints(table, placement, instance);
 	if (!legs) return null;
-	switch (instance.kind) {
+	const cased = caseKind(instance);
+	switch (cased) {
 		case 'probe':
 			return probeBody(table, instance, legs[0], scale);
 		case 'resistor': {
@@ -1013,16 +1010,12 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 			return boxBody(around(legs, BUTTON_PAD));
 		case 'potentiometer':
 			return boxBody(squareOver(legs, TRIMMER.side));
-		case 'temperature':
-		case 'npn':
-		case 'pnp':
-		case 'nmos':
-		case 'pmos':
+		case 'to92':
 			return roundBody(centre(around(legs, 0)), TO92.radius, legs);
 	}
-	if (caseOf(instance.kind)) {
-		const outlines = caseOutlines(instance.kind, legs);
-		const { at } = casePlace(instance.kind, legs);
+	if (caseOf(cased)) {
+		const outlines = caseOutlines(cased, legs);
+		const { at } = casePlace(cased, legs);
 		return {
 			bounds: around([...outlines.flat(), ...legs], 0),
 			hit: (p, tolerance) =>
@@ -1080,21 +1073,22 @@ function drawTo92(painter: Painter, instance: Instance, print: string, legs: rea
 
 /** A part in a case of its own from above, as it is with no run, or as `state` says. */
 function drawCase(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null, state = atRest(instance)): void {
-	const { at, angle } = casePlace(instance.kind, legs);
+	const cased = caseKind(instance);
+	const { at, angle } = casePlace(cased, legs);
 	drawLegs(painter, at, legs);
-	const outlines = caseOutlines(instance.kind, legs);
+	const outlines = caseOutlines(cased, legs);
 	const marks = caseMarks(instance, state);
 	painter.transformed(at, angle, () => {
 		// Twice as wide as it is seen: the half inside is under what is drawn next.
-		for (const outline of caseOf(instance.kind)!.outlines) painter.strokePath(outlinePath(outline), { color: fault ?? '#0f1013', width: fault ? 4 : 2 });
+		for (const outline of caseOf(cased)!.outlines) painter.strokePath(outlinePath(outline), { color: fault ?? '#0f1013', width: fault ? 4 : 2 });
 		for (const mark of marks) {
 			if (mark.shape === 'outline') painter.fillPath(outlinePath(mark.points), { color: mark.fill });
 			else if (mark.shape === 'line') painter.polyline(mark.points.map(({ x, y }) => ({ x: x * MM, y: y * MM })), { color: mark.colour, width: px(painter, mark.width * MM) });
 		}
 	});
-	// Print is kept the right way up, as a chip's is. A regulator turned a quarter has the room for its pins and not
+	// Print is kept the right way up, as a chip's is. A TO-220 turned a quarter has the room for its pins and not
 	// for its number, which goes with its name.
-	const number = instance.kind === 'regulator' && Math.abs(Math.round(angle)) % 180 === 90 ? String(instance.params.part) : null;
+	const number = cased === 'regulator' && Math.abs(Math.round(angle)) % 180 === 90 ? to220Print(instance).name : null;
 	for (const mark of marks) {
 		if (mark.shape !== 'text' || mark.text === number) continue;
 		const size = mark.size * MM * painter.viewport.scale;

@@ -6,6 +6,8 @@ import { entryRefusal } from '$lib/entry';
 import { searchParts, BUILT_IN } from '$lib/parts/library';
 import {
 	DIODE_PRESETS,
+	TRANSISTORS,
+	transistorPreset,
 	REGULATOR_PRESETS,
 	chipOf,
 	defaultParams,
@@ -123,6 +125,7 @@ export const settable = (kind: string): ParamDef[] => definitionOf(kind).params.
 export function presetOf(kind: string, params: Params): Params {
 	if (kind === 'diode') return DIODE_PRESETS[String(params.model)] ?? {};
 	if (kind === 'regulator') return REGULATOR_PRESETS[String(params.part)] ?? {};
+	if (Object.hasOwn(TRANSISTORS, kind)) return transistorPreset(kind, String(params.part));
 	return {};
 }
 

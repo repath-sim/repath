@@ -13,7 +13,7 @@ import { caseOf, caseOutlines } from './cases';
 import { diodeCase } from './diode';
 import { packageOf } from './dip';
 import { displayOf } from './displays';
-import { boardPlace } from './footprints';
+import { boardPlace, caseKind } from './footprints';
 import { circuitBoard, lookOf } from './modules';
 
 /** One millimetre in table units: a pitch is a tenth of an inch. */
@@ -129,7 +129,8 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 	if (legs.length < 2) return null;
 	const [first, last] = [legs[0], legs[legs.length - 1]];
 	const centre = mean(legs);
-	switch (part.kind) {
+	const cased = caseKind(part);
+	switch (cased) {
 		case 'battery':
 			return null;
 		case 'resistor':
@@ -152,11 +153,7 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 			return { outlines: [rect(centre, BUTTON.side, BUTTON.side)], from: BUTTON.clear, to: BUTTON.clear + BUTTON.height + BUTTON.plate + BUTTON.cap.height };
 		case 'potentiometer':
 			return { outlines: [rect(centre, TRIMMER.side, TRIMMER.side)], from: TRIMMER.clear, to: TRIMMER.clear + TRIMMER.height + TRIMMER.shaft.height };
-		case 'temperature':
-		case 'npn':
-		case 'pnp':
-		case 'nmos':
-		case 'pmos': {
+		case 'to92': {
 			const { way } = span(first, last);
 			return {
 				outlines: [about(centre, flangeOutline(TO92.radius, TO92.flat, { x: -way.y, z: way.x }))],
@@ -165,8 +162,8 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 			};
 		}
 	}
-	const own = caseOf(part.kind);
-	if (own) return { outlines: caseOutlines(part.kind, legs), from: own.from * MM, to: own.to * MM };
+	const own = caseOf(cased);
+	if (own) return { outlines: caseOutlines(cased, legs), from: own.from * MM, to: own.to * MM };
 	const pack = packageOf(part.kind);
 	if (pack) {
 		const { at, rotation } = boardPlace(legs);

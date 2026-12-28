@@ -33,7 +33,7 @@ import { powered } from './powered';
 import { later } from '../i18n';
 import { contactControl, restingContact } from './contacts';
 import { BARS, DIGITS, ledDiodeModel, ledModelAt, ledRating, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS, spareColour } from './led';
-import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey } from './model';
+import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey, ZENERS } from './model';
 import { LCD_KIND, LCD_LEGS, LCD_PULL_UP, lcdAddress } from './lcd';
 import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
 import { LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
@@ -286,14 +286,19 @@ function withCard(
  * be described without waiting for it to be added to a list.
  */
 function diodeModel(instance: Instance): Record<string, unknown> {
-	const kind = str(instance, 'model', 'silicon');
+	const n = num(instance, 'n', 1.752);
+	const rs = num(instance, 'rs', 0.568);
+	// The engine's breakdown voltage is at 1 mA, and a data sheet's at its test
+	// current: what the junction and the series resistance add between is taken off.
+	const test = Math.max(num(instance, 'izt', 1e-3), 1e-3);
+	const above = n * 0.025865 * Math.log(test / 1e-3) + (test > 1e-3 ? test * rs : 0);
 	return {
 		is: num(instance, 'is', 2.52e-9),
-		n: num(instance, 'n', 1.752),
-		rs: num(instance, 'rs', 0.568),
+		n,
+		rs,
 		cj0: num(instance, 'cj0', 4e-12),
 		tt: num(instance, 'tt', 5e-9),
-		bv: kind === 'zener' ? Math.abs(num(instance, 'breakdown', 5.1)) : null,
+		bv: ZENERS.includes(str(instance, 'model', 'silicon')) ? Math.abs(num(instance, 'breakdown', 5.1)) - above : null,
 		temp: 300.15,
 		...flicker(instance)
 	};
@@ -2936,8 +2941,10 @@ function compileFresh(
 				const collector = `${name}__c`;
 				const emitter = `${name}__e`;
 				const volts = num(instance, 'voltage', 5);
-				const headroom = Math.max(num(instance, 'dropout', 2) - 0.2, 0);
 				const limit = Math.max(num(instance, 'limit', 1.5), 1e-3);
+				// A dropout given at a load includes what the sense resistor below drops there.
+				const sensed = (num(instance, 'dropout_at', 0) * 0.7) / limit;
+				const headroom = Math.max(num(instance, 'dropout', 2) - 0.2 - sensed, 0);
 				// The pass device is a Darlington on the real parts, so it is one here:
 				// a gain in the thousands, which a few milliamps of drive can turn fully
 				// on — and which the limiter can take away again without a fight.

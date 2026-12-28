@@ -8,7 +8,7 @@ import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
 import { BPW34_CASE, BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, SLIDE, TO220, atRest, caseOf, casePlace, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium } from '../../cases';
-import { regulatorPrint } from '../../footprints';
+import { caseKind, to220Print } from '../../footprints';
 import { INKS } from '../inks';
 import { MARK_INK, nameLabel } from '../labels';
 import { SKIN, moved, shadow, slab, turnTo, turned, upright, type Piece } from '../pieces';
@@ -58,7 +58,7 @@ function word(text: string, em: number, at: Vec3, face?: Vec2): Piece[] {
 
 /** Each case in its own frame, standing on y = 0. */
 function modelled(instance: Instance): Piece[] {
-	switch (instance.kind) {
+	switch (caseKind(instance)) {
 		case 'switch':
 		case 'spdt': {
 			const { length, width, clear, slot, knob } = SLIDE;
@@ -189,7 +189,7 @@ function modelled(instance: Instance): Piece[] {
 			const { width, front, back, tab, clear, plastic, hole } = TO220;
 			const top = clear + TO220.height;
 			const half = width / 2;
-			const print = regulatorPrint(String(instance.params.part));
+			const { name, legs: print } = to220Print(instance);
 			const eye = Array.from({ length: 16 }, (_, i) => ({ x: hole * MM * Math.cos((i * Math.PI) / 8), y: (hole * Math.sin((i * Math.PI) / 8) - (top - 2.8)) * MM }));
 			return [
 				gloss({
@@ -200,8 +200,8 @@ function modelled(instance: Instance): Piece[] {
 					colour: INKS.steel
 				}),
 				block([-half, half], [back + tab - 0.05, front], [clear, clear + plastic], BOARD_COLOURS.chip, 0.35),
-				...word(String(instance.params.part), 2.3, [0, clear + 5.6, front], { x: 0, y: 1 }),
-				// Its pins, over the legs: which is which is not the same from one family to the next.
+				...word(name, 2.3, [0, clear + 5.6, front], { x: 0, y: 1 }),
+				// Its pins, over the legs: which is which is not the same from one number to the next.
 				...print.flatMap((text, i) => word(text, 1.1, [(i - 1) * 2.54, clear + 1.3, front], { x: 0, y: 1 }))
 			];
 		}
@@ -290,9 +290,10 @@ function stamped(kind: string, plugged: (i: number) => boolean): Piece[] | null 
 
 /** A part in a case of its own on its legs, given in its footprint's order. Empty for a kind that has none. */
 export function casePieces(instance: Instance, legs: readonly LegPoint[]): Piece[] {
-	const own = caseOf(instance.kind);
+	const cased = caseKind(instance);
+	const own = caseOf(cased);
 	if (!own || legs.length < 2) return [];
-	const place = casePlace(instance.kind, legs.map((l) => ({ x: l.at[0], y: l.at[2] })));
+	const place = casePlace(cased, legs.map((l) => ({ x: l.at[0], y: l.at[2] })));
 	const held = legs.filter((l) => l.plugged);
 	const surface = Math.max(...(held.length > 0 ? held : legs).map((l) => l.at[1]));
 	const set = (piece: Piece): Piece => {
@@ -306,7 +307,7 @@ export function casePieces(instance: Instance, legs: readonly LegPoint[]): Piece
 	};
 
 	const wires = (): Piece[] => {
-		const { at, high } = entries(instance.kind, legs.length);
+		const { at, high } = entries(cased, legs.length);
 		return legs.map((l, i) => {
 			const { x, y: z } = onCase(place, at[i]);
 			const top = surface + high * MM + INTO;
@@ -317,7 +318,7 @@ export function casePieces(instance: Instance, legs: readonly LegPoint[]): Piece
 			return leg([[hx, hy, hz], [hx, knee, hz], [x, Math.max(knee, surface + (high - 0.8) * MM), z], [x, top, z]], !l.plugged);
 		});
 	};
-	const stamps = stamped(instance.kind, (i) => legs[i].plugged)?.map(set);
+	const stamps = stamped(cased, (i) => legs[i].plugged)?.map(set);
 
 	return [
 		...(stamps ?? wires()),

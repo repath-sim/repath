@@ -8,7 +8,7 @@
 import { shelve } from './example-shelf';
 import type { Instance, Point, Rotation, Schematic } from './schematic/model';
 import './schematic/every-board';
-import { chipOf, defaultParams, definitionOf, DIODE_PRESETS, NMOS_KP } from './schematic/model';
+import { chipOf, defaultParams, definitionOf, DIODE_PRESETS, NMOS_KP, transistorPreset } from './schematic/model';
 import { SEGMENTS } from './schematic/led';
 import { intelHex } from './schematic/firmware';
 import {
@@ -2561,6 +2561,59 @@ export const EXAMPLES: Example[] = [
 
 			return build(parts, wires);
 		}
+	},
+
+	{
+		id: 'uno-logic-level',
+		name: 'Logic-level MOSFET',
+		description:
+			'Pin 13 gives 5 V to the gates of two MOSFETs. Each one switches a 12 V 55 W lamp. The IRLZ44N is logic level: its lamp comes fully on. The IRF520 is made for 10 V on its gate: at 5 V it passes about 2 A, its lamp stays dim, and most of the heat stays in the MOSFET.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 500,
+						y: 400,
+						params: { firmware: intelHex(BLINK_PROGRAM.flatMap(([words]) => words)), sketch: BLINK_SKETCH }
+					},
+					{ kind: 'supply', name: 'PWR1', x: 550, y: -50, params: { voltage: 12 } },
+					{ kind: 'lamp', name: 'LP1', x: 550, y: 0, rotation: 90, params: { voltage: 12, power: 55 } },
+					{ kind: 'nmos', name: 'M1', x: 540, y: 80, params: { part: 'IRF520', ...transistorPreset('nmos', 'IRF520') } },
+					{ kind: 'ground', name: 'GND1', x: 550, y: 140 },
+					{ kind: 'supply', name: 'PWR2', x: 690, y: -50, params: { voltage: 12 } },
+					{ kind: 'lamp', name: 'LP2', x: 690, y: 0, rotation: 90, params: { voltage: 12, power: 55 } },
+					{ kind: 'nmos', name: 'M2', x: 680, y: 80, params: { part: 'IRLZ44N', ...transistorPreset('nmos', 'IRLZ44N') } },
+					{ kind: 'ground', name: 'GND2', x: 690, y: 140 },
+					{ kind: 'probe', name: 'GATE', x: 400, y: 150 },
+					{ kind: 'probe', name: 'IRF520', x: 580, y: 40 },
+					{ kind: 'probe', name: 'IRLZ44N', x: 720, y: 40 }
+				],
+				[
+					// Pin 13 to both gates.
+					[400, 190, 400, 170],
+					[400, 170, 400, 150],
+					[400, 170, 490, 170],
+					[490, 170, 620, 170],
+					[490, 170, 490, 80],
+					[490, 80, 510, 80],
+					[620, 170, 620, 80],
+					[620, 80, 650, 80],
+					// Each lamp from 12 V down to a drain, and each source to ground.
+					[550, -40, 550, -30],
+					[550, 30, 550, 40],
+					[550, 40, 550, 50],
+					[550, 40, 580, 40],
+					[550, 110, 550, 130],
+					[690, -40, 690, -30],
+					[690, 30, 690, 40],
+					[690, 40, 690, 50],
+					[690, 40, 720, 40],
+					[690, 110, 690, 130]
+				]
+			)
 	},
 
 	{
