@@ -24,7 +24,6 @@ megabytes of one, and the plugin installs from a repository of it with two
 commands.
 ([#LAYOUTPR](https://github.com/repath-sim/repath/pull/LAYOUTPR))
 
-
 ### 28 December 2026 — Schematics an assistant wrote, made to be read
 
 **A schematic from `write_circuit` is laid out around what the parts join.** A
@@ -32,6 +31,12 @@ chip stands among its parts with short wires to them, supplies are above and
 grounds below, and names replace wires only where a wire would not do. The names
 stay readable at the size a circuit opens at. The circuit itself is the same.
 ([#LAYOUTPR](https://github.com/repath-sim/repath/pull/LAYOUTPR))
+
+### 28 December 2026 — A circuit of thousands of parts no longer holds up an agent
+
+**The command line and the plugin read a large file in a moment.** One of 4,000
+parts took 22 seconds to check, and a server for agents answered nothing else
+meanwhile. It now takes less than one. ([#243](https://github.com/repath-sim/repath/pull/243))
 
 ### 28 December 2026 — A DS18B20 digital thermometer, and the libraries that read it
 
