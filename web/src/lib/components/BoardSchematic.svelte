@@ -17,7 +17,7 @@
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter } from '$lib/canvas';
 	import { createFlowPlayer, operatedAt } from '$lib/schematic/player';
-	import { isActuatedAt, isClosedAt } from '$lib/schematic/contacts';
+	import { isActuatedAt, isClosedAt, isHighAt } from '$lib/schematic/contacts';
 	import { drawGrid, drawSchematic, readTheme, setCurrentTheme, type SchematicView, type Theme } from '$lib/schematic/draw';
 	import { drawDynamic, tick, type DynamicView } from '$lib/schematic/dynamic';
 	import { prepareFlow } from '$lib/schematic/flow';
@@ -110,6 +110,7 @@
 		const next = new Map<string, boolean>();
 		if (time !== null) {
 			for (const instance of app.schematic.instances) {
+				if (instance.kind === 'toggle') next.set(instance.id, isHighAt(instance, time, app.operationsOf(instance.id)));
 				if (CONTACTS.has(instance.kind)) next.set(instance.id, isActuatedAt(instance, time, app.operationsOf(instance.id)));
 			}
 		}

@@ -178,8 +178,9 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 		const { at, rotation } = boardPlace(legs);
 		const { x, y, w, h } = carrier.board;
 		const turn = rotation === 180 ? -1 : 1;
+		// From the breadboard up: a diode would go in under it, and not be seen.
 		const high = part.kind === 'toggle' ? TOGGLE.body.height + TOGGLE.knob.height : 1.3 * MM;
-		return { outlines: [rect({ x: at.x + turn * (x + w / 2), y: at.y + turn * (y + h / 2) }, w, h)], from: 2.5 * MM, to: 4.1 * MM + high };
+		return { outlines: [rect({ x: at.x + turn * (x + w / 2), y: at.y + turn * (y + h / 2) }, w, h)], from: 0, to: 4.1 * MM + high };
 	}
 	const over = circuitBoard(part.kind)?.over;
 	if (!over) return null;

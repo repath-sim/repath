@@ -17,6 +17,32 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Every part of a schematic has a place on the breadboard
+
+**What no maker sells in a package now comes on a small plug-in board**: a
+single gate, an ideal op-amp, voltage, current and controlled sources, a logic
+clock, a logic toggle, and the subcircuits you import. The symbol is printed on
+it, in the symbol standard you draw in, with a name by each pin. A source and a
+clock show what they are set to. It is the same part as in a schematic, with no
+supply pins; the hole under the pointer says that it is ideal.
+
+**Flip a logic toggle on the board** with a click or a tap while the circuit
+runs. A gate with one more input gets a new board, and what was wired to each
+pin stays wired to it, with a jumper where it moved. So does a subcircuit
+imported again with other pins.
+
+**Real chips come first.** A search for "nand" on a board shows the 7400 before
+the ideal gate.
+
+**Every schematic example now becomes a breadboard**, and so does a drawing
+with a source the generator cannot give, or an op-amp with no supply. Gates
+still go into real chips, a toggle into a switch and a clock into the
+generator; the plug-in boards are for the rest.
+
+Also fixed: on a schematic, the digit of a logic toggle did not change when it
+was flipped in a run.
+([#224](https://github.com/repath-sim/repath/pull/224))
+
 ### 28 December 2026 — Breadboards that clip together
 
 **Add a second board, or a third, as on a bench.** A "+" at the right and at
@@ -38,8 +64,7 @@ boards: `2/c12` is hole c12 of the second one.
 
 **A drawing with a logic clock can become a board**: the clock is the signal
 generator, as a square wave. The generator has a new "Delay" for a square, so
-it first rises when the clock did. A logic toggle becomes a changeover switch once
-that switch plugs into the board. A part that has no board shape is now said by
+it first rises when the clock did. A logic toggle becomes a changeover switch. A part that has no board shape is now said by
 kind, "Logic toggle (A, B)", not by its names alone.
 ([#222](https://github.com/repath-sim/repath/pull/222))
 

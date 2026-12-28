@@ -57,13 +57,13 @@ export function openCircuit(
 	freshId: () => string
 ): OpenedCircuit {
 	const { schematic } = parsed;
+	// Definitions before instances, because the board and the loop below ask the
+	// catalog what every part is and an imported one would not be there yet.
+	const subcircuits = schematic.subcircuits ?? [];
+	registerSubcircuits({ instances: [], wires: [], subcircuits });
 	// Asked of the board as the file has it, before anything is re-keyed.
 	const refused = parsed.breadboard && breadboardRefusal(schematic, parsed.breadboard);
 	if (refused) throw new Error(t('Cannot open the file: {reason}', { reason: refused }));
-	// Definitions before instances, because the loop below asks the catalog what
-	// every part is and an imported one would not be there yet.
-	const subcircuits = schematic.subcircuits ?? [];
-	registerSubcircuits({ instances: [], wires: [], subcircuits });
 	// A block's insides keep their own ids: they name nothing outside the
 	// definition, and the ports inside it refer to them.
 	const blocks: BlockDef[] = (schematic.blocks ?? []).map((block) => ({

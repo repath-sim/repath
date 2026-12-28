@@ -90,10 +90,12 @@ export const knobAt = (high: boolean): number => ((high ? 1 : -1) * TOGGLE.trave
 /** What is printed by the pins whose names in the catalog are words. */
 const PRINT: Readonly<Record<string, string>> = { plus: '+', minus: '−', qn: 'Q̅' };
 
-/** A name cut to the room between two pins. */
-function cut(name: string): string {
+/** Names cut to the room between two pins: to their ends where two would be the same by their starts, as those of a numbered port are. */
+function cut(names: readonly string[]): Map<string, string> {
 	const most = Math.floor((PITCH - 1) / (0.8 * LETTER * NAME_SIZE));
-	return name.length > most ? `${name.slice(0, most - 1)}…` : name;
+	const start = (name: string) => (name.length > most ? `${name.slice(0, most - 1)}…` : name);
+	const same = (name: string) => names.some((other) => other !== name && start(other) === start(name));
+	return new Map(names.map((name) => [name, name.length > most && same(name) ? `…${name.slice(1 - most)}` : start(name)]));
 }
 
 /** The size a name is set in: smaller for one that would only just touch its neighbour. */
@@ -101,7 +103,8 @@ export const nameSize = (print: string): number => Math.min(NAME_SIZE, (PITCH - 
 
 function build(kind: string, pins: readonly PinDef[]): Carrier {
 	const own = kind.startsWith(SUBCIRCUIT_PREFIX);
-	const print = (name: string) => (own ? cut(name) : (PRINT[name] ?? name.toUpperCase()));
+	const short = own ? cut(pins.map(({ name }) => name)) : null;
+	const print = (name: string) => (short ? short.get(name)! : (PRINT[name] ?? name.toUpperCase()));
 	const leg = ({ name }: PinDef, x: number, y: number): CarrierPin => ({ name, pin: name, x: x * PITCH, y: y * PITCH, print: print(name) });
 	if (pins.length <= 3) {
 		// Two legs are two holes apart: under the ends of the board, with a strip between them.
