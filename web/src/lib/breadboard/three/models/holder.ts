@@ -322,7 +322,7 @@ export function holderPieces(instance: Instance, at: Point): Piece[] {
 }
 
 /** The plastic a row of pins is held in, under the board it is soldered to. */
-const PIN_STRIP = 2.5 * MM;
+export const PIN_STRIP = 2.5 * MM;
 
 /** A board that is plugged in: on its two strips of pins, over the holes its legs are in. */
 export function pluggedPieces(instance: Instance, legs: readonly LegPoint[]): Piece[] {

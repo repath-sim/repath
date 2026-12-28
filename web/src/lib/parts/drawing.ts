@@ -2,6 +2,7 @@ import { BLOCK_PREFIX, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
 import { blockPorts } from '$lib/schematic/blocks';
 import { listed, t } from '$lib/i18n';
 import type { App } from '$lib/state.svelte';
+import { idealNote } from '$lib/breadboard/carriers';
 import { onBoard } from '$lib/breadboard/edit';
 import { BUILT_IN, partName, searchParts, type PartEntry } from './library';
 
@@ -43,12 +44,19 @@ export function drawingParts(app: App): PartEntry[] {
 
 /**
  * Every part that can be placed right now. On a breadboard that is only the
- * parts that have a shape to plug in, and the Uno, which sits beside it.
+ * parts that have a shape to plug in, and the Uno, which sits beside it. A
+ * block has none: it is a piece of a drawing.
  */
 export function allParts(app: App): PartEntry[] {
-	if (app.onBoard) return BUILT_IN.filter((part) => onBoard(part.kind));
+	if (app.onBoard) return [...BUILT_IN, ...drawingParts(app)].filter((part) => onBoard(part.kind));
 	return [...BUILT_IN, ...drawingParts(app)];
 }
+
+/** What a search puts behind the rest: on a breadboard, an ideal part behind the real ones that do the same. */
+export const behindReal =
+	(app: App) =>
+	(part: PartEntry): boolean =>
+		app.onBoard && idealNote(part.kind) !== null;
 
 /** What a list of parts says of a search that found none: on a breadboard, the part it is that has no shape for one. */
 export function noMatch(app: App, query: string): string {

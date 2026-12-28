@@ -2,9 +2,9 @@
  * How a catalog part sits in a breadboard: its physical legs, the pin each
  * one is, and how far apart they may be.
  *
- * A part with no footprint is not offered on the board. Ideal sources, gate
- * symbols, blocks and imported subcircuits have no physical shape and stay on
- * the schematic.
+ * A part with no footprint is not offered on the board. What has no package of
+ * its own, a gate, a source, an imported subcircuit, is on a carrier
+ * (`carriers.ts`). Blocks and the symbols of connections stay on the schematic.
  *
  * Two legs that name the same pin are joined inside the part, as a board's
  * three GND pins are. That is the push button: four legs in two pairs, so
@@ -12,8 +12,9 @@
  */
 
 import type { BoardShape } from '../schematic/chips';
-import { boardHole, chipOf, definitionFor, type Instance, type Point, type Rotation } from '../schematic/model';
+import { boardHole, chipOf, definitionFor, SUBCIRCUIT_PREFIX, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
+import { carrierOf, isCarried, type Carrier } from './carriers';
 import { packageOf } from './dip';
 import { holderShape, lookOf } from './modules';
 
@@ -199,6 +200,24 @@ function dipFootprint(kind: string): Footprint | undefined {
 	};
 }
 
+const carrierFootprints = new WeakMap<Carrier, Footprint>();
+
+/** A carrier: a leg under each pin of its part, by the pin's name. */
+function carrierFootprint(look: string): Footprint | undefined {
+	const carrier = carrierOf(look);
+	if (!carrier) return undefined;
+	let made = carrierFootprints.get(carrier);
+	if (!made) {
+		const [first] = carrier.pins;
+		made = {
+			legs: carrier.pins.map(({ name, pin }) => ({ name, pin })),
+			shape: { kind: 'rigid', long: true, at: carrier.pins.map(({ x, y }) => ({ col: (x - first.x) / PITCH, row: (y - first.y) / PITCH })) }
+		};
+		carrierFootprints.set(carrier, made);
+	}
+	return made;
+}
+
 /**
  * How a part of this look (`lookOf`) sits in holes, or undefined if it cannot
  * go on a board. A kind alone is as it is new: which pin a leg is can depend
@@ -211,7 +230,8 @@ export function footprintOf(look: string): Footprint | undefined {
 	const [, regulator] = /^regulator-(.+)$/.exec(look) ?? [];
 	const made = regulator ? to220(regulator) : (boardFootprint(look) ?? dipFootprint(look));
 	if (made) madeFootprints.set(look, made);
-	return made;
+	// Not kept by its look: a subcircuit imported again has other pins under the same one.
+	return made ?? carrierFootprint(look);
 }
 
 /** How this part sits in holes: each leg on the pin it has with the values the part has. */
@@ -220,6 +240,7 @@ export const footprintFor = (part: Pick<Instance, 'kind' | 'params'>): Footprint
 /** A leg as it is called: its name, and for one that is numbered what it is, `1 (IN)`. */
 export function legLabel(part: Pick<Instance, 'kind' | 'params'>, leg: string): string {
 	if (part.kind === 'regulator') return `${leg} (${regulatorPrint(String(part.params.part))[Number(leg) - 1]})`;
+	if (isCarried(part.kind)) return part.kind.startsWith(SUBCIRCUIT_PREFIX) ? leg : (carrierOf(lookOf(part))?.pins.find(({ name }) => name === leg)?.print || leg);
 	const pin = footprintFor(part)?.legs.find(({ name }) => name === leg)?.pin;
 	return part.kind === 'transformer' && pin ? `${leg} (${pin.toUpperCase()})` : leg;
 }

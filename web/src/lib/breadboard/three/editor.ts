@@ -24,7 +24,7 @@ import type { BoardTool, PointAt } from '../tools';
 import { OrbitRig, planeHit, unitAt } from './camera';
 import { heldHeight, readAt } from './hands';
 import { beginTouch, stepTouch, type TouchGesture } from './touch';
-import { holeUnder } from './look';
+import { holeUnder, pinUnder } from './look';
 import { pickRay, reachAt, type Picked, type PickInput } from './pick';
 
 /** Radians of orbit for a pixel of drag. */
@@ -131,7 +131,7 @@ export class Editor3D {
 	hoverAt(screen: Vec2): void {
 		const input = this.host.input();
 		const picked = input && this.pick(screen);
-		const hole = input && picked ? holeUnder(picked.pick, input.breadboard, picked.hidden) : null;
+		const hole = input && picked ? (holeUnder(picked.pick, input.breadboard, picked.hidden) ?? pinUnder(picked.front, input.schematic, input.breadboard)) : null;
 		this.host.hover(hole ? { ...hole, net: this.host.netOf(holeKey(hole.on, hole.hole)), screen } : null);
 	}
 

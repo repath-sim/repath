@@ -253,6 +253,29 @@ it takes, the flat drawing and the 3D model all read from there.
 - **What a run does to it is a `CaseState`**: thrown, or burnt. A lamp lights as
   an LED does, by `lampLevel`, which the schematic uses too.
 
+What is sold in no package is on a **carrier** (`carriers.ts`): a small circuit
+board on pins, with the part's symbol and the names of its pins printed on it.
+Gates, NOT, buffer, tri-state, D flip-flop, the ideal op-amp, the four sources,
+the clock, the toggle, and every imported subcircuit.
+
+- **Two or three pins are one row**, along the near edge; the board lies back
+  over the channel, short of row g. **More are two rows**, in e and g: what is at
+  the left of the symbol near, what is at its right far.
+- **One pin has a second leg on no pin** (`NC`), so the board stands and says
+  which way it lies.
+- **A gate's look has its count of inputs**, `nand-3`, two to four. Another count
+  is another carrier, and so is a subcircuit imported again. The part is plugged
+  in again as near as there is room, and each pin stays joined to what it was, by
+  its name, with a jumper where it left the strip (`relay.ts`). With no room,
+  the change is refused.
+- **Long names are cut** to the width between two holes, to their ends where
+  their starts are the same: `PORT_1` and `PORT_2` are `…_1` and `…_2`.
+- **There are no supply pins**, as there are none on the symbol. The readout by a
+  pin says "ideal, no supply pins".
+- **Nothing goes under one**, however thin: it would not be seen.
+- **A block is not on a carrier.** It is a drawing that is opened and changed in
+  place, which a board has no room for. "Make a breadboard" opens it out.
+
 ## Placement
 
 A part on the board is the same `Instance` the schematic uses: id, kind, name,
@@ -374,7 +397,9 @@ still reported as floating, since that check reads legs, not nets. The ground
 exists only in the lowered schematic, never in the document, so a battery on
 a schematic is untouched and still needs a ground drawn. The board says so on
 the strip the lead is in ("0 V: BT1 -"). With several batteries and no Uno,
-the first one placed is the reference. A battery whose minus net is joined to
+the first one placed is the reference. With no battery and no generator it is
+the minus of the first voltage source on a carrier, then of the first current
+source (`referenceSources`). A battery whose minus net is joined to
 the reference by no part at all is a board check of its own ("BT2 is not
 connected to 0 V"): the compile does not catch it, since its ground check is
 for the whole drawing and the solver's gmin gives such a loop a value.
@@ -598,8 +623,8 @@ Each view keeps its own geometry. What they share is the instances (from stage
 
 Risks:
 
-- **Parts with no footprint.** Probes, ideal sources, clocks, gate symbols,
-  blocks and subcircuits exist only on a schematic. They are listed in the
+- **Parts with no footprint.** Probes, the symbols of ground and supply, net
+  labels and blocks exist only on a schematic. They are listed in the
   board's tray as "not on the board", and a document with one of them in its
   circuit cannot have its views agree. That is honest, and it will annoy.
 - **Two sources of truth** is the class of bug this editor has had most of:
@@ -631,6 +656,7 @@ circuit, so a part with no way across is named and nothing changes.
 | A logic toggle | a changeover switch, its common on the net and its throws on the supply and 0 V rails, on the side of the toggle's level |
 | Gates, NOT, buffer, tri-state, D flip-flop | 74xx and 4000-series chips, several to a package, powered from the rails, spare inputs tied off |
 | A boxed block | its parts, named `B1.R1` |
+| What none of these can give: another waveform or a level past the generator's, an op-amp, a controlled source, a subcircuit | itself, on a carrier |
 | Anything else with no footprint | refused, by kind with the names after it, until it has one |
 
 A kind goes across by itself once `footprintOf` gives it a footprint: the
@@ -650,7 +676,7 @@ both.
 
 **What differs in a run.** A battery has 1.5 Ω inside and the generator 50 Ω,
 where a drawing's sources are ideal, and a board's 0 V is an Arduino's GND or
-the minus of the first battery: a circuit with only a negative source has its
+the minus of the first battery or source: a circuit with only a negative source has its
 0 V moved, and the message says so.
 
 **Layout.** Power on the rails along the bottom, every other net in column

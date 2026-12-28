@@ -99,8 +99,10 @@ export function turned(piece: Piece, degrees: number): Piece {
 	const [x, y, z] = piece.at.position;
 	const [half, w] = [-Math.sin(angle / 2), Math.cos(angle / 2)];
 	const [qx, qy, qz, qw] = piece.at.quaternion ?? [0, 0, 0, 1];
+	const { travel } = piece;
 	return {
 		...piece,
+		...(travel && { travel: [travel[0] * cos - travel[2] * sin, travel[1], travel[0] * sin + travel[2] * cos] as Vec3 }),
 		at: {
 			position: [x * cos - z * sin, y, x * sin + z * cos],
 			quaternion: [w * qx + half * qz, w * qy + half * qw, w * qz - half * qx, w * qw - half * qy]

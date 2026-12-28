@@ -39,6 +39,8 @@ import type { MeterReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, lampInk } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
+import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
+import { paintCarrierPrint } from './carrier-print';
 import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, onCase } from './cases';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
@@ -496,6 +498,7 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 			return drawTo92(painter, instance, instance.kind.toUpperCase(), legs, fault);
 	}
 	if (caseOf(instance.kind)) return drawCase(painter, instance, legs, fault);
+	if (isCarried(instance.kind)) return drawCarrier(painter, instance, legs, fault);
 	const display = displayOf(instance.kind);
 	if (display) return drawDisplay(painter, instance, display, legs, fault);
 	const dip = dipOf(instance.kind);
@@ -624,6 +627,29 @@ function drawPlugged(painter: Painter, instance: Instance, legs: readonly Point[
 	const title = shape.art.print[0];
 	const place = transformPoint(title.x, title.y + 0.9 * PITCH, rotation, false);
 	drawName(painter, instance.name, { x: at.x + place.x, y: at.y + place.y }, BOARD_COLOURS.silk);
+}
+
+/** A carrier on its pins: its board covers the holes under it, and what is printed on it is the right way up. */
+function drawCarrier(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null, high = atRest(instance).thrown ?? false): void {
+	const carrier = carrierOf(lookOf(instance));
+	if (!carrier) return;
+	const { board } = carrier;
+	const { at, rotation } = boardPlace(legs);
+	painter.transformed(at, rotation, () => {
+		painter.rect(board, { color: BOARD_COLOURS.carrier }, { color: fault ?? '#1f2640', width: fault ? 2 : 1 });
+		if (instance.kind !== 'toggle') return;
+		const { x, y, body, knob } = TOGGLE;
+		const block = (middle: number, w: number, h: number, color: string) => painter.rect({ x: middle - w / 2, y: y - h / 2, w, h }, { color });
+		block(x, body.w, body.h, BOARD_COLOURS.shell);
+		block(x, body.w - 12, knob.h + 2, BOARD_COLOURS.chip);
+		block(x + knobAt(high), knob.w, knob.h, BOARD_COLOURS.knob);
+	});
+	for (const leg of legs) painter.circle(leg, 3, { color: BOARD_COLOURS.leg });
+	paintCarrierPrint(painter, instance, at, rotation, 15);
+	const { x, y, w, h } = pluggedBounds(board, legs);
+	// Between two rows of holes, below it.
+	const row = Math.max(...legs.map((leg) => leg.y));
+	drawName(painter, instance.name, { x: x + w / 2, y: row + (Math.ceil((y + h - row) / PITCH - 0.3) + 0.5) * PITCH });
 }
 
 /** The box over a plugged board, its USB socket too. */
@@ -905,7 +931,7 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 	}
 	const pack = packageOf(instance.kind);
 	if (pack) return boxBody(around([{ x: -pack.length / 2, y: -pack.width / 2 }, { x: pack.length / 2, y: pack.width / 2 }].map((p) => turnedAbout(boardPlace(legs), p.x * MM, p.y * MM)), 0));
-	const plugged = circuitBoard(instance.kind)?.body;
+	const plugged = carrierOf(lookOf(instance))?.board ?? circuitBoard(instance.kind)?.body;
 	return plugged ? boxBody(pluggedBounds(plugged, legs)) : null;
 }
 
@@ -985,29 +1011,38 @@ function drawCase(painter: Painter, instance: Instance, legs: readonly Point[], 
 export const WAVES: readonly number[] = [8 * MM, 10.4 * MM];
 export const WAVE_SWEEP = Math.PI / 2;
 
-/** What a run changes in a case: a knob moved over, a fuse blown, a lamp lit, a buzzer sounding. */
-function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, instance: Instance, legs: readonly Point[]): void {
+/** The jumpers over a part, again, after a run has painted it: they are over that too. */
+function drawJumpersOver(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance): void {
+	const face = partBody(view.table, placement, instance)!.bounds;
+	const over = view.breadboard.jumpers.filter((jumper) => passesOver(view.table, jumper, face));
+	if (over.length > 0) painter.within(face, () => over.forEach((jumper) => drawJumper(painter, view, jumper)));
+}
+
+/** What a run changes in a case: a knob moved over, a fuse blown, a lamp lit, a buzzer sounding. True once its body is painted again. */
+function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, instance: Instance, legs: readonly Point[]): boolean {
 	const { at, angle } = casePlace(instance.kind, legs);
 	switch (instance.kind) {
 		case 'switch':
 		case 'spdt': {
 			const thrown = live.pressed.has(instance.id);
-			if (thrown !== atRest(instance).thrown) drawCase(painter, instance, legs, partMark(view, instance.id), { thrown });
-			return;
+			if (thrown === atRest(instance).thrown) return false;
+			drawCase(painter, instance, legs, partMark(view, instance.id), { thrown });
+			return true;
 		}
 		case 'fuse': {
 			const burn = live.burnouts.get(instance.id);
-			if (burn && live.time >= burn.time) drawCase(painter, instance, legs, partMark(view, instance.id), { burnt: true });
-			return;
+			if (!burn || live.time < burn.time) return false;
+			drawCase(painter, instance, legs, partMark(view, instance.id), { burnt: true });
+			return true;
 		}
 		case 'lamp': {
 			const lit = live.showLight ? lampLevel(live.instanceCurrent.get(instance.id) ?? 0, instance.params) : 0;
 			if (lit > 0) drawLight(painter, at, FILAMENT, lit);
-			return;
+			return false;
 		}
 		case BUZZER_KIND: {
 			const tone = toneAt(live.buzzers?.get(instance.name), live.time);
-			if (!tone) return;
+			if (!tone) return false;
 			const waves = new Path2D();
 			for (const radius of WAVES) {
 				for (const side of [0, Math.PI]) {
@@ -1022,8 +1057,10 @@ function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, i
 				painter.strokePath(waves, { color: SOUND, width: 2.5, cap: 'round' });
 			});
 			drawName(painter, toneText(tone.frequency), { x: at.x, y: at.y + 0.5 * BUZZER.radius * MM }, SOUND);
+			return false;
 		}
 	}
+	return false;
 }
 
 /** Each hole tinted with its net's voltage. */
@@ -1063,7 +1100,15 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		const instance = instances.get(placement.part);
 		if (instance && caseOf(instance.kind)) {
 			const legs = legPoints(view.table, placement, instance);
-			if (legs) drawLiveCase(painter, view, live, instance, legs);
+			if (legs && drawLiveCase(painter, view, live, instance, legs)) drawJumpersOver(painter, view, placement, instance);
+			continue;
+		}
+		if (instance?.kind === 'toggle') {
+			const legs = legPoints(view.table, placement, instance);
+			const high = live.pressed.has(instance.id);
+			if (!legs || high === atRest(instance).thrown) continue;
+			drawCarrier(painter, instance, legs, partMark(view, instance.id), high);
+			drawJumpersOver(painter, view, placement, instance);
 			continue;
 		}
 		const display = instance && displayOf(instance.kind);
@@ -1072,10 +1117,7 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		if (!legs) continue;
 		if (display) {
 			drawLamps(painter, live, instance, display, legs);
-			// A jumper over its face is over its light too.
-			const face = partBody(view.table, placement, instance)!.bounds;
-			const over = view.breadboard.jumpers.filter((jumper) => passesOver(view.table, jumper, face));
-			if (over.length > 0) painter.within(face, () => over.forEach((jumper) => drawJumper(painter, view, jumper)));
+			drawJumpersOver(painter, view, placement, instance);
 			continue;
 		}
 		if (instance.kind === 'pushbutton') {

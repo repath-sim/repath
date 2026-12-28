@@ -9,10 +9,13 @@ import type { Rect } from '../../canvas/geometry';
 import { DEFAULT_FAMILY, Painter } from '../../canvas/painter';
 import { Viewport } from '../../canvas/viewport';
 import { labelPlacement } from '../../schematic/draw';
+import type { Instance } from '../../schematic/model';
 import { boardSymbol, symbolGeometry } from '../../schematic/symbols';
 import { BOARD_COLOURS } from '../colours';
 import { PITCH } from '../board';
-import { circuitBoard, moduleOf } from '../modules';
+import { paintCarrierPrint } from '../carrier-print';
+import { carrierOf } from '../carriers';
+import { circuitBoard, lookOf, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
 import { INKS } from './inks';
@@ -32,8 +35,8 @@ export const TEXTURE_LIMIT = 4096;
 const PIN_PRINT = 1.12;
 
 /** A canvas over a rectangle of the table or of a symbol, and a painter in its units on it. */
-export function sheet(over: Rect, limit = TEXTURE_LIMIT): { canvas: HTMLCanvasElement; painter: Painter } {
-	const scale = Math.min(DETAIL, limit / over.w, limit / over.h);
+export function sheet(over: Rect, limit = TEXTURE_LIMIT, detail = DETAIL): { canvas: HTMLCanvasElement; painter: Painter } {
+	const scale = Math.min(detail, limit / over.w, limit / over.h);
 	const canvas = document.createElement('canvas');
 	canvas.width = Math.round(over.w * scale);
 	canvas.height = Math.round(over.h * scale);
@@ -98,6 +101,16 @@ export function holderPrintCanvas(kind: string, limit = moduleOf(kind)?.casing ?
 			ctx.restore();
 		}
 	});
+	return canvas;
+}
+
+/** The top of a carrier, from the name its print has. It is small, so it is painted finer than the rest. */
+export function carrierPrintCanvas(print: string): HTMLCanvasElement {
+	const part = JSON.parse(print) as Pick<Instance, 'kind' | 'params'>;
+	const { board } = carrierOf(lookOf(part))!;
+	const { canvas, painter } = sheet(board, TEXTURE_LIMIT, 2 * DETAIL);
+	painter.rect(board, { color: BOARD_COLOURS.carrier });
+	paintCarrierPrint(painter, part, { x: 0, y: 0 });
 	return canvas;
 }
 

@@ -12,6 +12,7 @@
 import { holePoint, PITCH, STRIPS, type Board } from '$lib/breadboard/board';
 import { addAt } from '$lib/breadboard/clip';
 import { bodyOn, clash, covers, type Body } from '$lib/breadboard/bodies';
+import { isCarried } from '$lib/breadboard/carriers';
 import { dipOf, packageOf } from '$lib/breadboard/dip';
 import { restingSteps } from '$lib/breadboard/edit';
 import { NO_PIN, footprintFor, footprintOf, socketsOf } from '$lib/breadboard/footprints';
@@ -79,8 +80,8 @@ const isSocket = (end: End) => end.includes('.');
 const isBoard = ({ kind }: Instance) => Boolean(chipOf(kind)?.board);
 /** What takes the most room goes first. */
 const room = (instance: Instance) => (isBoard(instance) ? 2 : isChip(instance) ? 1 : 0);
-/** A chip, or a display: two rows of legs across the channel. */
-const isChip = ({ kind }: Instance) => packageOf(kind) !== null;
+/** A chip, a display or a carrier: it lies across the channel. */
+const isChip = ({ kind }: Instance) => packageOf(kind) !== null || isCarried(kind);
 /** Columns left clear between two chips, for the parts and the jumpers between them. */
 const BETWEEN_CHIPS = 3;
 const within = (r: Rect, p: Point) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
@@ -206,12 +207,13 @@ class Bench {
 		if (faults.length > start) return;
 
 		if (ask.jumpers) {
-			for (const { name, kind } of loose) {
+			for (const instance of loose) {
+				const { name } = instance;
 				faults.push({
 					code: 'holes_missing',
 					at: `parts.${name}.holes`,
 					message: `With jumpers given, every leg needs its hole. Say where ${name} is, or leave jumpers out.`,
-					valid: footprintOf(kind)!.legs.map((leg) => leg.name)
+					valid: footprintFor(instance)!.legs.map((leg) => leg.name)
 				});
 			}
 			this.plugAsked(ask.jumpers);
@@ -244,10 +246,10 @@ class Bench {
 
 	/** Put a part where the request says. False when it says nothing. */
 	private asked(instance: Instance): boolean {
-		const { name, kind } = instance;
+		const { name } = instance;
 		const given = this.ask.holes.get(name);
 		if (!given || Object.keys(given).length === 0) return false;
-		const footprint = footprintOf(kind)!;
+		const footprint = footprintFor(instance)!;
 		const at = `parts.${name}.holes`;
 		const start = this.faults.length;
 		const holes: Holes = {};
@@ -419,7 +421,7 @@ class Bench {
 		}
 		// A battery is beside the board: only its leads are on it.
 		if (instance.kind !== 'battery' && Object.keys(holes).length > 0) {
-			const body = bodyOf(instance.kind, Object.values(holes), this.offsets);
+			const body = bodyOf(instance, holes, this.offsets);
 			this.bodies.push(body);
 			if (isBoard(instance)) {
 				for (const hole of [...this.stripHoles.values()].flat()) if (within(body, this.spot(hole))) this.hidden.add(hole);
@@ -485,7 +487,7 @@ class Bench {
 	private cost(instance: Instance, holes: Holes, enough: number): number {
 		const footprint = footprintFor(instance)!;
 		const ends = Object.values(holes);
-		const body = bodyOf(instance.kind, ends, this.offsets);
+		const body = bodyOf(instance, holes, this.offsets);
 		// To the left, near the Uno, with room for a jumper to come in.
 		let cost = body.left * 0.1 + (body.left < 3 ? 1 : 0);
 		if (isChip(instance)) {
@@ -595,8 +597,8 @@ class Bench {
 	/** Whether a net is one a red rail is for: a supply of the Uno, or the plus of a battery. */
 	private powers(net: number): boolean {
 		return this.wired.nets[net].pins.some((pin) => {
-			const { kind } = this.instances.get(partOf(pin))!;
-			return pinOf(pin) in (chipOf(kind)?.power?.rails ?? {}) || (kind === 'battery' && pinOf(pin) === 'plus');
+			const { kind, params } = this.instances.get(partOf(pin))!;
+			return pinOf(pin) in (chipOf(kind)?.power?.rails ?? {}) || ((kind === 'battery' || (kind === 'vsource' && params.waveform === 'dc')) && pinOf(pin) === 'plus');
 		});
 	}
 
@@ -829,17 +831,18 @@ class Bench {
 			const { board, bare } = placeOf(at);
 			return { on: this.boards[board].id, hole: bare };
 		};
-		// Without an Uno, 0 V is the minus of the first battery: the one that is on GND goes first.
+		// Without an Uno, 0 V is the minus of the first battery, or of the first source with no battery: the one that is on GND goes first.
 		const rank = (name: string) => {
 			const net = this.netOf.get(`${name}.minus`);
-			return this.instances.get(name)!.kind === 'battery' && net !== undefined && this.wired.nets[net].name === GROUND ? 0 : 1;
+			return ['battery', 'vsource', 'isource'].includes(this.instances.get(name)!.kind) && net !== undefined && this.wired.nets[net].name === GROUND ? 0 : 1;
 		};
 		const placements = [...this.instances.values()]
 			.filter(({ name }) => this.placed.has(name))
 			.sort((a, b) => rank(a.name) - rank(b.name))
-			.map(({ id, name, kind }): Placement => {
+			.map((instance): Placement => {
+				const { id, name } = instance;
 				const { legs, rotation } = this.placed.get(name)!;
-				const known = footprintOf(kind)!.legs.map((leg) => leg.name).filter((leg) => legs[leg] !== undefined);
+				const known = footprintFor(instance)!.legs.map((leg) => leg.name).filter((leg) => legs[leg] !== undefined);
 				return { part: id, legs: Object.fromEntries(known.map((leg) => [leg, endOf(legs[leg])])), rotation };
 			});
 		const used = new Set(before?.breadboard.jumpers.map((jumper) => jumper.id));

@@ -81,6 +81,8 @@ export const BUILT_IN: readonly PartEntry[] = [
 				chip.id.replace(/^74/, '74hc'),
 				chip.id.replace(/^74/, '74ls'),
 				role.label,
+				// What a gate does is what it is looked for by: "nand" is a 7400.
+				...(chip.role === 'gates' ? chip.description.split(' ') : []),
 				...(chip.aliases ?? []),
 				'ic',
 				'chip',
@@ -93,12 +95,13 @@ export const BUILT_IN: readonly PartEntry[] = [
 ];
 
 /** The parts that fit a query, best first. See `$lib/search` for how they are ranked. */
-export function searchParts(entries: readonly PartEntry[], query: string): PartEntry[] {
-	return search(entries, query, (entry) => ({
+export function searchParts(entries: readonly PartEntry[], query: string, behind?: (entry: PartEntry) => boolean): PartEntry[] {
+	const fields = (entry: PartEntry) => ({
 		label: entry.label,
 		id: entry.kind.replace(/^[a-z]+:/, ''),
 		keywords: entry.keywords,
 		group: sectionLabel(entry.section),
 		description: entry.description
-	}));
+	});
+	return search(entries, query, fields, behind);
 }
