@@ -28,7 +28,7 @@ or a wire in front of a pulse hides it.
 and is larger where there is room, so that you can read the name without
 zooming in.
 
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#233](https://github.com/repath-sim/repath/pull/233))
 
 ### 28 December 2026 — Make a breadboard refuses less
 
