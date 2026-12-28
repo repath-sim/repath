@@ -84,7 +84,7 @@ use crate::element::NodeId;
 use crate::i2c::ssd1306::{self, Look};
 use crate::i2c::{Bus, Ssd1306};
 use adc::AnalogLevels;
-use chip::{Atmega328p, Atmega2560, Bits, Chip};
+use chip::{Atmega328p, Atmega2560, Attiny85, Bits, Chip};
 pub use chip::{Model, Pin};
 use debug::Traps;
 pub use debug::{Snapshot, Step, Watchpoint};
@@ -985,12 +985,14 @@ impl<C: Chip> Device<C> {
     }
 }
 
-/// A microcontroller as a digital device: an ATmega328P or an ATmega2560.
+/// A microcontroller as a digital device: an ATmega328P, an ATmega2560 or an
+/// ATtiny85.
 pub struct Mcu(Which);
 
 enum Which {
     Atmega328p(Box<Device<Atmega328p>>),
     Atmega2560(Box<Device<Atmega2560>>),
+    Attiny85(Box<Device<Attiny85>>),
 }
 
 /// The same expression on whichever chip it is.
@@ -999,6 +1001,7 @@ macro_rules! on {
         match $mcu {
             Which::Atmega328p($device) => $e,
             Which::Atmega2560($device) => $e,
+            Which::Attiny85($device) => $e,
         }
     };
 }
@@ -1031,6 +1034,9 @@ impl Mcu {
             Model::Atmega2560 => Which::Atmega2560(Box::new(Device::new(
                 name, firmware, frequency, pins, reset, wake,
             ))),
+            Model::Attiny85 => {
+                Which::Attiny85(Box::new(Device::new(name, firmware, frequency, pins, reset, wake)))
+            }
         })
     }
 
@@ -1064,6 +1070,7 @@ impl Mcu {
         match &self.0 {
             Which::Atmega328p(_) => Model::Atmega328p,
             Which::Atmega2560(_) => Model::Atmega2560,
+            Which::Attiny85(_) => Model::Attiny85,
         }
     }
 
