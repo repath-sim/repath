@@ -696,10 +696,10 @@ computed.
   the lead as it is drawn here (`three/flow.ts`), so a wire that arches high
   over a short way carries several. Where the flat spacing would be under 11
   pixels on the screen, every second or fourth is drawn. Each is a disc that
-  faces the camera, held clear of its wire, with a dark rim, never under 2.3
-  pixels of radius and never tone mapped or lit (`three/dots.ts`). A ball on
-  the wire's axis was inside the wire, or a speck. They are one instanced mesh
-  of two triangles each: one draw call, and no difference to the frame time
+  faces the camera, held clear of its wire: a deeper yellow than the flat
+  board's, with a dark rim, never under 2.5 pixels of radius, and neither tone
+  mapped nor lit (`three/dots.ts`). A ball on the wire's axis was inside the
+  wire, or a speck. They are one instanced mesh of two triangles each: one draw call, and no difference to the frame time
   that could be measured with 650 of them on a Radeon RX 6600.
 - **Probe flags** are bigger than the flat ones, so they stack by their own
   sizes (`breadboard/flags.ts`).

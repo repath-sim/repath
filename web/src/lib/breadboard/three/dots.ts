@@ -6,11 +6,13 @@
  */
 
 import { Color, InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector4, type WebGLRenderer } from 'three';
-import { CURRENT_DOT } from '../../schematic/animate';
 
 /** The least radius of a dot's bright middle, and the width of its rim, in pixels of the page. */
-const LEAST_RADIUS = 2.3;
-const RIM = 1.3;
+const LEAST_RADIUS = 2.5;
+const RIM = 1.2;
+
+/** Deeper than the flat board's pale yellow, which is lost on a white board seen small. */
+const COLOUR = '#ffd21f';
 
 /** How much thicker than its wire a dot is, seen close. */
 const PROUD = 1.15;
@@ -65,7 +67,7 @@ export class Dots {
 		const material = new ShaderMaterial({
 			vertexShader: VERTEX,
 			fragmentShader: FRAGMENT,
-			uniforms: { viewHeight: { value: 1 }, colour: { value: new Color(CURRENT_DOT) }, rim: { value: new Color('#171204') } }
+			uniforms: { viewHeight: { value: 1 }, colour: { value: new Color(COLOUR) }, rim: { value: new Color('#171204') } }
 		});
 		// The edge is smoothed by the samples of the canvas, with nothing to sort.
 		material.alphaToCoverage = true;
