@@ -692,10 +692,17 @@ computed.
 - **A push button's cap** is 0.6 mm lower while it is in `live.pressed`. The
   real travel is 0.25 mm, which cannot be seen.
 - **A pot's shaft** is turned to its value, over the 270° a trimmer has.
-- **Current dots** are those of the flat board, each put as far along the
-  jumper or the lead drawn here as it is along the flat one
-  (`three/flow.ts`), as balls a little proud of the wire. They are one
-  instanced mesh, so they cost one draw call however many there are.
+- **Current dots** run at the flat board's speed, spaced along the jumper or
+  the lead as it is drawn here (`three/flow.ts`), so a wire that arches high
+  over a short way carries several. Where the flat spacing would be under 11
+  pixels on the screen, every second or fourth is drawn. Each is a disc that
+  faces the camera, held clear of its wire, with a dark rim, never under 2.3
+  pixels of radius and never tone mapped or lit (`three/dots.ts`). A ball on
+  the wire's axis was inside the wire, or a speck. They are one instanced mesh
+  of two triangles each: one draw call, and no difference to the frame time
+  that could be measured with 650 of them on a Radeon RX 6600.
+- **Probe flags** are bigger than the flat ones, so they stack by their own
+  sizes (`breadboard/flags.ts`).
 
 **Bloom is rejected.** Real bloom is a chain of full-screen passes on float
 render targets. Its code is small, 4.7 kB gzipped; its frames are not. It
