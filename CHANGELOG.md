@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Schematics an assistant wrote, made to be read
+
+**A schematic from `write_circuit` is laid out around what the parts join.** A
+chip stands among its parts with short wires to them, supplies are above and
+grounds below, and names replace wires only where a wire would not do. The names
+stay readable at the size a circuit opens at. The circuit itself is the same.
+([#LAYOUTPR](https://github.com/repath-sim/repath/pull/LAYOUTPR))
+
 ### 28 December 2026 — A DS18B20 digital thermometer, and the libraries that read it
 
 **The DS18B20 answers on its 1-Wire bus bit by bit**, so a sketch reads it as it

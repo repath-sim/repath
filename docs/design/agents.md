@@ -141,15 +141,19 @@ pin is visibly missing; a change to a part is a change in one place.
 **Values are what a person would write.** `"4k7"`, `"100 nF"` and `4700` are
 read by the parser the inspector uses. A wrong unit is refused, as there.
 
-**Layout is ours.** On a schematic the drawing is made by the code that draws a
-schematic from a breadboard (`breadboard/schematic.ts`): it already takes a
-connectivity and lays the parts out in rows of signal flow, with ground symbols
-and labels. It is opened up to take any connectivity. A net the agent named
-carries its name as a label, so the name is in the file, and is there when it is
-read back or opened in the app. A net it did not name is just wire. The layout
-today swaps a name longer than the seven characters a label can print for a
-made-up one; a name the agent chose is kept whole instead, and only its print is
-cut, as the app cuts any long label.
+**Layout is ours.** On a schematic the parts are placed by what they join
+(`schematic/place.ts`): each one stands where its pins have the least way to go
+to those already there, so a chip is among its parts. Supplies are named at the
+pin that takes them, above; grounds hang below; a source that only feeds the
+rest stands on the left; a signal net is wired, and named only where its wire
+would not go or would cross too much. Boards stand on the
+left, drawn as `breadboard/schematic.ts` draws them. A circuit it cannot place,
+of more than eighty parts, with probes among them, or one whose drawing does not
+read back as the nets asked for, is drawn in rows of signal flow by that same
+file instead. A net the agent named carries its name as a label, so the name is
+in the file, and is there when it is read back or opened in the app. A net it
+did not name is just wire. A name longer than a label can print is kept whole,
+and only its print is cut, as the app cuts any long label.
 
 **On a breadboard, three levels, mixed freely:**
 
@@ -206,7 +210,8 @@ Rejected:
   schematic. If the drawing on file is not the one repath would have made, a
   person arranged it, and the edit is refused until it says `"redraw": true`.
   Telling the two apart needs no mark in the file, because the layout is
-  deterministic: draw it again and compare.
+  deterministic: draw it again and compare. A drawing in rows, as every one was
+  before parts were placed by what they join, is compared with the rows too.
 - **On a board, parts stay in their holes.** A change to `pins` takes out the
   jumpers that contradict it and adds the ones that are missing.
 
@@ -526,7 +531,7 @@ tools. It brings no web server; the old package brings Express and Hono.
 
 | Risk | Answer |
 |---|---|
-| The automatic schematic is ugly for a dense circuit | It falls back to labels on pins, which is always right and never pretty. Judge it on pictures, and improve the one layout the app uses too |
+| The automatic schematic is ugly for a dense circuit | It falls back to labels on pins, which is always right and never pretty. Judge it on pictures: of chips with legs 10 apart, some names still sit on the part |
 | A change in the app breaks the CLI | The CLI's checks run in the required `Web` job, on the same pull request |
 | Tool descriptions drift from what the code does | Lists of types, pins and limits in them are made from the code |
 | Format 4 (#113, flipped parts) | Reading and writing go through `format.ts`, so it is picked up. Layout never flips |

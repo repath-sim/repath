@@ -16,6 +16,7 @@ import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
 import { chipOf, definitionFor, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
+import { placeSchematic } from '$lib/schematic/place';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
 import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
 import {
@@ -505,7 +506,7 @@ export function editCircuit(circuit: Circuit, patch: Patch, { redraw = false }: 
 		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text)), ...toBuild(parts)] };
 	}
 	const drawing = opened.schematic;
-	if (!redraw && !(was && shape(draw(was)) === shape(drawing))) {
+	if (!redraw && !(was && (shape(draw(was)) === shape(drawing) || shape(draw(was, true)) === shape(drawing)))) {
 		refuse({
 			code: 'laid_out_by_hand',
 			message:
@@ -897,8 +898,12 @@ function namesLost(wired: Wired, { nets }: Circuit): Check[] {
 
 // -- drawing ----------------------------------------------------------------
 
-/** Lay out a schematic. Deterministic, so a drawing can be known for one of these. */
-function draw(wired: Wired): Schematic {
+/**
+ * Lay out a schematic. Deterministic, so a drawing can be known for one of
+ * these. `rows` is the layout of boards and modules, and of drawings made before
+ * parts were placed by what they join.
+ */
+function draw(wired: Wired, rows = false): Schematic {
 	const schematic: Schematic = { instances: wired.instances, wires: [] };
 	const { connectivity, names } = wired;
 	const net = (part: Instance, pin: string) => connectivity.netOfPin.get(pinKey(part.id, pin)) ?? -1;
@@ -913,7 +918,8 @@ function draw(wired: Wired): Schematic {
 			)
 			.map((part) => part.id)
 	);
-	const drawn = arrangeSchematic(schematic, connectivity, { names, supplies });
+	const placed = rows ? null : placeSchematic(schematic, connectivity, { names, supplies });
+	const drawn = placed ?? arrangeSchematic(schematic, connectivity, { names, supplies });
 	const wrong = generatedMismatch(schematic, drawn, connectivity);
 	if (wrong) throw new Error(`The drawing does not match the description. ${wrong}`);
 
