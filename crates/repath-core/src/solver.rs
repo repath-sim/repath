@@ -51,7 +51,7 @@
 
 use crate::bridge::LogicFamily;
 use crate::circuit::Circuit;
-use crate::complex::ComplexSystem;
+use crate::complex::{C64, ComplexSystem};
 use crate::digital::{DriverId, Halt, Logic, NetId, Transition};
 use crate::element::{
     AcCtx, AcceptCtx, Element, Integration, Mode, StampCtx, Tolerance, node_index,
@@ -962,6 +962,8 @@ pub struct Simulator {
     /// The step Newton took last, while damping, to tell a step that doubles
     /// back on it.
     last_step: Vec<f64>,
+    /// The nodes this analysis has had to hold.
+    floating: Vec<usize>,
     /// What the last Newton solve was asked to solve, so a failure can be
     /// stamped again element by element to find who was involved.
     attempt: Attempt,
@@ -1033,6 +1035,27 @@ fn step_floor(min_step: f64, t: f64) -> f64 {
 /// this share of it. SPICE's figure: a step is not rejected for being a hair
 /// long, which the next one, sized from the new history, makes good on anyway.
 const STEP_REJECTION: f64 = 0.9;
+
+/// The conductance that holds a node where it is, once a solve has come out
+/// singular at it.
+///
+/// Parts joined to each other and to nothing else, a capacitor among them, as
+/// when one is placed and not yet wired: beside the capacitor's conductance at a
+/// short step the gmin that holds them is lost to rounding. So too past an open
+/// contact or a diode that blocks. It ties the node to the voltage it had when
+/// the solve began, so a floating node keeps its charge and a node that is later
+/// driven loses nothing.
+pub(crate) const FLOATING_HOLD: f64 = 1e-8;
+
+/// The same for a step of `dt`: in the sliver of one that ends on an edge a
+/// capacitor's conductance is a billion times more.
+fn floating_hold(dt: f64) -> f64 {
+    if dt > 0.0 { FLOATING_HOLD.max(1e-18 / dt) } else { FLOATING_HOLD }
+}
+
+/// The most current a hold may carry at a solution. More means something pushes
+/// a current where it has nowhere to go.
+const HELD_LEAK: f64 = 1e-6;
 
 /// How long a run's start holds the windings, as the conductance `dt/L` of the
 /// largest: a thousand times the gmin on every node, so that it is the
@@ -1154,6 +1177,7 @@ impl Simulator {
             x_accepted: Vec::new(),
             damping: None,
             last_step: Vec::new(),
+            floating: Vec::new(),
             attempt: Attempt {
                 mode: Mode::OperatingPoint,
                 integration: Integration::BackwardEuler,
@@ -1170,6 +1194,7 @@ impl Simulator {
         if !circuit.is_built() {
             circuit.build();
         }
+        self.floating.clear();
         let n = circuit.unknown_count();
         // A purely digital circuit has no analog unknowns at all, and that is a
         // legitimate thing to simulate.
@@ -1190,7 +1215,9 @@ impl Simulator {
 
     /// One Newton solve at a single operating point or timepoint.
     ///
-    /// `self.x` is both the starting guess and, on success, the answer.
+    /// `self.x` is both the starting guess and, on success, the answer. A node
+    /// the circuit comes out singular at is held, and it is solved again; see
+    /// [`FLOATING_HOLD`].
     #[allow(clippy::too_many_arguments)]
     fn newton(
         &mut self,
@@ -1205,10 +1232,74 @@ impl Simulator {
         stats: &mut Stats,
     ) -> Result<usize, SimError> {
         let node_rows = circuit.node_count().saturating_sub(1);
+        // A node held once stays held: a solve just short of singular, with no
+        // hold, is noise, and the step control chases it.
+        let mut held = self.floating.clone();
+        held.retain(|&row| row < node_rows);
+        loop {
+            let solved = self.solve_newton(
+                circuit,
+                mode,
+                integration,
+                time,
+                dt,
+                gmin,
+                source_scale,
+                max_iterations,
+                &held,
+                stats,
+            );
+            if solved.is_ok() {
+                self.floating = held;
+                return solved;
+            }
+            // Empty unless that solve came out singular.
+            match self.sys.undetermined().into_iter().find(|u| *u < node_rows && !held.contains(u))
+            {
+                Some(row) => held.push(row),
+                None if held.is_empty() => return solved,
+                None => break,
+            }
+        }
+        // What the holds do not mend is reported as it was found, from the
+        // buffers of the solve that found it.
+        self.solve_newton(
+            circuit,
+            mode,
+            integration,
+            time,
+            dt,
+            gmin,
+            source_scale,
+            max_iterations,
+            &[],
+            stats,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn solve_newton(
+        &mut self,
+        circuit: &mut Circuit,
+        mode: Mode,
+        integration: Integration,
+        time: f64,
+        dt: f64,
+        gmin: f64,
+        source_scale: f64,
+        max_iterations: usize,
+        held: &[usize],
+        stats: &mut Stats,
+    ) -> Result<usize, SimError> {
+        let node_rows = circuit.node_count().saturating_sub(1);
         let nonlinear = circuit.has_nonlinear();
         let max_iterations = if nonlinear { max_iterations } else { 1 };
         self.attempt = Attempt { mode, integration, time, dt, gmin };
         let tolerance = Tolerance { reltol: self.config.reltol, abstol: self.config.abstol };
+
+        // What each held node is held at, and how hard.
+        let hold = floating_hold(dt);
+        let anchors: Vec<(usize, f64)> = held.iter().map(|&row| (row, self.x[row])).collect();
 
         for iteration in 0..max_iterations {
             self.sys.clear();
@@ -1225,6 +1316,10 @@ impl Simulator {
                 };
                 circuit.stamp_all(&mut self.sys, &ctx, &self.damped)
             };
+            for &(row, at) in &anchors {
+                self.sys.add(Some(row), Some(row), hold);
+                self.sys.add_rhs(Some(row), hold * at);
+            }
 
             self.sys.solve_into(&mut self.x_next).map_err(|e| match e {
                 SolveError::Singular { row } => SimError::Singular {
@@ -1240,6 +1335,11 @@ impl Simulator {
                 }
             })?;
             stats.newton_iterations += 1;
+            // A sliver aside, where the hold is strong and rounding shows.
+            let leaks = hold == FLOATING_HOLD
+                && anchors
+                    .iter()
+                    .any(|&(row, at)| (hold * (self.x_next[row] - at)).abs() > HELD_LEAK);
 
             // Shorten the step along its own direction, so the answer walks there
             // rather than leaping past it.
@@ -1271,10 +1371,10 @@ impl Simulator {
                 self.last_step = step.iter().map(|d| d * alpha).collect();
             }
 
-            let settled = self.converged(node_rows) && !damped;
+            let settled = self.converged(node_rows) && !damped && !leaks;
             std::mem::swap(&mut self.x, &mut self.x_next);
 
-            if !nonlinear {
+            if !nonlinear && !leaks {
                 return Ok(iteration + 1);
             }
             // The first iterate is a linearization around an arbitrary guess, so
@@ -1831,10 +1931,24 @@ impl Simulator {
 
         for &hz in &frequencies {
             sys.clear();
-            let ctx = AcCtx { omega: std::f64::consts::TAU * hz, gmin: self.config.gmin };
-            circuit.ac_stamp_all(&mut sys, &ctx);
+            let omega = std::f64::consts::TAU * hz;
+            let ctx = AcCtx { omega, gmin: self.config.gmin };
+            let node_rows = circuit.node_count().saturating_sub(1);
+            let mut held = Vec::new();
+            let solved = loop {
+                sys.clear();
+                circuit.ac_stamp_all(&mut sys, &ctx);
+                for &row in &held {
+                    sys.add(Some(row), Some(row), C64::real(FLOATING_HOLD));
+                }
+                let solved = sys.solve_into(&mut x);
+                match sys.undetermined().into_iter().find(|u| *u < node_rows && !held.contains(u)) {
+                    Some(row) if solved.is_err() => held.push(row),
+                    _ => break solved,
+                }
+            };
 
-            sys.solve_into(&mut x).map_err(|e| match e {
+            solved.map_err(|e| match e {
                 // Not a node's fault: the numbers themselves overflowed.
                 SolveError::NonFinite => {
                     SimError::NonFinite { time: 0.0, culprits: Culprits::default() }

@@ -11,7 +11,7 @@ import {
 	shareAndReport
 } from '$lib/document';
 import { offersBreadboard } from '$lib/breadboard/convertible';
-import { EXAMPLES, exampleDomain } from '$lib/examples';
+import { examples } from '$lib/examples-loader.svelte';
 import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
 import { currentLanguage, t, tr } from '$lib/i18n';
 import { LANGUAGES } from '$lib/i18n/languages';
@@ -53,6 +53,7 @@ export interface CommandContext {
 }
 
 export function buildCommands(app: App, context: CommandContext): Command[] {
+	const shelf = examples();
 	// While a run locks the drawing, the edits are left out of the list.
 	const editing = () => !app.locked;
 	// The schematic drawn from a board, and the board in 3D, are only looked at: nothing is built or taken away there.
@@ -423,12 +424,12 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 		},
 
 		// --- Examples ---------------------------------------------------------
-		...EXAMPLES.map(
+		...(shelf?.EXAMPLES ?? []).map(
 			(example): Command => ({
 				id: `example-${example.id}`,
 				label: example.name,
 				group: 'Examples',
-				keywords: ['example', 'demo', exampleDomain(example)],
+				keywords: ['example', 'demo', shelf!.exampleDomain(example)],
 				description: example.description,
 				run: () => {
 					app.loadExample(example.id);
