@@ -380,8 +380,17 @@ function drawn(instance: Instance, key: string, nominal: number, seed: number): 
 	return nominal * (1 + (percent / 100) * (unit * 2 - 1));
 }
 
+/** A supply leg of a chip that does not do its work, and why. */
+export interface SupplyFault {
+	leg: string;
+	/** On nothing, on its partner's net, a positive one on ground, or on a net that reaches no supply, or no ground. */
+	why: 'open' | 'joined' | 'grounded' | 'unfed';
+	/** The chip's other supply leg. */
+	other: string;
+}
+
 /**
- * Why a chip has no supply, or null when it has one.
+ * Why a chip has no supply: its positive leg first. Empty when it has one.
  *
  * Its positive leg has to reach a source — a supply terminal or a voltage
  * source — and its negative leg the reference, each directly or through parts
@@ -391,19 +400,22 @@ function drawn(instance: Instance, key: string, nominal: number, seed: number): 
  * the leg left off, tied to the wrong rail or to its partner, not for judging
  * how good a supply is.
  */
-function chipUnpowered(chip: Instance, schematic: Schematic, connectivity: Connectivity): string | null {
+export function supplyFaults(chip: Instance, schematic: Schematic, connectivity: Connectivity): SupplyFault[] {
 	const legs = definitionFor(chip).pins.map((pin) => pin.name);
 	const positive = legs.find((pin) => pin === 'VCC' || pin === 'VDD');
 	const negative = legs.find((pin) => pin === 'GND' || pin === 'VSS' || pin === 'VEE');
-	if (!positive || !negative) return null;
+	if (!positive || !negative) return [];
 	const netOf = (instance: Instance, pin: string) =>
 		connectivity.netOfPin.get(pinKey(instance.id, pin));
 	const high = netOf(chip, positive);
 	const low = netOf(chip, negative);
-	if (high === undefined) return later('its {leg} leg is not connected to anything.', { leg: positive });
-	if (low === undefined) return later('its {leg} leg is not connected to anything.', { leg: negative });
-	if (high === low) return later('its {leg} and {otherLeg} legs are on the same net.', { leg: positive, otherLeg: negative });
-	if (connectivity.nets[high].isGround) return later('its {leg} leg is on the ground net.', { leg: positive });
+	const onPositive = (why: SupplyFault['why']): SupplyFault => ({ leg: positive, why, other: negative });
+	const onNegative = (why: SupplyFault['why']): SupplyFault => ({ leg: negative, why, other: positive });
+	if (high === undefined || low === undefined) {
+		return [...(high === undefined ? [onPositive('open')] : []), ...(low === undefined ? [onNegative('open')] : [])];
+	}
+	if (high === low) return [onPositive('joined')];
+	if (connectivity.nets[high].isGround) return [onPositive('grounded')];
 
 	const { through, sourced } = dcGraph(schematic, connectivity);
 	const reaches = (from: number, found: (index: number) => boolean) => {
@@ -421,19 +433,41 @@ function chipUnpowered(chip: Instance, schematic: Schematic, connectivity: Conne
 		}
 		return false;
 	};
-	if (!reaches(high, (index) => sourced.has(index) && !connectivity.nets[index].isGround)) {
-		return later('its {leg} leg reaches no supply.', { leg: positive });
-	}
+	const faults: SupplyFault[] = [];
+	if (!reaches(high, (index) => sourced.has(index) && !connectivity.nets[index].isGround)) faults.push(onPositive('unfed'));
 	// A negative supply is a rail of its own rather than ground: a split-supply
 	// op-amp's VEE sits on a source, and only reaches ground through it.
 	const settled = (index: number) =>
 		connectivity.nets[index].isGround || (negative === 'VEE' && sourced.has(index));
-	if (!reaches(low, settled)) {
-		return negative === 'VEE'
-			? later('its {leg} leg reaches neither ground nor a supply.', { leg: negative })
-			: later('its {leg} leg does not reach ground.', { leg: negative });
+	if (!reaches(low, settled)) faults.push(onNegative('unfed'));
+	return faults;
+}
+
+/** Why a chip has no supply, as the compile says it, or null when it has one. */
+function chipUnpowered(chip: Instance, schematic: Schematic, connectivity: Connectivity): string | null {
+	const [fault] = supplyFaults(chip, schematic, connectivity);
+	return fault ? supplyFaultReason(fault) : null;
+}
+
+function supplyFaultReason({ leg, why, other }: SupplyFault): string {
+	switch (why) {
+		case 'open':
+			return later('its {leg} leg is not connected to anything.', { leg });
+		case 'joined':
+			return later('its {leg} and {otherLeg} legs are on the same net.', { leg, otherLeg: other });
+		case 'grounded':
+			return later('its {leg} leg is on the ground net.', { leg });
+		case 'unfed':
+			if (leg === 'VEE') return later('its {leg} leg reaches neither ground nor a supply.', { leg });
+			return leg === 'GND' || leg === 'VSS'
+				? later('its {leg} leg does not reach ground.', { leg })
+				: later('its {leg} leg reaches no supply.', { leg });
 	}
-	return null;
+}
+
+/** What the compile says of a chip with no supply. A breadboard says it better, by its pins, and leaves this one out. */
+export function unpoweredWarning(name: string, fault: SupplyFault): string {
+	return later('{name} is not powered: {reason} Its outputs are undetermined.', { name, reason: supplyFaultReason(fault) });
 }
 
 /**
@@ -1508,12 +1542,10 @@ function compileFresh(
 			// is a confident answer about a part that is dead on the bench. Its
 			// gates are left out instead, so what it drives reads as undetermined,
 			// which is what an unpowered output is.
-			const unpowered = chipUnpowered(instance, schematic, connectivity);
+			const [unpowered] = supplyFaults(instance, schematic, connectivity);
 			if (unpowered) {
 				unpoweredChips++;
-				warnings.push(
-					later('{name} is not powered: {reason} Its outputs are undetermined.', { name, reason: unpowered })
-				);
+				warnings.push(unpoweredWarning(name, unpowered));
 				continue;
 			}
 			const legs = new Set(chip.layout);

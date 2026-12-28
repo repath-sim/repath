@@ -49,7 +49,9 @@ export const BOARD_COLOURS = {
 	/** The same lens as a solid thing: deeper, as every lens is. */
 	burntLens: '#4b4f57',
 	/** The black plastic of a chip, a jack, a pin header's base. */
-	chip: '#25272c'
+	chip: '#25272c',
+	/** The grey of the print on it. */
+	mark: '#a9aeb6'
 } as const;
 
 export const JUMPER_INK: Readonly<Record<JumperColour, string>> = {

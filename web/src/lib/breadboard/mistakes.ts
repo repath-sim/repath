@@ -1,6 +1,7 @@
 /**
  * The beginner's mistakes, found on the board and said in its own words: a
- * hole or a body where another body is, a part shorted by its own strip or by a jumper, a push button turned the
+ * hole or a body where another body is, a chip with no power or an input left
+ * open, a part shorted by its own strip or by a jumper, a push button turned the
  * wrong way, a leg or a jumper end with nothing beside it, a rail nothing
  * powers, a battery with no way back to 0 V and, during a run, an LED the
  * wrong way round.
@@ -12,15 +13,17 @@
 
 import { later, listed, sentences } from '../i18n';
 import { chipOf, definitionFor, type Instance, type Schematic } from '../schematic/model';
-import { shortedWarning } from '../schematic/netlist';
+import { shortedWarning, supplyFaults, unpoweredWarning, type SupplyFault } from '../schematic/netlist';
 import { pinKey, type Connectivity } from '../schematic/nets';
 import { formatWithUnit } from '../units';
 import { PITCH, holeAtOffset, holeOffset, railName, stripOf, type Sign, type Side } from './board';
 import { clash, covers } from './bodies';
-import { footprintOf, socketPrint } from './footprints';
+import { dipOf } from './dip';
+import { footprintOf, socketPrint, turnOf } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 import { circuitBoard, moduleOf } from './modules';
 import { GENERATOR_KIND } from '../schematic/instruments';
+import { needed } from './needed';
 import { bodiesOn, placeOf } from './room';
 
 export interface BoardMistake {
@@ -190,6 +193,18 @@ function legName(part: Instance, leg: string): string {
 	}
 	if (part.kind === 'potentiometer' && leg === 'wiper') return later("{name}'s wiper", { name });
 	return later("{name}'s leg {leg}", { name, leg });
+}
+
+/** A chip's pin as a sentence names it, by its number and its name: `16 (VDD)`. */
+const chipPin = (layout: readonly string[], pin: string): string => `${layout.indexOf(pin) + 1} (${pin})`;
+
+/** What to do about a supply pin of a chip. */
+function supplyAdvice(layout: readonly string[], { leg, why, other }: SupplyFault): string {
+	const pin = chipPin(layout, leg);
+	if (why === 'joined') return later('Pins {pin} and {other} are joined.', { pin, other: chipPin(layout, other) });
+	if (why === 'grounded') return later('Pin {pin} is on 0 V. Connect it to the supply.', { pin });
+	if (leg === 'VEE') return later('Connect pin {pin} to the negative supply or to 0 V.', { pin });
+	return leg === 'GND' || leg === 'VSS' ? later('Connect pin {pin} to 0 V.', { pin }) : later('Connect pin {pin} to the supply.', { pin });
 }
 
 /** A link as a sentence names it, read from `from`: `the jumper from c12 to c20`. */
@@ -426,12 +441,61 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 		mistakes.push({ id: `short:${part.id}`, message, strips: [start, end], marks, select: part.id, replaces });
 	}
 
+	/** Whether nothing else is in the strips a pin is in. */
+	const alone = (part: Instance, pin: string, nodes: readonly string[]): boolean =>
+		nodes.every(
+			(node) => !isSocket(plugged, node) && occupants(node).every((o) => o.kind === 'leg' && o.part.id === part.id && o.pin === pin)
+		);
+
+	/** What a chip has to have: its supply, and then a level on each input its used outputs come from. */
+	const chipMistakes = (
+		part: Instance,
+		layout: readonly string[],
+		pins: ReadonlyMap<string, { nodes: string[] }>,
+		open: (pin: string) => boolean
+	): BoardMistake[] => {
+		const stripsOf = (names: readonly string[]) => names.flatMap((name) => pins.get(name)?.nodes ?? []);
+		const faults = supplyFaults(part, board.lowered.schematic, connectivity);
+		if (faults.length > 0) {
+			return [
+				{
+					id: `power:${part.id}`,
+					message: sentences([later('{part} has no power.', { part: part.name }), ...faults.map((fault) => supplyAdvice(layout, fault))]),
+					strips: stripsOf(faults.map((fault) => fault.leg)),
+					marks: [part.id],
+					select: part.id,
+					replaces: unpoweredWarning(part.name, faults[0])
+				}
+			];
+		}
+		const missing = needed(chipOf(part.kind)!, open);
+		if (missing.length === 0) return [];
+		const values = { part: part.name, pins: listed(missing.map((pin) => chipPin(layout, pin))) };
+		const message =
+			missing.length === 1
+				? later('{part} needs a connection on pin {pins}.', values)
+				: later('{part} needs a connection on pins {pins}.', values);
+		return [{ id: `open:${part.id}`, message, strips: stripsOf(missing), marks: [part.id], select: part.id }];
+	};
+
 	// Floating legs: one in the air, or a pin whose strips have nothing else in them.
 	for (const { part, pins, air } of placed) {
 		// A Nano off the end of a board is one mistake, not one for each of its pins, and it needs nothing on most of them.
-		if (air.length > 0 && circuitBoard(part.kind)) {
+		const dip = dipOf(part.kind);
+		if (air.length > 0 && (dip || circuitBoard(part.kind))) {
 			const message = later('{part} has pins in no hole. Move it along the board.', { part: part.name });
 			mistakes.push({ id: `air:${part.id}`, message, strips: [], marks: [part.id], select: part.id });
+			continue;
+		}
+		const inStrips = [...pins.values()].flatMap(({ nodes }) => nodes);
+		if (turnOf(part.kind) === 180 && new Set(inStrips).size < inStrips.length) {
+			const message = later('{part} is not across the channel, so its pins are joined. Put a row of pins on each side.', { part: part.name });
+			const shared = [...new Set(inStrips.filter((node, i) => inStrips.indexOf(node) !== i))];
+			mistakes.push({ id: `across:${part.id}`, message, strips: shared, marks: [part.id], select: part.id });
+			continue;
+		}
+		if (dip) {
+			mistakes.push(...chipMistakes(part, dip.layout, pins, (pin) => alone(part, pin, pins.get(pin)?.nodes ?? [])));
 			continue;
 		}
 		const optional = chipOf(part.kind)?.optional ?? [];
@@ -441,12 +505,7 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 		}
 		for (const [pin, { legs, nodes }] of pins) {
 			if (optional.includes(pin)) continue;
-			const alone = nodes.every(
-				(node) =>
-					!isSocket(plugged, node) &&
-					occupants(node).every((o) => o.kind === 'leg' && o.part.id === part.id && o.pin === pin)
-			);
-			if (!alone) continue;
+			if (!alone(part, pin, nodes)) continue;
 			const strips = listed(nodes.map((node) => stripName(plugged, node)));
 			const message =
 				legs.length === 1
