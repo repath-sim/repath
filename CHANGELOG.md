@@ -41,6 +41,19 @@ when nothing has all of them. A field given in the wrong place is told where it
 goes. A logic toggle on a breadboard is noted as something you cannot buy. A
 tool's name works without `call`. ([#232](https://github.com/repath-sim/repath/pull/232))
 
+### 28 December 2026 — Current you can read in a picture
+
+**Current in 3D looks like light in the wire.** Each dot is now a pulse with a
+bright head and a tail behind it, so that you see which way the current goes
+also in a still picture. More current is larger, whiter and glows more. A part
+or a wire in front of a pulse hides it.
+
+**A probe in 3D looks like a test clip.** Its flag leans to the first camera
+and is larger where there is room, so that you can read the name without
+zooming in.
+
+([#233](https://github.com/repath-sim/repath/pull/233))
+
 ### 28 December 2026 — A trace replays what was done
 
 **A trace reads text back as text.** An I²C address of 0x26 replayed as the
