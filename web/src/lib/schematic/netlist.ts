@@ -94,7 +94,7 @@ import {
 	type ChipBlock,
 	type ChipDef,
 	type ChipVolts
-} from './chips';
+} from './chip-kinds';
 import { DEFAULT_CLOCK, MCU_FALLING, MCU_RISING, mcuFacts, mcuPin, PORT_PULL_UP_OHMS } from './chips-mcu';
 import { USB_SERIAL_OHMS, usbSerialName } from './serial';
 import { unfoldBlocks, type Tie } from './blocks';

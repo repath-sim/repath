@@ -3,7 +3,7 @@
  * decode with one click.
  */
 
-import { mcuBlock, mcuLeg } from '../schematic/chips';
+import { mcuBlock, mcuLeg } from '../schematic/chip-kinds';
 import { mcuFacts, mcuModel, mcuPin } from '../schematic/chips-mcu';
 import { chipOf, type Instance } from '../schematic/model';
 import { pinKey, probePin, type Connectivity } from '../schematic/nets';

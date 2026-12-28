@@ -12,7 +12,6 @@ import { BARS, DIGITS, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from 
 import {
 	addChip,
 	analogTerminals,
-	CHIPS,
 	chipById,
 	chipName,
 	isPower,
@@ -22,7 +21,7 @@ import {
 	type BoardPin,
 	type BoardShape,
 	type ChipDef
-} from './chips';
+} from './chip-kinds';
 import { DEFAULT_CLOCK } from './chips-mcu';
 import { BUZZER_KIND, PIEZO_CAPACITANCE } from './buzzer';
 import {
@@ -3490,13 +3489,13 @@ export function chipOf(kind: string): ChipDef | undefined {
 }
 
 const BY_KIND = new Map(
-	[...CATALOG, ...CHIPS.map(chipDefinition)].map((d) => [d.kind, d])
+	CATALOG.map((d) => [d.kind, d])
 );
 
 /**
- * Add a chip to the catalog. For a board whose drawing is too large for every
- * page to load: the editor registers it at once, an embed only for a circuit
- * that has one.
+ * Add a chip to the catalog. The chips are not in every page: the editor
+ * registers them all at once (`every-board.ts`), an embed only for a circuit
+ * that has one (`board-loader.ts`).
  */
 export function registerChip(chip: ChipDef): void {
 	addChip(chip);
