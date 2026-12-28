@@ -30,6 +30,9 @@ battery, a sine or pulse source the signal generator where it can give that
 signal, a boxed block its parts, and gates the chips that hold them. A part with
 no board shape yet is named, and nothing changes. Nothing is made with a part
 left out, and a circuit too large for one board says how many parts are over.
+
+A board with no supply now asks for a battery or an Arduino, not for a ground
+symbol it has no way to add, and its other notices speak of jumpers, not wires.
 ([#220](https://github.com/repath-sim/repath/pull/220))
 
 ### 27 December 2026 — Chips on the breadboard

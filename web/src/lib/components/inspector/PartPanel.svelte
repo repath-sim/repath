@@ -247,7 +247,9 @@
 				{#snippet current()}<strong class="text-fg">{formatWithUnit(lit.current, 'A')}</strong>{/snippet}
 			</Message>
 			{#if shorted}
-				{t('No current: a wire crosses both pins. End the wire on each pin.')}
+				{app.onBoard
+					? t('No current: both legs are joined.')
+					: t('No current: a wire crosses both pins. End the wire on each pin.')}
 			{:else if lit.percent < 5}
 				{t('Too little current to light. Check the voltage across the series resistor.')}
 			{/if}

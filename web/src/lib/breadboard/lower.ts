@@ -23,7 +23,7 @@
 import { later } from '../i18n';
 import { defaultParams, definitionFor, pinPosition, pointKey } from '../schematic/model';
 import type { Instance, Point, Rotation, Schematic } from '../schematic/model';
-import { compileSchematic, type CompileResult } from '../schematic/netlist';
+import { compileSchematic, NO_GROUND, type CompileResult } from '../schematic/netlist';
 import type { Connectivity } from '../schematic/nets';
 import type { Tie } from '../schematic/blocks';
 import { DEFAULT_FAMILY } from '../schematic/logic';
@@ -87,6 +87,9 @@ const SPAN = 1e6;
 
 /** The id of the ground symbol the lowering adds; never in a document. */
 export const LOWERED_GROUND = 'breadboard/ground';
+
+/** What `NO_GROUND` is on a board, which has no ground symbol to add. */
+export const NO_SUPPLY = later('No supply. Add a battery or an Arduino.');
 
 /** Does this part hold the drawing's 0 V, as a ground symbol, a supply terminal or an Uno's GND does? */
 function isReference(instance: Instance): boolean {
@@ -205,6 +208,8 @@ export function compileBreadboard(
 ): CompiledBreadboard {
 	const lowered = lowerBreadboard(schematic, breadboard);
 	const compiled = compileSchematic(lowered.schematic, temperature, seed, family, lowered.ties, heard);
+	const at = compiled.errors.indexOf(NO_GROUND);
+	if (at >= 0) compiled.errors[at] = NO_SUPPLY;
 	return { lowered, compiled, holeNet: holeNet(lowered, compiled.connectivity) };
 }
 
