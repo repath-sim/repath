@@ -13,6 +13,7 @@
 	},
 	"scripts": {
 		"build": "vite build",
+		"plugin": "node plugin/build.mjs",
 		"check": "tsc",
 		"test": "vitest run"
 	},

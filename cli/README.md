@@ -17,7 +17,22 @@ npm run avr
 cd ../cli && npm ci && npm run build
 ```
 
-`node dist/repath.mjs --help` lists the commands.
+`node dist/repath.mjs --help` lists the commands. `draw` writes a PNG, or an SVG where the name ends
+in `.svg`, which needs no native package. `tools` and `call` run the tools of the MCP server from a
+shell, for an agent with no MCP client.
+
+## The plugin for Claude
+
+```sh
+# After the engine is built, as above. The result is in dist/plugin.
+npm run plugin
+```
+
+The folder holds a skill, the program and the engine, an MCP server entry, the licences and a
+privacy text. It needs Node.js 18 or later, no install and no network. It has no Arduino compiler and
+no canvas, so sketches are not compiled there and pictures are SVG. It is built from this checkout
+and never committed. `claude --plugin-dir dist/plugin` loads it for one session of Claude Code.
+The sources of its own texts are in `plugin/files/`.
 
 ## Connect an agent
 

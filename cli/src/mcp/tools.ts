@@ -15,8 +15,8 @@ import { describe, editCircuit, readCircuit, writeCircuit, PART_LIMIT, type Chec
 import { refuse, Refusal, type Fault } from '../core/faults';
 import { ANALYSES, BRIEF, Description, Patch } from '../core/language';
 import { QuestionShape } from '../core/question';
-import { compile } from '../host/compiler';
-import { draw } from '../host/picture';
+import { compile, hasCompiler } from '../host/compiler';
+import { canDraw, draw } from '../host/picture';
 import { run } from '../host/runner';
 import type { Workspace } from '../host/workspace';
 
@@ -44,6 +44,8 @@ export interface Call {
 	signal: AbortSignal;
 	/** Tell the client that the work goes on, where it asked to be told. */
 	progress: (step: string) => void;
+	/** It waits as long as it takes: a command line, which has nobody to ask again. */
+	waits?: true;
 }
 
 /** An answer with a picture beside it. */
@@ -113,7 +115,10 @@ const Reading = z.object({
 	).optional()
 });
 
-export const toolsOf = (files: Workspace): Tool[] => [
+/** The tools of this install: without a canvas there is none that looks, and without the compiler no sketch. */
+export const toolsOf = (files: Workspace): Tool[] => all(files, hasCompiler()).filter((t) => t.name !== 'render_circuit' || canDraw());
+
+const all = (files: Workspace, compiles: boolean): Tool[] => [
 	tool({
 		name: 'search_parts',
 		title: 'Search parts',
@@ -280,14 +285,17 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 	tool({
 		name: 'program_chip',
 		title: 'Program an Arduino',
-		description: `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a sketch, compiled here, or a HEX file.
-Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still_compiling, call again. If it does not compile, nothing is written and the fault says why.`,
+		description: compiles
+			? `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a sketch, compiled here, or a HEX file.
+Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still_compiling, call again. If it does not compile, nothing is written and the fault says why.`
+			: `Put a compiled program, a HEX file, in an Arduino Uno, Nano or Mega, or an ATmega328P.
+This install has no Arduino compiler: it cannot turn a sketch into HEX.`,
 		input: z.strictObject({
 			file: File,
 			revision: Revision,
 			part: z.string().max(100).optional().describe('The chip. Example: "U1". Only if there is more than one'),
-			sketch: z.string().max(200_000).optional().describe('Arduino C++, with setup() and loop()'),
-			hex: z.string().max(750_000).optional().describe('Intel HEX. Give this or sketch')
+			sketch: z.string().max(200_000).optional().describe(compiles ? 'Arduino C++, with setup() and loop()' : 'Not compiled in this install: give hex'),
+			hex: z.string().max(750_000).optional().describe(compiles ? 'Intel HEX. Give this or sketch' : 'Intel HEX')
 		}),
 		output: Saved.extend({
 			part: z.string(),
@@ -295,7 +303,7 @@ Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still
 			compiler: z.string().optional().describe('What the compiler warned of')
 		}),
 		repeats: true,
-		run: async ({ file, revision, part, sketch, hex }, { signal, progress }) => {
+		run: async ({ file, revision, part, sketch, hex }, { signal, progress, waits }) => {
 			if ((sketch === undefined) === (hex === undefined)) {
 				refuse({ code: 'one_of', at: 'sketch', message: 'Give a sketch or a hex, and not both.' });
 			}
@@ -303,7 +311,7 @@ Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still
 			const chip = chipToProgram(readCircuit(before.text), part);
 			// The write below refuses a stale revision. No need to compile for that.
 			const stale = before.revision !== revision;
-			const compiled = sketch === undefined || stale ? null : await compile(sketch, chip, signal, progress);
+			const compiled = sketch === undefined || stale ? null : await compile(sketch, chip, signal, progress, waits);
 			let bytes = 0;
 			const stored = await files.write(file, revision, (text) => {
 				const made = program(readCircuit(text!), chip.name, { hex: compiled?.hex ?? hex ?? '', sketch });

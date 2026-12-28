@@ -1,0 +1,8 @@
+{
+	"mcpServers": {
+		"repath": {
+			"command": "node",
+			"args": ["${CLAUDE_PLUGIN_ROOT}/skills/repath/scripts/repath.mjs", "mcp", "--project"]
+		}
+	}
+}
