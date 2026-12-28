@@ -20,7 +20,7 @@ import { PITCH, holeAtOffset, holeOffset, railName, stripOf, type Sign, type Sid
 import { clash, covers } from './bodies';
 import { dipOf, packageOf } from './dip';
 import { displayOf } from './displays';
-import { footprintOf, socketPrint, turnOf } from './footprints';
+import { NO_PIN, footprintFor, legLabel, socketPrint, turnOf } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 import { circuitBoard, moduleOf } from './modules';
 import { GENERATOR_KIND } from '../schematic/instruments';
@@ -108,7 +108,7 @@ function plug(schematic: Schematic, breadboard: Breadboard): Plugged {
 
 	for (const placement of breadboard.placements) {
 		const part = plugged.instances.get(placement.part);
-		const footprint = part && footprintOf(part.kind);
+		const footprint = part && footprintFor(part);
 		if (!part || !footprint) continue;
 		const first = new Map<string, { leg: string; node: string }>();
 		for (const leg of footprint.legs) {
@@ -116,6 +116,7 @@ function plug(schematic: Schematic, breadboard: Breadboard): Plugged {
 			const node = end && nodeOf(plugged, end);
 			if (!end || !node || !('on' in end)) continue;
 			occupy(node, { kind: 'leg', part, leg: leg.name, pin: leg.pin, hole: end.hole });
+			if (leg.pin === NO_PIN) continue;
 			// Two legs on one pin are one conductor, as a push button's pairs are.
 			const before = first.get(leg.pin);
 			if (!before) first.set(leg.pin, { leg: leg.name, node });
@@ -193,7 +194,7 @@ function legName(part: Instance, leg: string): string {
 		return leg === 'plus' ? later("{name}'s plus lead", { name }) : later("{name}'s minus lead", { name });
 	}
 	if (part.kind === 'potentiometer' && leg === 'wiper') return later("{name}'s wiper", { name });
-	return later("{name}'s leg {leg}", { name, leg });
+	return later("{name}'s leg {leg}", { name, leg: legLabel(part, leg) });
 }
 
 /** Pins of a chip or a display that have nothing in their strips and need it. */
@@ -371,22 +372,27 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 	// Each placed part's legs, by pin: the strips they are in, and those in the air.
 	const placed = breadboard.placements.flatMap((placement) => {
 		const part = plugged.instances.get(placement.part);
-		const footprint = part && footprintOf(part.kind);
+		const footprint = part && footprintFor(part);
 		if (!part || !footprint) return [];
 		const pins = new Map<string, { legs: string[]; nodes: string[] }>();
 		const air: string[] = [];
+		const spare: Array<{ leg: string; node: string }> = [];
 		for (const leg of footprint.legs) {
 			const end = placement.legs[leg.name];
 			const node = end && nodeOf(plugged, end);
 			// A leg with no end stored, as one left in a socket of a deleted Uno, is out of any hole too.
 			if (!end || !('on' in end)) air.push(leg.name);
 			if (!node) continue;
+			if (leg.pin === NO_PIN) {
+				spare.push({ leg: leg.name, node });
+				continue;
+			}
 			const entry = pins.get(leg.pin) ?? { legs: [], nodes: [] };
 			entry.legs.push(leg.name);
 			if (!entry.nodes.includes(node)) entry.nodes.push(node);
 			pins.set(leg.pin, entry);
 		}
-		return [{ part, pins, air }];
+		return [{ part, pins, air, spare }];
 	});
 
 	// What a bench has no room for, as a board saved before this was refused can have it.
@@ -500,7 +506,7 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 	};
 
 	// Floating legs: one in the air, or a pin whose strips have nothing else in them.
-	for (const { part, pins, air } of placed) {
+	for (const { part, pins, air, spare } of placed) {
 		// A Nano off the end of a board is one mistake, not one for each of its pins, and it needs nothing on most of them.
 		const dip = dipOf(part.kind);
 		if (air.length > 0 && (packageOf(part.kind) || circuitBoard(part.kind))) {
@@ -522,6 +528,12 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 		if (displayOf(part.kind)) {
 			mistakes.push(...displayMistakes(part, pins, (pin) => alone(part, pin, pins.get(pin)?.nodes ?? [])));
 			continue;
+		}
+		// A leg the simulation has nothing on: what is wired to it goes nowhere.
+		for (const { leg, node } of spare) {
+			if (occupants(node).every((o) => o.kind === 'leg' && o.part.id === part.id)) continue;
+			const message = later('{leg} is not used. Connect to another leg.', { leg: legName(part, leg) });
+			mistakes.push({ id: `spare:${part.id}:${leg}`, message, strips: [node], marks: [part.id], select: part.id });
 		}
 		const optional = chipOf(part.kind)?.optional ?? [];
 		for (const leg of air) {

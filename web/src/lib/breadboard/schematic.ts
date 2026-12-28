@@ -97,6 +97,9 @@ export function boardConnectivity(schematic: Schematic, breadboard: Breadboard):
 	return buildConnectivity(lowered.schematic, lowered.ties);
 }
 
+/** Whether a part's pins are the two ends of it, so that it can be a piece of a line. A buzzer's are both under it. */
+const inLine = (pins: readonly PinDef[]) => pins.length === 2 && pins[0].x === -pins[1].x && pins[0].y === -pins[1].y;
+
 /** A board that powers itself, as the Uno does, and so stands on the left with labels on its headers. */
 const isBoard = (instance: Instance) => Boolean(chipOf(instance.kind)?.board);
 
@@ -263,7 +266,7 @@ export function arrangeSchematic(
 		const pins = pinsOf(part);
 		const pinNamed = (n: string) => pins.find((p) => p.name === n)!;
 		let shape: Shape = { kind: 'solo' };
-		if (pins.length === 2) {
+		if (inLine(pins)) {
 			const [a, b] = pins;
 			const [la, lb] = [level(netOf(part, a)), level(netOf(part, b))];
 			if (la === 0 && lb === 0) shape = { kind: 'across', left: a, right: b };
@@ -763,7 +766,7 @@ export function arrangeSchematic(
 				case 'solo': {
 					const pins = pinsOf(item.part);
 					const cx = cursor + 30;
-					if (pins.length === 2) {
+					if (inLine(pins)) {
 						const [a, b] = [...pins].sort((p, q) => level(netOf(item.part, p)) - level(netOf(item.part, q)));
 						const copy = orient(item.part, a, b, { x: cx, y: -30 }, 'down');
 						attachRest(copy, []);
@@ -772,7 +775,8 @@ export function arrangeSchematic(
 						const bounds = instanceBounds(copy);
 						// A symbol's box need not start on the grid, as a relay's does not: its pins do.
 						copy.x = Math.ceil((cursor + 40 - bounds.x) / 10) * 10;
-						if (moduleOf(item.part.kind) || displayOf(item.part.kind)) {
+						// A buzzer's two legs are side by side under it, nearer than two labels.
+						if (moduleOf(item.part.kind) || displayOf(item.part.kind) || pins.length === 2) {
 							copy.x += 40;
 							cursor += 80;
 							attachSpread(copy);

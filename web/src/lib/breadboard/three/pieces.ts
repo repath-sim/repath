@@ -41,6 +41,8 @@ interface PieceBase {
 	at: Transform;
 	material: PieceMaterial;
 	colour: string;
+	/** For a cap: how far it goes, and which way, when it is worked. */
+	travel?: Vec3;
 	/** Set by the run: the light it gives off, as red, green and blue from 0. */
 	emissive?: Vec3;
 	/** A piece that moves or changes during a run: a button's cap, a pot's shaft, an LED's lens, a display's glass. */

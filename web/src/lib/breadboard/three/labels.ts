@@ -63,10 +63,14 @@ export function markLabel(mark: string): PieceTexture | null {
 
 /** The names that are printed on a package, by the chip's id, and their sheet: so many side by side. */
 export const PACKAGED: ReadonlyMap<string, string> = new Map(CHIPS.filter((chip) => !chip.board).map((chip) => [chip.id, chipName(chip)] as const));
+/** What else is printed in the same letters: the regulators, their pins, and a transformer's two windings. */
+const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'IN', 'GND', 'OUT', 'ADJ', 'P', 'S'];
+/** Everything on that sheet, in its order. */
+export const PRINTED: readonly string[] = [...PACKAGED.values(), ...WORDS];
 const NAME_COLUMNS = 4;
-const NAME_ROWS = Math.ceil(PACKAGED.size / NAME_COLUMNS);
+const NAME_ROWS = Math.ceil(PRINTED.length / NAME_COLUMNS);
 /** The size its letters are set in, in pixels, and the room one takes at the most. */
-export const NAME_EM = 42;
+export const NAME_EM = 40;
 const LETTER = 0.72;
 
 /** The middle of a name on its sheet, and how much of the sheet it has. */
@@ -75,14 +79,24 @@ export function nameCell(index: number): { x: number; y: number; w: number; h: n
 	return { x: ((index % NAME_COLUMNS) + 0.5) * w, y: (Math.floor(index / NAME_COLUMNS) + 0.5) * h, w: w - 4, h: h - 2 };
 }
 
-/** A chip's name, and how wide it is for its height; null for one that has none printed. */
-export function chipNameLabel(id: string): { texture: PieceTexture; aspect: number; ems: number } | null {
-	const index = [...PACKAGED.keys()].indexOf(id);
+/** A piece of print, how wide it is for its height, and its height in ems. */
+export interface NameLabel {
+	texture: PieceTexture;
+	aspect: number;
+	ems: number;
+}
+
+/** A name or a word of the sheet; null for one that is not on it. */
+export function nameLabel(text: string): NameLabel | null {
+	const index = PRINTED.indexOf(text);
 	if (index < 0) return null;
 	const cell = nameCell(index);
-	const w = Math.min(cell.w, PACKAGED.get(id)!.length * LETTER * NAME_EM);
+	const w = Math.min(cell.w, text.length * LETTER * NAME_EM);
 	return { texture: { name: CHIP_NAMES, region: region(cell.x - w / 2, cell.y - cell.h / 2, w, cell.h) }, aspect: w / cell.h, ems: cell.h / NAME_EM };
 }
+
+/** A chip's name; null for one that has none printed. */
+export const chipNameLabel = (id: string): NameLabel | null => nameLabel(PACKAGED.get(id) ?? '');
 
 /** The characters of a voltage, in the order they are on the sheet, and how wide each is set, in ems. */
 export const VOLTS: readonly (readonly [string, number])[] = [

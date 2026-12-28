@@ -7,7 +7,7 @@ import { later } from '../i18n';
 import type { Instance, Point, Schematic } from '../schematic/model';
 import { holePoint } from './board';
 import { bodyOn, clash, covers, type Body } from './bodies';
-import { footprintOf } from './footprints';
+import { footprintFor } from './footprints';
 import type { Breadboard, LegEnd, Placement } from './lower';
 
 /** Where an end is on the table: its hole on a board, or its place in the air. Null in a socket or in no hole. */
@@ -19,7 +19,7 @@ export function placeOf(breadboard: Breadboard, end: LegEnd): Point | null {
 
 /** The body of a part put there; null when it has none, or a leg of it is not on the table's boards. */
 export function bodyAt(breadboard: Breadboard, part: Instance, placement: Placement): Body | null {
-	const legs = footprintOf(part.kind)?.legs.map((leg) => {
+	const legs = footprintFor(part)?.legs.map((leg) => {
 		const end = placement.legs[leg.name];
 		return end ? placeOf(breadboard, end) : null;
 	});

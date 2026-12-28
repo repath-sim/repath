@@ -24,7 +24,7 @@ export interface LatticeStep {
 }
 
 export interface Footprint {
-	/** Each physical leg, in order, and the catalog pin it is. */
+	/** Each physical leg, in order, and the catalog pin it is; none for a leg the part has and the simulation does not. */
 	legs: ReadonlyArray<{ name: string; pin: string }>;
 	/**
 	 * Rigid: the legs keep fixed offsets, one per leg. Flexible: each leg goes
@@ -52,7 +52,32 @@ const to92 = (...pins: [string, string, string]): Footprint => ({
 	shape: { kind: 'rigid', at: [0, 1, 2].map((col) => ({ col, row: 0 })) }
 });
 
-/** The first set, chosen for a first Arduino lesson. */
+/** Legs in one row, so far apart, in holes. */
+const row = (apart: number, ...legs: ReadonlyArray<string | { name: string; pin: string }>): Footprint => ({
+	legs: legs.map((leg) => (typeof leg === 'string' ? { name: leg, pin: leg } : leg)),
+	shape: { kind: 'rigid', at: legs.map((_, i) => ({ col: i * apart, row: 0 })) }
+});
+
+/** The pin of a leg that is not on one. */
+export const NO_PIN = '';
+
+/**
+ * A three-terminal regulator's legs from the left, its print facing you. The
+ * order is the family's: a 79xx has its common where a 78xx has its input,
+ * and an LM317 has its output in the middle.
+ */
+function regulatorPins(part: string): [string, string, string] {
+	if (part.startsWith('79')) return ['com', 'in', 'out'];
+	return part === 'LM317' ? ['com', 'out', 'in'] : ['in', 'com', 'out'];
+}
+
+/** A TO-220 by its part. Its legs are numbered, so another part in the same holes has other pins there. */
+const to220 = (part: string): Footprint => row(1, ...regulatorPins(part).map((pin, i) => ({ name: String(i + 1), pin })));
+
+/** What is by a regulator's leg: a common that sets the output of an LM317 is its ADJ. */
+export const regulatorPrint = (part: string): string[] => regulatorPins(part).map((pin) => (pin === 'com' ? (part === 'LM317' ? 'ADJ' : 'GND') : pin.toUpperCase()));
+
+/** The first set, chosen for a first Arduino lesson, and the other parts with a package of their own. */
 export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	// 0.3 in to 1 in: lying flat over three columns, up to bent out wide.
 	resistor: pair('a', 'b', 3, 10),
@@ -104,7 +129,40 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 				{ col: 4, row: 0 }
 			]
 		}
-	}
+	},
+	// A slide switch with three legs, the middle one common. The slider joins it to the leg it is at: 1 is closed.
+	switch: row(1, { name: '1', pin: 'a' }, { name: '2', pin: 'b' }, { name: '3', pin: NO_PIN }),
+	spdt: row(1, 'no', 'com', 'nc'),
+	// Two stiff wires out of the bottom of each, 5 mm apart.
+	inductor: pair('a', 'b', 2, 3),
+	crystal: pair('a', 'b', 2, 3),
+	buzzer: row(2, 'plus', 'minus'),
+	// As an LED: its wires bend to a tenth of an inch.
+	lamp: pair('a', 'b', 1, 5),
+	// A 5 x 20 mm fuse in an open holder, 22.5 mm from pin to pin.
+	fuse: row(9, 'a', 'b'),
+	// A film trimmer: two legs are the rotor, and the stator is across the channel from them.
+	varcap: {
+		legs: [
+			{ name: 'a', pin: 'a' },
+			{ name: 'a2', pin: 'a' },
+			{ name: 'b', pin: 'b' }
+		],
+		shape: {
+			kind: 'rigid',
+			at: [
+				{ col: 0, row: 0 },
+				{ col: 2, row: 0 },
+				{ col: 1, row: 3 }
+			]
+		}
+	},
+	// Pins 1 to 3 are the primary and 4 to 6 the secondary, with 1 and 4 the dotted ends. 2 and 5 are taps.
+	transformer: {
+		legs: ['p1', NO_PIN, 'p2', 's1', NO_PIN, 's2'].map((pin, i) => ({ name: String(i + 1), pin })),
+		shape: { kind: 'rigid', long: true, at: [0, 1, 2, 3, 4, 5].map((i) => (i < 3 ? { col: i, row: 0 } : { col: 5 - i, row: -5 })) }
+	},
+	regulator: to220('7805')
 };
 
 /** The footprints made from the catalog, by kind. */
@@ -141,14 +199,29 @@ function dipFootprint(kind: string): Footprint | undefined {
 	};
 }
 
-/** How a part of this kind sits in holes, or undefined if it cannot go on a board. */
-export function footprintOf(kind: string): Footprint | undefined {
-	if (Object.hasOwn(FOOTPRINTS, kind)) return FOOTPRINTS[kind];
-	const known = madeFootprints.get(kind);
+/**
+ * How a part of this look (`lookOf`) sits in holes, or undefined if it cannot
+ * go on a board. A kind alone is as it is new: which pin a leg is can depend
+ * on more than the kind, so a part is asked for with `footprintFor`.
+ */
+export function footprintOf(look: string): Footprint | undefined {
+	if (Object.hasOwn(FOOTPRINTS, look)) return FOOTPRINTS[look];
+	const known = madeFootprints.get(look);
 	if (known) return known;
-	const made = boardFootprint(kind) ?? dipFootprint(kind);
-	if (made) madeFootprints.set(kind, made);
+	const [, regulator] = /^regulator-(.+)$/.exec(look) ?? [];
+	const made = regulator ? to220(regulator) : (boardFootprint(look) ?? dipFootprint(look));
+	if (made) madeFootprints.set(look, made);
 	return made;
+}
+
+/** How this part sits in holes: each leg on the pin it has with the values the part has. */
+export const footprintFor = (part: Pick<Instance, 'kind' | 'params'>): Footprint | undefined => footprintOf(lookOf(part));
+
+/** A leg as it is called: its name, and for one that is numbered what it is, `1 (IN)`. */
+export function legLabel(part: Pick<Instance, 'kind' | 'params'>, leg: string): string {
+	if (part.kind === 'regulator') return `${leg} (${regulatorPrint(String(part.params.part))[Number(leg) - 1]})`;
+	const pin = footprintFor(part)?.legs.find(({ name }) => name === leg)?.pin;
+	return part.kind === 'transformer' && pin ? `${leg} (${pin.toUpperCase()})` : leg;
 }
 
 /** How far a turn of a part of this kind takes it: a long one has no use for a quarter. */

@@ -1,0 +1,302 @@
+/**
+ * The parts with a case of their own, as pieces: each made in the case's own
+ * frame, with its sizes from `cases.ts`, and set on the table over its legs.
+ * What a run moves or lights has a role, as in every other part.
+ */
+
+import type { Vec2 } from '../../../canvas/geometry';
+import type { Instance } from '../../../schematic/model';
+import { BOARD_COLOURS } from '../../colours';
+import { BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, SLIDE, TO220, atRest, caseOf, casePlace, filmTurn, halfDisc, onCase, slideAt, stadium } from '../../cases';
+import { regulatorPrint } from '../../footprints';
+import { INKS } from '../inks';
+import { MARK_INK, nameLabel } from '../labels';
+import { SKIN, moved, shadow, slab, turnTo, turned, upright, type Piece } from '../pieces';
+import { MM, type Vec3 } from '../space';
+import { INTO, leg, type LegPoint } from './legs';
+
+/** A block between two corners of the frame, in millimetres. */
+const block = (x: readonly [number, number], z: readonly [number, number], y: readonly [number, number], colour: string, bevel = 0): Piece =>
+	slab(x[0] * MM, z[0] * MM, (x[1] - x[0]) * MM, (z[1] - z[0]) * MM, y[0] * MM, y[1] * MM, colour, bevel * MM);
+
+const metal = (piece: Piece): Piece => ({ ...piece, material: 'metal' });
+const gloss = (piece: Piece): Piece => ({ ...piece, material: 'gloss' });
+
+/** A round thing about an upright axis, by its outside from the bottom up: how far out and how high, in millimetres. */
+const round = (profile: ReadonlyArray<readonly [number, number]>, colour: string, at: Vec2 = { x: 0, y: 0 }, sides = 28): Piece => ({
+	shape: 'lathe',
+	geometry: { profile: profile.map(([x, y]) => ({ x: x * MM, y: y * MM })), sides },
+	at: { position: [at.x * MM, 0, at.y * MM] },
+	material: 'plastic',
+	colour
+});
+
+/** An outline raised between two heights. */
+const raised = (outline: readonly Vec2[], from: number, to: number, colour: string, bevel = 0): Piece => ({
+	shape: 'extrude',
+	geometry: { outline: outline.map(({ x, y }) => ({ x: x * MM, y: y * MM })), depth: (to - from) * MM, ...(bevel ? { bevel: bevel * MM } : {}) },
+	at: { position: [0, from * MM, 0] },
+	material: 'plastic',
+	colour
+});
+
+/** A word in the print of the packages, its letters so high. Nothing for one the sheet has not. */
+function word(text: string, em: number, at: Vec3, face?: Vec2): Piece[] {
+	const name = nameLabel(text);
+	if (!name) return [];
+	const depth = em * name.ems * MM;
+	return [
+		{
+			shape: 'quad',
+			geometry: { width: depth * name.aspect, depth, texture: name.texture },
+			at: { position: [at[0] * MM, at[1] * MM + (face ? 0 : SKIN / 2), at[2] * MM + (face ? 0.03 * MM : 0)], ...(face ? { quaternion: upright(face.x, face.y) } : {}) },
+			material: 'print',
+			colour: MARK_INK
+		}
+	];
+}
+
+/** Each case in its own frame, standing on y = 0. */
+function modelled(instance: Instance): Piece[] {
+	switch (instance.kind) {
+		case 'switch':
+		case 'spdt': {
+			const { length, width, clear, slot, knob } = SLIDE;
+			const top = clear + SLIDE.height;
+			const thrown = atRest(instance).thrown ?? false;
+			const [x, half] = [slideAt(thrown), knob.side / 2];
+			return [
+				block([-length / 2, length / 2], [-width / 2, width / 2], [clear, clear + 0.6], BOARD_COLOURS.chip),
+				metal(block([-length / 2, length / 2], [-width / 2, width / 2], [clear + 0.6, top], INKS.steel, 0.25)),
+				block([-slot.length / 2, slot.length / 2], [-slot.width / 2, slot.width / 2], [top - 0.5, top + 0.03], INKS.black),
+				// The other way is where a hand puts it.
+				{ ...block([x - half, x + half], [-half, half], [top - 0.4, top + knob.height], BOARD_COLOURS.cap, 0.2), role: 'cap', travel: [-2 * x * MM, 0, 0] }
+			];
+		}
+		case 'inductor': {
+			const { radius, flange, clear } = DRUM;
+			const top = clear + DRUM.height;
+			return [
+				round([[0, clear], [flange, clear], [flange, clear + 1.2]], BOARD_COLOURS.ferrite),
+				gloss(round([[flange - 0.3, clear + 1.1], [radius - 0.2, clear + 1.5], [radius, clear + 3], [radius, top - 3], [radius - 0.2, top - 1.5], [flange - 0.3, top - 1.1]], BOARD_COLOURS.copper)),
+				round([[flange, top - 1.2], [flange, top - 0.3], [flange - 0.3, top], [1, top], [0.8, top - 0.3], [0, top - 0.3]], BOARD_COLOURS.ferrite)
+			];
+		}
+		case 'crystal': {
+			const { length, width, inner, clear } = CAN;
+			const top = clear + CAN.height;
+			return [
+				gloss(raised(stadium(length, width), clear, clear + 0.9, INKS.steel)),
+				// Drawn steel, dull: as bare metal its flat sides would be the dark of the room.
+				gloss(raised(stadium(length - 2 * inner, width - 2 * inner), clear + 0.9, top, INKS.tin, 0.5))
+			];
+		}
+		case 'buzzer': {
+			const { radius, clear, hole } = BUZZER;
+			const top = clear + BUZZER.height;
+			const y = [top, top + 0.15] as const;
+			return [
+				round([[radius, clear], [radius, top - 0.5], [radius - 0.15, top - 0.15], [radius - 0.5, top], [0, top]], BOARD_COLOURS.chip, undefined, 36),
+				round([[hole, top + 0.04], [0, top + 0.04]], '#08090a', undefined, 16),
+				// The plus beside its leg.
+				block([-5.2, -3.6], [-0.2, 0.2], y, BOARD_COLOURS.mark),
+				block([-4.6, -4.2], [-0.8, 0.8], y, BOARD_COLOURS.mark)
+			];
+		}
+		case 'lamp': {
+			const { radius, clear, height } = LAMP;
+			const straight = height - radius - 1.6;
+			const glass = { material: 'lens', colour: BOARD_COLOURS.glassLens, role: 'lens', clear: true } as const;
+			const wire = (path: Array<[number, number, number]>, thick: number): Piece => metal(tube(path, thick, BOARD_COLOURS.filament));
+			const hot = clear + 7.5;
+			return [
+				round([[radius - 0.5, clear], [radius, clear + 0.4], [radius, clear + 1.6], [0, clear + 1.6]], BOARD_COLOURS.mark),
+				wire([[-1.27, clear + 1.5, 0], [-1.6, hot, 0]], 0.18),
+				wire([[1.27, clear + 1.5, 0], [1.6, hot, 0]], 0.18),
+				wire([-1.6, -0.8, -0.4, 0, 0.4, 0.8, 1.6].map((x, i) => [x, hot + (i === 0 || i === 6 ? 0 : i % 2 ? 0.7 : 0.2), 0]), 0.12),
+				{ shape: 'cylinder', geometry: { radius: radius * MM, height: straight * MM, sides: 24, open: true }, at: { position: [0, (clear + 1.6 + straight / 2) * MM, 0] }, ...glass },
+				{ shape: 'sphere', geometry: { radius: radius * MM, dome: true }, at: { position: [0, (clear + 1.6 + straight) * MM, 0] }, ...glass }
+			];
+		}
+		case 'fuse': {
+			const { length, width, height, base, wall, clip, glass } = FUSE;
+			const inner = glass.length / 2 - glass.cap;
+			const lying = turnTo([1, 0, 0]);
+			const sides = [-1, 1] as const;
+			const between = (side: number, from: number, to: number) => (side < 0 ? ([-to, -from] as const) : ([from, to] as const));
+			return [
+				block([-length / 2, length / 2], [-width / 2, width / 2], [0.1, base], BOARD_COLOURS.chip, 0.3),
+				...sides.flatMap((end) =>
+					sides.flatMap((side) => [
+						block(between(end, clip.from - 0.6, length / 2), between(side, width / 2 - wall, width / 2), [base - 0.3, height], BOARD_COLOURS.chip, 0.2),
+						metal(block(between(end, clip.from, clip.to), between(side, glass.radius + 0.12, glass.radius + 0.5), [base - 0.2, glass.axis + 1.8], INKS.tin))
+					])
+				),
+				...sides.map((end): Piece => metal({
+					...round([[0, -glass.cap / 2], [glass.radius + 0.1, -glass.cap / 2], [glass.radius + 0.1, glass.cap / 2], [0, glass.cap / 2]], INKS.steel, undefined, 20),
+					at: { position: [end * (inner + glass.cap / 2) * MM, glass.axis * MM, 0], quaternion: lying }
+				})),
+				// Its element: the middle of it goes when it blows, and the ends stay.
+				...sides.map((end) => metal(tube([[end * inner, glass.axis, 0], [end * 2, glass.axis, 0], [end * 1.6, glass.axis - 0.3, 0]], 0.14, BOARD_COLOURS.filament))),
+				{ ...metal(tubeAsRod(4, 0.14, BOARD_COLOURS.filament, [0, glass.axis, 0])), role: 'cap', travel: [0, -(glass.axis - base / 2) * MM, 0] },
+				{
+					shape: 'cylinder',
+					geometry: { radius: glass.radius * MM, height: 2 * inner * MM, sides: 20, open: true },
+					at: { position: [0, glass.axis * MM, 0], quaternion: lying },
+					material: 'lens',
+					colour: BOARD_COLOURS.glassLens,
+					role: 'lens',
+					clear: true
+				}
+			];
+		}
+		case 'varcap': {
+			const { radius, off, clear, body, stack, plate, height, shaft, head, slot } = FILM;
+			const at = { x: 0, y: off };
+			const turn = filmTurn(instance.params.position);
+			/** What turns with the shaft: made about it, and set on the axis. */
+			const about = (piece: Piece): Piece => ({ ...moved(turned(piece, turn), [0, 0, off * MM]), role: 'shaft' });
+			return [
+				gloss(round([[radius - 0.2, clear], [radius, clear + 0.2], [radius, body - 0.3], [radius - 0.3, body], [0, body]], BOARD_COLOURS.film, at)),
+				gloss(round([[plate + 0.4, body], [plate + 0.4, stack - 0.5], [0, stack - 0.5]], BOARD_COLOURS.stator, at)),
+				about(metal(raised(halfDisc(plate), stack - 0.5, stack, INKS.steel))),
+				{ ...metal(round([[shaft, stack - 0.1], [shaft, height - 2], [head, height - 2], [head, height - 0.15], [head - 0.15, height], [0, height]], BOARD_COLOURS.brass, at, 20)), role: 'shaft' },
+				about(block([-slot.width / 2, slot.width / 2], [-head, head], [height - slot.depth, height + 0.03], INKS.black))
+			];
+		}
+		case 'regulator': {
+			const { width, front, back, tab, clear, plastic, hole } = TO220;
+			const top = clear + TO220.height;
+			const half = width / 2;
+			const print = regulatorPrint(String(instance.params.part));
+			const eye = Array.from({ length: 16 }, (_, i) => ({ x: hole * MM * Math.cos((i * Math.PI) / 8), y: (hole * Math.sin((i * Math.PI) / 8) - (top - 2.8)) * MM }));
+			return [
+				gloss({
+					shape: 'extrude',
+					geometry: { outline: [[-half, clear], [half, clear], [half, top], [-half, top]].map(([x, y]) => ({ x: x * MM, y: -y * MM })), depth: tab * MM, holes: [eye] },
+					at: { position: [0, 0, back * MM], quaternion: upright(0, 1) },
+					material: 'metal',
+					colour: INKS.steel
+				}),
+				block([-half, half], [back + tab - 0.05, front], [clear, clear + plastic], BOARD_COLOURS.chip, 0.35),
+				...word(String(instance.params.part), 2.3, [0, clear + 5.6, front], { x: 0, y: 1 }),
+				// Its pins, over the legs: which is which is not the same from one family to the next.
+				...print.flatMap((text, i) => word(text, 1.1, [(i - 1) * 2.54, clear + 1.3, front], { x: 0, y: 1 }))
+			];
+		}
+		case 'transformer': {
+			const { iron, bobbin, coil, clear } = EI14;
+			const rim = clear + bobbin.rim;
+			return [
+				block([-bobbin.length / 2, bobbin.length / 2], [-bobbin.depth / 2, bobbin.depth / 2], [clear, rim], BOARD_COLOURS.chip, 0.2),
+				gloss(block([-coil.length / 2, coil.length / 2], [-coil.depth / 2, coil.depth / 2], [rim - 0.2, clear + coil.height], BOARD_COLOURS.tape, 0.8)),
+				gloss(block([-iron.length / 2, iron.length / 2], [-iron.depth / 2, iron.depth / 2], [clear, clear + iron.height], BOARD_COLOURS.iron, 0.2)),
+				...EI14_DOTS.map((dot) => round([[0.45, rim + 0.05], [0, rim + 0.05]], BOARD_COLOURS.silk, dot, 12)),
+				...EI14_NAMES.flatMap(({ text, at }) => word(text, 1.9, [at.x, rim, at.y]))
+			];
+		}
+	}
+	return [];
+}
+
+/** A round wire through points of the frame, in millimetres: straight pieces, for one inside a glass. */
+function tube(path: ReadonlyArray<readonly [number, number, number]>, thick: number, colour: string): Piece {
+	return {
+		shape: 'tube',
+		geometry: { path: path.map(([x, y, z]): Vec3 => [x * MM, y * MM, z * MM]), radius: thick * MM, sides: 5 },
+		at: { position: [0, 0, 0] },
+		material: 'metal',
+		colour
+	};
+}
+
+/** A straight wire along x: one that can be moved. */
+const tubeAsRod = (length: number, thick: number, colour: string, at: Vec3): Piece => ({
+	shape: 'cylinder',
+	geometry: { radius: thick * MM, height: length * MM, sides: 6, open: true },
+	at: { position: [at[0] * MM, at[1] * MM, at[2] * MM], quaternion: turnTo([1, 0, 0]) },
+	material: 'metal',
+	colour
+});
+
+/** Where each leg goes into its case, across the frame, and how high, in millimetres. */
+function entries(kind: string, count: number): { at: Vec2[]; high: number } {
+	const pair = (apart: number, high: number) => ({ at: [-apart / 2, apart / 2].map((x) => ({ x, y: 0 })), high });
+	switch (kind) {
+		case 'inductor':
+			return pair(DRUM.legs, DRUM.clear);
+		case 'crystal':
+			return pair(CAN.legs, CAN.clear);
+		case 'lamp':
+			return pair(2 * LAMP.legs, LAMP.clear);
+		case 'buzzer':
+			return pair(5.08, BUZZER.clear);
+		case 'varcap':
+			return { at: [{ x: -2.54, y: 0 }, { x: 2.54, y: 0 }, { x: 0, y: FILM.off + FILM.radius - 0.8 }], high: FILM.clear + 0.6 };
+		default:
+			return { at: Array.from({ length: count }, (_, i) => ({ x: (i - (count - 1) / 2) * 2.54, y: 0 })), high: SLIDE.clear };
+	}
+}
+
+/** Legs stamped out of sheet: flat, wide by the case and thin from a shoulder down. In the frame. */
+function stamped(kind: string, plugged: (i: number) => boolean): Piece[] | null {
+	// Out of the hole it is in, one in the air is seen to its tip.
+	const foot = (i: number) => (plugged(i) ? 0 : -1);
+	const strap = (x: number, z: number, wide: number, thick: number, from: number, to: number) => metal(block([x - wide / 2, x + wide / 2], [z - thick / 2, z + thick / 2], [from, to], INKS.tin));
+	switch (kind) {
+		case 'regulator':
+			return [-1, 0, 1].flatMap((i) => [strap(i * 2.54, 0, 1.3, 0.5, 1.8, TO220.clear + 0.3), strap(i * 2.54, 0, 0.8, 0.5, foot(i + 1), 1.8)]);
+		case 'transformer':
+			return [0, 1, 2, 3, 4, 5].map((i) => strap(((i < 3 ? i : 5 - i) - 1) * 2.54, i < 3 ? 6.35 : -6.35, 0.6, 0.6, foot(i), EI14.clear + 0.2));
+		case 'fuse':
+			return [-1, 1].map((side, i) => strap(side * 11.43, 0, 0.4, 1.4, foot(i), FUSE.base * 0.8));
+	}
+	return null;
+}
+
+/** A part in a case of its own on its legs, given in its footprint's order. Empty for a kind that has none. */
+export function casePieces(instance: Instance, legs: readonly LegPoint[]): Piece[] {
+	const own = caseOf(instance.kind);
+	if (!own || legs.length < 2) return [];
+	const place = casePlace(instance.kind, legs.map((l) => ({ x: l.at[0], y: l.at[2] })));
+	const held = legs.filter((l) => l.plugged);
+	const surface = Math.max(...(held.length > 0 ? held : legs).map((l) => l.at[1]));
+	const set = (piece: Piece): Piece => {
+		const by: Vec3 = [place.at.x, surface, place.at.y];
+		if (piece.shape !== 'tube') {
+			const there = moved(turned(piece, place.angle), by);
+			const [x, , z] = piece.travel ?? [0, 0, 0];
+			const [sin, cos] = [Math.sin((place.angle * Math.PI) / 180), Math.cos((place.angle * Math.PI) / 180)];
+			return piece.travel ? { ...there, travel: [x * cos - z * sin, piece.travel[1], x * sin + z * cos] } : there;
+		}
+		const path = piece.geometry.path.map(([x, y, z]): Vec3 => {
+			const on = onCase(place, { x: x / MM, y: z / MM });
+			return [on.x, surface + y, on.y];
+		});
+		return { ...piece, geometry: { ...piece.geometry, path } };
+	};
+
+	const wires = (): Piece[] => {
+		const { at, high } = entries(instance.kind, legs.length);
+		return legs.map((l, i) => {
+			const { x, y: z } = onCase(place, at[i]);
+			const top = surface + high * MM + INTO;
+			const [hx, hy, hz] = l.at;
+			if (Math.hypot(x - hx, z - hz) < 0.3 * MM) return leg([l.at, [hx, top, hz]], !l.plugged);
+			// Up out of its hole, then over to where it goes in.
+			const knee = surface + Math.max(high * 0.45, 0.4) * MM;
+			return leg([[hx, hy, hz], [hx, knee, hz], [x, Math.max(knee, surface + (high - 0.8) * MM), z], [x, top, z]], !l.plugged);
+		});
+	};
+	const stamps = stamped(instance.kind, (i) => legs[i].plugged)?.map(set);
+
+	return [
+		...(stamps ?? wires()),
+		...modelled(instance).map(set),
+		...own.outlines.map((outline): Piece => {
+			const [xs, ys] = [outline.map((p) => p.x), outline.map((p) => p.y)];
+			const [x, y] = [Math.min(...xs), Math.min(...ys)];
+			return set(shadow(x * MM, y * MM, (Math.max(...xs) - x) * MM, (Math.max(...ys) - y) * MM, 1.6 * MM));
+		})
+	];
+}

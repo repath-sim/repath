@@ -1452,6 +1452,7 @@
 		"{hole} is under {part}. Nothing can be plugged in there.": "{hole} está debajo de {part}. Ahí no se puede conectar nada.",
 		"{leg} is in {strip} and nothing else is.": "{leg} es lo único que hay en {strip}.",
 		"{leg} is not plugged in.": "{leg} no se conecta a ningún orificio.",
+		"{leg} is not used. Connect to another leg.": "{leg} no se usa. Conecte a otra pata.",
 		"{lit} of {count} dots on, contrast {contrast} of 255.": "{lit} de {count} puntos encendidos, contraste {contrast} de 255.",
 		"{looped} is placed inside itself.": "{looped} está colocado dentro de sí mismo.",
 		"{names} are read: flipping them would draw them backwards.": "{names} se leen: al voltearlos quedarían al revés.",

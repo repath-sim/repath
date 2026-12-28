@@ -16,7 +16,7 @@ import { circuitBoard, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
 import { INKS } from './inks';
-import { LABEL_BOX, LABEL_SHEET, MARKS, MARK_INK, NAME_EM, PACKAGED, VOLTS, VOLTS_EM, nameCell, voltsCell } from './labels';
+import { LABEL_BOX, LABEL_SHEET, MARKS, MARK_INK, NAME_EM, PRINTED, VOLTS, VOLTS_EM, nameCell, voltsCell } from './labels';
 import { BOARD_PRINT_SIZE, NUMBERS } from './models/board';
 import { NAME_STRIP, holderSheet, mountingHoles } from './models/holder';
 
@@ -117,7 +117,7 @@ export function chipNamesCanvas(): HTMLCanvasElement {
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
 	ctx.fillStyle = MARK_INK;
-	[...PACKAGED.values()].forEach((name, i) => {
+	PRINTED.forEach((name, i) => {
 		const { x, y, w } = nameCell(i);
 		fitted(ctx, name, x, y + 0.04 * NAME_EM, w, NAME_EM, 600);
 	});

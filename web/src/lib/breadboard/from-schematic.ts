@@ -41,7 +41,7 @@ import {
 } from '../schematic/model';
 import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } from '../schematic/nets';
 import { CONNECTIONS } from './convertible';
-import { footprintOf } from './footprints';
+import { footprintFor } from './footprints';
 import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, type Breadboard } from './lower';
 import { holderShape, lookOf } from './modules';
 import { layOut } from './place';
@@ -470,7 +470,7 @@ function translate({ drawing, connectivity }: Flat): Translation {
 /** Why there is no board, naming what has no real part to stand for it yet. */
 function missing({ instances, held }: Translation): string | null {
 	const names = instances
-		.filter((part) => !footprintOf(part.kind) && !holderShape(lookOf(part)))
+		.filter((part) => !footprintFor(part) && !holderShape(lookOf(part)))
 		.map((part) => {
 			const gates = held.get(part.id);
 			return gates ? `${part.kind.slice(CHIP_PREFIX.length)} (${gates.join(', ')})` : part.name;
@@ -537,7 +537,7 @@ export function boardMismatch(schematic: Schematic, built: BuiltBoard): string |
 		if (!there || there.kind !== part.kind || there.name !== part.name || JSON.stringify(there.params) !== JSON.stringify(part.params)) {
 			return `part ${part.name}`;
 		}
-		if (footprintOf(part.kind) && !built.breadboard.placements.some((p) => p.part === part.id)) return `unplaced ${part.name}`;
+		if (footprintFor(part) && !built.breadboard.placements.some((p) => p.part === part.id)) return `unplaced ${part.name}`;
 	}
 
 	const lowered = lowerBreadboard(built.schematic, built.breadboard);

@@ -34,7 +34,7 @@ import {
 	type Drop,
 	type Pick
 } from './edit';
-import { footprintOf, turnOf } from './footprints';
+import { footprintFor, footprintOf, turnOf } from './footprints';
 import { createHoverTool, type Hovered } from './hover';
 import { plugRefusal, type Breadboard, type LegEnd, type Placement } from './lower';
 import { drawPreview, type BoardPreview, type PreviewEnd } from './preview';
@@ -206,7 +206,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		ctx.invalidate('overlay');
 	}
 
-	/** During a run a press operates: a push button is held, a pot is turned. */
+	/** During a run a press operates: a push button is held, a switch goes over, a pot or a trimmer is turned. */
 	function operate(pointer: EditorPointer, ctx: ToolContext, board: { table: Table; breadboard: Breadboard }) {
 		// A view that picks asks once, and its answer is all three of: the button, the knob, the part read.
 		const seen = source.pick ? source.pick(pointer) : null;
@@ -219,8 +219,10 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		const part = knobUnder(board, pointer, seen, ctx);
 		const knob = part && knobOf(part);
 		if (!part || !knob) {
-			// Anything else is picked to be read, as on the schematic: the Uno for its serial output.
 			const under = source.pick ? seen : pick(board, pointer, ctx);
+			// A switch goes over at a click, as on the schematic. Anything else is picked to be read: the Uno for its serial output.
+			const slide = under?.kind === 'part' || under?.kind === 'leg' ? instanceOf(under.part) : undefined;
+			if (slide?.kind === 'switch' || slide?.kind === 'spdt') app.toggleSwitch(slide.id);
 			if (under?.kind === 'part' || under?.kind === 'leg') app.selection = [under.part];
 			else if (under?.kind === 'jumper' || under?.kind === 'jumper-end' || under?.kind === 'bend') {
 				app.selection = [under.jumper];
@@ -273,7 +275,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 				case 'leg': {
 					app.selection = [under.part];
 					const part = placed(board.breadboard, under.part);
-					const flexible = part && footprintOf(part.instance.kind)?.shape.kind === 'flexible';
+					const flexible = part && footprintFor(part.instance)?.shape.kind === 'flexible';
 					gesture = flexible
 						? { mode: 'bend', part: under.part, leg: under.leg, preview: null }
 						: { mode: 'move', part: under.part, from: pointer.world, preview: null };

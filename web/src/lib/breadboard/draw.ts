@@ -13,11 +13,12 @@ import type { Painter } from '../canvas/painter';
 import { voltageColour } from '../schematic/animate';
 import { labelPlacement, labelPosition, type SymbolPaths, type Theme } from '../schematic/draw';
 import { chipName, type BoardShape } from '../schematic/chips';
-import { drawBoardLights, drawFace, drawPixel, pixelsAt, writeSpeed, type FaceView } from '../schematic/dynamic';
+import { SOUND, drawBoardLights, drawFace, drawPixel, pixelsAt, toneText, writeSpeed, type FaceView } from '../schematic/dynamic';
+import { BUZZER_KIND, toneAt, type BuzzerTrack } from '../schematic/buzzer';
 import { MOTOR_KIND } from '../schematic/motor';
 import type { LcdFrame } from '../schematic/lcd';
 import { boltAcross } from '../schematic/burnout';
-import { ledColour, ledInk, lightLevel, type Burnout } from '../schematic/led';
+import { FILAMENT, lampLevel, ledColour, ledInk, lightLevel, type Burnout } from '../schematic/led';
 import { drawLight } from '../schematic/light';
 import type { MatrixFrame } from '../schematic/max7219';
 import type { OledFrame } from '../schematic/oled';
@@ -31,13 +32,14 @@ import { COLUMNS, HOLES, PITCH, STRIPS, holeOffset, stripOf, type Board, type St
 import { diodeCase } from './diode';
 import { dipOf, packageOf, type Dip } from './dip';
 import { crackAcross, displayOf, displayOutline, type Display } from './displays';
-import { boardPlace, footprintOf, liesUnder } from './footprints';
+import { boardPlace, footprintFor, liesUnder } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
 import type { MeterReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, lampInk } from './colours';
-import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, stands } from './bodies';
+import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
+import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, onCase } from './cases';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
 import type { CurrentMark } from '../current';
@@ -85,7 +87,9 @@ export interface LiveBoard {
 	servos: ReadonlyMap<string, readonly ServoFrame[]>;
 	/** What each multimeter shows, by name. */
 	meters?: ReadonlyMap<string, MeterReading>;
-	/** Push buttons held down at this instant. */
+	/** What each buzzer has played, by name. */
+	buzzers?: ReadonlyMap<string, BuzzerTrack>;
+	/** Push buttons held down at this instant, and switches that are thrown. */
 	pressed: ReadonlySet<string>;
 	showVoltage: boolean;
 	showLight: boolean;
@@ -108,7 +112,7 @@ function diodeSize(instance: Instance) {
 
 /** Where a part's legs are drawn, in its footprint's order; null if any is in a hole not on the table. */
 export function legPoints(table: Table, placement: Placement, instance: Instance): Point[] | null {
-	const footprint = footprintOf(instance.kind);
+	const footprint = footprintFor(instance);
 	if (!footprint) return null;
 	const points: Point[] = [];
 	for (const leg of footprint.legs) {
@@ -164,7 +168,7 @@ export function leadArrow(
 ): { at: Point; arrow: [Point, Point, Point]; socket: boolean } | null {
 	const socket = table.holders.has(instance.id);
 	const placement = breadboard.placements.find((p) => p.part === instance.id);
-	const leg = footprintOf(instance.kind)?.legs.find((l) => l.pin === pin);
+	const leg = footprintFor(instance)?.legs.find((l) => l.pin === pin);
 	const end = socket ? { on: instance.id, hole: pin } : leg && placement?.legs[leg.name];
 	const at = end && endPoint(table, end);
 	if (!at) return null;
@@ -491,6 +495,7 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 		case 'pmos':
 			return drawTo92(painter, instance, instance.kind.toUpperCase(), legs, fault);
 	}
+	if (caseOf(instance.kind)) return drawCase(painter, instance, legs, fault);
 	const display = displayOf(instance.kind);
 	if (display) return drawDisplay(painter, instance, display, legs, fault);
 	const dip = dipOf(instance.kind);
@@ -889,6 +894,15 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		case 'pmos':
 			return roundBody(centre(around(legs, 0)), TO92.radius, legs);
 	}
+	if (caseOf(instance.kind)) {
+		const outlines = caseOutlines(instance.kind, legs);
+		const { at } = casePlace(instance.kind, legs);
+		return {
+			bounds: around([...outlines.flat(), ...legs], 0),
+			hit: (p, tolerance) =>
+				outlines.some((outline) => edges(outline).every((edge) => p.x * edge.x + p.y * edge.y <= edge.at + tolerance)) || legs.some((leg) => segmentDistance(p, at, leg) <= tolerance)
+		};
+	}
 	const pack = packageOf(instance.kind);
 	if (pack) return boxBody(around([{ x: -pack.length / 2, y: -pack.width / 2 }, { x: pack.length / 2, y: pack.width / 2 }].map((p) => turnedAbout(boardPlace(legs), p.x * MM, p.y * MM)), 0));
 	const plugged = circuitBoard(instance.kind)?.body;
@@ -938,6 +952,80 @@ function drawTo92(painter: Painter, instance: Instance, print: string, legs: rea
 	drawName(painter, instance.name, { x: at.x, y: at.y + radius + 0.45 * PITCH });
 }
 
+/** A part in a case of its own from above, as it is with no run, or as `state` says. */
+function drawCase(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null, state = atRest(instance)): void {
+	const { at, angle } = casePlace(instance.kind, legs);
+	drawLegs(painter, at, legs);
+	const outlines = caseOutlines(instance.kind, legs);
+	const marks = caseMarks(instance, state);
+	painter.transformed(at, angle, () => {
+		// Twice as wide as it is seen: the half inside is under what is drawn next.
+		for (const outline of caseOf(instance.kind)!.outlines) painter.strokePath(outlinePath(outline), { color: fault ?? '#0f1013', width: fault ? 4 : 2 });
+		for (const mark of marks) {
+			if (mark.shape === 'outline') painter.fillPath(outlinePath(mark.points), { color: mark.fill });
+			else if (mark.shape === 'line') painter.polyline(mark.points.map(({ x, y }) => ({ x: x * MM, y: y * MM })), { color: mark.colour, width: px(painter, mark.width * MM) });
+		}
+	});
+	// Print is kept the right way up, as a chip's is. A regulator turned a quarter has the room for its pins and not
+	// for its number, which goes with its name.
+	const number = instance.kind === 'regulator' && Math.abs(Math.round(angle)) % 180 === 90 ? String(instance.params.part) : null;
+	for (const mark of marks) {
+		if (mark.shape !== 'text' || mark.text === number) continue;
+		const size = mark.size * MM * painter.viewport.scale;
+		painter.text(mark.text, onCase({ at, angle }, mark.at), { size: Math.min(size, 15), color: mark.colour, baseline: 'middle', minSize: 4.5, weight: '600' });
+	}
+	const { x, y, w, h } = around(outlines.flat(), 0);
+	// Below it, and between two rows of holes.
+	const row = Math.max(...legs.map((leg) => leg.y));
+	const below = row + (Math.ceil((y + h - row) / PITCH - 0.3) + 0.5) * PITCH;
+	drawName(painter, number ? `${instance.name} ${number}` : instance.name, { x: x + w / 2, y: below });
+}
+
+/** How far a buzzer's waves are from its middle, and how much of a turn each is, in both views. */
+export const WAVES: readonly number[] = [8 * MM, 10.4 * MM];
+export const WAVE_SWEEP = Math.PI / 2;
+
+/** What a run changes in a case: a knob moved over, a fuse blown, a lamp lit, a buzzer sounding. */
+function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, instance: Instance, legs: readonly Point[]): void {
+	const { at, angle } = casePlace(instance.kind, legs);
+	switch (instance.kind) {
+		case 'switch':
+		case 'spdt': {
+			const thrown = live.pressed.has(instance.id);
+			if (thrown !== atRest(instance).thrown) drawCase(painter, instance, legs, partMark(view, instance.id), { thrown });
+			return;
+		}
+		case 'fuse': {
+			const burn = live.burnouts.get(instance.id);
+			if (burn && live.time >= burn.time) drawCase(painter, instance, legs, partMark(view, instance.id), { burnt: true });
+			return;
+		}
+		case 'lamp': {
+			const lit = live.showLight ? lampLevel(live.instanceCurrent.get(instance.id) ?? 0, instance.params) : 0;
+			if (lit > 0) drawLight(painter, at, FILAMENT, lit);
+			return;
+		}
+		case BUZZER_KIND: {
+			const tone = toneAt(live.buzzers?.get(instance.name), live.time);
+			if (!tone) return;
+			const waves = new Path2D();
+			for (const radius of WAVES) {
+				for (const side of [0, Math.PI]) {
+					const from = side - WAVE_SWEEP / 2;
+					waves.moveTo(radius * Math.cos(from), radius * Math.sin(from));
+					waves.arc(0, 0, radius, from, side + WAVE_SWEEP / 2);
+				}
+			}
+			// Over the white of the board, so with an edge of its own.
+			painter.transformed(at, angle, () => {
+				painter.strokePath(waves, { color: BOARD_COLOURS.ink, width: 4, cap: 'round' });
+				painter.strokePath(waves, { color: SOUND, width: 2.5, cap: 'round' });
+			});
+			drawName(painter, toneText(tone.frequency), { x: at.x, y: at.y + 0.5 * BUZZER.radius * MM }, SOUND);
+		}
+	}
+}
+
 /** Each hole tinted with its net's voltage. */
 export function drawVoltages(painter: Painter, view: BreadboardView, live: LiveBoard): void {
 	if (!live.showVoltage) return;
@@ -966,12 +1054,18 @@ export function drawVoltages(painter: Painter, view: BreadboardView, live: LiveB
 
 /**
  * The run on the parts: the LEDs lit by their current or burnt, and those of
- * the displays, the Uno's own LEDs, and a button held down.
+ * the displays, the Uno's own LEDs, a button held down, and what a run changes
+ * in the parts with a case of their own.
  */
 export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard): void {
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);
+		if (instance && caseOf(instance.kind)) {
+			const legs = legPoints(view.table, placement, instance);
+			if (legs) drawLiveCase(painter, view, live, instance, legs);
+			continue;
+		}
 		const display = instance && displayOf(instance.kind);
 		if (!instance || (instance.kind !== 'led' && instance.kind !== 'pushbutton' && !display)) continue;
 		const legs = legPoints(view.table, placement, instance);

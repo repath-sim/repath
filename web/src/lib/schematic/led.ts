@@ -232,6 +232,20 @@ export function lightLevel(current: number): number {
 	return lit < LIGHT_FLOOR ? 0 : lit;
 }
 
+/** Warm white, the colour of a filament rather than of a junction. */
+export const FILAMENT: readonly [number, number, number] = [255, 204, 120];
+
+/**
+ * How lit a filament lamp is shown for a current, either way: measured against
+ * the current it draws at its rating, so a bulb run at its rated voltage is
+ * fully lit and one on half of it is visibly dim. The same curve as an LED's,
+ * which is close enough for a glow, and the same floor.
+ */
+export function lampLevel(current: number, params: Readonly<Record<string, unknown>>): number {
+	const lit = brightness(Math.abs(current), Number(params.power) / Number(params.voltage));
+	return lit < LIGHT_FLOOR ? 0 : lit;
+}
+
 /**
  * Ink for an LED symbol that is not lit.
  *

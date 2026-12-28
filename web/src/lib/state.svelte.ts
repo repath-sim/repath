@@ -162,7 +162,7 @@ import {
 	type LegEnd,
 	type Placement
 } from './breadboard/lower';
-import { footprintOf, type Footprint } from './breadboard/footprints';
+import { type Footprint, footprintFor, footprintOf } from './breadboard/footprints';
 import { roomRefusal } from './breadboard/room';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/stored';
 import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
@@ -3030,7 +3030,7 @@ class AppState {
 
 	/** Why a part's legs cannot go where `placement` says on this board, or null when they can. */
 	private legsRefusal(part: Instance, placement: Placement, breadboard: Breadboard): string | null {
-		const footprint = footprintOf(part.kind);
+		const footprint = footprintFor(part);
 		if (!footprint) return later('{part} cannot go on a breadboard.', { part: part.name });
 		const legs = new Set(footprint.legs.map((leg) => leg.name));
 		// What a deleted part left behind is not in the way, as it is not in a saved file.
@@ -5455,7 +5455,7 @@ class AppState {
 				}
 				case 'plug': {
 					const part = this.schematic.instances.find((i) => i.name === step.part);
-					const footprint = part && footprintOf(part.kind);
+					const footprint = part && footprintFor(part);
 					if (!part || !footprint) return stop(`no part on the board named ${step.part}`);
 					const legs = this.legsFromTokens(footprint, step.ends);
 					if (typeof legs === 'string') return stop(legs);

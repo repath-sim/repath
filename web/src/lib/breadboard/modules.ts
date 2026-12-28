@@ -501,10 +501,11 @@ export const MODULE_KINDS: readonly string[] = Object.keys(MODULES);
 const pixelModules = new Map<string, Module>();
 
 /**
- * What a part looks like, as `moduleOf` and `holderShape` take it: its kind,
+ * What a part looks like, as `footprintOf`, `moduleOf` and `holderShape` take it: its kind,
  * and with it what else decides its shape, for a part that has more than one.
  */
 export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string {
+	if (kind === 'regulator') return `${kind}-${params.part}`;
 	return kind === PIXELS_KIND ? `${kind}-${pixelShape(params)}-${pixelCount(params)}` : kind;
 }
 

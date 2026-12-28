@@ -27,7 +27,9 @@ import type { FlowContext, FlowFrame } from './flow';
 import type { Piece } from './runs';
 import {
 	BARS,
+	FILAMENT,
 	brightness,
+	lampLevel,
 	lightLevel,
 	ledColour,
 	SEGMENTS,
@@ -808,7 +810,13 @@ function drawLcd(painter: Painter, view: FaceView, instance: Instance): void {
 }
 
 /** The colour of a buzzer's sound on the drawing. */
-const SOUND = '#ffd166';
+export const SOUND = '#ffd166';
+
+/** What a buzzer sounds, in words: the frequency, and the note when it is one. */
+export function toneText(frequency: number): string {
+	const note = noteName(frequency);
+	return `${formatWithUnit(frequency, 'Hz', 3)}${note ? ` · ${note}` : ''}`;
+}
 
 /**
  * A buzzer, while it is sounding at the playback instant: waves off both
@@ -832,9 +840,8 @@ function drawBuzzer(painter: Painter, view: DynamicView, instance: Instance): vo
 	});
 	const size = Math.min(11 * painter.viewport.scale, 14);
 	const above = transformPoint(0, -24, instance.rotation, instance.mirrored);
-	const note = noteName(tone.frequency);
 	painter.text(
-		`${formatWithUnit(tone.frequency, 'Hz', 3)}${note ? ` · ${note}` : ''}`,
+		toneText(tone.frequency),
 		{ x: instance.x + above.x, y: instance.y + above.y },
 		{ size, color: SOUND, baseline: 'bottom', minSize: 6 }
 	);
@@ -881,24 +888,11 @@ function drawBars(painter: Painter, view: DynamicView, instance: Instance): void
 	});
 }
 
-/** Warm white, the colour of a filament rather than of a junction. */
-const FILAMENT: readonly [number, number, number] = [255, 204, 120];
-
-/**
- * A filament lamp, lit by the power in it.
- *
- * Measured against the current it draws at its rating, so a bulb run at its
- * rated voltage is fully lit and one on half of it is visibly dim — the same
- * brightness curve the LEDs use, which is close enough for a glow.
- */
+/** A filament lamp, lit by the current in it: see `lampLevel`. */
 function drawLamp(painter: Painter, view: DynamicView, instance: Instance): void {
 	if (!view.showLight) return;
-	const volts = Number(instance.params.voltage);
-	const watts = Number(instance.params.power);
-	if (!(volts > 0) || !(watts > 0)) return;
-	const current = Math.abs(view.frame.instanceCurrent.get(instance.id) ?? 0);
-	const lit = brightness(current, watts / volts);
-	if (lit < 0.05) return;
+	const lit = lampLevel(view.frame.instanceCurrent.get(instance.id) ?? 0, instance.params);
+	if (lit === 0) return;
 	const at = { x: instance.x, y: instance.y };
 	painter.glow(at, 16 + 36 * lit, FILAMENT, Math.min(0.2 + lit * 0.5, 0.9));
 	painter.glow(at, (16 + 36 * lit) * 0.45, FILAMENT, Math.min(0.25 + lit * 0.55, 1));
