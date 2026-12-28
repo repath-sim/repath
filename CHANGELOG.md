@@ -33,6 +33,8 @@ libraries that Compile has.
 A new example, **Uno digital thermometer on a breadboard**, prints the
 temperature. Turn it while it runs.
 
+([#237](https://github.com/repath-sim/repath/pull/237))
+
 ### 28 December 2026 — Parts you work by hand: keypad, joystick, rotary encoder, motion sensor
 
 **Press, push, turn and move during a run**, on the part itself, in the drawing
