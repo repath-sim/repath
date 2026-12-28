@@ -29,6 +29,18 @@ a breadboard, and `repath call` runs the tools of the MCP server from a shell.
 **A share link can be made on Node 18.** It is longer, because it is not
 compressed there. ([#228](https://github.com/repath-sim/repath/pull/228))
 
+### 28 December 2026 — Current in 3D, and probes that follow
+
+**The current shows in 3D.** Its dots are bright, have a dark rim and keep a
+size you can see from any camera, on the jumpers, the battery's leads and the
+instruments' leads. From far out there are fewer, farther apart, so that you
+see them move.
+
+**A probe goes with its leg.** Move, turn or bend a part, and the probes on its
+legs go with them. A move that would take one onto another probe is refused.
+
+**Probe flags in 3D no longer cover each other.**
+
 ### 28 December 2026 — Probes, current and SVG on a breadboard
 
 **Clip a probe onto a hole or a leg.** It has a name of its own, and its trace

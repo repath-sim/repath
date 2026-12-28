@@ -38,7 +38,7 @@ import {
 import { footprintFor, footprintOf, turnOf } from './footprints';
 import { createHoverTool, type Hovered } from './hover';
 import { plugRefusal, type Breadboard, type LegEnd, type Placement } from './lower';
-import { enclosedBy, moveOf, type Shift } from './group';
+import { carriedProbes, enclosedBy, moveOf, probeInTheWay, type Shift } from './group';
 import { drawPreview, type BoardPreview, type PreviewEnd } from './preview';
 import { roomRefusal } from './room';
 import { keptBreadboard } from './stored';
@@ -123,6 +123,14 @@ function refusedEnds(
 	for (const end of ends) if ('on' in end && plugRefusal(app.schematic, others, end, probe)) refused.add(end);
 	if (refused.size === 0 && part && roomRefusal(app.schematic, others, part.instance, part.placement)) return new Set(ends);
 	return refused;
+}
+
+/** The probes that go along with a part, as the preview shows them. */
+function probeGhosts(probes: readonly Placement[]): Array<{ part: { instance: Instance; placement: Placement } }> {
+	return probes.flatMap((placement) => {
+		const instance = app.schematic.instances.find((i) => i.id === placement.part);
+		return instance ? [{ part: { instance, placement } }] : [];
+	});
 }
 
 /** Each end of `ends` as the preview lights it: the accent, or the danger colour where a hole would refuse it. */
@@ -278,6 +286,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			const path = jumperPath(table, jumper);
 			if (path) others.push({ jumper: { path, colour: jumper.colour, replaces: jumper.id } });
 		}
+		others.push(...probeGhosts(move.probes));
 		const ends = [
 			...move.laid.placements.flatMap((p) => Object.values(p.legs)),
 			...move.laid.jumpers.flatMap((j) => [j.from, j.to])
@@ -588,9 +597,14 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 					const part = placed(breadboard, gesture.part);
 					if (!part || !gesture.preview) break;
 					const ends = Object.values(gesture.preview.legs);
+					const next = { instance: part.instance, placement: gesture.preview };
+					const probes = carriedProbes(app.schematic, breadboard, [next.placement]);
+					// A probe that cannot go with its leg refuses the whole move.
+					const probed = probeInTheWay(app.schematic, breadboard, [next.placement], probes);
 					preview = {
-						part: { instance: part.instance, placement: gesture.preview },
-						ends: previewEnds(ends, refusedEnds(breadboard, ends, { instance: part.instance, placement: gesture.preview }, null))
+						part: next,
+						...(probes.length > 0 ? { others: probeGhosts(probes) } : {}),
+						ends: previewEnds(ends, probed ? new Set(ends) : refusedEnds(breadboard, ends, next, null))
 					};
 					if (gesture.mode === 'bend') end = endPoint(table, gesture.preview.legs[gesture.leg]);
 					break;

@@ -21,12 +21,12 @@
 	import { onBoard } from '$lib/breadboard/edit';
 	import { holeTitle, type Hovered } from '$lib/breadboard/hover';
 	import { BoardRun } from '$lib/breadboard/liveboard.svelte';
-	import { dotPlaces } from '$lib/breadboard/three/flow';
+	import { dotPlaces, dotStep } from '$lib/breadboard/three/flow';
 	import BoardClips from './BoardClips.svelte';
 	import { drawnRatio, webglProbe } from '$lib/breadboard/probe';
 	import { layTable } from '$lib/breadboard/table';
 	import { createBoardPlaceTool, createBoardTool, type BoardSource, type BoardTool } from '$lib/breadboard/tools';
-	import { OrbitRig, mixPose, planeHit, type Pose, type Preset } from '$lib/breadboard/three/camera';
+	import { OrbitRig, mixPose, planeHit, unitAt, type Pose, type Preset } from '$lib/breadboard/three/camera';
 	import { Editor3D } from '$lib/breadboard/three/editor';
 	import { NO_GHOST, ghostOf } from '$lib/breadboard/three/ghost';
 	import { insetBox } from '$lib/breadboard/three/inset';
@@ -448,11 +448,13 @@
 				const source = { schematic: app.schematic, breadboard: app.breadboard, scene: shown, holeNet: board.holeNet };
 				const now = liveLook(source, live);
 				// What is shown, not the instant: a stopped run seeks to a time, and the next sample of it settles to other values.
-				const key = [live.time, !!live.current, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed];
+				// How far apart the dots are goes with how near the camera is, which a paused run changes too.
+				const spread = dotStep(1 / unitAt(rig.size, rig.pose.distance));
+				const key = [live.time, !!live.current, spread, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed];
 				if (key !== last) {
 					last = key;
 					active.setLive(now);
-					active.setDots(live.current ? dotPlaces(shown, live.current) : []);
+					active.setDots(live.current ? dotPlaces(shown, live.current, spread) : []);
 					element.dataset.lit = [...now.lit].map(([name, lit]) => `${name}=${lit.toFixed(2)}`).join(' ');
 					const extra = liveTriangles(now);
 					if (extra !== liveExtra) liveExtra = extra;
