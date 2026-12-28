@@ -20,7 +20,7 @@ import { displayOf } from '../../displays';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { INKS } from '../inks';
 import { MARK_INK, capacitorCode, digitLabel, label, markLabel, voltageGlyphs } from '../labels';
-import { SKIN, shadow, slab, turnTo, upright, type Piece } from '../pieces';
+import { SKIN, shadow, slab, turnTo, upright, wire, type Piece } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import { SHADOW_MARGIN } from './board';
 import { casePieces } from './cases';
@@ -106,6 +106,18 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
 		}
 		return [p[0] + x, p[1], p[2] + z];
 	});
+}
+
+/** A test clip standing on its hole: a needle and a grip over it, the grip pale where it only names. */
+export const PROBE = { needle: 0.3 * MM, from: 2.5 * MM, to: 6 * MM, grip: 1.4 * MM };
+
+function probe(instance: Instance, { at }: LegPoint): Piece[] {
+	const [x, y, z] = at;
+	const ink = instance.params.trace === 'off' ? BOARD_COLOURS.silk : BOARD_COLOURS.probe;
+	return [
+		wire([x, y, z], [x, y + PROBE.from, z], PROBE.needle, 'metal', BOARD_COLOURS.leg),
+		slab(x - PROBE.grip / 2, z - PROBE.grip / 2, PROBE.grip, PROBE.grip, y + PROBE.from, y + PROBE.to, ink, PROBE.grip / 4)
+	];
 }
 
 /** A resistor's body, thick at its ends, where the caps are under the lacquer, and a little less between them. */
@@ -715,6 +727,8 @@ export function partPieces(instance: Instance, legs: readonly LegPoint[], site: 
 
 function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite): Piece[] {
 	switch (instance.kind) {
+		case 'probe':
+			return probe(instance, legs[0]);
 		case 'resistor':
 			return resistor(instance, legs);
 		case 'diode':

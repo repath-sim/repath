@@ -224,7 +224,8 @@ export function compileBreadboard(
 export function plugRefusal(
 	schematic: Schematic,
 	breadboard: Breadboard,
-	end: { on: string; hole: string }
+	end: { on: string; hole: string },
+	probe = false
 ): string | null {
 	const holder = schematic.instances.find((i) => i.id === end.on);
 	const shown = holder ? socketPrint(holder, end.hole) : end.hole;
@@ -233,16 +234,28 @@ export function plugRefusal(
 		: breadboard.boards.some((board) => board.id === end.on) && parseHole(end.hole) !== null;
 	if (!exists) return later('There is no hole {hole}.', { hole: shown });
 	const same = (other: LegEnd) => 'on' in other && other.on === end.on && other.hole === end.hole;
+	// A probe shares its hole with what is in it, and takes no room from anything.
+	let held = false;
 	for (const placement of breadboard.placements) {
 		if (!Object.values(placement.legs).some(same)) continue;
 		const part = schematic.instances.find((i) => i.id === placement.part);
+		if (part?.kind === 'probe') {
+			if (probe) return later('{hole} already has a probe.', { hole: shown });
+			continue;
+		}
+		if (probe) {
+			held = true;
+			continue;
+		}
 		return part
 			? later("{hole} already has {part}'s leg in it.", { hole: shown, part: part.name })
 			: later('{hole} already has a leg in it.', { hole: shown });
 	}
 	if (breadboard.jumpers.some((jumper) => same(jumper.from) || same(jumper.to))) {
+		if (probe) return null;
 		return later('{hole} already has a jumper in it.', { hole: shown });
 	}
+	if (held) return null;
 	const over = partOver(schematic, breadboard, end);
 	return over ? later('{hole} is under {part}.', { hole: shown, part: over.name }) : null;
 }

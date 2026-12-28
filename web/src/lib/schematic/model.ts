@@ -1686,6 +1686,17 @@ export const CATALOG: ComponentDef[] = [
 				unit: '',
 				default: '',
 				description: 'Empty: uses the designator.'
+			},
+			{
+				key: 'trace',
+				label: 'Trace',
+				unit: '',
+				default: 'on',
+				choices: [
+					{ value: 'on', label: 'On' },
+					{ value: 'off', label: 'Off' }
+				],
+				description: 'Off: the probe names its net only.'
 			}
 		]
 	},

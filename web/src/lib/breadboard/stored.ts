@@ -121,14 +121,16 @@ export function breadboardRefusal(schematic: Schematic, breadboard: Breadboard):
 	}
 
 	const taken = new Set<string>();
-	const plugged = (end: LegEnd, whose: string): string | null => {
+	// A probe shares a hole with what is in it, but not with another probe.
+	const probed = new Set<string>();
+	const plugged = (end: LegEnd, whose: string, holes = taken): string | null => {
 		if (!('on' in end)) return null;
 		const holder: Instance | undefined = instances.get(end.on);
 		const exists = holder ? socketsOf(holder).includes(end.hole) : boards.has(end.on) && parseHole(end.hole) !== null;
 		if (!exists) return `${whose} is in a hole that is not there (${end.on} ${end.hole}).`;
 		const key = `${end.on}:${end.hole}`;
-		if (taken.has(key)) return `Two ends are in one hole (${end.on} ${end.hole}).`;
-		taken.add(key);
+		if (holes.has(key)) return `Two ends are in one hole (${end.on} ${end.hole}).`;
+		holes.add(key);
 		return null;
 	};
 
@@ -143,7 +145,7 @@ export function breadboardRefusal(schematic: Schematic, breadboard: Breadboard):
 		const legs = new Set(footprint.legs.map((leg) => leg.name));
 		for (const [leg, end] of Object.entries(placement.legs)) {
 			if (!legs.has(leg)) return `${part.name} has no leg ${leg}.`;
-			const refused = plugged(end, `${part.name}'s leg ${leg}`);
+			const refused = plugged(end, `${part.name}'s leg ${leg}`, part.kind === 'probe' ? probed : taken);
 			if (refused) return refused;
 		}
 	}

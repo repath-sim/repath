@@ -1424,7 +1424,8 @@ class AppState {
 		// A probe on the drawing measures whether or not anyone asked it to: that
 		// is what putting one there means. Its own name wins over anything derived
 		// from the net, because someone chose it.
-		const placed = this.probeInstances.map((i) => probePin(i.id, 'p'));
+		// One that is there for its name only plots nothing.
+		const placed = this.probeInstances.filter((i) => i.params.trace !== 'off').map((i) => probePin(i.id, 'p'));
 		const named = new Map<string, string>(
 			this.probeInstances.map((i) => [
 				probePin(i.id, 'p'),
@@ -3088,7 +3089,7 @@ class AppState {
 		for (const [leg, end] of Object.entries(placement.legs)) {
 			if (!legs.has(leg)) return later('{part} has no leg {leg}.', { part: part.name, leg });
 			if (!('on' in end)) continue;
-			const refused = plugRefusal(this.schematic, others, end);
+			const refused = plugRefusal(this.schematic, others, end, part.kind === 'probe');
 			if (refused) return refused;
 			const key = holeKey(end.on, end.hole);
 			if (used.has(key)) return later("Two of {part}'s legs are in {hole}.", { part: part.name, hole: end.hole });
@@ -5174,7 +5175,7 @@ class AppState {
 		// A drawing that already carries probes has said what it wants plotted:
 		// the servo, the melody and the matrix each put one on the wire they are
 		// about, and topping those up with the board's own nets buried them.
-		if (this.schematic.instances.some((i) => i.kind === 'probe')) return [];
+		if (this.schematic.instances.some((i) => i.kind === 'probe' && i.params.trace !== 'off')) return [];
 		// Wired nets first — a lone pin is rarely what you want — and pin-only ones
 		// after, rather than never. An output with nothing hanging off it is exactly
 		// what you want when the circuit is small enough that there is nothing else,

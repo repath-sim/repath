@@ -470,12 +470,49 @@ function drawName(painter: Painter, text: string, at: Point, colour: string = BO
 	painter.text(text, at, { size: Math.min(9 * scale, 13), color: colour, baseline: 'middle', minSize: 6, weight: '600' });
 }
 
+/** What a probe on the board is called: its own name, or its designator. */
+export const probeName = (instance: Instance): string => String(instance.params.label ?? '').trim() || instance.name;
+
+/** Where a probe's name stands, up and to the right of its hole. */
+function probeFlag(instance: Instance, at: Point): Rect {
+	return { x: at.x + 7, y: at.y - 25, w: 5.6 * probeName(instance).length + 8, h: 14 };
+}
+
+function probeBody(instance: Instance, at: Point): Body {
+	const flag = probeFlag(instance, at);
+	return {
+		bounds: { x: at.x - 5, y: flag.y, w: flag.x + flag.w - at.x + 5, h: at.y + 5 - flag.y },
+		hit: (p, tolerance) =>
+			Math.hypot(p.x - at.x, p.y - at.y) <= 5 + tolerance ||
+			(p.x >= flag.x - tolerance && p.x <= flag.x + flag.w + tolerance && p.y >= flag.y - tolerance && p.y <= flag.y + flag.h + tolerance)
+	};
+}
+
+/** A test clip on its hole, with a flag that says what it is called; hollow where it only names. */
+function drawProbe(painter: Painter, instance: Instance, at: Point, fault: string | null): void {
+	const flag = probeFlag(instance, at);
+	const ink = fault ?? BOARD_COLOURS.probe;
+	painter.line(at, { x: flag.x, y: flag.y + flag.h }, { color: ink, width: px(painter, 1.6) });
+	painter.circle(at, 3.5, instance.params.trace === 'off' ? undefined : { color: ink }, { color: ink, width: px(painter, 1.6) });
+	painter.rect(flag, { color: BOARD_COLOURS.chip }, { color: ink, width: 1 });
+	painter.text(probeName(instance), { x: flag.x + flag.w / 2, y: flag.y + flag.h / 2 }, {
+		size: Math.min(9 * painter.viewport.scale, 13),
+		color: BOARD_COLOURS.silk,
+		align: 'center',
+		baseline: 'middle',
+		minSize: 6,
+		weight: '600'
+	});
+}
+
 /** A part drawn over its legs: also what a part being placed or dragged is drawn as. */
 export function drawPart(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance): void {
 	const legs = legPoints(view.table, placement, instance);
 	if (!legs) return;
 	const fault = partMark(view, instance.id);
 	switch (instance.kind) {
+		case 'probe':
+			return drawProbe(painter, instance, legs[0], fault);
 		case 'resistor':
 		case 'capacitor':
 		case 'diode':
@@ -858,6 +895,8 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 	const legs = placement && legPoints(table, placement, instance);
 	if (!legs) return null;
 	switch (instance.kind) {
+		case 'probe':
+			return probeBody(instance, legs[0]);
 		case 'resistor': {
 			const [a, b] = legs;
 			const span = Math.hypot(b.x - a.x, b.y - a.y);

@@ -372,7 +372,10 @@ function powers(instance: Instance, pin: string): boolean {
  * a button turned the wrong way, floating legs and jumper ends, rails with
  * nothing powering them, and batteries with no path to 0 V.
  */
-export function findMistakes(schematic: Schematic, breadboard: Breadboard, board: CompiledBreadboard): BoardMistake[] {
+export function findMistakes(schematic: Schematic, whole: Breadboard, board: CompiledBreadboard): BoardMistake[] {
+	// A probe only measures: it can be in a part's way no more than a part can be in its.
+	const probes = new Set(schematic.instances.filter((i) => i.kind === 'probe').map((i) => i.id));
+	const breadboard = { ...whole, placements: whole.placements.filter((p) => !probes.has(p.part)) };
 	const plugged = plug(schematic, breadboard);
 	const { connectivity } = board.compiled;
 	const mistakes: BoardMistake[] = [];

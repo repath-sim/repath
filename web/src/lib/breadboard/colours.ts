@@ -38,6 +38,8 @@ export const BOARD_COLOURS = {
 	header: '#1d1f23',
 	/** What is printed on an Uno's circuit board. */
 	silk: '#e9f2f1',
+	/** A probe's grip and flag. */
+	probe: '#f59e0b',
 	/** The plastic over the end of a jumper's wire. */
 	sleeve: '#23262b',
 	/** A battery's band, and the shell of an Uno's USB socket. */

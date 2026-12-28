@@ -141,6 +141,11 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	lamp: pair('a', 'b', 1, 5),
 	// A 5 x 20 mm fuse in an open holder, 22.5 mm from pin to pin.
 	fuse: row(9, 'a', 'b'),
+	// A probe clips onto one hole, or the leg that is in it.
+	probe: {
+		legs: [{ name: 'p', pin: 'p' }],
+		shape: { kind: 'rigid', at: [{ col: 0, row: 0 }] }
+	},
 	// A film trimmer: two legs are the rotor, and the stator is across the channel from them.
 	varcap: {
 		legs: [

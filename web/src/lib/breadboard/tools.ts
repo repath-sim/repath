@@ -118,7 +118,8 @@ function refusedEnds(
 		jumpers: kept.jumpers.filter((j) => j.id !== jumper)
 	};
 	const refused = new Set<LegEnd>();
-	for (const end of ends) if ('on' in end && plugRefusal(app.schematic, others, end)) refused.add(end);
+	const probe = part?.instance.kind === 'probe';
+	for (const end of ends) if ('on' in end && plugRefusal(app.schematic, others, end, probe)) refused.add(end);
 	if (refused.size === 0 && part && roomRefusal(app.schematic, others, part.instance, part.placement)) return new Set(ends);
 	return refused;
 }
