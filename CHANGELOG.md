@@ -25,6 +25,14 @@ an AMS1117 is narrower and taller. The other cases were already in the makers'
 limits. Each size in the code now names its source.
 ([#259](https://github.com/repath-sim/repath/pull/259))
 
+### 28 December 2026 — A serial plotter
+
+**Plot**, beside a board's serial monitor, draws the numbers the sketch prints as
+they arrive: one sample on each line, several signals apart by commas or spaces,
+named `label:value`, as the Arduino IDE's Serial Plotter reads them. It keeps the
+last 500 samples, more than the monitor holds text for.
+([#254](https://github.com/repath-sim/repath/pull/254))
+
 ### 28 December 2026 — Math channels, XY, cursors and a reference on the scope
 
 **Math channels** add, subtract or multiply two traces: the voltage across a
