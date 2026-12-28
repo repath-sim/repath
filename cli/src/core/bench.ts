@@ -13,7 +13,7 @@ import { holePoint, parseHole, PITCH, stripOf, STRIPS, type Board } from '$lib/b
 import { bodyOn, clash, covers, type Body } from '$lib/breadboard/bodies';
 import { dipOf, packageOf } from '$lib/breadboard/dip';
 import { restingSteps } from '$lib/breadboard/edit';
-import { footprintOf, socketsOf } from '$lib/breadboard/footprints';
+import { NO_PIN, footprintFor, footprintOf, socketsOf } from '$lib/breadboard/footprints';
 import {
 	compileBreadboard,
 	holeKey,
@@ -159,7 +159,7 @@ class Bench {
 
 		// What was asked for first, then what is there and stays, then what may have to move. A board before the rest, then a chip: they keep out from under it.
 		const legged = [...this.instances.values()]
-			.filter((instance) => footprintOf(instance.kind))
+			.filter((instance) => footprintFor(instance))
 			.sort((a, b) => room(b) - room(a));
 		const unsaid = legged.filter((instance) => !this.asked(instance));
 		const mayMove = (instance: Instance) => (ask.changed?.has(instance.name) ? 1 : 0);
@@ -194,8 +194,11 @@ class Bench {
 		return socketsOf(this.instances.get(name)!).length > 0;
 	}
 
-	private legNet(instance: Instance, leg: { pin: string }): number {
-		return this.netOf.get(`${instance.name}.${leg.pin}`)!;
+	/** The net of a leg. One on no pin has a net of its own, past the last of the circuit's. */
+	private legNet(instance: Instance, leg: { name: string; pin: string }): number {
+		const key = leg.pin === NO_PIN ? `${instance.name} ${leg.name}` : `${instance.name}.${leg.pin}`;
+		if (leg.pin === NO_PIN && !this.netOf.has(key)) this.netOf.set(key, this.wired.nets.length + this.netOf.size);
+		return this.netOf.get(key)!;
 	}
 
 	// -- legs --------------------------------------------------------------------
@@ -252,7 +255,7 @@ class Bench {
 		if (!was) return false;
 		const holes: Holes = {};
 		const air: Record<string, LegEnd> = {};
-		const known = footprintOf(instance.kind)!.legs.map((leg) => leg.name);
+		const known = footprintFor(instance)!.legs.map((leg) => leg.name);
 		for (const [leg, end] of Object.entries(was.legs)) {
 			// Another kind of part, under the old name.
 			if (!known.includes(leg)) return false;
@@ -274,7 +277,7 @@ class Bench {
 	private trouble(instance: Instance, holes: Holes): (Fault & { leg: string }) | null {
 		const mine = new Map<string, { net: number; pin: string }>();
 		const used = new Set<string>();
-		for (const { name: leg, pin } of footprintOf(instance.kind)!.legs) {
+		for (const { name: leg, pin } of footprintFor(instance)!.legs) {
 			const hole = holes[leg];
 			if (!hole) continue;
 			const there = this.taken.get(hole) ?? (used.has(hole) ? 'another of its legs' : undefined);
@@ -283,7 +286,7 @@ class Bench {
 			const over = this.under.get(hole);
 			if (over) return { code: 'hole_covered', leg, message: `${hole} is under ${over}. Nothing goes in it.` };
 			const strip = stripOf(hole)!;
-			const net = this.legNet(instance, { pin });
+			const net = this.legNet(instance, { name: leg, pin });
 			const own = mine.get(strip);
 			const carried = own?.net ?? this.carried(strip);
 			// With every jumper given, the board is as it is told, a wrong one included.
@@ -291,17 +294,17 @@ class Bench {
 				return {
 					code: 'strip_joins',
 					leg,
-					message: `${hole} is in the strip ${strip}, with ${own ? `${instance.name}.${own.pin}` : this.somethingIn(strip)}. That would join ${instance.name}.${pin} to another net.`
+					message: `${hole} is in the strip ${strip}, with ${own ? `${instance.name}.${own.pin}` : this.somethingIn(strip)}. That would join ${instance.name}.${pin || leg} to another net.`
 				};
 			}
-			mine.set(strip, { net, pin });
+			mine.set(strip, { net, pin: pin || leg });
 		}
 		return this.noRoomFor(instance, holes);
 	}
 
 	/** The body of a part with its legs in these holes; null until every leg has one. */
 	private solidOf(instance: Instance, holes: Holes): Body | null {
-		const legs = footprintOf(instance.kind)!.legs;
+		const legs = footprintFor(instance)!.legs;
 		if (!legs.every(({ name }) => holes[name])) return null;
 		return bodyOn(instance, legs.map(({ name }) => holePoint(this.base, holes[name])!));
 	}
@@ -310,7 +313,7 @@ class Bench {
 	private noRoomFor(instance: Instance, holes: Holes): (Fault & { leg: string }) | null {
 		const body = this.solidOf(instance, holes);
 		if (!body) return null;
-		const leg = footprintOf(instance.kind)!.legs[0].name;
+		const leg = footprintFor(instance)!.legs[0].name;
 		for (const [end, what] of this.taken) {
 			if (isSocket(end) || !covers(body, holePoint(this.base, end)!)) continue;
 			return { code: 'hole_covered', leg, message: `The body of ${instance.name} would be over ${end}, which has ${what} in it.` };
@@ -342,7 +345,7 @@ class Bench {
 	}
 
 	private put(instance: Instance, { holes, rotation }: Way): void {
-		const footprint = footprintOf(instance.kind)!;
+		const footprint = footprintFor(instance)!;
 		const byPin = new Map<string, string>();
 		for (const leg of footprint.legs) {
 			const hole = holes[leg.name];
@@ -379,7 +382,7 @@ class Bench {
 
 	/** Parts along the current: from what feeds them, each after the one it hangs from. */
 	private inOrder(parts: readonly Instance[]): Instance[] {
-		const netsOf = (part: Instance) => footprintOf(part.kind)!.legs.map((leg) => this.legNet(part, leg));
+		const netsOf = (part: Instance) => footprintFor(part)!.legs.filter(({ pin }) => pin !== NO_PIN).map((leg) => this.legNet(part, leg));
 		const fed = (net: number) => this.powers(net) || this.wired.nets[net].pins.some((pin) => isBoard(this.instances.get(partOf(pin))!));
 		const order = new Set<Instance>();
 		const visit = (part: Instance): void => {
@@ -395,7 +398,7 @@ class Bench {
 	}
 
 	private settle(instance: Instance): void {
-		const best = this.best(instance, waysToSit(footprintOf(instance.kind)!, {}));
+		const best = this.best(instance, waysToSit(footprintFor(instance)!, {}));
 		if (!best) throw new NoRoom(`There is no room on the board for ${instance.name}.`);
 		this.put(instance, best);
 	}
@@ -414,7 +417,7 @@ class Bench {
 
 	/** How far from good a place is: the jumpers it will need, then how it looks. Infinite where it cannot be. */
 	private cost(instance: Instance, holes: Holes, enough: number): number {
-		const footprint = footprintOf(instance.kind)!;
+		const footprint = footprintFor(instance)!;
 		const ends = Object.values(holes);
 		const body = bodyOf(instance.kind, ends);
 		// To the left, near the Uno, with room for a jumper to come in.
@@ -557,7 +560,7 @@ class Bench {
 	/** Plug a battery's two leads in, each on the net it is on. */
 	private plugLeads(battery: Instance): void {
 		const holes: Holes = {};
-		for (const leg of footprintOf(battery.kind)!.legs) {
+		for (const leg of footprintFor(battery)!.legs) {
 			const net = this.legNet(battery, leg);
 			const free = this.pieces(net)
 				.flatMap((piece) => piece.free)

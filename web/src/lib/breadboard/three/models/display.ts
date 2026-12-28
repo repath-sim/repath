@@ -13,7 +13,7 @@ import { boardPlace } from '../../footprints';
 import { INKS } from '../inks';
 import { SKIN, moved, shadow, slab, turned, type Piece } from '../pieces';
 import { MM } from '../space';
-import type { LegPoint } from './parts';
+import type { LegPoint } from './legs';
 
 /** A pin: how thick it is, and how long out of the underside. */
 const PIN = { side: 0.5 * MM, length: 4 * MM };

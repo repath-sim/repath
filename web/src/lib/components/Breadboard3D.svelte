@@ -17,11 +17,9 @@
 	import { t } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import type { Vec2 } from '$lib/canvas';
-	import { stripOf } from '$lib/breadboard/board';
 	import { leadArrow, partBody } from '$lib/breadboard/draw';
 	import { onBoard } from '$lib/breadboard/edit';
-	import { socketPrint } from '$lib/breadboard/footprints';
-	import type { Hovered } from '$lib/breadboard/hover';
+	import { holeTitle, type Hovered } from '$lib/breadboard/hover';
 	import { BoardRun } from '$lib/breadboard/liveboard.svelte';
 	import { drawnRatio, webglProbe } from '$lib/breadboard/probe';
 	import { layTable } from '$lib/breadboard/table';
@@ -139,13 +137,10 @@
 	/** Counts the contexts that came back, so a paused run is drawn on the scene made again. */
 	let restores = $state(0);
 	const readout = $derived.by(() => {
-		if (!hovered || !compiled) return null;
-		const holder = app.schematic.instances.find((i) => i.id === hovered!.on);
-		const name = holder ? `${holder.name} ${socketPrint(holder, hovered.hole)}` : hovered.hole;
-		const strip = holder ? null : stripOf(hovered.hole);
+		if (!hovered || !compiled || !app.breadboard) return null;
 		const net = hovered.net === null ? null : compiled.compiled.connectivity.nets[hovered.net];
 		const label = net && net.pins.length > 0 ? netLabel(net, '') : t('Nothing connected');
-		return { title: strip ? `${name} · ${strip}` : name, net: label, x: hovered.screen.x, y: hovered.screen.y };
+		return { title: holeTitle(app.schematic, app.breadboard, hovered), net: label, x: hovered.screen.x, y: hovered.screen.y };
 	});
 
 	/** What the board last refused, said at its foot for a moment. */

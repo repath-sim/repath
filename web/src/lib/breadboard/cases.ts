@@ -1,0 +1,229 @@
+/**
+ * The parts with a case of their own, one kind to a case: a slide switch, a
+ * crystal's can, a fuse in its holder. How large each is and where its legs
+ * leave it, in millimetres, in a frame of its own: x along its legs from the
+ * first to the last, y across them towards whoever reads its print. And what
+ * each looks like from above, as shapes in that frame.
+ *
+ * The room it takes, the flat drawing and the solid one are all made from
+ * this, so none of them can differ from another.
+ */
+
+import type { Vec2 } from '../canvas/geometry';
+import { restingContact } from '../schematic/contacts';
+import type { Instance, Point } from '../schematic/model';
+import { PITCH } from './board';
+import { BOARD_COLOURS } from './colours';
+import { regulatorPrint } from './footprints';
+
+const MM = PITCH / 2.54;
+
+/** An SS-12D00 slide switch: a steel frame, and a knob that goes 2 mm along a slot in it. */
+export const SLIDE = { length: 8.5, width: 3.5, height: 3.5, clear: 0.3, slot: { length: 3.6, width: 1.64 }, knob: { side: 1.5, height: 4 }, travel: 2 };
+/** A radial inductor wound on a drum of ferrite, as Bourns' RLB0914. */
+export const DRUM = { radius: 4.35, flange: 3.8, height: 12, clear: 1, legs: 5 };
+/** A crystal's HC-49/U can, on the flange it is welded to. */
+export const CAN = { length: 11.05, width: 4.65, inner: 0.45, height: 13.46, clear: 1, legs: 4.88 };
+/** A piezo buzzer, as Murata's PKM13. */
+export const BUZZER = { radius: 6.3, height: 6.9, clear: 0.3, hole: 1 };
+/** A T1 3/4 filament lamp on wires. */
+export const LAMP = { radius: 2.85, height: 13.2, clear: 3, legs: 1.27 };
+/** A 5 x 20 mm fuse in an open holder, as Schurter's OGN: a base with two clips, each between two walls. */
+export const FUSE = { length: 22.5, width: 9.6, height: 11.5, base: 3, wall: 0.8, clip: { from: 5.6, to: 9.4 }, glass: { radius: 2.5, length: 20, cap: 5, axis: 6.4 } };
+/** A film trimmer capacitor, as Vishay's BFC2 808: its middle is off the line of its two rotor legs. */
+export const FILM = { radius: 5, off: 2.5, clear: 0.5, body: 6, stack: 7.4, plate: 3.4, height: 11, shaft: 0.8, head: 1.25, slot: { width: 0.6, depth: 0.7 } };
+/** A TO-220 on its legs: its plastic in front of a steel tab, which is taller. */
+export const TO220 = { width: 10.16, front: 2, back: -2.5, tab: 1.3, clear: 3.6, plastic: 9.1, height: 15.2, hole: 1.8 };
+/** An audio transformer on an EI-14 core, as Xicon's 42TL: the iron stands across the bobbin. */
+export const EI14 = { iron: { length: 15, depth: 4, height: 12.7 }, bobbin: { length: 11, depth: 15, rim: 2.4 }, coil: { length: 10, depth: 11, height: 11.4 }, clear: 0.3 };
+
+/** The room a case takes: convex outlines in its frame, and the heights it is between. */
+export interface Case {
+	outlines: Vec2[][];
+	from: number;
+	to: number;
+}
+
+const SIDES = 32;
+const ring = (radius: number, at: Vec2 = { x: 0, y: 0 }): Vec2[] =>
+	Array.from({ length: SIDES }, (_, i) => ({ x: at.x + radius * Math.cos((2 * Math.PI * i) / SIDES), y: at.y + radius * Math.sin((2 * Math.PI * i) / SIDES) }));
+
+const block = (x0: number, y0: number, x1: number, y1: number): Vec2[] => [
+	{ x: x0, y: y0 },
+	{ x: x1, y: y0 },
+	{ x: x1, y: y1 },
+	{ x: x0, y: y1 }
+];
+const oblong = (length: number, width: number) => block(-length / 2, -width / 2, length / 2, width / 2);
+
+/** A straight-sided outline with a half round at each end: a crystal's can. */
+export function stadium(length: number, width: number): Vec2[] {
+	const [r, x] = [width / 2, (length - width) / 2];
+	/** Half a turn about one end, from its lower side to its upper on the right, and back on the left. */
+	const end = (side: number) =>
+		Array.from({ length: 9 }, (_, i) => {
+			const angle = Math.PI * (i / 8 - 0.5);
+			return { x: side * (x + r * Math.cos(angle)), y: side * r * Math.sin(angle) };
+		});
+	return [...end(1), ...end(-1)];
+}
+
+const slide: Case = { outlines: [oblong(SLIDE.length, SLIDE.width)], from: SLIDE.clear, to: SLIDE.clear + SLIDE.height + SLIDE.knob.height };
+const CASES: Readonly<Record<string, Case>> = {
+	switch: slide,
+	spdt: slide,
+	inductor: { outlines: [ring(DRUM.radius)], from: DRUM.clear, to: DRUM.clear + DRUM.height },
+	crystal: { outlines: [stadium(CAN.length, CAN.width)], from: CAN.clear, to: CAN.clear + CAN.height },
+	buzzer: { outlines: [ring(BUZZER.radius)], from: BUZZER.clear, to: BUZZER.clear + BUZZER.height },
+	lamp: { outlines: [ring(LAMP.radius)], from: LAMP.clear, to: LAMP.clear + LAMP.height },
+	fuse: { outlines: [oblong(FUSE.length, FUSE.width)], from: 0, to: FUSE.height },
+	varcap: { outlines: [ring(FILM.radius, { x: 0, y: FILM.off })], from: FILM.clear, to: FILM.height },
+	regulator: { outlines: [block(-TO220.width / 2, TO220.back, TO220.width / 2, TO220.front)], from: TO220.clear, to: TO220.clear + TO220.height },
+	transformer: { outlines: [oblong(EI14.iron.length, EI14.iron.depth), oblong(EI14.bobbin.length, EI14.bobbin.depth)], from: EI14.clear, to: EI14.clear + EI14.iron.height }
+};
+
+/** The case of a kind, or null for one that has another kind of body. */
+export const caseOf = (kind: string): Case | null => (Object.hasOwn(CASES, kind) ? CASES[kind] : null);
+
+/** Where a case's frame is on the table, and how it is turned, in degrees: by its legs, in its footprint's order. */
+export function casePlace(kind: string, legs: readonly Point[]): { at: Point; angle: number } {
+	// The third leg of a trimmer and the far row of a transformer are across the line of the first.
+	const [first, last] = kind === 'varcap' ? [legs[0], legs[1]] : kind === 'transformer' ? [legs[0], legs[2]] : [legs[0], legs[legs.length - 1]];
+	const over = kind === 'transformer' ? legs : [first, last];
+	return {
+		at: { x: over.reduce((sum, p) => sum + p.x, 0) / over.length, y: over.reduce((sum, p) => sum + p.y, 0) / over.length },
+		angle: (Math.atan2(last.y - first.y, last.x - first.x) * 180) / Math.PI
+	};
+}
+
+/** A point of a case's frame, in millimetres, on the table. */
+export function onCase({ at, angle }: { at: Point; angle: number }, { x, y }: Vec2): Point {
+	const [sin, cos] = [Math.sin((angle * Math.PI) / 180), Math.cos((angle * Math.PI) / 180)];
+	return { x: at.x + (x * cos - y * sin) * MM, y: at.y + (x * sin + y * cos) * MM };
+}
+
+/** A case's outlines on the table, over its legs. */
+export function caseOutlines(kind: string, legs: readonly Point[]): Vec2[][] {
+	const place = casePlace(kind, legs);
+	return (caseOf(kind)?.outlines ?? []).map((outline) => outline.map((p) => onCase(place, p)));
+}
+
+/** What a run changes in how a case looks: the slider moved over, the fuse blown. */
+export interface CaseState {
+	thrown?: boolean;
+	burnt?: boolean;
+}
+
+/** How a part is with no run. */
+export const atRest = (instance: Instance): CaseState => ({ thrown: restingContact(instance) === 1 });
+
+/** Where the slider is along its slot: by leg 1 when it is thrown, where it joins that leg to the middle one. */
+export const slideAt = (thrown: boolean): number => ((thrown ? -1 : 1) * SLIDE.travel) / 2;
+
+/** How far a trimmer's plates are turned, in degrees: half a turn from one end to the other. */
+export function filmTurn(position: unknown): number {
+	const at = Number(position ?? 0.5);
+	return (Math.min(Math.max(Number.isFinite(at) ? at : 0.5, 0), 1) - 0.5) * 180;
+}
+
+/** One shape of a case from above, in its frame. */
+export type Mark =
+	| { shape: 'outline'; points: readonly Vec2[]; fill: string }
+	| { shape: 'line'; points: readonly Vec2[]; colour: string; width: number }
+	| { shape: 'text'; at: Vec2; text: string; size: number; colour: string };
+
+const fill = (points: readonly Vec2[], colour: string): Mark => ({ shape: 'outline', points, fill: colour });
+const line = (points: readonly Vec2[], colour: string, width: number): Mark => ({ shape: 'line', points, colour, width });
+
+/** The half of a disc that is a trimmer's rotor, its straight side through the shaft. */
+export const halfDisc = (radius: number): Vec2[] =>
+	Array.from({ length: 13 }, (_, i) => ({ x: radius * Math.cos((Math.PI * i) / 12), y: radius * Math.sin((Math.PI * i) / 12) }));
+
+/** Where pin 1 and pin 4, the dotted ends of a transformer, are marked on its rim, and which winding is which. */
+export const EI14_DOTS: readonly Vec2[] = [
+	{ x: -4.3, y: 6.5 },
+	{ x: 4.3, y: -6.5 }
+];
+export const EI14_NAMES: ReadonlyArray<{ text: string; at: Vec2 }> = [
+	{ text: 'P', at: { x: 0, y: 6.5 } },
+	{ text: 'S', at: { x: 0, y: -6.5 } }
+];
+
+/** A part's case from above, bottom first. */
+export function caseMarks(instance: Instance, state: CaseState = atRest(instance)): Mark[] {
+	const { kind, params } = instance;
+	switch (kind) {
+		case 'switch':
+		case 'spdt': {
+			const x = slideAt(state.thrown ?? false);
+			const half = SLIDE.knob.side / 2;
+			return [
+				fill(oblong(SLIDE.length, SLIDE.width), BOARD_COLOURS.shell),
+				fill(oblong(SLIDE.slot.length, SLIDE.slot.width), BOARD_COLOURS.chip),
+				fill(block(x - half, -half, x + half, half), BOARD_COLOURS.mark)
+			];
+		}
+		case 'inductor':
+			return [fill(ring(DRUM.radius), BOARD_COLOURS.copper), fill(ring(DRUM.flange), BOARD_COLOURS.ferrite), fill(ring(1), BOARD_COLOURS.chip)];
+		case 'crystal':
+			return [fill(stadium(CAN.length, CAN.width), BOARD_COLOURS.mark), fill(stadium(CAN.length - 2 * CAN.inner, CAN.width - 2 * CAN.inner), BOARD_COLOURS.shell)];
+		case 'buzzer':
+			return [
+				fill(ring(BUZZER.radius), BOARD_COLOURS.chip),
+				fill(ring(BUZZER.hole), BOARD_COLOURS.bolt),
+				line([{ x: -5.2, y: 0 }, { x: -3.6, y: 0 }], BOARD_COLOURS.mark, 0.4),
+				line([{ x: -4.4, y: -0.8 }, { x: -4.4, y: 0.8 }], BOARD_COLOURS.mark, 0.4)
+			];
+		case 'lamp':
+			return [
+				fill(ring(LAMP.radius), BOARD_COLOURS.bulb),
+				line([-1.27, -0.6, -0.2, 0.2, 0.6, 1.27].map((x, i) => ({ x, y: i === 0 || i === 5 ? 0 : i % 2 ? 0.5 : -0.5 })), BOARD_COLOURS.filament, 0.25)
+			];
+		case 'fuse': {
+			const { glass, clip } = FUSE;
+			const inner = glass.length / 2 - glass.cap;
+			const ends = (from: number, to: number, half: number, colour: string) => [-1, 1].map((side) => fill(block(side * from, -half, side * to, half), colour));
+			return [
+				fill(oblong(FUSE.length, FUSE.width), BOARD_COLOURS.chip),
+				...ends(clip.from, clip.to, glass.radius + 0.7, BOARD_COLOURS.leg),
+				...ends(inner, glass.length / 2, glass.radius, BOARD_COLOURS.shell),
+				fill(oblong(2 * inner, 2 * glass.radius), state.burnt ? BOARD_COLOURS.soot : BOARD_COLOURS.bulb),
+				...(state.burnt
+					? [-1, 1].map((side) => line([{ x: side * inner, y: 0 }, { x: side * 2.4, y: 0 }, { x: side * 1.6, y: side * 0.7 }], BOARD_COLOURS.crack, 0.3))
+					: [line([{ x: -inner, y: 0 }, { x: inner, y: 0 }], BOARD_COLOURS.filament, 0.3)])
+			];
+		}
+		case 'varcap': {
+			const turn = (filmTurn(params.position) * Math.PI) / 180;
+			const about = ({ x, y }: Vec2): Vec2 => ({ x: x * Math.cos(turn) - y * Math.sin(turn), y: FILM.off + x * Math.sin(turn) + y * Math.cos(turn) });
+			const middle = { x: 0, y: FILM.off };
+			const reach = FILM.head * 0.9;
+			return [
+				fill(ring(FILM.radius, middle), BOARD_COLOURS.film),
+				fill(ring(FILM.plate + 0.4, middle), BOARD_COLOURS.stator),
+				fill(halfDisc(FILM.plate).map(about), BOARD_COLOURS.shell),
+				fill(ring(FILM.head, middle), BOARD_COLOURS.brass),
+				line([{ x: 0, y: -reach }, { x: 0, y: reach }].map(about), BOARD_COLOURS.bolt, FILM.slot.width)
+			];
+		}
+		case 'regulator': {
+			const half = TO220.width / 2;
+			const front = TO220.back + TO220.tab;
+			return [
+				fill(block(-half, TO220.back, half, front), BOARD_COLOURS.shell),
+				fill(block(-half, front, half, TO220.front), BOARD_COLOURS.chip),
+				{ shape: 'text', at: { x: 0, y: -0.45 }, text: String(params.part), size: 1.2, colour: BOARD_COLOURS.silk },
+				...regulatorPrint(String(params.part)).map((text, i): Mark => ({ shape: 'text', at: { x: (i - 1) * 2.54, y: 1.2 }, text, size: 0.9, colour: BOARD_COLOURS.silk }))
+			];
+		}
+		case 'transformer':
+			return [
+				fill(oblong(EI14.bobbin.length, EI14.bobbin.depth), BOARD_COLOURS.chip),
+				fill(oblong(EI14.coil.length, EI14.coil.depth), BOARD_COLOURS.tape),
+				fill(oblong(EI14.iron.length, EI14.iron.depth), BOARD_COLOURS.iron),
+				...EI14_DOTS.map((dot) => fill(ring(0.45, dot), BOARD_COLOURS.silk)),
+				...EI14_NAMES.map(({ text, at }): Mark => ({ shape: 'text', at, text, size: 1.3, colour: BOARD_COLOURS.silk }))
+			];
+	}
+	return [];
+}

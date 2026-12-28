@@ -12,7 +12,7 @@ import { isActuatedAt, isClosedAt } from '../schematic/contacts';
 import { prepareFlow, rescale, sampleFlow, sampleIndexAt } from '../schematic/flow';
 import { burnoutsById } from '../schematic/led';
 import { logicFamily } from '../schematic/logic';
-import { SINGLE_CONTACTS } from '../schematic/model';
+import { CONTACTS, SINGLE_CONTACTS } from '../schematic/model';
 import { app } from '../state.svelte';
 import type { LiveBoard } from './draw';
 
@@ -56,7 +56,7 @@ export class BoardRun {
 		for (const instance of app.schematic.instances) {
 			const flips = app.operationsOf(instance.id);
 			if (SINGLE_CONTACTS.has(instance.kind) && isClosedAt(instance, time, flips)) closed.add(instance.id);
-			if (instance.kind === 'pushbutton' && isActuatedAt(instance, time, flips)) pressed.add(instance.id);
+			if (CONTACTS.has(instance.kind) && isActuatedAt(instance, time, flips)) pressed.add(instance.id);
 		}
 		const key = [...closed].sort().join(',');
 		if (this.floating?.compiled !== board.compiled || this.floating.closed !== key) {
@@ -76,6 +76,7 @@ export class BoardRun {
 			oleds: app.oledHistory,
 			pixels: app.pixelHistory,
 			servos: app.servoHistory,
+			buzzers: app.buzzerTracks,
 			meters: app.meterReadings,
 			pressed,
 			showVoltage: app.showVoltage,

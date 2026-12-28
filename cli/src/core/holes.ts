@@ -14,6 +14,7 @@ import {
 	STRIPS,
 	terminalName
 } from '$lib/breadboard/board';
+import { caseOutlines } from '$lib/breadboard/cases';
 import { packageOf } from '$lib/breadboard/dip';
 import { DISPLAY_KINDS } from '$lib/breadboard/displays';
 import { turnStep } from '$lib/breadboard/edit';
@@ -79,6 +80,12 @@ export function besides(hole: string): string[] {
 export function bodyOf(kind: string, holes: readonly string[]): Rect {
 	const footprint = footprintOf(kind)!;
 	const spots = holes.map(spotOf);
+	// A part with a case of its own is as large as its case.
+	const own = caseOutlines(kind, spots.map((p) => ({ x: p.x * PITCH, y: p.y * PITCH }))).flat();
+	if (own.length > 0) {
+		const [xs, ys] = [own.map((p) => p.x / PITCH), own.map((p) => p.y / PITCH)];
+		return { left: Math.floor(Math.min(...xs)), right: Math.ceil(Math.max(...xs)), top: Math.floor(Math.min(...ys)), bottom: Math.ceil(Math.max(...ys)) };
+	}
 	const pack = packageOf(kind);
 	// How far a package goes past its outer legs, in holes.
 	const past = (size: number, legs: number) => Math.max(0, Math.ceil((size / 2.54 - legs) / 2));
@@ -157,6 +164,9 @@ export const ON_BOARD: readonly string[] = [
 	`every ${CHIP_PREFIX} type`
 ];
 
+/** The types that do not go on a breadboard: the shorter list. */
+export const OFF_BOARD: readonly string[] = BUILT_IN.map(({ kind }) => kind).filter((kind) => !onBoard(kind));
+
 /** How a type goes on a breadboard, in words. */
 export function sitting(kind: string): string {
 	const footprint = footprintOf(kind);
@@ -166,8 +176,10 @@ export function sitting(kind: string): string {
 			: 'Does not go on a breadboard.';
 	}
 	const { legs, shape } = footprint;
-	const names = legs.map(({ name, pin }) => (name === pin ? name : `${name} (pin ${pin})`)).join(', ');
-	if (shape.kind === 'rigid') return `Legs ${names}. They do not bend. ${isLong(footprint) ? ACROSS : ''}${example(footprint, packageOf(kind) || !isLong(footprint) ? 'e10' : 'h10')}`;
+	const names = legs.map(({ name, pin }) => (name === pin ? name : pin ? `${name} (pin ${pin})` : `${name} (not used)`)).join(', ');
+	// The same three legs are other pins in another family.
+	const others = kind === 'regulator' ? ['79xx', 'LM317'].map((part) => ` ${part}: ${footprintOf(`regulator-${part}`)!.legs.map((leg) => `${leg.name} (pin ${leg.pin})`).join(', ')}.`).join('') : '';
+	if (shape.kind === 'rigid') return `Legs ${names}.${others} They do not bend. ${isLong(footprint) ? ACROSS : ''}${example(footprint, packageOf(kind) || !isLong(footprint) ? 'e10' : 'h10')}`;
 	const reach = Number.isFinite(shape.maxSpan) ? `${shape.minSpan} to ${shape.maxSpan} holes apart` : 'any distance apart';
 	return `Legs ${names}, ${reach}.`;
 }

@@ -124,8 +124,8 @@ export function obstaclesOf(owner: string, pieces: readonly Piece[]): Obstacle[]
 	const point = new Vector3();
 	for (const piece of pieces) {
 		if (piece.material === 'shadow' || piece.shape === 'quad') continue;
-		// The slot in a knob turns with it, inside the knob: with it, each turn would lay the wires again.
-		if (piece.role === 'shaft' && piece.shape === 'box') continue;
+		// The slot in a knob turns with it, inside the knob, and so do a trimmer's plates: with it, each turn would lay the wires again.
+		if (piece.role === 'shaft' && (piece.shape === 'box' || piece.shape === 'extrude')) continue;
 		const [x, y, z] = piece.at.position;
 		turn.set(...(piece.at.quaternion ?? ([0, 0, 0, 1] as const)));
 		/** A point of the piece's own frame, in the scene. */
@@ -527,7 +527,7 @@ function clearance(outline: readonly Point[], sides: ReturnType<typeof edges>, p
 }
 
 /** The kinds that are a case up on three thin legs: what can be leaned to one side. */
-const LOOSE = new Set(['temperature', 'npn', 'pnp', 'nmos']);
+const LOOSE = new Set(['temperature', 'npn', 'pnp', 'nmos', 'pmos']);
 
 /** How far a case can be leaned, and the air it is left with. */
 const CASE = { give: 1.2 * MM, gap: 0.05 * MM };

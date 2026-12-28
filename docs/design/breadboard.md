@@ -224,6 +224,35 @@ written out, since the symbol has them by name and the part by place:
   bar that nothing uses.
 - **A jumper over a display is drawn again over its light**, in the flat view.
 
+The parts with a case of their own are in `cases.ts`: one frame for each, in
+millimetres, with its outline, its height and what is seen from above. The room
+it takes, the flat drawing and the 3D model all read from there.
+
+| Part | Package | Legs |
+| --- | --- | --- |
+| Switch, SPDT | SS-12D00 slide switch, 8.5 × 3.5 mm | 1 2 3 in a row, 2 common; the plain switch does not use 3 |
+| Inductor | Radial drum, 8.7 mm across, 12 mm high | 5 mm apart, 2 or 3 holes |
+| Crystal | HC-49/U, 11 × 4.7 mm, 13.5 mm high | 4.9 mm apart, 2 or 3 holes |
+| Buzzer | Piezo, 12.6 mm across, 6.9 mm high | plus, minus, 2 holes apart |
+| Lamp | T1 3/4 on wires, 5.7 mm across | as an LED; the 0.1 in is an estimate, the wires bend |
+| Fuse | 5 × 20 mm in an open holder, 22.5 × 9.6 mm | 9 holes apart |
+| Variable capacitor | Film trimmer, 10 mm across | a and a2 the rotor, b three rows from them |
+| Transformer | EI-14 audio, 15 × 15 mm | 1 to 3 primary, 4 to 6 secondary, across the channel; 1 and 4 have the dots |
+| Regulator | TO-220, 10.2 mm wide | 1 2 3 from the left, print to the reader |
+| PMOS | TO-92 | source, gate, drain, as the 2N7000 |
+
+- **A leg can be on no pin** (`NO_PIN`): the tap of a transformer, the third leg
+  of the plain switch. It has a strip to itself. Nothing asks for a wire on it,
+  and a wire on it is a mistake.
+- **A regulator's pins depend on its `part`**: in com out for a 78xx, com in out
+  for a 79xx, com out in for an LM317. The legs are numbers, so a change of part
+  leaves them in their holes and changes what is in each. `footprintFor(part)`
+  is how a part is asked for; `footprintOf` takes a look, as `regulator-7905`.
+- **The order is shown**: printed on the case, and beside the pointer for every
+  part with more than two legs (`holeTitle`).
+- **What a run does to it is a `CaseState`**: thrown, or burnt. A lamp lights as
+  an LED does, by `lampLevel`, which the schematic uses too.
+
 ## Placement
 
 A part on the board is the same `Instance` the schematic uses: id, kind, name,

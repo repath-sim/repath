@@ -4,7 +4,7 @@
  *
  * A press picks a part, so the inspector shows it, as on the board. During a
  * run it operates the part instead: a push button is held while pressed, a
- * pot is turned by a drag or the wheel. Hovering lights the net under the
+ * switch goes over, a pot is turned by a drag or the wheel. Hovering lights the net under the
  * pointer. Nothing here moves, wires, places or deletes anything: every change
  * is made on the board.
  *
@@ -90,6 +90,10 @@ export function createDrawnTool(source: DrawnSource): Tool {
 			if (part.kind === 'pushbutton') {
 				app.pressButton(part.id);
 				gesture = { mode: 'press' };
+				return;
+			}
+			if (part.kind === 'switch' || part.kind === 'spdt') {
+				app.toggleSwitch(part.id);
 				return;
 			}
 			const knob = knobOf(part);

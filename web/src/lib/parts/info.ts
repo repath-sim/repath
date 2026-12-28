@@ -39,7 +39,7 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	switch: {
 		description: 'SPST contacts, clicked or timed, with bounce',
-		keywords: ['s', 'spst', 'button', 'push-button', 'momentary', 'contact', 'bounce']
+		keywords: ['s', 'spst', 'slide', 'button', 'push-button', 'momentary', 'contact', 'bounce']
 	},
 	pushbutton: {
 		description: 'Momentary contacts: they change while held',
@@ -55,7 +55,7 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	spdt: {
 		description: 'Changeover contacts: common to NC at rest, to NO when thrown',
-		keywords: ['switch', 'changeover', 'change-over', 'toggle switch', 'selector', 'no', 'nc', 'two way']
+		keywords: ['switch', 'slide', 'changeover', 'change-over', 'toggle switch', 'selector', 'no', 'nc', 'two way']
 	},
 	relay: {
 		description: 'Coil with changeover contacts',

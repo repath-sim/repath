@@ -8,6 +8,7 @@
 import type { Vec2 } from '../canvas/geometry';
 import type { Instance, Point } from '../schematic/model';
 import { PITCH } from './board';
+import { caseOf, caseOutlines } from './cases';
 import { diodeCase } from './diode';
 import { packageOf } from './dip';
 import { displayOf } from './displays';
@@ -151,7 +152,8 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 		case 'temperature':
 		case 'npn':
 		case 'pnp':
-		case 'nmos': {
+		case 'nmos':
+		case 'pmos': {
 			const { way } = span(first, last);
 			return {
 				outlines: [about(centre, flangeOutline(TO92.radius, TO92.flat, { x: -way.y, z: way.x }))],
@@ -160,6 +162,8 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 			};
 		}
 	}
+	const own = caseOf(part.kind);
+	if (own) return { outlines: caseOutlines(part.kind, legs), from: own.from * MM, to: own.to * MM };
 	const pack = packageOf(part.kind);
 	if (pack) {
 		const { at, rotation } = boardPlace(legs);

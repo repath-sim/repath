@@ -10,7 +10,7 @@
 
 import type { Rect } from '../../canvas/geometry';
 import type { Schematic } from '../../schematic/model';
-import { footprintOf } from '../footprints';
+import { footprintFor } from '../footprints';
 import { holeKey, type Breadboard, type LegEnd } from '../lower';
 import type { Point } from '../../schematic/model';
 import { endPoint, type Table } from '../table';
@@ -83,7 +83,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	const parts: SceneItem[] = [];
 	for (const placement of breadboard.placements) {
 		const instance = instances.get(placement.part);
-		const footprint = instance && footprintOf(instance.kind);
+		const footprint = instance && footprintFor(instance);
 		if (!instance || !footprint) continue;
 		const legs: LegPoint[] = [];
 		for (const leg of footprint.legs) {
@@ -103,7 +103,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	const solids = items.flatMap((item) => (item.kind === 'holder' ? obstaclesOf(item.id, item.pieces) : []));
 	for (const part of parts) {
 		// Only a leg that is bent to where it goes: those of a part of one shape come down beside their own holes.
-		if (footprintOf(instances.get(part.id)!.kind)!.shape.kind === 'flexible') {
+		if (footprintFor(instances.get(part.id)!)!.shape.kind === 'flexible') {
 			part.pieces = part.pieces.map((piece) =>
 				piece.shape === 'tube' && isLeg(piece) ? { ...piece, geometry: { ...piece.geometry, path: overBodies(piece.geometry.path, piece.geometry.radius, bodies, part.id) } } : piece
 			);
