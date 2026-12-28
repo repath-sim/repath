@@ -36,6 +36,12 @@ of batteries that nobody sells.
 
 ([#238](https://github.com/repath-sim/repath/pull/238))
 
+### 28 December 2026 — A bus joined in the middle of a transfer
+
+**The decoder reads no error off a transfer it joins half way.** An I²C bus that
+began to be drawn during a transfer, as when the window is brought down to 10 ms,
+could show dozens of errors: the jump of its lines was read as a start.
+
 ### 28 December 2026 — What a first user of the plugin stumbled on
 
 **A share link no longer opens another run in silence.** When `simulate` runs
