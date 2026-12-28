@@ -23,8 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 schematic** of circuits it can make: with a fuse, a display or a buzzer whose
 leg on 0 V had no hole left for its jumper, with a 4-input gate, with three pins
 of a plugged-in Nano on one net, or with a supply on a pin of an Arduino that
-holds another voltage. A chip also gets no jumper between legs that are not
-connected inside.
+holds another voltage. The NC legs of a chip get no jumper any more.
 
 ### 28 December 2026 — Current in 3D, and probes that follow
 
