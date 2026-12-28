@@ -33,6 +33,11 @@ triggered on and taken to the spectrum as any trace is.
 finger: two instants with Δt and 1/Δt, two levels, and every trace at both
 instants. **Ref** keeps what is on the screen, to compare the next run with it.
 
+On the XY display a circle is round: two traces in the same unit share one
+scale, unless one of them is too small to see on it. A bright dot is where the
+run is now, and a dense figure is brighter where it passes more often. The
+reference is a wide pale band behind the thin traces.
+
 ### 28 December 2026 — A bench power supply
 
 **A bench supply.** Set its voltage, up to 30 V, and its current limit, up to
