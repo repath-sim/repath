@@ -24,6 +24,7 @@ the makers' data sheets where there is one: DHT11, LCD 1602 and 2004, relay
 module, active buzzer, tilt switch, DIP switch, 28BYJ-48 stepper with its board,
 infrared receiver and remote, and TM1637 display. The parts themselves are not in
 the list yet.
+([#265](https://github.com/repath-sim/repath/pull/265))
 
 ### 28 December 2026 — Case sizes come from the makers' drawings
 
