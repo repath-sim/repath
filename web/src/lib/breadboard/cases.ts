@@ -14,7 +14,7 @@ import { restingContact } from '../schematic/contacts';
 import type { Instance, Point } from '../schematic/model';
 import { PITCH } from './board';
 import { BOARD_COLOURS } from './colours';
-import { regulatorPrint } from './footprints';
+import { caseKind, to220Print } from './footprints';
 
 const MM = PITCH / 2.54;
 
@@ -177,8 +177,8 @@ export const EI14_NAMES: ReadonlyArray<{ text: string; at: Vec2 }> = [
 
 /** A part's case from above, bottom first. */
 export function caseMarks(instance: Instance, state: CaseState = atRest(instance)): Mark[] {
-	const { kind, params } = instance;
-	switch (kind) {
+	const { params } = instance;
+	switch (caseKind(instance)) {
 		case 'switch':
 		case 'spdt': {
 			const x = slideAt(state.thrown ?? false);
@@ -248,11 +248,12 @@ export function caseMarks(instance: Instance, state: CaseState = atRest(instance
 		case 'regulator': {
 			const half = TO220.width / 2;
 			const front = TO220.back + TO220.tab;
+			const { name, legs } = to220Print(instance);
 			return [
 				fill(block(-half, TO220.back, half, front), BOARD_COLOURS.shell),
 				fill(block(-half, front, half, TO220.front), BOARD_COLOURS.chip),
-				{ shape: 'text', at: { x: 0, y: -0.45 }, text: String(params.part), size: 1.2, colour: BOARD_COLOURS.silk },
-				...regulatorPrint(String(params.part)).map((text, i): Mark => ({ shape: 'text', at: { x: (i - 1) * 2.54, y: 1.2 }, text, size: 0.9, colour: BOARD_COLOURS.silk }))
+				{ shape: 'text', at: { x: 0, y: -0.45 }, text: name, size: 1.2, colour: BOARD_COLOURS.silk },
+				...legs.map((text, i): Mark => ({ shape: 'text', at: { x: (i - 1) * 2.54, y: 1.2 }, text, size: 0.9, colour: BOARD_COLOURS.silk }))
 			];
 		}
 		case 'transformer':

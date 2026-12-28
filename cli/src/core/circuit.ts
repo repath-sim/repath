@@ -14,7 +14,7 @@ import { parseDocument, serializeDocument, toDocument, type CircuitSettings, typ
 import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from '$lib/open';
 import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
-import { chipOf, definitionFor, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
+import { chipOf, definitionFor, definitionOf, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
 import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
@@ -271,11 +271,13 @@ function jumpersOf(circuit: Circuit): JumperSpec[] {
 function describeParams(part: Instance): Params {
 	const base = startingParams(part.kind, part.params);
 	const out: Params = {};
-	settable(part.kind).forEach((param, index) => {
+	let said = false;
+	settable(part.kind).forEach((param) => {
 		// Said even where the part does not store it: left out, it would be built
-		// with the default, which is not what it has.
-		const value = part.params[param.key] ?? param.absent;
-		if (value === undefined || value === '' || (index > 0 && value === base[param.key])) return;
+		// with the default, or with what its choice fills in, which is not what it has.
+		const value = part.params[param.key] ?? param.absent ?? (param.key in base ? param.default : undefined);
+		if (value === undefined || value === '' || (said && value === base[param.key])) return;
+		said = true;
 		out[param.key] = writeParam(part.kind, param, value);
 	});
 	return out;
@@ -638,7 +640,7 @@ function applyParams(part: PartIntent, given: Record<string, string | number | n
 	for (const [key, value] of Object.entries(given)) {
 		const here = `${at}.params.${key}`;
 		// Asked for a value it already has, so that a misspelt key is still told.
-		const wanted = value ?? startingParams(part.kind)[key] ?? '';
+		const wanted = value ?? startingParams(part.kind)[key] ?? definitionOf(part.kind).params.find((p) => p.key === key)?.default ?? '';
 		const got = readParam(part.kind, key, wanted, here, faults);
 		if (got === null) continue;
 		if (value === null) reset.push(key);
