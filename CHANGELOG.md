@@ -25,6 +25,14 @@ run changed with no warning. An open resistance of 1 GΩ, an LED rating of 20 mA
 and a MOSFET with kp 20 µA/V² and W/L 10 changed the same way. Circuits saved
 before those defaults changed are still brought up to date.
 
+### 28 December 2026 — Make a breadboard refuses less
+
+**"Make a breadboard" no longer says that the result does not match the
+schematic** of circuits it can make: with a fuse, a display or a buzzer whose
+leg on 0 V had no hole left for its jumper, with a 4-input gate, with three pins
+of a plugged-in Nano on one net, or with a supply on a pin of an Arduino that
+holds another voltage. The NC legs of a chip get no jumper any more.
+
 ### 28 December 2026 — Light and heat: photoresistor, thermistor, phototransistor, photodiode, RGB LED
 
 **Set the light on a part, and turn it during a run.** The photoresistor

@@ -254,6 +254,14 @@ function upgradeParts(schematic: Schematic, written: number): Schematic {
 	};
 }
 
+/** The blocks a draft was left inside, brought up as the drawing is. */
+function upgradeLevels(editor: EditorState, written: number): EditorState {
+	const levels = editor.levels.map((level) =>
+		Array.isArray(level?.schematic?.instances) ? { ...level, schematic: upgradeParts(level.schematic, written) } : level
+	);
+	return { ...editor, levels };
+}
+
 /**
  * Bring a document of any version this build knows up to the current one.
  *
@@ -278,8 +286,11 @@ export function migrate(raw: unknown, what = 'file'): RepathDocument {
 	// A draft is what was on this screen, and nobody else can have made it: it
 	// comes back whatever its size, rather than keep somebody from their work.
 	if (what !== 'saved draft') documentMustFit(schematic);
-	// A draft keeps its parts as they were: it is what was on this screen.
-	const drawing = what === 'saved draft' ? schematic : upgradeParts(schematic, found);
+	// A draft keeps its values, being what was on this screen: it gets only what
+	// holds for a document of the current format.
+	const written = what === 'saved draft' ? FORMAT_VERSION : found;
+	const drawing = upgradeParts(schematic, written);
+	const editor = isObject(doc.editor) ? readEditor(doc.editor) : null;
 	const stopTime = doc.stopTime;
 	return {
 		format: FORMAT,
@@ -289,7 +300,7 @@ export function migrate(raw: unknown, what = 'file'): RepathDocument {
 		probes: Array.isArray(doc.probes) ? doc.probes.filter((p): p is string => typeof p === 'string') : [],
 		settings: isObject(doc.settings) ? (doc.settings as CircuitSettings) : {},
 		...(doc.breadboard !== undefined ? { breadboard: readBreadboard(doc.breadboard, what) } : {}),
-		...(isObject(doc.editor) ? { editor: readEditor(doc.editor) } : {})
+		...(editor ? { editor: upgradeLevels(editor, written) } : {})
 	};
 }
 
