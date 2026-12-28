@@ -2,10 +2,14 @@
 // Loaded the first time somebody opens it on a sketch. See docs/design/debugger.md.
 
 import type { Acquisition, DebugListener } from '../acquire';
+import { later } from '../i18n';
 import { app } from '../state.svelte';
+import { ExpressionError, namesIn, parse } from './expression';
+import { layout, type Layout, type Usage, usage } from './memory';
 import { type Copy, type Frame, Program, type StepKind, type Target } from './program';
 import type { Snapshot } from './unwind';
 import { type Variable, Values } from './values';
+import { holds, look, type Names, target } from './watch';
 
 /** A sketch as compiled, with what the compiler said about the program. */
 export interface Compiled {
@@ -23,7 +27,24 @@ export interface View {
 	/** Innermost first. Empty while the chip is in the Arduino core between two passes of loop(). */
 	frames: Frame[];
 	globals: Variable[];
+	/** The line whose instruction changed a watched value, when that is why it stopped; else 0. */
+	changedOn: number;
 }
+
+/** When a breakpoint stops: while `condition` is true, from the `from`-th time on. */
+export interface Option {
+	condition: string;
+	from: number;
+}
+
+export interface Watch {
+	text: string;
+	/** Whether a change of it stops the run. */
+	stop: boolean;
+}
+
+/** A watch as it is now: its value, or why it has none. */
+export type Watching = Watch & ({ variable: Variable } | { said: string });
 
 export interface Chip {
 	id: string;
@@ -32,10 +53,17 @@ export interface Chip {
 	values: Values;
 	/** The lines to stop at, each with code of its own. */
 	breakpoints: number[];
+	/** Where the RAM's statics and the heap's pointer are. */
+	layout: Layout;
+	/** By line, for those of them that do not stop every time. */
+	options: ReadonlyMap<number, Option>;
+	watches: readonly Watch[];
 }
 
 /** How long a pause waits for the chip to run an instruction: one that has failed, or sleeps, does not. */
 const PATIENCE = 250;
+/** The stops gone through after which each costs enough to be told of: a second or so of them. */
+const SLOW_AFTER = 1000;
 
 class Debugger implements DebugListener {
 	chips = $state.raw<ReadonlyMap<string, Chip>>(new Map());
@@ -46,7 +74,14 @@ class Debugger implements DebugListener {
 	/** The chip the run was stopped for, and the function it was stopped in. */
 	private at: { id: string; copy: Copy | null } | null = null;
 	/** The step under way. */
-	private step: { id: string; targets: Target[] } | null = null;
+	private step: { id: string; targets: Target[]; interrupts: boolean } | null = null;
+	/** The times each breakpoint has been come to with its condition true, in this run. */
+	private counts = new Map<string, number>();
+	/** A condition that could not be worked out, which the run stopped to say. */
+	failed = $state.raw<{ id: string; line: number; said: string } | null>(null);
+	/** A line gone through so often, to check its condition or count, that the run is slow for it. */
+	slow = $state.raw<{ id: string; line: number } | null>(null);
+	private gone = 0;
 	private run: Acquisition | null = app.acquiring;
 	/** Set while a step starts the run: it has somewhere to go. */
 	private stepping = false;
@@ -59,7 +94,23 @@ class Debugger implements DebugListener {
 			const program = new Program(compiled.elf, compiled.sketch);
 			const before = known ? follow(known.compiled.sketch, compiled.sketch, known.breakpoints) : [];
 			const breakpoints = [...new Set(before.map((line) => program.breakable(line)).filter((line) => line > 0))];
-			const chip = { id, compiled, program, values: new Values(program), breakpoints };
+			const options = new Map(
+				[...(known?.options ?? [])].flatMap(([line, option]) => {
+					const [now] = follow(known!.compiled.sketch, compiled.sketch, [line]);
+					const on = now ? program.breakable(now) : 0;
+					return on ? [[on, option] as const] : [];
+				})
+			);
+			const chip = {
+				id,
+				compiled,
+				program,
+				values: new Values(program),
+				layout: layout(compiled.elf, program.unwinder.ram),
+				breakpoints,
+				options,
+				watches: known?.watches ?? []
+			};
 			this.chips = new Map([...this.chips, [id, chip]]);
 			if (this.at?.id === id) this.at = null;
 			if (this.run) this.arm(this.run, chip);
@@ -100,24 +151,168 @@ class Debugger implements DebugListener {
 	}
 
 	private setBreakpoints(chip: Chip, breakpoints: number[]): void {
-		const next = { ...chip, breakpoints: breakpoints.sort((a, b) => a - b) };
-		this.chips = new Map([...this.chips, [chip.id, next]]);
-		if (this.run) this.arm(this.run, next);
+		this.slow = null;
+		this.gone = 0;
+		const options = new Map([...chip.options].filter(([line]) => breakpoints.includes(line)));
+		this.change({ ...chip, breakpoints: breakpoints.sort((a, b) => a - b), options });
+	}
+
+	private change(chip: Chip): void {
+		this.chips = new Map([...this.chips, [chip.id, chip]]);
+		if (this.run) this.arm(this.run, chip);
+	}
+
+	setOption(id: string, line: number, option: Option): void {
+		const chip = this.chips.get(id);
+		if (!chip?.breakpoints.includes(line)) return;
+		const options = new Map(chip.options);
+		if (option.condition.trim() || option.from > 1) options.set(line, option);
+		else options.delete(line);
+		this.counts.delete(`${id}:${line}`);
+		if (this.failed?.id === id && this.failed.line === line) this.failed = null;
+		this.slow = null;
+		this.gone = 0;
+		this.chips = new Map([...this.chips, [id, { ...chip, options }]]);
+	}
+
+	/** The times a breakpoint has been come to in this run, with its condition true. */
+	hits(id: string, line: number): number {
+		void this.turn;
+		return this.counts.get(`${id}:${line}`) ?? 0;
+	}
+
+	watch(id: string, text: string): void {
+		const chip = this.chips.get(id);
+		if (chip && text.trim() && !chip.watches.some((w) => w.text === text.trim())) {
+			this.change({ ...chip, watches: [...chip.watches, { text: text.trim(), stop: false }] });
+		}
+	}
+
+	unwatch(id: string, text: string): void {
+		const chip = this.chips.get(id);
+		if (chip) this.change({ ...chip, watches: chip.watches.filter((w) => w.text !== text) });
+	}
+
+	/** Sets whether a change of a watch stops the run. Answers why it cannot, or null. */
+	stopOn(id: string, text: string, stop: boolean): string | null {
+		const chip = this.chips.get(id);
+		if (!chip) return null;
+		try {
+			if (stop) target(text, this.atStart(chip));
+		} catch (cause) {
+			return said(cause);
+		}
+		this.change({ ...chip, watches: chip.watches.map((w) => (w.text === text ? { ...w, stop } : w)) });
+		return null;
+	}
+
+	/** The names of a chip as they are before it has run: where things are, not what they hold. */
+	private atStart(chip: Chip): Names {
+		const mega = isMega(chip);
+		const data = new Uint8Array(mega ? 0x2200 : 0x900);
+		const snapshot = { time: 0, pc: 0, sp: data.length - 1, sreg: 0, data, stopped: false };
+		return { mega, data, locals: [], globals: chip.values.globals(snapshot, []) };
 	}
 
 	private arm(run: Acquisition, chip: Chip): void {
 		const name = this.nameOf(chip);
+		if (!name) return;
 		const stops = chip.breakpoints.flatMap((line) => chip.program.stopsOn(line));
-		if (name) run.setBreakpoints(name, Uint32Array.from(new Set(stops.map((stop) => stop.address / 2))));
+		run.setBreakpoints(name, Uint32Array.from(new Set(stops.map((stop) => stop.address / 2))));
+		const names = chip.watches.some((w) => w.stop) ? this.atStart(chip) : null;
+		const watched = chip.watches.flatMap((w) => {
+			if (!w.stop) return [];
+			try {
+				return target(w.text, names!);
+			} catch {
+				// One the program compiled now no longer has: it is said beside it.
+				return [];
+			}
+		});
+		run.setWatches(name, Uint32Array.from(watched.flatMap((w) => [w.address, w.mask])));
 	}
 
 	// -- What the runs say ---------------------------------------------------
 
 	begin(run: Acquisition): void {
 		this.run = run;
-		this.at = this.step = null;
+		this.at = this.step = this.failed = this.slow = null;
+		this.counts.clear();
+		this.gone = 0;
 		for (const chip of this.chips.values()) this.arm(run, chip);
 		this.turn++;
+	}
+
+	/**
+	 * A stop of the engine's that is not one to stay at: a breakpoint whose condition is
+	 * false, or whose count is not reached. The step the engine gave up is sent again.
+	 */
+	passes(): boolean {
+		const run = this.run;
+		if (!run) return false;
+		for (const chip of this.chips.values()) {
+			const name = this.nameOf(chip);
+			const snapshot = name && chip.options.size ? run.mcuSnapshot(name) : null;
+			if (!snapshot?.stopped) continue;
+			// A watched value has changed: that stops whatever line it is on.
+			if (snapshot.changed_by != null) return false;
+			const pc = snapshot.pc * 2;
+			if (this.step?.id === chip.id && this.step.targets.some((t) => t.address === pc && snapshot.sp >= t.floor)) return false;
+			const lines = chip.breakpoints.filter((line) => chip.program.stopsOn(line).some((s) => s.address === pc));
+			if (!lines.length || lines.map((line) => this.wants(chip, line, snapshot)).some(Boolean)) return false;
+			const step = this.step && this.chips.get(this.step.id);
+			const stepping = step && this.nameOf(step);
+			if (stepping) run.setStep(stepping, targetWords(this.step!.targets), this.step!.interrupts);
+			// Said once, and only of a line that has been gone through many times over.
+			if (++this.gone === SLOW_AFTER) this.slow = { id: chip.id, line: lines[0] };
+			return true;
+		}
+		return false;
+	}
+
+	/** Whether a breakpoint come to is one to stop at, counting it. */
+	private wants(chip: Chip, line: number, snapshot: Snapshot): boolean {
+		const option = chip.options.get(line);
+		if (!option) return true;
+		if (option.condition.trim()) {
+			const stops = chip.program.stopsOn(line).filter((s) => s.address === snapshot.pc * 2);
+			const frames = chip.program.stack(snapshot, chip.program.shown(snapshot.pc * 2, stops.map((s) => s.copy)));
+			try {
+				const used = namesIn(parse(option.condition));
+				if (!holds(option.condition, this.names(chip, snapshot, frames, frames[0], used))) return false;
+			} catch (cause) {
+				this.failed = { id: chip.id, line, said: said(cause) };
+				return true;
+			}
+		}
+		const key = `${chip.id}:${line}`;
+		const count = (this.counts.get(key) ?? 0) + 1;
+		this.counts.set(key, count);
+		return count >= option.from;
+	}
+
+	private names(chip: Chip, snapshot: Snapshot, frames: Frame[], frame: Frame | undefined, only?: ReadonlySet<string>): Names {
+		return {
+			mega: isMega(chip),
+			data: snapshot.data,
+			locals: frame ? chip.values.locals(snapshot, frames, frame, only) : [],
+			globals: chip.values.globals(snapshot, frames, only)
+		};
+	}
+
+	/** The watches of a chip at rest, as seen from one of its frames. */
+	watching(id: string, view: View | null, frame: Frame | undefined): Watching[] {
+		const chip = this.chips.get(id);
+		if (!chip) return [];
+		if (!view) return chip.watches.map((w) => ({ ...w, said: later('No value yet.') }));
+		const names = this.names(chip, view.snapshot, view.frames, frame);
+		return chip.watches.map((w) => {
+			try {
+				return { ...w, variable: look(w.text, names) };
+			} catch (cause) {
+				return { ...w, said: said(cause) };
+			}
+		});
 	}
 
 	/** A line of a function called from the line it is stopped on can start at the same instruction. */
@@ -200,7 +395,28 @@ class Debugger implements DebugListener {
 		if (!snapshot) return null;
 		const stopped = this.at?.id === id;
 		const frames = chip.program.stack(snapshot, stopped ? this.at!.copy : null);
-		return { time: snapshot.time, snapshot, stopped, frames, globals: chip.values.globals(snapshot, frames) };
+		const by = stopped && snapshot.changed_by != null ? chip.program.lineOf(snapshot.changed_by * 2) : 0;
+		return { time: snapshot.time, snapshot, stopped, frames, globals: chip.values.globals(snapshot, frames), changedOn: by };
+	}
+
+	/** How the program of a chip at rest is using its RAM. */
+	memory(id: string, view: View): Usage | null {
+		const chip = this.chips.get(id);
+		return chip ? usage(view.snapshot, chip.layout, chip.program.unwinder.ram) : null;
+	}
+
+	/** What the chip's EEPROM holds where the run is at rest. */
+	eeprom(id: string): Uint8Array | null {
+		void this.turn;
+		const chip = this.chips.get(id);
+		const name = chip && this.nameOf(chip);
+		return name && this.run ? this.run.mcuEeprom(name) : null;
+	}
+
+	/** Whether a chip's program is for an ATmega2560. */
+	mega(id: string): boolean {
+		const chip = this.chips.get(id);
+		return !!chip && isMega(chip);
 	}
 
 	/** The line of the program the run is stopped at, for a word on it outside the panel. */
@@ -235,8 +451,8 @@ class Debugger implements DebugListener {
 	}
 
 	private send(name: string, id: string, targets: Target[], interrupts: boolean): void {
-		this.step = { id, targets };
-		this.run!.setStep(name, Uint32Array.from(targets.flatMap((t) => [t.address / 2, t.floor])), interrupts);
+		this.step = { id, targets, interrupts };
+		this.run!.setStep(name, targetWords(targets), interrupts);
 		if (app.playing) return;
 		this.leave();
 		this.stepping = true;
@@ -244,6 +460,16 @@ class Debugger implements DebugListener {
 		this.stepping = false;
 	}
 }
+
+const targetWords = (targets: Target[]) => Uint32Array.from(targets.flatMap((t) => [t.address / 2, t.floor]));
+
+/** An ATmega2560 has its RAM from 0x200, after more registers. */
+const isMega = (chip: Chip) => chip.program.unwinder.ram === 0x200;
+
+const said = (cause: unknown): string => {
+	if (cause instanceof ExpressionError) return cause.said;
+	throw cause;
+};
 
 /** HEX text as it compares: objcopy ends lines with CRLF, a pasted copy may not. */
 export const sameHex = (one: string, other: string) =>

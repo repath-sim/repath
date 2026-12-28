@@ -338,7 +338,7 @@ would show you.
 | **Analog** | op-amp with finite gain, bandwidth, slew rate and rail saturation; LM358, LM324, LM741, LM339 and LM393 packages; NE555 timer; voltage-controlled switch, VCVS, VCCS, CCCS and CCVS (`E`, `G`, `F`, `H`) inside an imported `.subckt` |
 | **Logic** | AND, NAND, OR, NOR, XOR, XNOR — two to four inputs each — NOT, buffer, D flip-flop, tri-state buffer, clock, logic toggle; the 74xx and 4000 series as packages, counters, shift registers, decoders, multiplexers and latches among them |
 | **Memory** | 62256 static RAM, 28C16 and 28C256 EEPROMs |
-| **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega), SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, step, see the variables |
+| **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega), SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, on a condition or on a change, step, watch expressions, see the variables, registers, memory and stack |
 | **Blocks** | any part of a drawing boxed up as one part, edited inside, placed again and nested |
 | **Imported** | `.model` cards pasted onto a part, and `.subckt` definitions placed as one |
 | **Instruments** | voltage and current probes, a multimeter (volts, amperes, ohms, continuity) that loads the circuit as a real one does, a signal generator with a 50 Ω output, a bench supply with a current limit and one or two channels, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot, noise plot |
@@ -488,8 +488,10 @@ still works if that is the habit you have: `4k7`, `10u`, `1meg`, `100n`.
 compiled at the lines you click, with the whole circuit held at that instant.
 Go on a line at a time (`F10`), into a function (`F11`) or out of it (`Shift+F11`),
 or run to the next stop (`F8`). The variables are listed under the sketch, and one
-that the compiler removed or moved says so. Breakpoints last as long as the tab
-and are not saved. How it works: [docs/design/debugger.md](docs/design/debugger.md).
+that the compiler removed or moved says so. A breakpoint can have a condition and
+a hit number; a watch shows any expression and can stop the run when it changes;
+and the registers, RAM, EEPROM and stack use are there to read. Breakpoints and
+watches last as long as the tab and are not saved. How it works: [docs/design/debugger.md](docs/design/debugger.md).
 
 The device-physics values — a saturation current, a junction capacitance, a gate
 delay — sit under **More settings**, so the value everyone sets is not one field
