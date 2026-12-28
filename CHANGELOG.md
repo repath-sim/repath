@@ -40,6 +40,14 @@ library.
 
 ([#235](https://github.com/repath-sim/repath/pull/235))
 
+### 28 December 2026 — Your settings stay as you set them
+
+**A circuit opens with the settings you saved.** A switch set to Operates once
+with the default times came back as Stays put, from a file or a link, and the
+run changed with no warning. An open resistance of 1 GΩ, an LED rating of 20 mA
+and a MOSFET with kp 20 µA/V² and W/L 10 changed the same way. Circuits saved
+before those defaults changed are still brought up to date.
+
 ### 28 December 2026 — Make a breadboard refuses less
 
 **"Make a breadboard" no longer says that the result does not match the
