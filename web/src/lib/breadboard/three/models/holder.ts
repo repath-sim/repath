@@ -19,6 +19,7 @@ import { holderPrint } from '../labels';
 import { SKIN, moved, shadow, slab, turned, upright, type HoleSet, type Piece, type PieceTexture } from '../pieces';
 import { JACK_DEPTH, MM, PCB_TOP, SOCKET_TOP } from '../space';
 import { SHADOW_MARGIN } from './board';
+import { capPieces } from './hands';
 import { dialPieces } from './instruments';
 import { MODULE_STANDING } from './modules';
 import { MEGA_STANDING } from './mega';
@@ -286,7 +287,7 @@ function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 		});
 	}
 	for (const thing of standingOn(lookOf(instance))) for (const piece of thing.pieces) pieces.push(moved(piece, [0, PCB_TOP, 0]));
-	pieces.push(...dialPieces(instance).map((piece) => moved(piece, [0, PCB_TOP, 0])));
+	pieces.push(...[...dialPieces(instance), ...capPieces(instance)].map((piece) => moved(piece, [0, PCB_TOP, 0])));
 	for (const light of shape.lights) {
 		pieces.push({
 			...slab(light.x - LIGHT.w / 2, light.y - LIGHT.d / 2, LIGHT.w, LIGHT.d, PCB_TOP, PCB_TOP + LIGHT.height, lensInk(light.colour), 0.12 * MM),
@@ -303,8 +304,7 @@ function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 function shadowUnder(kind: string): Piece[] {
 	const outline = holderOutline(kind);
 	if (outline.length === 0) return [];
-	const { x, y, w, h } = boundsOf(outline);
-	return [shadow(x, y, w, h, SHADOW_MARGIN)];
+	return (moduleOf(kind)?.covers ?? [boundsOf(outline)]).map(({ x, y, w, h }) => shadow(x, y, w, h, SHADOW_MARGIN));
 }
 
 export function holderPieces(instance: Instance, at: Point): Piece[] {

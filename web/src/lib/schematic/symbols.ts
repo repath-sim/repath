@@ -24,7 +24,7 @@ import {
 	SUBCIRCUIT_PREFIX
 } from './model';
 import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
-import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Rotation } from './model';
+import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Instance, type Rotation } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chips';
 import { chipIcon } from './chip-icon';
 import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN } from './instruments';
@@ -53,6 +53,22 @@ import {
 	matrixDot,
 	matrixLegY
 } from './max7219';
+import {
+	ENCODER_DETENTS,
+	ENCODER_KIND,
+	HAND_KINDS,
+	HAND_SHAPES,
+	handLegX,
+	JOYSTICK_KIND,
+	KEY_SIDE,
+	KEYPAD_KEYS,
+	KEYPAD_KIND,
+	keyMiddle,
+	MOTION_LENS,
+	STICK,
+	stickAt,
+	TURN_KNOB
+} from './hands';
 import {
 	SERVO_BODY,
 	SERVO_BOSS,
@@ -246,6 +262,12 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 			return `${kind}:${pixelShape(params as PixelParams)}:${pixelCount(params as PixelParams)}`;
 		case SERVO_KIND:
 			return `servo:${params.horn === 'live' ? 'live' : 'rest'}`;
+		case ENCODER_KIND:
+			return `${kind}:${params.horn === 'live' ? 'live' : 'rest'}`;
+		case JOYSTICK_KIND: {
+			const { x, y } = stickAt({ params: params as Instance['params'] });
+			return `${kind}:${params.horn === 'live' ? 'live' : `${Math.round(x)}:${Math.round(y)}`}`;
+		}
 		case 'and':
 		case 'nand':
 		case 'or':
@@ -1224,6 +1246,7 @@ export function symbolGeometry(
 	else if (kind === RGB_KIND) geometry = rgbSymbol(params.polarity === 'anode');
 	else if (kind === ULTRASONIC_KIND) geometry = ultrasonicSymbol();
 	else if (kind === DHT_KIND) geometry = dhtSymbol();
+	else if (HAND_KINDS.has(kind)) geometry = handSymbol(kind, params);
 	else if (kind === OLED_KIND) geometry = oledSymbol();
 	else if (kind === GENERATOR_KIND) geometry = generatorSymbol();
 	else if (kind === METER_KIND) geometry = meterSymbol();
@@ -1294,6 +1317,52 @@ function ultrasonicSymbol(): SymbolGeometry {
 			}))
 		]
 	};
+}
+
+/** A module that a hand works, from the front, with its header at the bottom. What moves is left off while a run draws it. */
+function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeometry {
+	const { body, legs, legY } = HAND_SHAPES[kind];
+	const base = body.y + body.h;
+	const ring = (cx: number, cy: number, r: number): Shape => ({ kind: 'circle', cx, cy, r });
+	const shapes: Shape[] = [rectShape(body), ...legs.map((_, i) => path(`M${handLegX(kind, i)} ${legY} V${base}`))];
+	const labels: SymbolLabel[] = legs.map((leg, i) => ({
+		x: handLegX(kind, i),
+		y: base - 6,
+		text: leg,
+		size: 6.5,
+		anchor: 'middle',
+		fine: true,
+		onSide: { x: handLegX(kind, i), y: base - 9 }
+	}));
+	if (kind === KEYPAD_KIND) {
+		for (const key of KEYPAD_KEYS) {
+			const { x, y } = keyMiddle(key);
+			shapes.push(rectShape({ x: x - KEY_SIDE / 2, y: y - KEY_SIDE / 2, w: KEY_SIDE, h: KEY_SIDE }));
+			labels.push({ x, y: y + 0.5, text: key, size: 13, anchor: 'middle', fine: true });
+		}
+	} else if (kind === JOYSTICK_KIND) {
+		shapes.push(ring(STICK.x, STICK.y, STICK.well));
+		const { x, y } = stickAt({ params: params as Instance['params'] });
+		if (params.horn !== 'live') shapes.push(ring(x, y, STICK.cap), ring(x, y, STICK.cap - 6));
+	} else if (kind === ENCODER_KIND) {
+		const { x, y, r } = TURN_KNOB;
+		shapes.push(ring(x, y, r));
+		if (params.horn !== 'live') shapes.push(path(`M${x} ${y - r * 0.45} V${y - r * 0.9}`));
+		const ticks = Array.from({ length: ENCODER_DETENTS }, (_, i) => {
+			const [sin, cos] = [Math.sin((i * 2 * Math.PI) / ENCODER_DETENTS), Math.cos((i * 2 * Math.PI) / ENCODER_DETENTS)];
+			return `M${(x + 35 * sin).toFixed(1)} ${(y - 35 * cos).toFixed(1)} L${(x + 38 * sin).toFixed(1)} ${(y - 38 * cos).toFixed(1)}`;
+		});
+		shapes.push(path(ticks.join(' ')));
+	} else {
+		const { x, y, r } = MOTION_LENS;
+		// The facets of a Fresnel lens.
+		const spokes = Array.from({ length: 6 }, (_, i) => {
+			const [c, s] = [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)];
+			return `M${(x + 14 * c).toFixed(1)} ${(y + 14 * s).toFixed(1)} L${(x + r * c).toFixed(1)} ${(y + r * s).toFixed(1)}`;
+		});
+		shapes.push(ring(x, y, r), ring(x, y, 14), path(spokes.join(' ')));
+	}
+	return { shapes, labels };
 }
 
 /** A DHT22 from the front: the board, the case with its slots, and the header under it. */
