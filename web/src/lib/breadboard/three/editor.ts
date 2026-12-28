@@ -239,6 +239,8 @@ export class Editor3D {
 		if (event.button === 2) return 'hold-orbit';
 		if (event.button === 0 && event.ctrlKey) return 'orbit';
 		if (event.button !== 0) return 'tool';
+		// Shift selects, from anywhere: a click adds, a drag draws a box.
+		if (event.shiftKey) return 'tool';
 
 		// A part in hand is dropped where the pointer lands: what is under it is not taken hold of.
 		if (this.host.placing()) return 'tool';

@@ -12,6 +12,9 @@ import { createToastManager } from '@human-kit/ui';
  */
 export const toastManager = createToastManager({ timeout: () => 2400, limit: () => 1 });
 
+/** How long a message stays: longer for one that takes longer to read. */
+export const toastTime = (text: string): number => Math.min(7000, Math.max(2400, 50 * text.length));
+
 class Toasts {
 	show(text: string): void {
 		// The same message again — Share pressed twice — stays where it is and
@@ -23,7 +26,7 @@ class Toasts {
 		}
 		// One at a time is enough to read; a different one replaces it.
 		toastManager.close();
-		toastManager.add({ title: text, type: 'success' });
+		toastManager.add({ title: text, type: 'success', timeout: toastTime(text) });
 	}
 }
 

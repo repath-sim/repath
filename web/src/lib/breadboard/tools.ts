@@ -38,6 +38,7 @@ import {
 import { footprintFor, footprintOf, turnOf } from './footprints';
 import { createHoverTool, type Hovered } from './hover';
 import { plugRefusal, type Breadboard, type LegEnd, type Placement } from './lower';
+import { enclosedBy, moveOf, type Shift } from './group';
 import { drawPreview, type BoardPreview, type PreviewEnd } from './preview';
 import { roomRefusal } from './room';
 import { keptBreadboard } from './stored';
@@ -136,7 +137,11 @@ type Gesture =
 	| { mode: 'bend-point'; jumper: string; index: number; at: Point | null }
 	| { mode: 'jumper'; from: { on: string; hole: string }; to: Point | null }
 	| { mode: 'turn'; part: string; key: string; from: number; y: number; min: number; max: number; first: boolean }
-	| { mode: 'press' };
+	| { mode: 'press' }
+	/** Several held together: `on` is the one pressed, selected by itself if nothing is dragged. */
+	| { mode: 'group'; on: string; from: Point; by: Shift }
+	/** A box dragged out: what is in it is selected, besides what already is when `more`. */
+	| { mode: 'box'; from: Point; to: Point; more: boolean };
 
 /** The board's own tool: see the top of this file. */
 export function createBoardTool(source: BoardSource = {}): BoardTool {
@@ -163,6 +168,20 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 	const say = (text: string | null) => {
 		if (text) source.say?.(text);
 	};
+
+	const additive = (pointer: EditorPointer) => pointer.shift || pointer.ctrl || pointer.meta;
+
+	/** The part or jumper a pick is of, or null for a hole. */
+	const idOf = (under: Pick | null) =>
+		under && under.kind !== 'hole' ? (under.kind === 'part' || under.kind === 'leg' ? under.part : under.jumper) : null;
+
+	/** The box as a rectangle. */
+	const boxOf = (from: Point, to: Point) => ({
+		x: Math.min(from.x, to.x),
+		y: Math.min(from.y, to.y),
+		w: Math.abs(to.x - from.x),
+		h: Math.abs(to.y - from.y)
+	});
 
 	/** What is under a point: as the view says, or failing a view that says, as the table does. */
 	function pick(board: { table: Table; breadboard: Breadboard }, at: PointAt, ctx: ToolContext): Pick | null {
@@ -243,6 +262,27 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		};
 	}
 
+	/** Everything selected as it would lie after a move, its ends lit, or refused, together. */
+	function groupPreview(table: Table, breadboard: Breadboard, by: Shift): BoardPreview | null {
+		const kept = keptBreadboard(app.schematic, breadboard);
+		const move = moveOf(table, app.schematic, kept, new Set(app.selection), by);
+		if (!move) return null;
+		const others: NonNullable<BoardPreview['others']>[number][] = [];
+		for (const placement of move.laid.placements) {
+			const instance = instanceOf(placement.part);
+			if (instance) others.push({ part: { instance, placement } });
+		}
+		for (const jumper of move.laid.jumpers) {
+			const path = jumperPath(table, jumper);
+			if (path) others.push({ jumper: { path, colour: jumper.colour, replaces: jumper.id } });
+		}
+		const ends = [
+			...move.laid.placements.flatMap((p) => Object.values(p.legs)),
+			...move.laid.jumpers.flatMap((j) => [j.from, j.to])
+		];
+		return { others, ends: ends.map((end) => ({ end, refused: move.refused !== null })) };
+	}
+
 	const tool: BoardTool = {
 		name: 'board',
 		cursor: 'default',
@@ -268,9 +308,30 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			// With the jumper tool in hand, a hole is where a jumper starts, whatever is beside it.
 			const hole = app.tool.mode === 'wire' ? holeAt(board.table, board.breadboard, pointer.world) : null;
 			const under: Pick | null = hole ? { kind: 'hole', end: hole } : pick(board, pointer, ctx);
+			const id = idOf(under);
+			if (additive(pointer) && app.tool.mode !== 'wire') {
+				// Shift adds what is clicked, or what a box dragged from anywhere takes in.
+				if (id) app.toggleSelected(id);
+				else gesture = { mode: 'box', from: pointer.world, to: pointer.world, more: true };
+				return ctx.invalidate('overlay');
+			}
 			if (!under) {
 				app.selection = [];
-				return reset(ctx);
+				reset(ctx);
+				// A finger on empty table moves the view; a mouse dragged from off the holes draws a box.
+				if (!isTouch(pointer) && !holeAt(board.table, board.breadboard, pointer.world)) {
+					gesture = { mode: 'box', from: pointer.world, to: pointer.world, more: false };
+				}
+				return;
+			}
+			// A press on one of several selected, or on a group, holds them all.
+			if (id && under.kind !== 'bend' && under.kind !== 'jumper-end') {
+				const together = app.selection.includes(id) && app.selection.length > 1 ? app.selection : app.withGroups([id]);
+				if (together.length > 1) {
+					app.selection = together;
+					gesture = { mode: 'group', on: id, from: pointer.world, by: { col: 0, row: 0 } };
+					return ctx.invalidate('overlay');
+				}
 			}
 			switch (under.kind) {
 				case 'leg': {
@@ -329,6 +390,11 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			const board = current(source);
 			if (!board || gesture.mode === 'idle' || gesture.mode === 'press') return;
 			if (gesture.mode !== 'turn' && board.breadboard !== startedOn) return reset(ctx);
+			if (gesture.mode === 'box') {
+				if (!dragged(pointer)) return;
+				gesture.to = pointer.world;
+				return ctx.invalidate('overlay');
+			}
 			if (gesture.mode === 'turn') {
 				const range = rangeOf(gesture.min, gesture.max);
 				const value = dragTo(gesture.from, pointer.screen.y - gesture.y, range, pointer.shift);
@@ -373,6 +439,13 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 				case 'jumper':
 					gesture.to = pointer.world;
 					break;
+				case 'group':
+					gesture.by = {
+						col: Math.round((pointer.world.x - gesture.from.x) / PITCH),
+						row: Math.round((pointer.world.y - gesture.from.y) / PITCH)
+					};
+					ctx.setCursor('grabbing');
+					break;
 			}
 			ctx.invalidate('overlay');
 		},
@@ -392,6 +465,17 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 				case 'bend':
 					if (done.preview) say(app.plug(done.preview));
 					break;
+				case 'group':
+					// A click on one of several is a click on it.
+					if (!moved) app.selection = app.withGroups([done.on]);
+					else say(app.moveOnBoard(done.by));
+					break;
+				case 'box': {
+					if (!moved) break;
+					const inside = enclosedBy(board.table, board.breadboard, boxOf(done.from, done.to));
+					app.selection = app.withGroups([...new Set([...(done.more ? app.selection : []), ...inside])]);
+					break;
+				}
 				case 'rejumper':
 					if (done.preview) say(app.moveJumper(done.jumper, done.preview.from, done.preview.to));
 					break;
@@ -457,6 +541,15 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			let end: Point | null = null;
 			let preview: BoardPreview | null = null;
 			switch (gesture.mode) {
+				case 'box':
+					preview = { box: boxOf(gesture.from, gesture.to), ends: [] };
+					break;
+				case 'group': {
+					const { col, row } = gesture.by;
+					if (col === 0 && row === 0) break;
+					preview = groupPreview(table, breadboard, gesture.by);
+					break;
+				}
 				case 'move':
 				case 'bend': {
 					const part = placed(breadboard, gesture.part);

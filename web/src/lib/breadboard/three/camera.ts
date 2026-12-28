@@ -150,7 +150,7 @@ export function unitAt(size: ViewSize, depth: number): number {
  * turn and a tilt: the nearest the camera can be with every corner in view,
  * and what it frames in the middle.
  */
-export function fitPose(bounds: Rect, size: ViewSize, turn: number, tilt: number): Pose {
+export function fitPose(bounds: Rect, size: ViewSize, turn: number, tilt: number, over: readonly Vec3[] = []): Pose {
 	const { right, up, back } = axes(turn, tilt);
 	// The corners are kept inside the view less its margin.
 	const half = halfExtent(size);
@@ -160,17 +160,19 @@ export function fitPose(bounds: Rect, size: ViewSize, turn: number, tilt: number
 	// every corner, |corner - eye| across is at most the depth between them
 	// times the half extent, and the same up and down.
 	let [a, b, c, d] = [-Infinity, -Infinity, -Infinity, -Infinity];
+	const corners: Vec3[] = [];
 	for (const x of [bounds.x, bounds.x + bounds.w]) {
 		for (const z of [bounds.y, bounds.y + bounds.h]) {
-			for (const y of [0, FIT_HEIGHT]) {
-				const corner: Vec3 = [x, y, z];
-				const [cx, cy, cz] = [dot(corner, right), dot(corner, up), dot(corner, back)];
-				a = Math.max(a, cx + cz * hx);
-				b = Math.max(b, -cx + cz * hx);
-				c = Math.max(c, cy + cz * hy);
-				d = Math.max(d, -cy + cz * hy);
-			}
+			for (const y of [0, FIT_HEIGHT]) corners.push([x, y, z]);
 		}
+	}
+	// And what stands higher than a part does: the arches of the jumpers.
+	for (const corner of [...corners, ...over]) {
+		const [cx, cy, cz] = [dot(corner, right), dot(corner, up), dot(corner, back)];
+		a = Math.max(a, cx + cz * hx);
+		b = Math.max(b, -cx + cz * hx);
+		c = Math.max(c, cy + cz * hy);
+		d = Math.max(d, -cy + cz * hy);
 	}
 	const ex = (a - b) / 2;
 	const ey = (c - d) / 2;
@@ -209,6 +211,8 @@ export class OrbitRig {
 	size: ViewSize = { width: 1, height: 1 };
 	/** What a fit frames, and what the target is kept near. */
 	bounds: Rect = { x: 0, y: 0, w: 1, h: 1 };
+	/** Places above the table a fit takes in besides the bounds. */
+	over: readonly Vec3[] = [];
 
 	get frame(): Frame {
 		return frameOf(this.pose);
@@ -224,8 +228,8 @@ export class OrbitRig {
 
 	/** The pose a preset asks for: it frames the bounds; Fit keeps the turn and the tilt. */
 	presetPose(preset: Preset): Pose {
-		if (preset === 'fit') return fitPose(this.bounds, this.size, this.pose.turn, this.pose.tilt);
-		return fitPose(this.bounds, this.size, 0, PRESET_TILT[preset]);
+		if (preset === 'fit') return fitPose(this.bounds, this.size, this.pose.turn, this.pose.tilt, this.over);
+		return fitPose(this.bounds, this.size, 0, PRESET_TILT[preset], this.over);
 	}
 
 	preset(preset: Preset): void {
@@ -282,7 +286,7 @@ export class OrbitRig {
 	limits(): { min: number; max: number } {
 		const half = halfExtent(this.size);
 		const min = (CLOSEST_HOLES * PITCH) / (2 * half.x);
-		const fit = fitPose(this.bounds, this.size, this.pose.turn, this.pose.tilt).distance;
+		const fit = fitPose(this.bounds, this.size, this.pose.turn, this.pose.tilt, this.over).distance;
 		return { min, max: Math.max(fit * FURTHEST_FITS, min) };
 	}
 

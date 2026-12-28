@@ -9,8 +9,10 @@
 
 import type { Rect } from '../canvas/geometry';
 import type { Instance, Point, Schematic } from '../schematic/model';
-import type { Board } from './board';
+import { PITCH, type Board } from './board';
+import { covers, type Body } from './bodies';
 import type { Breadboard, Jumper, LegEnd, Placement } from './lower';
+import { bodiesOn, placeOf } from './room';
 import { BOARD_BODY } from './table';
 
 /** The side of a board another clips to. */
@@ -189,4 +191,105 @@ export function removedBoard(breadboard: Breadboard, id: string): Breadboard {
 		jumpers: breadboard.jumpers.filter((j) => !jumpers.has(j))
 	};
 	return groupsOf(breadboard.boards).length > 1 ? left : closedUp(left);
+}
+
+/** What going over a part adds to a path's length, in holes: enough that going a long way round is better. */
+const OVER = 60;
+/** The lines of a board a jumper can run along between the parts: the gaps by its rails, and the channel. */
+const LANES = [2, 8.5, 15];
+
+const lengthOf = (path: readonly Point[]) => path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0) / PITCH;
+
+/** How many of these parts a path goes over, looked at every half hole along it. */
+function crossed(path: readonly Point[], bodies: readonly Body[]): number {
+	const met = new Set<Body>();
+	for (let i = 1; i < path.length; i++) {
+		const [a, b] = [path[i - 1], path[i]];
+		const steps = Math.max(1, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / PITCH) * 2));
+		for (let k = 0; k <= steps; k++) {
+			const at = { x: a.x + ((b.x - a.x) * k) / steps, y: a.y + ((b.y - a.y) * k) / steps };
+			for (const body of bodies) if (!met.has(body) && covers(body, at)) met.add(body);
+		}
+	}
+	return met.size;
+}
+
+/** What a path costs: its length, its corners, its slants, and what it goes over. */
+function cost(path: readonly Point[], bodies: readonly Body[]): number {
+	let sum = lengthOf(path) + 2 * (path.length - 2) + OVER * crossed(path, bodies);
+	for (let i = 1; i < path.length; i++) {
+		const [dx, dy] = [Math.abs(path[i].x - path[i - 1].x), Math.abs(path[i].y - path[i - 1].y)];
+		if (dx > 0 && dy > 0) sum += 3 + Math.min(dx, dy) / PITCH;
+	}
+	return sum;
+}
+
+/** The corners of the cheapest way from one end to the other: none, one, or two by a line. */
+function way(a: Point, b: Point, boards: readonly Board[], bodies: readonly Body[]): Point[] {
+	const ways: Point[][] = [[], [{ x: a.x, y: b.y }], [{ x: b.x, y: a.y }]];
+	for (const board of boards) {
+		for (const lane of LANES) {
+			const y = board.y + lane * PITCH;
+			ways.push([{ x: a.x, y }, { x: b.x, y }]);
+		}
+		// Between two boards side by side.
+		for (const x of [board.x - 2 * PITCH, board.x + BOARD_BODY.w - 2 * PITCH]) ways.push([{ x, y: a.y }, { x, y: b.y }]);
+	}
+	let best = ways[0];
+	let least = Infinity;
+	for (const bends of ways) {
+		const of = cost([a, ...bends, b], bodies);
+		if (of < least) [best, least] = [bends, of];
+	}
+	// A corner on an end is no corner.
+	return best.filter((p, i) => [a, b, ...best.slice(0, i)].every((q) => q.x !== p.x || q.y !== p.y));
+}
+
+/**
+ * New corners for the jumpers between two boards that are now placed another
+ * way to each other: the old ones, and the straight line, were for where the
+ * boards were.
+ */
+export function rerouted(schematic: Schematic, before: Breadboard, after: Breadboard): Breadboard {
+	const boardOf = (breadboard: Breadboard, end: LegEnd) => ('on' in end ? breadboard.boards.find((b) => b.id === end.on) : undefined);
+	const apart = (breadboard: Breadboard, jumper: Jumper) => {
+		const [a, b] = [boardOf(breadboard, jumper.from), boardOf(breadboard, jumper.to)];
+		return a && b && a !== b ? `${b.x - a.x},${b.y - a.y}` : null;
+	};
+	const were = new Map(before.jumpers.map((jumper) => [jumper.id, apart(before, jumper)] as const));
+	let bodies: Body[] | null = null;
+	return {
+		...after,
+		jumpers: after.jumpers.map((jumper) => {
+			const now = apart(after, jumper);
+			if (now === null || now === were.get(jumper.id)) return jumper;
+			const [from, to] = [placeOf(after, jumper.from), placeOf(after, jumper.to)];
+			if (!from || !to) return jumper;
+			bodies ??= bodiesOn(schematic, after).map(({ body }) => body);
+			const bends = way(from, to, [boardOf(after, jumper.from)!, boardOf(after, jumper.to)!], bodies);
+			const { bends: _old, ...rest } = jumper;
+			return bends.length > 0 ? { ...rest, bends } : rest;
+		})
+	};
+}
+
+/**
+ * A part that boards closing up would pull apart: one with legs on two boards
+ * that would end another way to each other, as one laid from a corner to the
+ * opposite one when the board between them goes. Null when there is none.
+ * Legs on a board that is being taken off do not count: the part goes with it.
+ */
+export function pulled(schematic: Schematic, before: Breadboard, after: Breadboard): Instance | null {
+	const at = (breadboard: Breadboard) => new Map(breadboard.boards.map((board) => [board.id, board] as const));
+	const [was, now] = [at(before), at(after)];
+	for (const { part, legs } of after.placements) {
+		const boards = [...new Set(Object.values(legs).flatMap((end) => ('on' in end && now.has(end.on) ? [end.on] : [])))];
+		const [first, ...others] = boards;
+		const apart = (positions: Map<string, Board>, other: string) =>
+			`${positions.get(other)!.x - positions.get(first)!.x},${positions.get(other)!.y - positions.get(first)!.y}`;
+		if (others.some((other) => apart(was, other) !== apart(now, other))) {
+			return schematic.instances.find((i) => i.id === part) ?? null;
+		}
+	}
+	return null;
 }

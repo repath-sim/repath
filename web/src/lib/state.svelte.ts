@@ -167,13 +167,25 @@ import { lookOf } from './breadboard/modules';
 import { relaid, sitsAs } from './breadboard/relay';
 import { roomRefusal } from './breadboard/room';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/stored';
+import {
+	blockedText,
+	carriedJumpers,
+	freePlace,
+	groupPoints,
+	holdGroup,
+	moveOf,
+	onBoardOf,
+	roomOn,
+	type Group,
+	type Shift
+} from './breadboard/group';
 import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
 import { layTable } from './breadboard/table';
 import { findMistakes, reversedLeds, unreplaced, type BoardMistake } from './breadboard/mistakes';
 import { drawBoard, type BoardDrawing } from './breadboard/schematic';
-import type { boardFromSchematic } from './breadboard/from-schematic';
-import type { Board } from './breadboard/board';
-import { addAt, freeAt, heldBy, movedBoard, removedBoard, straddling } from './breadboard/clip';
+import type { boardFromSchematic, conversionSteps } from './breadboard/from-schematic';
+import { PITCH, type Board } from './breadboard/board';
+import { addAt, freeAt, heldBy, movedBoard, pulled, removedBoard, rerouted, straddling } from './breadboard/clip';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
 import { appendSerial } from './serial-log';
 import { bridgedByPaste, joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
@@ -211,6 +223,8 @@ export const LOCKED_NOTE = later('Stop to edit.');
 
 /** What an edit to a board says with none shown. */
 const NO_BOARD = later('There is no breadboard here.');
+/** How long a conversion holds the page before it lets it paint, in ms. */
+const CONVERTING_SLICE = 60;
 const MID_DRAG = later('Finish the drag first.');
 /** Said for a board whose schematic is not drawn: it does not stand for the board. */
 export const CANNOT_DRAW = later('This board cannot be drawn as a schematic.');
@@ -1269,6 +1283,8 @@ class AppState {
 		groups?: PartGroup[];
 		blocks?: BlockDef[];
 		subcircuits?: SubcircuitDef[];
+		/** Copied on a breadboard: where the legs and jumpers were. Its parts have no wires to take along. */
+		board?: Group;
 	} | null = null;
 	/** The step in the trace the clipboard was filled by. */
 	private copied: Step | null = null;
@@ -3249,9 +3265,13 @@ class AppState {
 		const kept = keptBreadboard(this.schematic, breadboard);
 		const holds = straddling(this.schematic, kept, id);
 		if (holds) return later('{part} is on two boards. Move it first.', { part: holds.name });
+		const before = $state.snapshot(breadboard) as Breadboard;
+		const moved = movedBoard(before, id, to);
+		const torn = pulled(this.schematic, before, moved);
+		if (torn) return later('{part} is on two boards. Move it first.', { part: torn.name });
 		this.trace.record({ op: 'move-board', board: at + 1, x: to.x, y: to.y });
 		this.checkpoint();
-		this.breadboard = movedBoard($state.snapshot(breadboard) as Breadboard, id, to);
+		this.breadboard = rerouted(this.schematic, before, moved);
 		this.boardsChanged++;
 		return null;
 	}
@@ -3269,9 +3289,13 @@ class AppState {
 		const doomed = new Set(held.placements.map((p) => p.part));
 		const names = this.schematic.instances.filter((i) => doomed.has(i.id)).map((i) => i.name);
 		const jumpers = held.jumpers.length;
+		const before = $state.snapshot(breadboard) as Breadboard;
+		const left = removedBoard(before, id);
+		const torn = pulled(this.schematic, before, left);
+		if (torn) return { refused: later('{part} is on two boards. Move it first.', { part: torn.name }) };
 		this.trace.record({ op: 'remove-board', board: at + 1 });
 		this.checkpoint();
-		this.breadboard = removedBoard($state.snapshot(breadboard) as Breadboard, id);
+		this.breadboard = rerouted(this.schematic, before, left);
 		this.schematic.instances = this.schematic.instances.filter((i) => !doomed.has(i.id));
 		this.forgetMembers(doomed);
 		this.selection = [];
@@ -3306,6 +3330,38 @@ class AppState {
 		this.boardView = 'board';
 		this.arrivals++;
 		return null;
+	}
+
+	/** A breadboard is being made of the drawing, and has taken long enough to say so. */
+	converting = $state(false);
+
+	/**
+	 * `makeBreadboard`, placing a part at a time with the page let in between,
+	 * so a large circuit shows how far it has got and the page stays alive.
+	 */
+	async makeBreadboardInSteps(steps: typeof conversionSteps): Promise<{ refused: string } | { changes: string[] }> {
+		if (this.dragging) return { refused: MID_DRAG };
+		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
+		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
+		const drawn = JSON.stringify($state.snapshot(this.schematic));
+		const run = steps(JSON.parse(drawn) as Schematic, [...this.probes], freshId, this.logicFamily);
+		let since = performance.now();
+		let next = run.next();
+		try {
+			while (!next.done) {
+				if (performance.now() - since > CONVERTING_SLICE) {
+					this.converting = true;
+					await new Promise((resume) => setTimeout(resume));
+					since = performance.now();
+				}
+				next = run.next();
+			}
+		} finally {
+			this.converting = false;
+		}
+		const built = next.value;
+		if (JSON.stringify($state.snapshot(this.schematic)) !== drawn) return { refused: later('The drawing changed. Try again.') };
+		return this.makeBreadboard(() => built);
 	}
 
 	/**
@@ -3514,6 +3570,27 @@ class AppState {
 			if (pins.has(pointKey(a.x, a.y)) && pins.has(pointKey(b.x, b.y))) out.add(wire.id);
 		}
 		return [...out];
+	}
+
+	/** Select every part and jumper on the breadboard. */
+	selectAll(): void {
+		if (!this.onBoard) return;
+		const breadboard = this.breadboard!;
+		this.selection = [...breadboard.placements.map((p) => p.part), ...breadboard.jumpers.map((j) => j.id)];
+	}
+
+	/** Add to the selection, or take out of it, what was clicked: a part brings its group. */
+	toggleSelected(id: string): void {
+		const ids = this.withGroups([id]);
+		const chosen = new Set(this.selection);
+		const out = ids.every((each) => chosen.has(each));
+		for (const each of ids) {
+			if (out) chosen.delete(each);
+			else chosen.add(each);
+		}
+		// A board is picked by itself, never among others.
+		for (const board of this.breadboard?.boards ?? []) chosen.delete(board.id);
+		this.selection = [...chosen];
 	}
 
 	/**
@@ -4625,10 +4702,13 @@ class AppState {
 
 	/** Copy the selection. Returns false when there was nothing to copy. */
 	copySelection(): boolean {
-		const chosen = new Set(this.selection);
+		if (this.selection.length === 0) return false;
+		const board = this.onBoard && !this.viewOnly ? this.boardCopy() : null;
+		const chosen = board?.chosen ?? new Set(this.selection);
 		if (chosen.size === 0) return false;
 
 		this.clipboard = {
+			...(board ? { board: board.group } : {}),
 			instances: this.schematic.instances
 				.filter((i) => chosen.has(i.id))
 				.map((i) => structuredClone($state.snapshot(i)) as Instance),
@@ -4650,8 +4730,39 @@ class AppState {
 		};
 		// In the middle of a drag the wires are where the trace never says they
 		// were, and may never be: a paste then writes down what is held instead.
-		this.copied = this.dragging ? null : { op: 'copy', ...this.selectionRef() };
+		this.copied = this.dragging ? null : { op: 'copy', ...(board?.refs ?? this.selectionRef()) };
 		if (this.copied) this.trace.record(this.copied);
+		return true;
+	}
+
+	/**
+	 * What a copy on the breadboard takes: the parts selected, the jumpers
+	 * picked or running between them, and where they all lie. A board selected
+	 * by itself stands for what is on it.
+	 */
+	private boardCopy(): { chosen: Set<string>; group: Group; refs: { parts: string[]; wires: string[]; jumpers: JumperRef[] } } {
+		const breadboard = keptBreadboard(this.schematic, this.breadboard!);
+		const chosen = new Set(this.selectedBoard ? onBoardOf(breadboard, this.selectedBoard.board.id) : this.selection);
+		const parts = this.schematic.instances.filter((i) => chosen.has(i.id));
+		const ids = new Set(parts.map((part) => part.id));
+		// A jumper into the socket of a board that stays has nowhere to go.
+		const jumpers = carriedJumpers(breadboard, ids, chosen).filter((jumper) =>
+			[jumper.from, jumper.to].every((end) => !('on' in end) || ids.has(end.on) || breadboard.boards.some((b) => b.id === end.on))
+		);
+		for (const jumper of jumpers) chosen.add(jumper.id);
+		return {
+			chosen,
+			group: structuredClone($state.snapshot(holdGroup(layTable(this.schematic, breadboard), breadboard, ids, jumpers))) as Group,
+			refs: { parts: parts.map((part) => part.name), wires: [], jumpers: jumpers.map((jumper) => this.jumperRef(jumper)) }
+		};
+	}
+
+	/** Copy the selection and take it away: on a breadboard, the jumpers that were copied with it too. */
+	cutSelection(): boolean {
+		if (this.dragging || this.refuse() || !this.copySelection()) return false;
+		const carried = this.clipboard?.board?.jumpers ?? [];
+		if (this.onBoard && !this.selectedBoard) this.selection = [...new Set([...this.selection, ...carried.map((j) => j.id)])];
+		this.deleteSelection();
 		return true;
 	}
 
@@ -4704,9 +4815,17 @@ class AppState {
 	 */
 	paste(at?: { x: number; y: number }): void {
 		if (this.refuse()) return;
-		if (!this.clipboard || this.dragging) return;
+		if (!this.clipboard || this.dragging || this.viewOnly) return;
 		const clipboard = this.clipboard;
 		const { instances, wires } = clipboard;
+		if (this.onBoard) {
+			this.pasteOnBoard(at);
+			return;
+		}
+		if (clipboard.board) {
+			this.notice = later('Parts copied from a breadboard have no wires. Paste them on a breadboard.');
+			return;
+		}
 		if (instances.length === 0 && wires.length === 0) return;
 
 		// What the pasted parts are made of, and only that: every definition
@@ -4787,6 +4906,97 @@ class AppState {
 		} else if (landed) {
 			this.notice = sentences([later('Not pasted: {first} would be on the same net as {second}.', { first: landed.pin, second: landed.on }), CLEAR_OUTSIDE]);
 		}
+	}
+
+	/**
+	 * Paste on the breadboard, at the free place nearest to the pointer, or to
+	 * where the copy was taken from.
+	 */
+	private pasteOnBoard(at?: { x: number; y: number }): void {
+		const clipboard = this.clipboard!;
+		const held = clipboard.board;
+		if (!held) {
+			this.sayOnBoard(later('Parts copied from a schematic have no holes. Add them from the palette.'));
+			return;
+		}
+		const breadboard = this.breadboard!;
+		const kept = keptBreadboard(this.schematic, $state.snapshot(breadboard) as Breadboard);
+		const points = groupPoints(held);
+		const corner = {
+			x: Math.min(...points.map((p) => p.x)),
+			y: Math.min(...points.map((p) => p.y))
+		};
+		const target: Shift =
+			at && points.length > 0
+				? { col: Math.round((snap(at.x) - corner.x) / PITCH), row: Math.round((snap(at.y) - corner.y) / PITCH) }
+				: { col: 0, row: 0 };
+		// An imported part is what its definition says, pins and all: one this
+		// drawing has not seen is made known before room is looked for.
+		const needed = reachedDefinitions(
+			clipboard.instances.map((i) => i.kind),
+			{ instances: [], wires: [], blocks: clipboard.blocks }
+		);
+		const imported = mergeSubcircuits(
+			(clipboard.subcircuits ?? []).filter((s) => needed.subcircuits.has(s.id)),
+			this.schematic.subcircuits ?? [],
+			(name, ...taken) => this.freeSubcircuitId(name, ...taken)
+		);
+		registerSubcircuits({ instances: [], wires: [], subcircuits: imported.added });
+		const known = (kind: string) => {
+			const to = kind.startsWith(SUBCIRCUIT_PREFIX) ? imported.renamed.get(kind.slice(SUBCIRCUIT_PREFIX.length)) : undefined;
+			return to ? SUBCIRCUIT_PREFIX + to : kind;
+		};
+		const parts = new Map(clipboard.instances.map((instance) => [instance.id, { ...instance, kind: known(instance.kind) }] as const));
+		const found = freePlace(roomOn(this.schematic, kept), parts, kept, held, target);
+		if (!found) {
+			this.sayOnBoard(later('No free place for the copy. Add a board.'));
+			return;
+		}
+		this.checkpoint();
+		const reached = reachedDefinitions(
+			clipboard.instances.map((i) => i.kind),
+			{ instances: [], wires: [], blocks: [...(this.whole.blocks ?? []), ...(clipboard.blocks ?? [])] }
+		);
+		const renamed = this.pasteAt(0, 0, reached);
+		const id = (old: string) => renamed.get(old) ?? old;
+		const end = (e: LegEnd): LegEnd => ('on' in e ? { on: id(e.on), hole: e.hole } : e);
+		for (const placement of found.laid.placements) {
+			breadboard.placements.push({
+				part: id(placement.part),
+				rotation: placement.rotation,
+				legs: Object.fromEntries(Object.entries(placement.legs).map(([leg, e]) => [leg, end(e)]))
+			});
+		}
+		const jumpers = found.laid.jumpers.map((jumper) => ({ ...jumper, id: freshId(), from: end(jumper.from), to: end(jumper.to) }));
+		breadboard.jumpers.push(...jumpers);
+		this.selection = [...this.selection, ...jumpers.map((jumper) => jumper.id)];
+		this.recordPaste(at);
+	}
+
+	/** Move the selected parts and jumpers by whole holes, all or none. Returns why none. */
+	moveOnBoard(by: Shift): string | null {
+		if (this.refuse()) return LOCKED_NOTE;
+		if (this.dragging) return MID_DRAG;
+		const breadboard = this.breadboard;
+		if (!breadboard || this.depth > 0) return NO_BOARD;
+		if (by.col === 0 && by.row === 0) return null;
+		const kept = keptBreadboard(this.schematic, breadboard);
+		const move = moveOf(layTable(this.schematic, kept), this.schematic, kept, new Set(this.selection), by);
+		if (!move) return null;
+		if (move.refused) return blockedText(move.refused);
+		const moved = new Map(move.laid.placements.map((p) => [p.part, p] as const));
+		const wires = new Map(move.laid.jumpers.map((j) => [j.id, j] as const));
+		this.trace.record({
+			op: 'move-on-board',
+			parts: this.schematic.instances.filter((i) => moved.has(i.id)).map((i) => i.name),
+			jumpers: breadboard.jumpers.filter((j) => wires.has(j.id)).map((j) => this.jumperRef(j)),
+			col: by.col,
+			row: by.row
+		});
+		this.checkpoint();
+		breadboard.placements = breadboard.placements.map((p) => (moved.has(p.part) ? ($state.snapshot(moved.get(p.part)!) as Placement) : p));
+		breadboard.jumpers = breadboard.jumpers.map((j) => (wires.has(j.id) ? ($state.snapshot(wires.get(j.id)!) as Jumper) : j));
+		return null;
 	}
 
 	/**
@@ -5830,6 +6040,23 @@ class AppState {
 					if (this.trace.steps.at(-1) === before) return stop('not pasted');
 					break;
 				}
+				case 'move-on-board': {
+					const ids: string[] = [];
+					for (const name of step.parts) {
+						const id = partId(name);
+						if (!id) return stop(`no part named ${name}`);
+						ids.push(id);
+					}
+					for (const ref of step.jumpers) {
+						const jumper = this.jumperByRef(ref);
+						if (!jumper) return stop(`no jumper ${ref}`);
+						ids.push(jumper.id);
+					}
+					this.selection = ids;
+					const refused = this.moveOnBoard({ col: step.col, row: step.row });
+					if (refused) return stop(refused);
+					break;
+				}
 				case 'copy':
 				case 'delete':
 				case 'rotate':
@@ -5846,7 +6073,7 @@ class AppState {
 						if (!id) return stop(`no wire running ${ref}`);
 						ids.push(id);
 					}
-					for (const ref of step.op === 'delete' ? (step.jumpers ?? []) : []) {
+					for (const ref of step.op === 'delete' || step.op === 'copy' ? (step.jumpers ?? []) : []) {
 						const jumper = this.jumperByRef(ref);
 						if (!jumper) return stop(`no jumper ${ref}`);
 						ids.push(jumper.id);

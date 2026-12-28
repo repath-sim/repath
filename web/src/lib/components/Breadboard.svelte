@@ -23,6 +23,7 @@
 	import type { Point } from '$lib/schematic/model';
 	import { netLabel } from '$lib/schematic/nets';
 	import { app } from '$lib/state.svelte';
+	import { boardKey } from './board-keys';
 	import { currentMarks } from '$lib/current';
 	import BoardClips from './BoardClips.svelte';
 	import { formatWithUnit } from '$lib/units';
@@ -401,7 +402,9 @@
 				event.preventDefault();
 				if (key === 'y' || event.shiftKey) app.redo();
 				else app.undo();
+				return;
 			}
+			boardKey(app, event, editor?.pointerWorld ?? undefined);
 			return;
 		}
 		// The active tool gets first refusal: it may be mid-gesture, or turning a part in the hand.
@@ -409,7 +412,7 @@
 			event.preventDefault();
 			return;
 		}
-		if (event.altKey) return;
+		if (event.altKey || boardKey(app, event, undefined)) return;
 		switch (event.key) {
 			case ' ':
 				if (target?.closest('button, a[href], [role="button"]')) return;
