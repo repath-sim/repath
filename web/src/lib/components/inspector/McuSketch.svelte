@@ -20,7 +20,7 @@ void loop() {
 <script lang="ts">
 	import { Bug } from '@lucide/svelte';
 	import { onMount, tick } from 'svelte';
-	import { compilerLoaded, compilerSupported, compileSketch, TOOLCHAIN_RELEASE_URL } from '$lib/arduino/compile';
+	import { compilerLoaded, compilerSupported, compileSketch, prepareCompiler, TOOLCHAIN_RELEASE_URL } from '$lib/arduino/compile';
 	import { say, t } from '$lib/i18n';
 	import { Button, TextArea } from '$lib/ui';
 	import { mcuBlock } from '$lib/schematic/chips';
@@ -44,6 +44,8 @@ void loop() {
 	let compiling = $state(false);
 	/** While compiling: whether this Compile is still downloading the compiler. */
 	let downloading = $state(false);
+	/** How far the download has come, or the core where it has to be built. */
+	let percent = $state<number | undefined>();
 	let loaded = $state(compilerLoaded());
 	let result = $state<{ error: boolean; text: string; diagnostics?: string } | null>(null);
 	let lastCompiled = $state.raw<{ sketch: string; firmware: string; elf?: Uint8Array } | undefined>();
@@ -209,6 +211,11 @@ void loop() {
 		}
 	}
 
+	/** Going to work on the sketch is what starts the compiler on its way. */
+	function prepare() {
+		if (available) prepareCompiler(sketch, clock, mcuBlock(chipOf(instance.kind)!)?.target);
+	}
+
 	async function edit() {
 		loadedDebugger?.close(instance.id);
 		await tick();
@@ -228,6 +235,7 @@ void loop() {
 		active = controller;
 		compiling = true;
 		downloading = false;
+		percent = undefined;
 		result = null;
 		const start = performance.now();
 		const stillSelected = () =>
@@ -237,8 +245,10 @@ void loop() {
 		try {
 			const body = await compileSketch(
 				source,
-				(stage) => {
-					if (!controller.signal.aborted) downloading = stage === 'download';
+				(stage, done) => {
+					if (controller.signal.aborted) return;
+					downloading = stage === 'download';
+					percent = done;
 				},
 				controller.signal,
 				targetClock,
@@ -303,6 +313,7 @@ void loop() {
 				aria-label={t('Arduino sketch')}
 				value={sketch}
 				oninput={(event) => type(event.currentTarget.value)}
+				onfocus={prepare}
 				onblur={() => saveSketch()}
 				onkeydown={saveShortcut}
 				style={height === null ? undefined : `height: ${height}px`}
@@ -338,7 +349,13 @@ void loop() {
 		</div>
 		<div class="flex gap-1.5">
 			<Button size="sm" onclick={compile} disabled={!available || compiling || app.locked || !sketch.trim()}>
-				{downloading ? t('Downloading the compiler…') : compiling ? t('Compiling…') : t('Compile')}
+				{downloading
+					? t('Downloading the compiler… {percent}%', { percent: percent ?? 0 })
+					: compiling
+						? percent === undefined
+							? t('Compiling…')
+							: t('Compiling… {percent}%', { percent })
+						: t('Compile')}
 			</Button>
 			<Button
 				size="sm"
@@ -362,7 +379,7 @@ void loop() {
 				{t('This browser cannot run the compiler. Compile in the Arduino IDE and load the .hex below.')}
 			</p>
 		{:else if available && !loaded && !compiling}
-			<p class={hint}>{t('The first Compile downloads the compiler, about 14 MB, into this tab.')}</p>
+			<p class={hint}>{t('The compiler, about 11 MB, downloads on first use.')}</p>
 		{/if}
 		{#if lastCompiled !== undefined && sameHex(firmware) !== sameHex(lastCompiled.firmware)}
 			<p class={hint}>{t('The program is no longer the one compiled from this sketch.')}</p>
