@@ -70,6 +70,7 @@ import { LCD_HISTORY, frameAt, sameGlass, type LcdFrame } from './schematic/lcd'
 import { MATRIX_HISTORY, sameMatrix, type MatrixFrame } from './schematic/max7219';
 import { OLED_HISTORY, oledDevice, oledPart, type OledFrame } from './schematic/oled';
 import { DHT_HISTORY, dhtDevice, dhtPart, type DhtFrame } from './schematic/dht22';
+import { DS_HISTORY, dsDevice, dsPart, type DsFrame } from './schematic/ds18b20';
 import { PIXEL_HISTORY, pixelsDevice, pixelsPart, samePixels, type PixelFrame } from './schematic/ws2812';
 import {
 	absorbTones,
@@ -846,6 +847,9 @@ class AppState {
 	/** What each DHT22 did during this run, for the inspector: a frame whenever it was asked or its supply changed. */
 	private dhtHistory = new Map<string, DhtFrame[]>();
 	private dhtNames: string[] = [];
+	/** And each DS18B20. */
+	private dsHistory = new Map<string, DsFrame[]>();
+	private dsNames: string[] = [];
 	/**
 	 * What each buzzer has played during this run, by name. Not reactive, for
 	 * the same reason as `lcdHistory`; a readout follows `playbackTime`.
@@ -6468,6 +6472,8 @@ class AppState {
 				this.pixelHistory = new Map();
 				this.dhtNames = devicesOfType(compiled.netlist, 'dht22').map(dhtPart);
 				this.dhtHistory = new Map();
+				this.dsNames = devicesOfType(compiled.netlist, 'ds18b20').map(dsPart);
+				this.dsHistory = new Map();
 				this.buzzerNames = devicesOfType(compiled.netlist, 'buzzer').map(buzzerPart);
 				this.buzzerTracks = new Map();
 				this.servoReads = new Map(
@@ -6646,6 +6652,15 @@ class AppState {
 			if (history.length > DHT_HISTORY) history.splice(0, history.length - DHT_HISTORY);
 			this.dhtHistory.set(name, history);
 		}
+		for (const name of this.dsNames) {
+			const state = acquiring.ds18b20State(dsDevice(name));
+			if (!state) continue;
+			const history = this.dsHistory.get(name) ?? [];
+			if (history[history.length - 1]?.version === state.version) continue;
+			history.push(state);
+			if (history.length > DS_HISTORY) history.splice(0, history.length - DS_HISTORY);
+			this.dsHistory.set(name, history);
+		}
 	}
 
 	/**
@@ -6758,6 +6773,12 @@ class AppState {
 		return frameAt(this.dhtHistory.get(name) ?? [], this.playbackTime);
 	}
 
+	/** What a DS18B20 had done by then, the same way. */
+	dsAt(name: string): DsFrame | null {
+		if (!this.result || this.analysis !== 'transient') return null;
+		return frameAt(this.dsHistory.get(name) ?? [], this.playbackTime);
+	}
+
 	private discardRun(): void {
 		this.runGeneration++;
 		this.speaker.release();
@@ -6785,6 +6806,8 @@ class AppState {
 		this.pixelHistory = new Map();
 		this.dhtNames = [];
 		this.dhtHistory = new Map();
+		this.dsNames = [];
+		this.dsHistory = new Map();
 		this.servoReads = new Map();
 		this.servoHistory = new Map();
 		this.meterReadings = new Map();

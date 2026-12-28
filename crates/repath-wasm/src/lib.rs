@@ -698,6 +698,47 @@ impl Simulation {
         serde_json::to_string(&state).map_err(to_js_error)
     }
 
+    /// What a DS18B20 thermometer has done, as JSON, or `null` if there is none by
+    /// that name: `{ time, version, powered, parasite, temperature, bits, measuring,
+    /// resets, measured, starved }`.
+    ///
+    /// `temperature` in degrees is what a host reads from it now, 85 before a
+    /// measurement. `resets` counts the times it said it was there, and `starved` the
+    /// measurements lost because the data wire it lives off was not held high.
+    /// `time` is the instant any of it last changed, and `version` changes with it.
+    #[wasm_bindgen(js_name = ds18b20State)]
+    pub fn ds18b20_state(&self, name: &str) -> Result<String, JsError> {
+        #[derive(Serialize)]
+        struct State {
+            time: f64,
+            version: u64,
+            powered: bool,
+            parasite: bool,
+            temperature: f64,
+            bits: u32,
+            measuring: bool,
+            resets: u64,
+            measured: u64,
+            starved: u64,
+        }
+        let state = repath_core::ds18b20::find(&self.circuit.digital, name).map(|sensor| {
+            let tally = sensor.tally();
+            State {
+                time: sensor.changed_at(),
+                version: sensor.version(),
+                powered: sensor.powered(),
+                parasite: sensor.parasite(),
+                temperature: sensor.celsius(),
+                bits: sensor.bits(),
+                measuring: sensor.measuring(),
+                resets: tally.resets,
+                measured: tally.measured,
+                starved: tally.starved,
+            }
+        });
+        serde_json::to_string(&state).map_err(to_js_error)
+    }
+
     /// What a buzzer has been driven at, as JSON, or `null` if there is none
     /// by that name: `{ tones, finished, open }`.
     ///

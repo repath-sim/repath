@@ -56,6 +56,7 @@ import {
 	matrixLegY
 } from './max7219';
 import { COLDEST, HOTTEST, TEMPERATURE_KIND } from './temperature';
+import { DS18B20_KIND, DS_COLDEST, DS_HOTTEST } from './ds18b20';
 import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, ROOM_LUX } from './photo';
 import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
@@ -2646,6 +2647,55 @@ export const CATALOG: ComponentDef[] = [
 					{ value: 'none', label: 'None on the module' }
 				],
 				description: 'The sensor has 45 kΩ inside. Its manual asks for 5.1 kΩ outside.'
+			}
+		]
+	},
+	{
+		/**
+		 * A DS18B20: it holds DQ low or lets go of it, and the pull-up on the bus,
+		 * which is a part of its own, makes the highs. So DQ always has a node. The
+		 * temperature round it is set by hand. The engine's `ds18b20` answers; see
+		 * `ds18b20.ts`.
+		 */
+		kind: DS18B20_KIND,
+		box: { x: -20, y: -30, w: 50, h: 60 },
+		body: { x: -20, y: -20, w: 40, h: 40 },
+		label: 'Digital thermometer (DS18B20)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VDD', 0, -30), { ...digitalBoth('DQ', 30, 0), node: true }, analog('GND', 0, 30)],
+		params: [
+			{
+				key: 'celsius',
+				label: 'Temperature',
+				unit: '°C',
+				default: 24,
+				min: DS_COLDEST,
+				max: DS_HOTTEST,
+				plain: true,
+				step: 1,
+				knob: true
+			},
+			{
+				key: 'bits',
+				label: 'Resolution',
+				unit: '',
+				default: '12',
+				choices: [
+					{ value: '9', label: '9 bits (0.5 °C, 94 ms)' },
+					{ value: '10', label: '10 bits (0.25 °C, 188 ms)' },
+					{ value: '11', label: '11 bits (0.125 °C, 375 ms)' },
+					{ value: '12', label: '12 bits (0.0625 °C, 750 ms)' }
+				],
+				description: 'At the start of a run. A sketch can change it.'
+			},
+			{
+				key: 'serial',
+				label: 'Serial number',
+				unit: '',
+				default: '',
+				advanced: true,
+				description: '12 hex digits. Empty: one of its own.'
 			}
 		]
 	},

@@ -279,7 +279,9 @@ async function main() {
 	if (existsSync(sources)) {
 		for (const name of readdirSync(sources).sort()) {
 			const dir = join(sources, name);
-			const files = readdirSync(dir)
+			// OneWire keeps headers of its own in a folder inside it.
+			const files = readdirSync(dir, { recursive: true })
+				.map((f) => f.replaceAll('\\', '/'))
 				.filter((f) => /\.(h|cpp|c)$/.test(f))
 				.sort();
 			if (files.length === 0) continue;
