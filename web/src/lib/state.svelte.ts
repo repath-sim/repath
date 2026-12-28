@@ -151,7 +151,7 @@ import {
 	paramValue
 } from './schematic/model';
 import { elbow, rerouteMoved, routeWire, type RouteBetween } from './schematic/route';
-import { compileSchematic, railWarningsBeyond, withoutInitialConditions, type CompileResult } from './schematic/netlist';
+import { compileSchematic, levelSignal, railWarningsBeyond, withoutInitialConditions, type CompileResult } from './schematic/netlist';
 import {
 	compileBreadboard,
 	holeKey,
@@ -1453,7 +1453,7 @@ class AppState {
 				key,
 				netIndex,
 				analog: names?.analog,
-				digital: names?.digital,
+				digital: levelSignal(names),
 				// What someone called it, or failing that what it joins — anything but
 				// the name the compiler happened to give it.
 				label: named.get(key) ?? (net ? netLabel(net, signal) : signal),
@@ -1479,7 +1479,7 @@ class AppState {
 				terms,
 				netIndex: net ?? -1,
 				analog: names?.analog,
-				digital: names?.digital,
+				digital: levelSignal(names),
 				label: currentLabel(leads, this.schematic.instances),
 				colour: TRACE_COLOURS[(this.activeProbes.length + out.length) % TRACE_COLOURS.length]
 			});
@@ -4796,7 +4796,11 @@ class AppState {
 		if (this.selection.length === 0) return false;
 		const board = this.onBoard && !this.viewOnly ? this.boardCopy() : null;
 		const chosen = board?.chosen ?? new Set(this.selection);
-		if (chosen.size === 0) return false;
+		// A jumper into a socket of a board that stays is selected and cannot be
+		// carried: copying nothing would empty the clipboard and write down a
+		// copy that replays as none.
+		const uncarried = board && !board.group.jumpers.length && !this.schematic.instances.some((i) => chosen.has(i.id));
+		if (chosen.size === 0 || uncarried) return false;
 
 		this.clipboard = {
 			...(board ? { board: board.group } : {}),
@@ -4850,8 +4854,11 @@ class AppState {
 
 	/** Copy the selection and take it away: on a breadboard, the jumpers that were copied with it too. */
 	cutSelection(): boolean {
-		if (this.dragging || this.refuse() || !this.copySelection()) return false;
-		const carried = this.clipboard?.board?.jumpers ?? [];
+		if (this.dragging || this.refuse()) return false;
+		const copied = this.copySelection();
+		// A jumper that cannot be copied is still cut.
+		if (!copied && !(this.onBoard && !this.selectedBoard && this.selection.length > 0)) return false;
+		const carried = copied ? (this.clipboard?.board?.jumpers ?? []) : [];
 		if (this.onBoard && !this.selectedBoard) this.selection = [...new Set([...this.selection, ...carried.map((j) => j.id)])];
 		this.deleteSelection();
 		return true;
@@ -6317,7 +6324,7 @@ class AppState {
 	/** The digital signal of the net a probe handle names, if it has one. */
 	signalOfProbe(key: string): string | undefined {
 		const net = this.netForProbe(key);
-		return net === undefined ? undefined : this.compiled.names.get(net)?.digital;
+		return net === undefined ? undefined : levelSignal(this.compiled.names.get(net));
 	}
 
 	/** Put the nets of these probe handles on the scope, those that are not on it, as one step. */

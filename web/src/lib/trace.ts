@@ -249,11 +249,15 @@ const wireList = (refs: readonly WireRef[]) => (refs.length ? refs.join(';') : '
  * out as it stands each of those becomes a line the reader takes for a step of
  * its own — so the trace stops replaying at the point where someone chose a
  * part, which is rarely the uninteresting half of what they did.
+ *
+ * Text that reads as a number is marked with a backslash, which the reader
+ * takes off: an I²C address is the text "0x26", and replayed as 38 it is not.
  */
-const flatten = (value: number | string): string =>
-	typeof value === 'number'
-		? String(value)
-		: value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n');
+const flatten = (value: number | string): string => {
+	if (typeof value === 'number') return String(value);
+	const line = value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n');
+	return value !== '' && Number.isFinite(Number(value)) ? `\\${line}` : line;
+};
 
 const unflatten = (text: string): string =>
 	text.replace(/\\(.)/g, (_, character) => (character === 'n' ? '\n' : character));
@@ -401,8 +405,12 @@ export function parseTrace(text: string): Step[] {
 		const line = raw.trim();
 		if (!line || line.startsWith('#')) continue;
 		const [op, ...rest] = line.split(/\s+/);
+		// What follows the first `count` words after the op, spaces as they are:
+		// a value or a name, which goes last on its line.
+		const tail = (count: number) =>
+			raw.replace(/\r$/, '').replace(new RegExp(`^\\s*(?:\\S+\\s+){${count}}\\S+\\s?`), '');
 		try {
-			steps.push(read(op, rest));
+			steps.push(read(op, rest, tail));
 		} catch (cause) {
 			const why = cause instanceof Error ? cause.message : String(cause);
 			throw new Error(`line ${index + 1} (${line}): ${why}`);
@@ -411,7 +419,7 @@ export function parseTrace(text: string): Step[] {
 	return steps;
 }
 
-function read(op: string, rest: string[]): Step {
+function read(op: string, rest: string[], tail: (count: number) => string): Step {
 	switch (op) {
 		case 'example':
 			return { op, id: rest[0] };
@@ -468,7 +476,7 @@ function read(op: string, rest: string[]): Step {
 				wires: wireNames(rest[2])
 			};
 		case 'param': {
-			const value = rest.slice(2).join(' ');
+			const value = tail(2);
 			return {
 				op,
 				part: unquote(rest[0]),
@@ -478,20 +486,20 @@ function read(op: string, rest: string[]): Step {
 			};
 		}
 		case 'import':
-			return { op, source: unflatten(rest.join(' ')) };
+			return { op, source: unflatten(tail(0)) };
 		case 'unimport':
 		case 'unblock':
-			return { op, name: rest.join(' ') };
+			return { op, name: tail(0) };
 		case 'rename':
 			return { op, part: unquote(rest[0]), to: unquote(rest[1]) };
 		case 'group':
-			return { op, parts: names(rest[0]), name: rest.slice(1).join(' ') };
+			return { op, parts: names(rest[0]), name: tail(1) };
 		case 'ungroup':
 			return { op, parts: names(rest[0]) };
 		case 'regroup':
-			return { op, part: unquote(rest[0]), name: rest.slice(1).join(' ') };
+			return { op, part: unquote(rest[0]), name: tail(1) };
 		case 'box':
-			return { op, parts: names(rest[0]), name: rest.slice(1).join(' ') };
+			return { op, parts: names(rest[0]), name: tail(1) };
 		case 'unbox':
 			return { op, parts: names(rest[0]) };
 		case 'reblock': {
@@ -501,23 +509,23 @@ function read(op: string, rest: string[]): Step {
 		case 'detach':
 			return { op, part: unquote(rest[0]) };
 		case 'port':
-			return { op, from: rest[0], to: rest[1], block: rest.slice(2).join(' ') };
+			return { op, from: rest[0], to: rest[1], block: tail(2) };
 		case 'portmove':
 			return {
 				op,
 				port: rest[0],
 				by: rest[1] === 'up' ? 'up' : 'down',
-				block: rest.slice(2).join(' ')
+				block: tail(2)
 			};
 		case 'portside':
 			return {
 				op,
 				port: rest[0],
 				side: rest[1] === 'left' ? 'left' : 'right',
-				block: rest.slice(2).join(' ')
+				block: tail(2)
 			};
 		case 'enter':
-			return { op, name: rest.join(' ') };
+			return { op, name: tail(0) };
 		case 'leave':
 			return { op };
 		case 'undo':
