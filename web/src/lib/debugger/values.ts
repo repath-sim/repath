@@ -71,6 +71,8 @@ export class Values {
 	/** How many references deep the reading is. */
 	private depth = 0;
 	private globalDies: Die[];
+	/** The globals the sketch's text declares, read from it once. */
+	private declared?: { name: string; line: number }[];
 
 	constructor(private readonly program: Program) {
 		this.globalDies = [...program.debug.dies.values()].filter((die) => {
@@ -82,27 +84,30 @@ export class Values {
 		});
 	}
 
-	/** The sketch's global variables, in the order of its text. */
-	globals(snapshot: Snapshot, frames: Frame[]): Variable[] {
+	/**
+	 * The sketch's global variables, in the order of its text. With `only`, those of
+	 * these names, for a condition that is checked over and over.
+	 */
+	globals(snapshot: Snapshot, frames: Frame[], only?: ReadonlySet<string>): Variable[] {
 		const found = new Map<string, { line: number; variable: Variable }>();
 		const last = this.program.source.lines.length;
 		for (const die of this.globalDies) {
 			const of = origin(this.program.debug, die);
 			const name = textOf(of, AT.name);
 			const line = numberOf(of, AT.declLine) ?? 0;
-			if (!name || (found.has(name) && found.get(name)!.variable.state !== 'gone')) continue;
+			if (!name || only?.has(name) === false || (found.has(name) && found.get(name)!.variable.state !== 'gone')) continue;
 			const about = { name, part: '', from: line, to: last, line };
 			found.set(name, { line, variable: this.variable(die, name, snapshot, frames, frames[0]?.activation, about) });
 		}
 		// The compiler leaves one it removed out of the debug information too.
-		for (const { name, line } of this.program.source.globals()) {
-			if (!found.has(name)) found.set(name, { line, variable: { name, type: '', state: 'gone', text: '', parts: [] } });
+		for (const { name, line } of (this.declared ??= this.program.source.globals())) {
+			if (only?.has(name) !== false && !found.has(name)) found.set(name, { line, variable: { name, type: '', state: 'gone', text: '', parts: [] } });
 		}
 		return [...found.values()].sort((a, b) => a.line - b.line).map(({ variable }) => variable);
 	}
 
 	/** The parameters and local variables that can be seen from a frame's line, innermost first. */
-	locals(snapshot: Snapshot, frames: Frame[], frame: Frame): Variable[] {
+	locals(snapshot: Snapshot, frames: Frame[], frame: Frame, only?: ReadonlySet<string>): Variable[] {
 		const { copy, line, activation } = frame;
 		if (!copy) return [];
 		const { debug, source } = this.program;
@@ -116,7 +121,7 @@ export class Values {
 		for (const of of inside(copy.of)) {
 			const name = textOf(of, AT.name);
 			const declared = numberOf(of, AT.declLine) ?? 0;
-			if (!name || origin(debug, of) !== of || numberOf(of, AT.artificial)) continue;
+			if (!name || only?.has(name) === false || origin(debug, of) !== of || numberOf(of, AT.artificial)) continue;
 			const parameter = of.tag === TAG.parameter;
 			const [from, to] = parameter ? source.functionLines(declared) : source.scope(name, declared);
 			if (!parameter && (line < from || line > to)) continue;

@@ -4,7 +4,7 @@
 import type { Acquisition, DebugListener } from '../acquire';
 import { later } from '../i18n';
 import { app } from '../state.svelte';
-import { ExpressionError } from './expression';
+import { ExpressionError, namesIn, parse } from './expression';
 import { layout, type Layout, type Usage, usage } from './memory';
 import { type Copy, type Frame, Program, type StepKind, type Target } from './program';
 import type { Snapshot } from './unwind';
@@ -62,6 +62,8 @@ export interface Chip {
 
 /** How long a pause waits for the chip to run an instruction: one that has failed, or sleeps, does not. */
 const PATIENCE = 250;
+/** The stops gone through after which each costs enough to be told of: a second or so of them. */
+const SLOW_AFTER = 1000;
 
 class Debugger implements DebugListener {
 	chips = $state.raw<ReadonlyMap<string, Chip>>(new Map());
@@ -77,6 +79,9 @@ class Debugger implements DebugListener {
 	private counts = new Map<string, number>();
 	/** A condition that could not be worked out, which the run stopped to say. */
 	failed = $state.raw<{ id: string; line: number; said: string } | null>(null);
+	/** A line gone through so often, to check its condition or count, that the run is slow for it. */
+	slow = $state.raw<{ id: string; line: number } | null>(null);
+	private gone = 0;
 	private run: Acquisition | null = app.acquiring;
 	/** Set while a step starts the run: it has somewhere to go. */
 	private stepping = false;
@@ -146,6 +151,8 @@ class Debugger implements DebugListener {
 	}
 
 	private setBreakpoints(chip: Chip, breakpoints: number[]): void {
+		this.slow = null;
+		this.gone = 0;
 		const options = new Map([...chip.options].filter(([line]) => breakpoints.includes(line)));
 		this.change({ ...chip, breakpoints: breakpoints.sort((a, b) => a - b), options });
 	}
@@ -163,6 +170,8 @@ class Debugger implements DebugListener {
 		else options.delete(line);
 		this.counts.delete(`${id}:${line}`);
 		if (this.failed?.id === id && this.failed.line === line) this.failed = null;
+		this.slow = null;
+		this.gone = 0;
 		this.chips = new Map([...this.chips, [id, { ...chip, options }]]);
 	}
 
@@ -227,8 +236,9 @@ class Debugger implements DebugListener {
 
 	begin(run: Acquisition): void {
 		this.run = run;
-		this.at = this.step = this.failed = null;
+		this.at = this.step = this.failed = this.slow = null;
 		this.counts.clear();
+		this.gone = 0;
 		for (const chip of this.chips.values()) this.arm(run, chip);
 		this.turn++;
 	}
@@ -253,6 +263,8 @@ class Debugger implements DebugListener {
 			const step = this.step && this.chips.get(this.step.id);
 			const stepping = step && this.nameOf(step);
 			if (stepping) run.setStep(stepping, targetWords(this.step!.targets), this.step!.interrupts);
+			// Said once, and only of a line that has been gone through many times over.
+			if (++this.gone === SLOW_AFTER) this.slow = { id: chip.id, line: lines[0] };
 			return true;
 		}
 		return false;
@@ -266,7 +278,8 @@ class Debugger implements DebugListener {
 			const stops = chip.program.stopsOn(line).filter((s) => s.address === snapshot.pc * 2);
 			const frames = chip.program.stack(snapshot, chip.program.shown(snapshot.pc * 2, stops.map((s) => s.copy)));
 			try {
-				if (!holds(option.condition, this.names(chip, snapshot, frames, frames[0]))) return false;
+				const used = namesIn(parse(option.condition));
+				if (!holds(option.condition, this.names(chip, snapshot, frames, frames[0], used))) return false;
 			} catch (cause) {
 				this.failed = { id: chip.id, line, said: said(cause) };
 				return true;
@@ -278,12 +291,12 @@ class Debugger implements DebugListener {
 		return count >= option.from;
 	}
 
-	private names(chip: Chip, snapshot: Snapshot, frames: Frame[], frame: Frame | undefined): Names {
+	private names(chip: Chip, snapshot: Snapshot, frames: Frame[], frame: Frame | undefined, only?: ReadonlySet<string>): Names {
 		return {
 			mega: isMega(chip),
 			data: snapshot.data,
-			locals: frame ? chip.values.locals(snapshot, frames, frame) : [],
-			globals: chip.values.globals(snapshot, frames)
+			locals: frame ? chip.values.locals(snapshot, frames, frame, only) : [],
+			globals: chip.values.globals(snapshot, frames, only)
 		};
 	}
 

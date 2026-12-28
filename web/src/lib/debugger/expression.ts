@@ -17,6 +17,15 @@ export type Expression =
 	| { kind: 'unary'; op: '-' | '!' | '~'; of: Expression }
 	| { kind: 'binary'; op: Operator; left: Expression; right: Expression };
 
+/** The names an expression goes by, members apart. */
+export function namesIn(e: Expression, found = new Set<string>()): Set<string> {
+	if (e.kind === 'name') found.add(e.name);
+	else if (e.kind === 'member' || e.kind === 'unary') namesIn(e.of, found);
+	else if (e.kind === 'index') namesIn(e.at, namesIn(e.of, found));
+	else if (e.kind === 'binary') namesIn(e.right, namesIn(e.left, found));
+	return found;
+}
+
 /** By how tightly each binds, loosest first: C's order. */
 const LEVELS = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '<=', '>', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%']] as const;
 type Operator = (typeof LEVELS)[number][number];

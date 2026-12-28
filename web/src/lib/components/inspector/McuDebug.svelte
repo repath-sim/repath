@@ -313,6 +313,9 @@
 	{#if sketches.failed?.id === instance.id}
 		<p class={problem} role="alert">{t('Line {line}: {why}', { line: sketches.failed.line, why: tr(sketches.failed.said) })}</p>
 	{/if}
+	{#if sketches.slow?.id === instance.id}
+		<p class={hint} role="status">{t('Line {line} runs often: its check makes the run slow.', { line: sketches.slow.line })}</p>
+	{/if}
 	{#if chip && chip.breakpoints.length > 0}
 		<div class="flex flex-col gap-1" data-stops>
 			<h4 class="m-0 text-2xs font-medium text-muted">{t('Stops')}</h4>

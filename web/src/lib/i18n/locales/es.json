@@ -44,6 +44,7 @@
 		"Keypad (4×4)": "Teclado (4×4)",
 		"Keys pressed in a run": "Teclas pulsadas en la simulación",
 		"L: once for each motion": "L: una vez por movimiento",
+		"Line {line} runs often: its check makes the run slow.": "La línea {line} se ejecuta muy seguido: comprobarla hace lenta la simulación.",
 		"Line {line}: {why}": "Línea {line}: {why}",
 		"Lower addresses": "Direcciones anteriores",
 		"MF52 10 kΩ (B 3950)": "MF52 10 kΩ (B 3950)",
