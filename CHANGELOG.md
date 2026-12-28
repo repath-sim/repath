@@ -27,7 +27,7 @@ picture. It compiles no Arduino sketch. It is not in any store yet.
 a breadboard, and `repath call` runs the tools of the MCP server from a shell.
 
 **A share link can be made on Node 18.** It is longer, because it is not
-compressed there. (PR)
+compressed there. ([#228](https://github.com/repath-sim/repath/pull/228))
 
 ### 28 December 2026 — Probes, current and SVG on a breadboard
 
