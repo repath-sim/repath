@@ -26,7 +26,7 @@ buildEngine({ released: true });
 rmSync(out, { recursive: true, force: true });
 cpSync(here('./files'), out, { recursive: true });
 cpSync(here('../../LICENSE'), join(out, 'LICENSE'));
-cpSync(here('../../web/static/icon-512.png'), join(out, 'icon.png'));
+cpSync(here('../../web/static/icon-512.png'), join(out, '.claude-plugin', 'icon.png'));
 
 const { version } = JSON.parse(readFileSync(here('../package.json'), 'utf8'));
 writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('"version": "0.0.0"', `"version": "${version}"`));
