@@ -23,6 +23,7 @@ Two breadboard examples: a LED on PB0 that gets brighter and darker with PWM,
 and a potentiometer on PB2 that switches a LED on PB1 from half of the supply
 up. Their programs are a few lines of assembly, checked against the GNU
 assembler.
+([#261](https://github.com/repath-sim/repath/pull/261))
 
 ### 28 December 2026 — The ATtiny85
 
