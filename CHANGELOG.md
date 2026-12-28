@@ -35,6 +35,8 @@ mixed, flat and in 3D, and a colour with too much current burns by itself.
 All five are in the drawing and on the breadboard. A new example, **Uno night
 light on a breadboard**, puts an LED on when it gets dark.
 
+([#230](https://github.com/repath-sim/repath/pull/230))
+
 ### 28 December 2026 — Current in 3D, and probes that follow
 
 **The current shows in 3D.** Its dots are bright, have a dark rim and keep a
