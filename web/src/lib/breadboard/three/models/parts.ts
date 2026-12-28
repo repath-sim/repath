@@ -308,7 +308,7 @@ function diodeBody(instance: Instance, centre: Vec3, direction: Vec3): Piece[] {
 	const { length, radius, body, band, wide } = diodeCase(instance);
 	const [half, thick] = [(length / 2) * MM, radius * MM];
 	const at = { position: centre, quaternion: turnTo(direction) };
-	const turned = (profile: Vec2[], colour: string): Piece => ({ shape: 'lathe', geometry: { profile, sides: RESISTOR_SIDES }, at, material: 'gloss', colour });
+	const turned = (profile: Vec2[], colour: string): Piece => ({ shape: 'lathe', geometry: { profile, sides: wide > 1 ? 2 * RESISTOR_SIDES : RESISTOR_SIDES }, at, material: 'gloss', colour });
 	const bevel = 0.25 * wide * MM;
 	const proud = thick + BAND.proud;
 	return [

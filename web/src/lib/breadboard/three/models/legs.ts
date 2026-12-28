@@ -25,7 +25,7 @@ export const INTO = 0.4 * MM;
 /** A leg through some points, its bends rounded. Closed at its ends when one of them is seen. */
 export const leg = (points: readonly Vec3[], capped = false, radius = LEG.radius): Piece => ({
 	shape: 'tube',
-	geometry: { path: rounded(points, Math.max(LEG.bend, 1.5 * radius)), radius, sides: LEG.sides, ...(capped ? { capped } : {}) },
+	geometry: { path: rounded(points, Math.max(LEG.bend, 1.5 * radius)), radius, sides: radius > LEG.radius ? 2 * LEG.sides : LEG.sides, ...(capped ? { capped } : {}) },
 	at: { position: [0, 0, 0] },
 	material: 'metal',
 	colour: INKS.tin
