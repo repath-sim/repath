@@ -12,6 +12,7 @@ import { findMistakes, unreplaced, type BoardMistake } from '$lib/breadboard/mis
 import { arrangeSchematic, generatedMismatch } from '$lib/breadboard/schematic';
 import { parseDocument, serializeDocument, toDocument, type CircuitSettings, type RepathDocument } from '$lib/format';
 import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from '$lib/open';
+import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
 import { chipOf, definitionFor, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
@@ -761,7 +762,7 @@ function readRun(
 const WATCHED = 4;
 
 /** Parts whose pins show what a circuit does. Of a relay, the coil: its contacts switch something else. */
-const LOADS: ReadonlySet<string> = new Set(['led', 'bargraph', 'lamp', 'buzzer', 'motor', 'servo', 'display7', 'display7x4', 'relay']);
+const LOADS: ReadonlySet<string> = new Set(['led', RGB_KIND, 'bargraph', 'lamp', 'buzzer', 'motor', 'servo', 'display7', 'display7x4', 'relay']);
 /** Parts somebody, or a clock, puts a signal in with. */
 const GIVERS: ReadonlySet<string> = new Set(['toggle', 'clock', 'generator', 'switch', 'spdt', 'pushbutton']);
 const RAILS = /^(5V|3V3|3\.3V|VIN)$/;
