@@ -323,6 +323,13 @@ export function pickAt(
 	const instances = new Map(schematic.instances.map((i) => [i.id, i] as const));
 	const placements = breadboard.placements.filter((p) => instances.has(p.part));
 
+	// A probe is clipped on top of whatever is in its hole.
+	const probe = placements.findLast(({ part }) => {
+		const instance = instances.get(part)!;
+		return instance.kind === 'probe' && bodyOf(instance)?.hit(point, tolerance);
+	});
+	if (probe) return { kind: 'part', part: probe.part };
+
 	for (const placement of [...placements].reverse()) {
 		for (const [leg, at] of legPointsByName(table, placement)) {
 			if (near(at, point, reach)) return { kind: 'leg', part: placement.part, leg };

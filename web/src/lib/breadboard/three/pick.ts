@@ -256,6 +256,7 @@ export function pickRay(ray: Ray, input: PickInput, reach: (distance: number) =>
 	const landed = landing(ray, input);
 	const { table, breadboard, scene } = input;
 	const ids = new Set(input.schematic.instances.map((i) => i.id));
+	const probes = new Set(input.schematic.instances.filter((i) => i.kind === 'probe').map((i) => i.id));
 
 	// Ends first: a handle at its real height that the ray passes within reach of. Of several, the nearest.
 	let end: { pick: Pick; distance: number } | null = null;
@@ -266,7 +267,8 @@ export function pickRay(ray: Ray, input: PickInput, reach: (distance: number) =>
 	};
 	const at = (legEnd: LegEnd) => endScenePoint(table, breadboard, legEnd);
 	for (const placement of breadboard.placements) {
-		if (!ids.has(placement.part)) continue;
+		// A probe is taken by its grip: what is in its hole stays within reach under it.
+		if (!ids.has(placement.part) || probes.has(placement.part)) continue;
 		for (const [leg, legEnd] of Object.entries(placement.legs)) handle(at(legEnd), { kind: 'leg', part: placement.part, leg });
 	}
 	breadboard.jumpers.forEach((jumper) => {

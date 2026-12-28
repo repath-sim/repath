@@ -57,7 +57,9 @@ export function relaid(
 		used.add(holeKey(end.on, end.hole));
 		busy.set(stripKeyOf(end), jumper ?? busy.get(stripKeyOf(end)) ?? null);
 	};
-	for (const { legs } of others.placements) for (const end of Object.values(legs)) occupy(end, null);
+	// A probe takes no hole: it is clipped on what goes in.
+	const probes = new Set(schematic.instances.filter((i) => i.kind === 'probe').map((i) => i.id));
+	for (const { part, legs } of others.placements) if (!probes.has(part)) for (const end of Object.values(legs)) occupy(end, null);
 	for (const jumper of others.jumpers) for (const end of [jumper.from, jumper.to]) occupy(end, jumper);
 
 	/** Where each pin was, if it was joined to anything there. */

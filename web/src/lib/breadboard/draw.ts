@@ -475,18 +475,23 @@ function drawName(painter: Painter, text: string, at: Point, colour: string = BO
 /** What a probe on the board is called: its own name, or its designator. */
 export const probeName = (instance: Instance): string => String(instance.params.label ?? '').trim() || instance.name;
 
-/** Where a probe's name stands, up and to the right of its hole. */
+/** Where a probe's name stands: between its row of holes and the one above. */
 function probeFlag(instance: Instance, at: Point): Rect {
-	return { x: at.x + 7, y: at.y - 25, w: 5.6 * probeName(instance).length + 8, h: 14 };
+	return { x: at.x + 6, y: at.y - 16, w: 5.6 * probeName(instance).length + 8, h: 12 };
 }
 
 function probeBody(instance: Instance, at: Point): Body {
 	const flag = probeFlag(instance, at);
 	return {
 		bounds: { x: at.x - 5, y: flag.y, w: flag.x + flag.w - at.x + 5, h: at.y + 5 - flag.y },
-		hit: (p, tolerance) =>
-			Math.hypot(p.x - at.x, p.y - at.y) <= 5 + tolerance ||
-			(p.x >= flag.x - tolerance && p.x <= flag.x + flag.w + tolerance && p.y >= flag.y - tolerance && p.y <= flag.y + flag.h + tolerance)
+		hit: (p, tolerance) => {
+			// The holes round the flag stay holes, however wide the finger.
+			const near = Math.min(tolerance, 3);
+			return (
+				Math.hypot(p.x - at.x, p.y - at.y) <= 5 + near ||
+				(p.x >= flag.x - near && p.x <= flag.x + flag.w + near && p.y >= flag.y - near && p.y <= flag.y + flag.h + near)
+			);
+		}
 	};
 }
 
