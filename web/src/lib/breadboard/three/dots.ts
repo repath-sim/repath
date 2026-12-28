@@ -31,10 +31,12 @@ void main() {
 	vec4 centre = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
 	float wire = length(instanceMatrix[0].xyz);
 	float fade = length(instanceMatrix[1].xyz);
+	// The magnifier looks straight down with no perspective.
+	bool flatView = projectionMatrix[2][3] == 0.0;
 	// Toward the camera along the line of sight, so it stays over the same point of the wire.
-	centre.xyz += normalize(-centre.xyz) * (wire * 2.0);
+	centre.xyz += (flatView ? vec3(0.0, 0.0, 1.0) : normalize(-centre.xyz)) * (wire * 2.0);
 	// What one pixel of the page is, this far from the camera.
-	float pixel = -2.0 * centre.z / (projectionMatrix[1][1] * viewHeight);
+	float pixel = 2.0 * (flatView ? 1.0 : -centre.z) / (projectionMatrix[1][1] * viewHeight);
 	float core = max(wire * ${PROUD.toFixed(2)}, ${LEAST_RADIUS.toFixed(2)} * pixel);
 	float radius = (core + max(${RIM.toFixed(2)} * pixel, core * 0.22)) * fade;
 	centre.xy += position.xy * radius;
