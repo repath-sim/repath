@@ -35,6 +35,17 @@ temperature. Turn it while it runs.
 
 ([#237](https://github.com/repath-sim/repath/pull/237))
 
+### 28 December 2026 — A trace replays what was done
+
+**A trace reads text back as text.** An I²C address of 0x26 replayed as the
+number 38, and a function generator set to a 50 Ω load replayed without it. A
+value or a name with several spaces in a row, such as a line of a sketch, keeps
+them.
+
+**Copy on a jumper into a socket of a module no longer empties the
+clipboard.** There is nothing to copy there, and a trace with that step did not
+replay. Cut still removes the jumper.
+
 ### 28 December 2026 — Parts you work by hand: keypad, joystick, rotary encoder, motion sensor
 
 **Press, push, turn and move during a run**, on the part itself, in the drawing
@@ -57,6 +68,13 @@ A new example, **Uno keypad on a breadboard**, prints each key on serial with no
 library.
 
 ([#235](https://github.com/repath-sim/repath/pull/235))
+
+### 28 December 2026 — The logic row of an input pin moves
+
+**The logic row of a pin that reads shows what it reads.** A0 of the night light
+stayed at high-Z while its voltage rose and fell, because the row showed what
+the pin drives. The decoders read the same level, so a UART or I²C line that a
+source drives into a pin, or that comes through analog parts, is read too.
 
 ### 28 December 2026 — Your settings stay as you set them
 
