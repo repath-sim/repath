@@ -35,6 +35,9 @@ now; before, the wires stayed in their holes and changed pins.
 data sheet voltage at that current, so at 1 mA it reads a little under: the 5.1 V
 one about 4.9 V. Circuits you saved are as they were.
 
+A new example, **Logic-level MOSFET**, drives an IRF520 and an IRLZ44N from
+the same Uno pin: one lamp comes fully on and the other stays dim.
+
 **The presets of the 7805 and its family now set the current limit too**, so a
 part that was a 78L05 goes back to 1.5 A.
 ([#PR](https://github.com/repath-sim/repath/pull/PR))
