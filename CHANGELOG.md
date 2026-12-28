@@ -17,6 +17,27 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Numbered parts look like the real ones
+
+**An AMS1117 is the small chip it is.** On a breadboard it is a SOT-223 on a
+small board with three pins, GND-OUT-IN, and not a TO-220. A 1N5408 is the large
+diode it is, with thick leads. It lies across four holes or more, and stands on
+end across three. If there is no room for it, the board says which part it would
+hit.
+
+**A DS18B20 has its print in 3D**: DALLAS, and 18B20 under it. Long numbers, such
+as IRLZ44N, fit on their case.
+([#249](https://github.com/repath-sim/repath/pull/249))
+
+### 28 December 2026 — Pages fetch less before they work
+
+**The editor starts with 29 kB less to fetch, and an embed with 11 kB less.**
+The examples now come after the editor has started. An embed fetches the chips,
+and the code of a DS18B20, only for a circuit that has one. A first Compile
+downloads 0.2 MB less.
+
+([#247](https://github.com/repath-sim/repath/pull/247))
+
 ### 28 December 2026 — A part you have not wired yet no longer stops the run
 
 **Set a part down beside a circuit and the circuit runs as before.** A capacitor
