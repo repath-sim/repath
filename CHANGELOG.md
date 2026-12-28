@@ -30,7 +30,7 @@ battery, a sine or pulse source the signal generator where it can give that
 signal, a boxed block its parts, and gates the chips that hold them. A part with
 no board shape yet is named, and nothing changes. Nothing is made with a part
 left out, and a circuit too large for one board says how many parts are over.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#220](https://github.com/repath-sim/repath/pull/220))
 
 ---
 
