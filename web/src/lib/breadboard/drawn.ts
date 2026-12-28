@@ -17,7 +17,9 @@ import type { EditorPointer, EditorWheel, Tool, ToolContext } from '../canvas';
 import { app } from '../state.svelte';
 import { dragTo, knobRange, wheelTo, type KnobRange } from '../ui/knob/knob';
 import { knobOf, pointKey, wireStart, type Instance } from '../schematic/model';
-import { instancePins, type SchematicItem } from '../schematic/scene';
+import { instancePins, onPart, type SchematicItem } from '../schematic/scene';
+import { HAND_KINDS } from '../schematic/hands';
+import { graspAt, rollOver, type Grasp } from '../schematic/tools/grasp';
 import { SLIDES } from './cases';
 import type { BoardDrawing } from './schematic';
 
@@ -27,12 +29,17 @@ export interface DrawnSource {
 }
 
 /** The document's part under a point, or null: never a label or ground symbol the drawing added. */
-function partAt(point: { x: number; y: number }, ctx: ToolContext): Instance | null {
+const partAt = (point: { x: number; y: number }, ctx: ToolContext): Instance | null => {
+	const drawn = drawnPart(point, ctx);
+	return (drawn && app.schematic.instances.find((i) => i.id === drawn.id)) ?? null;
+};
+
+/** The same part as the drawing has it: where it is drawn, and turned as it is there. */
+function drawnPart(point: { x: number; y: number }, ctx: ToolContext): Instance | null {
 	for (const item of ctx.scene.pick(point, ctx.tolerance)) {
 		const data = item.data as SchematicItem;
 		if (data.type !== 'instance') continue;
-		const part = app.schematic.instances.find((i) => i.id === data.instance.id);
-		if (part) return part;
+		if (app.schematic.instances.some((i) => i.id === data.instance.id)) return data.instance;
 	}
 	return null;
 }
@@ -59,6 +66,7 @@ export function drawnNetAt(point: { x: number; y: number }, ctx: ToolContext, dr
 type Gesture =
 	| { mode: 'idle' }
 	| { mode: 'press' }
+	| { mode: 'hold'; hand: Grasp }
 	| { mode: 'turn'; part: string; key: string; from: number; y: number; range: KnobRange; first: boolean };
 
 /** The drawing's one tool: see the top of this file. */
@@ -75,6 +83,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 
 	const release = () => {
 		if (gesture.mode === 'press') app.releaseButton();
+		if (gesture.mode === 'hold') gesture.hand.cancel();
 		gesture = { mode: 'idle' };
 	};
 
@@ -88,6 +97,12 @@ export function createDrawnTool(source: DrawnSource): Tool {
 			app.selection = part ? [part.id] : [];
 			ctx.invalidate('schematic');
 			if (!part || !app.locked) return;
+			const drawn = drawnPart(pointer.world, ctx);
+			const hand = drawn && HAND_KINDS.has(part.kind) ? graspAt(part, onPart(drawn, pointer.world), pointer.screen) : null;
+			if (hand) {
+				gesture = { mode: 'hold', hand };
+				return;
+			}
 			if (part.kind === 'pushbutton') {
 				app.pressButton(part.id);
 				gesture = { mode: 'press' };
@@ -112,6 +127,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 
 		pointerMove(pointer: EditorPointer, ctx: ToolContext) {
 			hover(pointer.world, ctx);
+			if (gesture.mode === 'hold') return gesture.hand.move(pointer.screen);
 			if (gesture.mode !== 'turn') return;
 			const value = dragTo(gesture.from, pointer.screen.y - gesture.y, gesture.range, pointer.shift);
 			const id = gesture.part;
@@ -122,6 +138,10 @@ export function createDrawnTool(source: DrawnSource): Tool {
 		},
 
 		pointerUp() {
+			if (gesture.mode === 'hold') {
+				gesture.hand.drop();
+				gesture = { mode: 'idle' };
+			}
 			release();
 		},
 
@@ -153,6 +173,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 			// A pot under the pointer during a run turns, a notch a step.
 			if (!app.locked || wheel.ctrl || gesture.mode !== 'idle') return false;
 			const part = partAt(wheel.world, ctx);
+			if (rollOver(part, wheel.deltaY)) return true;
 			const knob = part && knobOf(part);
 			if (!part || !knob) return false;
 			const value = wheelTo(Number(part.params[knob.key]), wheel.deltaY, knobRange(knob), wheel.shift);
