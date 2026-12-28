@@ -671,15 +671,97 @@ const MATCHED: ParamDef = {
  */
 /** What choosing each regulator fills its fields in with. */
 export const REGULATOR_PRESETS: Record<string, Record<string, number>> = {
-	'7805': { voltage: 5, dropout: 2, quiescent: 5e-3 },
-	'7809': { voltage: 9, dropout: 2, quiescent: 5e-3 },
-	'7812': { voltage: 12, dropout: 2, quiescent: 5e-3 },
-	'7815': { voltage: 15, dropout: 2, quiescent: 5e-3 },
-	'7905': { voltage: 5, dropout: 1.1, quiescent: 3e-3 },
-	'7912': { voltage: 12, dropout: 1.1, quiescent: 3e-3 },
-	'7915': { voltage: 15, dropout: 1.1, quiescent: 3e-3 },
-	LM317: { voltage: 1.25, dropout: 1.7, quiescent: 50e-6 }
+	'7805': { voltage: 5, dropout: 2, quiescent: 5e-3, limit: 1.5, dropout_at: 0 },
+	'7809': { voltage: 9, dropout: 2, quiescent: 5e-3, limit: 1.5, dropout_at: 0 },
+	'7812': { voltage: 12, dropout: 2, quiescent: 5e-3, limit: 1.5, dropout_at: 0 },
+	'7815': { voltage: 15, dropout: 2, quiescent: 5e-3, limit: 1.5, dropout_at: 0 },
+	'7905': { voltage: 5, dropout: 1.1, quiescent: 3e-3, limit: 1.5, dropout_at: 0 },
+	'7912': { voltage: 12, dropout: 1.1, quiescent: 3e-3, limit: 1.5, dropout_at: 0 },
+	'7915': { voltage: 15, dropout: 1.1, quiescent: 3e-3, limit: 1.5, dropout_at: 0 },
+	LM317: { voltage: 1.25, dropout: 1.7, quiescent: 50e-6, limit: 1.5, dropout_at: 0 },
+	// Advanced Monolithic Systems AMS1117, typical: 1.1 V of dropout, 5 mA, a limit of 1.1 A. The dropout is at 800 mA.
+	'AMS1117-3.3': { voltage: 3.3, dropout: 1.1, quiescent: 5e-3, limit: 1.1, dropout_at: 0.8 },
+	// onsemi MC78L00A, typical: 1.7 V of dropout and 3.8 mA. The 140 mA peak is TI's LM78L05.
+	'78L05': { voltage: 5, dropout: 1.7, quiescent: 3.8e-3, limit: 0.14, dropout_at: 0 }
 };
+
+/** A transistor known by its number. */
+export interface NumberedTransistor {
+	/** The pins its legs are, from the left with its print facing you. */
+	legs: readonly [string, string, string];
+	/** In a TO-220, with its metal tab, rather than a TO-92. */
+	tab?: boolean;
+	/** What choosing it fills its fields in with. */
+	figures: Readonly<Record<string, number>>;
+}
+
+const EBC = ['emitter', 'base', 'collector'] as const;
+const CBE = ['collector', 'base', 'emitter'] as const;
+const GDS = ['gate', 'drain', 'source'] as const;
+
+/**
+ * The numbers each kind of transistor can be given, a line each. A field a line
+ * leaves out is as it is on a new part. The figures are typical ones from the
+ * maker's data sheet; the model has no resistances and no fall of gain at high
+ * current, so a gain is one that holds where the part is used.
+ */
+export const TRANSISTORS: Readonly<Record<string, Readonly<Record<string, NumberedTransistor>>>> = {
+	npn: {
+		// onsemi PN2222A, by its published SPICE figures.
+		'2N2222': { legs: EBC, figures: { bf: 255.9, is: 14.34e-15, vaf: 74.03, cjc: 7.306e-12, tf: 411e-12 } },
+		// onsemi 2N3904: hFE 100 to 300 at 10 mA.
+		'2N3904': { legs: EBC, figures: { bf: 200, is: 6.73e-15, cjc: 3.6e-12, tf: 301e-12 } },
+		// onsemi BC546/D, the B class: hFE 290 at 2 mA, VBE 0.66 V there.
+		BC547: { legs: CBE, figures: { bf: 290, is: 1.65e-14, cjc: 4e-12, tf: 530e-12 } },
+		// MCC S8050: hFE 240 and VBE 0.66 V at 10 mA, fT 150 MHz.
+		S8050: { legs: EBC, figures: { bf: 240, is: 8e-14, tf: 1.06e-9 } }
+	},
+	pnp: {
+		// onsemi 2N3906: hFE 100 to 300 at 10 mA, fT 250 MHz.
+		'2N3906': { legs: EBC, figures: { bf: 200, is: 6.73e-15, cjc: 4.5e-12, tf: 637e-12 } },
+		// onsemi BC556B/D, the B class: hFE 290 at 2 mA, VBE 0.62 V there.
+		BC557: { legs: CBE, figures: { bf: 290, is: 6e-14, cjc: 7e-12, tf: 570e-12 } },
+		// MCC S8550: hFE 200 and VBE 0.67 V at 10 mA, fT 150 MHz.
+		S8550: { legs: EBC, figures: { bf: 200, is: 5e-14, tf: 1.06e-9 } }
+	},
+	nmos: {
+		// Vishay IRF520, fitted to its typical curves at 25 °C. Ciss 360 pF, Crss 34 pF.
+		IRF520: { legs: GDS, tab: true, figures: { vto: 3.4, kp: 2, theta: 0.17, cgs: 326e-12, cgd: 34e-12 } },
+		// Infineon IRLZ44N, a logic-level part, fitted to its typical curves. Ciss 1.7 nF, Crss 150 pF.
+		IRLZ44N: { legs: GDS, tab: true, figures: { vto: 1.8, kp: 42, theta: 0.5, cgs: 1.55e-9, cgd: 150e-12 } }
+	}
+};
+
+/** The number a transistor has, or undefined for a generic one and for any other part. */
+export const numberedTransistor = ({ kind, params }: Pick<Instance, 'kind' | 'params'>): NumberedTransistor | undefined => {
+	const parts = Object.hasOwn(TRANSISTORS, kind) ? TRANSISTORS[kind] : undefined;
+	if (!parts) return undefined;
+	const number = String(params.part);
+	return Object.hasOwn(parts, number) ? parts[number] : undefined;
+};
+
+/**
+ * What choosing a number fills in: its own figures, and for what another number
+ * of the kind sets and it does not, what a new part has. So the generic part,
+ * and each number, is the same whatever it was before.
+ */
+export function transistorPreset(kind: string, number: string): Record<string, number> {
+	const parts = Object.hasOwn(TRANSISTORS, kind) ? TRANSISTORS[kind] : {};
+	const own = Object.hasOwn(parts, number) ? parts[number].figures : {};
+	const keys = new Set(Object.values(parts).flatMap(({ figures }) => Object.keys(figures)));
+	const params = definitionOf(kind).params;
+	return Object.fromEntries([...keys].map((key) => [key, own[key] ?? Number(params.find((p) => p.key === key)!.default)]));
+}
+
+/** The number of a transistor, the first of its fields. A part with none is `generic`. */
+const numbered = (kind: string, generic: { value: 'generic'; label: string }): ParamDef => ({
+	key: 'part',
+	label: 'Part',
+	unit: '',
+	default: generic.value,
+	unset: true,
+	choices: [generic, ...Object.keys(TRANSISTORS[kind]).map((value) => ({ value, label: value }))]
+});
 
 export const DIODE_PRESETS: Record<string, Record<string, number>> = {
 	// 1N4148. The one everybody has in a drawer.
@@ -694,8 +776,18 @@ export const DIODE_PRESETS: Record<string, Record<string, number>> = {
 	// OA90. A quarter of a volt forward, and leaky enough that the leakage is a
 	// design consideration rather than a footnote.
 	germanium: { is: 5e-6, n: 1.4, rs: 1.0, cj0: 1e-12, tt: 1e-9 },
-	zener: { is: 2.52e-9, n: 1.752, rs: 0.568, cj0: 4e-12, tt: 5e-9 }
+	// onsemi 1N5408: typical 0.86 V at 1 A and 1.0 V at 10 A. Cj 30 pF at 4 V from
+	// Vishay; neither gives a stored charge, so it is the 1N4007's.
+	'1N5408': { is: 5.3e-10, n: 1.54, rs: 0.008, cj0: 67e-12, tt: 4.32e-6 },
+	// Vishay 1N4728A to 1N4761A: each voltage is at its own test current, IZT.
+	zener: { is: 2.52e-9, n: 1.752, rs: 0.568, cj0: 4e-12, tt: 5e-9, breakdown: 5.1, izt: 0.049 },
+	'1N4728A': { is: 2.52e-9, n: 1.752, rs: 0.568, cj0: 4e-12, tt: 5e-9, breakdown: 3.3, izt: 0.076 },
+	'1N4739A': { is: 2.52e-9, n: 1.752, rs: 0.568, cj0: 4e-12, tt: 5e-9, breakdown: 9.1, izt: 0.028 },
+	'1N4742A': { is: 2.52e-9, n: 1.752, rs: 0.568, cj0: 4e-12, tt: 5e-9, breakdown: 12, izt: 0.021 }
 };
+
+/** The diode presets that are zeners: they break down, at the voltage they are given. */
+export const ZENERS: readonly string[] = ['zener', '1N4728A', '1N4739A', '1N4742A'];
 
 const SPICE_CARD = [
 	{ key: 'spice', label: 'SPICE model', unit: '', default: '', hidden: true }
@@ -2121,9 +2213,13 @@ export const CATALOG: ComponentDef[] = [
 				choices: [
 					{ value: 'silicon', label: 'Small signal (1N4148)' },
 					{ value: 'rectifier', label: 'Rectifier (1N4007)' },
+					{ value: '1N5408', label: 'Rectifier 3 A (1N5408)' },
 					{ value: 'schottky', label: 'Schottky (1N5819)' },
 					{ value: 'germanium', label: 'Germanium (OA90)' },
-					{ value: 'zener', label: 'Zener (1N4733A)' }
+					{ value: '1N4728A', label: 'Zener 3.3 V (1N4728A)' },
+					{ value: 'zener', label: 'Zener 5.1 V (1N4733A)' },
+					{ value: '1N4739A', label: 'Zener 9.1 V (1N4739A)' },
+					{ value: '1N4742A', label: 'Zener 12 V (1N4742A)' }
 				]
 			},
 			{
@@ -2162,7 +2258,19 @@ export const CATALOG: ComponentDef[] = [
 				// it in reverse. A negative here would mean a zener conducting forward.
 				min: 0,
 				nonZero: true,
-				visibleWhen: { key: 'model', values: ['zener'] }
+				visibleWhen: { key: 'model', values: [...ZENERS] }
+			},
+			{
+				key: 'izt',
+				label: 'Test current',
+				unit: 'A',
+				default: 1e-3,
+				min: 0,
+				nonZero: true,
+				advanced: true,
+				unset: true,
+				visibleWhen: { key: 'model', values: [...ZENERS] },
+				description: 'The current the breakdown voltage is at: IZT on a data sheet.'
 			},
 			{
 				key: 'cj0',
@@ -2881,6 +2989,7 @@ export const CATALOG: ComponentDef[] = [
 		// A new one is a 2N7000, fitted to onsemi's typical curves. `absent` is
 		// what an NMOS was before, which saved ones stay.
 		params: [
+			numbered('nmos', { value: 'generic', label: 'Generic (2N7000)' }),
 			{ key: 'vto', label: 'Threshold', unit: 'V', default: 2.45, absent: 2 },
 			{
 				key: 'kp',
@@ -2968,6 +3077,7 @@ export const CATALOG: ComponentDef[] = [
 		prefix: 'Q',
 		pins: [analog('base', -30, 0), analog('collector', 10, -30), analog('emitter', 10, 30)],
 		params: [
+			numbered('npn', { value: 'generic', label: 'Generic' }),
 			{ key: 'bf', label: 'Forward gain β', unit: '', default: 200, min: 0, nonZero: true },
 			{ key: 'is', label: 'Saturation current', unit: 'A', default: 6.73e-15, min: 0, nonZero: true },
 			{
@@ -2991,6 +3101,7 @@ export const CATALOG: ComponentDef[] = [
 		prefix: 'Q',
 		pins: [analog('base', -30, 0), analog('collector', 10, 30), analog('emitter', 10, -30)],
 		params: [
+			numbered('pnp', { value: 'generic', label: 'Generic' }),
 			{ key: 'bf', label: 'Forward gain β', unit: '', default: 200, min: 0, nonZero: true },
 			{
 				key: 'vaf',
@@ -3015,8 +3126,8 @@ export const CATALOG: ComponentDef[] = [
 	},
 	{
 		/**
-		 * A three-terminal linear regulator: the 78xx and 79xx families and the
-		 * LM317.
+		 * A three-terminal linear regulator: the 78xx and 79xx families, the
+		 * LM317, the AMS1117 and the 78L05.
 		 *
 		 * One part for both because they are one circuit — an error amplifier
 		 * holding the output a fixed voltage above the third leg, through a pass
@@ -3044,7 +3155,9 @@ export const CATALOG: ComponentDef[] = [
 					{ value: '7905', label: '7905 (−5 V)' },
 					{ value: '7912', label: '7912 (−12 V)' },
 					{ value: '7915', label: '7915 (−15 V)' },
-					{ value: 'LM317', label: 'LM317 (adjustable)' }
+					{ value: 'LM317', label: 'LM317 (adjustable)' },
+					{ value: 'AMS1117-3.3', label: 'AMS1117-3.3 (3.3 V)' },
+					{ value: '78L05', label: '78L05 (5 V, 100 mA)' }
 				]
 			},
 			{
@@ -3063,6 +3176,16 @@ export const CATALOG: ComponentDef[] = [
 				default: 2,
 				min: 0.3,
 				description: 'Headroom the input needs above the output: 2 V on a 78xx.'
+			},
+			{
+				key: 'dropout_at',
+				label: 'Test current',
+				unit: 'A',
+				default: 0,
+				min: 0,
+				advanced: true,
+				unset: true,
+				description: 'The load the dropout is at: IOUT on a data sheet. 0 is a light load.'
 			},
 			{
 				key: 'quiescent',
