@@ -13,6 +13,7 @@
  */
 
 import { registerBlocks } from '$lib/schematic/blocks';
+import '$lib/schematic/every-board';
 import {
 	defaultParams,
 	definitionFor,

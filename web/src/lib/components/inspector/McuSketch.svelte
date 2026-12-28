@@ -23,7 +23,7 @@ void loop() {
 	import { compilerLoaded, compilerSupported, compileSketch, prepareCompiler, TOOLCHAIN_RELEASE_URL } from '$lib/arduino/compile';
 	import { say, t } from '$lib/i18n';
 	import { Button, TextArea } from '$lib/ui';
-	import { mcuBlock } from '$lib/schematic/chips';
+	import { mcuBlock } from '$lib/schematic/chip-kinds';
 	import { DEFAULT_CLOCK, mcuFacts } from '$lib/schematic/chips-mcu';
 	import { readFirmware } from '$lib/schematic/firmware';
 	import { chipOf, type Instance } from '$lib/schematic/model';

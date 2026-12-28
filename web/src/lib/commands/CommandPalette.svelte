@@ -5,6 +5,7 @@
 	import { entryFor, partName, searchParts, sectionLabel, type PartEntry } from '$lib/parts/library';
 	import { entryKey } from '$lib/schematic/model';
 	import { recentParts } from '$lib/parts/recent.svelte';
+	import { loadExamples } from '$lib/examples-loader.svelte';
 	import { t, tr } from '$lib/i18n';
 	import { fold, search } from '$lib/search';
 	import { app } from '$lib/state.svelte';
@@ -33,6 +34,10 @@
 	type Row =
 		| { type: 'command'; key: string; command: Command }
 		| { type: 'part'; key: string; part: PartEntry };
+
+	$effect(() => {
+		if (open) void loadExamples();
+	});
 
 	const commands = $derived(
 		buildCommands(app, context).filter((command) => command.available?.() ?? true)
