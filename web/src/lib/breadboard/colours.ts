@@ -77,6 +77,9 @@ export const BOARD_COLOURS = {
 	/** A photoresistor: its ceramic, what it is under its lacquer, and the metal its wires are on. */
 	ldr: '#e6dcc6',
 	track: '#a8492a',
+	/** The cover of a DIP switch, and the epoxy of an infrared receiver, which only infrared goes through. */
+	cover: '#b3261e',
+	receiver: '#17181c',
 	/** The drop of epoxy a thermistor is in. */
 	drop: '#2b2c30',
 	/** The silicon of a photodiode or a phototransistor, seen in its clear case. */

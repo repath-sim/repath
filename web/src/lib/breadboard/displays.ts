@@ -64,7 +64,7 @@ const CORNERS: Readonly<Record<Exclude<Segment, 'dp'>, readonly [Vec2, Vec2]>> =
 };
 
 /** The eight LEDs of a digit whose middle is this far along the face. */
-const digit = (middle: number, group = ''): Lamp[] =>
+export const digit = (middle: number, group = ''): Lamp[] =>
 	SEGMENTS.map((segment) => {
 		const outline =
 			segment === 'dp'
