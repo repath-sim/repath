@@ -18,7 +18,7 @@ import { BUZZER_KIND, toneAt, type BuzzerTrack } from '../schematic/buzzer';
 import { MOTOR_KIND } from '../schematic/motor';
 import type { LcdFrame } from '../schematic/lcd';
 import { boltAcross } from '../schematic/burnout';
-import { FILAMENT, lampLevel, ledColour, ledInk, lightLevel, type Burnout } from '../schematic/led';
+import { FILAMENT, RGB_CHANNELS, RGB_KIND, lampLevel, ledColour, ledInk, lightLevel, rgbLight, type Burnout } from '../schematic/led';
 import { drawLight } from '../schematic/light';
 import type { MatrixFrame } from '../schematic/max7219';
 import type { OledFrame } from '../schematic/oled';
@@ -37,7 +37,7 @@ import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } fr
 import { stripKey, type BoardMistake } from './mistakes';
 import type { MeterReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
-import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, lampInk } from './colours';
+import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, lampInk, lensColour } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
@@ -550,7 +550,10 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 		case 'capacitor':
 		case 'diode':
 		case 'led':
+		case 'phototransistor':
 			return drawTwoLegs(painter, instance, legs[0], legs[1], fault);
+		case RGB_KIND:
+			return drawRgbLed(painter, instance, legs, fault);
 		case 'battery':
 			return drawBattery(painter, view, instance, legs[0], legs[1], fault);
 		case 'pushbutton':
@@ -785,16 +788,13 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 			painter.rect({ x: length / 2 - 0.35 * PITCH, y: -radius, w: 0.2 * PITCH, h: 2 * radius }, { color: band });
 			if (fault) painter.rect({ x: -length / 2, y: -radius - 2, w: length, h: 2 * radius + 4 }, undefined, { color: fault, width: 1.5 });
 		});
-	} else if (instance.kind === 'led') {
+	} else if (instance.kind === 'led' || instance.kind === 'phototransistor') {
 		drawLegs(painter, mid, [a, b]);
 		reach = LED.radius;
 		painter.transformed(mid, angle, () => {
-			const ink = ledInk(instance.params.colour);
-			painter.circle({ x: 0, y: 0 }, LED.radius, { color: ink, alpha: 0.85 }, { color: fault ?? '#00000066', width: fault ? 1.5 : 1 });
-			// The flat side of the rim, by the cathode.
-			const flat = LED.radius * 0.8;
-			const chord = Math.sqrt(LED.radius ** 2 - flat ** 2);
-			painter.line({ x: flat, y: -chord }, { x: flat, y: chord }, { color: '#00000088', width: px(painter, 1.5) });
+			// The flat side of the rim is by the second leg: the cathode, or the collector.
+			drawLens(painter, ledInk(lensColour(instance)), 1, fault);
+			if (instance.kind === 'phototransistor') painter.rect({ x: -0.6 * MM, y: -0.6 * MM, w: 1.2 * MM, h: 1.2 * MM }, { color: BOARD_COLOURS.die });
 		});
 	} else {
 		drawLegs(painter, mid, [a, b]);
@@ -810,6 +810,28 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 
 	const gap = reach + 0.45 * PITCH;
 	drawName(painter, instance.name, { x: mid.x + normal.x * gap, y: mid.y + normal.y * gap });
+}
+
+/** A round lens from above, flat on the side `way` it is turned to. In its own frame. */
+function drawLens(painter: Painter, ink: string, way: 1 | -1, fault: string | null): void {
+	painter.circle({ x: 0, y: 0 }, LED.radius, { color: ink, alpha: 0.85 }, { color: fault ?? '#00000066', width: fault ? 1.5 : 1 });
+	const flat = LED.radius * 0.8;
+	const chord = Math.sqrt(LED.radius ** 2 - flat ** 2);
+	painter.line({ x: way * flat, y: -chord }, { x: way * flat, y: chord }, { color: '#00000088', width: px(painter, 1.5) });
+}
+
+/** Where each LED of an RGB one is in its lens, from the middle: in the order of their legs. */
+const RGB_DICE: readonly number[] = [-1.1 * MM, 0.35 * MM, 1.2 * MM];
+
+/** An RGB LED: a clear lens over the middle of its four legs, its three LEDs seen in it. */
+function drawRgbLed(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null): void {
+	const at = middle(legs[0], legs[3]);
+	drawLegs(painter, at, legs);
+	painter.transformed(at, legsAngle(legs[0], legs[3]), () => {
+		drawLens(painter, ledInk('white'), -1, fault);
+		RGB_CHANNELS.forEach(({ rgb }, i) => painter.circle({ x: RGB_DICE[i], y: 0 }, 0.4 * MM, { color: `rgb(${rgb.join(', ')})` }));
+	});
+	drawName(painter, instance.name, { x: at.x, y: Math.max(at.y + LED.radius, ...legs.map((leg) => leg.y)) + 0.45 * PITCH });
 }
 
 /** A 9 V block on the table, its leads red from + and black from -. */
@@ -970,7 +992,9 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 			return { bounds: around([a, b], radius), hit: (p, tolerance) => segmentDistance(p, a, b) <= radius + tolerance };
 		}
 		case 'led':
-			return roundBody(middle(legs[0], legs[1]), LED.radius, legs);
+		case 'phototransistor':
+		case RGB_KIND:
+			return roundBody(middle(legs[0], legs[legs.length - 1]), LED.radius, legs);
 		case 'capacitor':
 			return roundBody(middle(legs[0], legs[1]), DISC.radius, legs);
 		case 'battery': {
@@ -1182,7 +1206,7 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 			continue;
 		}
 		const display = instance && displayOf(instance.kind);
-		if (!instance || (instance.kind !== 'led' && instance.kind !== 'pushbutton' && !display)) continue;
+		if (!instance || (instance.kind !== 'led' && instance.kind !== RGB_KIND && instance.kind !== 'pushbutton' && !display)) continue;
 		const legs = legPoints(view.table, placement, instance);
 		if (!legs) continue;
 		if (display) {
@@ -1196,15 +1220,26 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 			painter.circle(centre(body), BUTTON.cap.radius * 0.8, { color: view.theme.accent }, { color: '#000000', width: 1 });
 			continue;
 		}
-		const at = middle(legs[0], legs[1]);
-		const burn = live.burnouts.get(instance.id);
-		if (burn && live.time >= burn.time) {
+		const at = middle(legs[0], legs[legs.length - 1]);
+		const gone = (key: string) => live.time >= (live.burnouts.get(key)?.time ?? Infinity);
+		const rgb = instance.kind === RGB_KIND;
+		if (rgb ? RGB_CHANNELS.every(({ key }) => gone(`${instance.id}:${key}`)) : gone(instance.id)) {
 			// The failure is a fact about the circuit, not a lighting effect: drawn whatever the light toggle says.
 			// The symbol's bolt, across the lens as it is across the symbol.
-			painter.transformed(at, legsAngle(legs[0], legs[1]), () => {
+			painter.transformed(at, legsAngle(legs[0], legs[legs.length - 1]), () => {
 				painter.circle({ x: 0, y: 0 }, LED.radius, { color: BOARD_COLOURS.burnt }, { color: BOARD_COLOURS.bolt, width: 1 });
 				painter.polyline(boltAcross(LED.radius), { color: BOARD_COLOURS.bolt, width: px(painter, 2.6), cap: 'butt', join: 'miter' });
 			});
+			continue;
+		}
+		if (rgb) {
+			painter.transformed(at, legsAngle(legs[0], legs[legs.length - 1]), () =>
+				RGB_CHANNELS.forEach(({ key }, i) => {
+					if (gone(`${instance.id}:${key}`)) painter.circle({ x: RGB_DICE[i], y: 0 }, 0.4 * MM, { color: BOARD_COLOURS.burntLamp });
+				})
+			);
+			const light = live.showLight ? rgbLight(instance.id, live.segmentCurrent, gone) : null;
+			if (light) drawLight(painter, at, light.rgb, light.lit);
 			continue;
 		}
 		if (!live.showLight) continue;

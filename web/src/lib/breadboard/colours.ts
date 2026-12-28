@@ -8,6 +8,7 @@
 
 import { PITCH } from './board';
 import { ledColour } from '../schematic/led';
+import type { Instance } from '../schematic/model';
 import type { JumperColour } from './lower';
 
 /** The physical colours: what the board and the parts look like on a desk. */
@@ -73,6 +74,13 @@ export const BOARD_COLOURS = {
 	film: '#2f6fb0',
 	stator: '#7f8792',
 	brass: '#cfa84c',
+	/** A photoresistor: its ceramic, what it is under its lacquer, and the metal its wires are on. */
+	ldr: '#e6dcc6',
+	track: '#a8492a',
+	/** The drop of epoxy a thermistor is in. */
+	drop: '#2b2c30',
+	/** The silicon of a photodiode or a phototransistor, seen in its clear case. */
+	die: '#232a3f',
 	/** The iron of a transformer, and the tape round its coil. */
 	iron: '#8c9199',
 	tape: '#d8b548'
@@ -93,6 +101,9 @@ export const JUMPER_INK: Readonly<Record<JumperColour, string>> = {
  * deep, as tinted plastic is. Darker than the light it gives, so a lit lens
  * is seen to be lit.
  */
+/** The colour of the lens a part is in: its own, or none for one that is clear. */
+export const lensColour = (instance: Pick<Instance, 'kind' | 'params'>): unknown => (instance.kind === 'led' ? instance.params.colour : 'white');
+
 export function lensInk(value: unknown): string {
 	const part = (channel: number) =>
 		Math.round(channel * 0.55)

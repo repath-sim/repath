@@ -34,6 +34,12 @@ export const FUSE = { length: 22.5, width: 9.6, height: 11.5, base: 3, wall: 0.8
 export const FILM = { radius: 5, off: 2.5, clear: 0.5, body: 6, stack: 7.4, plate: 3.4, height: 11, shaft: 0.8, head: 1.25, slot: { width: 0.6, depth: 0.7 } };
 /** A TO-220 on its legs: its plastic in front of a steel tab, which is taller. */
 export const TO220 = { width: 10.16, front: 2, back: -2.5, tab: 1.3, clear: 3.6, plastic: 9.1, height: 15.2, hole: 1.8 };
+/** A photoresistor, as Senba's GL5528: a disc with two flat sides, on wires 3 mm apart. */
+export const LDR = { radius: 2.55, flat: 2.15, clear: 3, thick: 2.1, legs: 3, track: { reach: 1.75, step: 0.5, half: 1.15 } };
+/** A bead of epoxy on two wires, as an MF52. */
+export const NTC = { radius: 1.6, clear: 2.5, height: 4.2, legs: 2 };
+/** A clear square case with its legs down two sides, as Vishay's BPW34, and the silicon in it. */
+export const BPW34_CASE = { along: 4.3, across: 4.65, height: 2, clear: 0.5, die: 3 };
 /** An audio transformer on an EI-14 core, as Xicon's 42TL: the iron stands across the bobbin. */
 export const EI14 = { iron: { length: 15, depth: 4, height: 12.7 }, bobbin: { length: 11, depth: 15, rim: 2.4 }, coil: { length: 10, depth: 11, height: 11.4 }, clear: 0.3 };
 
@@ -68,11 +74,26 @@ export function stadium(length: number, width: number): Vec2[] {
 	return [...end(1), ...end(-1)];
 }
 
+/** A round outline cut flat above and below. */
+export const flattened = (radius: number, flat: number): Vec2[] => ring(radius).map(({ x, y }) => ({ x, y: Math.min(Math.max(y, -flat), flat) }));
+
+/** The line of what answers to light across the face of a photoresistor, to and fro. */
+export const ldrTrack = (): Vec2[] => {
+	const { reach, step, half } = LDR.track;
+	return Array.from({ length: Math.round((2 * reach) / step) + 1 }, (_, i) => {
+		const x = -reach + i * step;
+		return [-1, 1].map((side) => ({ x, y: (i % 2 ? -side : side) * half * Math.sqrt(1 - (x / 2.6) ** 2) }));
+	}).flat();
+};
+
 const slide: Case = { outlines: [oblong(SLIDE.length, SLIDE.width)], from: SLIDE.clear, to: SLIDE.clear + SLIDE.height + SLIDE.knob.height };
 const CASES: Readonly<Record<string, Case>> = {
 	switch: slide,
 	spdt: slide,
 	inductor: { outlines: [ring(DRUM.radius)], from: DRUM.clear, to: DRUM.clear + DRUM.height },
+	ldr: { outlines: [flattened(LDR.radius, LDR.flat)], from: LDR.clear, to: LDR.clear + LDR.thick },
+	thermistor: { outlines: [ring(NTC.radius)], from: NTC.clear, to: NTC.clear + NTC.height },
+	photodiode: { outlines: [oblong(BPW34_CASE.along, BPW34_CASE.across)], from: BPW34_CASE.clear, to: BPW34_CASE.clear + BPW34_CASE.height },
 	crystal: { outlines: [stadium(CAN.length, CAN.width)], from: CAN.clear, to: CAN.clear + CAN.height },
 	buzzer: { outlines: [ring(BUZZER.radius)], from: BUZZER.clear, to: BUZZER.clear + BUZZER.height },
 	lamp: { outlines: [ring(LAMP.radius)], from: LAMP.clear, to: LAMP.clear + LAMP.height },
@@ -170,6 +191,19 @@ export function caseMarks(instance: Instance, state: CaseState = atRest(instance
 		}
 		case 'inductor':
 			return [fill(ring(DRUM.radius), BOARD_COLOURS.copper), fill(ring(DRUM.flange), BOARD_COLOURS.ferrite), fill(ring(1), BOARD_COLOURS.chip)];
+		case 'ldr':
+			return [fill(flattened(LDR.radius, LDR.flat), BOARD_COLOURS.ldr), line(ldrTrack(), BOARD_COLOURS.track, 0.28)];
+		case 'thermistor':
+			return [fill(ring(NTC.radius), BOARD_COLOURS.drop), fill(ring(0.45, { x: -0.5, y: -0.55 }), BOARD_COLOURS.cap)];
+		case 'photodiode': {
+			const { along, across, die } = BPW34_CASE;
+			// The tab is on the cathode's leg.
+			return [
+				fill(block(along / 2, -0.75, along / 2 + 0.5, 0.75), BOARD_COLOURS.leg),
+				fill(oblong(along, across), BOARD_COLOURS.bulb),
+				fill(oblong(die, die), BOARD_COLOURS.die)
+			];
+		}
 		case 'crystal':
 			return [fill(stadium(CAN.length, CAN.width), BOARD_COLOURS.mark), fill(stadium(CAN.length - 2 * CAN.inner, CAN.width - 2 * CAN.inner), BOARD_COLOURS.shell)];
 		case 'buzzer':

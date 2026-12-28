@@ -15,6 +15,7 @@ import { drawInstrumentScreen } from './instrument-screen';
 import { t } from '../i18n';
 import { rectExpand, type Painter, type Rect, type Vec2 } from '$lib/canvas';
 import { formatWithUnit } from '$lib/units';
+import { reading } from '$lib/ui/knob/knob';
 import { drawWreck, type Wreck } from './burnout';
 import { ledInk, ledRating } from './led';
 import {
@@ -48,7 +49,9 @@ import {
 	type SymbolLabel
 } from './symbols';
 import { SERVO_KIND } from './servo';
+import { LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, luxOf } from './photo';
 import { TEMPERATURE_KIND } from './temperature';
+import { THERMISTOR_KIND, thermistorOf } from './thermistor';
 import { MOTOR_KIND } from './motor';
 import { PIXELS_KIND, pixelCount } from './ws2812';
 import { DHT_KIND } from './dht22';
@@ -417,6 +420,14 @@ function valueLabel(instance: Instance): string | null {
 		case DHT_KIND: {
 			const tenths = (value: unknown) => Math.round(Number(value) * 10) / 10;
 			return `${tenths(p.celsius)} °C ${tenths(p.humidity)} %`;
+		}
+		case LDR_KIND:
+		case PHOTODIODE_KIND:
+		case PHOTOTRANSISTOR_KIND:
+			return reading(luxOf(p.lux), 'lx', true);
+		case THERMISTOR_KIND: {
+			const ohms = formatWithUnit(thermistorOf(p).r25, 'Ω');
+			return p.at === 'circuit' ? ohms : `${ohms} ${reading(Number(p.celsius ?? 25), '°C')}`;
 		}
 		case TEMPERATURE_KIND:
 			return `${p.part} ${Math.round(Number(p.celsius) * 10) / 10} °C`;

@@ -15,7 +15,7 @@ import type { Rect } from '../../canvas/geometry';
 import type { Painter } from '../../canvas/painter';
 import { boltAcross } from '../../schematic/burnout';
 import { SCREENS, SOUND, drawFace, pixelsAt, screenKey } from '../../schematic/dynamic';
-import { FILAMENT, lampLevel, ledColour, lightLevel } from '../../schematic/led';
+import { FILAMENT, RGB_CHANNELS, RGB_KIND, lampLevel, ledColour, lightLevel, rgbLight } from '../../schematic/led';
 import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
@@ -251,10 +251,11 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
-		if (item.kind === 'part' && (instance.kind === 'led' || instance.kind === 'lamp')) {
+		if (item.kind === 'part' && (instance.kind === 'led' || instance.kind === RGB_KIND || instance.kind === 'lamp')) {
 			const dome = item.pieces.find((piece) => piece.role === 'lens' && piece.shape === 'sphere');
-			const burn = live.burnouts.get(instance.id);
-			if (burn && live.time >= burn.time) {
+			const gone = (key: string) => live.time >= (live.burnouts.get(key)?.time ?? Infinity);
+			const three = instance.kind === RGB_KIND;
+			if (three ? RGB_CHANNELS.every(({ key }) => gone(`${instance.id}:${key}`)) : gone(instance.id)) {
 				// The failure is a fact about the circuit, not a lighting effect: shown whatever the light toggle says.
 				item.pieces.forEach((piece, i) => {
 					if (piece.role === 'lens') change(item.id, i, { ...piece, colour: BOARD_COLOURS.burntLens });
@@ -265,10 +266,11 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			}
 			const current = live.instanceCurrent.get(instance.id) ?? 0;
 			const filament = instance.kind === 'lamp';
-			const lit = live.showLight ? (filament ? lampLevel(current, instance.params) : lightLevel(current)) : 0;
+			const mixed = three && live.showLight ? rgbLight(instance.id, live.segmentCurrent, gone) : null;
+			const lit = three ? (mixed?.lit ?? 0) : live.showLight ? (filament ? lampLevel(current, instance.params) : lightLevel(current)) : 0;
 			look.lit.set(instance.name, lit);
 			if (lit === 0) continue;
-			const rgb = filament ? FILAMENT : ledColour(instance.params.colour).rgb;
+			const rgb = mixed ? mixed.rgb : filament ? FILAMENT : ledColour(instance.params.colour).rgb;
 			const emissive = emissiveOf(rgb, lit);
 			item.pieces.forEach((piece, i) => {
 				if (piece.role === 'lens') change(item.id, i, { ...piece, emissive });
