@@ -28,6 +28,7 @@ Its pins, interrupts, both timers with the PLL, the converter with its
 differential pairs, the EEPROM, the watchdog, sleep and the USI are simulated,
 and the LCD and OLED modules answer on PB0 and PB2 whether the USI or the
 program moves them. What a program uses that is not simulated is said.
+([#258](https://github.com/repath-sim/repath/pull/258))
 
 ### 28 December 2026 — Math channels, XY, cursors and a reference on the scope
 
