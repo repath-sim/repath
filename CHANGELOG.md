@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Two ATtiny85 circuits to start from
+
+Two breadboard examples: a LED on PB0 that gets brighter and darker with PWM,
+and a potentiometer on PB2 that switches a LED on PB1 from half of the supply
+up. Their programs are a few lines of assembly, checked against the GNU
+assembler.
+
 ### 28 December 2026 — The ATtiny85
 
 The **ATtiny85**, the 8-pin chip a finished sketch often ends up on, is a part:
