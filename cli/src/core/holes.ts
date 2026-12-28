@@ -20,10 +20,10 @@ import { caseOutlines } from '$lib/breadboard/cases';
 import { packageOf } from '$lib/breadboard/dip';
 import { DISPLAY_KINDS } from '$lib/breadboard/displays';
 import { turnStep } from '$lib/breadboard/edit';
-import { FOOTPRINTS, footprintFor, footprintOf, type Footprint } from '$lib/breadboard/footprints';
+import { FOOTPRINTS, caseKind, footprintFor, footprintOf, type Footprint } from '$lib/breadboard/footprints';
 import { circuitBoard } from '$lib/breadboard/modules';
 import { BUILT_IN } from '$lib/parts/library';
-import { CHIP_PREFIX, type Instance, type Point, type Rotation } from '$lib/schematic/model';
+import { CHIP_PREFIX, TRANSISTORS, type Instance, type Point, type Rotation } from '$lib/schematic/model';
 import type { Fault } from './faults';
 
 /** Which hole each leg is in, by leg name. */
@@ -120,7 +120,7 @@ export function bodyOf(part: Instance, legs: Holes, offsets: Offsets = ONE_BOARD
 	const spots = holes.map((hole) => spotOf(hole, offsets));
 	// A part with a case of its own is as large as its case.
 	const points = spots.map((p) => ({ x: p.x * PITCH, y: p.y * PITCH }));
-	const own = caseOutlines(kind, points).flat();
+	const own = caseOutlines(caseKind(part), points).flat();
 	if (own.length > 0) {
 		const [xs, ys] = [own.map((p) => p.x / PITCH), own.map((p) => p.y / PITCH)];
 		return { left: Math.floor(Math.min(...xs)), right: Math.ceil(Math.max(...xs)), top: Math.floor(Math.min(...ys)), bottom: Math.ceil(Math.max(...ys)) };
@@ -238,11 +238,19 @@ export function sitting(kind: string): string {
 	}
 	const { legs, shape } = footprint;
 	const names = legs.map(({ name, pin }) => (name === pin ? name : pin ? `${name} (pin ${pin})` : `${name} (not used)`)).join(', ');
-	// The same three legs are other pins in another family.
-	const others = kind === 'regulator' ? ['79xx', 'LM317'].map((part) => ` ${part}: ${footprintOf(`regulator-${part}`)!.legs.map((leg) => `${leg.name} (pin ${leg.pin})`).join(', ')}.`).join('') : '';
+	const others = otherPins(kind);
 	if (shape.kind === 'rigid') return `Legs ${names}.${others}${wider(kind)} They do not bend. ${twoRows(footprint) ? ACROSS : ''}${example(footprint, circuitBoard(kind) ? 'h10' : 'e10')}`;
 	const reach = Number.isFinite(shape.maxSpan) ? `${shape.minSpan} to ${shape.maxSpan} holes apart` : 'any distance apart';
 	return `Legs ${names}, ${reach}.`;
+}
+
+/** The same three legs are other pins with another number: the ones that differ from the part as it is new. */
+function otherPins(kind: string): string {
+	const said = (footprint: Footprint) => footprint.legs.map(({ name, pin }) => (name === pin ? name : `${name} (pin ${pin})`)).join(', ');
+	if (kind === 'regulator') return ['79xx', 'LM317', 'AMS1117-3.3', '78L05'].map((part) => ` ${part}: ${said(footprintOf(`regulator-${part}`)!)}.`).join('');
+	const usual = TRANSISTORS[kind] && said(footprintOf(kind)!);
+	const numbers = Object.keys(TRANSISTORS[kind] ?? {}).map((number) => [number, said(footprintOf(`${kind}-${number}`)!)] as const);
+	return numbers.flatMap(([number, legs]) => (legs === usual ? [] : [` ${number}: ${legs}.`])).join('');
 }
 
 const isLong = ({ shape }: Footprint) => shape.kind === 'rigid' && Boolean(shape.long);

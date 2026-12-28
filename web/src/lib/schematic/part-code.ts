@@ -1,0 +1,26 @@
+/**
+ * The code a part brings, for a part whose code is not in every page.
+ *
+ * Every kind added to the compiler's own switch is more for every embed to
+ * fetch, whether or not its circuit has one. A new part keeps that code in a
+ * module of its family under `families/`, which registers it here: the editor
+ * and the command line import them all (`every-board.ts`), an embed only those
+ * its circuit names (`board-loader.ts`). Its definition stays in `model.ts`,
+ * which the palette, the search, the links and the undo read.
+ */
+
+import type { Netlisting } from './netlist';
+
+/** Adds one part to the netlist being built. */
+export type PartNetlist = (part: Netlisting) => void;
+
+const NETLISTS = new Map<string, PartNetlist>();
+
+export function registerNetlist(kind: string, build: PartNetlist): void {
+	NETLISTS.set(kind, build);
+}
+
+export const netlistOf = (kind: string): PartNetlist | undefined => NETLISTS.get(kind);
+
+/** Every kind whose code has been registered. */
+export const netlistKinds = (): string[] => [...NETLISTS.keys()];

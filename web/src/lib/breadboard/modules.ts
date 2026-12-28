@@ -13,7 +13,7 @@
 
 import type { Vec2 } from '../canvas/geometry';
 import type { BoardShape } from '../schematic/chips';
-import { chipOf, type Instance } from '../schematic/model';
+import { chipOf, numberedTransistor, type Instance } from '../schematic/model';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
 import {
 	GENERATOR_KIND,
@@ -758,7 +758,7 @@ const pixelModules = new Map<string, Module>();
  * and with it what else decides its shape, for a part that has more than one.
  */
 export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string {
-	if (kind === 'regulator') return `${kind}-${params.part}`;
+	if (kind === 'regulator' || numberedTransistor({ kind, params })) return `${kind}-${params.part}`;
 	if (kind === SUPPLY_KIND && supplyChannels(params) === 2) return `${kind}-2`;
 	return kind === PIXELS_KIND ? `${kind}-${pixelShape(params)}-${pixelCount(params)}` : (gateLook({ kind, params }) ?? kind);
 }

@@ -83,7 +83,7 @@ use adc::AnalogLevels;
 use chip::{Atmega328p, Atmega2560, Bits, Chip};
 pub use chip::{Model, Pin};
 use debug::Traps;
-pub use debug::{Snapshot, Step};
+pub use debug::{Snapshot, Step, Watchpoint};
 pub use machine::{Fault, Peripheral};
 use machine::{Machine, PinLevels, PinOutputs, Stop, Watch, flash_words};
 pub use usb_serial::UsbSerial;
@@ -751,6 +751,11 @@ impl<C: Chip> Device<C> {
         ctx.spend(
             (self.committed.progress().saturating_sub(before) / INSTRUCTIONS_PER_EVENT) as usize,
         );
+        // Run with nowhere to stop: a watch put in since the chip was here has
+        // nothing to say of it.
+        if let Some(traps) = self.traps.as_deref() {
+            self.committed.sync_watches(traps.watches());
+        }
         self.absorb();
     }
 
@@ -791,6 +796,9 @@ impl<C: Chip> Device<C> {
                 machine.set_inputs(levels, until);
             }
         }
+        if let Some(traps) = self.traps.as_deref() {
+            machine.sync_watches(traps.watches());
+        }
         let limit = machine.cycle.max(now) + self.chunk;
         let stop = ended.unwrap_or_else(|| {
             self.samples.run(&mut machine, limit, &self.watch, now, self.traps.as_deref())
@@ -800,9 +808,24 @@ impl<C: Chip> Device<C> {
         self.speculation = Some(speculation);
     }
 
+    /// What is stopped at now, to change one part of.
+    fn trap_parts(&self) -> (Vec<u32>, Option<Step>, Vec<Watchpoint>) {
+        self.traps.as_ref().map_or_else(Default::default, |traps| {
+            (traps.breakpoints().to_vec(), traps.step().cloned(), traps.watches().to_vec())
+        })
+    }
+
     fn set_breakpoints(&mut self, ctx: &mut EvalCtx, breakpoints: Vec<u32>) {
-        let step = self.traps.as_ref().and_then(|traps| traps.step().cloned());
-        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step));
+        let (_, step, watches) = self.trap_parts();
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches));
+    }
+
+    fn set_watches(&mut self, ctx: &mut EvalCtx, watches: Vec<Watchpoint>) {
+        let (breakpoints, step, _) = self.trap_parts();
+        // From what they hold now: a watch is for what changes from here on. A
+        // run ahead is run again up to now and looked at afresh there.
+        self.committed.sync_watches(&watches);
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches));
     }
 
     fn set_step(&mut self, ctx: &mut EvalCtx, step: Option<Step>) {
@@ -811,9 +834,8 @@ impl<C: Chip> Device<C> {
             return;
         }
         self.committed.begin_step();
-        let breakpoints =
-            self.traps.as_ref().map_or_else(Vec::new, |traps| traps.breakpoints().to_vec());
-        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step));
+        let (breakpoints, _, watches) = self.trap_parts();
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches));
     }
 
     fn snapshot(&self, time: f64) -> Snapshot {
@@ -833,13 +855,16 @@ impl<C: Chip> Device<C> {
             run(&mut machine, now);
         }
         let (pc, sp, sreg) = machine.registers();
+        let stopped = self.stopped.is_some();
         Snapshot {
             time: self.time_of(machine.cycle),
             pc,
             sp,
             sreg,
+            changed_by: machine.changed_by().filter(|_| stopped),
+            eeprom: machine.eeprom(),
             data: machine.into_data(),
-            stopped: self.stopped.is_some(),
+            stopped,
         }
     }
 
@@ -1122,6 +1147,11 @@ impl Mcu {
     /// Stop before each of these instructions, given by word address.
     pub fn set_breakpoints(&mut self, ctx: &mut EvalCtx, breakpoints: Vec<u32>) {
         on!(&mut self.0, d => d.set_breakpoints(ctx, breakpoints));
+    }
+
+    /// Stop after an instruction changes one of these.
+    pub fn set_watches(&mut self, ctx: &mut EvalCtx, watches: Vec<Watchpoint>) {
+        on!(&mut self.0, d => d.set_watches(ctx, watches));
     }
 
     /// Stop at the end of `step`, or give up the step under way.

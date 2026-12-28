@@ -19,7 +19,7 @@ use crate::circuit::Circuit;
 use crate::complex::{C64, ComplexSystem};
 use crate::element::{AcCtx, node_index};
 use crate::linalg::SolveError;
-use crate::solver::{AcConfig, Culprits, MAX_AC_POINTS, SimError, Simulator, Stats};
+use crate::solver::{AcConfig, Culprits, FLOATING_HOLD, MAX_AC_POINTS, SimError, Simulator, Stats};
 use serde::Serialize;
 
 /// Boltzmann's constant, J/K.
@@ -203,9 +203,22 @@ struct Sources<'a> {
 impl Sources<'_> {
     fn at(&mut self, hz: f64, shown: bool) -> Result<Point, SimError> {
         let omega = std::f64::consts::TAU * hz;
-        self.sys.clear();
-        self.circuit.ac_stamp_all(&mut self.sys, &AcCtx { omega, gmin: self.gmin });
-        self.sys.solve_transposed_into(&self.pick, &mut self.z).map_err(|e| match e {
+        let node_rows = self.circuit.node_count().saturating_sub(1);
+        let mut held = Vec::new();
+        let solved = loop {
+            self.sys.clear();
+            self.circuit.ac_stamp_all(&mut self.sys, &AcCtx { omega, gmin: self.gmin });
+            for &row in &held {
+                self.sys.add(Some(row), Some(row), C64::real(FLOATING_HOLD));
+            }
+            let solved = self.sys.solve_transposed_into(&self.pick, &mut self.z);
+            let free = self.sys.undetermined();
+            match free.into_iter().find(|u| *u < node_rows && !held.contains(u)) {
+                Some(row) if solved.is_err() => held.push(row),
+                _ => break solved,
+            }
+        };
+        solved.map_err(|e| match e {
             SolveError::NonFinite => {
                 SimError::NonFinite { time: 0.0, culprits: Culprits::default() }
             }

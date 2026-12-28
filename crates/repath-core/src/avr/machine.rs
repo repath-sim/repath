@@ -18,7 +18,7 @@ use std::sync::Arc;
 use super::adc::{self, Adc, AnalogLevels};
 use super::baud::BaudGenerator;
 use super::chip::{Bank, Bits, Chip, Source};
-use super::debug::Traps;
+use super::debug::{Traps, Watchpoint};
 use super::eeprom::Eeprom;
 use super::receiver::{self, Format, Receiver};
 use super::spi::Spi;
@@ -449,9 +449,23 @@ impl Usart {
     }
 }
 
+/// The watched bytes as last seen: part of a chip's state, so that a run ahead
+/// that is thrown away is thrown away with what it saw.
+#[derive(Debug, Clone, Default)]
+struct Watched<P> {
+    seen: Vec<u8>,
+    /// The port pins among them, for a change outside to be run again for.
+    pins: P,
+    /// Word address of the last instruction looked ahead of.
+    pc: u32,
+    by: Option<u32>,
+}
+
 /// The chip, from its flash to its pins.
 #[derive(Clone)]
 pub struct Machine<C: Chip> {
+    /// What a debugger's watches have seen.
+    watched: Watched<C::Pins>,
     flash: Arc<[u16]>,
     pub(super) data: C::Data,
     /// Word address of the next instruction.
@@ -625,6 +639,7 @@ impl<C: Chip> Machine<C> {
             notices: Vec::new(),
             released: None,
             interrupted_at: None,
+            watched: Watched::default(),
         }
     }
 
@@ -646,6 +661,7 @@ impl<C: Chip> Machine<C> {
             fresh.data.as_mut()[kept.clone()].copy_from_slice(&self.data.as_ref()[kept]);
         }
         fresh.eeprom.cells = self.eeprom.cells.clone();
+        fresh.watched = self.watched.clone();
         fresh.twi.bus = std::mem::take(&mut self.twi.bus);
         fresh.twi.draw(self.twi.drawn(), cycle);
         fresh.inputs = self.inputs;
@@ -931,6 +947,7 @@ impl<C: Chip> Machine<C> {
     pub fn depends_on_inputs_from(&self, cycle: u64, changed: C::Pins) -> bool {
         let pin = C::Pins::pin;
         self.irq_armed_seen
+            || (self.watched.pins & changed).any()
             || self.last_input_read.is_some_and(|at| at >= cycle)
             || (self.rx_seen & changed).any()
             || self.last_miso_read.is_some_and(|at| at >= cycle)
@@ -1125,6 +1142,10 @@ impl<C: Chip> Machine<C> {
     /// PINx.
     fn read_pins(&mut self, p: usize) -> u8 {
         self.last_input_read = Some(self.cycle);
+        self.pin_byte(p)
+    }
+
+    fn pin_byte(&self, p: usize) -> u8 {
         let bits = (self.pin_bits() & C::PORTS).byte(p);
         // A pin whose digital input DIDRn disables reads zero.
         bits & !match (C::EXTENDED, p) {
@@ -1784,11 +1805,88 @@ impl<C: Chip> Machine<C> {
 
     /// Whether the instruction about to run is one to stop before.
     fn trapped(&mut self, traps: &Traps) -> bool {
+        let changed = !traps.watches().is_empty() && self.observe(traps.watches());
         if self.released == Some((self.pc, self.sp)) {
             self.released = None;
+            if !changed {
+                return false;
+            }
+        }
+        changed || traps.hit(self.pc, self.sp, || self.interrupted_at.is_some())
+    }
+
+    /// Look at the watched bytes, ahead of an instruction. True if one is not
+    /// what it was ahead of the one before.
+    fn observe(&mut self, watches: &[Watchpoint]) -> bool {
+        // Between the two stores of an `int` a watched variable is neither the
+        // old value nor the new: looked at once the last `sts` to it has run.
+        let flash = |at: u32| self.flash[(at & Self::PC_MASK) as usize];
+        let storing = flash(self.pc) & 0xFE0F == 0x9200;
+        if storing && watches.iter().any(|w| w.address == flash(self.pc + 1)) {
+            self.watched.pc = self.pc;
             return false;
         }
-        traps.hit(self.pc, self.sp, || self.interrupted_at.is_some())
+        let mut changed = false;
+        for (k, watch) in watches.iter().enumerate() {
+            let now = self.peek(watch.address) & watch.mask;
+            if let Some(seen) = self.watched.seen.get_mut(k) {
+                changed |= std::mem::replace(seen, now) != now;
+            }
+        }
+        self.watched.by = changed.then_some(self.watched.pc);
+        self.watched.pc = self.pc;
+        changed
+    }
+
+    /// Take the watched bytes as they are now for what has been seen of them:
+    /// after they are set, and after a stretch run with nowhere to stop.
+    pub fn sync_watches(&mut self, watches: &[Watchpoint]) {
+        let seen: Vec<u8> = watches.iter().map(|w| self.peek(w.address) & w.mask).collect();
+        let mut pins = C::Pins::default();
+        for watch in watches {
+            if let Some((port, 0)) = Self::port_register(watch.address) {
+                pins |= C::Pins::port(port, watch.mask);
+            }
+        }
+        self.watched = Watched { seen, pins, pc: self.pc, by: None };
+    }
+
+    /// Word address of the instruction before the last stop for a change.
+    pub fn changed_by(&self) -> Option<u32> {
+        self.watched.by
+    }
+
+    /// The port and register of one of `PINx` (0), `DDRx` (1) and `PORTx` (2).
+    fn port_register(address: u16) -> Option<(usize, u16)> {
+        let first = u16::from(C::FIRST_PORT);
+        let low = if C::EXTENDED { 0x34 } else { 0x2B };
+        if (first..=low).contains(&address) {
+            let at = address - first;
+            Some((usize::from(at / 3), at % 3))
+        } else if C::EXTENDED && (PINH..=PORTL).contains(&address) {
+            Some(Self::high_port_at(address))
+        } else {
+            None
+        }
+    }
+
+    /// A byte of RAM or of a port's registers, read without doing to the chip
+    /// what the program reading it would. Anything else reads 0 here.
+    fn peek(&self, address: u16) -> u8 {
+        match Self::port_register(address) {
+            Some((port, 0)) => self.pin_byte(port),
+            Some((port, 1)) => self.ddr.byte(port),
+            Some((port, _)) => self.port.byte(port),
+            None if address >= C::RAMSTART => {
+                self.data.as_ref().get(usize::from(address)).copied().unwrap_or(0)
+            }
+            None => 0,
+        }
+    }
+
+    /// What the EEPROM holds.
+    pub fn eeprom(&self) -> Vec<u8> {
+        self.eeprom.cells.as_ref().to_vec()
     }
 
     /// Let the program go on from an instruction it was stopped before.

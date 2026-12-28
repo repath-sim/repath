@@ -4,11 +4,12 @@
 	import Message from '$lib/i18n/Message.svelte';
 	import { partName } from '$lib/parts/library';
 	import { Button, Disclosure } from '$lib/ui';
-	import { mcuBlock } from '$lib/schematic/chips';
+	import { mcuBlock } from '$lib/schematic/chip-kinds';
 	import { ledRating } from '$lib/schematic/led';
 	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { pinKey } from '$lib/schematic/nets';
 	import { DHT_KIND, DHT_SUPPLY } from '$lib/schematic/dht22';
+	import { DS18B20_KIND, DS_SUPPLY, dsAddress, dsSerial } from '$lib/schematic/ds18b20';
 	import { OLED_COLUMNS, OLED_KIND, OLED_ROWS, OLED_SUPPLY, oledCount } from '$lib/schematic/oled';
 	import { PIXELS_KIND, PIXEL_SUPPLY } from '$lib/schematic/ws2812';
 	import { MAX_PULSE_US, MIN_PULSE_US, SERVO_KIND } from '$lib/schematic/servo';
@@ -130,6 +131,9 @@
 
 	/** What a DHT22 last said, and why it did not answer when it did not. */
 	const dht = $derived(instance.kind === DHT_KIND ? app.dhtAt(instance.name) : null);
+
+	/** What a sketch reads from a DS18B20, and why it does not when it does not. */
+	const ds = $derived(instance.kind === DS18B20_KIND ? app.dsAt(instance.name) : null);
 
 	/** What an OLED shows, and why a dark one is dark. */
 	const oled = $derived.by(() => {
@@ -310,6 +314,29 @@
 			{#if dht.short > 0}
 				{t('Start too short: {count}. Hold DATA low for 0.8 ms.', { count: dht.short })}
 			{/if}
+		</p>
+	{/if}
+
+	{#if instance.kind === DS18B20_KIND}
+		<p class="{hint} rounded-md border border-border bg-canvas px-2 py-1.5">
+			{#if ds}
+				{#if !ds.powered}
+					{t('No answer: the supply is not {least} V to {most} V.', DS_SUPPLY)}
+				{:else if ds.resets === 0}
+					{t('No answer yet.')}
+				{:else if ds.measured === 0}
+					{t('Reads 85 °C: not measured yet.')}
+				{:else}
+					{t('Reads {celsius} °C.', { celsius: ds.temperature })}
+				{/if}
+				{#if ds.measuring}
+					{t('Measuring.')}
+				{/if}
+				{#if ds.starved > 0}
+					{t('Measurements lost: {count}. DQ must be driven high while it measures.', { count: ds.starved })}
+				{/if}
+			{/if}
+			{t('Address: {address}', { address: dsAddress(dsSerial(instance.id, instance.params.serial)) })}
 		</p>
 	{/if}
 

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { EXAMPLES, exampleDomain, type Example, type ExampleDomain } from '$lib/examples';
+	import type { Example, ExampleDomain } from '$lib/examples';
+	import { examples, loadExamples } from '$lib/examples-loader.svelte';
 	import { t, tr } from '$lib/i18n';
 	import { search } from '$lib/search';
 	import { app } from '$lib/state.svelte';
@@ -16,14 +17,18 @@
 
 	const SHELVES: ExampleDomain[] = ['Analog', 'Logic', 'Mixed signal'];
 
+	void loadExamples();
+
 	let query = $state('');
 	let searchInput = $state<HTMLInputElement | null>(null);
 
+	// Nothing is found before they are in, so this is never asked too early.
+	const domainOf = (example: Example): ExampleDomain => examples()!.exampleDomain(example);
 	const found = $derived(
-		search(EXAMPLES, query, (example) => ({
+		search(examples()?.EXAMPLES ?? [], query, (example) => ({
 			label: example.name,
 			id: example.id,
-			group: exampleDomain(example),
+			group: domainOf(example),
 			description: example.description,
 			keywords:
 				example.analysis === 'frequency'
@@ -37,7 +42,7 @@
 	const shelves = $derived(
 		SHELVES.map((shelf) => ({
 			shelf,
-			examples: found.filter((example) => exampleDomain(example) === shelf)
+			examples: found.filter((example) => domainOf(example) === shelf)
 		})).filter((group) => group.examples.length > 0)
 	);
 

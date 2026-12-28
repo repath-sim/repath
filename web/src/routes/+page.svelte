@@ -15,6 +15,7 @@
 	import { overflowHint } from '$lib/ui/overflow';
 	import { untrack } from 'svelte';
 	import { ensureEngine } from '$lib/engine';
+	import { loadExamples } from '$lib/examples-loader.svelte';
 	import {
 		Autosaver,
 		chooseStart,
@@ -255,6 +256,8 @@
 				const why = cause instanceof Error ? cause.message : String(cause);
 				app.notice = t('Could not open your saved work. {reason}', { reason: why });
 			});
+		// After what the reader waits for, so they are there without a network later.
+		void started.then(loadExamples);
 		ensureEngine().catch(
 			async (cause) => {
 				// After the start, which clears notices as it loads.

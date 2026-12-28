@@ -8,7 +8,7 @@
  */
 
 import { later } from '../i18n';
-import { mcuBlock, positiveSupply } from './chips';
+import { mcuBlock, positiveSupply } from './chip-kinds';
 import { controlId, HAND_KINDS, insideOf } from './hands';
 import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from './instruments';
 import {
@@ -1217,6 +1217,7 @@ const NO_DC_PATH = new Set([
 	'ultrasonic',
 	'ws2812',
 	'dht22',
+	'ds18b20',
 	'ssd1306',
 	...HAND_KINDS
 ]);
