@@ -14,6 +14,7 @@ import {
 	Color,
 	DataTexture,
 	Group,
+	IcosahedronGeometry,
 	InstancedMesh,
 	LinearFilter,
 	Material,
@@ -26,7 +27,6 @@ import {
 	PerspectiveCamera,
 	PlaneGeometry,
 	Scene,
-	SphereGeometry,
 	SRGBColorSpace,
 	Sprite,
 	SpriteMaterial,
@@ -77,6 +77,8 @@ export interface StageInfo {
 	calls: number;
 	triangles: number;
 	textures: number;
+	/** The current's dots in the view, one instanced draw: left out of `triangles`, which is the scene's. */
+	dots: number;
 	/** Times the shadows were drawn, and what the last time cost. */
 	shadows: { frames: number; calls: number; triangles: number };
 }
@@ -204,11 +206,14 @@ const blockOf = (item: BoardScene['items'][number], sign: string): Block => ({
  * then what is clear: the glows, and over them each lens and the light in it,
  * by `orderLenses`. A glow drawn after its own lens cuts it where the two meet.
  */
+/** The faces of a dot: an icosahedron, which is round enough at its size. */
+const DOT_TRIANGLES = 20;
+
 const ORDER = { print: -2, solid: -1, table: 0, patch: 1, label: 2, hole: 3, glow: 4, lens: 5 };
 
 export class Stage {
 	readonly renderer: WebGLRenderer;
-	readonly info: StageInfo = { frames: 0, calls: 0, triangles: 0, textures: 0, shadows: { frames: 0, calls: 0, triangles: 0 } };
+	readonly info: StageInfo = { frames: 0, calls: 0, triangles: 0, textures: 0, dots: 0, shadows: { frames: 0, calls: 0, triangles: 0 } };
 	/** Called after each frame, with what it cost. */
 	onFrame: ((info: StageInfo) => void) | null = null;
 
@@ -653,7 +658,7 @@ export class Stage {
 		const count = places.length / 4;
 		if (!this.dots && count === 0) return;
 		if (!this.dots || this.dots.instanceMatrix.count < count) {
-			const [geometry, material] = this.dots ? [this.dots.geometry, this.dots.material] : [new SphereGeometry(1, 10, 8), new MeshBasicMaterial({ color: CURRENT_DOT, toneMapped: false })];
+			const [geometry, material] = this.dots ? [this.dots.geometry, this.dots.material] : [new IcosahedronGeometry(1, 0), new MeshBasicMaterial({ color: CURRENT_DOT, toneMapped: false })];
 			if (this.dots) {
 				this.scene.remove(this.dots);
 				this.dots.dispose();
@@ -707,7 +712,8 @@ export class Stage {
 		this.info.frames += 1;
 		const { calls, triangles } = this.spent ?? { calls: 0, triangles: 0 };
 		this.info.calls = render.calls - calls;
-		this.info.triangles = render.triangles - triangles;
+		this.info.dots = this.dots?.count ?? 0;
+		this.info.triangles = render.triangles - triangles - DOT_TRIANGLES * this.info.dots;
 		this.info.textures = memory.textures;
 		// After the counts are taken: a second render starts them again.
 		if (this.inset) this.renderInset(this.inset);

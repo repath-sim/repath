@@ -333,6 +333,7 @@
 			element.dataset.calls = String(info.calls);
 			element.dataset.triangles = String(info.triangles);
 			element.dataset.textures = String(info.textures);
+			element.dataset.dots = String(info.dots);
 			// For a check that a lens is lit: the colour at a point it names, read while the frame is still there.
 			const probe = element.dataset.probe?.split(' ').map(Number);
 			if (probe?.length === 2) element.dataset.pixel = created.pixel(probe[0], probe[1]).join(' ');
@@ -446,9 +447,7 @@
 				if (key !== last) {
 					last = key;
 					active.setLive(now);
-					const dots = live.current ? dotPlaces(shown, live.current) : [];
-					element.dataset.dots = String(dots.length / 4);
-					active.setDots(dots);
+					active.setDots(live.current ? dotPlaces(shown, live.current) : []);
 					element.dataset.lit = [...now.lit].map(([name, lit]) => `${name}=${lit.toFixed(2)}`).join(' ');
 					const extra = liveTriangles(now);
 					if (extra !== liveExtra) liveExtra = extra;
