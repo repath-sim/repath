@@ -293,13 +293,17 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 	}
 	const merged = new Set<string>();
 	for (const part of parts) {
-		const rail = part.kind === 'supply' ? rails.get(volts(part)) : undefined;
+		if (part.kind !== 'supply') continue;
+		// One of 0 V is more of the 0 V: there is no part to stand for it.
+		const zero = volts(part) === 0;
+		const rail = zero ? ZERO : rails.get(volts(part));
 		if (rail === undefined) continue;
 		const net = netOf(part, 'v');
 		// A supply on 0 V or on another of the pins, or one for a pin that is
 		// itself on 0 V, is a short or a fight: it stays one, as a battery.
 		const held = [...rails.values()].map(find);
-		if (net === ZERO || find(rail!) === ZERO || (net !== find(rail!) && held.includes(net))) continue;
+		if (!zero && (net === ZERO || find(rail) === ZERO)) continue;
+		if (net !== find(rail) && held.includes(net)) continue;
 		merged.add(part.id);
 		if (net !== find(rail)) same.set(net, find(rail));
 	}
