@@ -26,10 +26,14 @@ drawing and on a breadboard. So did a capacitor past an open switch.
 - A current source with a leg wired to nothing gives no current.
 - A voltage regulator with fewer than two legs wired does nothing.
 
+([#248](https://github.com/repath-sim/repath/pull/248))
+
 ### 28 December 2026 — A supply of 0 V goes to a breadboard
 
 **"Make a breadboard" takes a supply set to 0 V** and joins its net to 0 V. It
 refused: there was no breadboard part for it.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
 
 ### 28 December 2026 — The debugger: conditions, watches and memory
 
