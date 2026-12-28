@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 **The command line and the plugin read a large file in a moment.** One of 4,000
 parts took 22 seconds to check, and a server for agents answered nothing else
-meanwhile. It now takes less than one. ([#PR](https://github.com/repath-sim/repath/pull/PR))
+meanwhile. It now takes less than one. ([#243](https://github.com/repath-sim/repath/pull/243))
 
 ### 28 December 2026 — A DS18B20 digital thermometer, and the libraries that read it
 
