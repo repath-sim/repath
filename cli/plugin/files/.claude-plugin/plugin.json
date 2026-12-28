@@ -1,0 +1,16 @@
+{
+	"name": "repath",
+	"displayName": "repath",
+	"version": "0.0.0",
+	"description": "Make, check and simulate electronic circuits, on a schematic or a breadboard. Get a share link or an SVG.",
+	"author": { "name": "repath contributors" },
+	"homepage": "https://repath-lake.vercel.app/about/",
+	"repository": "https://github.com/repath-sim/repath",
+	"license": "MIT",
+	"network": { "hosts": [] },
+	"keywords": ["circuit", "electronics", "simulator", "spice", "breadboard", "arduino"],
+	"icon": "./icon.png",
+	"documentationUrl": "https://github.com/repath-sim/repath-plugin#readme",
+	"supportUrl": "https://github.com/repath-sim/repath/issues",
+	"privacyPolicyUrl": "https://github.com/repath-sim/repath-plugin/blob/main/PRIVACY.md"
+}

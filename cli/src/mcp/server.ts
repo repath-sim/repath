@@ -6,26 +6,27 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import type { z } from 'zod';
-import { Refusal, type Fault } from '../core/faults';
-import { readAs } from '../core/language';
+import { hasCompiler } from '../host/compiler';
+import { canDraw } from '../host/picture';
 import { Workspace } from '../host/workspace';
 import { version } from '../../package.json';
-import { GUIDE, INSTRUCTIONS } from './guide';
+import { answer, faultsIn } from './answer';
+import { guide, instructions } from './guide';
 import { jsonOf } from './schema';
-import { Shown, toolsOf, type Tool } from './tools';
+import { toolsOf, type Tool } from './tools';
 
 export function serve(folder: string): void {
 	// Standard output is the protocol's: one stray line on it and the client gives up.
 	console.log = console.info = console.debug = console.error;
 	const files = new Workspace(folder);
 	serveStdio(() => {
-		const server = new McpServer({ name: 'repath', title: 'repath', version }, { instructions: INSTRUCTIONS });
+		const server = new McpServer({ name: 'repath', title: 'repath', version }, { instructions: instructions(canDraw()) });
 		for (const tool of toolsOf(files)) register(server, tool);
 		server.registerResource(
 			'guide',
 			'repath://guide',
 			{ title: 'How to describe a circuit', description: 'The language of write_circuit and edit_circuit', mimeType: 'text/markdown' },
-			(uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: GUIDE }] })
+			(uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: guide(hasCompiler()) }] })
 		);
 		return server;
 	});
@@ -38,7 +39,7 @@ function register(server: McpServer, tool: Tool): void {
 		{
 			title: tool.title,
 			description: tool.description,
-			// `readAs` checks what comes in: its faults say what would have been right, and the SDK's do not.
+			// What comes in is checked in `answer`.
 			inputSchema: sent(tool.input, 'input', (value) => ({ value })),
 			outputSchema: sent(tool.output, 'output', tool.output['~standard'].validate),
 			annotations: {
@@ -59,24 +60,15 @@ function register(server: McpServer, tool: Tool): void {
 				void notify({ method: 'notifications/progress', params }).catch(() => {});
 			};
 			try {
-				const given = await tool.run(readAs(tool.input, args ?? {}), { signal, progress });
-				const answer = clean(given instanceof Shown ? given.answer : given) as Record<string, unknown>;
-				const picture =
-					given instanceof Shown ? [{ type: 'image' as const, data: given.png.toString('base64'), mimeType: 'image/png' }] : [];
-				return { content: [{ type: 'text' as const, text: JSON.stringify(answer) }, ...picture], structuredContent: answer };
+				const given = await answer(tool, args, { signal, progress });
+				const picture = given.png ? [{ type: 'image' as const, data: given.png.toString('base64'), mimeType: 'image/png' }] : [];
+				return { content: [{ type: 'text' as const, text: JSON.stringify(given.answer) }, ...picture], structuredContent: given.answer };
 			} catch (cause) {
 				if (signal.aborted) throw cause;
-				return { content: [{ type: 'text' as const, text: JSON.stringify({ faults: clean(faultsIn(cause)) }) }], isError: true };
+				return { content: [{ type: 'text' as const, text: JSON.stringify({ faults: faultsIn(cause) }) }], isError: true };
 			}
 		}
 	);
-}
-
-function faultsIn(cause: unknown): Fault[] {
-	if (cause instanceof Refusal) return cause.faults;
-	// Ours to fix, not the agent's. The detail may hold a path, so it stays on this machine.
-	console.error(cause);
-	return [{ code: 'internal', message: 'repath failed. The request may be right. The log of the server has the detail.' }];
 }
 
 type Validate = z.ZodType['~standard']['validate'];
@@ -85,24 +77,4 @@ type Validate = z.ZodType['~standard']['validate'];
 function sent(schema: z.ZodType, io: 'input' | 'output', validate: Validate) {
 	const json = () => jsonOf(schema, io);
 	return { '~standard': { version: 1 as const, vendor: 'repath', validate, jsonSchema: { input: json, output: json } } };
-}
-
-/** The most of one text from a circuit that is passed on. A link is the only thing longer, and is ours. */
-const TEXT_LIMIT = 2000;
-// Controls, and the marks that hide text or turn it round.
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
-
-/** An answer with the text in it made plain. Names and values come from whoever made the file. */
-function clean(value: unknown, key = ''): unknown {
-	if (typeof value === 'string') {
-		const text = value.replace(HIDDEN, '');
-		return key === 'url' || text.length <= TEXT_LIMIT ? text : `${text.slice(0, TEXT_LIMIT)}…`;
-	}
-	if (Array.isArray(value)) return value.map((item) => clean(item));
-	if (value === null || typeof value !== 'object') return value;
-	return Object.fromEntries(
-		Object.entries(value)
-			.filter(([, item]) => item !== undefined)
-			.map(([name, item]) => [name.replace(HIDDEN, ''), clean(item, name)])
-	);
 }
