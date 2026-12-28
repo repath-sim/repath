@@ -36,11 +36,18 @@ how to work a switch or a button.
 **`repath link circuit.repath page.html` writes a page that opens the circuit**,
 so that nobody copies a long link by hand.
 
-**Smaller things.** A part
-search can be paged, and finds some of your words when nothing has all of them.
-A field given in the wrong place is told where it goes. A logic toggle on a
-breadboard is noted as something you cannot buy. A tool's name works without
-`call`. ([#232](https://github.com/repath-sim/repath/pull/232))
+**Smaller things.** A part search can be paged, and finds some of your words
+when nothing has all of them. A field given in the wrong place is told where it
+goes. A logic toggle on a breadboard is noted as something you cannot buy. A
+tool's name works without `call`. ([#232](https://github.com/repath-sim/repath/pull/232))
+
+### 28 December 2026 — Your settings stay as you set them
+
+**A circuit opens with the settings you saved.** A switch set to Operates once
+with the default times came back as Stays put, from a file or a link, and the
+run changed with no warning. An open resistance of 1 GΩ, an LED rating of 20 mA
+and a MOSFET with kp 20 µA/V² and W/L 10 changed the same way. Circuits saved
+before those defaults changed are still brought up to date.
 
 ### 28 December 2026 — Make a breadboard refuses less
 
