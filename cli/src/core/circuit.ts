@@ -39,6 +39,8 @@ import { GROUND, nameFault, partId, unnamed, wire, type PartIntent, type Wired }
 
 /** More parts than anyone draws, and few enough to lay out and check at once. */
 export const PART_LIMIT = 500;
+/** Far over it: a file from the app may hold more than is written here, but not this many. */
+export const FAR_OVER = 2 * PART_LIMIT;
 
 /** Something to look at in a circuit that was nevertheless written. */
 export interface Check {
@@ -79,6 +81,24 @@ export function hearing({ opened, settings }: Circuit, heard: ReadonlySet<string
 	return breadboard
 		? compileBreadboard(schematic, breadboard, kelvin, settings.sample, settings.logicFamily, heard).compiled
 		: compileSchematic(schematic, kelvin, settings.sample, settings.logicFamily, [], heard);
+}
+
+/**
+ * For a server, before any work on a file: what is said of a circuit grows with
+ * it, and of thousands of parts it is megabytes that an agent has to read.
+ */
+export function refuseFarOver(text: string): void {
+	let serial = 0;
+	let held: number;
+	try {
+		held = openCircuit(parseDocument(text), () => `r${++serial}`).schematic.instances.filter((instance) => !isSymbol(instance.kind)).length;
+	} catch {
+		// What is wrong with it is for `readCircuit` to say.
+		return;
+	}
+	if (held > FAR_OVER) {
+		refuse({ code: 'too_large', at: 'file', message: `This file has ${held} parts, too many to answer about: ${FAR_OVER} is the most here. Open it in the app.` });
+	}
 }
 
 /** Read a document's text. Throws a `Refusal` when it is not a circuit this can open. */

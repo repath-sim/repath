@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — An assistant is told when a file is too large for it
+
+**A file of more than 1,000 parts gets a short answer from the MCP server**, not
+megabytes of one, and the plugin installs from a repository of it with two
+commands.
+([#LAYOUTPR](https://github.com/repath-sim/repath/pull/LAYOUTPR))
+
+
 ### 28 December 2026 — Schematics an assistant wrote, made to be read
 
 **A schematic from `write_circuit` is laid out around what the parts join.** A
