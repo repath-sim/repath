@@ -9,10 +9,12 @@ import { Description, readAs } from './core/language';
 import { QuestionSchema } from './core/question';
 import { simulate, type Answer } from './core/simulate';
 import { loadEngine } from './host/engine';
-import { draw } from './host/picture';
-import { isCompiler, serveCompiler, warm } from './host/compiler';
+import { draw, drawSvg } from './host/picture';
+import { hasCompiler, isCompiler, serveCompiler, warm } from './host/compiler';
 import { isRun, serveRun } from './host/runner';
+import { guide } from './mcp/guide';
 import { serve } from './mcp/server';
+import { callTool, describeTools } from './mcp/terminal';
 
 const USAGE = `repath <command>
 
@@ -20,8 +22,13 @@ const USAGE = `repath <command>
   show <file>                  Print a circuit as its description
   build <description> <file>   Make a circuit from a description (- reads it from the input)
   run <file>                   Simulate a circuit and measure it
-  draw <file> <picture>        Draw a circuit as a PNG
+  draw <file> <picture>        Draw a circuit as a PNG, or as an SVG where the name ends in .svg
+  guide                        Say how to describe a circuit
+  tools [name]                 List the tools of the MCP server, or describe one
+  call <tool> [arguments]      Run one of those tools. The arguments are JSON, a file that holds it, or -
+      --dir <folder>           The folder of circuits. This one, unless given
   mcp --dir <folder>           Serve the circuits in a folder to an AI agent, over stdio
+      --project                Instead of --dir: the folder that CLAUDE_PROJECT_DIR names, as in a plugin
       --warm                   Build the Arduino core at the start, so that no sketch waits for it
 
 Options for run
@@ -56,6 +63,7 @@ async function main(args: string[]): Promise<number> {
 			question: { type: 'string' },
 			json: { type: 'boolean' },
 			dir: { type: 'string' },
+			project: { type: 'boolean' },
 			warm: { type: 'boolean' },
 			help: { type: 'boolean', short: 'h' }
 		}
@@ -89,8 +97,9 @@ async function main(args: string[]): Promise<number> {
 		}
 		case 'draw': {
 			const picture = file(1, 'picture to write');
-			const { png } = await draw(readCircuit(readFileSync(file(0, 'file'), 'utf8')), { width: 1600, height: 1600 });
-			writeFileSync(picture, png);
+			const circuit = readCircuit(readFileSync(file(0, 'file'), 'utf8'));
+			const size = { width: 1600, height: 1600 };
+			writeFileSync(picture, picture.toLowerCase().endsWith('.svg') ? drawSvg(circuit, size) : (await draw(circuit, size)).png);
 			return EXIT.fine;
 		}
 		case 'run': {
@@ -111,11 +120,26 @@ async function main(args: string[]): Promise<number> {
 			console.log(values.json ? JSON.stringify(answer, null, 2) : table(answer));
 			return answer.limits?.passed === false ? EXIT.wrong : EXIT.fine;
 		}
-		case 'mcp':
-			if (!values.dir) throw new UsageError('Name the folder of circuits with --dir.');
-			serve(values.dir);
+		case 'guide':
+			console.log(guide(hasCompiler()));
+			return EXIT.fine;
+		case 'tools':
+			console.log(describeTools(rest[0]));
+			return EXIT.fine;
+		case 'call': {
+			const { output, failed } = await callTool(file(0, 'tool'), rest[1], values.dir ?? '.');
+			console.log(output);
+			return failed ? EXIT.wrong : EXIT.fine;
+		}
+		case 'mcp': {
+			const folder = values.dir ?? (values.project ? process.env.CLAUDE_PROJECT_DIR : undefined);
+			if (!folder) {
+				throw new UsageError(values.project ? 'CLAUDE_PROJECT_DIR is not set. Name the folder of circuits with --dir.' : 'Name the folder of circuits with --dir.');
+			}
+			serve(folder);
 			if (values.warm) warm(DEFAULT_CLOCK);
 			return EXIT.fine;
+		}
 		case undefined:
 			throw new UsageError('Name a command.');
 		default:

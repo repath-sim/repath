@@ -529,7 +529,7 @@ export function pinPartition(
  * diode, a transistor, a source, a polarised capacitor — has ends that mean
  * something, and a swap there is a reconnection.
  */
-export const SWAPPABLE = new Set(['resistor', 'capacitor', 'varcap', 'inductor', 'fuse', 'lamp']);
+export const SWAPPABLE = new Set(['resistor', 'capacitor', 'varcap', 'inductor', 'fuse', 'lamp', 'ldr', 'thermistor']);
 
 /**
  * Whether swapping this part's leads leaves the circuit as it was.

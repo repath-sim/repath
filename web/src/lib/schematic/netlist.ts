@@ -32,7 +32,7 @@ import {
 import { powered } from './powered';
 import { later } from '../i18n';
 import { contactControl, restingContact } from './contacts';
-import { BARS, DIGITS, ledDiodeModel, ledRating, SEGMENTS } from './led';
+import { BARS, DIGITS, ledDiodeModel, ledModelAt, ledRating, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS, spareColour } from './led';
 import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey } from './model';
 import { LCD_KIND, LCD_LEGS, LCD_PULL_UP, lcdAddress } from './lcd';
 import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
@@ -47,6 +47,8 @@ import {
 	sensorOf,
 	sensorVoltage
 } from './temperature';
+import { BPW34, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, TEPT5600, GL5528, ldrResistance, luxOf, photodiodeIn, phototransistorBase } from './photo';
+import { THERMISTOR_KIND, thermistorCelsius, thermistorOf, thermistorResistance } from './thermistor';
 import { MOTOR_KIND, motorComponents } from './motor';
 import {
 	PIXEL_HIGH,
@@ -383,6 +385,14 @@ function drawn(instance: Instance, key: string, nominal: number, seed: number): 
 	}
 	const unit = (h >>> 8) / 0x1000000;
 	return nominal * (1 + (percent / 100) * (unit * 2 - 1));
+}
+
+/** Whether a pin touches nothing at all. */
+function lone(connectivity: Connectivity, instance: Instance, pin: string): boolean {
+	const key = pinKey(instance.id, pin);
+	if (connectivity.lone) return connectivity.lone.has(key);
+	const net = connectivity.nets[connectivity.netOfPin.get(key) ?? -1];
+	return !net || (net.pins.length < 2 && net.points.length < 2);
 }
 
 /** A supply leg of a chip that does not do its work, and why. */
@@ -774,12 +784,12 @@ function compileFresh(
 			// Or a digit's decimal point, left unwired on every clock and counter
 			// that shows whole numbers.
 			if ((instance.kind === 'display7' || instance.kind === 'display7x4') && pin.name === 'dp') continue;
+			// Or a colour of an RGB LED the circuit does not use.
+			if (instance.kind === RGB_KIND && spareColour(pin.name, (name) => lone(connectivity, instance, name))) continue;
 			// Or a bar of a bar graph with neither of its legs wired: nobody uses it.
 			if (instance.kind === 'bargraph') {
 				const other = `${pin.name[0] === 'a' ? 'k' : 'a'}${pin.name.slice(1)}`;
-				const net = connectivity.nets[connectivity.netOfPin.get(pinKey(instance.id, other)) ?? -1];
-				const spare = connectivity.lone ? connectivity.lone.has(pinKey(instance.id, other)) : !net || (net.pins.length < 2 && net.points.length < 2);
-				if (spare) continue;
+				if (lone(connectivity, instance, other)) continue;
 			}
 			// Or a channel of a supply with neither of its terminals wired.
 			if (instance.kind === SUPPLY_KIND) {
@@ -1816,6 +1826,81 @@ function compileFresh(
 					i2t: Math.max(num(instance, 'i2t', 0.5), 1e-12)
 				});
 				break;
+			case LDR_KIND:
+				components.push({
+					type: 'resistor',
+					name,
+					a: analogOf(instance, 'a'),
+					b: analogOf(instance, 'b'),
+					resistance: drawn(
+						instance,
+						'r10',
+						ldrResistance(luxOf(instance.params.lux), {
+							r10: num(instance, 'r10', GL5528.r10),
+							gamma: num(instance, 'gamma', GL5528.gamma),
+							dark: num(instance, 'dark', GL5528.dark)
+						}),
+						seed
+					)
+				});
+				break;
+			case THERMISTOR_KIND:
+				components.push({
+					type: 'resistor',
+					name,
+					a: analogOf(instance, 'a'),
+					b: analogOf(instance, 'b'),
+					resistance: drawn(
+						instance,
+						'r25',
+						thermistorResistance(thermistorOf(instance.params), thermistorCelsius(instance.params, temperature - 273.15)),
+						seed
+					)
+				});
+				break;
+			// The junction with its light beside it, all behind the bulk resistance:
+			// that has the part's own name, so its current is the whole of the part's.
+			case PHOTODIODE_KIND: {
+				const { current, leak } = photodiodeIn(luxOf(instance.params.lux));
+				const { rs, is, cj0, vj, m, bv } = BPW34;
+				const cathode = analogOf(instance, 'cathode');
+				const inside = `${name}__a`;
+				components.push(
+					{ type: 'resistor', name, a: analogOf(instance, 'anode'), b: inside, resistance: rs },
+					{ type: 'diode', name: `${name}:d`, anode: inside, cathode, model: { is, n: 1, rs: 0, cj0, vj, m, tt: 0, bv, temp: 300.15 } },
+					{ type: 'resistor', name: `${name}:leak`, a: inside, b: cathode, resistance: leak },
+					// Out of the anode, whatever is across it.
+					{ type: 'current_source', name: `${name}:light`, plus: cathode, minus: inside, waveform: { type: 'dc', value: current }, ac_magnitude: 0, ac_phase: 0 }
+				);
+				break;
+			}
+			// The light frees carriers at the collector's junction, so its current
+			// is from the collector into a base that has no leg.
+			case PHOTOTRANSISTOR_KIND: {
+				const { is, beta, early, junction } = TEPT5600;
+				const collector = analogOf(instance, 'collector');
+				const base = `${name}__b`;
+				components.push(
+					{
+						type: 'bjt',
+						name,
+						collector,
+						base,
+						emitter: analogOf(instance, 'emitter'),
+						model: { polarity: 'npn', is, bf: beta, br: 4, vaf: early, cje: junction, cjc: junction, tf: 301e-12, temp: 300.15 }
+					},
+					{
+						type: 'current_source',
+						name: `${name}:light`,
+						plus: collector,
+						minus: base,
+						waveform: { type: 'dc', value: phototransistorBase(luxOf(instance.params.lux)) },
+						ac_magnitude: 0,
+						ac_phase: 0
+					}
+				);
+				break;
+			}
 			// Two resistors meeting at the wiper. Neither half is allowed all the
 			// way to zero: a wiper at the end of its track still has its contact to
 			// get through, and a zero resistance is a short the solver cannot stamp.
@@ -2232,6 +2317,21 @@ function compileFresh(
 					)
 				});
 				break;
+			case RGB_KIND: {
+				const common = analogOf(instance, 'common');
+				const anodeCommon = instance.params.polarity === 'anode';
+				for (const { key, vf } of RGB_CHANNELS) {
+					const pin = analogOf(instance, key);
+					components.push({
+						type: 'diode',
+						name: rgbElement(name, key),
+						anode: anodeCommon ? common : pin,
+						cathode: anodeCommon ? pin : common,
+						model: ledModelAt(vf, ledRating(instance))
+					});
+				}
+				break;
+			}
 			// Eight diodes sharing one terminal, which is what the package is. Each
 			// one is named for its segment so the drawing can ask how brightly to
 			// light that bar; the first keeps the plain instance name, the way a

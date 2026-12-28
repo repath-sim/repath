@@ -23,7 +23,7 @@ import {
 	gateReach,
 	SUBCIRCUIT_PREFIX
 } from './model';
-import { BARS, DIGITS, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
+import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
 import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Rotation } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chips';
 import { chipIcon } from './chip-icon';
@@ -238,6 +238,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 			return `port:${String(params.flow ?? 'in')}`;
 		case 'label':
 			return `label:${params.across ? 'across' : 'along'}`;
+		case RGB_KIND:
+			return `${kind}:${params.polarity === 'anode' ? 'anode' : 'cathode'}`;
 		case 'potentiometer':
 			return `potentiometer:${wiperStep(params)}`;
 		case PIXELS_KIND:
@@ -275,6 +277,9 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 
 const EMPTY: SymbolGeometry = { shapes: [], labels: [] };
 
+/** Two arrows at a body from its upper left: light falling on it. */
+const LIGHT_IN: readonly Shape[] = [path('M-13 -22 L-4 -13 M-8 -13 H-4 V-17'), path('M0 -22 L9 -13 M5 -13 H9 V-17')];
+
 const STATIC: Record<string, SymbolGeometry> = {
 	resistor: {
 		shapes: [
@@ -290,6 +295,27 @@ const STATIC: Record<string, SymbolGeometry> = {
 	'resistor@ansi': {
 		shapes: [path('M-30 0 H-18 L-15 -7 L-9 7 L-3 -7 L3 7 L9 -7 L15 7 L18 0 H30')],
 		labels: []
+	},
+
+	// A resistor with light falling on it: two arrows in, where an LED's go out.
+	ldr: {
+		shapes: [path('M-30 0 H-18'), { kind: 'rect', x: -18, y: -7, w: 36, h: 14 }, path('M18 0 H30'), ...LIGHT_IN],
+		labels: []
+	},
+	'ldr@ansi': {
+		shapes: [path('M-30 0 H-18 L-15 -7 L-9 7 L-3 -7 L3 7 L9 -7 L15 7 L18 0 H30'), ...LIGHT_IN],
+		labels: []
+	},
+
+	// A resistor something other than a hand changes: the line across it has a
+	// foot, where a trimmer's has an arrow. Down as the temperature goes up.
+	thermistor: {
+		shapes: [path('M-30 0 H-18'), { kind: 'rect', x: -18, y: -7, w: 36, h: 14 }, path('M18 0 H30'), path('M-20 14 H-13 L13 -14')],
+		labels: [{ x: 8, y: 13.5, text: '−t°', anchor: 'start', size: 7, fine: true, onSide: { x: 0, y: 0 } }]
+	},
+	'thermistor@ansi': {
+		shapes: [path('M-30 0 H-18 L-15 -7 L-9 7 L-3 -7 L3 7 L9 -7 L15 7 L18 0 H30'), path('M-20 14 H-13 L13 -14')],
+		labels: [{ x: 8, y: 13.5, text: '−t°', anchor: 'start', size: 7, fine: true, onSide: { x: 0, y: 0 } }]
 	},
 
 	capacitor: {
@@ -370,6 +396,11 @@ const STATIC: Record<string, SymbolGeometry> = {
 			path('M-6 -12 L1 -19 M-3 -19 H1 V-15'),
 			path('M5 -12 L12 -19 M8 -19 H12 V-15')
 		],
+		labels: []
+	},
+
+	photodiode: {
+		shapes: [path('M-30 0 H-8'), path('M-8 -9 L-8 9 L8 0 Z', true), path('M8 -9 V9'), path('M8 0 H30'), ...LIGHT_IN],
 		labels: []
 	},
 
@@ -616,6 +647,19 @@ const STATIC: Record<string, SymbolGeometry> = {
 			path('M-12 -7 L10 -20 M10 -20 V-30'),
 			path('M-12 7 L10 20 M10 20 V30'),
 			path('M10 20 L1 18 L5 11 Z', true)
+		],
+		labels: []
+	},
+
+	// An NPN with light where its base's lead was.
+	phototransistor: {
+		shapes: [
+			path('M-12 -15 V15'),
+			path('M-12 -7 L10 -20 M10 -20 V-30'),
+			path('M-12 7 L10 20 M10 20 V30'),
+			path('M10 20 L1 18 L5 11 Z', true),
+			path('M-28 -12 L-18 -2 M-22 -2 H-18 V-6'),
+			path('M-28 0 L-18 10 M-22 10 H-18 V6')
 		],
 		labels: []
 	},
@@ -1179,6 +1223,7 @@ export function symbolGeometry(
 	else if (kind === 'port') geometry = portSymbol(String(params.flow ?? 'in'));
 	else if (kind === 'label') geometry = labelSymbol(!!params.across);
 	else if (kind === 'potentiometer') geometry = potentiometer(wiperStep(params), standard);
+	else if (kind === RGB_KIND) geometry = rgbSymbol(params.polarity === 'anode');
 	else if (kind === ULTRASONIC_KIND) geometry = ultrasonicSymbol();
 	else if (kind === DHT_KIND) geometry = dhtSymbol();
 	else if (kind === OLED_KIND) geometry = oledSymbol();
@@ -1202,6 +1247,28 @@ export function symbolGeometry(
 	if (variantCache.size >= 2000) variantCache.clear();
 	variantCache.set(variant, geometry);
 	return geometry;
+}
+
+/** Where each LED of an RGB one is on its symbol, from the red down. */
+export const RGB_ROWS: readonly number[] = [-20, 0, 20];
+
+/** Three LEDs in one lens, each on its own lead and all on the common one, the way round that one says. */
+function rgbSymbol(anodeCommon: boolean): SymbolGeometry {
+	// The triangle points at its cathode, where the bar is.
+	const [base, tip] = anodeCommon ? [2, -10] : [-10, 2];
+	return {
+		shapes: [
+			{ kind: 'rect', x: -32, y: -30, w: 58, h: 60 },
+			...RGB_ROWS.flatMap((y): Shape[] => [
+				path(`M-40 ${y} H-10 M2 ${y} H12`),
+				path(`M${base} ${y - 6} V${y + 6} L${tip} ${y} Z`, true),
+				path(`M${tip} ${y - 6} V${y + 6}`)
+			]),
+			path('M12 -20 V20 M12 0 H40'),
+			path('M14 -18 L20 -24 M16 -24 H20 V-20')
+		],
+		labels: RGB_CHANNELS.map(({ key }, i) => ({ x: -27, y: RGB_ROWS[i] - 5, text: key[0].toUpperCase(), anchor: 'start', size: 7, fine: true }))
+	};
 }
 
 /** An HC-SR04 seen from the front: the board, the two transducers and the header under them. */

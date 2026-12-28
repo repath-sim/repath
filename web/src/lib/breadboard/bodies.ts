@@ -138,9 +138,11 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 			const { length, radius } = diodeCase(part);
 			return axial(first, last, length * MM, radius * MM);
 		}
-		case 'led': {
-			// The flange, the widest of it, flat on the cathode's side.
-			const { way } = span(first, last);
+		case 'led':
+		case 'phototransistor':
+		case 'rgbled': {
+			// The flange, the widest of it, flat on the side of the last leg, or of an RGB one's first.
+			const { way } = part.kind === 'rgbled' ? span(last, first) : span(first, last);
 			const outline = about(centre, flangeOutline(LED.flange.radius, LED.flange.flat, { x: way.x, z: way.y }));
 			return { outlines: [outline], from: LED.clear, to: LED.clear + LED.flange.height + LED.body + LED.radius };
 		}

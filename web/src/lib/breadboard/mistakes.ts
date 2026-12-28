@@ -21,6 +21,7 @@ import { clash, covers } from './bodies';
 import { carrierOf, isCarried } from './carriers';
 import { dipOf, packageOf } from './dip';
 import { displayOf } from './displays';
+import { RGB_KIND, spareColour } from '../schematic/led';
 import { NO_PIN, footprintFor, legLabel, socketPrint, turnOf } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 import { circuitBoard, lookOf, moduleOf } from './modules';
@@ -572,6 +573,7 @@ export function findMistakes(schematic: Schematic, whole: Breadboard, board: Com
 		for (const [pin, { legs, nodes }] of pins) {
 			if (optional.includes(pin)) continue;
 			if (!alone(part, pin, nodes)) continue;
+			if (part.kind === RGB_KIND && spareColour(pin, (name) => alone(part, name, pins.get(name)?.nodes ?? []))) continue;
 			const strips = listed(nodes.map((node) => stripName(plugged, node)));
 			const message =
 				legs.length === 1

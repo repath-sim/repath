@@ -23,6 +23,7 @@ import {
 	MATRIX_SKETCH,
 	MELODY_SKETCH,
 	MOTOR_SKETCH,
+	NIGHT_LIGHT_SKETCH,
 	POT_SKETCH,
 	RECEIVER_SKETCH,
 	REMOTE_SKETCH,
@@ -1417,6 +1418,34 @@ const VOLTMETER_PROGRAM: ReadonlyArray<readonly [words: readonly number[], sourc
 		],
 		'font: .byte     ; 0 to 9, a point, a space and V: five columns each, the top row as bit 0'
 	]
+];
+
+/**
+ * The program the night light example runs, assembled by hand the same way: a
+ * reading of A0 under 300 puts pin 9 high, one over 500 puts it low, and one
+ * between them does nothing, so that it does not flicker at dusk.
+ */
+const NIGHT_LIGHT_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe400], 'start: ldi r16, 0x40  ; ADMUX: AVCC as reference, ADC0'],
+	[[0x9300, 0x007c], 'sts  ADMUX, r16'],
+	[[0x9a21], 'sbi  DDRB, 1          ; pin 9 an output'],
+	[[0xe011], 'ldi  r17, 1           ; the high byte of both limits'],
+	[[0xec07], 'loop: ldi r16, 0xC7   ; ADCSRA: on, start, ADC clock 16 MHz / 128'],
+	[[0x9300, 0x007a], 'sts  ADCSRA, r16'],
+	[[0x9100, 0x007a], 'wait: lds r16, ADCSRA'],
+	[[0xfd06], 'sbrc r16, 6           ; until ADSC clears'],
+	[[0xcffc], 'rjmp wait'],
+	[[0x9180, 0x0078], 'lds  r24, ADCL        ; ADCL first, then ADCH'],
+	[[0x9190, 0x0079], 'lds  r25, ADCH'],
+	[[0x328c], 'cpi  r24, 0x2C        ; under 300, 0x012C: dark'],
+	[[0x0791], 'cpc  r25, r17'],
+	[[0xf408], 'brsh bright'],
+	[[0x9a29], 'sbi  PORTB, 1'],
+	[[0x3f85], 'bright: cpi r24, 0xF5 ; from 501, 0x01F5: light'],
+	[[0x0791], 'cpc  r25, r17'],
+	[[0xf370], 'brlo loop'],
+	[[0x9829], 'cbi  PORTB, 1'],
+	[[0xcfec], 'rjmp loop']
 ];
 
 /**
@@ -4082,6 +4111,50 @@ export const EXAMPLES: Example[] = [
 					['a7', 'bottom-5', 'black']
 				],
 				{ U2: 180 }
+			)
+	},
+	{
+		id: 'breadboard-uno-night-light',
+		name: 'Uno night light on a breadboard',
+		description:
+			'A photoresistor and 10 kΩ divide 5 V on A0: the less light, the lower the voltage. The LED on pin 9 comes on under about 5 lx and goes off over about 20 lx. Turn the light while it runs.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(NIGHT_LIGHT_PROGRAM.flatMap(([words]) => words)), sketch: NIGHT_LIGHT_SKETCH }
+					},
+					{ kind: 'ldr', name: 'R1', x: 0, y: 0 },
+					{ kind: 'resistor', name: 'R2', x: 0, y: 0, params: { resistance: 10e3, tolerance: 5 } },
+					{ kind: 'resistor', name: 'R3', x: 0, y: 0, params: { resistance: 330, tolerance: 5 } },
+					{ kind: 'led', name: 'D1', x: 0, y: 0, params: { colour: 'amber' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					R1: { a: 'd10', b: 'd8' },
+					R2: { a: 'b8', b: 'b4' },
+					R3: { a: 'h3', b: 'h7' },
+					D1: { anode: 'g7', cathode: 'g9' }
+				},
+				[
+					['U1.5V', 'bottom+8', 'red', UNDER_5V],
+					['U1.GND', 'bottom-6', 'black', UNDER_GND],
+					['U1.A0', 'a8', 'yellow', UNDER_A0],
+					['a4', 'bottom-3', 'black'],
+					['bottom+9', 'a10', 'red'],
+					['U1.D9', 'j3', 'orange', OVER_D9_TO_3],
+					['U1.GND3', 'top-2', 'black', OVER_GND_TO_4],
+					['top-8', 'j9', 'black']
+				]
 			)
 	},
 	{
