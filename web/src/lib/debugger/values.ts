@@ -23,6 +23,14 @@ export interface Variable {
 	text: string;
 	/** The members of a structure and the elements of an array. */
 	parts: Variable[];
+	/** What it is to an expression, for one that is a number. */
+	number?: number;
+	float?: boolean;
+	/** The bytes of text, whose characters are no `parts`. */
+	chars?: number[];
+	/** Where in RAM it is kept, for one that is there. */
+	address?: number;
+	size?: number;
 }
 
 /** Where RAM starts in the compiler's addresses, and where EEPROM does. */
@@ -320,6 +328,7 @@ export class Values {
 		const without = (state: State) => Object.assign(variable, { state, text: '', parts: [] });
 		if (!real) return without('unknown');
 		const size = sizeOf(program, real);
+		if (place.address !== undefined && size) Object.assign(variable, { address: place.address, size });
 		const slice = (from: number, length: number): Place => ({
 			bytes: place.bytes.slice(from, from + length),
 			address: place.address === undefined ? undefined : place.address + from,
@@ -354,6 +363,7 @@ export class Values {
 				if (place.bytes.slice(0, count).includes(undefined)) return without('away');
 				const text = place.bytes.slice(0, count) as number[];
 				const end = text.indexOf(0);
+				variable.chars = text;
 				variable.text = quoted(end < 0 ? text : text.slice(0, end));
 				return variable;
 			}
@@ -384,7 +394,7 @@ export class Values {
 		const text = scalar(program, real, known, place.flash ? null : snapshot);
 		if (text === undefined) return without('unknown');
 		variable.text = text;
-		return variable;
+		return Object.assign(variable, numeric(real, known));
 	}
 
 	/** An Arduino String, as its text. */
@@ -591,6 +601,15 @@ function scalar(program: Program, type: Die, bytes: number[], snapshot: Snapshot
 			return bytes.length === 8 ? String(view.getBigUint64(0, true)) : String(unsigned());
 	}
 	return undefined;
+}
+
+/** A value that `scalar` has words for, as a number. */
+function numeric(type: Die, bytes: number[]): { number: number; float: boolean } {
+	const encoding = type.tag === TAG.base || type.tag === TAG.enumeration ? (numberOf(type, AT.encoding) ?? 0) : 7;
+	if (encoding === 4) return { number: new DataView(new Uint8Array(bytes).buffer).getFloat32(0, true), float: true };
+	const whole = bytes.reduceRight((value, byte) => value * 256n + BigInt(byte), 0n);
+	const value = [5, 6].includes(encoding) ? BigInt.asIntN(bytes.length * 8, whole) : whole;
+	return { number: Number(value), float: false };
 }
 
 /** The shortest number that is this one among those of 32 bits: 0.1, not 0.10000000149. */

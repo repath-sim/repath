@@ -339,6 +339,8 @@ export interface McuSnapshot {
 	data: number[];
 	/** Whether it is this chip that a debugger stopped. */
 	stopped: boolean;
+	/** The word address of the instruction that changed a watched value, when that is why. */
+	changed_by: number | null;
 }
 
 /**
@@ -555,6 +557,15 @@ export class LiveRun {
 	/** Stop the run before each of these instructions of a chip, by word address. */
 	setBreakpoints(name: string, words: Uint32Array): void {
 		if (!this.freed) this.simulation.setBreakpoints(name, words);
+	}
+
+	/** Stop the run after a chip changes one of these: a data address and a mask, in pairs. */
+	setWatches(name: string, watches: Uint32Array): void {
+		if (!this.freed) this.simulation.setWatches(name, watches);
+	}
+
+	mcuEeprom(name: string): Uint8Array | null {
+		return this.freed ? null : (this.simulation.mcuEeprom(name) ?? null);
 	}
 
 	/**

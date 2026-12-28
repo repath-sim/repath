@@ -8,18 +8,21 @@
 </script>
 
 <script lang="ts">
-	import { ArrowDownToDot, ArrowUpFromDot, ChevronRight, Pause, Pencil, Play, RedoDot } from '@lucide/svelte';
+	import { ArrowDownToDot, ArrowUpFromDot, ChevronRight, CircleDot, Pause, Pencil, Play, RedoDot, X } from '@lucide/svelte';
 	import { untrack } from 'svelte';
 	import type { View } from '$lib/debugger/debugger.svelte';
+	import { ExpressionError, parse } from '$lib/debugger/expression';
 	import type { StepKind } from '$lib/debugger/program';
+	import { pins as boardPins } from '$lib/debugger/registers';
 	import type { Snapshot } from '$lib/debugger/unwind';
 	import type { State, Variable } from '$lib/debugger/values';
-	import { t } from '$lib/i18n';
+	import { t, tr } from '$lib/i18n';
 	import type { Instance } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
-	import { Button, Disclosure, Pressable } from '$lib/ui';
+	import { Button, Disclosure, Pressable, TextInput } from '$lib/ui';
 	import { formatWithUnit } from '$lib/units';
-	import { hint } from './styles';
+	import DebugMemory from './DebugMemory.svelte';
+	import { fieldBox, fieldInput, hint, problem } from './styles';
 
 	/**
 	 * A sketch as it runs: its lines, with the ones to stop at, and where it is stopped
@@ -36,13 +39,14 @@
 	let last = $state.raw<View | null>(null);
 	/** The text each variable had at the stop before, to mark the ones that are new. */
 	let before = $state.raw<ReadonlyMap<string, string>>(new Map());
+	let beforeData = $state.raw<ArrayLike<number> | null>(null);
 	$effect.pre(() => {
 		if (!now) {
 			if (!app.acquiring) last = null;
 			return;
 		}
 		untrack(() => {
-			if (last && last !== now) before = texts(last);
+			if (last && last !== now) [before, beforeData] = [texts(last), last.snapshot.data];
 			last = now;
 			picked = Math.max(0, now.frames.findIndex((f) => f.line > 0));
 		});
@@ -57,7 +61,10 @@
 			...view.globals.map((v) => [`::${v.name}`, v.text] as const),
 			...(chip && view.frames[0] ? chip.values.locals(view.snapshot, view.frames, view.frames[0]) : []).map(
 				(v) => [`${view.frames[0].name}::${v.name}`, v.text] as const
-			)
+			),
+			...sketches
+				.watching(instance.id, view, view.frames[picked])
+				.flatMap((w) => ('variable' in w ? [[`watch::${w.text}`, w.variable.text] as const] : []))
 		]);
 	const isNew = (scope: string, variable: Variable) => {
 		const was = before.get(`${scope}::${variable.name}`);
@@ -136,15 +143,47 @@
 
 	let chipOpen = $state(false);
 	const hex = (value: number, digits: number) => value.toString(16).toUpperCase().padStart(digits, '0');
-	/** The board's pins: port D, port B, port C, as their DDRx, PORTx and PINx have them. */
-	function pins({ data }: Snapshot) {
-		const port = (pin: number, name: (bit: number) => string, count: number) =>
-			Array.from({ length: count }, (_, bit) => {
-				const on = (register: number) => ((data[register] >> bit) & 1) === 1;
-				return { name: name(bit), output: on(pin + 1), high: on(pin), pullUp: !on(pin + 1) && on(pin + 2) };
-			});
-		return [...port(0x29, (n) => `D${n}`, 8), ...port(0x23, (n) => `D${n + 8}`, 6), ...port(0x26, (n) => `A${n}`, 6)];
+	/** The board's pins, as their DDRx, PORTx and PINx have them. */
+	const pins = ({ data }: Snapshot) =>
+		boardPins(sketches.mega(instance.id)).map(({ name, address, bit }) => {
+			const on = (register: number) => ((data[register] >> bit) & 1) === 1;
+			return { name, output: on(address + 1), high: on(address), pullUp: !on(address + 1) && on(address + 2) };
+		});
+
+	// -- Conditions and watches -----------------------------------------------
+
+	/** Why an expression typed cannot be read, or null. */
+	function unreadable(text: string): string | null {
+		try {
+			if (text.trim()) parse(text);
+			return null;
+		} catch (cause) {
+			if (cause instanceof ExpressionError) return cause.said;
+			throw cause;
+		}
 	}
+	/** By line. */
+	let misread = $state<Record<number, string | null>>({});
+	function setOption(line: number, change: { condition?: string; from?: string }) {
+		const option = chip?.options.get(line) ?? { condition: '', from: 1 };
+		const condition = change.condition ?? option.condition;
+		const from = change.from === undefined ? option.from : Math.max(1, Math.trunc(Number(change.from)) || 1);
+		misread[line] = unreadable(condition);
+		// One that cannot be read is not kept: the breakpoint goes on as it was.
+		if (!misread[line]) sketches.setOption(instance.id, line, { condition, from });
+	}
+
+	const watching = $derived(sketches.watching(instance.id, view, frame));
+	let typed = $state('');
+	let refusedWatch = $state<string | null>(null);
+	function addWatch(event: SubmitEvent) {
+		event.preventDefault();
+		refusedWatch = unreadable(typed);
+		if (refusedWatch) return;
+		sketches.watch(instance.id, typed);
+		typed = '';
+	}
+	const stopOn = (text: string, stop: boolean) => (refusedWatch = sketches.stopOn(instance.id, text, stop));
 </script>
 
 {#snippet value(variable: Variable, key: string, depth: number, fresh: boolean)}
@@ -266,11 +305,93 @@
 	{#if refused}
 		<p class={hint} role="alert">{t('Line {line} has no code to stop at.', { line: refused })}</p>
 	{/if}
+	{#if view?.snapshot.changed_by != null && view.stopped && !running}
+		<p class={hint} role="status">
+			{view.changedOn ? t('A watched value changed on line {line}.', { line: view.changedOn }) : t('A watched value changed.')}
+		</p>
+	{/if}
+	{#if sketches.failed?.id === instance.id}
+		<p class={problem} role="alert">{t('Line {line}: {why}', { line: sketches.failed.line, why: tr(sketches.failed.said) })}</p>
+	{/if}
+	{#if chip && chip.breakpoints.length > 0}
+		<div class="flex flex-col gap-1" data-stops>
+			<h4 class="m-0 text-2xs font-medium text-muted">{t('Stops')}</h4>
+			{#each chip.breakpoints as line (line)}
+				{@const option = chip.options.get(line)}
+				<div class="flex items-center gap-1">
+					<span class="w-8 shrink-0 text-end font-mono text-3xs text-muted">{line}</span>
+					<label class={[fieldBox, 'min-w-0 flex-1']}>
+						<TextInput
+							class={fieldInput}
+							value={option?.condition ?? ''}
+							onchange={(e: Event) => setOption(line, { condition: (e.target as HTMLInputElement).value })}
+							placeholder={t('Condition')}
+							aria-label={t('Condition of line {line}', { line })}
+							spellcheck="false"
+							autocomplete="off"
+							autocapitalize="off"
+						/>
+					</label>
+					<div class="w-12 shrink-0" title={t('Stop from this hit on')}>
+						<label class={fieldBox}>
+							<TextInput
+								class="{fieldInput} w-full"
+								value={String(option?.from ?? 1)}
+								onchange={(e: Event) => setOption(line, { from: (e.target as HTMLInputElement).value })}
+								inputmode="numeric"
+								aria-label={t('Hit count of line {line}', { line })}
+							/>
+						</label>
+					</div>
+					<span class="w-9 shrink-0 font-mono text-3xs text-muted" title={t('Hits in this run')}>×{sketches.hits(instance.id, line)}</span>
+					<Button size="sm" variant="ghost" class="shrink-0 px-1" onclick={() => sketches.toggle(instance.id, line)} aria-label={t('Remove breakpoint at line {line}', { line })}>
+						<X />
+					</Button>
+				</div>
+				{#if misread[line]}
+					<p class={problem} role="alert">{tr(misread[line])}</p>
+				{/if}
+			{/each}
+		</div>
+	{/if}
 	{#if chip && chip.breakpoints.length > 1}
 		<Button size="sm" variant="ghost" class="self-start" onclick={() => sketches.clear(instance.id)}>
 			{t('Clear all stops')}
 		</Button>
 	{/if}
+
+	<div class="flex flex-col gap-1" data-watches>
+		<h4 class="m-0 text-2xs font-medium text-muted">{t('Watches')}</h4>
+		{#each watching as watch (watch.text)}
+			<div class="flex items-start gap-1" data-watch={watch.text}>
+				<div class="min-w-0 flex-1 overflow-hidden rounded-control border border-border {running ? 'opacity-50' : ''}">
+					{#if 'variable' in watch}
+						{@render value(watch.variable, `watch::${watch.text}`, 0, isNew('watch', watch.variable))}
+					{:else}
+						<div class="flex items-baseline gap-2 px-1.5 py-px font-mono text-3xs">
+							<span class="shrink-0 text-fg">{watch.text}</span>
+							<span class="min-w-0 flex-1 text-end font-sans text-muted italic">{tr(watch.said)}</span>
+						</div>
+					{/if}
+				</div>
+				<Button size="sm" variant="ghost" class="shrink-0 px-1 {watch.stop ? 'text-danger' : ''}" aria-pressed={watch.stop} onclick={() => stopOn(watch.text, !watch.stop)} aria-label={t('Stop when {name} changes', { name: watch.text })} title={t('Stop when {name} changes', { name: watch.text })}>
+					<CircleDot />
+				</Button>
+				<Button size="sm" variant="ghost" class="shrink-0 px-1" onclick={() => sketches.unwatch(instance.id, watch.text)} aria-label={t('Remove the watch {name}', { name: watch.text })}>
+					<X />
+				</Button>
+			</div>
+		{/each}
+		<form class="flex gap-1" onsubmit={addWatch}>
+			<label class={[fieldBox, 'min-w-0']}>
+				<TextInput class={fieldInput} bind:value={typed} placeholder={t('Variable, register or pin')} aria-label={t('Add a watch')} spellcheck="false" autocomplete="off" autocapitalize="off" />
+			</label>
+			<Button size="sm" type="submit" disabled={!typed.trim()}>{t('Add')}</Button>
+		</form>
+		{#if refusedWatch}
+			<p class={problem} role="alert">{tr(refusedWatch)}</p>
+		{/if}
+	</div>
 
 	{#if view && chip}
 		<div class="flex flex-col gap-2 transition-opacity {running ? 'opacity-50 delay-200' : ''}">
@@ -330,6 +451,7 @@
 					{[...'ITHSVNZC'].map((flag, k) => ((view.snapshot.sreg >> (7 - k)) & 1 ? flag : '-')).join('')}
 				</p>
 			</Disclosure>
+			<DebugMemory id={instance.id} {view} before={beforeData} />
 		</div>
 	{/if}
 </div>
