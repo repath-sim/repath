@@ -45,6 +45,8 @@ export interface Table {
 	jacks: Map<string, { top: number; radius: number }>;
 	/** Where each battery's body is centred. */
 	batteries: Map<string, Point>;
+	/** The probes and where each is clipped, for the flags as they stand from far out. */
+	probes: Array<{ id: string; name: string; at: Point }>;
 	/** How many flags up the flag of each probe stands. */
 	flags: Map<string, number>;
 	/** Each board, holder and battery body, apart: what the scene indexes, so empty table between them costs nothing. */
@@ -135,15 +137,13 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 	}
 
 	const bounds = areas.reduce<Rect | null>(union, null);
-	const flags = flagRows(
-		breadboard.placements.flatMap((placement) => {
-			const instance = schematic.instances.find((i) => i.id === placement.part);
-			const end = instance?.kind === 'probe' ? placement.legs.p : undefined;
-			const at = end && ('on' in end ? holes.get(holeKey(end.on, end.hole)) : end);
-			return instance && at ? [{ id: instance.id, name: probeName(instance), at }] : [];
-		})
-	);
-	return { holes, holders, jacks, batteries, flags, areas, bounds };
+	const probes = breadboard.placements.flatMap((placement) => {
+		const instance = schematic.instances.find((i) => i.id === placement.part);
+		const end = instance?.kind === 'probe' ? placement.legs.p : undefined;
+		const at = end && ('on' in end ? holes.get(holeKey(end.on, end.hole)) : end);
+		return instance && at ? [{ id: instance.id, name: probeName(instance), at }] : [];
+	});
+	return { holes, holders, jacks, batteries, probes, flags: flagRows(probes), areas, bounds };
 }
 
 /** Where a leg or jumper end is drawn, or null for a hole that is not on the table. */

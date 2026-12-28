@@ -89,10 +89,12 @@ export interface Tool {
 	cancel?(ctx: ToolContext): void;
 
 	/**
-	 * A finger has rested on one spot. Return true to take the press: the tool
-	 * calls off what it had begun, and hears nothing more of it.
+	 * A finger has rested on one spot. A tool that takes it for something
+	 * returns how to take that back, and keeps what the press had begun: if the
+	 * finger then goes somewhere it was a drag, and goes on as one; lifted
+	 * where it is, the tool is told to cancel.
 	 */
-	longPress?(pointer: EditorPointer, ctx: ToolContext): boolean;
+	longPress?(pointer: EditorPointer, ctx: ToolContext): (() => void) | null;
 
 	/** Return true to mark the key as handled. */
 	keyDown?(event: KeyboardEvent, ctx: ToolContext): boolean | void;

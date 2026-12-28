@@ -120,10 +120,11 @@ export function generateSchematic(
 	const netOf = (probe: Instance) => connectivity.netOfPin.get(pinKey(probe.id, 'p'));
 	const names = new Map<number, string>();
 	const taken = new Set(schematic.instances.map(netNameOf));
+	// As a label can print it, and as `netNameOf` reads it.
+	const printed = (probe: Instance) => String(probe.params.label ?? '').replace(/\s+/g, '');
 	for (const probe of probes) {
 		const net = netOf(probe);
-		// As a label can print it, and as `netNameOf` reads it.
-		const name = String(probe.params.label ?? '').replace(/\s+/g, '');
+		const name = printed(probe);
 		if (net === undefined || connectivity.nets[net].isGround || names.has(net)) continue;
 		if (!name || name.length > LABEL_TAG.chars || taken.has(name) || isGroundName(name)) continue;
 		names.set(net, name);
@@ -135,8 +136,9 @@ export function generateSchematic(
 		connectivity,
 		names
 	);
-	// One that only names is the label now; any other goes on a wire of its net, clear of what is drawn.
-	const placed = probes.filter((probe) => probe.params.trace !== 'off' || !names.has(netOf(probe) ?? -1));
+	// One that only names, and whose name is the label now, is not needed; any other goes on a wire of its
+	// net, clear of what is drawn.
+	const placed = probes.filter((probe) => probe.params.trace !== 'off' || names.get(netOf(probe) ?? -1) !== printed(probe));
 	return { ...drawn, instances: [...drawn.instances, ...putProbes(drawn, placed, netOf, connectivity)] };
 }
 
@@ -151,23 +153,33 @@ function putProbes(drawn: Schematic, probes: readonly Instance[], netOf: (probe:
 			const part = drawn.instances.find((i) => i.id === ref.instance.id);
 			return part ? [{ at: pinPosition(part, ref.pin), net: own.netOfPin.get(pinKey(part.id, ref.pin.name)) }] : [];
 		});
-		if (pins.length === 0) return [];
-		const along = drawn.wires.flatMap((wire) =>
+		const free = (p: Point) => {
+			const box = instanceBounds({ ...probe, x: p.x, y: p.y, rotation: 0 });
+			return boxes.every((o) => box.x >= o.x + o.w || o.x >= box.x + box.w || box.y >= o.y + o.h || o.y >= box.y + box.h);
+		};
+		const put = (at: Point) => {
+			const made = { ...probe, x: at.x, y: at.y, rotation: 0 as const };
+			boxes.push(instanceBounds(made));
+			return [made];
+		};
+		if (pins.length === 0) {
+			// On a strip with nothing else in it: it stands alone, under the drawing.
+			const left = Math.round(Math.min(0, ...boxes.map((b) => b.x)) / 20) * 20;
+			const below = Math.ceil(Math.max(0, ...boxes.map((b) => b.y + b.h)) / 20) * 20 + 60;
+			let at = { x: left, y: below };
+			while (!free(at)) at = { x: at.x + 40, y: below };
+			return put(at);
+		}
+		// Only a wire's ends and corners are on record: they say its net, and any point along it will do.
+		const wired = drawn.wires.filter((wire) => own.netOfPoint.get(pointKey(wire.points[0].x, wire.points[0].y)) === pins[0].net);
+		const along = wired.flatMap((wire) =>
 			wire.points.slice(1).flatMap((b, i) => {
 				const a = wire.points[i];
 				const steps = Math.floor((Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 20);
 				return Array.from({ length: Math.max(0, steps - 1) }, (_, k) => ({ x: a.x + ((b.x - a.x) * (k + 1)) / steps, y: a.y + ((b.y - a.y) * (k + 1)) / steps }));
 			})
 		);
-		const on = along.filter((p) => own.netOfPoint.get(pointKey(p.x, p.y)) === pins[0].net);
-		const at = [...on, ...pins.map((pin) => pin.at)];
-		const clear = at.find((p) => {
-			const box = instanceBounds({ ...probe, x: p.x, y: p.y, rotation: 0 });
-			return boxes.every((o) => box.x >= o.x + o.w || o.x >= box.x + box.w || box.y >= o.y + o.h || o.y >= box.y + box.h);
-		});
-		const made = { ...probe, ...(clear ?? pins[0].at), rotation: 0 as const };
-		boxes.push(instanceBounds(made));
-		return [made];
+		return put([...along, ...pins.map((pin) => pin.at)].find(free) ?? pins[0].at);
 	});
 }
 

@@ -465,7 +465,8 @@ two legs it did not have; else it says which hole or part is in the way.
 A finger has no Shift and no box, since a finger on empty table moves the view.
 A long press on a part, a jumper or bare table starts picking several: a tap
 then adds or takes out, a drag on one that is picked moves them all, and a tap
-on nothing changes nothing. A bar over the view counts them and has Copy,
+on nothing changes nothing. A finger that rests and then moves was dragging
+all along, and goes on as a drag. A bar over the view counts them and has Copy,
 Paste, Duplicate, Delete and Done. A press on a hole is left alone, because a
 finger that rests there is about to run a jumper. The drawing does the same,
 and pins and labels are not taken hold of while picking. A paste made with a

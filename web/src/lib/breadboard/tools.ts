@@ -190,7 +190,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		if (source.pick) return source.pick(at);
 		const placements = new Map(board.breadboard.placements.map((p) => [p.part, p] as const));
 		return pickAt(board.table, board.breadboard, app.schematic, at.world, ctx.tolerance, (instance) =>
-			partBody(board.table, placements.get(instance.id), instance)
+			partBody(board.table, placements.get(instance.id), instance, ctx.viewport?.scale)
 		);
 	}
 
@@ -521,13 +521,18 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		// selecting several. On a hole it is about to draw a jumper.
 		longPress(pointer, ctx) {
 			const board = current(source);
-			if (!board || app.selecting || app.locked || app.viewOnly || app.tool.mode !== 'select') return false;
+			if (!board || app.selecting || app.locked || app.viewOnly || app.tool.mode !== 'select') return null;
 			const under = pick(board, pointer, ctx);
 			const id = idOf(under);
-			if (under && !id) return false;
-			reset(ctx);
+			if (under && !id) return null;
+			const before = app.selection;
 			app.startSelecting(id ?? undefined);
-			return true;
+			ctx.invalidate('overlay');
+			return () => {
+				app.selecting = false;
+				app.selection = before;
+				ctx.invalidate('overlay');
+			};
 		},
 
 		pointerLeave(ctx) {

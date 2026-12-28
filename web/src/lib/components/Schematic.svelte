@@ -729,11 +729,16 @@
 
 	/** Bring the selection into view if none of it is there. */
 	export function revealSelection() {
-		const picked = app.selectedInstances;
-		if (!editor || picked.length === 0) return;
+		// Parts and wires both: a paste can be of wires alone.
+		const chosen = new Set(app.selection);
+		const points = [
+			...app.selectedInstances.map((i) => ({ x: i.x, y: i.y })),
+			...app.schematic.wires.filter((w) => chosen.has(w.id)).flatMap((w) => w.points)
+		];
+		if (!editor || points.length === 0) return;
 		const view = editor.visibleBounds;
-		const seen = picked.some((i) => i.x >= view.x && i.x <= view.x + view.w && i.y >= view.y && i.y <= view.y + view.h);
-		if (!seen) editor.centreOn({ x: picked[0].x, y: picked[0].y });
+		const seen = points.some((p) => p.x >= view.x && p.x <= view.x + view.w && p.y >= view.y && p.y <= view.y + view.h);
+		if (!seen) editor.centreOn(points[0]);
 	}
 
 	/** Input types that take typing, as opposed to a click (a checkbox, a slider). */

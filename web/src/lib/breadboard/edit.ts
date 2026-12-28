@@ -331,6 +331,8 @@ export function pickAt(
 	if (probe) return { kind: 'part', part: probe.part };
 
 	for (const placement of [...placements].reverse()) {
+		// A probe is taken by its clip or its flag only: the holes round it stay holes.
+		if (instances.get(placement.part)!.kind === 'probe') continue;
 		for (const [leg, at] of legPointsByName(table, placement)) {
 			if (near(at, point, reach)) return { kind: 'leg', part: placement.part, leg };
 		}

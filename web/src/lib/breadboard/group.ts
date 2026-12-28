@@ -224,11 +224,25 @@ export function blocked(
 ): Blocked | null {
 	const taken = new Set<string>();
 	const probed = new Set<string>();
+	// Where the group's own legs and jumpers will be, for a probe clipped onto one.
+	const plugs = new Set(
+		[
+			...group.parts.flatMap((part, index) => (parts.get(part.part)?.kind === 'probe' ? [] : Object.values(laid.placements[index].legs))),
+			...laid.jumpers.flatMap((jumper) => [jumper.from, jumper.to])
+		].flatMap((end) => ('on' in end ? [holeKey(end.on, end.hole)] : []))
+	);
 	// The strip each old strip has become: two that were apart stay apart, and one stays one.
 	const became = new Map<string, string>();
 	const from = new Map<string, string>();
 	const check = (held: Held, end: LegEnd, probe = false): Blocked | null => {
-		if ('socket' in held) return null;
+		if ('socket' in held) {
+			// Staying in its socket, but a copy of a probe still finds the first one on it.
+			if (!probe || !('on' in end)) return null;
+			const socket = holeKey(end.on, end.hole);
+			if (probed.has(socket) || room.probes.has(socket)) return { reason: 'used', hole: end.hole };
+			probed.add(socket);
+			return null;
+		}
 		if (!('on' in end)) return rules.onHoles && 'strip' in held ? { reason: 'off' } : null;
 		const key = holeKey(end.on, end.hole);
 		const holes = probe ? probed : taken;
@@ -249,7 +263,8 @@ export function blocked(
 			from.set(strip, held.strip);
 		}
 		const at = placeOf(breadboard, end);
-		const under = at && !probe && room.bodies.find(({ body }) => covers(body, at));
+		// A probe goes under a part only to what is in the hole already.
+		const under = at && !(probe && (room.used.has(key) || plugs.has(key))) && room.bodies.find(({ body }) => covers(body, at));
 		return under ? { reason: 'under', hole: end.hole } : null;
 	};
 

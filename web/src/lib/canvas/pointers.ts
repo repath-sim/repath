@@ -138,8 +138,11 @@ export class Pointers {
 		 * where it landed, at which point the tool gets the tap it was owed.
 		 */
 		deferred: PointerEvent | null;
-		/** The press was taken as a long press: nothing more of it is anyone's. */
-		spent: boolean;
+		/**
+		 * The tool took the finger for one that rests: how to take that back,
+		 * should it go somewhere after all. Lifted where it is, the press is over.
+		 */
+		held: (() => void) | null;
 	} | null = null;
 
 	/** Runs out while a finger rests where it landed. */
@@ -191,16 +194,13 @@ export class Pointers {
 		this.resting = null;
 	}
 
-	/** Offer the tool a finger that has stayed where it landed. A tool that takes it is done with the press. */
+	/** Offer the tool a finger that has stayed where it landed. */
 	private rested(event: PointerEvent): void {
 		this.resting = null;
 		const gesture = this.gesture;
 		const tool = this.owner.tool();
 		if (!gesture || gesture.orbiting || !tool?.longPress) return;
-		if (!tool.longPress(this.toPointer(event, gesture.pressScreen), this.owner.context())) return;
-		gesture.spent = true;
-		gesture.panning = false;
-		gesture.deferred = null;
+		gesture.held = tool.longPress(this.toPointer(event, gesture.pressScreen), this.owner.context());
 	}
 
 	/** The gesture is over. */
@@ -315,11 +315,13 @@ export class Pointers {
 			orbiting,
 			then: claim === 'hold-orbit' ? 'orbit' : 'pan',
 			deferred: deferred ? event : null,
-			spent: false
+			held: null
 		};
 		this.capture(event.pointerId, true);
 		this.stopResting();
-		if (this.touching && !panning && !orbiting) this.resting = setTimeout(() => this.rested(event), LONG_PRESS_MS);
+		if (this.touching && !panning && !orbiting && this.owner.tool()?.longPress) {
+			this.resting = setTimeout(() => this.rested(event), LONG_PRESS_MS);
+		}
 
 		if (panning || orbiting) {
 			this.owner.setCursor('grabbing');
@@ -355,14 +357,17 @@ export class Pointers {
 		}
 		if (this.touching) this.touches.set(event.pointerId, screen);
 
-		if (gesture?.spent) return;
-		if (gesture && this.resting !== null && Math.hypot(screen.x - gesture.pressScreen.x, screen.y - gesture.pressScreen.y) > LONG_PRESS_SLOP) {
+		if (gesture && Math.hypot(screen.x - gesture.pressScreen.x, screen.y - gesture.pressScreen.y) > LONG_PRESS_SLOP) {
 			this.stopResting();
+			// Held and then moved: a drag all along, which goes on from where the tool left it.
+			gesture.held?.();
+			gesture.held = null;
 		}
 
 		if (gesture?.deferred) {
 			const moved = Math.hypot(screen.x - gesture.pressScreen.x, screen.y - gesture.pressScreen.y);
-			if (moved <= DRAG_THRESHOLD) return;
+			// A finger that may yet be long pressing is given room to waver: it pans once it could not be.
+			if (moved <= (this.resting !== null || gesture.held ? LONG_PRESS_SLOP : DRAG_THRESHOLD)) return;
 			// It went somewhere: a finger dragging empty space is moving the page.
 			gesture.deferred = null;
 			if (gesture.then === 'orbit') {
@@ -420,7 +425,11 @@ export class Pointers {
 		}
 		// A finger left over from a pinch, or a third one, has no gesture.
 		if (!gesture) return;
-		if (gesture.spent) return this.end();
+		if (gesture.held) {
+			// A long press: what the tool had begun with it is called off, and no tap is owed.
+			if (!gesture.deferred) this.owner.tool()?.cancel?.(this.owner.context());
+			return this.end();
+		}
 
 		if (gesture.deferred) {
 			// Lifted where it landed: a tap, which the tool now gets as the press
@@ -453,7 +462,6 @@ export class Pointers {
 		const gesture = this.gesture;
 		if (!gesture || event.pointerId !== gesture.pointerId) return;
 		this.end();
-		if (gesture.spent) return;
 		if (gesture.panning || gesture.orbiting) this.owner.setCursor(this.owner.tool()?.cursor ?? null);
 		else if (!gesture.deferred) this.owner.tool()?.cancel?.(this.owner.context());
 	};

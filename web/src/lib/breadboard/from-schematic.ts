@@ -640,7 +640,8 @@ function clipProbes({ drawing, connectivity }: Flat, translation: Translation, b
 		// Without a name of its own it takes the one its net was given.
 		const given = labels.find((label) => netOf(label) === index);
 		const name = String(symbol.params.label || '').trim() || (given && netNameOf(given)) || '';
-		if (given) named.add(index!);
+		// A probe with a name of its own leaves the net's name to be kept beside it.
+		if (given && name === netNameOf(given)) named.add(index!);
 		clip(end, probe(symbol.id, symbol.name, { ...symbol.params, label: name }));
 		clipped.add(symbol.id);
 	}

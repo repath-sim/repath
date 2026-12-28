@@ -240,7 +240,7 @@ export function drawParts(painter: Painter, view: BreadboardView): void {
 	const placements = new Map(view.breadboard.placements.map((p) => [p.part, p] as const));
 	for (const id of view.selection) {
 		const instance = instances.get(id);
-		const body = instance && partBody(view.table, placements.get(id), instance);
+		const body = instance && partBody(view.table, placements.get(id), instance, painter.viewport.scale);
 		if (!body) continue;
 		const pad = 0.2 * PITCH;
 		const { x, y, w, h } = body.bounds;
@@ -487,8 +487,11 @@ function drawName(painter: Painter, text: string, at: Point, colour: string = BO
 	painter.text(text, at, { size: Math.min(9 * scale, 13), color: colour, baseline: 'middle', minSize: 6, weight: '600' });
 }
 
-function probeBody(instance: Instance, at: Point, row = 0): Body {
-	const flag = probeFlag(probeName(instance), at, 1, row);
+function probeBody(table: Table, instance: Instance, at: Point, scale: number): Body {
+	// From far out the flags are drawn larger, and then stack otherwise.
+	const grow = probeGrow(scale);
+	const rows = grow === 1 ? table.flags : flagRows(table.probes, grow);
+	const flag = probeFlag(probeName(instance), at, grow, rows.get(instance.id));
 	return {
 		bounds: { x: at.x - 5, y: flag.y, w: flag.x + flag.w - at.x + 5, h: at.y + 5 - flag.y },
 		hit: (p, tolerance) => {
@@ -942,7 +945,7 @@ const roundBody = (at: Point, radius: number, legs: readonly Point[]): Body => (
  * board of a part that holds sockets, or the body over a placed part's legs.
  * Null for a part that is neither.
  */
-export function partBody(table: Table, placement: Placement | undefined, instance: Instance): Body | null {
+export function partBody(table: Table, placement: Placement | undefined, instance: Instance, scale = 1): Body | null {
 	const holder = table.holders.get(instance.id);
 	const shape = holderShape(lookOf(instance))?.body;
 	if (holder && shape) return boxBody({ ...shape, x: holder.x + shape.x, y: holder.y + shape.y });
@@ -950,7 +953,7 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 	if (!legs) return null;
 	switch (instance.kind) {
 		case 'probe':
-			return probeBody(instance, legs[0], table.flags.get(instance.id));
+			return probeBody(table, instance, legs[0], scale);
 		case 'resistor': {
 			const [a, b] = legs;
 			const span = Math.hypot(b.x - a.x, b.y - a.y);

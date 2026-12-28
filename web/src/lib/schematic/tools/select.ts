@@ -101,6 +101,8 @@ export function createSelectTool(): Tool {
 	let moved = false;
 	let pressedId: string | null = null;
 	let pressedWasSelected = false;
+	/** A picked group pressed while picking several: taken out if it is only tapped. */
+	let tappedOut: string[] | null = null;
 	/** Which leg of a wire the press landed on, when the press was on a wire. */
 	let pressedSegment: { wireId: string; index: number } | null = null;
 	/** Pin pairs the current offset would join, for the overlay to show. */
@@ -341,13 +343,16 @@ export function createSelectTool(): Tool {
 		// A finger that stays put starts selecting several. A wire, a knob, a
 		// held button and a label are each something a resting finger is doing.
 		longPress(pointer, ctx) {
-			if (app.selecting || app.locked || app.viewOnly) return false;
-			if (mode !== 'idle' && mode !== 'move') return false;
-			const item = ctx.scene.top(pointer.world, ctx.tolerance);
-			abandon(ctx);
-			app.startSelecting(item?.id);
+			if (app.selecting || app.locked || app.viewOnly) return null;
+			if (mode !== 'idle' && mode !== 'move') return null;
+			const before = app.selection;
+			app.startSelecting(ctx.scene.top(pointer.world, ctx.tolerance)?.id);
 			ctx.invalidate('schematic', 'overlay');
-			return true;
+			return () => {
+				app.selecting = false;
+				app.selection = before;
+				ctx.invalidate('schematic', 'overlay');
+			};
 		},
 
 		deactivate(ctx) {
@@ -387,6 +392,7 @@ export function createSelectTool(): Tool {
 				return;
 			}
 			if (pointer.button !== 0) return;
+			tappedOut = null;
 
 			if (app.locked) {
 				runPress(pointer, ctx);
@@ -418,7 +424,7 @@ export function createSelectTool(): Tool {
 			);
 			if (label) {
 				const whole = app.withGroups(label.members);
-				if (pointer.detail >= 2) {
+				if (pointer.detail >= 2 && !app.selecting) {
 					app.selection = whole;
 					app.renamingGroup = label.id;
 					// The box that opens takes the focus; the press's own default
@@ -428,7 +434,11 @@ export function createSelectTool(): Tool {
 					return;
 				}
 				const wasSelected = whole.every((id) => app.selection.includes(id));
-				if (extending(pointer) || app.selecting) {
+				if (app.selecting) {
+					// Taken out on the release, so that a drag from it moves them all.
+					if (wasSelected) tappedOut = whole;
+					else app.selection = [...new Set([...app.selection, ...whole])];
+				} else if (extending(pointer)) {
 					const leaving = new Set(whole);
 					app.selection = wasSelected
 						? app.selection.filter((id) => !leaving.has(id))
@@ -664,7 +674,10 @@ export function createSelectTool(): Tool {
 				// Nothing to settle: the geometry on screen is already the answer.
 				app.endMove();
 				pendingJoin = null;
-				if (!moved && pressedId && pressedWasSelected && app.selecting) {
+				if (!moved && tappedOut) {
+					const leaving = new Set(tappedOut);
+					app.selection = app.selection.filter((id) => !leaving.has(id));
+				} else if (!moved && pressedId && pressedWasSelected && app.selecting) {
 					app.toggleSelected(pressedId);
 				} else if (!moved && pressedId && pressedWasSelected && !extending(pointer)) {
 					// A click on an already-selected item narrows the selection to it,

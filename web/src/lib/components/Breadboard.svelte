@@ -252,7 +252,12 @@
 			for (const instance of app.schematic.instances) {
 				const body = partBody(laid, placements.get(instance.id), instance);
 				if (body && nearTable(body.bounds, laid.bounds)) {
-					items.push({ id: instance.id, kind: 'part', bounds: body.bounds, z: 2, data: null, hit: body.hit });
+					// A probe's flag is larger from far out: it is asked at the zoom of the moment.
+					const hit =
+						instance.kind === 'probe'
+							? (p: Point, tolerance: number) => partBody(laid, placements.get(instance.id), instance, editor?.viewport.scale)!.hit(p, tolerance)
+							: body.hit;
+					items.push({ id: instance.id, kind: 'part', bounds: body.bounds, z: 2, data: null, hit });
 				}
 				for (const end of Object.values(placements.get(instance.id)?.legs ?? {})) {
 					const at = endPoint(laid, end);

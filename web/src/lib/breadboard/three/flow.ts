@@ -59,14 +59,15 @@ export function dotPlaces(scene: BoardScene, current: BoardCurrent): number[] {
 	let drawn = byPaths.get(current.paths);
 	if (!drawn) byPaths.set(current.paths, (drawn = new Map()));
 	const out: number[] = [];
-	currentDots(current, (x, y, radius, _alpha, leg) => {
+	currentDots(current, (x, y, radius, alpha, leg) => {
 		const stretch = current.paths.stretches.get(leg.key)!;
 		let line = drawn.get(stretch);
 		if (line === undefined) drawn.set(stretch, (line = drawnLine(scene, stretch)));
 		if (!line) return;
 		const [px, py, pz] = pointAt(line, (stretch.from + Math.hypot(x - leg.ax, y - leg.ay)) / stretch.total);
 		// A little proud of the wire it is on, or it would be inside it.
-		out.push(px, py, pz, stretch.hole ? 0.2 * MM + radius : JUMPER_RADIUS + radius * 0.4);
+		// The dots are one opaque mesh: what fades on the flat board shrinks here.
+		out.push(px, py, pz, (stretch.hole ? 0.2 * MM + radius : JUMPER_RADIUS + radius * 0.4) * Math.sqrt(alpha));
 	});
 	return out;
 }

@@ -669,8 +669,8 @@ export class Stage {
 		}
 		const at = new Matrix4();
 		for (let i = 0; i < count; i++) {
-			const [x, y, z, radius] = places.slice(4 * i, 4 * i + 4);
-			this.dots.setMatrixAt(i, at.makeScale(radius, radius, radius).setPosition(x, y, z));
+			const radius = places[4 * i + 3];
+			this.dots.setMatrixAt(i, at.makeScale(radius, radius, radius).setPosition(places[4 * i], places[4 * i + 1], places[4 * i + 2]));
 		}
 		this.dots.count = count;
 		this.dots.instanceMatrix.needsUpdate = true;
