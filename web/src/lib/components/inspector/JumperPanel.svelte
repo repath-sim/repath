@@ -7,7 +7,7 @@
 	import type { Jumper, LegEnd } from '$lib/breadboard/lower';
 	import { JUMPER_COLOURS } from '$lib/breadboard/stored';
 	import { holeKey } from '$lib/breadboard/lower';
-	import { wireLeads } from '$lib/current';
+	import { NOT_DEFINED, wireLeads } from '$lib/current';
 	import { pointKey } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
 	import CurrentLeads from './CurrentLeads.svelte';
@@ -68,7 +68,11 @@
 	{#if current && 'options' in current}
 		<CurrentLeads options={current.options} />
 	{:else if current}
-		<p class={hint}>{say(current.reason)}</p>
+		<p class={hint}>
+			{current.reason === NOT_DEFINED
+				? t('The current in this jumper is not defined: there is a second path around it.')
+				: t('There is no current figure for this jumper.')}
+		</p>
 	{/if}
 	<Button class="text-danger" disabled={app.locked || app.viewOnly} onclick={() => app.deleteSelection()}>
 		<Trash2 /> {t('Delete')} <kbd class="font-mono text-3xs text-muted">{t('Del')}</kbd>

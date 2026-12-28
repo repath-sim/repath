@@ -29,10 +29,27 @@ anode and common cathode are both there.
 flat view. A segment with no wire is named with its pin number.
 
 **A new example, "Digit counter on a breadboard"**: a 555, a 7490 and a 4511
-count from 0 to 9 on a digit, with a resistor for each segment.
+count from 0 to 9 on a digit, with a resistor for each segment. A drawing with a
+display turns into a board too, and parts in one row no longer overlap there.
 ([#221](https://github.com/repath-sim/repath/pull/221))
 
----
+### 27 December 2026 — Make a breadboard from a schematic
+
+**A drawing turns into a board you can run**: the parts in the holes, the
+jumpers laid, power on the rails. "Make a breadboard" is on the canvas, in the
+File menu, in the three-dot menu on a phone and in the command search. Undo
+brings the drawing back as it was.
+
+The board has to be the same circuit as the drawing, connection for
+connection, and it is checked before it is shown. A DC source becomes a
+battery, a sine or pulse source the signal generator where it can give that
+signal, a boxed block its parts, and gates the chips that hold them. A part with
+no board shape yet is named, and nothing changes. Nothing is made with a part
+left out, and a circuit too large for one board says how many parts are over.
+
+A board with no supply now asks for a battery or an Arduino, not for a ground
+symbol it has no way to add, and its other notices speak of jumpers, not wires.
+([#220](https://github.com/repath-sim/repath/pull/220))
 
 ### 27 December 2026 — Chips on the breadboard
 

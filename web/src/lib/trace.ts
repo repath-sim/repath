@@ -112,6 +112,8 @@ export type Step =
 	| { op: 'reset' }
 	// A breadboard, written in hole names: see `EndToken`.
 	| { op: 'breadboard' }
+	// A breadboard made of the drawing, in its place: see `App.makeBreadboard`.
+	| { op: 'make-breadboard' }
 	// The board's schematic put in its place: see `App.openAsSchematic`.
 	| { op: 'schematic' }
 	| { op: 'add'; kind: string; ends: EndToken[]; rotation: Rotation }
@@ -340,6 +342,8 @@ function format(step: Step): string {
 			return 'breadboard';
 		case 'schematic':
 			return 'schematic';
+		case 'make-breadboard':
+			return 'make-breadboard';
 		case 'add':
 			return `add ${step.kind} ${step.ends.join(' ')}${turned(step.rotation)}`;
 		case 'plug':
@@ -519,6 +523,7 @@ function read(op: string, rest: string[]): Step {
 		case 'reset':
 		case 'breadboard':
 		case 'schematic':
+		case 'make-breadboard':
 			return { op };
 		case 'add':
 			if (!rest[0]) throw new Error('expected a part type');

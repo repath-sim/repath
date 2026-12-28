@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		CircuitBoard,
 		CodeXml,
 		Ellipsis,
 		Eraser,
@@ -22,12 +23,14 @@
 		clearAndReport,
 		copyEmbedAndReport,
 		copyStepsAndReport,
+		makeBreadboardAndReport,
 		newBreadboardAndReport,
 		openAsSchematicAndReport,
 		openFromFile,
 		saveToFile,
 		shareAndReport
 	} from '$lib/document';
+	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import { app } from '$lib/state.svelte';
 	import AnalysisControls from './AnalysisControls.svelte';
 	import DocumentControls from './DocumentControls.svelte';
@@ -114,6 +117,9 @@
 			<MenuItem onAction={() => shareAndReport(app, share)}><Share2 /> {t('Copy link')}</MenuItem>
 			<MenuItem onAction={() => copyEmbedAndReport(app)}><CodeXml /> {t('Copy embed code')}</MenuItem>
 			<MenuItem onAction={() => newBreadboardAndReport(app)} disabled={app.locked}><Grid3x3 /> {t('New breadboard')}</MenuItem>
+			{#if offersBreadboard(app)}
+				<MenuItem onAction={() => makeBreadboardAndReport(app)}><CircuitBoard /> {t('Make a breadboard')}</MenuItem>
+			{/if}
 			{#if app.onBoard}
 				<MenuItem onAction={() => openAsSchematicAndReport(app)} disabled={app.locked}><Workflow /> {t('Open as schematic')}</MenuItem>
 			{/if}
