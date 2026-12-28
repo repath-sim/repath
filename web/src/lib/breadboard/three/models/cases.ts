@@ -7,7 +7,7 @@
 import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
-import { BPW34_CASE, BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, SLIDE, SOT223, TILT, TO220, atRest, caseOf, casePlace, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium } from '../../cases';
+import { ACTIVE_BUZZER, BPW34_CASE, BUZZER, CAN, DIP_SWITCH, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, RECEIVER, SLIDE, SOT223, TILT, TO220, atRest, caseOf, casePlace, dipAt, dipLength, dipPositions, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium, type CaseState } from '../../cases';
 import { caseKind, to220Print } from '../../footprints';
 import { INKS } from '../inks';
 import { MARK_INK, nameLabel } from '../labels';
@@ -56,8 +56,40 @@ function word(text: string, em: number, at: Vec3, face?: Vec2, width = Infinity)
 	];
 }
 
+/** A can about an upright axis, with a rounded edge at its top and a hole in the middle of that. */
+const sounder = ({ radius, clear, height, hole }: typeof BUZZER): Piece[] => {
+	const top = clear + height;
+	return [
+		round([[radius, clear], [radius, top - 0.5], [radius - 0.15, top - 0.15], [radius - 0.5, top], [0, top]], BOARD_COLOURS.chip, undefined, 36),
+		round([[hole, top + 0.04], [0, top + 0.04]], '#08090a', undefined, 16)
+	];
+};
+
+/** A tilt switch, upright or leaning about where its legs go in. */
+export function tiltPieces(tilted: boolean): Piece[] {
+	const { radius: r, clear, height, lean } = TILT;
+	const half = tilted ? (lean * Math.PI) / 360 : 0;
+	const can = round([[r - 0.3, 0], [r, 0.3], [r, height - 0.4], [r - 0.4, height], [0, height]], BOARD_COLOURS.chip);
+	const seam = metal(round([[r - 0.1, 0.9], [r + 0.04, 0.9], [r + 0.04, 1.5], [r - 0.1, 1.5]], INKS.steel));
+	return [can, seam].map((piece) => ({ ...piece, role: 'cap', at: { position: [0, clear * MM, 0], quaternion: [-Math.sin(half), 0, 0, Math.cos(half)] } }));
+}
+
+/** The sliders of a DIP switch, each where it is put. `travel` is to its other side. */
+export function dipSliders(positions: number, on: readonly boolean[] = []): Piece[] {
+	const { clear, height, slider, travel } = DIP_SWITCH;
+	const top = clear + height;
+	return Array.from({ length: positions }, (_, i): Piece => {
+		const { x, y } = dipAt(positions, i, on[i]);
+		return {
+			...block([x - slider.width / 2, x + slider.width / 2], [y - slider.length / 2, y + slider.length / 2], [top - 0.6, top + slider.height], '#eef0f2', 0.15),
+			role: 'cap',
+			travel: [0, 0, (on[i] ? 1 : -1) * travel * MM]
+		};
+	});
+}
+
 /** Each case in its own frame, standing on y = 0. */
-function modelled(instance: Instance): Piece[] {
+function modelled(instance: Instance, state: CaseState = atRest(instance)): Piece[] {
 	switch (caseKind(instance)) {
 		case 'switch':
 		case 'spdt': {
@@ -89,10 +121,6 @@ function modelled(instance: Instance): Piece[] {
 				{ ...tube(ldrTrack().map(({ x, y }): [number, number, number] => [x, top, y]), 0.13, BOARD_COLOURS.track), material: 'plastic' }
 			];
 		}
-		case 'tilt': {
-			const { radius, clear, height } = TILT;
-			return [gloss(round([[0, clear], [radius, clear], [radius, clear + height], [0, clear + height]], BOARD_COLOURS.chip))];
-		}
 		case 'thermistor': {
 			const { radius: r, clear, height } = NTC;
 			return [gloss(round([[0.5, clear], [0.75 * r, clear + 0.7], [r, clear + 1.7], [r, clear + 2.6], [0.8 * r, clear + 3.6], [0.4 * r, clear + 4.05], [0, clear + height]], BOARD_COLOURS.drop, undefined, 20))];
@@ -117,15 +145,50 @@ function modelled(instance: Instance): Piece[] {
 			];
 		}
 		case 'buzzer': {
-			const { radius, clear, hole } = BUZZER;
-			const top = clear + BUZZER.height;
+			const top = BUZZER.clear + BUZZER.height;
 			const y = [top, top + 0.15] as const;
 			return [
-				round([[radius, clear], [radius, top - 0.5], [radius - 0.15, top - 0.15], [radius - 0.5, top], [0, top]], BOARD_COLOURS.chip, undefined, 36),
-				round([[hole, top + 0.04], [0, top + 0.04]], '#08090a', undefined, 16),
+				...sounder(BUZZER),
 				// The plus beside its leg.
 				block([-5.2, -3.6], [-0.2, 0.2], y, BOARD_COLOURS.mark),
 				block([-4.6, -4.2], [-0.8, 0.8], y, BOARD_COLOURS.mark)
+			];
+		}
+		case 'tmb12a05': {
+			const top = ACTIVE_BUZZER.clear + ACTIVE_BUZZER.height;
+			const y = [top, top + 0.15] as const;
+			return [...sounder(ACTIVE_BUZZER), block([-4.9, -3.3], [-0.2, 0.2], y, BOARD_COLOURS.mark), block([-4.3, -3.9], [-0.8, 0.8], y, BOARD_COLOURS.mark)];
+		}
+		case 'tilt':
+			return tiltPieces(state.tilted ?? false);
+		case 'irreceiver': {
+			const { width, back, face, clear, height, lens } = RECEIVER;
+			const axis = clear + lens.axis;
+			return [
+				gloss(block([-width / 2, width / 2], [back, face], [clear, clear + height], BOARD_COLOURS.receiver, 0.2)),
+				gloss({ ...raised(halfDisc(lens.radius), clear, axis, BOARD_COLOURS.receiver), at: { position: [0, clear * MM, face * MM] } }),
+				{ shape: 'sphere', geometry: { radius: lens.radius * MM, dome: true }, at: { position: [0, axis * MM, face * MM] }, material: 'gloss', colour: BOARD_COLOURS.receiver }
+			];
+		}
+		case 'dip4':
+		case 'dip8': {
+			const positions = dipPositions(caseKind(instance));
+			const { width, height, clear, base, slot } = DIP_SWITCH;
+			const [x, z, top] = [dipLength(positions) / 2, width / 2, clear + height];
+			const holes = Array.from({ length: positions }, (_, i) => {
+				const at = dipAt(positions, i).x;
+				return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: (at + (i * slot.width) / 2) * MM, y: ((j * slot.length) / 2) * MM }));
+			});
+			const cover = raised([{ x: -x, y: -z }, { x, y: -z }, { x, y: z }, { x: -x, y: z }], top - 0.6, top, BOARD_COLOURS.cover);
+			return [
+				block([-x, x], [-z, z], [clear, base], BOARD_COLOURS.chip),
+				block([-x, x], [-z, z], [base, top - 0.6], BOARD_COLOURS.cover),
+				// The black of the case is seen through the slots in its cover.
+				block([-x + 0.3, x - 0.3], [-slot.length / 2 - 0.2, slot.length / 2 + 0.2], [top - 0.7, top - 0.55], INKS.black),
+				cover.shape === 'extrude' ? { ...cover, geometry: { ...cover.geometry, holes } } : cover,
+				...dipSliders(positions, state.on),
+				...holes.flatMap((_, i) => word(String(i + 1), 1.5, [dipAt(positions, i).x, top, 3.3])),
+				...word('ON', 1.5, [dipAt(positions, 0).x + 0.4, top, -3.3])
 			];
 		}
 		case 'lamp': {
@@ -280,6 +343,10 @@ function entries(kind: string, count: number): { at: Vec2[]; high: number } {
 			return pair(2 * LAMP.legs, LAMP.clear);
 		case 'buzzer':
 			return pair(5.08, BUZZER.clear);
+		case 'tmb12a05':
+			return pair(ACTIVE_BUZZER.legs, ACTIVE_BUZZER.clear);
+		case 'tilt':
+			return pair(TILT.legs, TILT.clear);
 		case 'varcap':
 			return { at: [{ x: -2.54, y: 0 }, { x: 2.54, y: 0 }, { x: 0, y: FILM.off + FILM.radius - 0.8 }], high: FILM.clear + 0.6 };
 		default:
@@ -292,7 +359,17 @@ function stamped(kind: string, plugged: (i: number) => boolean): Piece[] | null 
 	// Out of the hole it is in, one in the air is seen to its tip.
 	const foot = (i: number) => (plugged(i) ? 0 : -1);
 	const strap = (x: number, z: number, wide: number, thick: number, from: number, to: number) => metal(block([x - wide / 2, x + wide / 2], [z - thick / 2, z + thick / 2], [from, to], INKS.tin));
+	const positions = dipPositions(kind);
+	if (positions) {
+		return Array.from({ length: 2 * positions }, (_, i) => {
+			// Numbered as a chip is: along the near side, and back along the far one.
+			const near = i < positions;
+			return strap(dipAt(positions, near ? i : 2 * positions - 1 - i).x, ((near ? 1 : -1) * DIP_SWITCH.rows) / 2, 0.6, 0.3, foot(i), DIP_SWITCH.clear + 0.3);
+		});
+	}
 	switch (kind) {
+		case 'irreceiver':
+			return [-1, 0, 1].map((i) => strap(i * 2.54, 0, 0.6, 0.45, foot(i + 1), RECEIVER.clear + 0.3));
 		case 'regulator':
 			return [-1, 0, 1].flatMap((i) => [strap(i * 2.54, 0, 1.3, 0.5, 1.8, TO220.clear + 0.3), strap(i * 2.54, 0, 0.8, 0.5, foot(i + 1), 1.8)]);
 		case 'sot223':

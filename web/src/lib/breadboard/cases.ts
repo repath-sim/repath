@@ -20,8 +20,6 @@ const MM = PITCH / 2.54;
 
 /** An SS-12D00 slide switch: a steel frame, and a knob that goes 2 mm along a slot in it. */
 export const SLIDE = { length: 8.5, width: 3.5, height: 3.5, clear: 0.3, slot: { length: 3.6, width: 1.64 }, knob: { side: 1.5, height: 4 }, travel: 2 };
-/** An SW-520D tilt switch: a can 5.2 mm across and 11.5 mm long, standing on its pins. */
-export const TILT = { radius: 2.6, height: 11.5, clear: 0.3 };
 /** A radial inductor wound on a drum of ferrite, as Bourns' RLB0914. */
 export const DRUM = { radius: 4.35, flange: 3.8, height: 12, clear: 1, legs: 5 };
 /** A crystal's HC-49/U can, on the flange it is welded to. */
@@ -34,13 +32,19 @@ export const LAMP = { radius: 2.85, height: 13.2, clear: 3, legs: 1.27 };
 export const FUSE = { length: 22.5, width: 9.6, height: 11.5, base: 3, wall: 0.8, clip: { from: 5.6, to: 9.4 }, glass: { radius: 2.5, length: 20, cap: 5, axis: 6.4 } };
 /** A film trimmer capacitor, as Vishay's BFC2 808: its middle is off the line of its two rotor legs. */
 export const FILM = { radius: 5, off: 2.5, clear: 0.5, body: 6, stack: 7.4, plate: 3.4, height: 11, shaft: 0.8, head: 1.25, slot: { width: 0.6, depth: 0.7 } };
-/** A TO-220 on its legs: its plastic in front of a steel tab, which is taller. */
+/**
+ * A TO-220 on its legs: its plastic in front of a steel tab, which is taller. By mccsemi.com, TO-220AB Package:
+ * 9.65 to 10.9 mm wide, 3.56 to 5.1 mm deep, 14.2 to 15.9 mm high, 5.8 to 6.9 mm of it over the plastic,
+ * the tab 1.14 to 1.39 mm thick with a hole of 3.3 to 4.3 mm.
+ */
 export const TO220 = { width: 10.16, front: 2, back: -2.5, tab: 1.3, clear: 3.6, plastic: 9.1, height: 15.2, hole: 1.8 };
 /**
  * A SOT-223 on a circuit board that stands on three pins, its face to the front as a TO-220's is. The board
  * is behind the line of its pins, which are soldered up its face; the chip's own legs come down to them.
+ * The chip, by vishay.com/docs/91363/sot223.pdf: 6.3 to 6.7 mm by 3.3 to 3.7 mm, 1.55 to 1.8 mm high, 6.7 to 7.3 mm
+ * from its feet to the end of its tab. The board is 8.6 mm by 12.3 mm, as Abra's MOD-AMS1117-3.3V; others differ.
  */
-export const SOT223 = { board: { width: 9, back: -1.52, face: -0.32, height: 13.8 }, strip: 3.81, pin: 4.6, body: { width: 6.5, front: 1.3, from: 7.5, to: 11 }, lead: { apart: 2.3, wide: 0.7, foot: 6.3 }, tab: { wide: 3, to: 12.7 } };
+export const SOT223 = { board: { width: 8.6, back: -1.52, face: -0.32, height: 14.8 }, strip: 3.81, pin: 4.6, body: { width: 6.5, front: 1.3, from: 8, to: 11.5 }, lead: { apart: 2.3, wide: 0.7, foot: 6.4 }, tab: { wide: 3, to: 13.4 } };
 /** A photoresistor, as Senba's GL5528: a disc with two flat sides, on wires 3 mm apart. */
 export const LDR = { radius: 2.55, flat: 2.15, clear: 3, thick: 2.1, legs: 3, track: { reach: 1.75, step: 0.5, half: 1.15 } };
 /** A bead of epoxy on two wires, as an MF52. */
@@ -49,6 +53,24 @@ export const NTC = { radius: 1.6, clear: 2.5, height: 4.2, legs: 2 };
 export const BPW34_CASE = { along: 4.3, across: 4.65, height: 2, clear: 0.5, die: 3 };
 /** An audio transformer on an EI-14 core, as Xicon's 42TL: the iron stands across the bobbin. */
 export const EI14 = { iron: { length: 15, depth: 4, height: 12.7 }, bobbin: { length: 11, depth: 15, rim: 2.4 }, coil: { length: 10, depth: 11, height: 11.4 }, clear: 0.3 };
+
+/** An active buzzer, TMB12A05: 12 mm across and 9.5 mm high on legs 7.6 mm apart, its sound hole in the middle of its top (electrokit.com, 41037353). */
+export const ACTIVE_BUZZER = { radius: 6, height: 9.5, clear: 0.5, hole: 1, legs: 7.62 };
+/**
+ * A SW-520D tilt switch: 5.2 mm across and 11.5 mm high on legs 2.4 mm apart (rcscomponents.kiev.ua, SW-520D). Its two
+ * balls are off its contacts when it leans by more than 45 degrees: how far it is drawn to lean, away from the reader and so clear of its name.
+ */
+export const TILT = { radius: 2.6, height: 11.5, clear: 2, legs: 2.4, lean: 55 };
+/**
+ * An infrared receiver, as Vishay's TSOP382 (vishay.com/docs/82491/tsop382.pdf): a body 5 mm wide, 2.8 mm deep and 6.95 mm
+ * high, with a lens of 2 mm radius out of its front, 4.8 mm deep with that. Its legs are 1.2 mm from its back.
+ */
+export const RECEIVER = { width: 5, back: -1.2, face: 1.6, height: 6.95, clear: 3, lens: { radius: 2, axis: 4.25 } };
+/**
+ * A DIP switch, as APEM's DS series (docs.rs-online.com/9265/0900766b80e04ded.pdf): 10.16 mm wide, 5.65 mm high and 1.25 mm
+ * more with its sliders, which are 1.4 by 1.6 mm in slots of 3.6 mm and go 2 mm. Its length is by its positions.
+ */
+export const DIP_SWITCH = { over: 1.52, width: 10.16, height: 5.65, clear: 0.5, base: 3.4, slot: { width: 1.6, length: 3.6 }, slider: { width: 1.4, length: 1.6, height: 1.25 }, travel: 2, rows: 7.62 };
 
 /** The room a case takes: convex outlines in its frame, and the heights it is between. */
 export interface Case {
@@ -93,17 +115,39 @@ export const ldrTrack = (): Vec2[] => {
 	}).flat();
 };
 
+/** The half of a disc that is a trimmer's rotor, its straight side through the shaft. */
+export const halfDisc = (radius: number): Vec2[] =>
+	Array.from({ length: 13 }, (_, i) => ({ x: radius * Math.cos((Math.PI * i) / 12), y: radius * Math.sin((Math.PI * i) / 12) }));
+
+/** The half of a receiver's lens that is out of its face, from above. */
+export const receiverLens = (): Vec2[] => halfDisc(RECEIVER.lens.radius).map(({ x, y }) => ({ x, y: y + RECEIVER.face }));
+
+/** How many positions a DIP switch has, by its case: `dip4` or `dip8`. */
+export const dipPositions = (kind: string): number => Number(/^dip(\d+)$/.exec(kind)?.[1] ?? 0);
+export const dipLength = (positions: number): number => positions * 2.54 + DIP_SWITCH.over;
+/** The middle of a position along the switch, and of its slider across it: on is away from whoever reads it. */
+export const dipAt = (positions: number, index: number, on = false): Vec2 => ({ x: (index - (positions - 1) / 2) * 2.54, y: ((on ? -1 : 1) * DIP_SWITCH.travel) / 2 });
+const dipCase = (positions: number): Case => ({ outlines: [oblong(dipLength(positions), DIP_SWITCH.width)], from: DIP_SWITCH.clear, to: DIP_SWITCH.clear + DIP_SWITCH.height + DIP_SWITCH.slider.height });
+
 const slide: Case = { outlines: [oblong(SLIDE.length, SLIDE.width)], from: SLIDE.clear, to: SLIDE.clear + SLIDE.height + SLIDE.knob.height };
 const CASES: Readonly<Record<string, Case>> = {
 	switch: slide,
 	spdt: slide,
-	tilt: { outlines: [ring(TILT.radius)], from: TILT.clear, to: TILT.clear + TILT.height },
 	inductor: { outlines: [ring(DRUM.radius)], from: DRUM.clear, to: DRUM.clear + DRUM.height },
 	ldr: { outlines: [flattened(LDR.radius, LDR.flat)], from: LDR.clear, to: LDR.clear + LDR.thick },
 	thermistor: { outlines: [ring(NTC.radius)], from: NTC.clear, to: NTC.clear + NTC.height },
 	photodiode: { outlines: [oblong(BPW34_CASE.along, BPW34_CASE.across)], from: BPW34_CASE.clear, to: BPW34_CASE.clear + BPW34_CASE.height },
 	crystal: { outlines: [stadium(CAN.length, CAN.width)], from: CAN.clear, to: CAN.clear + CAN.height },
 	buzzer: { outlines: [ring(BUZZER.radius)], from: BUZZER.clear, to: BUZZER.clear + BUZZER.height },
+	tmb12a05: { outlines: [ring(ACTIVE_BUZZER.radius)], from: ACTIVE_BUZZER.clear, to: ACTIVE_BUZZER.clear + ACTIVE_BUZZER.height },
+	tilt: { outlines: [ring(TILT.radius)], from: TILT.clear, to: TILT.clear + TILT.height },
+	irreceiver: {
+		outlines: [block(-RECEIVER.width / 2, RECEIVER.back, RECEIVER.width / 2, RECEIVER.face), receiverLens()],
+		from: RECEIVER.clear,
+		to: RECEIVER.clear + RECEIVER.height
+	},
+	dip4: dipCase(4),
+	dip8: dipCase(8),
 	lamp: { outlines: [ring(LAMP.radius)], from: LAMP.clear, to: LAMP.clear + LAMP.height },
 	fuse: { outlines: [oblong(FUSE.length, FUSE.width)], from: 0, to: FUSE.height },
 	varcap: { outlines: [ring(FILM.radius, { x: 0, y: FILM.off })], from: FILM.clear, to: FILM.height },
@@ -121,9 +165,10 @@ export const caseOf = (kind: string): Case | null => (Object.hasOwn(CASES, kind)
 
 /** Where a case's frame is on the table, and how it is turned, in degrees: by its legs, in its footprint's order. */
 export function casePlace(kind: string, legs: readonly Point[]): { at: Point; angle: number } {
-	// The third leg of a trimmer and the far row of a transformer are across the line of the first.
-	const [first, last] = kind === 'varcap' ? [legs[0], legs[1]] : kind === 'transformer' ? [legs[0], legs[2]] : [legs[0], legs[legs.length - 1]];
-	const over = kind === 'transformer' ? legs : [first, last];
+	const positions = dipPositions(kind);
+	// The third leg of a trimmer and the far row of a transformer or of a DIP switch are across the line of the first.
+	const [first, last] = positions ? [legs[0], legs[positions - 1]] : kind === 'varcap' ? [legs[0], legs[1]] : kind === 'transformer' ? [legs[0], legs[2]] : [legs[0], legs[legs.length - 1]];
+	const over = kind === 'transformer' || positions ? legs : [first, last];
 	return {
 		at: { x: over.reduce((sum, p) => sum + p.x, 0) / over.length, y: over.reduce((sum, p) => sum + p.y, 0) / over.length },
 		angle: (Math.atan2(last.y - first.y, last.x - first.x) * 180) / Math.PI
@@ -146,12 +191,17 @@ export function caseOutlines(kind: string, legs: readonly Point[]): Vec2[][] {
 export interface CaseState {
 	thrown?: boolean;
 	burnt?: boolean;
+	/** A tilt switch leans so far that it is open. */
+	tilted?: boolean;
+	/** Which positions of a DIP switch are on. */
+	on?: readonly boolean[];
 }
 
 /** How a part is with no run. */
-export const atRest = (instance: Instance): CaseState => ({
-	thrown: instance.kind === 'toggle' ? instance.params.state === 'high' : restingContact(instance) === 1
-});
+export const atRest = (instance: Instance): CaseState => caseThrown(instance, instance.kind === 'toggle' ? instance.params.state === 'high' : restingContact(instance) === 1);
+
+/** A part thrown or not: a tilt switch is closed while it stands, and open once it leans. */
+export const caseThrown = (instance: Instance, thrown: boolean): CaseState => (instance.kind === 'tilt' ? { thrown, tilted: !thrown } : { thrown });
 
 /** The parts a click puts over: each has a knob that slides, or tips. */
 export const SLIDES: ReadonlySet<string> = new Set(['switch', 'spdt', 'toggle', 'tilt']);
@@ -173,10 +223,6 @@ export type Mark =
 
 const fill = (points: readonly Vec2[], colour: string): Mark => ({ shape: 'outline', points, fill: colour });
 const line = (points: readonly Vec2[], colour: string, width: number): Mark => ({ shape: 'line', points, colour, width });
-
-/** The half of a disc that is a trimmer's rotor, its straight side through the shaft. */
-export const halfDisc = (radius: number): Vec2[] =>
-	Array.from({ length: 13 }, (_, i) => ({ x: radius * Math.cos((Math.PI * i) / 12), y: radius * Math.sin((Math.PI * i) / 12) }));
 
 /** Where pin 1 and pin 4, the dotted ends of a transformer, are marked on its rim, and which winding is which. */
 export const EI14_DOTS: readonly Vec2[] = [
@@ -202,11 +248,6 @@ export function caseMarks(instance: Instance, state: CaseState = atRest(instance
 				fill(block(x - half, -half, x + half, half), BOARD_COLOURS.mark)
 			];
 		}
-		case 'tilt':
-			// From above, its end while it stands, and its length once it is tipped over.
-			return state.thrown
-				? [fill(ring(TILT.radius), BOARD_COLOURS.chip), fill(ring(0.9), BOARD_COLOURS.mark)]
-				: [fill(block(-TILT.radius, -TILT.radius, TILT.radius, TILT.height - TILT.radius), BOARD_COLOURS.chip)];
 		case 'inductor':
 			return [fill(ring(DRUM.radius), BOARD_COLOURS.copper), fill(ring(DRUM.flange), BOARD_COLOURS.ferrite), fill(ring(1), BOARD_COLOURS.chip)];
 		case 'ldr':
@@ -231,6 +272,42 @@ export function caseMarks(instance: Instance, state: CaseState = atRest(instance
 				line([{ x: -5.2, y: 0 }, { x: -3.6, y: 0 }], BOARD_COLOURS.mark, 0.4),
 				line([{ x: -4.4, y: -0.8 }, { x: -4.4, y: 0.8 }], BOARD_COLOURS.mark, 0.4)
 			];
+		case 'tmb12a05':
+			return [
+				fill(ring(ACTIVE_BUZZER.radius), BOARD_COLOURS.chip),
+				fill(ring(ACTIVE_BUZZER.hole), BOARD_COLOURS.bolt),
+				line([{ x: -4.9, y: 0 }, { x: -3.3, y: 0 }], BOARD_COLOURS.mark, 0.4),
+				line([{ x: -4.1, y: -0.8 }, { x: -4.1, y: 0.8 }], BOARD_COLOURS.mark, 0.4)
+			];
+		case 'tilt': {
+			const out = state.tilted ? -6 : 0;
+			return [
+				...(out ? [fill([...halfDisc(TILT.radius), ...halfDisc(-TILT.radius).map(({ x, y }) => ({ x, y: y + out }))], BOARD_COLOURS.cap)] : []),
+				fill(ring(TILT.radius, { x: 0, y: out }), BOARD_COLOURS.chip),
+				fill(ring(TILT.radius - 0.7, { x: 0, y: out }), BOARD_COLOURS.header)
+			];
+		}
+		case 'irreceiver':
+			return [
+				fill(receiverLens(), BOARD_COLOURS.cap),
+				fill(block(-RECEIVER.width / 2, RECEIVER.back, RECEIVER.width / 2, RECEIVER.face), BOARD_COLOURS.receiver)
+			];
+		case 'dip4':
+		case 'dip8': {
+			const positions = dipPositions(caseKind(instance));
+			const { width, slot, slider } = DIP_SWITCH;
+			const over = ({ x, y }: Vec2, w: number, h: number) => block(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+			const text = (at: Vec2, print: string): Mark => ({ shape: 'text', at, text: print, size: 1.3, colour: BOARD_COLOURS.silk });
+			return [
+				fill(oblong(dipLength(positions), width), BOARD_COLOURS.cover),
+				...Array.from({ length: positions }, (_, i) => [
+					fill(over({ x: dipAt(positions, i).x, y: 0 }, slot.width, slot.length), BOARD_COLOURS.chip),
+					fill(over(dipAt(positions, i, state.on?.[i]), slider.width, slider.length), BOARD_COLOURS.silk),
+					text({ x: dipAt(positions, i).x, y: 3.2 }, String(i + 1))
+				]).flat(),
+				text({ x: dipAt(positions, 0).x + 0.3, y: -3.2 }, 'ON')
+			];
+		}
 		case 'lamp':
 			return [
 				fill(ring(LAMP.radius), BOARD_COLOURS.bulb),
