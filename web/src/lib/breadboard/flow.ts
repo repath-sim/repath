@@ -227,22 +227,48 @@ function reach(from: Point, to: Point, body: PartOutlines | null): Point {
 	return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
 }
 
+/** How a run's dots are drawn at this frame; null where it shows none. */
+function lookOfRun({ animation, frame, scale }: BoardCurrent, run: Run): ReturnType<typeof dotLook> {
+	// Until the envelope exists, the instant's own current stands in.
+	const held = animation.level.get(run.key);
+	return dotLook(held ?? Math.abs(frame.runCurrent.get(run.key) ?? 0), held === undefined ? 1 : (animation.glow.get(run.key) ?? 0), scale);
+}
+
+const phaseOf = ({ animation }: BoardCurrent, run: Run): number => animation.phase.get(run.key) ?? run.follows[0]?.shift ?? 0;
+
 /** Every dot of a board's current at this frame, with the leg it is on. */
-export function currentDots(
-	{ paths, animation, frame, scale }: BoardCurrent,
-	each: (x: number, y: number, radius: number, alpha: number, leg: Leg) => void
-): void {
+export function currentDots(current: BoardCurrent, each: (x: number, y: number, radius: number, alpha: number, leg: Leg) => void): void {
+	const { paths } = current;
 	for (const run of paths.runs) {
-		// Until the envelope exists, the instant's own current stands in.
-		const held = animation.level.get(run.key);
-		const look = dotLook(held ?? Math.abs(frame.runCurrent.get(run.key) ?? 0), held === undefined ? 1 : (animation.glow.get(run.key) ?? 0), scale);
+		const look = lookOfRun(current, run);
 		if (!look) continue;
-		const row = dotRow(run, animation.phase.get(run.key) ?? run.follows[0]?.shift ?? 0, DOT_SPACING);
+		const row = dotRow(run, phaseOf(current, run), DOT_SPACING);
 		for (const piece of run.pieces) {
 			const lead = piece.leg.key.startsWith('i:');
 			pieceDots(run, piece, row, (x, y) => {
 				if (lead || !paths.covered(x, y)) each(x, y, look.radius, look.alpha, piece.leg);
 			});
+		}
+	}
+}
+
+/**
+ * Each leg with current at this frame, for a view that spaces its own dots. A
+ * place `u` along the leg's conductor is at `start + way * u` along its run,
+ * where the dots are at `phase` and every spacing from it.
+ */
+export function currentLegs(
+	current: BoardCurrent,
+	each: (leg: Leg, run: { start: number; way: 1 | -1; phase: number; alpha: number }) => void
+): void {
+	for (const run of current.paths.runs) {
+		const look = lookOfRun(current, run);
+		if (!look) continue;
+		const phase = phaseOf(current, run);
+		for (const { leg, at, length, dx, dy } of run.pieces) {
+			const way = dx * (leg.bx - leg.ax) + dy * (leg.by - leg.ay) < 0 ? -1 : 1;
+			const from = current.paths.stretches.get(leg.key)!.from;
+			each(leg, { start: (way > 0 ? at : at + length) - way * from, way, phase, alpha: look.alpha });
 		}
 	}
 }

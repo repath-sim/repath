@@ -18,7 +18,7 @@ import { BOARD_COLOURS, JUMPER_INK, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
-import { flagSize, probeName } from '../../flags';
+import { probeName, probePlate } from '../../flags';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { INKS } from '../inks';
 import { MARK_INK, capacitorCode, digitLabel, label, markLabel, probePrintName, voltageGlyphs } from '../labels';
@@ -123,8 +123,7 @@ function probe(instance: Instance, { at }: LegPoint, row = 0): Piece[] {
 	const [x, y, z] = at;
 	const ink = instance.params.trace === 'off' ? BOARD_COLOURS.silk : BOARD_COLOURS.probe;
 	const name = probeName(instance);
-	const [w, h] = [1.4 * flagSize(name).w, 1.4 * flagSize(name).h];
-	const [left, far] = [x - 4, z - h / 2 - row * (h + 2)];
+	const { x: left, y: far, w, h } = probePlate(name, { x, y: z }, 1, row);
 	// One stacked behind another has its wire bent back to it.
 	const arm = row > 0 ? [wire([x, y + PROBE.flag, z], [x, y + PROBE.flag, far + h], PROBE.needle, 'metal', BOARD_COLOURS.leg)] : [];
 	return [
