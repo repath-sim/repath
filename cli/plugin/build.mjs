@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { buildEngine } from '../../web/scripts/wasm.mjs';
-import { leaks } from './private.mjs';
+import { removeUnlessClean } from './private.mjs';
 
 const here = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const out = resolve(process.argv[2] ?? here('../dist/plugin'));
@@ -39,9 +39,5 @@ await build({
 	build: { outDir: join(out, 'skills', 'repath', 'scripts') }
 });
 // Before anybody can copy it anywhere: a folder that says who built it is not left behind.
-const said = leaks(out);
-if (said.length > 0) {
-	rmSync(out, { recursive: true, force: true });
-	throw new Error(`The plugin says who built it, so it is not kept:\n${said.join('\n')}`);
-}
+removeUnlessClean(out);
 console.log(`The plugin is in ${out}`);
