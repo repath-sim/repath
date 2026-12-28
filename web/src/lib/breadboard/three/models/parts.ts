@@ -11,6 +11,7 @@ import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance, Point } from '../../../schematic/model';
 import { BAND_INK, resistorBands } from '../../bands';
 import * as bodies from '../../bodies';
+import { isCarried } from '../../carriers';
 import { caseOf } from '../../cases';
 import { flangeOutline } from '../../bodies';
 import { BOARD_COLOURS, JUMPER_INK, lensInk } from '../../colours';
@@ -25,6 +26,7 @@ import { MM, type Vec3 } from '../space';
 import { SHADOW_MARGIN } from './board';
 import { casePieces } from './cases';
 import { chipPieces } from './dip';
+import { carrierPieces } from './carrier';
 import { displayPieces } from './display';
 import { pluggedPieces } from './holder';
 import { leadPath, plugPieces, wireTube } from './jumper';
@@ -739,5 +741,6 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 	}
 	if (caseOf(instance.kind)) return casePieces(instance, legs);
 	if (displayOf(instance.kind)) return displayPieces(instance, legs);
+	if (isCarried(instance.kind)) return carrierPieces(instance, legs);
 	return dipOf(instance.kind) ? chipPieces(instance, legs) : pluggedPieces(instance, legs);
 }

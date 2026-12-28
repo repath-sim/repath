@@ -12,17 +12,18 @@
  */
 
 import { later, listed, sentences } from '../i18n';
-import { chipOf, definitionFor, type Instance, type Schematic } from '../schematic/model';
+import { SUBCIRCUIT_PREFIX, chipOf, definitionFor, type Instance, type Schematic } from '../schematic/model';
 import { shortedWarning, supplyFaults, unpoweredWarning, type SupplyFault } from '../schematic/netlist';
 import { pinKey, type Connectivity } from '../schematic/nets';
 import { formatWithUnit } from '../units';
 import { PITCH, holeAtOffset, holeOffset, railName, stripOf, type Sign, type Side } from './board';
 import { clash, covers } from './bodies';
+import { carrierOf, isCarried } from './carriers';
 import { dipOf, packageOf } from './dip';
 import { displayOf } from './displays';
 import { NO_PIN, footprintFor, legLabel, socketPrint, turnOf } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
-import { circuitBoard, moduleOf } from './modules';
+import { circuitBoard, lookOf, moduleOf } from './modules';
 import { GENERATOR_KIND } from '../schematic/instruments';
 import { needed, unlit } from './needed';
 import { bodiesOn, placeOf } from './room';
@@ -355,6 +356,11 @@ function powers(instance: Instance, pin: string): boolean {
 	if (instance.kind === 'battery' || instance.kind === 'supply' || instance.kind === 'ground') return true;
 	// A generator can feed a rail: that is what its output is for.
 	if (instance.kind === GENERATOR_KIND) return pin === 'OUT';
+	// On a carrier: a source, what comes out of a gate or an op-amp, and whatever is in a subcircuit.
+	if (isCarried(instance.kind)) {
+		const drives = definitionFor(instance).pins.find(({ name }) => name === pin);
+		return drives?.direction === 'out' || (drives?.direction === 'inout' && (instance.kind !== 'opamp' || pin === 'out'));
+	}
 	return boardSources(instance.kind).has(pin);
 }
 
@@ -418,6 +424,8 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 
 	// Shorts: a two-pin part whose pins are one conductor.
 	for (const { part, pins } of placed) {
+		// No current goes through a gate: one with its pins joined is a circuit, if a strange one.
+		if (isCarried(part.kind) && definitionFor(part).pins.every((pin) => pin.domain === 'digital')) continue;
 		const names = definitionFor(part).pins.map((pin) => pin.name);
 		// The compile's warning speaks of a wire, and a board has none.
 		if (names.length > 2) {
@@ -441,7 +449,9 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 					? later('{part} is always closed: a leg of each side is in {where}. Turn it a quarter turn.', { part: part.name, where })
 					: part.kind === 'battery'
 						? later('Both leads of {part} are in {where}. This shorts the battery.', { part: part.name, where })
-						: later('Both legs of {part} are in {where}, so no current goes through it.', { part: part.name, where });
+						: part.kind === 'vsource' || part.kind === 'ccvs'
+							? later('Both legs of {part} are in {where}. This shorts the source.', { part: part.name, where })
+							: later('Both legs of {part} are in {where}, so no current goes through it.', { part: part.name, where });
 			mistakes.push({ id: `short:${part.id}`, message, strips: [shared], marks: [part.id], select: part.id, replaces });
 			continue;
 		}
@@ -509,14 +519,18 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 	for (const { part, pins, air, spare } of placed) {
 		// A Nano off the end of a board is one mistake, not one for each of its pins, and it needs nothing on most of them.
 		const dip = dipOf(part.kind);
-		if (air.length > 0 && (packageOf(part.kind) || circuitBoard(part.kind))) {
+		const carrier = carrierOf(lookOf(part));
+		if (air.length > 0 && (packageOf(part.kind) || circuitBoard(part.kind) || carrier)) {
 			const message = later('{part} has pins in no hole. Move it along the board.', { part: part.name });
 			mistakes.push({ id: `air:${part.id}`, message, strips: [], marks: [part.id], select: part.id });
 			continue;
 		}
 		const inStrips = [...pins.values()].flatMap(({ nodes }) => nodes);
 		if (turnOf(part.kind) === 180 && new Set(inStrips).size < inStrips.length) {
-			const message = later('{part} is not across the channel, so its pins are joined. Put a row of pins on each side.', { part: part.name });
+			const oneRow = carrier?.pins.every(({ y }) => y === carrier.pins[0].y);
+			const message = oneRow
+				? later('{part} has its pins in one rail, so they are joined. Put it in rows a to j.', { part: part.name })
+				: later('{part} is not across the channel, so its pins are joined. Put a row of pins on each side.', { part: part.name });
 			const shared = [...new Set(inStrips.filter((node, i) => inStrips.indexOf(node) !== i))];
 			mistakes.push({ id: `across:${part.id}`, message, strips: shared, marks: [part.id], select: part.id });
 			continue;
@@ -535,7 +549,10 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			const message = later('{leg} is not used. Connect to another leg.', { leg: legName(part, leg) });
 			mistakes.push({ id: `spare:${part.id}:${leg}`, message, strips: [node], marks: [part.id], select: part.id });
 		}
-		const optional = chipOf(part.kind)?.optional ?? [];
+		// An output of a gate need not go anywhere, nor a pin of a subcircuit, whose maker alone knows which are needed.
+		const optional = !carrier
+			? (chipOf(part.kind)?.optional ?? [])
+			: definitionFor(part).pins.flatMap(({ name, direction }) => (direction === 'out' || part.kind.startsWith(SUBCIRCUIT_PREFIX) ? [name] : []));
 		for (const leg of air) {
 			const message = later('{leg} is not plugged in.', { leg: legName(part, leg) });
 			mistakes.push({ id: `air:${part.id}:${leg}`, message, strips: [], marks: [part.id], select: part.id });
@@ -640,9 +657,9 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 		}
 	}
 
-	// A battery whose minus reaches 0 V through no part but itself.
+	// A battery or a voltage source whose minus reaches 0 V through no part but itself.
 	for (const { part, pins } of placed) {
-		if (part.kind !== 'battery' || part.id === board.lowered.reference) continue;
+		if ((part.kind !== 'battery' && part.kind !== 'vsource') || part.id === board.lowered.reference) continue;
 		const minus = connectivity.netOfPin.get(pinKey(part.id, 'minus'));
 		if (minus === undefined) continue;
 		const find = reach(connectivity, board.lowered.schematic, part.id);

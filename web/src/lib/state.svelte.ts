@@ -163,6 +163,8 @@ import {
 	type Placement
 } from './breadboard/lower';
 import { type Footprint, footprintFor, footprintOf } from './breadboard/footprints';
+import { lookOf } from './breadboard/modules';
+import { relaid } from './breadboard/relay';
 import { roomRefusal } from './breadboard/room';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/stored';
 import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
@@ -2787,9 +2789,12 @@ class AppState {
 			this.refuse();
 			return LOCKED_NOTE;
 		}
+		const plugged = this.replugged({ ...instance, params: { ...instance.params, [key]: value } });
+		if (typeof plugged === 'string') return plugged;
 		this.trace.record({ op: 'param', part: instance.name, key, value });
 		this.checkpoint();
 		instance.params[key] = value;
+		if (plugged) this.breadboard = plugged;
 		// Choosing a preset fills the fields in rather than replacing what they
 		// mean. They stay editable afterwards: the preset is where a part starts,
 		// not what it is allowed to be.
@@ -2802,6 +2807,25 @@ class AppState {
 			if (preset) for (const [k, v] of Object.entries(preset)) instance.params[k] = v;
 		}
 		return null;
+	}
+
+	/**
+	 * The board with this part plugged in again, when it has other legs with
+	 * the values it now has, as a gate with an input more: its connections stay.
+	 * Null with nothing to change; a string says why it cannot be.
+	 */
+	private replugged(part: Instance, board: Breadboard | null = this.breadboard): Breadboard | string | null {
+		const placement = board?.placements.find((p) => p.part === part.id);
+		const legs = placement && footprintFor(part)?.legs;
+		if (!board || !legs || (legs.length === Object.keys(placement.legs).length && legs.every(({ name }) => name in placement.legs))) return null;
+		const kept = $state.snapshot(keptBreadboard(this.schematic, board)) as Breadboard;
+		const found = relaid(this.schematic, kept, part, freshId);
+		if (typeof found === 'string') return found;
+		return {
+			...kept,
+			placements: kept.placements.map((p) => (p.part === part.id ? found.placement : p)),
+			jumpers: [...kept.jumpers, ...found.jumpers]
+		};
 	}
 
 	/**
@@ -2820,6 +2844,8 @@ class AppState {
 			this.refuse();
 			return LOCKED_NOTE;
 		}
+		const plugged = this.replugged({ ...instance, params: { ...instance.params, [key]: value } });
+		if (typeof plugged === 'string') return plugged;
 		const step: Step = { op: 'param', part: instance.name, key, value };
 		if (first) {
 			this.trace.record(step);
@@ -2828,6 +2854,7 @@ class AppState {
 			this.trace.amend(step);
 		}
 		instance.params[key] = value;
+		if (plugged) this.breadboard = plugged;
 		return null;
 	}
 
@@ -3019,7 +3046,7 @@ class AppState {
 		if (!part) return null;
 		const refused = this.legsRefusal(part, placement, breadboard);
 		if (refused) return refused;
-		this.trace.record({ op: 'plug', part: part.name, ends: this.legTokens(part.kind, placement), rotation: placement.rotation });
+		this.trace.record({ op: 'plug', part: part.name, ends: this.legTokens(lookOf(part), placement), rotation: placement.rotation });
 		this.checkpoint();
 		const copy = $state.snapshot(placement) as Placement;
 		const at = breadboard.placements.findIndex((p) => p.part === part.id);
@@ -3285,8 +3312,8 @@ class AppState {
 	}
 
 	/** A part's legs as a trace writes them, in its footprint's order. */
-	private legTokens(kind: string, placement: Placement): EndToken[] {
-		return (footprintOf(kind)?.legs ?? []).map((leg) => this.endToken(placement.legs[leg.name]));
+	private legTokens(look: string, placement: Placement): EndToken[] {
+		return (footprintOf(look)?.legs ?? []).map((leg) => this.endToken(placement.legs[leg.name]));
 	}
 
 	/** A part's legs read back from a trace, or why they cannot be. */
@@ -4420,10 +4447,25 @@ class AppState {
 			return { added: [], ids: [], error: later('That definition has no terminals.') };
 		}
 
+		// A definition with other terminals has other legs: what is on the board from it is plugged in again.
+		const earlier = $state.snapshot(existing) as SubcircuitDef[];
+		registerSubcircuits({ ...this.schematic, subcircuits: added });
+		let board: Breadboard | null = null;
+		for (const part of this.breadboard ? this.schematic.instances : []) {
+			if (!added.some(({ id }) => part.kind === SUBCIRCUIT_PREFIX + id)) continue;
+			const next: Breadboard | string | null = this.replugged(part, board ?? this.breadboard);
+			if (typeof next === 'string') {
+				registerSubcircuits({ ...this.schematic, subcircuits: earlier });
+				return { added: [], ids: [], error: next };
+			}
+			board = next ?? board;
+		}
+
 		this.checkpoint();
 		const kept = existing.filter((s) => !added.some((a) => a.id === s.id));
 		this.schematic.subcircuits = [...kept, ...added];
 		registerSubcircuits(this.schematic);
+		if (board) this.breadboard = board;
 		this.trace.record({ op: 'import', source });
 		return { added: added.map((s) => s.name), ids: added.map((s) => s.id) };
 	}

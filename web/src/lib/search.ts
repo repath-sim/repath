@@ -93,17 +93,24 @@ function scoreToken(item: Indexed, token: string): number {
 	return 0;
 }
 
+/** The best a thing that is kept behind can fit: less than a keyword of another, or the start of one. */
+const BEHIND = 39;
+
 /**
  * The items that fit a query, best first; all of them, in order, for an empty one.
  *
  * `fields` is asked once per item and remembered, since a catalog only grows
  * and the query changes on every keystroke. Items are therefore expected to
  * be objects that are not mutated while being searched.
+ *
+ * One that `behind` names comes after all that fit by a name or a keyword,
+ * however well its own name fits.
  */
 export function search<T extends object>(
 	items: readonly T[],
 	query: string,
-	fields: (item: T) => SearchFields
+	fields: (item: T) => SearchFields,
+	behind?: (item: T) => boolean
 ): T[] {
 	const tokens = fold(query).split(/\s+/).filter(Boolean);
 	if (tokens.length === 0) return [...items];
@@ -121,11 +128,12 @@ export function search<T extends object>(
 			indexed = language === 'en' ? [build(english)] : [build(translated(english)), build(english)];
 			cache.set(item, indexed);
 		}
+		const most = behind?.(item) ? BEHIND : null;
 		let score = 0;
 		for (const token of tokens) {
 			const fit = Math.max(...indexed.map((names) => scoreToken(names, token)));
 			if (fit === 0) return;
-			score += fit;
+			score += most ? Math.min(fit, most) : fit;
 		}
 		scored.push({ item, score, order });
 	});

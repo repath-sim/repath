@@ -14,7 +14,7 @@ import { block, darkLight, diagonalChip, diagonalResonator, pinHeader, resetButt
 const PLACES = Array.from({ length: 15 }, (_, i) => -140 + 20 * i);
 
 /** The end of a pin over its pad: 0.64 mm square, in a little solder. */
-function soldered(x: number, z: number): Standing {
+export function soldered(x: number, z: number): Standing {
 	const half = 0.32 * MM;
 	const pad = 5.5;
 	return standing('pin', [x - pad, z - pad, x + pad, z + pad], 0, 1.3 * MM, [

@@ -21,6 +21,10 @@ export const isPrintOnly = (texture: string): boolean => texture === LABELS || t
 /** The texture a board's print is painted to, by the kind of board. */
 export const holderPrint = (kind: string) => `holder-print/${kind}`;
 
+/** The texture a carrier's print is painted to, by all that is on it. */
+export const carrierPrintName = (print: string) => `${CARRIER_PRINT}${print}`;
+export const CARRIER_PRINT = 'carrier-print/';
+
 /** The sheet's side, in pixels, and where each label is on it: left, top, width, height. */
 export const LABEL_SHEET = 1024;
 export const LABEL_BOX = {

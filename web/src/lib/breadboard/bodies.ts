@@ -8,12 +8,13 @@
 import type { Vec2 } from '../canvas/geometry';
 import type { Instance, Point } from '../schematic/model';
 import { PITCH } from './board';
+import { TOGGLE, carrierOf } from './carriers';
 import { caseOf, caseOutlines } from './cases';
 import { diodeCase } from './diode';
 import { packageOf } from './dip';
 import { displayOf } from './displays';
 import { boardPlace } from './footprints';
-import { circuitBoard } from './modules';
+import { circuitBoard, lookOf } from './modules';
 
 /** One millimetre in table units: a pitch is a tenth of an inch. */
 const MM = PITCH / 2.54;
@@ -171,6 +172,14 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 		const display = displayOf(part.kind);
 		const stand = display ? { from: DISPLAY_CLEAR, to: display.height * MM } : { from: DIP.clear, to: DIP.clear + DIP.height };
 		return { outlines: [rect(at, pack.length * MM, pack.width * MM, way)], ...stand };
+	}
+	const carrier = carrierOf(lookOf(part));
+	if (carrier) {
+		const { at, rotation } = boardPlace(legs);
+		const { x, y, w, h } = carrier.board;
+		const turn = rotation === 180 ? -1 : 1;
+		const high = part.kind === 'toggle' ? TOGGLE.body.height + TOGGLE.knob.height : 1.3 * MM;
+		return { outlines: [rect({ x: at.x + turn * (x + w / 2), y: at.y + turn * (y + h / 2) }, w, h)], from: 2.5 * MM, to: 4.1 * MM + high };
 	}
 	const over = circuitBoard(part.kind)?.over;
 	if (!over) return null;

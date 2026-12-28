@@ -59,9 +59,11 @@
 	let moving = 0;
 
 	const table = $derived(app.breadboard ? layTable(app.schematic, app.breadboard) : null);
-	const scene = $derived(
-		app.breadboard && table ? boardScene({ schematic: app.schematic, breadboard: app.breadboard, table }) : null
-	);
+	const scene = $derived.by(() => {
+		// The symbols printed on the carriers are in it.
+		void app.symbolStandard;
+		return app.breadboard && table ? boardScene({ schematic: app.schematic, breadboard: app.breadboard, table }) : null;
+	});
 
 	const compiled = $derived(app.compiledBreadboard);
 	let theme = $state.raw<Theme | null>(null);

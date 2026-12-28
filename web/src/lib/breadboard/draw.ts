@@ -39,6 +39,8 @@ import type { MeterReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, lampInk } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
+import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
+import { paintCarrierPrint } from './carrier-print';
 import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, onCase } from './cases';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
@@ -496,6 +498,7 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 			return drawTo92(painter, instance, instance.kind.toUpperCase(), legs, fault);
 	}
 	if (caseOf(instance.kind)) return drawCase(painter, instance, legs, fault);
+	if (isCarried(instance.kind)) return drawCarrier(painter, instance, legs, fault);
 	const display = displayOf(instance.kind);
 	if (display) return drawDisplay(painter, instance, display, legs, fault);
 	const dip = dipOf(instance.kind);
@@ -624,6 +627,29 @@ function drawPlugged(painter: Painter, instance: Instance, legs: readonly Point[
 	const title = shape.art.print[0];
 	const place = transformPoint(title.x, title.y + 0.9 * PITCH, rotation, false);
 	drawName(painter, instance.name, { x: at.x + place.x, y: at.y + place.y }, BOARD_COLOURS.silk);
+}
+
+/** A carrier on its pins: its board covers the holes under it, and what is printed on it is the right way up. */
+function drawCarrier(painter: Painter, instance: Instance, legs: readonly Point[], fault: string | null, high = atRest(instance).thrown ?? false): void {
+	const carrier = carrierOf(lookOf(instance));
+	if (!carrier) return;
+	const { board } = carrier;
+	const { at, rotation } = boardPlace(legs);
+	painter.transformed(at, rotation, () => {
+		painter.rect(board, { color: BOARD_COLOURS.carrier }, { color: fault ?? '#1f2640', width: fault ? 2 : 1 });
+		if (instance.kind !== 'toggle') return;
+		const { x, y, body, knob } = TOGGLE;
+		const block = (middle: number, w: number, h: number, color: string) => painter.rect({ x: middle - w / 2, y: y - h / 2, w, h }, { color });
+		block(x, body.w, body.h, BOARD_COLOURS.shell);
+		block(x, body.w - 12, knob.h + 2, BOARD_COLOURS.chip);
+		block(x + knobAt(high), knob.w, knob.h, BOARD_COLOURS.knob);
+	});
+	for (const leg of legs) painter.circle(leg, 3, { color: BOARD_COLOURS.leg });
+	paintCarrierPrint(painter, instance, at, rotation, 15);
+	const { x, y, w, h } = pluggedBounds(board, legs);
+	// Between two rows of holes, below it.
+	const row = Math.max(...legs.map((leg) => leg.y));
+	drawName(painter, instance.name, { x: x + w / 2, y: row + (Math.ceil((y + h - row) / PITCH - 0.3) + 0.5) * PITCH });
 }
 
 /** The box over a plugged board, its USB socket too. */
@@ -905,7 +931,7 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 	}
 	const pack = packageOf(instance.kind);
 	if (pack) return boxBody(around([{ x: -pack.length / 2, y: -pack.width / 2 }, { x: pack.length / 2, y: pack.width / 2 }].map((p) => turnedAbout(boardPlace(legs), p.x * MM, p.y * MM)), 0));
-	const plugged = circuitBoard(instance.kind)?.body;
+	const plugged = carrierOf(lookOf(instance))?.board ?? circuitBoard(instance.kind)?.body;
 	return plugged ? boxBody(pluggedBounds(plugged, legs)) : null;
 }
 
@@ -1064,6 +1090,12 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		if (instance && caseOf(instance.kind)) {
 			const legs = legPoints(view.table, placement, instance);
 			if (legs) drawLiveCase(painter, view, live, instance, legs);
+			continue;
+		}
+		if (instance?.kind === 'toggle') {
+			const legs = legPoints(view.table, placement, instance);
+			const high = live.pressed.has(instance.id);
+			if (legs && high !== atRest(instance).thrown) drawCarrier(painter, instance, legs, partMark(view, instance.id), high);
 			continue;
 		}
 		const display = instance && displayOf(instance.kind);

@@ -68,7 +68,7 @@ export interface Lowered {
 	ties: Tie[];
 	/** Every hole and socket, by `holeKey`, and the point it is lowered to: not where it is drawn. */
 	holes: Map<string, Point>;
-	/** The battery whose minus is the 0 V reference, when the lowering had to choose one. */
+	/** The battery or the source whose minus is the 0 V reference, when the lowering had to choose one. */
 	reference: string | null;
 }
 
@@ -153,13 +153,12 @@ export function lowerBreadboard(schematic: Schematic, breadboard: Breadboard): L
 	// is wherever the black probe goes. An Uno's GND already is one. Without
 	// one, the first battery placed has its minus made 0 V, by a ground symbol
 	// that exists only here, so the same battery on a schematic still needs
-	// a ground drawn. One whose loop never reaches it floats, and is refused
-	// as on the schematic.
+	// a ground drawn. With no battery it is a source on a carrier. One whose
+	// loop never reaches it floats, and is refused as on the schematic.
 	let reference: string | null = null;
 	if (!instances.some(isReference)) {
-		const battery = breadboard.placements
-			.map((placement) => parked.get(placement.part))
-			.find((part) => part?.kind === 'battery');
+		const placed = breadboard.placements.map((placement) => parked.get(placement.part));
+		const battery = ['battery', 'vsource', 'isource'].map((kind) => placed.find((part) => part?.kind === kind)).find(Boolean);
 		if (battery) {
 			const ground: Instance = {
 				id: LOWERED_GROUND,
