@@ -40,7 +40,7 @@ the same Uno pin: one lamp comes fully on and the other stays dim.
 
 **The presets of the 7805 and its family now set the current limit too**, so a
 part that was a 78L05 goes back to 1.5 A.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#246](https://github.com/repath-sim/repath/pull/246))
 
 ### 28 December 2026 — A circuit of thousands of parts no longer holds up an agent
 
