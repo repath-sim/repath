@@ -62,6 +62,19 @@ the run goes on at speed until it holds. It made the run some 600 times slower.
 A condition with a sum or `&&`, on a local variable, or with a hit number is
 still checked stop by stop, and the panel says when that slows the run.
 
+### 28 December 2026 — The currents at a node add up on fast edges
+
+**The current of a capacitor, a diode or a transistor is the current at that
+instant**, no longer its average over the step before it. On a fast edge the two
+could be far apart: in the *CMOS inverter* example the two drains, which are one
+wire, read up to 13 mA apart on a peak of 21 mA, and in the RC filters the
+capacitor lagged its resistor by 12 %. Now they agree.
+
+Voltages are the same as before, and so is what burns and when. On a few edges,
+zoomed to nanoseconds, a current can look fuzzy: that is the step size of the
+simulation, which the average used to hide.
+([#263](https://github.com/repath-sim/repath/pull/263))
+
 ### 28 December 2026 — A serial plotter
 
 **Plot**, beside a board's serial monitor, draws the numbers the sketch prints as

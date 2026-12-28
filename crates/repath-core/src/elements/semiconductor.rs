@@ -314,22 +314,21 @@ impl ChargeBranch {
         }
     }
 
-    /// What this branch carried over the step just taken.
+    /// The current in this branch at the accepted timepoint: the one the stamp
+    /// solved, so it adds up with every other current at that instant.
     ///
-    /// The mean, `Δq/Δt`, and not the companion model's endpoint value — which
-    /// is the same number the stamp uses and is useless to look at. With the
-    /// voltage settled, the trapezoidal rule gives `i = −i_prev`: an oscillation
-    /// that alternates every timestep and never damps, because nothing is
-    /// exciting it. It is a property of the integrator, not of the circuit, and
-    /// it is invisible on a voltage and unmissable on a current — a gate that had
-    /// finished charging showed microamps swapping direction every step, and the
-    /// drawing animated that as dots jittering back and forth along a wire
-    /// carrying nothing.
-    ///
-    /// The mean over the step is what actually crossed the capacitance, cannot
-    /// ring by construction, and is what a meter with any averaging at all would
-    /// read.
+    /// The mean over the step, `Δq/Δt`, does not. It is half a step's change away
+    /// from them, which on a fast edge had the two drains of an inverter
+    /// disagreeing by 62 % of their peak. The price is that where the trapezoidal
+    /// rule rings, a probe shows it until the solver damps the branch with a
+    /// backward Euler step, whose current is its mean.
     fn current(&self) -> f64 {
+        self.i_prev
+    }
+
+    /// What crossed the capacitance over the step just taken, `Δq/Δt`: the
+    /// figure to integrate, as the heat in a junction is.
+    fn carried(&self) -> f64 {
         self.i_mean
     }
 
@@ -350,6 +349,7 @@ impl ChargeBranch {
             self.ring.push(self.v_prev, v, ctx.scale());
         } else {
             self.i_mean = 0.0;
+            self.i_prev = 0.0;
         }
         self.q = q;
         self.v_prev = v;
@@ -849,6 +849,30 @@ impl Diode {
         }
         (id, gd)
     }
+
+    /// Conduction at `x`, with `charge` for what the capacitive branch carries.
+    fn through(&self, x: &[f64], charge: f64) -> f64 {
+        if self.blown_at.is_some() {
+            return 0.0;
+        }
+        // The junction's own voltage, not the terminals'. With a bulk resistance
+        // the two differ by whatever it is dropping, and putting the terminal
+        // voltage into an exponential turns five millivolts of difference into
+        // eleven percent of the answer — an LED reported as carrying 10.5 mA while
+        // the circuit around it was solved, correctly, for 9.5.
+        let vd = if self.model.rs > 0.0 {
+            self.v_prev_iter
+        } else {
+            let vp = node_index(self.p).map_or(0.0, |i| x[i]);
+            let vm = node_index(self.m).map_or(0.0, |i| x[i]);
+            vp - vm
+        };
+        // Both branches. The charge leaving a junction that has just been reversed
+        // is most of what flows through it for that moment, and reporting only the
+        // conduction term hid reverse recovery from every probe and every trace
+        // while the solver was modelling it perfectly well.
+        self.evaluate(vd).0 + charge
+    }
 }
 
 impl Element for Diode {
@@ -991,7 +1015,9 @@ impl Element for Diode {
     /// Only accepted timepoints get here, so a step the solver tried and threw away
     /// contributes nothing.
     fn accept(&mut self, ctx: &AcceptCtx) {
-        let current = self.current(ctx.x).unwrap_or(0.0);
+        // With the charge that crossed over the step, not the current at its
+        // end: heat is a sum over time.
+        let current = self.through(ctx.x, self.charge.carried());
 
         if let Some(rated) = self.model.rated
             && self.blown_at.is_none()
@@ -1083,33 +1109,7 @@ impl Element for Diode {
     }
 
     fn current(&self, x: &[f64]) -> Option<f64> {
-        if self.blown_at.is_some() {
-            return Some(0.0);
-        }
-        // The junction's own voltage, not the terminals'. With a bulk resistance
-        // the two differ by whatever it is dropping, and putting the terminal
-        // voltage into an exponential turns five millivolts of difference into
-        // eleven percent of the answer — an LED reported as carrying 10.5 mA while
-        // the circuit around it was solved, correctly, for 9.5.
-        let vd = if self.model.rs > 0.0 {
-            self.v_prev_iter
-        } else {
-            let vp = node_index(self.p).map_or(0.0, |i| x[i]);
-            let vm = node_index(self.m).map_or(0.0, |i| x[i]);
-            vp - vm
-        };
-        // Both branches. The charge leaving a junction that has just been reversed
-        // is most of what flows through it for that moment, and reporting only the
-        // conduction term hid reverse recovery from every probe and every trace
-        // while the solver was modelling it perfectly well.
-        //
-        // The mean the branch carried, and not the companion model's endpoint
-        // value, for the reason written out on `ChargeBranch::current`: with the
-        // voltage settled the trapezoidal rule leaves that endpoint alternating
-        // every timestep and never damping. It is the same choice every other
-        // device here makes, and the diode was the one still reading the figure
-        // the rest of them exist to avoid.
-        Some(self.evaluate(vd).0 + self.charge.current())
+        Some(self.through(x, self.charge.current()))
     }
 
     fn is_ringing(&self) -> bool {
