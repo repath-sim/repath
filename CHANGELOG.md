@@ -23,7 +23,7 @@ A breakpoint can now have a condition, as `i == 3 && D13`, and a hit number to
 stop from. A list of watches shows variables, registers, pins and sums of them,
 and any global, pin or port register can stop the run when it changes. The stopped
 chip also shows each peripheral register bit by bit, its RAM and EEPROM in hex,
-and how much RAM the stack and the heap have taken.
+and how much RAM the stack and the heap have taken. ([#242](https://github.com/repath-sim/repath/pull/242))
 
 ### 28 December 2026 — A bench power supply
 
