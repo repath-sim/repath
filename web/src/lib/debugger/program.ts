@@ -410,6 +410,11 @@ export class Program {
 		}
 	}
 
+	/** The line of the sketch the instruction at a byte address is of, or 0. */
+	lineOf(address: number): number {
+		return [...(this.spotAt(address)?.spot.lines ?? [])].reverse().find((line) => line) ?? 0;
+	}
+
 	/** The start of the instruction that a byte address is in. */
 	instruction(address: number): number {
 		return this.spotAt(address)?.spot.address ?? address;

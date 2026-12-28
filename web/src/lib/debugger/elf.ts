@@ -69,7 +69,7 @@ export class Reader {
 const latin = (bytes: Uint8Array) => String.fromCharCode(...bytes);
 
 /** The sections of a 32-bit little-endian AVR ELF file, by name. */
-export function sections(file: Uint8Array): Map<string, { address: number; bytes: Uint8Array }> {
+export function sections(file: Uint8Array): Map<string, { address: number; size: number; bytes: Uint8Array }> {
 	const head = new Reader(file);
 	if (file.length < 52 || head.u32() !== 0x464c457f || head.u8() !== 1 || head.u8() !== 1) {
 		throw new Error('Not a 32-bit little-endian ELF file.');
@@ -86,7 +86,7 @@ export function sections(file: Uint8Array): Map<string, { address: number; bytes
 		r.at += 4;
 		const [address, offset, length] = [r.u32(), r.u32(), r.u32()];
 		// A section with no contents in the file, as .bss, says so by its type.
-		return { name, address, bytes: type === 8 ? new Uint8Array() : file.subarray(offset, offset + length) };
+		return { name, address, size: length, bytes: type === 8 ? new Uint8Array() : file.subarray(offset, offset + length) };
 	});
 	return new Map(headers.map(({ name, ...section }) => [new Reader(headers[names].bytes, name).text(), section]));
 }
@@ -179,6 +179,20 @@ export interface Row {
 	line: number;
 	/** The end of a stretch of code: `address` is the first past it, and has no line. */
 	end: boolean;
+}
+
+/** The address the linker gave a name, or undefined. */
+export function symbol(file: Uint8Array, name: string): number | undefined {
+	const all = sections(file);
+	const [table, names] = [all.get('.symtab')?.bytes, all.get('.strtab')?.bytes];
+	if (!table || !names) return undefined;
+	// Sixteen bytes to an entry: where its name is, then its value.
+	const entries = new Reader(table);
+	for (let at = 0; at + 16 <= table.length; at += 16) {
+		entries.at = at;
+		const offset = entries.u32();
+		if (new Reader(names, offset).text() === name) return entries.u32();
+	}
 }
 
 export interface Debug {

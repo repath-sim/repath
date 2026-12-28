@@ -6459,7 +6459,8 @@ class AppState {
 					},
 					rate: () => this.playbackRate,
 					watched: () => this.watchedSignals(),
-					decoded: () => this.decodedSignals()
+					decoded: () => this.decodedSignals(),
+					passes: () => this.debugger?.passes() ?? false
 				});
 				this.acquiring = acquiring;
 				this.capture = acquiring.capture;
