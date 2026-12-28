@@ -5,6 +5,7 @@
 	import Breadboard from '$lib/components/Breadboard.svelte';
 	import BoardSchematic from '$lib/components/BoardSchematic.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
+	import SelectionBar from '$lib/components/SelectionBar.svelte';
 	import Scope from '$lib/components/Scope.svelte';
 	import Toolbar from '$lib/components/toolbar/Toolbar.svelte';
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
@@ -30,15 +31,24 @@
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
 	import { decodeCircuit, shareUrl } from '$lib/share';
 	import { app } from '$lib/state.svelte';
+	import type { Point } from '$lib/schematic/model';
 	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import { makeBreadboardAndReport } from '$lib/document';
 	import { CircuitBoard, LoaderCircle } from '@lucide/svelte';
 	import { DRAWER_QUERY, drawerClosed } from '$lib/drawers';
 
-	let schematic = $state<{ fitToContent(): void } | null>(null);
+	let schematic = $state<{ fitToContent(): void; viewCentre?(): Point | undefined; revealSelection?(): void } | null>(null);
 
 	/** The board in 3D, while it is the one shown: it frames the board, and takes the camera presets. */
-	let stage3d = $state<{ fitToContent(): void; preset(preset: 'top' | 'angle' | 'low' | 'fit'): void } | null>(null);
+	let stage3d = $state<{ fitToContent(): void; viewCentre(): Point | undefined; preset(preset: 'top' | 'angle' | 'low' | 'fit'): void } | null>(null);
+
+	/** A paste with no cursor to say where: the copy ends up in view. */
+	function pasteByTouch() {
+		// A board takes the nearest free place to where it is looked at. A drawing
+		// joins what it lands on, so it pastes beside the original and is gone to.
+		app.paste(app.onBoard ? (stage3d ?? schematic)?.viewCentre?.() : undefined);
+		if (!app.onBoard) schematic?.revealSelection?.();
+	}
 	/**
 	 * Whether the 3D board is the one drawn. It is asked for only when a board
 	 * is to be shown in 3D; the flat board is shown while it is on its way, and
@@ -560,6 +570,7 @@
 					{t('Making the breadboard…')}
 				</div>
 			{/if}
+			<SelectionBar paste={pasteByTouch} />
 		</section>
 		<aside class="right" class:open={panel === 'details'} inert={drawerClosed(narrow, panel, 'details')}>
 			<Inspector />
@@ -622,6 +633,9 @@
 		>
 			{t('Delete')}
 		</Button>
+		{#if app.hasClipboard}
+			<Button size="touch" disabled={app.locked || app.viewOnly} onclick={pasteByTouch}>{t('Paste')}</Button>
+		{/if}
 		<span class="flex-1"></span>
 		<Button size="touch" onclick={() => schematic?.fitToContent()} title={t('Fit circuit to screen')}>{t('Fit')}</Button>
 		<Button

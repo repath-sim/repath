@@ -727,6 +727,15 @@
 		editor?.fit();
 	}
 
+	/** Bring the selection into view if none of it is there. */
+	export function revealSelection() {
+		const picked = app.selectedInstances;
+		if (!editor || picked.length === 0) return;
+		const view = editor.visibleBounds;
+		const seen = picked.some((i) => i.x >= view.x && i.x <= view.x + view.w && i.y >= view.y && i.y <= view.y + view.h);
+		if (!seen) editor.centreOn({ x: picked[0].x, y: picked[0].y });
+	}
+
 	/** Input types that take typing, as opposed to a click (a checkbox, a slider). */
 	const TYPED = /^(text|search|email|url|tel|password|number|date|datetime-local|month|time|week)$/;
 

@@ -386,6 +386,12 @@
 		editor?.fit();
 	}
 
+	/** The point of the table in the middle of the view: where a paste with no cursor goes. */
+	export function viewCentre(): Point | undefined {
+		const view = editor?.visibleBounds;
+		return view && { x: view.x + view.w / 2, y: view.y + view.h / 2 };
+	}
+
 	/** Whether keys pressed now are somebody typing into a field. */
 	function typingInto(target: HTMLElement | null): boolean {
 		if (!target) return false;

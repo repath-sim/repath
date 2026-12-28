@@ -86,6 +86,12 @@ export interface PointerOwner {
 /** Screen pixels of movement before a click becomes a drag. */
 const DRAG_THRESHOLD = 3;
 
+/** How long a finger rests before it is a long press, in milliseconds. */
+const LONG_PRESS_MS = 500;
+
+/** Screen pixels a resting finger may wander and still be resting. */
+const LONG_PRESS_SLOP = 10;
+
 /** How much nearer one unit of the wheel's travel goes, as a power of e. */
 const WHEEL_RATE = 0.0015;
 
@@ -132,7 +138,12 @@ export class Pointers {
 		 * where it landed, at which point the tool gets the tap it was owed.
 		 */
 		deferred: PointerEvent | null;
+		/** The press was taken as a long press: nothing more of it is anyone's. */
+		spent: boolean;
 	} | null = null;
+
+	/** Runs out while a finger rests where it landed. */
+	private resting: ReturnType<typeof setTimeout> | null = null;
 
 	/** Fingers on the element, by pointer id, in CSS pixels. */
 	private touches = new Map<number, Vec2>();
@@ -163,6 +174,7 @@ export class Pointers {
 		element.removeEventListener('lostpointercapture', this.onLostCapture);
 		element.removeEventListener('wheel', this.onWheel);
 		element.removeEventListener('contextmenu', this.onContextMenu);
+		this.stopResting();
 	}
 
 	/**
@@ -174,8 +186,26 @@ export class Pointers {
 		return gesture !== null && !gesture.panning && !gesture.orbiting && !gesture.deferred;
 	}
 
+	private stopResting(): void {
+		if (this.resting !== null) clearTimeout(this.resting);
+		this.resting = null;
+	}
+
+	/** Offer the tool a finger that has stayed where it landed. A tool that takes it is done with the press. */
+	private rested(event: PointerEvent): void {
+		this.resting = null;
+		const gesture = this.gesture;
+		const tool = this.owner.tool();
+		if (!gesture || gesture.orbiting || !tool?.longPress) return;
+		if (!tool.longPress(this.toPointer(event, gesture.pressScreen), this.owner.context())) return;
+		gesture.spent = true;
+		gesture.panning = false;
+		gesture.deferred = null;
+	}
+
 	/** The gesture is over. */
 	private end(): void {
+		this.stopResting();
 		this.gesture = null;
 		this.owner.gestureEnded?.();
 	}
@@ -284,9 +314,12 @@ export class Pointers {
 			panning,
 			orbiting,
 			then: claim === 'hold-orbit' ? 'orbit' : 'pan',
-			deferred: deferred ? event : null
+			deferred: deferred ? event : null,
+			spent: false
 		};
 		this.capture(event.pointerId, true);
+		this.stopResting();
+		if (this.touching && !panning && !orbiting) this.resting = setTimeout(() => this.rested(event), LONG_PRESS_MS);
 
 		if (panning || orbiting) {
 			this.owner.setCursor('grabbing');
@@ -321,6 +354,11 @@ export class Pointers {
 			return;
 		}
 		if (this.touching) this.touches.set(event.pointerId, screen);
+
+		if (gesture?.spent) return;
+		if (gesture && this.resting !== null && Math.hypot(screen.x - gesture.pressScreen.x, screen.y - gesture.pressScreen.y) > LONG_PRESS_SLOP) {
+			this.stopResting();
+		}
 
 		if (gesture?.deferred) {
 			const moved = Math.hypot(screen.x - gesture.pressScreen.x, screen.y - gesture.pressScreen.y);
@@ -382,6 +420,7 @@ export class Pointers {
 		}
 		// A finger left over from a pinch, or a third one, has no gesture.
 		if (!gesture) return;
+		if (gesture.spent) return this.end();
 
 		if (gesture.deferred) {
 			// Lifted where it landed: a tap, which the tool now gets as the press
@@ -414,6 +453,7 @@ export class Pointers {
 		const gesture = this.gesture;
 		if (!gesture || event.pointerId !== gesture.pointerId) return;
 		this.end();
+		if (gesture.spent) return;
 		if (gesture.panning || gesture.orbiting) this.owner.setCursor(this.owner.tool()?.cursor ?? null);
 		else if (!gesture.deferred) this.owner.tool()?.cancel?.(this.owner.context());
 	};

@@ -462,6 +462,15 @@ all, by whole holes, and so do the arrow keys, five with Shift. A move is taken
 only where every leg has a free hole, no body meets another and no strip gets
 two legs it did not have; else it says which hole or part is in the way.
 
+A finger has no Shift and no box, since a finger on empty table moves the view.
+A long press on a part, a jumper or bare table starts picking several: a tap
+then adds or takes out, a drag on one that is picked moves them all, and a tap
+on nothing changes nothing. A bar over the view counts them and has Copy,
+Paste, Duplicate, Delete and Done. A press on a hole is left alone, because a
+finger that rests there is about to run a jumper. The drawing does the same,
+and pins and labels are not taken hold of while picking. A paste made with a
+button goes to the free place nearest the middle of the view.
+
 **Copy and paste.** Copy takes the parts, their values and groups, and the
 jumpers among them, with a board's contents when the board is what is selected.
 Paste puts them at the nearest offset to where they were, or to the pointer,

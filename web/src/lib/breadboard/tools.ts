@@ -140,7 +140,8 @@ type Gesture =
 	| { mode: 'turn'; part: string; key: string; from: number; y: number; min: number; max: number; first: boolean }
 	| { mode: 'press' }
 	/** Several held together: `on` is the one pressed, selected by itself if nothing is dragged. */
-	| { mode: 'group'; on: string; from: Point; by: Shift }
+	/** `had`: picked before this press, so that a tap on it takes it out. */
+	| { mode: 'group'; on: string; from: Point; by: Shift; had?: boolean }
 	/** A box dragged out: what is in it is selected, besides what already is when `more`. */
 	| { mode: 'box'; from: Point; to: Point; more: boolean };
 
@@ -310,10 +311,19 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			const hole = app.tool.mode === 'wire' ? holeAt(board.table, board.breadboard, pointer.world) : null;
 			const under: Pick | null = hole ? { kind: 'hole', end: hole } : pick(board, pointer, ctx);
 			const id = idOf(under);
-			if (additive(pointer) && app.tool.mode !== 'wire') {
+			if (app.selecting && id) {
+				// A tap adds or takes out, a drag moves them all. Taken out on the
+				// release, so that the drag does not leave behind what it started on.
+				const had = app.selection.includes(id);
+				if (!had) app.toggleSelected(id);
+				gesture = { mode: 'group', on: id, from: pointer.world, by: { col: 0, row: 0 }, had };
+				return ctx.invalidate('overlay');
+			}
+			if ((additive(pointer) || app.selecting) && app.tool.mode !== 'wire') {
 				// Shift adds what is clicked, or what a box dragged from anywhere takes in.
 				if (id) app.toggleSelected(id);
-				else gesture = { mode: 'box', from: pointer.world, to: pointer.world, more: true };
+				// A finger that lands on nothing while picking has only missed.
+				else if (!isTouch(pointer)) gesture = { mode: 'box', from: pointer.world, to: pointer.world, more: true };
 				return ctx.invalidate('overlay');
 			}
 			if (!under) {
@@ -467,9 +477,13 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 					if (done.preview) say(app.plug(done.preview));
 					break;
 				case 'group':
+					if (moved) say(app.moveOnBoard(done.by));
+					// While picking several, a tap on one that is picked takes it out.
+					else if (app.selecting) {
+						if (done.had) app.toggleSelected(done.on);
+					}
 					// A click on one of several is a click on it.
-					if (!moved) app.selection = app.withGroups([done.on]);
-					else say(app.moveOnBoard(done.by));
+					else app.selection = app.withGroups([done.on]);
 					break;
 				case 'box': {
 					if (!moved) break;
@@ -501,6 +515,19 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		cancel(ctx) {
 			if (gesture.mode === 'press') app.releaseButton();
 			reset(ctx);
+		},
+
+		// A finger that stays put on a part, a jumper or bare table starts
+		// selecting several. On a hole it is about to draw a jumper.
+		longPress(pointer, ctx) {
+			const board = current(source);
+			if (!board || app.selecting || app.locked || app.viewOnly || app.tool.mode !== 'select') return false;
+			const under = pick(board, pointer, ctx);
+			const id = idOf(under);
+			if (under && !id) return false;
+			reset(ctx);
+			app.startSelecting(id ?? undefined);
+			return true;
 		},
 
 		pointerLeave(ctx) {

@@ -33,6 +33,11 @@ round.
 **Export as SVG works on a board.** It saves the schematic drawn from the board,
 and leaves the board as it is.
 
+**A finger can pick several**, on a board and on a drawing. Press and hold a
+part, then tap others to add or take them out, and drag one to move them all. A
+bar over the view copies, pastes, duplicates and deletes them, and the phone's
+row of buttons has Paste once something is copied.
+
 ### 28 December 2026 — Copy and move parts on a breadboard
 
 **Copy, cut, paste and duplicate work on a board.** The jumpers between the

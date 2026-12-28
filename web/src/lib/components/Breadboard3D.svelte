@@ -313,6 +313,11 @@
 		preset('fit');
 	}
 
+	/** The point of the table in the middle of the view: where a paste with no cursor goes. */
+	export function viewCentre(): Point | undefined {
+		return (host && unproject({ x: host.clientWidth / 2, y: host.clientHeight / 2 })) ?? undefined;
+	}
+
 	$effect(() => {
 		if (!host || !canvas) return;
 		let created: Stage;

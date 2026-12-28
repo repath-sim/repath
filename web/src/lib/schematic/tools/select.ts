@@ -338,6 +338,18 @@ export function createSelectTool(): Tool {
 			abandon(ctx);
 		},
 
+		// A finger that stays put starts selecting several. A wire, a knob, a
+		// held button and a label are each something a resting finger is doing.
+		longPress(pointer, ctx) {
+			if (app.selecting || app.locked || app.viewOnly) return false;
+			if (mode !== 'idle' && mode !== 'move') return false;
+			const item = ctx.scene.top(pointer.world, ctx.tolerance);
+			abandon(ctx);
+			app.startSelecting(item?.id);
+			ctx.invalidate('schematic', 'overlay');
+			return true;
+		},
+
 		deactivate(ctx) {
 			// Switching tools with the pointer still down: settle the drag where it
 			// is rather than walking away from it. The geometry on screen is already
@@ -382,7 +394,8 @@ export function createSelectTool(): Tool {
 			}
 
 			// A pin under the cursor means the gesture is a connection, not a move.
-			const pin = pinUnder(pointer, ctx);
+			// While several are being picked a tap is only ever a pick.
+			const pin = app.selecting ? null : pinUnder(pointer, ctx);
 			if (pin) {
 				mode = 'wire';
 				wireFrom = { x: pin.x, y: pin.y };
@@ -415,7 +428,7 @@ export function createSelectTool(): Tool {
 					return;
 				}
 				const wasSelected = whole.every((id) => app.selection.includes(id));
-				if (extending(pointer)) {
+				if (extending(pointer) || app.selecting) {
 					const leaving = new Set(whole);
 					app.selection = wasSelected
 						? app.selection.filter((id) => !leaving.has(id))
@@ -443,7 +456,7 @@ export function createSelectTool(): Tool {
 				(world) => ctx.viewport.toScreen(world),
 				ctx.viewport.scale
 			);
-			if (printed && !extending(pointer)) {
+			if (printed && !extending(pointer) && !app.selecting) {
 				const { instance, label } = printed;
 				if (!app.selection.includes(instance.id)) app.selection = [instance.id];
 				if (pointer.detail >= 2 && (label.slot === 'name' || editableValue(instance))) {
@@ -474,7 +487,7 @@ export function createSelectTool(): Tool {
 			if (item) {
 				// A double click on a box goes inside it: the box is the one part
 				// whose insides are a drawing, and this is how a drawing is opened.
-				if (pointer.detail >= 2) {
+				if (pointer.detail >= 2 && !app.selecting) {
 					const part = app.schematic.instances.find((i) => i.id === item.id);
 					const block = part && blockOf(app.schematic, part.kind);
 					if (block) {
@@ -487,7 +500,10 @@ export function createSelectTool(): Tool {
 				pressedId = item.id;
 				pressedWasSelected = app.selection.includes(item.id);
 
-				if (extending(pointer)) {
+				if (app.selecting) {
+					// Taken out on the release, so that a drag from it moves them all.
+					if (!pressedWasSelected) app.toggleSelected(item.id);
+				} else if (extending(pointer)) {
 					app.selection = pressedWasSelected
 						? app.selection.filter((id) => id !== item.id)
 						: [...app.selection, item.id];
@@ -500,7 +516,7 @@ export function createSelectTool(): Tool {
 				// this avoids. A push-button goes down with the pointer and comes up in
 				// `pointerUp`; the rest operate on the release.
 				const part = app.schematic.instances.find((i) => i.id === item.id);
-				if (!extending(pointer) && app.operating && part && OPERABLE.has(part.kind)) {
+				if (!extending(pointer) && !app.selecting && app.operating && part && OPERABLE.has(part.kind)) {
 					if (part.kind === 'pushbutton') app.pressButton(item.id);
 					mode = 'operate';
 					ctx.invalidate('schematic', 'overlay');
@@ -521,7 +537,7 @@ export function createSelectTool(): Tool {
 				ctx.setCursor('grabbing');
 			} else {
 				pressedId = null;
-				if (!extending(pointer)) app.selection = [];
+				if (!extending(pointer) && !app.selecting) app.selection = [];
 				mode = 'marquee';
 				marquee = rectFromPoints(pointer.world, pointer.world);
 			}
@@ -648,7 +664,9 @@ export function createSelectTool(): Tool {
 				// Nothing to settle: the geometry on screen is already the answer.
 				app.endMove();
 				pendingJoin = null;
-				if (!moved && pressedId && pressedWasSelected && !extending(pointer)) {
+				if (!moved && pressedId && pressedWasSelected && app.selecting) {
+					app.toggleSelected(pressedId);
+				} else if (!moved && pressedId && pressedWasSelected && !extending(pointer)) {
 					// A click on an already-selected item narrows the selection to it,
 					// so one component can be picked out of a group.
 					app.selection = [pressedId];
@@ -663,7 +681,7 @@ export function createSelectTool(): Tool {
 			} else if (mode === 'marquee' && marquee) {
 				if (marquee.w > 2 || marquee.h > 2) {
 					const hits = ctx.scene.enclosed(marquee).map((item) => item.id);
-					app.selection = extending(pointer) ? [...new Set([...app.selection, ...hits])] : hits;
+					app.selection = extending(pointer) || app.selecting ? [...new Set([...app.selection, ...hits])] : hits;
 				}
 			}
 

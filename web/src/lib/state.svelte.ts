@@ -572,6 +572,8 @@ class AppState {
 		this.#tool = tool;
 	}
 	selection = $state<string[]>([]);
+	/** A finger is picking several: a tap adds or takes out rather than replacing the selection. */
+	selecting = $state(false);
 	probes = $state<string[]>([]);
 	/**
 	 * Where each channel's knobs are set, by probe.
@@ -1277,7 +1279,7 @@ class AppState {
 	}
 	/** Running total of the serialized history, so it can be capped by size. */
 	private historyBytes = 0;
-	private clipboard: {
+	private clipboard = $state.raw<{
 		instances: Instance[];
 		wires: Wire[];
 		groups?: PartGroup[];
@@ -1285,7 +1287,7 @@ class AppState {
 		subcircuits?: SubcircuitDef[];
 		/** Copied on a breadboard: where the legs and jumpers were. Its parts have no wires to take along. */
 		board?: Group;
-	} | null = null;
+	} | null>(null);
 	/** The step in the trace the clipboard was filled by. */
 	private copied: Step | null = null;
 	/** Snapshot taken at the start of a drag; null when nothing is being dragged. */
@@ -3593,6 +3595,18 @@ class AppState {
 		// A board is picked by itself, never among others.
 		for (const board of this.breadboard?.boards ?? []) chosen.delete(board.id);
 		this.selection = [...chosen];
+	}
+
+	/** Start picking several by touch, with what was held if it was something. */
+	startSelecting(id?: string): void {
+		this.selecting = true;
+		if (id && !this.selection.includes(id)) this.toggleSelected(id);
+	}
+
+	/** Done picking: nothing is left selected. */
+	stopSelecting(): void {
+		this.selecting = false;
+		this.selection = [];
 	}
 
 	/**

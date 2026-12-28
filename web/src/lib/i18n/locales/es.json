@@ -4,6 +4,10 @@
 		"\"{text}\" is not a value in {unit}. Examples: 330, 4k7, 4.7 k{unit}.": "\"{text}\" no es un valor en {unit}. Ejemplos: 330, 4k7, 4.7 k{unit}.",
 		"{count} jumpers": "{count} puentes",
 		"{count} parts": {"one":"{count} componente","other":"{count} componentes"},
+		"{count} selected": {
+			"one": "{count} seleccionado",
+			"other": "{count} seleccionados"
+		},
 		"{hole} already has a probe.": "{hole} ya tiene una sonda.",
 		"{hole} is in a strip that is in use.": "{hole} está en una tira que está en uso.",
 		"{hole} is in use.": "{hole} está en uso.",
@@ -277,6 +281,7 @@
 			"one": "{count} paso copiado",
 			"other": "{count} pasos copiados"
 		},
+		"Copy": "Copiar",
 		"Copy a link that contains the circuit": "Copiar un enlace que contiene el circuito",
 		"Copy edit steps": "Copiar pasos de edición",
 		"Copy embed code": "Copiar código para insertar",
@@ -345,6 +350,7 @@
 		"Diode clipper": "Recortador con diodos",
 		"Discard the run and go back to t = 0": "Descartar la simulación y volver a t = 0",
 		"Dismiss": "Descartar",
+		"Done": "Listo",
 		"Display drivers": "Drivers de display",
 		"Distance": "Distancia",
 		"Distance sensor (HC-SR04)": "Sensor de distancia (HC-SR04)",
@@ -950,6 +956,7 @@
 		"Secondary resistance": "Resistencia del secundario",
 		"Semiconductors": "Semiconductores",
 		"Send": "Enviar",
+		"Selection": "Selección",
 		"Serial": "Puerto serie",
 		"Serial input": "Entrada serie",
 		"Serial output": "Salida serie",
