@@ -27,7 +27,7 @@ import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, SEGMENTS, SEGMENT_SHAPES, digitSe
 import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Rotation } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chips';
 import { chipIcon } from './chip-icon';
-import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, supplyChannels } from './instruments';
+import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels } from './instruments';
 import {
 	DOT_SIZE,
 	LCD_BEZEL,
@@ -1356,19 +1356,19 @@ function generatorSymbol(): SymbolGeometry {
 	};
 }
 
-/** A bench supply: the generator's case, with a + above and a − below each channel. */
+/** A bench supply from the front: the wide glass, two knobs a channel, and a + above and a − below each. */
 function supplySymbol(channels: number): SymbolGeometry {
 	const xs = [-20, 20].slice(0, channels);
 	return {
 		shapes: [
 			rectShape({ x: -40, y: -30, w: 80, h: 60 }),
-			rectShape(GENERATOR_SCREEN),
-			{ kind: 'circle', cx: 33, cy: 8, r: 5 },
-			path(`${xs.map((x) => `M${x} -40 V-30 M${x} 30 V40`).join(' ')} M33 8 V4`)
+			rectShape(SUPPLY_SCREEN),
+			...xs.flatMap((x) => [-7, 7].map((off): Shape => ({ kind: 'circle', cx: x + off, cy: 13, r: 5 }))),
+			path(xs.map((x) => `M${x} -40 V-30 M${x} 30 V40 M${x - 7} 13 V9 M${x + 7} 13 V9`).join(' '))
 		],
 		labels: xs.flatMap((x) => [
-			{ x: x + 7, y: -23.75, text: '+', size: 8, anchor: 'middle' as const, fine: true, onSide: { x: 33, y: x - 1 } },
-			{ x: x + 7, y: 23.75, text: '−', size: 8, anchor: 'middle' as const, fine: true, onSide: { x: -36, y: x - 1 } }
+			{ x: x + 8, y: -25, text: '+', size: 9, anchor: 'middle' as const, fine: true },
+			{ x: x + 8, y: 24.5, text: '−', size: 9, anchor: 'middle' as const, fine: true }
 		])
 	};
 }

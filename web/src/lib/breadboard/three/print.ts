@@ -71,7 +71,7 @@ export function holderPrintCanvas(kind: string, limit = moduleOf(kind)?.casing ?
 	painter.rect(top, { color: module?.colour ?? BOARD_COLOURS.pcb });
 	const board = circuitBoard(kind);
 	if (!board) return canvas;
-	const ink = { color: BOARD_COLOURS.silk };
+	const ink = { color: module?.ink ?? BOARD_COLOURS.silk };
 	const scale = painter.viewport.scale;
 	// The middle of a ring of LEDs is a cut-out and no screw's: wider than one, and with no copper round it.
 	for (const { x, y, radius } of mountingHoles(kind)) if (radius < PITCH) painter.circle({ x, y }, radius + 4, { color: INKS.gold });

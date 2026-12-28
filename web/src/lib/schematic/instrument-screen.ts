@@ -14,7 +14,9 @@ import {
 	GENERATOR_WAVES,
 	METER_KIND,
 	METER_SCREEN,
+	POST_INK,
 	SUPPLY_KIND,
+	SUPPLY_SCREEN,
 	generatorSettings,
 	meterJack,
 	meterMode,
@@ -71,22 +73,132 @@ function generatorScreen(painter: Painter, instance: Instance): void {
 	painter.print(settings.load === '50' ? '50 Ω' : 'High-Z', { x: x + w - 3, y: y + h - 2 }, { ...line, size: 5, align: 'right' });
 }
 
+/** The bars of a digit, a to g, each by its two ends: across in widths of the digit, and down in heights. */
+const BARS: ReadonlyArray<readonly [number, number, number, number]> = [
+	[0, 0, 1, 0],
+	[1, 0, 1, 0.5],
+	[1, 0.5, 1, 1],
+	[0, 1, 1, 1],
+	[0, 0.5, 0, 1],
+	[0, 0, 0, 0.5],
+	[0, 0.5, 1, 0.5]
+];
+/** Which bars each character lights, a first. */
+const LIT: Readonly<Record<string, string>> = {
+	'0': '1111110',
+	'1': '0110000',
+	'2': '1101101',
+	'3': '1111001',
+	'4': '0110011',
+	'5': '1011011',
+	'6': '1011111',
+	'7': '1110000',
+	'8': '1111111',
+	'9': '1111011',
+	'−': '0000001'
+};
+
+/** A bar with its pointed ends, a little short of the bars it meets. */
+function barPath(x1: number, y1: number, x2: number, y2: number, thick: number): string {
+	const t = thick / 2;
+	const gap = t * 0.7;
+	return y1 === y2
+		? `M${x1 + gap} ${y1} l${t} ${-t} H${x2 - gap - t} l${t} ${t} l${-t} ${t} H${x1 + gap + t} Z`
+		: `M${x1} ${y1 + gap} l${t} ${t} V${y2 - gap - t} l${-t} ${t} l${-t} ${-t} V${y1 + gap + t} Z`;
+}
+
 /**
- * A line a channel on a supply's glass: what it reads and which of its limits
- * holds, or with no reading what it is set to.
+ * A figure in seven segments, as path data: the bars that are lit and those
+ * that are not, which are seen as shadows on a real one. It ends at `right`,
+ * about the height `middle`; more than four digits are set narrower, in the
+ * room of four.
+ */
+export function segments(text: string, right: number, middle: number, height: number): { lit: string; dark: string } {
+	const digits = [...text].filter((c) => c !== '.');
+	const pitch = (height * 0.68 * 4) / Math.max(digits.length, 4);
+	const [width, thick] = [pitch * 0.62, height * 0.13];
+	const top = middle - height / 2;
+	let [lit, dark] = ['', ''];
+	let place = -1;
+	for (const character of text) {
+		const x = right - pitch * (digits.length - place) + (pitch - width) / 2;
+		if (character === '.') {
+			const at = x + width + (pitch - width) / 2;
+			lit += `M${at - thick / 2} ${top + height - thick / 2} h${thick} v${thick} h${-thick} Z`;
+			continue;
+		}
+		place++;
+		const left = right - pitch * (digits.length - place) + (pitch - width) / 2;
+		BARS.forEach(([x1, y1, x2, y2], bar) => {
+			const d = barPath(left + x1 * width, top + y1 * height, left + x2 * width, top + y2 * height, thick);
+			if (LIT[character]?.[bar] === '1') lit += d;
+			else dark += d;
+		});
+	}
+	return { lit, dark };
+}
+
+/** A supply's glass, and what is on it: green for volts and their lamp, amber for amperes, red for the lamp of the limit. */
+const SUPPLY_INK = { glass: '#070a0d', volts: '#5dffa0', amps: '#ffb638', limit: '#ff4a3d', out: '#3a424b', word: '#c9d1d9' };
+
+/**
+ * What a supply reads on each channel, in seven segments, with a lamp for what
+ * holds it: CV by the volts and CC by the amperes. With no reading it is what
+ * is set, dimmer, and no lamp.
  */
 function supplyScreen(painter: Painter, instance: Instance, reading: SupplyReading | null): void {
 	const settings = supplySettings(instance.params);
-	const { x, y, w, h } = GENERATOR_SCREEN;
-	const line = { size: 5.5, color: GREEN, family: MONO, weight: '600', align: 'left' as const };
-	painter.rect(GENERATOR_SCREEN, { color: DARK });
+	const { x, y, w, h } = SUPPLY_SCREEN;
+	painter.rect(SUPPLY_SCREEN, { color: SUPPLY_INK.glass });
+	const figure = (text: string, unit: string, right: number, middle: number, height: number, color: string, alpha: number) => {
+		const { lit, dark } = segments(text, right, middle, height);
+		painter.fillPath(new Path2D(dark), { color, alpha: 0.09 });
+		painter.fillPath(new Path2D(lit), { color, alpha });
+		painter.print(unit, { x: right + height * 0.32, y: middle + height / 2 }, { size: height * 0.52, color, weight: '700' });
+	};
+	/** A lamp with its word, beside it or under it. */
+	const lamp = (word: string, on: boolean, color: string, at: { x: number; y: number }, beside: boolean) => {
+		if (on) painter.fillPath(new Path2D(disc(at.x, at.y, 2.3)), { color, alpha: 0.3 });
+		painter.fillPath(new Path2D(disc(at.x, at.y, 1.45)), { color: on ? color : SUPPLY_INK.out });
+		const text = { size: 4, color: on ? color : '#68727d', weight: '700' };
+		if (beside) painter.print(word, { x: at.x + 2.8, y: at.y + 1.45 }, { ...text, align: 'left' });
+		else painter.print(word, { x: at.x, y: at.y + 5.4 }, text);
+	};
+	const alone = settings.length === 1;
 	settings.forEach((set, i) => {
 		const channel = reading?.channels[i];
 		const figures = supplyText(channel ?? { volts: set.voltage, amps: set.limit });
 		const state = channel ? channel.state : set.on ? 'SET' : 'OFF';
-		const at = y + (h / (settings.length + 1)) * (i + 1) + 2;
-		painter.print(`${figures.volts}V ${figures.amps}A`, { x: x + 3, y: at }, line, w - 17);
-		painter.print(state, { x: x + w - 2, y: at }, { ...line, size: 5, align: 'right' });
+		const alpha = channel && state !== 'OFF' ? 1 : 0.65;
+		if (alone) {
+			figure(figures.volts, 'V', x + 29, y + 8.6, 11, SUPPLY_INK.volts, alpha);
+			figure(figures.amps, 'A', x + 65, y + 8.6, 11, SUPPLY_INK.amps, alpha);
+			const wanted = supplyText({ volts: set.voltage, amps: set.limit });
+			painter.print(`${state === 'OFF' ? 'OFF' : 'SET'} ${wanted.volts} V ${wanted.amps} A`, { x: x + 3, y: y + h - 2.4 }, { size: 4, color: SUPPLY_INK.word, weight: '600', align: 'left' }, 40);
+			lamp('CV', state === 'CV', SUPPLY_INK.volts, { x: x + w - 23, y: y + h - 3.8 }, true);
+			lamp('CC', state === 'CC', SUPPLY_INK.limit, { x: x + w - 10.5, y: y + h - 3.8 }, true);
+			return;
+		}
+		const left = x + (w / 2) * i;
+		if (i > 0) painter.rect({ x: left - 0.2, y: y + 1.5, w: 0.4, h: h - 3 }, { color: SUPPLY_INK.out });
+		figure(figures.volts, 'V', left + 25, y + 6.3, 8.6, SUPPLY_INK.volts, alpha);
+		figure(figures.amps, 'A', left + 25, y + 17.7, 8.6, SUPPLY_INK.amps, alpha);
+		const lamps = left + 32.4;
+		lamp('CV', state === 'CV', SUPPLY_INK.volts, { x: lamps, y: y + 3.2 }, false);
+		lamp('CC', state === 'CC', SUPPLY_INK.limit, { x: lamps, y: y + 16.4 }, false);
+		painter.print(state === 'OFF' || state === 'SET' ? state : `CH${i + 1}`, { x: lamps, y: y + 12.9 }, { size: 3, color: SUPPLY_INK.word, weight: '600' });
+	});
+}
+const disc = (x: number, y: number, r: number) => `M${x - r} ${y} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0 Z`;
+
+/** Marks a supply's terminals on its symbol as its posts are: red for + and black for −, whatever the ink of the sheet. */
+export function drawInstrumentPosts(painter: Painter, instance: Instance): void {
+	if (instance.kind !== SUPPLY_KIND) return;
+	painter.placed(instance, () => {
+		for (const x of [-20, 20].slice(0, supplySettings(instance.params).length)) {
+			painter.circle({ x, y: -30 }, 3, { color: POST_INK.plus });
+			painter.circle({ x, y: 30 }, 3, { color: POST_INK.minus }, { color: '#8b949e', width: 1 });
+		}
 	});
 }
 
@@ -101,6 +213,6 @@ export function drawInstrumentScreen(painter: Painter, instance: Instance, readi
 	else if (instance.kind === GENERATOR_KIND) onScreen(painter, instance, GENERATOR_SCREEN, angle, () => generatorScreen(painter, instance));
 	else if (instance.kind === SUPPLY_KIND) {
 		const current = reading?.mode === 'supply' ? reading : null;
-		onScreen(painter, instance, GENERATOR_SCREEN, angle, () => supplyScreen(painter, instance, current));
+		onScreen(painter, instance, SUPPLY_SCREEN, angle, () => supplyScreen(painter, instance, current));
 	}
 }

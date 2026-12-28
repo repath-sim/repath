@@ -56,6 +56,11 @@ export function supplySettings(params: Record<string, unknown>): SupplySettings[
  */
 export const METER_SCREEN: Rect = { x: -32, y: -50, w: 64, h: 36 };
 export const GENERATOR_SCREEN: Rect = { x: -34, y: -17.5, w: 60, h: 35 };
+/** Wide and low, for a channel to be beside the other as its posts are. */
+export const SUPPLY_SCREEN: Rect = { x: -36, y: -20, w: 72, h: 24 };
+
+/** The colours of a pair of binding posts. */
+export const POST_INK = { plus: '#c8281e', minus: '#15171b' };
 
 export type MeterMode = 'vdc' | 'vac' | 'adc' | 'aac' | 'ohm' | 'cont';
 export const METER_MODES: ReadonlyArray<{ value: MeterMode; label: string }> = [
