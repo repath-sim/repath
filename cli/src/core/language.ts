@@ -42,7 +42,7 @@ const Part = z.strictObject({
 const COLOURS = ['red', 'black', 'blue', 'green', 'yellow', 'orange', 'white'] as const satisfies readonly JumperColour[];
 
 const JumperShape = z.strictObject({
-	from: z.string().describe('A hole, "c12" or "top-3", or a socket of an Uno or a Mega, "U1.D13"'),
+	from: z.string().describe('A hole, "c12", "top-3" or "2/c12" (board 2), or a socket of an Uno or a Mega, "U1.D13"'),
 	to: z.string(),
 	colour: z.enum(COLOURS).optional()
 });

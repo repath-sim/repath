@@ -15,8 +15,8 @@
  * left without a hole to reach it by. All of it is a function of the drawing:
  * the same circuit gives the same board.
  *
- * The lattice and the search take more than one board, one under the other,
- * sharing their rails; the circuit is kept to `MAX_BOARDS` of them.
+ * A circuit that does not fit on one board goes on to the next, clipped under
+ * it, up to `MAX_BOARDS`; each board's rails are jumpered to the one before.
  */
 
 import type { Vec2 } from '../canvas/geometry';
@@ -49,8 +49,8 @@ export interface Layout {
 	jumpers: Jumper[];
 }
 
-/** How many boards a circuit may take: one, until the app can hold more. */
-export const MAX_BOARDS = 1;
+/** How many boards a circuit may take. */
+export const MAX_BOARDS = 4;
 
 interface Spot {
 	/** The board's number and the hole's name. */
@@ -66,8 +66,8 @@ interface Spot {
 	rail: boolean;
 }
 
-/** From the top of one board to the top of the next, in pitches. */
-const STEP = 22;
+/** From the top of one board to the top of the next, clipped under it, in pitches. */
+const STEP = BOARD_BODY.h / PITCH;
 
 /** A terminal strip is `12 a-e`, a rail `top +`. */
 const isRailStrip = (strip: string) => /[+-]$/.test(strip);
@@ -219,11 +219,19 @@ function under(lattice: Lattice, body: Body, box: Box): Spot[] {
 	return found;
 }
 
+/** The edges of each outline, worked out once: every way a jumper may go is held against every body. */
+const edged = new WeakMap<readonly Vec2[], ReturnType<typeof edges>>();
+function edgesOf(outline: readonly Vec2[]): ReturnType<typeof edges> {
+	let found = edged.get(outline);
+	if (!found) edged.set(outline, (found = edges(outline)));
+	return found;
+}
+
 /** Whether a segment goes over a convex outline, by more than a graze. */
 function segmentOver(a: Point, b: Point, outline: readonly Vec2[], margin: number): boolean {
 	let from = 0;
 	let to = 1;
-	for (const edge of edges(outline)) {
+	for (const edge of edgesOf(outline)) {
 		const start = edge.at - (a.x * edge.x + a.y * edge.y) - margin;
 		const along = (b.x - a.x) * edge.x + (b.y - a.y) * edge.y;
 		if (Math.abs(along) < 1e-9) {
@@ -305,6 +313,17 @@ function route(state: State, a: Point, b: Point): { bends: Point[]; cost: number
 			{ x: b.x, y }
 		]);
 	if (slanted) ways.push([{ x: a.x, y: b.y }], [{ x: b.x, y: a.y }]);
+	// Round the end of a part that is in the way, as across a chip: better than over it.
+	const around = boxAround([a, b]);
+	for (const { body, box } of state.bodies) {
+		if (apart(around, box) || !pathOver([a, b], body)) continue;
+		for (const x of [Math.floor((box.left - 4) / PITCH) * PITCH, Math.ceil((box.right + 4) / PITCH) * PITCH]) {
+			ways.push([
+				{ x, y: a.y },
+				{ x, y: b.y }
+			]);
+		}
+	}
 	for (const bends of ways) {
 		// What a way costs for its length alone, before what it goes over.
 		if (6 + lengthOf([a, ...bends, b]) + 2 * bends.length >= best.cost) continue;
@@ -353,20 +372,20 @@ function bestLink(state: State, from: readonly Spot[], to: readonly string[], ta
 
 /** The boards, the parts in them and the jumpers, or how many parts found no room. */
 export function layOut(input: PlaceInput): Layout | { unplaced: number } {
-	let last = { unplaced: 0 };
 	const battery = input.schematic.instances.some((part) => part.kind === 'battery');
-	for (let boards = 1; boards <= MAX_BOARDS; boards++) {
-		// Past the battery first; a circuit that needs those columns takes them.
-		for (const start of battery ? [PAST_BATTERY, FIRST_COLUMN] : [FIRST_COLUMN]) {
-			const layout = layOnto(input, boards, start);
-			if (!('unplaced' in layout)) return layout;
-			last = layout;
-		}
+	// Past the battery first; a circuit that needs those columns, or another board for them, takes them.
+	let best: Layout | { unplaced: number } = layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN);
+	if (battery && ('unplaced' in best || best.boards.length > 1)) {
+		const again = layOnto(input, FIRST_COLUMN);
+		if (!('unplaced' in again) && ('unplaced' in best || again.boards.length < best.boards.length)) best = again;
+		else if ('unplaced' in again && 'unplaced' in best && again.unplaced < best.unplaced) best = again;
 	}
-	return last;
+	return best;
 }
 
-function layOnto(input: PlaceInput, count: number, start: number): Layout | { unplaced: number } {
+/** One pass over the parts, with every board there may be; those nothing came to are left off. */
+function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number } {
+	const count = MAX_BOARDS;
 	const { schematic, netOf, ground, supplies } = input;
 	const main = supplies[0] ?? null;
 	const lattice = latticeOf(count);
@@ -504,12 +523,6 @@ function layOnto(input: PlaceInput, count: number, start: number): Layout | { un
 		state.stripNet.set(high, net);
 		return true;
 	};
-	// Every board's rails are one board's, joined one to the next.
-	for (const net of [ground, main]) {
-		if (net === null) continue;
-		for (let board = 1; board < count; board++) feed(net, railsOf(net, board - 1)[0]!, railsOf(net, board)[0]!);
-	}
-
 	// The order along the signal: how far each net is from where it starts.
 	const layer = new Map<string, number>();
 	{
@@ -806,7 +819,10 @@ function layOnto(input: PlaceInput, count: number, start: number): Layout | { un
 	}
 
 	function bestPlace(item: Plugged, anywhere: boolean): Choice | null {
-		const last = (board: number) => (anywhere ? COLUMNS : Math.min(COLUMNS, state.frontier[board] + 9));
+		// A board nothing is on yet is looked at once those before it have no room near what they hold.
+		const used = state.frontier.reduce((highest, col, board) => (col >= start ? board : highest), 0);
+		const last = (board: number) =>
+			board > used + (anywhere ? 1 : 0) ? 0 : anywhere ? COLUMNS : Math.min(COLUMNS, state.frontier[board] + 9);
 		// The cheapest by the legs alone, then each of those looked at in full.
 		const KEEP = 40;
 		let kept: Choice[] = [];
@@ -911,7 +927,18 @@ function layOnto(input: PlaceInput, count: number, start: number): Layout | { un
 		plugged.filter((p) => p.part.kind === 'battery' && p.groupOf[p.footprint.legs.findIndex((leg) => leg.pin === 'minus')].net === ground).map((p) => p.part.id)
 	);
 	placements.sort((a, b) => Number(onGround.has(b.part)) - Number(onGround.has(a.part)));
-	return { boards, placements, jumpers: used() };
+
+	// Every board's rails are one board's, joined one to the next: as far as the last board anything is on.
+	const ends = [...placements.flatMap((p) => Object.values(p.legs)), ...jumpers.flatMap((j) => [j.from, j.to])];
+	const last = Math.max(0, ...ends.map((end) => ('on' in end ? boards.findIndex((b) => b.id === end.on) : -1)));
+	// Before the feeds within a board, so that one kept for a rail nothing uses keeps none of these.
+	const within = railFeeds.splice(0);
+	for (const net of [ground, main]) {
+		if (net === null) continue;
+		for (let board = 1; board <= last; board++) feed(net, railsOf(net, board - 1)[0]!, railsOf(net, board)[0]!);
+	}
+	railFeeds.push(...within);
+	return { boards: boards.slice(0, last + 1), placements, jumpers: used() };
 
 	function wireSockets(): boolean {
 		const at = (socket: Socket, pin: string): Point => endPoint(table, { on: socket.holder.id, hole: pin })!;

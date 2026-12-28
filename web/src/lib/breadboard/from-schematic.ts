@@ -44,7 +44,7 @@ import { CONNECTIONS } from './convertible';
 import { footprintOf } from './footprints';
 import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, type Breadboard } from './lower';
 import { holderShape, lookOf } from './modules';
-import { layOut } from './place';
+import { MAX_BOARDS, layOut } from './place';
 
 export interface BuiltBoard {
 	/** The document's drawing as a board has it: the parts alone, no wires. */
@@ -646,8 +646,9 @@ export function boardFromSchematic(schematic: Schematic, probes: readonly string
 	});
 	if ('unplaced' in layout) {
 		return {
-			refused: later('Cannot make a breadboard: there is no room for {count} of the parts on one board.', {
-				count: layout.unplaced
+			refused: later('Cannot make a breadboard: there is no room for {count} of the parts on {boards} boards.', {
+				count: layout.unplaced,
+				boards: MAX_BOARDS
 			})
 		};
 	}

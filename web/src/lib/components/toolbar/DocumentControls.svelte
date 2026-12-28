@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CircuitBoard, CodeXml, Eraser, FileDown, FileImage, FolderOpen, Grid3x3, ListOrdered, Redo2, Share2, Undo2, Workflow } from '@lucide/svelte';
+	import { CircuitBoard, CodeXml, Eraser, FileDown, FileImage, FolderOpen, Grid3x3, ListOrdered, Plus, Redo2, Share2, Undo2, Workflow } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
 	import { Button, Menu, MenuItem, MenuSeparator, Select, ToolbarSeparator } from '$lib/ui';
 	import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
@@ -8,6 +8,7 @@
 		copyEmbedAndReport,
 		copyStepsAndReport,
 		makeBreadboardAndReport,
+		addBoardAndReport,
 		newBreadboardAndReport,
 		openAsSchematicAndReport,
 		openFromFile,
@@ -86,6 +87,7 @@
 		<MenuItem onAction={() => makeBreadboardAndReport(app)}><CircuitBoard /> {t('Make a breadboard')}</MenuItem>
 	{/if}
 	{#if app.onBoard}
+		<MenuItem onAction={() => addBoardAndReport(app)} disabled={app.locked}><Plus /> {t('Add a board')}</MenuItem>
 		<MenuItem onAction={() => openAsSchematicAndReport(app)} disabled={app.locked}><Workflow /> {t('Open as schematic')}</MenuItem>
 	{/if}
 	<MenuSeparator />

@@ -588,6 +588,11 @@ circuit, so a part with no way across is named and nothing changes.
 A kind goes across by itself once `footprintOf` gives it a footprint: the
 placer (`breadboard/place.ts`) reads only shapes.
 
+**More than one board.** When one is not enough, the next is clipped under it,
+up to four. A part never lies across two, and each board's rails are jumpered
+from the one before, since clipping joins nothing. With no room on four, the
+message says how many parts are over.
+
 **The nets are checked before the board is shown** (`boardMismatch`): the
 board is lowered as a run lowers it, and its nets must be one to one with the
 drawing's, with every part's kind, name and parameters the same. A difference
@@ -605,6 +610,30 @@ strips. Parts go in along the signal from left to right, each where it costs
 least: a leg in a strip its net already has costs nothing, a jumper by its
 length, a body or a wire in another's way most. It is a function of the
 drawing, so the same drawing gives the same board.
+
+## Boards clipped together
+
+A document holds any number of boards, each at its own place on the table. The
+app puts them as real ones go: flush, on a long side or a short one, on one
+lattice, so a hole of one lines up with the holes of the next
+(`breadboard/clip.ts`). A board is 66 pitches by 20, and that is the step.
+
+**Clipping joins nothing.** The rails and strips of each board are its own, as
+on a bench, and a jumper goes from any hole to any hole. A rail of a second
+board that nothing feeds is a mistake the board shows, named by its board.
+
+A board is added by the "+" at the right and at the bottom of the group, or
+from the menu; moved by its number to the nearest free side, with what is
+plugged in it; and removed with what is plugged in it, said in the message.
+Legs and jumper ends are named by board and hole, so a move changes none of
+them. A part with legs on two boards holds both where they are.
+
+What lies beside (the Uno, modules, instruments, batteries) is laid out about
+the whole group. Sockets stay level with the northmost board, so a board added
+below or to the right moves none of them.
+
+The command line and the MCP server name a hole of the second board `2/c12`;
+naming one adds the board.
 
 ## Stage 1, PR by PR
 
