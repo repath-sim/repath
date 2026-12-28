@@ -10,7 +10,7 @@
 
 import { leadTerms, type Compiled } from '../current';
 import { definitionFor, type Instance, type Point, type Schematic } from '../schematic/model';
-import { dotLook, DOT_SPACING, type AnimationState } from '../schematic/animate';
+import { dotLook, DOT_SPACING, isFlowing, type AnimationState } from '../schematic/animate';
 import type { FlowFrame } from '../schematic/flow';
 import { buildRuns, dotRow, pieceDots, type Leg, type Run, type Terms } from '../schematic/runs';
 import { jumperPath, type Body } from './edit';
@@ -252,23 +252,47 @@ export function currentDots(current: BoardCurrent, each: (x: number, y: number, 
 	}
 }
 
+/** How much of a run's level its current is at before it is plain which way it goes. */
+const PLAIN = 0.25;
+/** The travel owed to a row, in table units, that says the same of one between two bursts. */
+const OWED = 0.5;
+
 /**
- * Each leg with current at this frame, for a view that spaces its own dots. A
- * place `u` along the leg's conductor is at `start + way * u` along its run,
- * where the dots are at `phase` and every spacing from it.
+ * Which way along a run its current goes at this frame, 1 or -1: less than a
+ * whole one as it turns, so that what points along it does not jump. Between
+ * two bursts nothing flows, and it is the way the dots still glide.
  */
-export function currentLegs(
-	current: BoardCurrent,
-	each: (leg: Leg, run: { start: number; way: 1 | -1; phase: number; alpha: number }) => void
-): void {
+function headingOf({ animation, frame, scale }: BoardCurrent, run: Run): number {
+	const now = frame.runCurrent.get(run.key) ?? 0;
+	const share = isFlowing(now, scale) ? now / (PLAIN * (animation.level.get(run.key) ?? Math.abs(now))) : (animation.pending.get(run.key) ?? 0) / OWED;
+	return Math.min(Math.max(share, -1), 1);
+}
+
+/** How a leg's dots are to be drawn at a frame. */
+export interface LegCurrent {
+	/** A place `u` along the leg's conductor is at `start + way * u` along its run, where the dots are at `phase` and every spacing from it. */
+	start: number;
+	way: 1 | -1;
+	phase: number;
+	/** How strong its current is, and how much there is to see of a row that has stopped: 0 to 1. */
+	strength: number;
+	shown: number;
+	/** Which way along the conductor the current goes, 1 or -1, or between as it turns. */
+	heading: number;
+}
+
+/** Each leg with current at this frame, for a view that spaces and draws its own dots. */
+export function currentLegs(current: BoardCurrent, each: (leg: Leg, how: LegCurrent) => void): void {
 	for (const run of current.paths.runs) {
 		const look = lookOfRun(current, run);
 		if (!look) continue;
 		const phase = phaseOf(current, run);
+		const heading = headingOf(current, run);
+		const shown = Math.min(current.animation.glow.get(run.key) ?? 1, 1);
 		for (const { leg, at, length, dx, dy } of run.pieces) {
 			const way = dx * (leg.bx - leg.ax) + dy * (leg.by - leg.ay) < 0 ? -1 : 1;
 			const from = current.paths.stretches.get(leg.key)!.from;
-			each(leg, { start: (way > 0 ? at : at + length) - way * from, way, phase, alpha: look.alpha });
+			each(leg, { start: (way > 0 ? at : at + length) - way * from, way, phase, strength: look.strength, shown, heading: way * heading });
 		}
 	}
 }
