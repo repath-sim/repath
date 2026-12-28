@@ -10,8 +10,7 @@
  * - a voltage source with a waveform: the signal generator, where it can give
  *   that signal exactly;
  * - a logic clock: the generator too, as a square wave between the two levels;
- * - a logic toggle: a changeover switch between the supply and 0 V, once there
- *   is one with legs;
+ * - a logic toggle: a changeover switch between the supply and 0 V;
  * - gates, inverters, buffers and flip-flops: units of 74 and 4000 series
  *   chips, several to a package, powered and with the spare inputs tied off;
  * - everything else: itself.

@@ -64,8 +64,9 @@ boards: `2/c12` is hole c12 of the second one.
 
 **A drawing with a logic clock can become a board**: the clock is the signal
 generator, as a square wave. The generator has a new "Delay" for a square, so
-it first rises when the clock did. A logic toggle becomes a changeover switch. A part that has no board shape is now said by
-kind, "Logic toggle (A, B)", not by its names alone.
+it first rises when the clock did. A logic toggle becomes a changeover switch
+between the supply and 0 V, in the position the toggle has. A part that has no
+board shape is now said by kind with its names, not by the names alone.
 ([#222](https://github.com/repath-sim/repath/pull/222))
 
 ### 28 December 2026 — Switches, coils, regulators and more on the breadboard
