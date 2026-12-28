@@ -51,6 +51,8 @@ import {
 import { noiseInputs, noiseNets, noiseSource, type NoiseRun } from './noise';
 import { DEFAULT_TRIGGER, compactTrigger, readTrigger, type TriggerSettings } from './trigger';
 import { DEFAULT_SPECTRUM, compactSpectrum, readSpectrum, type SpectrumSettings } from './spectrum';
+import { MATH_LIMIT, mathKey, readMath, type MathChannel, type XyPair } from './math-channels';
+import type { ReferenceTrace } from './reference';
 import type { DecodeSettings } from './decode/settings';
 import {
 	isAnalysis,
@@ -505,6 +507,8 @@ function nextGroupName(groups: readonly PartGroup[]): string {
 export interface McuLog {
 	/** The serial output of each of its ports as text, the newest end of it. */
 	text: string[];
+	/** How many lines each port has sent in all: the text does not keep them. */
+	lines: number[];
 	/** How many bytes it has sent in all, which is where the next poll starts. */
 	bytes: number;
 	/** The parts of the chip it used that are not simulated, oldest first. */
@@ -633,7 +637,49 @@ class AppState {
 
 	setSpectrum(change: Partial<SpectrumSettings>): void {
 		this.spectrum = readSpectrum({ ...this.spectrum, ...change });
+		if (this.spectrum.on) this.xy = null;
 	}
+
+	/** The scope's math channels. */
+	math = $state<MathChannel[]>([]);
+
+	addMath(channel: MathChannel): void {
+		this.math = readMath([...this.math, channel]).slice(0, MATH_LIMIT);
+	}
+
+	/** Change the channel at `index`, keeping what its knobs were set to. */
+	setMath(index: number, change: Partial<MathChannel>): void {
+		const was = this.math[index];
+		if (!was) return;
+		const now = { ...was, ...change };
+		// The same sum twice is one channel.
+		if (this.math.some((other, at) => at !== index && mathKey(other) === mathKey(now))) return;
+		const knobs = this.channels[mathKey(was)];
+		if (knobs) {
+			delete this.channels[mathKey(was)];
+			this.channels = { ...this.channels, [mathKey(now)]: knobs };
+		}
+		this.math = this.math.with(index, now);
+	}
+
+	removeMath(index: number): void {
+		const was = this.math[index];
+		if (!was) return;
+		this.resetChannel(mathKey(was));
+		this.math = this.math.toSpliced(index, 1);
+	}
+
+	/** The traces the XY display plots against each other, when it is on. */
+	xy = $state<XyPair | null>(null);
+
+	/** The scope's XY display, on or off. It takes the place of the spectrum. */
+	setXy(pair: XyPair | null): void {
+		this.xy = pair;
+		if (pair && this.spectrum.on) this.setSpectrum({ on: false });
+	}
+
+	/** The traces saved off the screen, drawn behind what comes after. */
+	reference = $state.raw<ReferenceTrace[] | null>(null);
 
 	/** The logic analyzer: null while it is shut. Of this session, and in no link. */
 	get decoder(): DecodeSettings | null {
@@ -5526,7 +5572,9 @@ class AppState {
 			...(this.dcCurrents.length > 0 ? { dcCurrents: [...this.dcCurrents] } : {}),
 			// The same for the scope's trigger and spectrum, field by field.
 			...optional('trigger', compactTrigger(this.trigger)),
-			...optional('spectrum', compactSpectrum(this.spectrum))
+			...optional('spectrum', compactSpectrum(this.spectrum)),
+			...(this.math.length > 0 ? { math: this.math.map((channel) => ({ ...channel })) } : {}),
+			...(this.xy ? { xy: { ...this.xy } } : {})
 		};
 	}
 
@@ -5540,6 +5588,8 @@ class AppState {
 	private applySettings(settings: CircuitSettings = {}): void {
 		Object.assign(this, readSettings(settings));
 		this.envelope = null;
+		// Its traces are of the circuit that is going.
+		this.reference = null;
 	}
 
 	// -- persistence ------------------------------------------------------
@@ -6577,6 +6627,7 @@ class AppState {
 		for (const name of this.mcuNames) {
 			const log = this.mcuLogs[name] ?? {
 				text: [],
+				lines: [],
 				bytes: 0,
 				notices: [],
 				fault: null,
@@ -6594,6 +6645,7 @@ class AppState {
 			}
 			this.mcuLogs[name] = {
 				text: state.listening.map((_, n) => appendSerial(log.text[n] ?? '', state.serial.filter(({ port = 0 }) => port === n).map((b) => b.byte))),
+				lines: state.listening.map((_, n) => (log.lines[n] ?? 0) + state.serial.filter(({ port = 0, byte }) => port === n && byte === 0x0a).length),
 				bytes: state.sent,
 				notices: state.notices,
 				fault: state.fault,

@@ -33,6 +33,30 @@ another voltage by hand.
 type and what to set on it.
 ([#252](https://github.com/repath-sim/repath/pull/252))
 
+### 28 December 2026 — A serial plotter
+
+**Plot**, beside a board's serial monitor, draws the numbers the sketch prints as
+they arrive: one sample on each line, several signals apart by commas or spaces,
+named `label:value`, as the Arduino IDE's Serial Plotter reads them. It keeps the
+last 500 samples, more than the monitor holds text for.
+([#254](https://github.com/repath-sim/repath/pull/254))
+
+### 28 December 2026 — Math channels, XY, cursors and a reference on the scope
+
+**Math channels** add, subtract or multiply two traces: the voltage across a
+part, or its power from its voltage and its current. They are measured,
+triggered on and taken to the spectrum as any trace is.
+
+**XY** shows one trace against another. **Cursors** are dragged by mouse or by
+finger: two instants with Δt and 1/Δt, two levels, and every trace at both
+instants. **Ref** keeps what is on the screen, to compare the next run with it.
+
+On the XY display a circle is round: two traces in the same unit share one
+scale, unless one of them is too small to see on it. A bright dot is where the
+run is now, and a dense figure is brighter where it passes more often. The
+reference is a wide pale band behind the thin traces.
+([#244](https://github.com/repath-sim/repath/pull/244))
+
 ### 28 December 2026 — An assistant is told when a file is too large for it
 
 **A file of more than 1,000 parts gets a short answer from the MCP server**, not
