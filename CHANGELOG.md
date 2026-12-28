@@ -22,7 +22,7 @@ then. Each group's date is the day its last entry reached `main`.
 **The first 3D board is a smaller download**: the models of modules, and of parts
 with a case of their own, come only for a circuit that has them, and the rest
 after the board is on the screen. New parts no longer make it larger for
-everyone.
+everyone. If 3D does not load, the board says so during a run too.
 
 ### 28 December 2026 — The parts of an Arduino kit, drawn
 

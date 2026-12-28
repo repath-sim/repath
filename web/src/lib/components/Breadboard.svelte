@@ -113,17 +113,21 @@
 
 	/** What the board last refused, said at its foot for a moment. */
 	let note = $state<string | null>(null);
+	/** Whether it is said over the note that there is a run. */
+	let noteFirst = $state(false);
 	let noteTimer: ReturnType<typeof setTimeout> | undefined;
-	function say(text: string) {
+	function say(text: string, first = false) {
 		note = text;
+		noteFirst = first;
 		clearTimeout(noteTimer);
-		noteTimer = setTimeout(() => (note = null), 3200);
+		// Longer for what nobody asked for: it is not looked for.
+		noteTimer = setTimeout(() => (note = null), first ? 6000 : 3200);
 	}
 	$effect(() => () => clearTimeout(noteTimer));
 	// What the app refuses on its own, a turn from the inspector or a key.
 	$effect(() => {
 		const said = app.boardNote;
-		if (said) untrack(() => say(said.text));
+		if (said) untrack(() => say(said.text, said.first));
 	});
 
 	/** The hole under the pointer, and what the readout beside it says. */
@@ -460,7 +464,7 @@
 <div class="stage">
 	<div class="host" bind:this={host} role="application" aria-label={t('Breadboard')}></div>
 	{#if editor}<BoardClips {project} {unproject} {revision} />{/if}
-	{#if app.locked && !app.playerOnly}
+	{#if app.locked && !app.playerOnly && !(note && noteFirst)}
 		<p class="note" role="status" data-nudged={nudged ? '' : undefined}>{t('Running. Stop to edit.')}</p>
 	{:else if note}
 		<p class="note" role="status" data-testid="board-note">{inLanguage(note)}</p>

@@ -66,7 +66,7 @@ class Board3D {
 	/** Go back to the flat board for this session, and say why at its foot. */
 	fallBack(): void {
 		app.setBoardRender('flat', false);
-		app.sayOnBoard(FELL_BACK);
+		app.sayOnBoard(FELL_BACK, true);
 	}
 }
 
