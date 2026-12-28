@@ -16,6 +16,10 @@ export interface CompileRequest {
 	fCpu: number;
 	/** The board it is for, where that is not an Uno. */
 	target?: SketchTarget;
+	/** The headers the sketch includes, which say what libraries to fetch; all of them, when null. */
+	includes: string[] | null;
+	/** Only fetch what compiling this would need. */
+	ahead?: boolean;
 }
 
 export interface CompiledSketch {
@@ -25,8 +29,13 @@ export interface CompiledSketch {
 	diagnostics: string;
 }
 
+export type Stage = 'download' | 'compile';
+
 export type CompileReply =
-	| { id: number; stage: 'download' | 'compile' }
+	/** `percent`: of the bytes being downloaded, or of the core where it is built here. */
+	| { id: number; stage: Stage; percent?: number }
+	/** What was asked for ahead has arrived. */
+	| { id: number; stage: 'ready' }
 	| ({ id: number; ok: true } & CompiledSketch)
 	| { id: number; ok: false; error: string };
 
@@ -52,7 +61,7 @@ const COMPILER_URL = () => {
 
 /** A sketch that takes longer than this to build has the compiler stuck, not working. */
 const COMPILE_TIMEOUT = 120_000;
-/** The first Compile's download, about 14 MB: ten minutes is 24 KB/s. */
+/** The first Compile's download, about 11 MB: ten minutes is 19 KB/s. */
 const DOWNLOAD_TIMEOUT = 600_000;
 
 let worker: Worker | undefined;
@@ -86,23 +95,54 @@ function stop() {
 	loaded = false;
 }
 
+const clockOf = (fCpu: number) => (Number.isFinite(fCpu) && fCpu > 0 ? Math.round(fCpu) : 16_000_000);
+
+/** What a request says of a sketch. `__has_include` asks what is there, so everything must be. */
+const includesOf = (sketch: string) => (sketch.includes('__has_include') ? null : sketchIncludes(sketch));
+
+/**
+ * Fetches what compiling `sketch` would, ahead of the Compile: for when somebody goes
+ * to work on it. Not on a connection that asks to save data. What goes wrong is told
+ * by the Compile itself.
+ */
+export function prepareCompiler(sketch: string, fCpu = 16_000_000, target?: SketchTarget): void {
+	if (!compilerSupported() || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+	const id = nextId++;
+	const current = start();
+	const listen = ({ data }: MessageEvent<CompileReply>) => {
+		if (data.id !== id) return;
+		current.removeEventListener('message', listen);
+		if ('stage' in data) loaded = true;
+	};
+	current.addEventListener('message', listen);
+	current.postMessage({
+		id,
+		base: COMPILER_URL(),
+		source: '',
+		fCpu: clockOf(fCpu),
+		target,
+		includes: includesOf(sketch),
+		ahead: true
+	} satisfies CompileRequest);
+}
+
 /**
  * Compiles `sketch` for `target`, an Uno unless given, at `fCpu` Hz and resolves with its Intel
  * HEX and what the debugger needs, or rejects with the compiler's messages. `onStage` hears 'download' when
- * this Compile is the one fetching the compiler, and 'compile' once it is
+ * this Compile waits for part of the compiler to arrive, and 'compile' once it is
  * building. A job still waiting its turn when `signal` aborts is dropped, so a
  * Compile left behind by selecting another chip does not hold up the next one.
  */
 export function compileSketch(
 	sketch: string,
-	onStage?: (stage: 'download' | 'compile') => void,
+	onStage?: (stage: Stage, percent?: number) => void,
 	signal?: AbortSignal,
 	fCpu = 16_000_000,
 	target?: SketchTarget
 ): Promise<CompiledSketch> {
 	const includes = sketchIncludes(sketch);
 	const source = prepareArduinoSketch(sketch);
-	const clock = Number.isFinite(fCpu) && fCpu > 0 ? Math.round(fCpu) : 16_000_000;
+	const clock = clockOf(fCpu);
 	const job = queue.then(
 		() =>
 			new Promise<CompiledSketch>((resolve, reject) => {
@@ -136,7 +176,7 @@ export function compileSketch(
 							loaded = true;
 							limit(COMPILE_TIMEOUT, later('Compiling took longer than two minutes and was stopped.'));
 						}
-						onStage?.(data.stage);
+						if (data.stage !== 'ready') onStage?.(data.stage, data.percent);
 						return;
 					}
 					finish();
@@ -160,7 +200,7 @@ export function compileSketch(
 				};
 				current.addEventListener('message', listen);
 				current.addEventListener('error', fail);
-				current.postMessage({ id, base: COMPILER_URL(), source, fCpu: clock, target } satisfies CompileRequest);
+				current.postMessage({ id, base: COMPILER_URL(), source, fCpu: clock, target, includes: includesOf(sketch) } satisfies CompileRequest);
 			})
 	);
 	queue = job.catch(() => {});

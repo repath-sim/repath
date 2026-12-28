@@ -42,6 +42,15 @@ the same Uno pin: one lamp comes fully on and the other stays dim.
 part that was a 78L05 goes back to 1.5 A.
 ([#246](https://github.com/repath-sim/repath/pull/246))
 
+### 28 December 2026 — The first Compile takes seconds
+
+**The first Compile of a sketch is some five times shorter.** The Arduino core
+and the libraries come already built, so what your browser compiles is your
+sketch. The download is some 11 MB instead of 14, starts when you go to edit a
+sketch, shows how far it has got, and your browser keeps it for the next visit.
+
+([#241](https://github.com/repath-sim/repath/pull/241))
+
 ### 28 December 2026 — A circuit of thousands of parts no longer holds up an agent
 
 **The command line and the plugin read a large file in a moment.** One of 4,000
