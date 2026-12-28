@@ -26,6 +26,24 @@ downloads 0.2 MB less.
 
 ([#247](https://github.com/repath-sim/repath/pull/247))
 
+### 28 December 2026 — A part you have not wired yet no longer stops the run
+
+**Set a part down beside a circuit and the circuit runs as before.** A capacitor
+with nothing on its legs stopped the run with "circuit matrix is singular", on a
+drawing and on a breadboard. So did a capacitor past an open switch.
+
+- A current source with a leg wired to nothing gives no current.
+- A voltage regulator with fewer than two legs wired does nothing.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
+
+### 28 December 2026 — A supply of 0 V goes to a breadboard
+
+**"Make a breadboard" takes a supply set to 0 V** and joins its net to 0 V. It
+refused: there was no breadboard part for it.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
+
 ### 28 December 2026 — The debugger: conditions, watches and memory
 
 A breakpoint can now have a condition, as `i == 3 && D13`, and a hit number to

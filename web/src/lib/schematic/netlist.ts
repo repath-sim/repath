@@ -416,6 +416,28 @@ export function lone(connectivity: Connectivity, instance: Instance, pin: string
 	return !net || (net.pins.length < 2 && net.points.length < 2);
 }
 
+/**
+ * Whether no current can come or go by a pin: past it, and through any
+ * capacitors there, is no leg of another part. A wire or a strip of a board
+ * does not count, nor does a name or a probe.
+ */
+function openLeg(connectivity: Connectivity, instance: Instance, pin: string): boolean {
+	const seen = new Set<number>();
+	const reaches = (key: string): boolean => {
+		const net = connectivity.nets[connectivity.netOfPin.get(key) ?? -1];
+		if (!net || seen.has(net.index)) return false;
+		seen.add(net.index);
+		return net.pins.some(({ instance: other, pin: leg }) => {
+			if (other.id === instance.id || ['probe', 'label', 'port'].includes(other.kind)) return false;
+			if (other.kind !== 'capacitor') return true;
+			return definitionFor(other).pins.some(
+				(next) => next.name !== leg.name && reaches(pinKey(other.id, next.name))
+			);
+		});
+	};
+	return !reaches(pinKey(instance.id, pin));
+}
+
 /** A supply leg of a chip that does not do its work, and why. */
 export interface SupplyFault {
 	leg: string;
@@ -2290,7 +2312,11 @@ function compileFresh(
 				});
 				break;
 			}
-			case 'isource':
+			case 'isource': {
+				// With a leg on nothing there is no loop for its current: pushed into
+				// the open leg it would take that node to a billion volts, and draw
+				// the other one along.
+				const open = openLeg(connectivity, instance, 'plus') || openLeg(connectivity, instance, 'minus');
 				components.push({
 					type: 'current_source',
 					name,
@@ -2302,11 +2328,12 @@ function compileFresh(
 					// arrow pointing up would have pushed the node above it negative.
 					plus: analogOf(instance, 'minus'),
 					minus: analogOf(instance, 'plus'),
-					waveform: waveform(instance),
-					ac_magnitude: num(instance, 'ac', 0),
+					waveform: open ? { type: 'dc', value: 0 } : waveform(instance),
+					ac_magnitude: open ? 0 : num(instance, 'ac', 0),
 					ac_phase: 0
 				});
 				break;
+			}
 			// SPICE's F and H. The current they follow is a voltage source's,
 			// named on the part; one that is not on the drawing, or is not a
 			// source, is said here in the drawing's terms rather than left to the
@@ -2978,6 +3005,10 @@ function compileFresh(
 			// reference below the third leg, and current flowing from the output
 			// towards an input more negative than it.
 			case 'regulator': {
+				// With one leg wired or none it is a part set down and not yet in any
+				// circuit, and its amplifier, left to itself, pushed current out of
+				// that leg.
+				if (['in', 'com', 'out'].filter((pin) => !openLeg(connectivity, instance, pin)).length < 2) break;
 				const negative = /^79/.test(str(instance, 'part', '7805'));
 				const input = analogOf(instance, 'in');
 				const output = analogOf(instance, 'out');
@@ -3013,6 +3044,9 @@ function compileFresh(
 					}
 				});
 				const dc = (value: number) => ({ type: 'dc', value });
+				// Its own supply current runs from the input out of the common leg, and
+				// goes nowhere while either is on nothing: see the current source.
+				const fed = !openLeg(connectivity, instance, 'in') && !openLeg(connectivity, instance, 'com');
 				components.push(
 					{
 						type: 'voltage_source',
@@ -3059,7 +3093,7 @@ function compileFresh(
 						name: `${name}:q`,
 						plus: negative ? common : input,
 						minus: negative ? input : common,
-						waveform: dc(num(instance, 'quiescent', 5e-3)),
+						waveform: dc(fed ? num(instance, 'quiescent', 5e-3) : 0),
 						ac_magnitude: 0,
 						ac_phase: 0
 					}
