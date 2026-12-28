@@ -61,7 +61,6 @@
 		"A bare ATmega328P. D13 blinks at 1 Hz. D12 lights while the D2 button is held; D2 uses the internal pull-up. Each D13 blink sends the next count digit on serial. The other button resets the chip.": "متحكم ATmega328P مجرد. يومض D13 بتردد ‎1 Hz. يضيء D12 ما دام زر D2 مضغوطًا؛ ويستخدم D2 مقاومة الرفع الداخلية. كل ومضة على D13 ترسل رقم العد التالي على المنفذ التسلسلي. الزر الآخر يعيد ضبط الشريحة.",
 		"A block called {name} already exists.": "توجد بالفعل كتلة باسم {name}.",
 		"A block needs a name.": "يجب أن يكون للكتلة اسم.",
-		"A breadboard has no schematic to export. Open it as a schematic first.": "لا يوجد مخطط للوحة التجارب لتصديره. افتحها أولًا كمخطط.",
 		"A breadboard has no schematic. Open it as a schematic first.": "لا يوجد مخطط للوحة التجارب. افتحها أولًا كمخطط.",
 		"A change inside changes every copy. Each port is a pin on the box. The block stays in the palette after Open up.": "أي تغيير في الداخل يغيّر كل النسخ. كل منفذ طرف على الصندوق. تبقى الكتلة في قائمة المكوّنات بعد فكها.",
 		"A common-cathode digit with one switch and one resistor per segment. It shows 4 (b, c, f, g). One resistor on the common pin would make the digit dim as more segments light.": "شاشة رقم بمهبط مشترك مع مفتاح ومقاومة لكل قطعة. تعرض ‎4 (b, c, f, g). لو وُضعت مقاومة واحدة على الطرف المشترك لخفت الرقم كلما زادت القطع المضيئة.",

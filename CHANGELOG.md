@@ -17,7 +17,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
-### 28 December 2026 — Probes and current on a breadboard
+### 28 December 2026 — Probes, current and SVG on a breadboard
 
 **Clip a probe onto a hole or a leg.** It has a name of its own, and its trace
 has that name. A probe or a net label of a drawing keeps its name when the
@@ -29,6 +29,9 @@ on while a run is going.
 does along the wires of a drawing, and the Current switch turns it off. A strip
 shows none, and neither does a jumper that shares its current with another way
 round.
+
+**Export as SVG works on a board.** It saves the schematic drawn from the board,
+and leaves the board as it is.
 
 ### 28 December 2026 — Copy and move parts on a breadboard
 

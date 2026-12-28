@@ -1,5 +1,6 @@
 import { later, say, sentences, t, tn } from '$lib/i18n';
-import type { App } from '$lib/state.svelte';
+import { CANNOT_DRAW, type App } from '$lib/state.svelte';
+import { drawBoard } from '$lib/breadboard/schematic';
 import { toasts } from '$lib/ui/toast/toasts.svelte';
 import { embedCode } from '$lib/embed';
 import { layout } from '$lib/layout.svelte';
@@ -36,12 +37,17 @@ export function saveToFile(app: App): void {
  * saved inside a block is the whole circuit, as Save to file is.
  */
 export function saveSvgToFile(app: App): void {
-	// A board has no schematic drawing: its parts have no place on a sheet.
+	// A board's parts have no place on a sheet: what is saved is the schematic drawn from it.
+	let drawing = app.toDocument().schematic;
 	if (app.breadboard !== null) {
-		toasts.show(t('A breadboard has no schematic to export. Open it as a schematic first.'));
-		return;
+		const board = app.compiledBreadboard;
+		const drawn = board && drawBoard(app.schematic, app.breadboard, board.compiled.connectivity);
+		if (!drawn || 'refused' in drawn) {
+			toasts.show(say(CANNOT_DRAW));
+			return;
+		}
+		drawing = drawn.schematic;
 	}
-	const drawing = app.toDocument().schematic;
 	if (drawing.instances.length === 0 && drawing.wires.length === 0) {
 		toasts.show(t('Nothing to export: the drawing is empty.'));
 		return;

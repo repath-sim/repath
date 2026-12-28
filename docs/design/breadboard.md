@@ -494,6 +494,9 @@ From the same `FlowFrame` and `CompileResult`, mapped through `holeNet`:
   leads of a part that bends to fit, and a battery's. Dots on a jumper that
   passes under a part are not drawn. One row goes on through a bend, a strip
   with two things in it, and a part with two pins.
+- **Export as SVG** saves the schematic drawn from the board. The flat board is
+  not exported: it is painted on a canvas with paths the page cannot read
+  back.
 
 ## Mistakes the board shows
 

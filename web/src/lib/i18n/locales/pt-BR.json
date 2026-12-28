@@ -57,7 +57,6 @@
 		"A bare ATmega328P. D13 blinks at 1 Hz. D12 lights while the D2 button is held; D2 uses the internal pull-up. Each D13 blink sends the next count digit on serial. The other button resets the chip.": "Um ATmega328P sozinho. D13 pisca a 1 Hz. D12 acende enquanto o botão de D2 está pressionado; D2 usa o pull-up interno. Cada piscada de D13 envia o próximo dígito da contagem pela serial. O outro botão reseta o chip.",
 		"A block called {name} already exists.": "Já existe um bloco chamado {name}.",
 		"A block needs a name.": "Um bloco precisa de um nome.",
-		"A breadboard has no schematic to export. Open it as a schematic first.": "Um protoboard não tem esquemático para exportar. Abra-o primeiro como esquemático.",
 		"A breadboard has no schematic. Open it as a schematic first.": "Um protoboard não tem esquemático. Abra-o primeiro como esquemático.",
 		"A change inside changes every copy. Each port is a pin on the box. The block stays in the palette after Open up.": "Uma alteração no interior muda todas as cópias. Cada porta é um pino da caixa. O bloco continua na paleta depois de Desmontar.",
 		"A common-cathode digit with one switch and one resistor per segment. It shows 4 (b, c, f, g). One resistor on the common pin would make the digit dim as more segments light.": "Um dígito de cátodo comum com uma chave e um resistor por segmento. Mostra 4 (b, c, f, g). Com um único resistor no pino comum, o dígito ficaria mais fraco quanto mais segmentos acendessem.",
