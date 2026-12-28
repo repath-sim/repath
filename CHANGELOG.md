@@ -39,6 +39,7 @@ boards: `2/c12` is hole c12 of the second one.
 generator, as a square wave. A logic toggle becomes a changeover switch once
 that switch plugs into the board. A part that has no board shape is now said by
 kind, "Logic toggle (A, B)", not by its names alone.
+([#222](https://github.com/repath-sim/repath/pull/222))
 
 ### 27 December 2026 — LED displays on the breadboard
 
