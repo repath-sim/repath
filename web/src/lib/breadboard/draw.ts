@@ -475,9 +475,13 @@ function drawName(painter: Painter, text: string, at: Point, colour: string = BO
 /** What a probe on the board is called: its own name, or its designator. */
 export const probeName = (instance: Instance): string => String(instance.params.label ?? '').trim() || instance.name;
 
-/** Where a probe's name stands: between its row of holes and the one above. */
-function probeFlag(instance: Instance, at: Point): Rect {
-	return { x: at.x + 6, y: at.y - 16, w: 5.6 * probeName(instance).length + 8, h: 12 };
+/** How big a probe's flag is, in table units. */
+export const flagSize = (name: string) => ({ w: 5.6 * name.length + 8, h: 12 });
+
+/** Where a probe's name stands: between its row of holes and the one above; `grow` keeps it readable from far out. */
+function probeFlag(instance: Instance, at: Point, grow = 1): Rect {
+	const { w, h } = flagSize(probeName(instance));
+	return { x: at.x + 6 * grow, y: at.y - (4 + h) * grow, w: w * grow, h: h * grow };
 }
 
 function probeBody(instance: Instance, at: Point): Body {
@@ -497,17 +501,17 @@ function probeBody(instance: Instance, at: Point): Body {
 
 /** A test clip on its hole, with a flag that says what it is called; hollow where it only names. */
 function drawProbe(painter: Painter, instance: Instance, at: Point, fault: string | null): void {
-	const flag = probeFlag(instance, at);
+	const { scale } = painter.viewport;
+	const flag = probeFlag(instance, at, Math.max(1, 8 / (9 * scale)));
 	const ink = fault ?? BOARD_COLOURS.probe;
 	painter.line(at, { x: flag.x, y: flag.y + flag.h }, { color: ink, width: px(painter, 1.6) });
-	painter.circle(at, 3.5, instance.params.trace === 'off' ? undefined : { color: ink }, { color: ink, width: px(painter, 1.6) });
+	painter.circle(at, Math.max(3.5, 2.5 / scale), instance.params.trace === 'off' ? undefined : { color: ink }, { color: ink, width: px(painter, 1.6) });
 	painter.rect(flag, { color: BOARD_COLOURS.chip }, { color: ink, width: 1 });
 	painter.text(probeName(instance), { x: flag.x + flag.w / 2, y: flag.y + flag.h / 2 }, {
-		size: Math.min(9 * painter.viewport.scale, 13),
+		size: Math.max(8, Math.min(9 * scale, 13)),
 		color: BOARD_COLOURS.silk,
 		align: 'center',
 		baseline: 'middle',
-		minSize: 6,
 		weight: '600'
 	});
 }

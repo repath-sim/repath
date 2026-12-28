@@ -3131,7 +3131,8 @@ class AppState {
 	 * sits beside the board.
 	 */
 	addToBoard(kind: string, legs: Record<string, LegEnd>, rotation: Rotation = 0): string | null {
-		if (this.refuse()) return LOCKED_NOTE;
+		// A probe measures and adds nothing to the circuit, so it goes in mid-run.
+		if (kind !== 'probe' && this.refuse()) return LOCKED_NOTE;
 		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
 		if (!breadboard || this.depth > 0) return NO_BOARD;

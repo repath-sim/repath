@@ -37,7 +37,7 @@ import { BOARD_COLOURS } from '../colours';
 import { FIELD_OF_VIEW, type Frame } from './camera';
 import { mixColour } from './inks';
 import { insetHalfExtent, type InsetBox } from './inset';
-import { CARRIER_PRINT, CHIP_NAMES, LABELS, isPrintOnly } from './labels';
+import { CARRIER_PRINT, CHIP_NAMES, LABELS, PROBE_PRINT, isPrintOnly } from './labels';
 import { aimKey, keyLight, roomLight } from './light';
 import type { Painter } from '../../canvas/painter';
 import { LENS_GAIN, type Glow, type LiveLook, type Screen } from './live';
@@ -58,7 +58,7 @@ import {
 import { concat, merge, partsOf, type Merged, type Part } from './merge';
 import { BOARD_PRINT } from './models/board';
 import type { HoleSet, Piece } from './pieces';
-import { boardPrintCanvas, chipNamesCanvas, carrierPrintCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
+import { boardPrintCanvas, chipNamesCanvas, carrierPrintCanvas, probePrintCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
 import type { BoardScene } from './scene';
 import { farthestFirst, type Vec3 } from './space';
 
@@ -145,6 +145,7 @@ function painterOf(name: string): (() => HTMLCanvasElement) | null {
 	const holder = /^holder-print\/(.+)$/.exec(name);
 	if (holder) return () => holderPrintCanvas(holder[1]);
 	if (name.startsWith(CARRIER_PRINT)) return () => carrierPrintCanvas(name.slice(CARRIER_PRINT.length));
+	if (name.startsWith(PROBE_PRINT)) return () => probePrintCanvas(name.slice(PROBE_PRINT.length));
 	return null;
 }
 
@@ -776,10 +777,10 @@ export class Stage {
 		return material;
 	}
 
-	/** Free the prints of carriers that are gone: each value a source is set to is another. */
+	/** Free the prints of carriers and probes that are gone: each value and each name is another. */
 	private dropPrints(used: ReadonlySet<string>): void {
 		for (const [name, material] of this.prints) {
-			if (!name.startsWith(CARRIER_PRINT) || used.has(name)) continue;
+			if (!(name.startsWith(CARRIER_PRINT) || name.startsWith(PROBE_PRINT)) || used.has(name)) continue;
 			this.textures.get(name)?.dispose();
 			material.dispose();
 			this.textures.delete(name);

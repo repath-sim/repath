@@ -18,9 +18,10 @@ import { BOARD_COLOURS, JUMPER_INK, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
+import { flagSize, probeName } from '../../draw';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { INKS } from '../inks';
-import { MARK_INK, capacitorCode, digitLabel, label, markLabel, voltageGlyphs } from '../labels';
+import { MARK_INK, capacitorCode, digitLabel, label, markLabel, probePrintName, voltageGlyphs } from '../labels';
 import { SKIN, shadow, slab, turnTo, upright, wire, type Piece } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import { SHADOW_MARGIN } from './board';
@@ -110,15 +111,37 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
 	});
 }
 
-/** A test clip standing on its hole: a needle and a grip over it, the grip pale where it only names. */
-export const PROBE = { needle: 0.3 * MM, from: 2.5 * MM, to: 6 * MM, grip: 1.4 * MM };
+/**
+ * A test clip standing on its hole: a needle, a grip over it, pale where it
+ * only names, and a flag with the name above the plugs of the jumpers round it.
+ */
+export const PROBE = { needle: 0.3 * MM, from: 2.5 * MM, to: 6 * MM, grip: 1.4 * MM, flag: 10 * MM, thick: 0.5 * MM };
 
 function probe(instance: Instance, { at }: LegPoint): Piece[] {
 	const [x, y, z] = at;
 	const ink = instance.params.trace === 'off' ? BOARD_COLOURS.silk : BOARD_COLOURS.probe;
+	const name = probeName(instance);
+	const [w, h] = [1.4 * flagSize(name).w, 1.4 * flagSize(name).h];
+	const [left, far] = [x - 4, z - h / 2];
 	return [
-		wire([x, y, z], [x, y + PROBE.from, z], PROBE.needle, 'metal', BOARD_COLOURS.leg),
-		slab(x - PROBE.grip / 2, z - PROBE.grip / 2, PROBE.grip, PROBE.grip, y + PROBE.from, y + PROBE.to, ink, PROBE.grip / 4)
+		wire([x, y, z], [x, y + PROBE.flag, z], PROBE.needle, 'metal', BOARD_COLOURS.leg),
+		slab(x - PROBE.grip / 2, z - PROBE.grip / 2, PROBE.grip, PROBE.grip, y + PROBE.from, y + PROBE.to, ink, PROBE.grip / 4),
+		{
+			shape: 'extrude',
+			geometry: {
+				outline: [
+					{ x: left, y: far },
+					{ x: left + w, y: far },
+					{ x: left + w, y: far + h },
+					{ x: left, y: far + h }
+				],
+				depth: PROBE.thick,
+				texture: { name: probePrintName(name), region: [0, 0, 1, 1] }
+			},
+			at: { position: [0, y + PROBE.flag, 0] },
+			material: 'print',
+			colour: BOARD_COLOURS.chip
+		}
 	];
 }
 
