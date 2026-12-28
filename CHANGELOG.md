@@ -34,6 +34,8 @@ black posts.
 3.3 V or a 7 V source, or with two supplies, now gets a bench supply in place
 of batteries that nobody sells.
 
+([#238](https://github.com/repath-sim/repath/pull/238))
+
 ### 28 December 2026 — Current you can read in a picture
 
 **Current in 3D looks like light in the wire.** Each dot is now a pulse with a
