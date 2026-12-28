@@ -32,7 +32,34 @@ export interface Way {
 	rotation: Rotation;
 }
 
-/** In pitches, from the board's top-left hole. */
+/**
+ * A hole of the first board is `c12`; one of another board clipped to it has
+ * the board's number first, `2/c12`.
+ */
+export const MOST_BOARDS = 8;
+
+/** Where each board is from the first, in pitches. */
+export type Offsets = readonly Point[];
+
+export const ONE_BOARD: Offsets = [{ x: 0, y: 0 }];
+
+/** Which board, from 0, and the hole on it. */
+export function placeOf(hole: string): { board: number; bare: string } {
+	const cut = hole.indexOf('/');
+	return cut < 0 ? { board: 0, bare: hole } : { board: Number(hole.slice(0, cut)) - 1, bare: hole.slice(cut + 1) };
+}
+
+/** A hole or a strip of a board as it is written. */
+export const onBoardAt = (board: number, bare: string): string => (board === 0 ? bare : `${board + 1}/${bare}`);
+
+/** The strip a hole is in, or null for no hole. */
+export function stripAt(hole: string): string | null {
+	const { board, bare } = placeOf(hole);
+	const strip = stripOf(bare);
+	return strip === null ? null : onBoardAt(board, strip);
+}
+
+/** In pitches, from the first board's top-left hole. */
 export interface Rect {
 	left: number;
 	right: number;
@@ -40,12 +67,15 @@ export interface Rect {
 	bottom: number;
 }
 
-const HOLES_ARE = 'Holes are a1 to j63, and on the rails top+1 to top+50, top-, bottom+ and bottom-.';
+const HOLES_ARE =
+	'Holes are a1 to j63, and on the rails top+1 to top+50, top-, bottom+ and bottom-. "2/c12" is on a second board.';
 const ANCHORS = ROWS.flatMap((row) => Array.from({ length: COLUMNS }, (_, i) => terminalName(row, i + 1)));
 
 export function readHole(text: string, at: string, faults: Fault[]): string | null {
-	const name = text.replace(/\s+/g, '').toLowerCase();
-	if (parseHole(name)) return name;
+	const written = text.replace(/\s+/g, '').toLowerCase();
+	const [, number = '1', name] = /^(?:(\d+)\/)?(.*)$/.exec(written)!;
+	const board = Number(number) - 1;
+	if (parseHole(name) && board >= 0 && board < MOST_BOARDS) return onBoardAt(board, name);
 	const turned = /^(\d+)([a-j])$/.exec(name);
 	const near = turned && `${turned[2]}${turned[1]}`;
 	faults.push({
@@ -57,29 +87,32 @@ export function readHole(text: string, at: string, faults: Fault[]): string | nu
 	return null;
 }
 
-export function spotOf(hole: string): Point {
-	const { x, y } = holeOffset(hole)!;
-	return { x: x / PITCH, y: y / PITCH };
+export function spotOf(hole: string, offsets: Offsets = ONE_BOARD): Point {
+	const { board, bare } = placeOf(hole);
+	const { x, y } = holeOffset(bare)!;
+	const from = offsets[board];
+	return { x: from.x + x / PITCH, y: from.y + y / PITCH };
 }
 
-const apart = (a: string, b: string): number => {
-	const [p, q] = [spotOf(a), spotOf(b)];
+const apart = (a: string, b: string, offsets: Offsets): number => {
+	const [p, q] = [spotOf(a, offsets), spotOf(b, offsets)];
 	return Math.hypot(p.x - q.x, p.y - q.y);
 };
 
 /** The strips a column to each side of a hole's. A rail has none. */
 export function besides(hole: string): string[] {
-	const place = parseHole(hole)!;
+	const { board, bare } = placeOf(hole);
+	const place = parseHole(bare)!;
 	if (place.kind === 'rail') return [];
 	return [place.column - 1, place.column + 1]
 		.filter((column) => column >= 1 && column <= COLUMNS)
-		.map((column) => stripOf(terminalName(place.row, column))!);
+		.map((column) => onBoardAt(board, stripOf(terminalName(place.row, column))!));
 }
 
 /** The holes a part's body is over. One whose legs are in a line and do not bend is wider than the line. */
-export function bodyOf(kind: string, holes: readonly string[]): Rect {
+export function bodyOf(kind: string, holes: readonly string[], offsets: Offsets = ONE_BOARD): Rect {
 	const footprint = footprintOf(kind)!;
-	const spots = holes.map(spotOf);
+	const spots = holes.map((hole) => spotOf(hole, offsets));
 	// A part with a case of its own is as large as its case.
 	const own = caseOutlines(kind, spots.map((p) => ({ x: p.x * PITCH, y: p.y * PITCH }))).flat();
 	if (own.length > 0) {
@@ -100,10 +133,22 @@ export function bodyOf(kind: string, holes: readonly string[]): Rect {
 	};
 }
 
-/** Every way a part can sit with the legs in `given` where they are. With none, only the ways it is usually put. */
-export function waysToSit(footprint: Footprint, given: Holes): Way[] {
+/**
+ * Every way a part can sit with the legs in `given` where they are. With none,
+ * only the ways it is usually put, on the first board. A part reaches from one
+ * board to another only with both its legs said.
+ */
+export function waysToSit(footprint: Footprint, given: Holes, offsets: Offsets = ONE_BOARD): Way[] {
 	const { legs, shape } = footprint;
 	const held = Object.entries(given);
+	const on = new Set(held.map(([, hole]) => placeOf(hole).board));
+	const [first] = on;
+	// Found on a board of its own, then named after the one it is on.
+	if (on.size === 1 && first !== 0) {
+		const bare = Object.fromEntries(held.map(([leg, hole]) => [leg, placeOf(hole).bare]));
+		return waysToSit(footprint, bare).map(({ holes, rotation }) => ({ holes: onto(holes, first), rotation }));
+	}
+	if (on.size > 1 && shape.kind === 'rigid') return [];
 	const matches = (holes: Holes) => held.every(([leg, hole]) => holes[leg] === hole);
 	const found: Way[] = [];
 
@@ -126,7 +171,7 @@ export function waysToSit(footprint: Footprint, given: Holes): Way[] {
 
 	const [a, b] = legs.map((leg) => leg.name);
 	const reaches = (from: string, to: string) => {
-		const span = apart(from, to);
+		const span = apart(from, to, offsets);
 		return span >= shape.minSpan - 1e-9 && span <= shape.maxSpan + 1e-9;
 	};
 	if (given[a] && given[b]) return reaches(given[a], given[b]) ? [{ holes: { ...given }, rotation: 0 }] : [];
@@ -149,9 +194,15 @@ export function waysToSit(footprint: Footprint, given: Holes): Way[] {
 	return found;
 }
 
+/** The same holes, of another board. */
+export const onto = (holes: Holes, board: number): Holes =>
+	Object.fromEntries(Object.entries(holes).map(([leg, hole]) => [leg, onBoardAt(board, hole)]));
+
 const stepFrom = (hole: string, step: { col: number; row: number }): string | null => {
-	const from = holeOffset(hole)!;
-	return holeAtOffset({ x: from.x + step.col * PITCH, y: from.y + step.row * PITCH });
+	const { board, bare } = placeOf(hole);
+	const from = holeOffset(bare)!;
+	const to = holeAtOffset({ x: from.x + step.col * PITCH, y: from.y + step.row * PITCH });
+	return to === null ? null : onBoardAt(board, to);
 };
 
 const onBoard = (kind: string): boolean => footprintOf(kind) !== undefined || circuitBoard(kind) !== undefined;
@@ -206,12 +257,12 @@ function example(footprint: Footprint, hole: string | undefined): string {
 }
 
 /** Why these holes do not fit a part, and what would. */
-export function misfit(name: string, footprint: Footprint, holes: Holes): string {
+export function misfit(name: string, footprint: Footprint, holes: Holes, offsets: Offsets = ONE_BOARD): string {
 	const { legs, shape } = footprint;
 	const first = holes[legs[0].name];
 	if (shape.kind === 'flexible') {
 		const second = holes[legs[1].name];
-		const span = Math.round(apart(first, second) * 10) / 10;
+		const span = Math.round(apart(first, second, offsets) * 10) / 10;
 		return `The legs of ${name} reach ${shape.minSpan} to ${shape.maxSpan} holes apart. ${first} and ${second} are ${span} apart.`;
 	}
 	if (!isLong(footprint)) return `The legs of ${name} do not bend, and do not fit there. ${example(footprint, first)}`;

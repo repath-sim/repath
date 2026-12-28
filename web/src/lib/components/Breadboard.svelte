@@ -24,6 +24,7 @@
 	import { netLabel } from '$lib/schematic/nets';
 	import { app } from '$lib/state.svelte';
 	import { currentMarks } from '$lib/current';
+	import BoardClips from './BoardClips.svelte';
 	import { formatWithUnit } from '$lib/units';
 
 	/** The table and the margin around it where a part or jumper is still picked. */
@@ -83,6 +84,13 @@
 	const faultParts = $derived(new Set(app.failure?.parts ?? []));
 	const selection = $derived(new Set(app.selection));
 	const marks = $derived(currentMarks(app.currentProbes));
+
+	/** Raised when a point of the table is at another place on screen. */
+	let revision = $state(0);
+	let revisions = 0;
+	const moved = () => (revision = ++revisions);
+	const project = (point: Point) => editor?.viewport.toScreen(point) ?? null;
+	const unproject = (screen: Point) => editor?.viewport.toWorld(screen) ?? null;
 
 	function view(): BreadboardView | null {
 		if (!app.breadboard || !table || !compiled || !theme) return null;
@@ -169,6 +177,7 @@
 			hitTolerance: 7,
 			// The hole that was under the pointer may not be once the view moves.
 			onViewportChange: () => {
+				moved();
 				if (!hovered) return;
 				hovered = null;
 				hoverVolts = null;
@@ -180,7 +189,8 @@
 				overlay: () => {}
 			}
 		});
-		created.viewport.limits = { minScale: 0.15, maxScale: 6 };
+		// Out far enough to take in four boards in a row on a phone.
+		created.viewport.limits = { minScale: 0.05, maxScale: 6 };
 		editor = created;
 
 		if (import.meta.env.DEV) {
@@ -295,11 +305,14 @@
 		});
 	});
 
-	// A board arrives whole, so it is fitted, as the schematic fits a drawing.
+	// A board arrives whole, so it is fitted, as the schematic fits a drawing; and so are boards clipped anew.
 	$effect(() => {
 		const active = editor;
-		void app.arrivals;
-		queueMicrotask(() => active?.fit());
+		void [app.arrivals, app.boardsChanged];
+		queueMicrotask(() => {
+			active?.fit();
+			untrack(moved);
+		});
 	});
 
 	$effect(() => {
@@ -432,6 +445,7 @@
 
 <div class="stage">
 	<div class="host" bind:this={host} role="application" aria-label={t('Breadboard')}></div>
+	{#if editor}<BoardClips {project} {unproject} {revision} />{/if}
 	{#if app.locked && !app.playerOnly}
 		<p class="note" role="status" data-nudged={nudged ? '' : undefined}>{t('Running. Stop to edit.')}</p>
 	{:else if note}
@@ -503,9 +517,8 @@
 		background: var(--raised);
 		color: var(--text);
 		font-size: var(--text-2xs);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		width: max-content;
+		text-align: center;
 		pointer-events: none;
 		transition-property: color, border-color;
 		transition-duration: var(--duration-base);

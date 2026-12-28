@@ -1,4 +1,5 @@
 import {
+	addBoardAndReport,
 	clearAndReport,
 	copyEmbedAndReport,
 	copyStepsAndReport,
@@ -265,6 +266,14 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			keywords: ['board', 'breadboard', 'new', 'empty', 'build'],
 			available: editing,
 			run: () => newBreadboardAndReport(app)
+		},
+		{
+			id: 'add-board',
+			label: 'Add a board',
+			group: 'Edit',
+			keywords: ['breadboard', 'board', 'clip', 'protoboard', 'second'],
+			available: () => app.onBoard && building(),
+			run: () => addBoardAndReport(app)
 		},
 		{
 			id: 'make-breadboard',

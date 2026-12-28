@@ -112,6 +112,10 @@ export type Step =
 	| { op: 'reset' }
 	// A breadboard, written in hole names: see `EndToken`.
 	| { op: 'breadboard' }
+	// Boards, by their number from 1 and where they are put.
+	| { op: 'add-board'; x: number; y: number }
+	| { op: 'move-board'; board: number; x: number; y: number }
+	| { op: 'remove-board'; board: number }
 	// A breadboard made of the drawing, in its place: see `App.makeBreadboard`.
 	| { op: 'make-breadboard' }
 	// The board's schematic put in its place: see `App.openAsSchematic`.
@@ -340,6 +344,12 @@ function format(step: Step): string {
 			return 'reset';
 		case 'breadboard':
 			return 'breadboard';
+		case 'add-board':
+			return `add-board ${step.x},${step.y}`;
+		case 'move-board':
+			return `move-board ${step.board} ${step.x},${step.y}`;
+		case 'remove-board':
+			return `remove-board ${step.board}`;
 		case 'schematic':
 			return 'schematic';
 		case 'make-breadboard':
@@ -525,6 +535,14 @@ function read(op: string, rest: string[]): Step {
 		case 'schematic':
 		case 'make-breadboard':
 			return { op };
+		case 'add-board':
+		case 'move-board': {
+			const [x, y] = (rest[rest.length - 1] ?? '').split(',');
+			const at = { x: number(x), y: number(y) };
+			return op === 'add-board' ? { op, ...at } : { op, board: number(rest[0]), ...at };
+		}
+		case 'remove-board':
+			return { op, board: number(rest[0]) };
 		case 'add':
 			if (!rest[0]) throw new Error('expected a part type');
 			return { op, kind: rest[0], ...ends(rest.slice(1)) };

@@ -170,6 +170,12 @@ export function clearAndReport(app: App): void {
 	toasts.show(t('Circuit cleared. Ctrl+Z to undo.'));
 }
 
+/** Clip another board under the ones there are, as one step. */
+export function addBoardAndReport(app: App): void {
+	const refused = app.addBoard('below');
+	if (refused) toasts.show(refused);
+}
+
 /** Start again on an empty breadboard, as one step. */
 export function newBreadboardAndReport(app: App): void {
 	const refused = app.newBreadboard();

@@ -17,6 +17,32 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Breadboards that clip together
+
+**Add a second board, or a third, as on a bench.** A "+" at the right and at
+the bottom of the board clips another one there, and it is in the File menu and
+the command search too. Drag a board by its number to clip it to another side;
+what is plugged in it goes with it. Remove one and you are told what went with
+it; undo brings all of it back. Boards left apart by either slide together
+again.
+
+Clipping connects nothing, as with real boards: a jumper does. A rail on a
+second board that nothing feeds is pointed out. A part can reach from one board
+to the next, and a jumper goes from any hole to any hole. The Uno, the modules
+and the batteries stay beside the boards, never on them.
+
+**"Make a breadboard" uses up to four boards** when one is not enough, with the
+rails of each fed from the one before. A jumper that would have run over a chip
+now goes round it. The command line and the MCP server read and wire several
+boards: `2/c12` is hole c12 of the second one.
+
+**A drawing with a logic clock can become a board**: the clock is the signal
+generator, as a square wave. The generator has a new "Delay" for a square, so
+it first rises when the clock did. A logic toggle becomes a changeover switch
+between the supply and 0 V, in the position the toggle has. A part that has no
+board shape is now said by kind with its names, not by the names alone.
+([#222](https://github.com/repath-sim/repath/pull/222))
+
 ### 28 December 2026 — Switches, coils, regulators and more on the breadboard
 
 **Eleven more parts plug into the board**, each in a real package with the pins
@@ -65,7 +91,7 @@ connection, and it is checked before it is shown. A DC source becomes a
 battery, a sine or pulse source the signal generator where it can give that
 signal, a boxed block its parts, and gates the chips that hold them. A part with
 no board shape yet is named, and nothing changes. Nothing is made with a part
-left out, and a circuit too large for one board says how many parts are over.
+left out, and a circuit too large for the boards says how many parts are over.
 
 A board with no supply now asks for a battery or an Arduino, not for a ground
 symbol it has no way to add, and its other notices speak of jumpers, not wires.
