@@ -33,11 +33,11 @@
  * a bug in this file, and is not shown.
  */
 
-import { chipOf, defaultParams, definitionFor, LABEL_TAG, pinFacing, pinPosition, rotatePoint, transformPoint } from '../schematic/model';
+import { chipOf, defaultParams, definitionFor, isGroundName, LABEL_TAG, pinFacing, pinPosition, rotatePoint, transformPoint } from '../schematic/model';
 import type { Instance, PinDef, Point, Rotation, Schematic, Wire } from '../schematic/model';
 import { buildConnectivity, pinKey, type Connectivity } from '../schematic/nets';
 import { instanceBounds } from '../schematic/scene';
-import { netNameOf } from '../schematic/model';
+import { netNameOf, pointKey } from '../schematic/model';
 import { stripOf } from './board';
 import { dipOf } from './dip';
 import { lowerBreadboard, type Breadboard, type LegEnd } from './lower';
@@ -113,6 +113,77 @@ export function generateSchematic(
 	breadboard: Breadboard,
 	connectivity: Connectivity = boardConnectivity(schematic, breadboard)
 ): Schematic {
+	// A probe is no part to give a place in a row: it names its net, and is put back on it.
+	const probes = schematic.instances.filter((i) => i.kind === 'probe');
+	if (probes.length === 0) return arrangeBoard(schematic, breadboard, connectivity);
+	const ids = new Set(probes.map((probe) => probe.id));
+	const netOf = (probe: Instance) => connectivity.netOfPin.get(pinKey(probe.id, 'p'));
+	const names = new Map<number, string>();
+	const taken = new Set(schematic.instances.map(netNameOf));
+	// As a label can print it, and as `netNameOf` reads it.
+	const printed = (probe: Instance) => String(probe.params.label ?? '').replace(/\s+/g, '');
+	for (const probe of probes) {
+		const net = netOf(probe);
+		const name = printed(probe);
+		if (net === undefined || connectivity.nets[net].isGround || names.has(net)) continue;
+		if (!name || name.length > LABEL_TAG.chars || taken.has(name) || isGroundName(name)) continue;
+		names.set(net, name);
+		taken.add(name);
+	}
+	const drawn = arrangeBoard(
+		{ ...schematic, instances: schematic.instances.filter((i) => !ids.has(i.id)) },
+		{ ...breadboard, placements: breadboard.placements.filter((p) => !ids.has(p.part)) },
+		connectivity,
+		names
+	);
+	// One that only names, and whose name is the label now, is not needed; any other goes on a wire of its
+	// net, clear of what is drawn.
+	const placed = probes.filter((probe) => probe.params.trace !== 'off' || names.get(netOf(probe) ?? -1) !== printed(probe));
+	return { ...drawn, instances: [...drawn.instances, ...putProbes(drawn, placed, netOf, connectivity)] };
+}
+
+/** Each probe on a point of its net in the drawing: the first where it overlaps nothing, or else a pin. */
+function putProbes(drawn: Schematic, probes: readonly Instance[], netOf: (probe: Instance) => number | undefined, board: Connectivity): Instance[] {
+	const own = buildConnectivity(drawn);
+	const boxes = drawn.instances.map(instanceBounds);
+	return probes.flatMap((probe) => {
+		const net = netOf(probe);
+		if (net === undefined) return [];
+		const pins = board.nets[net].pins.flatMap((ref) => {
+			const part = drawn.instances.find((i) => i.id === ref.instance.id);
+			return part ? [{ at: pinPosition(part, ref.pin), net: own.netOfPin.get(pinKey(part.id, ref.pin.name)) }] : [];
+		});
+		const free = (p: Point) => {
+			const box = instanceBounds({ ...probe, x: p.x, y: p.y, rotation: 0 });
+			return boxes.every((o) => box.x >= o.x + o.w || o.x >= box.x + box.w || box.y >= o.y + o.h || o.y >= box.y + box.h);
+		};
+		const put = (at: Point) => {
+			const made = { ...probe, x: at.x, y: at.y, rotation: 0 as const };
+			boxes.push(instanceBounds(made));
+			return [made];
+		};
+		if (pins.length === 0) {
+			// On a strip with nothing else in it: it stands alone, under the drawing.
+			const left = Math.round(Math.min(0, ...boxes.map((b) => b.x)) / 20) * 20;
+			const below = Math.ceil(Math.max(0, ...boxes.map((b) => b.y + b.h)) / 20) * 20 + 60;
+			let at = { x: left, y: below };
+			while (!free(at)) at = { x: at.x + 40, y: below };
+			return put(at);
+		}
+		// Only a wire's ends and corners are on record: they say its net, and any point along it will do.
+		const wired = drawn.wires.filter((wire) => own.netOfPoint.get(pointKey(wire.points[0].x, wire.points[0].y)) === pins[0].net);
+		const along = wired.flatMap((wire) =>
+			wire.points.slice(1).flatMap((b, i) => {
+				const a = wire.points[i];
+				const steps = Math.floor((Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 20);
+				return Array.from({ length: Math.max(0, steps - 1) }, (_, k) => ({ x: a.x + ((b.x - a.x) * (k + 1)) / steps, y: a.y + ((b.y - a.y) * (k + 1)) / steps }));
+			})
+		);
+		return put([...along, ...pins.map((pin) => pin.at)].find(free) ?? pins[0].at);
+	});
+}
+
+function arrangeBoard(schematic: Schematic, breadboard: Breadboard, connectivity: Connectivity, names?: ReadonlyMap<number, string>): Schematic {
 	// Where each part is on the table, left to right, for the order of rows and
 	// slots: by its holes, on a board or in the Uno's sockets alike.
 	const table = layTable(schematic, breadboard);
@@ -141,7 +212,7 @@ export function generateSchematic(
 		if (!boards.has(part)) continue;
 		for (const [pin, end] of Object.entries(legs)) if ('on' in end && busy.get(strip(end))! > 1) plugged.add(pinKey(part, pin));
 	}
-	return arrangeSchematic(schematic, connectivity, { across, plugged });
+	return arrangeSchematic(schematic, connectivity, { across, plugged, names });
 }
 
 /** What is known of a circuit besides its connections, to draw it by. */
@@ -867,7 +938,7 @@ export function generatedMismatch(
 	/** The drawing's own connectivity, when it is already built. */
 	generatedConnectivity: Connectivity = buildConnectivity(generated)
 ): string | null {
-	const parts = new Set(schematic.instances.map((part) => part.id));
+	const parts = new Set(schematic.instances.filter((part) => part.kind !== 'probe').map((part) => part.id));
 	const board = circuitPartition(connectivity, parts);
 	const drawn = circuitPartition(generatedConnectivity, parts);
 	if (board === drawn) return null;

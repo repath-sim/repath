@@ -17,6 +17,27 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Probes, current and SVG on a breadboard
+
+**Clip a probe onto a hole or a leg.** It has a name of its own, and its trace
+has that name. A probe or a net label of a drawing keeps its name when the
+drawing is made into a board, and a probe keeps it on the way back. A new
+Trace setting makes a probe name its net and draw nothing. You can put a probe
+on while a run is going.
+
+**The current moves along the jumpers and the legs**, flat and in 3D, the way it
+does along the wires of a drawing, and the Current switch turns it off. A strip
+shows none, and neither does a jumper that shares its current with another way
+round.
+
+**Export as SVG works on a board.** It saves the schematic drawn from the board,
+and leaves the board as it is.
+
+**A finger can pick several**, on a board and on a drawing. Press and hold a
+part, then tap others to add or take them out, and drag one to move them all. A
+bar over the view copies, pastes, duplicates and deletes them, and the phone's
+row of buttons has Paste once something is copied.
+
 ### 28 December 2026 — Copy and move parts on a breadboard
 
 **Copy, cut, paste and duplicate work on a board.** The jumpers between the

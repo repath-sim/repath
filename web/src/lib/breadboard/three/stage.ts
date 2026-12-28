@@ -14,8 +14,11 @@ import {
 	Color,
 	DataTexture,
 	Group,
+	IcosahedronGeometry,
+	InstancedMesh,
 	LinearFilter,
 	Material,
+	Matrix4,
 	Mesh,
 	MeshBasicMaterial,
 	NeutralToneMapping,
@@ -33,11 +36,12 @@ import {
 	type MeshStandardMaterial,
 	type WebGLRenderTarget
 } from 'three';
+import { CURRENT_DOT } from '../../schematic/animate';
 import { BOARD_COLOURS } from '../colours';
 import { FIELD_OF_VIEW, type Frame } from './camera';
 import { mixColour } from './inks';
 import { insetHalfExtent, type InsetBox } from './inset';
-import { CARRIER_PRINT, CHIP_NAMES, LABELS, isPrintOnly } from './labels';
+import { CARRIER_PRINT, CHIP_NAMES, LABELS, PROBE_PRINT, isPrintOnly } from './labels';
 import { aimKey, keyLight, roomLight } from './light';
 import type { Painter } from '../../canvas/painter';
 import { LENS_GAIN, type Glow, type LiveLook, type Screen } from './live';
@@ -58,7 +62,7 @@ import {
 import { concat, merge, partsOf, type Merged, type Part } from './merge';
 import { BOARD_PRINT } from './models/board';
 import type { HoleSet, Piece } from './pieces';
-import { boardPrintCanvas, chipNamesCanvas, carrierPrintCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
+import { boardPrintCanvas, chipNamesCanvas, carrierPrintCanvas, probePrintCanvas, holderPrintCanvas, labelCanvas, sheet } from './print';
 import type { BoardScene } from './scene';
 import { farthestFirst, type Vec3 } from './space';
 
@@ -73,6 +77,8 @@ export interface StageInfo {
 	calls: number;
 	triangles: number;
 	textures: number;
+	/** The current's dots in the view, one instanced draw: left out of `triangles`, which is the scene's. */
+	dots: number;
 	/** Times the shadows were drawn, and what the last time cost. */
 	shadows: { frames: number; calls: number; triangles: number };
 }
@@ -145,6 +151,7 @@ function painterOf(name: string): (() => HTMLCanvasElement) | null {
 	const holder = /^holder-print\/(.+)$/.exec(name);
 	if (holder) return () => holderPrintCanvas(holder[1]);
 	if (name.startsWith(CARRIER_PRINT)) return () => carrierPrintCanvas(name.slice(CARRIER_PRINT.length));
+	if (name.startsWith(PROBE_PRINT)) return () => probePrintCanvas(name.slice(PROBE_PRINT.length));
 	return null;
 }
 
@@ -199,11 +206,14 @@ const blockOf = (item: BoardScene['items'][number], sign: string): Block => ({
  * then what is clear: the glows, and over them each lens and the light in it,
  * by `orderLenses`. A glow drawn after its own lens cuts it where the two meet.
  */
+/** The faces of a dot: an icosahedron, which is round enough at its size. */
+const DOT_TRIANGLES = 20;
+
 const ORDER = { print: -2, solid: -1, table: 0, patch: 1, label: 2, hole: 3, glow: 4, lens: 5 };
 
 export class Stage {
 	readonly renderer: WebGLRenderer;
-	readonly info: StageInfo = { frames: 0, calls: 0, triangles: 0, textures: 0, shadows: { frames: 0, calls: 0, triangles: 0 } };
+	readonly info: StageInfo = { frames: 0, calls: 0, triangles: 0, textures: 0, dots: 0, shadows: { frames: 0, calls: 0, triangles: 0 } };
 	/** Called after each frame, with what it cost. */
 	onFrame: ((info: StageInfo) => void) | null = null;
 
@@ -271,6 +281,8 @@ export class Stage {
 	private readonly pools: Mesh[] = [];
 	private queued = 0;
 	private disposed = false;
+	/** The dots that show current, one ball drawn as many times as there are. */
+	private dots: InstancedMesh | null = null;
 
 	constructor(canvas: HTMLCanvasElement) {
 		this.canvas = canvas;
@@ -641,6 +653,30 @@ export class Stage {
 		this.invalidate();
 	}
 
+	/** Put the current's dots where they are now: x, y, z and radius of each, one after another. */
+	setDots(places: readonly number[]): void {
+		const count = places.length / 4;
+		if (!this.dots && count === 0) return;
+		if (!this.dots || this.dots.instanceMatrix.count < count) {
+			const [geometry, material] = this.dots ? [this.dots.geometry, this.dots.material] : [new IcosahedronGeometry(1, 0), new MeshBasicMaterial({ color: CURRENT_DOT, toneMapped: false })];
+			if (this.dots) {
+				this.scene.remove(this.dots);
+				this.dots.dispose();
+			}
+			this.dots = new InstancedMesh(geometry, material, Math.max(256, 2 * count));
+			this.dots.frustumCulled = false;
+			this.scene.add(this.dots);
+		}
+		const at = new Matrix4();
+		for (let i = 0; i < count; i++) {
+			const radius = places[4 * i + 3];
+			this.dots.setMatrixAt(i, at.makeScale(radius, radius, radius).setPosition(places[4 * i], places[4 * i + 1], places[4 * i + 2]));
+		}
+		this.dots.count = count;
+		this.dots.instanceMatrix.needsUpdate = true;
+		this.invalidate();
+	}
+
 	/** Ask for one frame, on the next animation frame. There is no loop: an idle board draws nothing. */
 	invalidate(): void {
 		if (this.queued || this.disposed) return;
@@ -676,7 +712,8 @@ export class Stage {
 		this.info.frames += 1;
 		const { calls, triangles } = this.spent ?? { calls: 0, triangles: 0 };
 		this.info.calls = render.calls - calls;
-		this.info.triangles = render.triangles - triangles;
+		this.info.dots = this.dots?.count ?? 0;
+		this.info.triangles = render.triangles - triangles - DOT_TRIANGLES * this.info.dots;
 		this.info.textures = memory.textures;
 		// After the counts are taken: a second render starts them again.
 		if (this.inset) this.renderInset(this.inset);
@@ -724,6 +761,9 @@ export class Stage {
 			shine.dispose();
 		}
 		this.flat.dispose();
+		this.dots?.geometry.dispose();
+		(this.dots?.material as Material | undefined)?.dispose();
+		this.dots?.dispose();
 		this.glow?.dispose();
 		for (const glow of [...this.sprites, ...this.pools]) (glow.material as Material).dispose();
 		this.room.dispose();
@@ -776,10 +816,10 @@ export class Stage {
 		return material;
 	}
 
-	/** Free the prints of carriers that are gone: each value a source is set to is another. */
+	/** Free the prints of carriers and probes that are gone: each value and each name is another. */
 	private dropPrints(used: ReadonlySet<string>): void {
 		for (const [name, material] of this.prints) {
-			if (!name.startsWith(CARRIER_PRINT) || used.has(name)) continue;
+			if (!(name.startsWith(CARRIER_PRINT) || name.startsWith(PROBE_PRINT)) || used.has(name)) continue;
 			this.textures.get(name)?.dispose();
 			material.dispose();
 			this.textures.delete(name);

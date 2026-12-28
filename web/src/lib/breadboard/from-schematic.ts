@@ -35,6 +35,8 @@ import {
 	definitionFor,
 	gateInputCount,
 	gatePins,
+	isGroundName,
+	netNameOf,
 	nextName,
 	pinPosition,
 	type Instance,
@@ -43,11 +45,15 @@ import {
 } from '../schematic/model';
 import { DEFAULT_FAMILY, logicFamily } from '../schematic/logic';
 import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } from '../schematic/nets';
+import { PITCH, STRIPS, stripOf } from './board';
+import { segmentDistance } from './edit';
 import { CONNECTIONS } from './convertible';
 import { footprintFor } from './footprints';
-import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, referenceSources, type Breadboard } from './lower';
+import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, referenceSources, type Breadboard, type LegEnd } from './lower';
 import { holderShape, lookOf } from './modules';
+import { endPoint, layTable } from './table';
 import { MAX_BOARDS, drain, layOut, type Placing } from './place';
+import { partOver } from './room';
 
 export interface BuiltBoard {
 	/** The document's drawing as a board has it: the parts alone, no wires. */
@@ -543,8 +549,117 @@ function pinOn(instances: readonly Instance[], nets: ReadonlyMap<string, string>
 	return found?.handle ?? null;
 }
 
-/** The drawing's probes, symbols first as the scope lists them, on the board's pins. */
-function probesOn({ drawing, connectivity, handle }: Flat, translation: Translation, probes: readonly string[]): string[] {
+/** The board's name for a net of the drawing, by the pins on it; null when the board has none of them. */
+function boardNet(connectivity: Connectivity, { nets, pins, absorbed }: Translation, index: number | undefined): string | null {
+	for (const ref of index === undefined ? [] : connectivity.nets[index].pins) {
+		const there = pins.get(pinKey(ref.instance.id, ref.pin.name));
+		if (there) return nets.get(pinKey(there.part, there.pin))!;
+		const held = absorbed.get(pinKey(ref.instance.id, ref.pin.name));
+		if (held !== undefined) return held;
+	}
+	return null;
+}
+
+/**
+ * The names a drawing gives its nets, clipped onto the board as probes: each
+ * probe symbol with its own, and for a labelled net with no probe one that
+ * names it and plots nothing. `clipped` is the symbols that went across.
+ */
+function clipProbes({ drawing, connectivity }: Flat, translation: Translation, board: Breadboard, newId: () => string) {
+	const { instances, nets } = translation;
+	const probes: Instance[] = [];
+	const placements: Breadboard['placements'] = [];
+	const clipped = new Set<string>();
+	const taken = new Set<string>();
+	const key = (end: Extract<LegEnd, { on: string }>) => `${end.on}:${end.hole}`;
+	const used = new Set(
+		[...board.placements.flatMap((p) => Object.values(p.legs)), ...board.jumpers.flatMap((j) => [j.from, j.to])].flatMap((end) => ('on' in end ? [key(end)] : []))
+	);
+	const table = layTable({ instances: [...instances], wires: [] }, board);
+	// The leads of the parts that lie over the board, which would hide a probe under them.
+	const leads = board.placements.flatMap((placement) => {
+		const part = instances.find((i) => i.id === placement.part)!;
+		if (part.kind === 'battery' || footprintFor(part)!.shape.kind !== 'flexible') return [];
+		const [a, b] = Object.values(placement.legs).map((end) => endPoint(table, end));
+		return a && b ? [[a, b] as const] : [];
+	});
+	/** Whether a hole has nothing in it or over it. */
+	const open = (end: Extract<LegEnd, { on: string }>) => {
+		if (used.has(key(end)) || taken.has(key(end))) return false;
+		const at = endPoint(table, end)!;
+		return !partOver({ instances: [...instances], wires: [] }, board, end) && !leads.some(([a, b]) => segmentDistance(at, a, b) < PITCH / 2);
+	};
+	/**
+	 * A hole on a net with no probe in it: an empty one of a strip or rail the
+	 * net is in, nearest what is plugged there, where it is seen; or else one a
+	 * leg, a jumper or a socket has.
+	 */
+	const holeOn = (net: string): Extract<LegEnd, { on: string }> | null => {
+		const ends: LegEnd[] = [];
+		for (const placement of board.placements) {
+			const part = instances.find((i) => i.id === placement.part)!;
+			for (const leg of footprintFor(part)!.legs) {
+				if (nets.get(pinKey(part.id, leg.pin)) === net) ends.push(placement.legs[leg.name]);
+			}
+		}
+		for (const part of instances) {
+			for (const socket of holderShape(lookOf(part)) ? definitionFor(part).pins : []) {
+				if (nets.get(pinKey(part.id, socket.name)) !== net) continue;
+				const end = { on: part.id, hole: socket.name };
+				ends.push(end);
+				// A socket is wired to the net's strip, where there may be room.
+				for (const jumper of board.jumpers) {
+					if ('on' in jumper.from && key(jumper.from) === key(end)) ends.push(jumper.to);
+					if ('on' in jumper.to && key(jumper.to) === key(end)) ends.push(jumper.from);
+				}
+			}
+		}
+		const plugged = ends.filter((end): end is Extract<LegEnd, { on: string }> => 'on' in end);
+		for (const end of plugged) {
+			const strip = STRIPS.find((s) => s.name === stripOf(end.hole))?.holes ?? [];
+			const from = strip.indexOf(end.hole);
+			const free = [...strip].sort((a, b) => Math.abs(strip.indexOf(a) - from) - Math.abs(strip.indexOf(b) - from)).find((hole) => open({ on: end.on, hole }));
+			if (free) return { on: end.on, hole: free };
+		}
+		return plugged.find((end) => !taken.has(key(end))) ?? null;
+	};
+	const clip = (end: Extract<LegEnd, { on: string }>, part: Instance) => {
+		taken.add(key(end));
+		probes.push(part);
+		placements.push({ part: part.id, legs: { p: end }, rotation: 0 });
+	};
+	const probe = (id: string, name: string, params: Instance['params']): Instance => ({ id, kind: 'probe', name, x: 0, y: 0, rotation: 0, params });
+	const netOf = (symbol: Instance) => connectivity.netOfPin.get(pinKey(symbol.id, 'p'));
+	const labels = drawing.instances.filter((i) => i.kind === 'label' && !isGroundName(netNameOf(i) ?? 'GND'));
+	const named = new Set<number>();
+	for (const symbol of drawing.instances.filter((i) => i.kind === 'probe')) {
+		const index = netOf(symbol);
+		const net = boardNet(connectivity, translation, index);
+		const end = net === null ? null : holeOn(net);
+		if (!end) continue;
+		// Without a name of its own it takes the one its net was given.
+		const given = labels.find((label) => netOf(label) === index);
+		const name = String(symbol.params.label || '').trim() || (given && netNameOf(given)) || '';
+		// A probe with a name of its own leaves the net's name to be kept beside it.
+		if (given && name === netNameOf(given)) named.add(index!);
+		clip(end, probe(symbol.id, symbol.name, { ...symbol.params, label: name }));
+		clipped.add(symbol.id);
+	}
+	for (const label of labels) {
+		const index = netOf(label);
+		if (index === undefined || named.has(index)) continue;
+		named.add(index);
+		const net = boardNet(connectivity, translation, index);
+		const end = net === null ? null : holeOn(net);
+		if (!end) continue;
+		const name = nextName([...drawing.instances, ...instances, ...probes], 'probe');
+		clip(end, probe(newId(), name, { ...defaultParams('probe'), label: netNameOf(label)!, trace: 'off' }));
+	}
+	return { probes, placements, clipped };
+}
+
+/** The drawing's probes on the board's pins: symbols that are not clipped on as such, then the plotted pins. */
+function probesOn({ drawing, connectivity, handle }: Flat, translation: Translation, probes: readonly string[], clipped: ReadonlySet<string>): string[] {
 	const { instances, nets, pins, absorbed } = translation;
 	// A probe on a symbol or on a block's box, which the board has not: the net, on a part of it.
 	const symbols = new Set(drawing.instances.filter((i) => !isPart(drawing, i)).map((i) => i.id));
@@ -556,15 +671,10 @@ function probesOn({ drawing, connectivity, handle }: Flat, translation: Translat
 		if (!symbols.has(id)) return null;
 		const index = connectivity.netOfPin.get(pinKey(id, pin));
 		if (index === undefined || connectivity.nets[index].isGround) return null;
-		for (const ref of connectivity.nets[index].pins) {
-			const there = pins.get(pinKey(ref.instance.id, ref.pin.name));
-			if (there) return pinOn(instances, nets, nets.get(pinKey(there.part, there.pin))!);
-			const held = absorbed.get(pinKey(ref.instance.id, ref.pin.name));
-			if (held !== undefined) return pinOn(instances, nets, held);
-		}
-		return null;
+		const net = boardNet(connectivity, translation, index);
+		return net === null ? null : pinOn(instances, nets, net);
 	};
-	const placed = drawing.instances.filter((i) => i.kind === 'probe').map((i) => probePin(i.id, 'p'));
+	const placed = drawing.instances.filter((i) => i.kind === 'probe' && !clipped.has(i.id)).map((i) => probePin(i.id, 'p'));
 	const moved = [...placed, ...probes.flatMap((p) => handle(p) ?? [])].flatMap((h) => mapProbePins(h, move) ?? []);
 	return [...new Set(moved)];
 }
@@ -581,7 +691,8 @@ function probesOn({ drawing, connectivity, handle }: Flat, translation: Translat
 export function boardMismatch(schematic: Schematic, built: BuiltBoard): string | null {
 	const flat = flatten(schematic);
 	const { instances, nets, pins, grounded } = translate(flat, built.logic);
-	const byId = new Map(built.schematic.instances.map((i) => [i.id, i]));
+	// Probes change nothing of what is joined.
+	const byId = new Map(built.schematic.instances.filter((i) => i.kind !== 'probe').map((i) => [i.id, i]));
 	if (byId.size !== instances.length) return 'parts';
 	for (const part of instances) {
 		const there = byId.get(part.id);
@@ -596,7 +707,7 @@ export function boardMismatch(schematic: Schematic, built: BuiltBoard): string |
 	const onBoard = new Map<string, number>();
 	const wanted = new Map<number, string>();
 	for (const part of lowered.schematic.instances) {
-		if (part.id === LOWERED_GROUND) continue;
+		if (part.id === LOWERED_GROUND || part.kind === 'probe') continue;
 		for (const { name } of definitionFor(part).pins) {
 			const key = pinKey(part.id, name);
 			const net = board.netOfPin.get(key);
@@ -617,7 +728,7 @@ export function boardMismatch(schematic: Schematic, built: BuiltBoard): string |
 
 	// And no two legs or jumper ends are in one hole.
 	const ends = [
-		...built.breadboard.placements.flatMap((p) => Object.values(p.legs)),
+		...built.breadboard.placements.filter((p) => byId.has(p.part)).flatMap((p) => Object.values(p.legs)),
 		...built.breadboard.jumpers.flatMap((j) => [j.from, j.to])
 	].map((end) => ('on' in end ? `${end.on}:${end.hole}` : null));
 	if (ends.includes(null) || new Set(ends).size !== ends.length) return 'holes';
@@ -719,7 +830,14 @@ export function* conversionSteps(
 		};
 	}
 
-	const moved = probesOn(flat, translation, probes);
-	const built: BuiltBoard = { schematic: drawing, breadboard: layout, probes: moved, renamed, changes, logic };
+	const tags = clipProbes(flat, translation, layout, newId);
+	const built: BuiltBoard = {
+		schematic: { ...drawing, instances: [...drawing.instances, ...tags.probes] },
+		breadboard: { ...layout, placements: [...layout.placements, ...tags.placements] },
+		probes: probesOn(flat, translation, probes, tags.clipped),
+		renamed,
+		changes,
+		logic
+	};
 	return boardMismatch(schematic, built) ? { refused: BOARD_DIFFERS } : built;
 }

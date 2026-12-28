@@ -21,6 +21,7 @@
 	import { onBoard } from '$lib/breadboard/edit';
 	import { holeTitle, type Hovered } from '$lib/breadboard/hover';
 	import { BoardRun } from '$lib/breadboard/liveboard.svelte';
+	import { dotPlaces } from '$lib/breadboard/three/flow';
 	import BoardClips from './BoardClips.svelte';
 	import { drawnRatio, webglProbe } from '$lib/breadboard/probe';
 	import { layTable } from '$lib/breadboard/table';
@@ -312,6 +313,11 @@
 		preset('fit');
 	}
 
+	/** The point of the table in the middle of the view: where a paste with no cursor goes. */
+	export function viewCentre(): Point | undefined {
+		return (host && unproject({ x: host.clientWidth / 2, y: host.clientHeight / 2 })) ?? undefined;
+	}
+
 	$effect(() => {
 		if (!host || !canvas) return;
 		let created: Stage;
@@ -332,6 +338,7 @@
 			element.dataset.calls = String(info.calls);
 			element.dataset.triangles = String(info.triangles);
 			element.dataset.textures = String(info.textures);
+			element.dataset.dots = String(info.dots);
 			// For a check that a lens is lit: the colour at a point it names, read while the frame is still there.
 			const probe = element.dataset.probe?.split(' ').map(Number);
 			if (probe?.length === 2) element.dataset.pixel = created.pixel(probe[0], probe[1]).join(' ');
@@ -421,6 +428,7 @@
 		if (!active || !element || !shown) return;
 		const none = () => {
 			active.setLive(null);
+			active.setDots([]);
 			delete element.dataset.lit;
 			if (liveExtra !== 0) liveExtra = 0;
 			if (hoverVolts !== null) hoverVolts = null;
@@ -440,10 +448,11 @@
 				const source = { schematic: app.schematic, breadboard: app.breadboard, scene: shown, holeNet: board.holeNet };
 				const now = liveLook(source, live);
 				// What is shown, not the instant: a stopped run seeks to a time, and the next sample of it settles to other values.
-				const key = [live.time, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed];
+				const key = [live.time, !!live.current, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed];
 				if (key !== last) {
 					last = key;
 					active.setLive(now);
+					active.setDots(live.current ? dotPlaces(shown, live.current) : []);
 					element.dataset.lit = [...now.lit].map(([name, lit]) => `${name}=${lit.toFixed(2)}`).join(' ');
 					const extra = liveTriangles(now);
 					if (extra !== liveExtra) liveExtra = extra;

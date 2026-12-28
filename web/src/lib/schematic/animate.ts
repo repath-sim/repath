@@ -310,6 +310,9 @@ export function isFlowing(current: number, scale: number): boolean {
 	return Math.abs(current) >= CURRENT_FLOOR && Math.abs(current / scale) >= MOTION_FLOOR;
 }
 
+/** The colour of the dots. */
+export const CURRENT_DOT = '#ffe9a8';
+
 /**
  * Draw the moving dots of one run, on the pieces of it that `shows` keeps.
  *
@@ -328,14 +331,20 @@ export function drawRun(
 	colour: string,
 	shows: (piece: Piece) => boolean
 ): void {
-	if (glow <= 0 || !isFlowing(level, scale)) return;
+	const look = dotLook(level, glow, scale);
+	if (!look) return;
+	const style = { color: colour, alpha: look.alpha };
+	const row = dotRow(run, phase, DOT_SPACING);
+	for (const piece of run.pieces) {
+		if (shows(piece)) pieceDots(run, piece, row, (x, y) => painter.dot({ x, y }, look.radius, style));
+	}
+}
+
+/** How the dots of a run are drawn, or null where it has none. */
+export function dotLook(level: number, glow: number, scale: number): { radius: number; alpha: number } | null {
+	if (glow <= 0 || !isFlowing(level, scale)) return null;
 	// Bigger dots for bigger currents, but only mildly: the position and speed
 	// carry the quantity, the size is just emphasis.
 	const strength = Math.min(Math.abs(level / scale), 1);
-	const style = { color: colour, alpha: (0.55 + strength * 0.45) * Math.min(glow, 1) };
-	const radius = 2 + strength * 1.6;
-	const row = dotRow(run, phase, DOT_SPACING);
-	for (const piece of run.pieces) {
-		if (shows(piece)) pieceDots(run, piece, row, (x, y) => painter.dot({ x, y }, radius, style));
-	}
+	return { radius: 2 + strength * 1.6, alpha: (0.55 + strength * 0.45) * Math.min(glow, 1) };
 }

@@ -25,6 +25,10 @@ export const holderPrint = (kind: string) => `holder-print/${kind}`;
 export const carrierPrintName = (print: string) => `${CARRIER_PRINT}${print}`;
 export const CARRIER_PRINT = 'carrier-print/';
 
+/** The texture of a probe's flag, by the name on it. */
+export const probePrintName = (name: string) => `${PROBE_PRINT}${name}`;
+export const PROBE_PRINT = 'probe-print/';
+
 /** The sheet's side, in pixels, and where each label is on it: left, top, width, height. */
 export const LABEL_SHEET = 1024;
 export const LABEL_BOX = {

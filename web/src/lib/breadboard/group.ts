@@ -171,6 +171,8 @@ export interface Room {
 	bodies: Array<{ part: Instance; body: Body }>;
 	/** Where the holes in use are. */
 	points: Point[];
+	/** Holes with a probe on them, which only another probe finds taken. */
+	probes: Set<string>;
 }
 
 /** The room on a board that does not have the group on it. */
@@ -178,14 +180,22 @@ export function roomOn(schematic: Schematic, others: Breadboard): Room {
 	const used = new Set<string>();
 	const strips = new Set<string>();
 	const points: Point[] = [];
-	for (const end of [...others.placements.flatMap((p) => Object.values(p.legs)), ...others.jumpers.flatMap((j) => [j.from, j.to])]) {
+	const ids = new Set(schematic.instances.filter((i) => i.kind === 'probe').map((i) => i.id));
+	const probes = new Set(
+		others.placements
+			.filter((p) => ids.has(p.part))
+			.flatMap((p) => Object.values(p.legs))
+			.flatMap((end) => ('on' in end ? [holeKey(end.on, end.hole)] : []))
+	);
+	const plugged = others.placements.filter((p) => !ids.has(p.part));
+	for (const end of [...plugged.flatMap((p) => Object.values(p.legs)), ...others.jumpers.flatMap((j) => [j.from, j.to])]) {
 		if (!('on' in end)) continue;
 		used.add(holeKey(end.on, end.hole));
 		if (parseHole(end.hole)?.kind === 'terminal') strips.add(stripId(end.on, end.hole));
 		const at = placeOf(others, end);
 		if (at) points.push(at);
 	}
-	return { used, strips, points, bodies: bodiesOn(schematic, others) };
+	return { used, strips, points, probes, bodies: bodiesOn(schematic, others) };
 }
 
 /** Why a group cannot go somewhere: the hole or the part in the way. */
@@ -213,22 +223,38 @@ export function blocked(
 	rules: Rules = {}
 ): Blocked | null {
 	const taken = new Set<string>();
+	const probed = new Set<string>();
+	// Where the group's own legs and jumpers will be, for a probe clipped onto one.
+	const plugs = new Set(
+		[
+			...group.parts.flatMap((part, index) => (parts.get(part.part)?.kind === 'probe' ? [] : Object.values(laid.placements[index].legs))),
+			...laid.jumpers.flatMap((jumper) => [jumper.from, jumper.to])
+		].flatMap((end) => ('on' in end ? [holeKey(end.on, end.hole)] : []))
+	);
 	// The strip each old strip has become: two that were apart stay apart, and one stays one.
 	const became = new Map<string, string>();
 	const from = new Map<string, string>();
-	const check = (held: Held, end: LegEnd): Blocked | null => {
-		if ('socket' in held) return null;
+	const check = (held: Held, end: LegEnd, probe = false): Blocked | null => {
+		if ('socket' in held) {
+			// Staying in its socket, but a copy of a probe still finds the first one on it.
+			if (!probe || !('on' in end)) return null;
+			const socket = holeKey(end.on, end.hole);
+			if (probed.has(socket) || room.probes.has(socket)) return { reason: 'used', hole: end.hole };
+			probed.add(socket);
+			return null;
+		}
 		if (!('on' in end)) return rules.onHoles && 'strip' in held ? { reason: 'off' } : null;
 		const key = holeKey(end.on, end.hole);
-		if (taken.has(key) || room.used.has(key)) return { reason: 'used', hole: end.hole };
-		taken.add(key);
+		const holes = probe ? probed : taken;
+		if (holes.has(key) || (probe ? room.probes : room.used).has(key)) return { reason: 'used', hole: end.hole };
+		holes.add(key);
 		const place = parseHole(end.hole);
 		// A socket, which a move may drop an end into.
 		if (!place) return null;
 		// A copy takes power from a rail of the same sign, or from no rail at all.
 		if (rules.onHoles && 'rail' in held && held.rail !== (place.kind === 'rail' ? place.sign : null)) return { reason: 'short' };
 		const strip = stripId(end.on, end.hole);
-		if (rules.apart && place.kind === 'terminal' && room.strips.has(strip)) return { reason: 'joined', hole: end.hole };
+		if (rules.apart && !probe && place.kind === 'terminal' && room.strips.has(strip)) return { reason: 'joined', hole: end.hole };
 		if ('strip' in held) {
 			if ((became.get(held.strip) ?? strip) !== strip || (from.get(strip) ?? held.strip) !== held.strip) {
 				return { reason: 'short' };
@@ -237,13 +263,14 @@ export function blocked(
 			from.set(strip, held.strip);
 		}
 		const at = placeOf(breadboard, end);
-		const under = at && room.bodies.find(({ body }) => covers(body, at));
+		// A probe goes under a part only to what is in the hole already.
+		const under = at && !(probe && (room.used.has(key) || plugs.has(key))) && room.bodies.find(({ body }) => covers(body, at));
 		return under ? { reason: 'under', hole: end.hole } : null;
 	};
 
 	for (const [index, part] of group.parts.entries()) {
 		for (const [leg, held] of Object.entries(part.legs)) {
-			const refused = check(held, laid.placements[index].legs[leg]);
+			const refused = check(held, laid.placements[index].legs[leg], parts.get(part.part)?.kind === 'probe');
 			if (refused) return refused;
 		}
 	}

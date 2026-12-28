@@ -462,6 +462,16 @@ all, by whole holes, and so do the arrow keys, five with Shift. A move is taken
 only where every leg has a free hole, no body meets another and no strip gets
 two legs it did not have; else it says which hole or part is in the way.
 
+A finger has no Shift and no box, since a finger on empty table moves the view.
+A long press on a part, a jumper or bare table starts picking several: a tap
+then adds or takes out, a drag on one that is picked moves them all, and a tap
+on nothing changes nothing. A finger that rests and then moves was dragging
+all along, and goes on as a drag. A bar over the view counts them and has Copy,
+Paste, Duplicate, Delete and Done. A press on a hole is left alone, because a
+finger that rests there is about to run a jumper. The drawing does the same,
+and pins and labels are not taken hold of while picking. A paste made with a
+button goes to the free place nearest the middle of the view.
+
 **Copy and paste.** Copy takes the parts, their values and groups, and the
 jumpers among them, with a board's contents when the board is what is selected.
 Paste puts them at the nearest offset to where they were, or to the pointer,
@@ -485,10 +495,18 @@ From the same `FlowFrame` and `CompileResult`, mapped through `holeNet`:
   the Uno's 5 V burns, as it does on the bench.
 - **The Uno's L and ON LEDs** light from its `lights`, as now.
 - **Buttons** are drawn pressed while held, pots with their wiper turned.
-- **Current dots** are not drawn in stage 1. `prepareFlow` spreads currents
-  along wire segments; on a board the conductors are strips and jumpers, and
-  that is a spanning tree over a different graph. It can come later without
-  touching the model.
+- **Current dots** go along the jumpers and the legs, with the rules of the dots
+  on a drawing's wires (`breadboard/flow.ts`), and follow the Current switch.
+  The graph is the strips and the parts' pins, joined by jumpers and legs. A
+  jumper or a leg carries what the pins on one side of it take; where another
+  way joins its two ends, or a pin beyond it has no figure on both sides, it
+  has no dots. A strip has none. Legs show dots where they can be seen: the
+  leads of a part that bends to fit, and a battery's. Dots on a jumper that
+  passes under a part are not drawn. One row goes on through a bend, a strip
+  with two things in it, and a part with two pins.
+- **Export as SVG** saves the schematic drawn from the board. The flat board is
+  not exported: it is painted on a canvas with paths the page cannot read
+  back.
 
 ## Mistakes the board shows
 
@@ -638,8 +656,8 @@ Each view keeps its own geometry. What they share is the instances (from stage
 
 Risks:
 
-- **Parts with no footprint.** Probes, the symbols of ground and supply, net
-  labels and blocks exist only on a schematic. They are listed in the
+- **Parts with no footprint.** The symbols of ground and supply, net labels and
+  blocks exist only on a schematic. They are listed in the
   board's tray as "not on the board", and a document with one of them in its
   circuit cannot have its views agree. That is honest, and it will annoy.
 - **Two sources of truth** is the class of bug this editor has had most of:
@@ -663,7 +681,8 @@ circuit, so a part with no way across is named and nothing changes.
 | In the drawing | On the board |
 |---|---|
 | A part with a footprint, or an Uno, a module, an instrument | itself |
-| Ground, net labels, probes, ports | connections; a probe moves to a pin of its net |
+| Ground, net labels, ports | connections |
+| A probe, a net label | a probe clipped onto a hole of its net, with its name |
 | A supply symbol, or a DC voltage source | a battery of that voltage, one for each net; a negative one is turned round |
 | A 5 V or 3.3 V supply beside an Arduino | the Arduino's pin |
 | A sine or pulse source the generator can give exactly | the signal generator |
@@ -739,6 +758,15 @@ below or to the right moves none of them.
 
 The command line and the MCP server name a hole of the second board `2/c12`;
 naming one adds the board.
+
+## Probes
+
+A probe is clipped onto a hole, beside whatever is in it, or onto a leg's hole.
+It joins nothing and takes no room: parts and jumpers go where they would
+without it, and moving a part does not take along a probe that was on its leg.
+Its name names the net, so its trace has that name, and with Trace off it names
+the net and plots nothing. It can be clipped on during a run. Its flag stands
+between two rows of holes, and flags that would cover each other are stacked.
 
 ## Stage 1, PR by PR
 
@@ -956,5 +984,5 @@ The maintainer's answers to the questions this design first left open.
 5. **"Net names that join" comes before stage 2**, since it is what makes a
    generated schematic readable. Done in #126, as net labels; see "Power and
    ground" under stage 2.
-6. **No scope probes on the board** in stage 1. Traces stay named after nets
-   until a probe can clip on a hole, later.
+6. **No scope probes on the board** in stage 1. They came later: see "Probes"
+   below.

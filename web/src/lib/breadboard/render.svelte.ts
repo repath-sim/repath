@@ -15,7 +15,7 @@ import { probeNote, webglProbe, type Probe } from './probe';
 /** What the 3D view takes, and what it gives the page. */
 export type Board3DView = Component<
 	{ onLost: () => void },
-	{ fitToContent(): void; preset(preset: 'top' | 'angle' | 'low' | 'fit'): void }
+	{ fitToContent(): void; viewCentre(): { x: number; y: number } | undefined; preset(preset: 'top' | 'angle' | 'low' | 'fit'): void }
 >;
 
 /** What is said at the foot of the board when it goes back to flat. */

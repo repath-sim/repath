@@ -572,6 +572,8 @@ class AppState {
 		this.#tool = tool;
 	}
 	selection = $state<string[]>([]);
+	/** A finger is picking several: a tap adds or takes out rather than replacing the selection. */
+	selecting = $state(false);
 	probes = $state<string[]>([]);
 	/**
 	 * Where each channel's knobs are set, by probe.
@@ -1277,7 +1279,7 @@ class AppState {
 	}
 	/** Running total of the serialized history, so it can be capped by size. */
 	private historyBytes = 0;
-	private clipboard: {
+	private clipboard = $state.raw<{
 		instances: Instance[];
 		wires: Wire[];
 		groups?: PartGroup[];
@@ -1285,7 +1287,7 @@ class AppState {
 		subcircuits?: SubcircuitDef[];
 		/** Copied on a breadboard: where the legs and jumpers were. Its parts have no wires to take along. */
 		board?: Group;
-	} | null = null;
+	} | null>(null);
 	/** The step in the trace the clipboard was filled by. */
 	private copied: Step | null = null;
 	/** Snapshot taken at the start of a drag; null when nothing is being dragged. */
@@ -1426,7 +1428,8 @@ class AppState {
 		// A probe on the drawing measures whether or not anyone asked it to: that
 		// is what putting one there means. Its own name wins over anything derived
 		// from the net, because someone chose it.
-		const placed = this.probeInstances.map((i) => probePin(i.id, 'p'));
+		// One that is there for its name only plots nothing.
+		const placed = this.probeInstances.filter((i) => i.params.trace !== 'off').map((i) => probePin(i.id, 'p'));
 		const named = new Map<string, string>(
 			this.probeInstances.map((i) => [
 				probePin(i.id, 'p'),
@@ -3115,7 +3118,7 @@ class AppState {
 		for (const [leg, end] of Object.entries(placement.legs)) {
 			if (!legs.has(leg)) return later('{part} has no leg {leg}.', { part: part.name, leg });
 			if (!('on' in end)) continue;
-			const refused = plugRefusal(this.schematic, others, end);
+			const refused = plugRefusal(this.schematic, others, end, part.kind === 'probe');
 			if (refused) return refused;
 			const key = holeKey(end.on, end.hole);
 			if (used.has(key)) return later("Two of {part}'s legs are in {hole}.", { part: part.name, hole: end.hole });
@@ -3130,7 +3133,8 @@ class AppState {
 	 * sits beside the board.
 	 */
 	addToBoard(kind: string, legs: Record<string, LegEnd>, rotation: Rotation = 0): string | null {
-		if (this.refuse()) return LOCKED_NOTE;
+		// A probe measures and adds nothing to the circuit, so it goes in mid-run.
+		if (kind !== 'probe' && this.refuse()) return LOCKED_NOTE;
 		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
 		if (!breadboard || this.depth > 0) return NO_BOARD;
@@ -3591,6 +3595,18 @@ class AppState {
 		// A board is picked by itself, never among others.
 		for (const board of this.breadboard?.boards ?? []) chosen.delete(board.id);
 		this.selection = [...chosen];
+	}
+
+	/** Start picking several by touch, with what was held if it was something. */
+	startSelecting(id?: string): void {
+		this.selecting = true;
+		if (id && !this.selection.includes(id)) this.toggleSelected(id);
+	}
+
+	/** Done picking: nothing is left selected. */
+	stopSelecting(): void {
+		this.selecting = false;
+		this.selection = [];
 	}
 
 	/**
@@ -5237,7 +5253,7 @@ class AppState {
 		// A drawing that already carries probes has said what it wants plotted:
 		// the servo, the melody and the matrix each put one on the wire they are
 		// about, and topping those up with the board's own nets buried them.
-		if (this.schematic.instances.some((i) => i.kind === 'probe')) return [];
+		if (this.schematic.instances.some((i) => i.kind === 'probe' && i.params.trace !== 'off')) return [];
 		// Wired nets first — a lone pin is rarely what you want — and pin-only ones
 		// after, rather than never. An output with nothing hanging off it is exactly
 		// what you want when the circuit is small enough that there is nothing else,

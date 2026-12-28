@@ -49,7 +49,9 @@ export function partOver(schematic: Schematic, breadboard: Breadboard, end: LegE
 export function roomRefusal(schematic: Schematic, others: Breadboard, part: Instance, placement: Placement): string | null {
 	const body = bodyAt(others, part, placement);
 	if (!body) return null;
-	const used = [...others.placements.flatMap((p) => Object.values(p.legs)), ...others.jumpers.flatMap((j) => [j.from, j.to])];
+	const probes = new Set(schematic.instances.filter((i) => i.kind === 'probe').map((i) => i.id));
+	const plugged = others.placements.filter((p) => !probes.has(p.part));
+	const used = [...plugged.flatMap((p) => Object.values(p.legs)), ...others.jumpers.flatMap((j) => [j.from, j.to])];
 	for (const end of used) {
 		if (!('on' in end)) continue;
 		const at = placeOf(others, end);

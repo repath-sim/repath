@@ -44,6 +44,9 @@ import { paintCarrierPrint } from './carrier-print';
 import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, onCase } from './cases';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
+import { CURRENT_DOT, DOT_SPACING } from '../schematic/animate';
+import { flagRows, probeFlag, probeName } from './flags';
+import { currentDots, type BoardCurrent } from './flow';
 import type { CurrentMark } from '../current';
 import { segmentDistance, type Body } from './edit';
 
@@ -95,6 +98,8 @@ export interface LiveBoard {
 	pressed: ReadonlySet<string>;
 	showVoltage: boolean;
 	showLight: boolean;
+	/** The current's dots, or none with the Current switch off. */
+	current?: BoardCurrent | null;
 }
 
 /** A millimetre on the table. */
@@ -149,9 +154,18 @@ export const BOARD_LAYERS: Readonly<
 	parts: drawParts,
 	dynamic: (painter, view, live) => {
 		drawModules(painter, view, live);
-		if (live) drawLive(painter, view, live);
+		if (!live) return;
+		drawLive(painter, view, live);
+		if (live.current) drawCurrent(painter, live.current);
 	}
 };
+
+/** The dots that show current, along the jumpers and the legs. */
+function drawCurrent(painter: Painter, current: BoardCurrent): void {
+	// A board is often seen small, and dots that keep their size there run into one another.
+	const largest = 0.2 * DOT_SPACING * painter.viewport.scale;
+	currentDots(current, (x, y, radius, alpha) => painter.dot({ x, y }, Math.min(radius, largest), { color: CURRENT_DOT, alpha }));
+}
 
 /** The bare boards. */
 export function drawBoards(painter: Painter, view: BreadboardView): void {
@@ -213,19 +227,20 @@ export function drawParts(painter: Painter, view: BreadboardView): void {
 	const drawAll = (under: boolean) => {
 		for (const placement of view.breadboard.placements) {
 			const instance = instances.get(placement.part);
-			if (instance && liesUnder(instance.kind) === under) drawPart(painter, view, placement, instance);
+			if (instance && instance.kind !== 'probe' && liesUnder(instance.kind) === under) drawPart(painter, view, placement, instance);
 		}
 	};
 	// A jumper goes over a chip and never under it.
 	drawAll(true);
 	for (const jumper of view.breadboard.jumpers) drawJumper(painter, view, jumper);
 	drawAll(false);
+	drawProbes(painter, view, instances);
 	drawCurrentMarks(painter, view);
 	if (!view.selection?.size) return;
 	const placements = new Map(view.breadboard.placements.map((p) => [p.part, p] as const));
 	for (const id of view.selection) {
 		const instance = instances.get(id);
-		const body = instance && partBody(view.table, placements.get(id), instance);
+		const body = instance && partBody(view.table, placements.get(id), instance, painter.viewport.scale);
 		if (!body) continue;
 		const pad = 0.2 * PITCH;
 		const { x, y, w, h } = body.bounds;
@@ -472,12 +487,65 @@ function drawName(painter: Painter, text: string, at: Point, colour: string = BO
 	painter.text(text, at, { size: Math.min(9 * scale, 13), color: colour, baseline: 'middle', minSize: 6, weight: '600' });
 }
 
+function probeBody(table: Table, instance: Instance, at: Point, scale: number): Body {
+	// From far out the flags are drawn larger, and then stack otherwise.
+	const grow = probeGrow(scale);
+	const rows = grow === 1 ? table.flags : flagRows(table.probes, grow);
+	const flag = probeFlag(probeName(instance), at, grow, rows.get(instance.id));
+	return {
+		bounds: { x: at.x - 5, y: flag.y, w: flag.x + flag.w - at.x + 5, h: at.y + 5 - flag.y },
+		hit: (p, tolerance) => {
+			// The holes round the flag stay holes, however wide the finger.
+			const near = Math.min(tolerance, 3);
+			return (
+				Math.hypot(p.x - at.x, p.y - at.y) <= 5 + near ||
+				(p.x >= flag.x - near && p.x <= flag.x + flag.w + near && p.y >= flag.y - near && p.y <= flag.y + flag.h + near)
+			);
+		}
+	};
+}
+
+/** How much larger than it is a flag is drawn from far out. */
+const probeGrow = (scale: number) => Math.max(1, 8 / (9 * scale));
+
+/** A test clip on its hole, with a flag that says what it is called; hollow where it only names. */
+function drawProbe(painter: Painter, instance: Instance, at: Point, fault: string | null, row = 0): void {
+	const { scale } = painter.viewport;
+	const flag = probeFlag(probeName(instance), at, probeGrow(scale), row);
+	const ink = fault ?? BOARD_COLOURS.probe;
+	painter.line(at, { x: flag.x, y: flag.y + flag.h }, { color: ink, width: px(painter, 1.6) });
+	painter.circle(at, Math.max(3.5, 2.5 / scale), instance.params.trace === 'off' ? undefined : { color: ink }, { color: ink, width: px(painter, 1.6) });
+	painter.rect(flag, { color: BOARD_COLOURS.chip }, { color: ink, width: 1 });
+	painter.text(probeName(instance), { x: flag.x + flag.w / 2, y: flag.y + flag.h / 2 }, {
+		size: Math.max(8, Math.min(9 * scale, 13)),
+		color: BOARD_COLOURS.silk,
+		align: 'center',
+		baseline: 'middle',
+		weight: '600'
+	});
+}
+
+/** The probes, over all the rest; the higher flags first, so the lower ones are over their wires. */
+function drawProbes(painter: Painter, view: BreadboardView, instances: ReadonlyMap<string, Instance>): void {
+	const probes = view.breadboard.placements.flatMap((placement) => {
+		const instance = instances.get(placement.part);
+		const at = instance?.kind === 'probe' && legPoints(view.table, placement, instance)?.[0];
+		return instance && at ? [{ id: instance.id, name: probeName(instance), at, instance, placement }] : [];
+	});
+	const rows = flagRows(probes, probeGrow(painter.viewport.scale));
+	for (const { id, instance, placement } of probes.sort((a, b) => rows.get(b.id)! - rows.get(a.id)!)) {
+		drawPart(painter, view, placement, instance, rows.get(id));
+	}
+}
+
 /** A part drawn over its legs: also what a part being placed or dragged is drawn as. */
-export function drawPart(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance): void {
+export function drawPart(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance, row = 0): void {
 	const legs = legPoints(view.table, placement, instance);
 	if (!legs) return;
 	const fault = partMark(view, instance.id);
 	switch (instance.kind) {
+		case 'probe':
+			return drawProbe(painter, instance, legs[0], fault, row);
 		case 'resistor':
 		case 'capacitor':
 		case 'diode':
@@ -877,13 +945,15 @@ const roundBody = (at: Point, radius: number, legs: readonly Point[]): Body => (
  * board of a part that holds sockets, or the body over a placed part's legs.
  * Null for a part that is neither.
  */
-export function partBody(table: Table, placement: Placement | undefined, instance: Instance): Body | null {
+export function partBody(table: Table, placement: Placement | undefined, instance: Instance, scale = 1): Body | null {
 	const holder = table.holders.get(instance.id);
 	const shape = holderShape(lookOf(instance))?.body;
 	if (holder && shape) return boxBody({ ...shape, x: holder.x + shape.x, y: holder.y + shape.y });
 	const legs = placement && legPoints(table, placement, instance);
 	if (!legs) return null;
 	switch (instance.kind) {
+		case 'probe':
+			return probeBody(table, instance, legs[0], scale);
 		case 'resistor': {
 			const [a, b] = legs;
 			const span = Math.hypot(b.x - a.x, b.y - a.y);

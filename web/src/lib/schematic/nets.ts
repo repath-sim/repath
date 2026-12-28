@@ -1118,6 +1118,12 @@ export function netLabel(net: Net, fallback: string): string {
 		.filter((name): name is string => name !== null)
 		.sort();
 	if (given.length > 0) return given[0];
+	// So is what a probe on it was called.
+	const probed = net.pins
+		.map((ref) => (ref.instance.kind === 'probe' ? String(ref.instance.params.label ?? '').trim() : ''))
+		.filter(Boolean)
+		.sort();
+	if (probed.length > 0) return probed[0];
 
 	// A pin that drives says more about a net than one that merely sits on it.
 	const rank = (ref: PinRef) => {

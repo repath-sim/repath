@@ -93,13 +93,7 @@
 	<MenuSeparator />
 	<MenuItem onAction={() => saveToFile(app)} shortcut="Ctrl+S"><FileDown /> {t('Save to file')}</MenuItem>
 	<MenuItem onAction={() => openFromFile(app)} shortcut="Ctrl+O"><FolderOpen /> {t('Open file…')}</MenuItem>
-	<MenuItem
-		onAction={() => saveSvgToFile(app)}
-		disabled={app.breadboard !== null}
-		title={app.breadboard !== null
-			? t('A breadboard has no schematic. Open it as a schematic first.')
-			: t('Save the drawing as an SVG file, readable as text')}
-	>
+	<MenuItem onAction={() => saveSvgToFile(app)} title={t('Save the drawing as an SVG file, readable as text')}>
 		<FileImage /> {t('Export as SVG')}
 	</MenuItem>
 	<MenuSeparator />

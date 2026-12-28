@@ -15,6 +15,7 @@ import { BOARD_COLOURS } from '../colours';
 import { PITCH } from '../board';
 import { paintCarrierPrint } from '../carrier-print';
 import { carrierOf } from '../carriers';
+import { flagSize } from '../flags';
 import { circuitBoard, lookOf, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
@@ -111,6 +112,15 @@ export function carrierPrintCanvas(print: string): HTMLCanvasElement {
 	const { canvas, painter } = sheet(board, TEXTURE_LIMIT, 2 * DETAIL);
 	painter.rect(board, { color: BOARD_COLOURS.carrier });
 	paintCarrierPrint(painter, part, { x: 0, y: 0 });
+	return canvas;
+}
+
+/** A probe's flag, with its name. Small, so painted finer than the rest. */
+export function probePrintCanvas(name: string): HTMLCanvasElement {
+	const flag = { x: 0, y: 0, ...flagSize(name) };
+	const { canvas, painter } = sheet(flag, TEXTURE_LIMIT, 3 * DETAIL);
+	painter.rect(flag, { color: BOARD_COLOURS.chip }, { color: BOARD_COLOURS.probe, width: 2 * painter.viewport.scale });
+	painter.text(name, { x: flag.w / 2, y: flag.h / 2 }, { size: 9 * painter.viewport.scale, color: BOARD_COLOURS.silk, align: 'center', baseline: 'middle', weight: '600' });
 	return canvas;
 }
 

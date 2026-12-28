@@ -13,7 +13,7 @@
  */
 
 import { rectExpand, type Painter, type Rect, type Vec2 } from '$lib/canvas';
-import { advance, drawRun, holdReadings, voltageColour, type AnimationState } from './animate';
+import { CURRENT_DOT, advance, drawRun, holdReadings, voltageColour, type AnimationState } from './animate';
 import {
 	drawnReach,
 	instanceVisible,
@@ -219,7 +219,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 				scale,
 				// Not yet moved: in line with whatever it goes on from.
 				view.animation.phase.get(run.key) ?? run.follows[0]?.shift ?? 0,
-				'#ffe9a8',
+				CURRENT_DOT,
 				shows
 			);
 		}
