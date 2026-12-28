@@ -20,7 +20,7 @@ import { app } from '../state.svelte';
 import { dragTo, knobRange, wheelTo, type KnobRange } from '../ui/knob/knob';
 import { controlAt, HAND_KINDS } from '../schematic/hands';
 import { grasp, rollOver, type Grasp } from '../schematic/tools/grasp';
-import { defaultParams, knobOf, nextName, type Instance, type Point, type Rotation } from '../schematic/model';
+import { entryKey, knobOf, newParams, nextName, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
 import { SLIDES } from './cases';
 import { buttonAt, partBody, type BreadboardView } from './draw';
@@ -40,7 +40,7 @@ import {
 import { footprintFor, footprintOf, turnOf } from './footprints';
 import { createHoverTool, type Hovered } from './hover';
 import { plugRefusal, type Breadboard, type LegEnd, type Placement } from './lower';
-import { moduleOf } from './modules';
+import { lookOf, moduleOf } from './modules';
 import { carriedProbes, enclosedBy, moveOf, probeInTheWay, type Shift } from './group';
 import { drawPreview, type BoardPreview, type PreviewEnd } from './preview';
 import { roomRefusal } from './room';
@@ -714,12 +714,14 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
  * is seen before it is dropped. `R` or the right button turns it first. An
  * Uno has no legs: it is put beside the board.
  */
-export function createBoardPlaceTool(kind: string, source: BoardSource = {}): BoardTool {
+export function createBoardPlaceTool(kind: string, source: BoardSource = {}, part?: string): BoardTool {
 	let at: Point | null = null;
 	let touch = false;
 	let rotation: Rotation = 0;
 	let swapped = false;
-	const rigid = footprintOf(kind)?.shape.kind === 'rigid';
+	// The look of the part in the hand: a number may have its legs in another order than the kind.
+	const look = lookOf({ kind, params: newParams(kind, part) });
+	const rigid = footprintOf(look)?.shape.kind === 'rigid';
 
 	const turn = () => {
 		if (rigid) rotation = ((rotation + turnOf(kind)) % 360) as Rotation;
@@ -727,10 +729,10 @@ export function createBoardPlaceTool(kind: string, source: BoardSource = {}): Bo
 	};
 
 	const drop = (board: { table: Table; breadboard: Breadboard }, point: Point, fromCentre: boolean): Drop | null =>
-		dropLegs(board.table, board.breadboard, kind, point, { rotation, swapped, fromCentre });
+		dropLegs(board.table, board.breadboard, look, point, { rotation, swapped, fromCentre });
 
 	const tool: BoardTool = {
-		name: `board-place:${kind}`,
+		name: `board-place:${entryKey({ kind, part })}`,
 		cursor: 'crosshair',
 
 		deactivate(ctx) {
@@ -753,14 +755,14 @@ export function createBoardPlaceTool(kind: string, source: BoardSource = {}): Bo
 			if (pointer.button !== 0) return;
 			const board = current(source);
 			if (!board) return;
-			const legs = footprintOf(kind) ? drop(board, pointer.world, isTouch(pointer))?.legs : {};
+			const legs = footprintOf(look) ? drop(board, pointer.world, isTouch(pointer))?.legs : {};
 			if (!legs) return;
-			const refused = app.addToBoard(kind, legs, rigid ? rotation : 0);
+			const refused = app.addToBoard(kind, legs, rigid ? rotation : 0, part);
 			if (refused) {
 				source.say?.(refused);
 				return;
 			}
-			recentParts.remember(kind);
+			recentParts.remember(entryKey({ kind, part }));
 			// One part is what was asked for; Shift keeps it in the hand, as on the schematic.
 			if (!pointer.shift) app.tool = { mode: 'select' };
 			ctx.invalidate();
@@ -786,7 +788,7 @@ export function createBoardPlaceTool(kind: string, source: BoardSource = {}): Bo
 
 		preview() {
 			const board = current(source);
-			if (!board || !at || !footprintOf(kind)) return null;
+			if (!board || !at || !footprintOf(look)) return null;
 			const dropped = drop(board, at, touch);
 			if (!dropped) return null;
 			const ghost: Instance = {
@@ -796,7 +798,7 @@ export function createBoardPlaceTool(kind: string, source: BoardSource = {}): Bo
 				x: 0,
 				y: 0,
 				rotation: 0,
-				params: defaultParams(kind)
+				params: newParams(kind, part)
 			};
 			const placement: Placement = { part: ghost.id, legs: dropped.legs, rotation };
 			// A battery's body sits beside the board, where the table lays it out.

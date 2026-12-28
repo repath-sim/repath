@@ -55,7 +55,7 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	thermistor: {
 		description: 'Resistance that falls with temperature: MF52 or NTCLE100E3, or by R25 and B',
-		keywords: ['ntc', 'thermistor', 'mf52', 'ntcle100e3', '3950', '10k ntc', 'temperature', 'thermometer', 'sensor', 'celsius', 'beta', 'heat']
+		keywords: ['ntc', 'thermistor', '3950', '10k ntc', 'temperature', 'thermometer', 'sensor', 'celsius', 'beta', 'heat']
 	},
 	crystal: {
 		description: 'Quartz resonator, modelled as its motional arm and holder capacitance',
@@ -131,7 +131,7 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	diode: {
 		description: 'Conducts one way; rectifier, Schottky and Zener presets',
-		keywords: ['d', 'rectifier', 'zener', 'schottky', '1n4148', '1n4007', '1n5819', '1n5408', '1n4728a', '1n4733a', '1n4739a', '1n4742a', 'zener 3v3', 'zener 5v1', 'zener 9v1', 'zener 12v', 'clamp', 'regulator']
+		keywords: ['d', 'rectifier', 'zener', 'schottky', 'zener 3v3', 'zener 5v1', 'zener 9v1', 'zener 12v', 'clamp', 'regulator']
 	},
 	led: {
 		description: 'Lights with its current; burns out above its rating',
@@ -230,11 +230,11 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	temperature: {
 		description: 'Analog temperature sensor: TMP36 or LM35, 10 mV for each °C on OUT',
-		keywords: ['tmp36', 'tmp35', 'lm35', 'thermometer', 'temperature', 'sensor', 'celsius', 'heat', 'to-92']
+		keywords: ['tmp35', 'thermometer', 'temperature', 'sensor', 'celsius', 'heat', 'to-92']
 	},
 	nmos: {
 		description: 'N-channel MOSFET, Shichman-Hodges',
-		keywords: ['mosfet', 'fet', 'transistor', 'n-channel', 'switch', '2n7000', 'irf520', 'irf520n', 'irlz44n', 'irlz44', 'logic level', 'power mosfet']
+		keywords: ['mosfet', 'fet', 'transistor', 'n-channel', 'switch', '2n7000', 'logic level', 'power mosfet']
 	},
 	pmos: {
 		description: 'P-channel MOSFET, Shichman-Hodges',
@@ -242,11 +242,11 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	npn: {
 		description: 'NPN bipolar transistor, Gummel-Poon',
-		keywords: ['bjt', 'transistor', '2n2222', '2n2222a', 'pn2222', 'pn2222a', '2n3904', 'bc547', 'bc547b', 'bc547c', 's8050', 'ss8050', 'amplifier']
+		keywords: ['bjt', 'transistor', 'amplifier']
 	},
 	pnp: {
 		description: 'PNP bipolar transistor, Gummel-Poon',
-		keywords: ['bjt', 'transistor', '2n3906', 'bc557', 'bc557b', 's8550', 'ss8550', 'high side']
+		keywords: ['bjt', 'transistor', 'high side']
 	},
 	opamp: {
 		description: 'Operational amplifier with finite gain, bandwidth and slew rate',
@@ -254,7 +254,7 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	regulator: {
 		description: 'Linear regulator: 78xx, 79xx, LM317',
-		keywords: ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'lm317', 'lm7805', 'ams1117', 'ams1117-3.3', 'lm1117', 'ld1117', '3v3', 'ldo', '78l05', 'l78l05', 'lm78l05', 'mc78l05', 'negative', 'linear', 'power supply', 'vreg']
+		keywords: ['3v3', 'ldo', 'negative', 'linear', 'power supply', 'vreg']
 	},
 	and: { description: 'Output high only when every input is high', keywords: ['gate', '&'] },
 	nand: { description: 'Output low only when every input is high', keywords: ['gate', 'not and'] },

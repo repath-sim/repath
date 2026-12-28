@@ -72,13 +72,12 @@ export function noMatch(app: App, query: string): string {
  * Picking the part that is already armed is how people put it down, so it
  * toggles rather than re-arming.
  */
-export function pickPart(app: App, kind: string): void {
-	app.tool =
-		app.tool.mode === 'place' && app.tool.kind === kind ? { mode: 'select' } : { mode: 'place', kind };
+export function pickPart(app: App, kind: string, part?: string): void {
+	app.tool = isArmed(app, kind, part) ? { mode: 'select' } : { mode: 'place', kind, part };
 }
 
-export const isArmed = (app: App, kind: string): boolean =>
-	app.tool.mode === 'place' && app.tool.kind === kind;
+export const isArmed = (app: App, kind: string, part?: string): boolean =>
+	app.tool.mode === 'place' && app.tool.kind === kind && app.tool.part === part;
 
 /**
  * Take a block or an imported part out of the drawing, from the palette.

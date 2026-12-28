@@ -27,6 +27,26 @@ the pins, registers and memory as they are. With a sketch compiled here, the
 debugger shows the sketch as before.
 ([#264](https://github.com/repath-sim/repath/pull/264))
 
+---
+
+## 0.8.0 — 28 December 2026
+
+### 28 December 2026 — Type a number, get that part
+
+**The search gives you the part.** Type BC547, 1N5408, AMS1117 or LM35 in the
+parts list or in Ctrl+K, and the first answer is that part: place it and it has
+its figures, and on a breadboard its own order of legs. There is nothing to set
+up afterwards. PN2222, LM7805 and other names of the same part find it too.
+
+**The drawing says which part it is.** A diode, a transistor, a regulator or a
+thermistor shows its number beside its symbol, as a resistor shows its value. A
+generic transistor shows none, and nor does a zener or a regulator set to
+another voltage by hand.
+
+**Agents find numbers too.** The command line's and MCP's part search gives the
+type and what to set on it.
+([#252](https://github.com/repath-sim/repath/pull/252))
+
 ### 28 December 2026 — Two ATtiny85 circuits to start from
 
 Two breadboard examples: a LED on PB0 that gets brighter and darker with PWM,
@@ -55,6 +75,19 @@ that runs thousands of times a second, is now checked by the engine itself, and
 the run goes on at speed until it holds. It made the run some 600 times slower.
 A condition with a sum or `&&`, on a local variable, or with a hit number is
 still checked stop by stop, and the panel says when that slows the run.
+
+### 28 December 2026 — The currents at a node add up on fast edges
+
+**The current of a capacitor, a diode or a transistor is the current at that
+instant**, no longer its average over the step before it. On a fast edge the two
+could be far apart: in the *CMOS inverter* example the two drains, which are one
+wire, read up to 13 mA apart on a peak of 21 mA, and in the RC filters the
+capacitor lagged its resistor by 12 %. Now they agree.
+
+Voltages are the same as before, and so is what burns and when. On a few edges,
+zoomed to nanoseconds, a current can look fuzzy: that is the step size of the
+simulation, which the average used to hide.
+([#263](https://github.com/repath-sim/repath/pull/263))
 
 ### 28 December 2026 — A serial plotter
 

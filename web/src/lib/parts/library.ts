@@ -1,8 +1,8 @@
-import { BLOCK_PREFIX, CATALOG, chipDefinition, SUBCIRCUIT_PREFIX, type Group } from '$lib/schematic/model';
+import { BLOCK_PREFIX, CATALOG, chipDefinition, entryKey, keyParts, partChoice, SUBCIRCUIT_PREFIX, type Group } from '$lib/schematic/model';
 import { CHIP_ROLES, CHIPS } from '$lib/schematic/chips';
 import { MORE_BOARDS } from '$lib/schematic/every-board';
 import { tr } from '$lib/i18n';
-import { search } from '$lib/search';
+import { search, squash } from '$lib/search';
 import { PART_INFO } from './info';
 
 /**
@@ -23,6 +23,10 @@ export interface PartEntry {
 	caveat?: string;
 	/** A heading inside its section, for a section too long to read as one grid. */
 	shelf?: string;
+	/** For one part of a kind, found by its number: the choice that picks it. */
+	part?: string;
+	/** Other numbers that one goes by. */
+	aliases?: readonly string[];
 }
 
 export type SectionId = Group | 'blocks' | 'imported';
@@ -63,7 +67,13 @@ export const BUILT_IN: readonly PartEntry[] = [
 		label: def.label,
 		section: def.group,
 		description: PART_INFO[def.kind]?.description ?? '',
-		keywords: PART_INFO[def.kind]?.keywords ?? []
+		// The numbers it can be given find the kind too, from the same list that names them.
+		keywords: [
+			...(PART_INFO[def.kind]?.keywords ?? []),
+			...(partChoice(def.kind)?.choices ?? []).flatMap(({ number, aliases }) =>
+				number ? [number, ...(aliases ?? [])].map((name) => name.toLowerCase()) : []
+			)
+		]
 	})),
 	// Filed by job, in the order the roles are listed, and by number within one.
 	...CHIP_ROLES.flatMap((role) => EVERY_CHIP.filter((chip) => chip.role === role.id)).map((chip) => {
@@ -94,7 +104,53 @@ export const BUILT_IN: readonly PartEntry[] = [
 	})
 ];
 
-/** The parts that fit a query, best first. See `$lib/search` for how they are ranked. */
+const numbered = new WeakMap<PartEntry, PartEntry[]>();
+
+/** The parts of a kind that are bought by a number, each as a thing to place. */
+function numbersOf(entry: PartEntry): PartEntry[] {
+	let parts = numbered.get(entry);
+	if (!parts) {
+		parts = (partChoice(entry.kind)?.choices ?? []).flatMap(({ value, number, aliases = [] }) =>
+			number
+				? [
+						{
+							...entry,
+							part: value,
+							label: number,
+							aliases,
+							// What it is: the name of its kind.
+							description: entry.label,
+							keywords: [...aliases, ...(PART_INFO[entry.kind]?.keywords ?? [])]
+						}
+					]
+				: []
+		);
+		numbered.set(entry, parts);
+	}
+	return parts;
+}
+
+/** The entry a remembered key stands for, among the kinds at hand. */
+export function entryFor(byKind: ReadonlyMap<string, PartEntry>, key: string): PartEntry | undefined {
+	const { kind, part } = keyParts(key);
+	const entry = byKind.get(kind);
+	return entry && part !== undefined ? numbersOf(entry).find((numbered) => numbered.part === part) : entry;
+}
+
+/** Fewer characters than this do not yet say a number. */
+const SAYS_A_NUMBER = 3;
+
+/** Whether one of the words asked for is the start of a number this part goes by. */
+function isNamed({ label, aliases = [] }: PartEntry, words: readonly string[]): boolean {
+	const names = [label, ...aliases].map(squash);
+	return words.some((word) => word.length >= SAYS_A_NUMBER && names.some((name) => name.startsWith(word)));
+}
+
+/**
+ * The parts that fit a query, best first. See `$lib/search` for how they are
+ * ranked. A part asked for by its number comes before the kinds, ready to be
+ * placed as that part.
+ */
 export function searchParts(entries: readonly PartEntry[], query: string, behind?: (entry: PartEntry) => boolean): PartEntry[] {
 	const fields = (entry: PartEntry) => ({
 		label: entry.label,
@@ -103,5 +159,7 @@ export function searchParts(entries: readonly PartEntry[], query: string, behind
 		group: sectionLabel(entry.section),
 		description: entry.description
 	});
-	return search(entries, query, fields, behind);
+	const words = query.split(/\s+/).map(squash);
+	const parts = entries.flatMap(numbersOf).filter((part) => isNamed(part, words));
+	return [...search(parts, query, fields, behind), ...search(entries, query, fields, behind)];
 }

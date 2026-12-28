@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { ChevronRight, Plus } from '@lucide/svelte';
 	import { t, tr } from '$lib/i18n';
-	import { partName, SECTIONS, searchParts, sectionLabel, type PartEntry, type SectionId } from '$lib/parts/library';
-	import { SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
+	import { entryFor, partName, SECTIONS, searchParts, sectionLabel, type PartEntry, type SectionId } from '$lib/parts/library';
+	import { entryKey, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
 	import { allParts, behindReal, isArmed, noMatch, pickPart, removeDrawingPart } from '$lib/parts/drawing';
 	import { Disclosure, SearchField, toasts } from '$lib/ui';
 	import { recentParts } from '$lib/parts/recent.svelte';
@@ -50,7 +50,7 @@
 	});
 
 	const recent = $derived(
-		recentParts.kinds.map((kind) => byKind.get(kind)).filter((part): part is PartEntry => !!part)
+		recentParts.kinds.map((key) => entryFor(byKind, key)).filter((part): part is PartEntry => !!part)
 	);
 
 	// --- Folded shelves, remembered per browser -------------------------------
@@ -87,7 +87,7 @@
 
 	// --- Picking --------------------------------------------------------------
 
-	const pick = (kind: string) => pickPart(app, kind);
+	const pick = (kind: string, part?: string) => pickPart(app, kind, part);
 
 	function wire() {
 		app.tool = app.tool.mode === 'wire' ? { mode: 'select' } : { mode: 'wire' };
@@ -96,7 +96,7 @@
 	function pickResult(part: PartEntry | undefined) {
 		// A view that is only looked at takes no part, from the search as from the list.
 		if (!part || app.viewOnly) return;
-		pick(part.kind);
+		pick(part.kind, part.part);
 		query = '';
 		searchInput?.blur();
 	}
@@ -152,9 +152,9 @@
 	<PartTile
 		label={partName(part)}
 		title={tip(part)}
-		active={isArmed(app, part.kind)}
+		active={isArmed(app, part.kind, part.part)}
 		disabled={(app.locked && part.kind !== 'probe') || app.viewOnly}
-		onclick={() => pick(part.kind)}
+		onclick={() => pick(part.kind, part.part)}
 		oncontextmenu={removable(part)}
 	>
 		{#snippet icon()}
@@ -194,7 +194,7 @@
 				under a 46-pixel icon cannot tell a 7400 from a 7402.
 			-->
 			<div id="part-results" role="listbox" aria-label={t('Parts found')} class="flex flex-col gap-0.5">
-				{#each results as part, i (part.kind)}
+				{#each results as part, i (entryKey(part))}
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<div
 						id="part-result-{i}"
@@ -278,7 +278,7 @@
 							{t('Recent')}
 						</h3>
 						<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1">
-							{#each recent as part (part.kind)}
+							{#each recent as part (entryKey(part))}
 								{@render tile(part)}
 							{/each}
 						</div>

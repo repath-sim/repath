@@ -148,13 +148,22 @@ export function boardHole(board: BoardShape, pin: BoardPin): Point {
 	return { x: pin.x - out.x * board.lead, y: pin.y - out.y * board.lead };
 }
 
+export interface ParamChoice {
+	value: string;
+	label: string;
+	/** The number the part is bought by, for a choice that is one part. A generic one has none. */
+	number?: string;
+	/** Other numbers the same part is asked for by. */
+	aliases?: readonly string[];
+}
+
 export interface ParamDef {
 	key: string;
 	label: string;
 	/** Unit shown next to the field. Empty for dimensionless values. */
 	unit: string;
 	default: number | string;
-	choices?: Array<{ value: string; label: string }>;
+	choices?: ParamChoice[];
 	/** Only show this parameter when another parameter has one of these values. */
 	visibleWhen?: { key: string; values: string[] };
 	/** Longer explanation, shown under the field. */
@@ -690,6 +699,8 @@ export interface NumberedTransistor {
 	legs: readonly [string, string, string];
 	/** In a TO-220, with its metal tab, rather than a TO-92. */
 	tab?: boolean;
+	/** Other numbers it is sold under. */
+	aliases?: readonly string[];
 	/** What choosing it fills its fields in with. */
 	figures: Readonly<Record<string, number>>;
 }
@@ -707,27 +718,27 @@ const GDS = ['gate', 'drain', 'source'] as const;
 export const TRANSISTORS: Readonly<Record<string, Readonly<Record<string, NumberedTransistor>>>> = {
 	npn: {
 		// onsemi PN2222A, by its published SPICE figures.
-		'2N2222': { legs: EBC, figures: { bf: 255.9, is: 14.34e-15, vaf: 74.03, cjc: 7.306e-12, tf: 411e-12 } },
+		'2N2222': { legs: EBC, aliases: ['PN2222', '2N2222A', 'PN2222A'], figures: { bf: 255.9, is: 14.34e-15, vaf: 74.03, cjc: 7.306e-12, tf: 411e-12 } },
 		// onsemi 2N3904: hFE 100 to 300 at 10 mA.
 		'2N3904': { legs: EBC, figures: { bf: 200, is: 6.73e-15, cjc: 3.6e-12, tf: 301e-12 } },
 		// onsemi BC546/D, the B class: hFE 290 at 2 mA, VBE 0.66 V there.
-		BC547: { legs: CBE, figures: { bf: 290, is: 1.65e-14, cjc: 4e-12, tf: 530e-12 } },
+		BC547: { legs: CBE, aliases: ['BC547B', 'BC547C'], figures: { bf: 290, is: 1.65e-14, cjc: 4e-12, tf: 530e-12 } },
 		// MCC S8050: hFE 240 and VBE 0.66 V at 10 mA, fT 150 MHz.
-		S8050: { legs: EBC, figures: { bf: 240, is: 8e-14, tf: 1.06e-9 } }
+		S8050: { legs: EBC, aliases: ['SS8050'], figures: { bf: 240, is: 8e-14, tf: 1.06e-9 } }
 	},
 	pnp: {
 		// onsemi 2N3906: hFE 100 to 300 at 10 mA, fT 250 MHz.
 		'2N3906': { legs: EBC, figures: { bf: 200, is: 6.73e-15, cjc: 4.5e-12, tf: 637e-12 } },
 		// onsemi BC556B/D, the B class: hFE 290 at 2 mA, VBE 0.62 V there.
-		BC557: { legs: CBE, figures: { bf: 290, is: 6e-14, cjc: 7e-12, tf: 570e-12 } },
+		BC557: { legs: CBE, aliases: ['BC557B'], figures: { bf: 290, is: 6e-14, cjc: 7e-12, tf: 570e-12 } },
 		// MCC S8550: hFE 200 and VBE 0.67 V at 10 mA, fT 150 MHz.
-		S8550: { legs: EBC, figures: { bf: 200, is: 5e-14, tf: 1.06e-9 } }
+		S8550: { legs: EBC, aliases: ['SS8550'], figures: { bf: 200, is: 5e-14, tf: 1.06e-9 } }
 	},
 	nmos: {
 		// Vishay IRF520, fitted to its typical curves at 25 °C. Ciss 360 pF, Crss 34 pF.
-		IRF520: { legs: GDS, tab: true, figures: { vto: 3.4, kp: 2, theta: 0.17, cgs: 326e-12, cgd: 34e-12 } },
+		IRF520: { legs: GDS, tab: true, aliases: ['IRF520N'], figures: { vto: 3.4, kp: 2, theta: 0.17, cgs: 326e-12, cgd: 34e-12 } },
 		// Infineon IRLZ44N, a logic-level part, fitted to its typical curves. Ciss 1.7 nF, Crss 150 pF.
-		IRLZ44N: { legs: GDS, tab: true, figures: { vto: 1.8, kp: 42, theta: 0.5, cgs: 1.55e-9, cgd: 150e-12 } }
+		IRLZ44N: { legs: GDS, tab: true, aliases: ['IRLZ44'], figures: { vto: 1.8, kp: 42, theta: 0.5, cgs: 1.55e-9, cgd: 150e-12 } }
 	}
 };
 
@@ -759,7 +770,10 @@ const numbered = (kind: string, generic: { value: 'generic'; label: string }): P
 	unit: '',
 	default: generic.value,
 	unset: true,
-	choices: [generic, ...Object.keys(TRANSISTORS[kind]).map((value) => ({ value, label: value }))]
+	choices: [
+		generic,
+		...Object.entries(TRANSISTORS[kind]).map(([value, { aliases }]) => ({ value, label: value, number: value, aliases }))
+	]
 });
 
 export const DIODE_PRESETS: Record<string, Record<string, number>> = {
@@ -1529,9 +1543,9 @@ export const CATALOG: ComponentDef[] = [
 				unit: '',
 				default: 'MF52',
 				choices: [
-					{ value: 'MF52', label: 'MF52 10 kΩ (B 3950)' },
-					{ value: 'NTCLE100E3103', label: 'NTCLE100E3103 10 kΩ (B 3977)' },
-					{ value: 'NTCLE100E3104', label: 'NTCLE100E3104 100 kΩ (B 4190)' },
+					{ value: 'MF52', label: 'MF52 10 kΩ (B 3950)', number: 'MF52' },
+					{ value: 'NTCLE100E3103', label: 'NTCLE100E3103 10 kΩ (B 3977)', number: 'NTCLE100E3103' },
+					{ value: 'NTCLE100E3104', label: 'NTCLE100E3104 100 kΩ (B 4190)', number: 'NTCLE100E3104' },
 					{ value: 'custom', label: 'Other' }
 				]
 			},
@@ -2210,15 +2224,15 @@ export const CATALOG: ComponentDef[] = [
 				// in; every one of them is then yours to change, which is what makes
 				// this a diode rather than a menu of two of them.
 				choices: [
-					{ value: 'silicon', label: 'Small signal (1N4148)' },
-					{ value: 'rectifier', label: 'Rectifier (1N4007)' },
-					{ value: '1N5408', label: 'Rectifier 3 A (1N5408)' },
-					{ value: 'schottky', label: 'Schottky (1N5819)' },
-					{ value: 'germanium', label: 'Germanium (OA90)' },
-					{ value: '1N4728A', label: 'Zener 3.3 V (1N4728A)' },
-					{ value: 'zener', label: 'Zener 5.1 V (1N4733A)' },
-					{ value: '1N4739A', label: 'Zener 9.1 V (1N4739A)' },
-					{ value: '1N4742A', label: 'Zener 12 V (1N4742A)' }
+					{ value: 'silicon', label: 'Small signal (1N4148)', number: '1N4148' },
+					{ value: 'rectifier', label: 'Rectifier (1N4007)', number: '1N4007' },
+					{ value: '1N5408', label: 'Rectifier 3 A (1N5408)', number: '1N5408' },
+					{ value: 'schottky', label: 'Schottky (1N5819)', number: '1N5819' },
+					{ value: 'germanium', label: 'Germanium (OA90)', number: 'OA90' },
+					{ value: '1N4728A', label: 'Zener 3.3 V (1N4728A)', number: '1N4728A' },
+					{ value: 'zener', label: 'Zener 5.1 V (1N4733A)', number: '1N4733A' },
+					{ value: '1N4739A', label: 'Zener 9.1 V (1N4739A)', number: '1N4739A' },
+					{ value: '1N4742A', label: 'Zener 12 V (1N4742A)', number: '1N4742A' }
 				]
 			},
 			{
@@ -2688,8 +2702,8 @@ export const CATALOG: ComponentDef[] = [
 				unit: '',
 				default: 'TMP36',
 				choices: [
-					{ value: 'TMP36', label: 'TMP36 (750 mV at 25 °C)' },
-					{ value: 'LM35', label: 'LM35 (250 mV at 25 °C)' }
+					{ value: 'TMP36', label: 'TMP36 (750 mV at 25 °C)', number: 'TMP36' },
+					{ value: 'LM35', label: 'LM35 (250 mV at 25 °C)', number: 'LM35' }
 				],
 				description: 'Both rise 10 mV for each °C. TMP36: 2.7–5.5 V supply. LM35: 4–30 V.'
 			},
@@ -3147,16 +3161,16 @@ export const CATALOG: ComponentDef[] = [
 				unit: '',
 				default: '7805',
 				choices: [
-					{ value: '7805', label: '7805 (5 V)' },
-					{ value: '7809', label: '7809 (9 V)' },
-					{ value: '7812', label: '7812 (12 V)' },
-					{ value: '7815', label: '7815 (15 V)' },
-					{ value: '7905', label: '7905 (−5 V)' },
-					{ value: '7912', label: '7912 (−12 V)' },
-					{ value: '7915', label: '7915 (−15 V)' },
-					{ value: 'LM317', label: 'LM317 (adjustable)' },
-					{ value: 'AMS1117-3.3', label: 'AMS1117-3.3 (3.3 V)' },
-					{ value: '78L05', label: '78L05 (5 V, 100 mA)' }
+					{ value: '7805', label: '7805 (5 V)', number: '7805', aliases: ['LM7805'] },
+					{ value: '7809', label: '7809 (9 V)', number: '7809' },
+					{ value: '7812', label: '7812 (12 V)', number: '7812' },
+					{ value: '7815', label: '7815 (15 V)', number: '7815' },
+					{ value: '7905', label: '7905 (−5 V)', number: '7905' },
+					{ value: '7912', label: '7912 (−12 V)', number: '7912' },
+					{ value: '7915', label: '7915 (−15 V)', number: '7915' },
+					{ value: 'LM317', label: 'LM317 (adjustable)', number: 'LM317' },
+					{ value: 'AMS1117-3.3', label: 'AMS1117-3.3 (3.3 V)', number: 'AMS1117-3.3', aliases: ['LM1117', 'LD1117'] },
+					{ value: '78L05', label: '78L05 (5 V, 100 mA)', number: '78L05', aliases: ['L78L05', 'LM78L05', 'MC78L05'] }
 				]
 			},
 			{
@@ -4057,6 +4071,55 @@ export function migrateInstance(instance: Instance, written: number): Instance {
 		return { ...instance, params };
 	}
 	return instance;
+}
+
+/** The parameter that picks which part it is, for a kind that has parts with numbers. */
+export const partChoice = (kind: string): ParamDef | undefined =>
+	BY_KIND.get(kind)?.params.find((param) => param.choices?.some((choice) => choice.number));
+
+/** What a choice fills in besides itself, as picking a 1N5819 does. */
+export function presetOf(kind: string, params: Readonly<Record<string, number | string>>): Record<string, number> {
+	if (kind === 'diode') return DIODE_PRESETS[String(params.model)] ?? {};
+	if (kind === 'regulator') return REGULATOR_PRESETS[String(params.part)] ?? {};
+	if (Object.hasOwn(TRANSISTORS, kind)) return transistorPreset(kind, String(params.part));
+	return {};
+}
+
+/** One name for what is picked to be placed: a kind, and after a `#` the choice of the one part of it. */
+export const entryKey = ({ kind, part }: { kind: string; part?: string }): string => (part ? `${kind}#${part}` : kind);
+
+export function keyParts(key: string): { kind: string; part?: string } {
+	const [kind, part] = key.split('#');
+	return part ? { kind, part } : { kind };
+}
+
+/** The fields of a new part: of the kind, or of the one `part` of it, picked by its choice. */
+export function newParams(kind: string, part?: string): Record<string, number | string> {
+	const params = defaultParams(kind);
+	const choice = part === undefined ? undefined : partChoice(kind);
+	if (!choice) return params;
+	const chosen = { ...params, [choice.key]: part! };
+	return { ...chosen, ...presetOf(kind, chosen) };
+}
+
+/** The fields a number is named by. Set to something else, a part is no longer the one with that number. */
+const NAMING: Readonly<Record<string, readonly string[]>> = { diode: ['breakdown'], regulator: ['voltage'] };
+
+/**
+ * The number printed by a part, or null for a generic one: one set by hand to
+ * another voltage, and one that a pasted model card describes, included.
+ */
+export function partNumberOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string | null {
+	const param = partChoice(kind);
+	if (!param || String(params.spice ?? '')) return null;
+	const value = String(params[param.key] ?? param.default);
+	const number = param.choices!.find((choice) => choice.value === value)?.number;
+	if (!number) return null;
+	const preset = presetOf(kind, { ...params, [param.key]: value });
+	const named = kind !== 'diode' || ZENERS.includes(value) ? (NAMING[kind] ?? []) : [];
+	// A file that leaves a value out runs with the catalog's, not with the part's.
+	const inForce = (key: string) => Number(params[key] ?? definitionOf(kind).params.find((p) => p.key === key)!.default);
+	return named.every((key) => inForce(key) === preset[key]) ? number : null;
 }
 
 export function defaultParams(kind: string): Record<string, number | string> {
