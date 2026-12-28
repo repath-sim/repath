@@ -4741,7 +4741,8 @@ class AppState {
 		// A jumper into a socket of a board that stays is selected and cannot be
 		// carried: copying nothing would empty the clipboard and write down a
 		// copy that replays as none.
-		if (chosen.size === 0 || (board && !board.group.parts.length && !board.group.jumpers.length)) return false;
+		const uncarried = board && !board.group.jumpers.length && !this.schematic.instances.some((i) => chosen.has(i.id));
+		if (chosen.size === 0 || uncarried) return false;
 
 		this.clipboard = {
 			...(board ? { board: board.group } : {}),
