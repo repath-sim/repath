@@ -860,6 +860,7 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'potentiometer':
 			return potentiometer(instance, legs);
 		case 'temperature':
+		case 'ds18b20':
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
