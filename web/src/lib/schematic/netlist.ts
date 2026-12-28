@@ -75,6 +75,18 @@ import {
 	dhtDevice
 } from './dht22';
 import {
+	DS18B20_KIND,
+	DS_HIGH,
+	DS_LEGS,
+	DS_LOW,
+	DS_STANDBY,
+	DS_SUPPLY,
+	DS_SUPPLY_SLACK,
+	DS_VOLTS_PER_DEGREE,
+	dsDevice,
+	dsSerial
+} from './ds18b20';
+import {
 	OLED_ASLEEP,
 	OLED_KIND,
 	OLED_LEGS,
@@ -448,29 +460,37 @@ export function supplyFaults(chip: Instance, schematic: Schematic, connectivity:
 	if (connectivity.nets[high].isGround) return [onPositive('grounded')];
 
 	const { through, sourced } = dcGraph(schematic, connectivity);
-	const reaches = (from: number, found: (index: number) => boolean) => {
-		const seen = new Set([from]);
-		const queue = [from];
-		while (queue.length > 0) {
-			const at = queue.pop()!;
-			if (found(at)) return true;
-			for (const next of through.get(at) ?? []) {
-				if (!seen.has(next)) {
-					seen.add(next);
-					queue.push(next);
-				}
-			}
-		}
-		return false;
-	};
 	const faults: SupplyFault[] = [];
-	if (!reaches(high, (index) => sourced.has(index) && !connectivity.nets[index].isGround)) faults.push(onPositive('unfed'));
+	if (!fed(high, schematic, connectivity)) faults.push(onPositive('unfed'));
 	// A negative supply is a rail of its own rather than ground: a split-supply
 	// op-amp's VEE sits on a source, and only reaches ground through it.
 	const settled = (index: number) =>
 		connectivity.nets[index].isGround || (negative === 'VEE' && sourced.has(index));
-	if (!reaches(low, settled)) faults.push(onNegative('unfed'));
+	if (!reaches(through, low, settled)) faults.push(onNegative('unfed'));
 	return faults;
+}
+
+/** Whether parts that conduct at DC lead from a net to one that is `found`. */
+function reaches(through: ReadonlyMap<number, number[]>, from: number, found: (index: number) => boolean): boolean {
+	const seen = new Set([from]);
+	const queue = [from];
+	while (queue.length > 0) {
+		const at = queue.pop()!;
+		if (found(at)) return true;
+		for (const next of through.get(at) ?? []) {
+			if (!seen.has(next)) {
+				seen.add(next);
+				queue.push(next);
+			}
+		}
+	}
+	return false;
+}
+
+/** Whether they lead from a net to a source. */
+function fed(net: number, schematic: Schematic, connectivity: Connectivity): boolean {
+	const { through, sourced } = dcGraph(schematic, connectivity);
+	return reaches(through, net, (index) => sourced.has(index) && !connectivity.nets[index].isGround);
 }
 
 /** Why a chip has no supply, as the compile says it, or null when it has one. */
@@ -582,6 +602,7 @@ const NO_DC_PATH = new Set([
 	ULTRASONIC_KIND,
 	PIXELS_KIND,
 	DHT_KIND,
+	DS18B20_KIND,
 	OLED_KIND,
 	...HAND_KINDS,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
@@ -2642,6 +2663,78 @@ function compileFresh(
 				closeSupply(instance, DHT_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
 				break;
 			}
+			// The engine's `ds18b20` on DQ, the same way as a DHT22: thresholds of its
+			// own, and low or let go. The pull-up is not in it. With VDD on ground it
+			// lives off DQ, and what it draws comes from there.
+			case DS18B20_KIND: {
+				const legNet = (leg: string) => connectivity.netOfPin.get(pinKey(instance.id, leg));
+				const grounded = (leg: string) => connectivity.nets[legNet(leg) ?? -1]?.isGround === true;
+				const parasite = grounded('VDD') && grounded('GND');
+				const unpowered = parasite ? null : chipUnpowered(instance, schematic, connectivity);
+				if (unpowered) {
+					unpoweredChips++;
+					warnings.push(later('{name} is not powered: {reason} It does not answer.', { name, reason: unpowered }));
+					break;
+				}
+				const [high, low] = [restingVolts(legNet('VDD')), restingVolts(legNet('GND'))];
+				if (!parasite && high !== undefined && low !== undefined) {
+					const volts = high - low;
+					if (volts < DS_SUPPLY.least - DS_SUPPLY_SLACK || volts > DS_SUPPLY.most) {
+						warnings.push(
+							later('{name} has a {volts} V supply and needs {least} V to {most} V. It does not answer.', {
+								name,
+								volts: Number(volts.toPrecision(3)),
+								...DS_SUPPLY
+							})
+						);
+					}
+				}
+				const bus = legNet('DQ');
+				if (bus !== undefined && !lone(connectivity, instance, 'DQ') && !fed(bus, schematic, connectivity)) {
+					warnings.push(later('{name} has no pull-up on DQ, so the bus is never high. Add 4.7 kΩ from DQ to the supply.', { name }));
+				}
+				const [firstComponent, firstDevice] = [components.length, devices.length];
+				const [minus, data] = [analogOf(instance, 'GND'), analogOf(instance, 'DQ')];
+				const plus = parasite ? data : analogOf(instance, 'VDD');
+				const temperature = `${name}__temperature`;
+				components.push(
+					{ type: 'supply_current', name, plus, minus, current: DS_STANDBY },
+					{
+						type: 'voltage_source',
+						name: `${name}:temperature`,
+						plus: temperature,
+						minus: 'gnd',
+						waveform: { type: 'dc', value: num(instance, 'celsius', 24) * DS_VOLTS_PER_DEGREE },
+						ac_magnitude: 0,
+						ac_phase: 0
+					}
+				);
+				const sense = `sense_${instance.id}`;
+				chipBridges.push({
+					direction: 'to_digital',
+					name: `${name}:sense`,
+					node: data,
+					net: sense,
+					delay: 0,
+					family: { ...logicFamily(family), v_ih: DS_HIGH, v_il: DS_LOW }
+				});
+				devices.push({
+					type: 'ds18b20',
+					name: dsDevice(name),
+					serial: dsSerial(instance.id, instance.params.serial),
+					bits: num(instance, 'bits', 12),
+					parasite,
+					sense,
+					data: digitalOf(instance, 'DQ'),
+					temperature,
+					plus,
+					minus,
+					draws: name,
+					wake: `wake_${instance.id}`
+				});
+				closeSupply(instance, DS_LEGS, parasite ? 'DQ' : 'VDD', 'GND', null, firstComponent, firstDevice);
+				break;
+			}
 			// The engine's `servo`, reading the pulses on SIG, and its load on the
 			// supply as a resistor under the part's own name, so the current it
 			// draws reads off it like any part's. One with no supply never moves,
@@ -3228,8 +3321,8 @@ function compileFresh(
 	const mcuThresholds = (net: Net): Record<string, unknown> => {
 		let mcu: { instance: Instance; chip: ChipDef } | null = null;
 		for (const ref of net.pins) {
-			// A DHT22 has a bridge of its own to read by, and an OLED's bus is not simulated bit by bit.
-			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === OLED_KIND) continue;
+			// A DHT22 and a DS18B20 have a bridge of their own to read by, and an OLED's bus is not simulated bit by bit.
+			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND) continue;
 			const chip = chipOf(ref.instance.kind);
 			const block = chip && mcuBlock(chip);
 			const isPort =

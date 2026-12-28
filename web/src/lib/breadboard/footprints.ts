@@ -13,6 +13,7 @@
 
 import type { BoardShape } from '../schematic/chips';
 import { boardHole, chipOf, definitionFor, numberedTransistor, SUBCIRCUIT_PREFIX, TRANSISTORS, type Instance, type Point, type Rotation } from '../schematic/model';
+import { DS_LEGS } from '../schematic/ds18b20';
 import { PITCH } from './board';
 import { carrierOf, isCarried, type Carrier } from './carriers';
 import { packageOf } from './dip';
@@ -121,6 +122,7 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 		}
 	},
 	temperature: to92('VCC', 'OUT', 'GND'),
+	ds18b20: to92(...DS_LEGS),
 	// Of one with no number: as a 2N3904, a 2N3906, a 2N7000 and a TP2104 have them.
 	npn: to92('emitter', 'base', 'collector'),
 	pnp: to92('emitter', 'base', 'collector'),
@@ -262,7 +264,7 @@ export const footprintFor = (part: Pick<Instance, 'kind' | 'params'>): Footprint
  */
 export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 	const { kind, params } = part;
-	if (kind === 'temperature' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
+	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
 	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';
 	return kind;
 }

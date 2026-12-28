@@ -17,6 +17,7 @@ import init, {
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
 import type { DhtFrame } from './schematic/dht22';
+import type { DsFrame } from './schematic/ds18b20';
 import type { OledFrame } from './schematic/oled';
 import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
@@ -537,6 +538,11 @@ export class LiveRun {
 	/** What a DHT22 has done, by its engine device, or null when there is none. */
 	dht22State(device: string): DhtFrame | null {
 		return this.freed ? null : (JSON.parse(this.simulation.dht22State(device)) as DhtFrame | null);
+	}
+
+	/** What a DS18B20 has done, by its engine device, or null when there is none. */
+	ds18b20State(device: string): DsFrame | null {
+		return this.freed ? null : (JSON.parse(this.simulation.ds18b20State(device)) as DsFrame | null);
 	}
 
 	/** What a part of addressable LEDs shows, by its engine device, or null when there is none. */

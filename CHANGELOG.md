@@ -39,6 +39,24 @@ one about 4.9 V. Circuits you saved are as they were.
 part that was a 78L05 goes back to 1.5 A.
 ([#PR](https://github.com/repath-sim/repath/pull/PR))
 
+### 28 December 2026 — A DS18B20 digital thermometer, and the libraries that read it
+
+**The DS18B20 answers on its 1-Wire bus bit by bit**, so a sketch reads it as it
+reads a real one. **OneWire** and **DallasTemperature** are now among the
+libraries that Compile has.
+
+- Put several on one wire. Each has an address of its own, or the one you give
+  it, and the inspector shows it.
+- Set 9 to 12 bits. A measurement takes from 94 to 750 ms.
+- Put VDD on ground and it lives off the data wire. The inspector counts the
+  measurements lost when that wire was not held high.
+- With no pull-up on the wire, the issues box tells you to add one.
+
+A new example, **Uno digital thermometer on a breadboard**, prints the
+temperature. Turn it while it runs.
+
+([#237](https://github.com/repath-sim/repath/pull/237))
+
 ### 28 December 2026 — A bench power supply
 
 **A bench supply.** Set its voltage, up to 30 V, and its current limit, up to
