@@ -315,8 +315,9 @@ and the same call again gets its result. `--warm` builds the core when the serve
 starts, for who prefers it; it is not the default, since most circuits have no
 Arduino. The compiler is 44 MB, which is why it is a folder
 beside the program and not inside it. From a checkout it is the one the app
-serves, staged by `npm run avr`. If it is not there, `program_chip` says so and
-takes a HEX file. Nothing is downloaded at run time.
+serves, staged by `npm run avr`. If it is not there, `program_chip` takes a HEX
+file, or keeps a sketch as text for the app to compile, and says that it has not
+run. Nothing is downloaded at run time.
 
 The sketch and the HEX are kept in the document, as the app does, but
 `read_circuit` returns only their size, and the sketch if asked: a 30 kB HEX in

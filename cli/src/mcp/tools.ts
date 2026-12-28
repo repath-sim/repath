@@ -10,13 +10,14 @@ import { z } from 'zod';
 import { LIBRARIES } from '$lib/arduino/messages';
 import { LONG_LINK, shareUrl } from '$lib/share';
 import { describeType, resolveType, searchTypes } from '../core/catalog';
-import { chipToProgram, program, programsIn } from '../core/program';
+import { chipToProgram, keepSketch, program, programsIn } from '../core/program';
 import { describe, editCircuit, readCircuit, writeCircuit, PART_LIMIT, type Check, type Circuit } from '../core/circuit';
 import { refuse, Refusal, type Fault } from '../core/faults';
-import { ANALYSES, BRIEF, Description, Patch } from '../core/language';
+import { analysisOf, ANALYSES, BRIEF, Description, Patch } from '../core/language';
 import { QuestionShape } from '../core/question';
 import { compile, hasCompiler } from '../host/compiler';
 import { runsAs } from '../core/simulate';
+import { OPERABLE } from '$lib/schematic/model';
 import { planTable, readTable, TableShape } from '../core/table';
 import { canDraw, draw } from '../host/picture';
 import { run, runEach } from '../host/runner';
@@ -123,6 +124,21 @@ const Reading = z.object({
 		'The readings asked for with at'
 	).optional()
 });
+
+/** What the person finds when a link opens, said with it so that they are not left looking at a still drawing. */
+export function onOpening(circuit: Circuit): string {
+	const kinds = [...new Set(circuit.parts.map((part) => part.kind))];
+	const hands = [
+		kinds.some((kind) => kind !== 'pushbutton' && OPERABLE.has(kind)) ? 'a click flips a switch' : '',
+		kinds.includes('pushbutton') ? 'holding the mouse down presses a push-button' : ''
+	].filter(Boolean);
+	const unbuilt = Object.entries(programsIn(circuit)).flatMap(([name, { bytes }]) => (bytes === 0 ? [name] : []));
+	return [
+		`It opens at ${SITE.host}, so it needs the internet, and nothing moves until Run is pressed.`,
+		unbuilt.length > 0 ? `The sketch is not compiled: before Run, click ${unbuilt.join(', ')} and press Compile.` : '',
+		hands.length > 0 && analysisOf(circuit.settings.analysis) === 'transient' ? `While it runs, ${hands.join(' and ')}.` : ''
+	].filter(Boolean).join(' ');
+}
 
 /** The tools of this install: without a canvas there is none that looks, and without the compiler no sketch. */
 export const toolsOf = (files: Workspace): Tool[] => all(files, hasCompiler()).filter((t) => t.name !== 'render_circuit' || canDraw());
@@ -307,19 +323,20 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 		description: compiles
 			? `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a sketch, compiled here, or a HEX file.
 Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still_compiling, call again. If it does not compile, nothing is written and the fault says why.`
-			: `Put a compiled program, a HEX file, in an Arduino Uno, Nano or Mega, or an ATmega328P.
-This install has no Arduino compiler: it cannot turn a sketch into HEX. The guide says how to test without one.`,
+			: `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a HEX file, or a sketch.
+This install has no Arduino compiler: a sketch is kept in the file as text, and runs only once the person compiles it in the app. The guide says how to test without one.`,
 		input: z.strictObject({
 			file: File,
 			revision: Revision,
 			part: z.string().max(100).optional().describe('The chip. Example: "U1". Only if there is more than one'),
-			sketch: z.string().max(200_000).optional().describe(compiles ? 'Arduino C++, with setup() and loop()' : 'Not compiled in this install: give hex'),
+			sketch: z.string().max(200_000).optional().describe(compiles ? 'Arduino C++, with setup() and loop()' : 'Arduino C++, kept as text'),
 			hex: z.string().max(750_000).optional().describe(compiles ? 'Intel HEX. Give this or sketch' : 'Intel HEX')
 		}),
 		output: Saved.extend({
 			part: z.string(),
 			bytes: z.number().describe('Flash used'),
-			compiler: z.string().optional().describe('What the compiler warned of')
+			compiler: z.string().optional().describe('What the compiler warned of'),
+			note: z.string().optional()
 		}),
 		repeats: true,
 		run: async ({ file, revision, part, sketch, hex }, { signal, progress, waits }) => {
@@ -330,10 +347,13 @@ This install has no Arduino compiler: it cannot turn a sketch into HEX. The guid
 			const chip = chipToProgram(readCircuit(before.text), part);
 			// The write below refuses a stale revision. No need to compile for that.
 			const stale = before.revision !== revision;
-			const compiled = sketch === undefined || stale ? null : await compile(sketch, chip, signal, progress, waits);
+			const kept = sketch !== undefined && !compiles;
+			const compiled = sketch === undefined || kept || stale ? null : await compile(sketch, chip, signal, progress, waits);
 			let bytes = 0;
 			const stored = await files.write(file, revision, (text) => {
-				const made = program(readCircuit(text!), chip.name, { hex: compiled?.hex ?? hex ?? '', sketch });
+				const circuit = readCircuit(text!);
+				if (kept) return keepSketch(circuit, chip.name, sketch);
+				const made = program(circuit, chip.name, { hex: compiled?.hex ?? hex ?? '', sketch });
 				bytes = made.bytes;
 				return made.text;
 			});
@@ -341,7 +361,8 @@ This install has no Arduino compiler: it cannot turn a sketch into HEX. The guid
 				...saved(file, stored.revision, readCircuit(stored.text)),
 				part: chip.name,
 				bytes,
-				...(compiled?.log.trim() ? { compiler: compiled.log.trim() } : {})
+				...(compiled?.log.trim() ? { compiler: compiled.log.trim() } : {}),
+				...(kept ? { note: `Not compiled, so not run or tested. To compile it, the person opens the circuit in the app, clicks ${chip.name}, then Compile, then Run.` } : {})
 			};
 		}
 	}),
@@ -523,7 +544,8 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			revision: z.string(),
 			url: z.string(),
 			characters: z.number(),
-			runs: z.string()
+			runs: z.string(),
+			note: z.string().describe('What the person finds on opening it: tell them')
 		}),
 		reads: true,
 		run: async ({ file, allow_long }) => {
@@ -536,7 +558,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 					message: `The link is ${url.length} characters, and some apps cut links longer than ${LONG_LINK}. Give the person the file ${file} instead, or set allow_long.`
 				});
 			}
-			return { file, revision, url, characters: url.length, runs: runsAs(circuit) };
+			return { file, revision, url, characters: url.length, runs: runsAs(circuit), note: onOpening(circuit) };
 		}
 	})
 ];

@@ -19,7 +19,9 @@ cd ../cli && npm ci && npm run build
 
 `node dist/repath.mjs --help` lists the commands. `draw` writes a PNG, or an SVG where the name ends
 in `.svg`, which needs no native package. `link` prints the share link of a circuit, or writes a
-small page that opens it, for a link too long to copy by hand. `tools` and `call` run the tools of the
+small page that opens it, for a link too long to copy by hand. A link opens the circuit in
+repath-lake.vercel.app, so it needs the internet, and nothing runs until Run is pressed; while it runs, a
+click flips a switch and holding the mouse down presses a push-button. `tools` and `call` run the tools of the
 MCP server from a shell, for an agent with no MCP client; a tool's name alone does the same as `call`.
 
 ## The plugin for Claude
@@ -31,7 +33,7 @@ npm run plugin
 
 The folder holds a skill, the program and the engine, an MCP server entry, the licences and a
 privacy text. It needs Node.js 18 or later, no install and no network. It has no Arduino compiler and
-no canvas, so sketches are not compiled there and pictures are SVG. It is built from this checkout
+no canvas, so pictures are SVG, and a sketch is kept in the circuit as text for the app to compile. It is built from this checkout
 and never committed. `claude --plugin-dir dist/plugin` loads it for one session of Claude Code.
 The sources of its own texts are in `plugin/files/`.
 

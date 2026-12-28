@@ -83,7 +83,8 @@ function notKept(circuit: Circuit, asked: Asked): string | null {
 		analysis,
 		...Object.fromEntries(given.map((field) => [field, typeof asked[field] === 'number' && unit[field] ? writeQuantity(asked[field] as number, unit[field]) : asked[field]]))
 	};
-	return `The file holds ${runsAs(circuit)}, and a share link opens that, not this run. To keep this one, call edit_circuit with "changes": ${JSON.stringify({ run })}.`;
+	const keep = asked.actions?.length ? 'A link keeps no actions. To keep the rest of this run' : 'To keep this one';
+	return `The file holds ${runsAs(circuit)}, and a share link opens that, not this run. ${keep}, call edit_circuit with "changes": ${JSON.stringify({ run })}.`;
 }
 
 async function simulateOnce(circuit: Circuit, asked: Asked, shouldStop?: Stop): Promise<Answer> {

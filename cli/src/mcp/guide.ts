@@ -112,7 +112,7 @@ A circuit is named parts, and what each of their pins is on.
 ]
 \`\`\`
 
-- With no \`measure\` and no \`at\`, the level must stay inside for all of the run. \`from\` leaves out the start.
+- With no \`measure\` and no \`at\`, the level must stay inside for all of the run. To leave out the start, give simulate \`from\`.
 - \`limits.passed\` is true only if each limit was kept and the run got to its end.
 - Do not make a limit wider to pass. Say what the circuit does.
 
@@ -122,10 +122,10 @@ A circuit is named parts, and what each of their pins is on.
 - A check means the circuit was written, and something looks wrong. Read them all.
 `;
 
-const WITHOUT_COMPILER = `- This install has no Arduino compiler: give program_chip a HEX file, not a sketch.
+const WITHOUT_COMPILER = `- This install has no Arduino compiler. program_chip keeps a sketch in the file as text, which does not run here: the person opens the share link, clicks the Arduino, presses Compile, then Run. A HEX file runs.
 - With no HEX file, test the rest of the circuit in a second file without the Arduino: a toggle in place of each pin the sketch drives, which gives 0 or 5 V, and \`actions\` to work it in time. A toggle gives more current than a pin can: check what is taken from it. Say that the sketch was not run: its logic, its timing and how it sets its pins stay untested.
 `;
 
-/** The guide for an install: without the compiler, a program comes as HEX. */
+/** The guide for an install: without the compiler, a sketch is kept and does not run. */
 export const guide = (compiles: boolean): string =>
 	compiles ? GUIDE : GUIDE.replace('## Programs\n\n', `## Programs\n\n${WITHOUT_COMPILER}`);

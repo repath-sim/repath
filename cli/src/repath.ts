@@ -11,13 +11,13 @@ import { Description, readAs } from './core/language';
 import { QuestionSchema } from './core/question';
 import { runsAs, simulate, type Answer } from './core/simulate';
 import { loadEngine } from './host/engine';
-import { draw, drawSvg } from './host/picture';
+import { canDraw, draw, drawSvg } from './host/picture';
 import { hasCompiler, isCompiler, serveCompiler, warm } from './host/compiler';
 import { isRun, serveRun } from './host/runner';
 import { guide } from './mcp/guide';
 import { serve } from './mcp/server';
 import { callTool, describeTools, isTool } from './mcp/terminal';
-import { SITE } from './mcp/tools';
+import { onOpening, SITE } from './mcp/tools';
 
 const USAGE = `repath <command>
 
@@ -25,7 +25,7 @@ const USAGE = `repath <command>
   show <file>                  Print a circuit as its description
   build <description> <file>   Make a circuit from a description (- reads it from the input)
   run <file>                   Simulate a circuit and measure it
-  draw <file> <picture>        Draw a circuit as a PNG, or as an SVG where the name ends in .svg
+  draw <file> <picture>        ${canDraw() ? 'Draw a circuit as a PNG, or as an SVG where the name ends in .svg' : 'Draw a circuit as an SVG: end the name in .svg. No PNG without a canvas'}
   link <file> [page.html]      Print the link that opens a circuit, or write a page that opens it
   guide                        Say how to describe a circuit
   tools [name]                 List the tools of the MCP server, or describe one
@@ -140,7 +140,7 @@ async function main(args: string[]): Promise<number> {
 			}
 			if (!/\.html?$/i.test(page)) throw new UsageError('The name of the page ends in .html.');
 			writeFileSync(page, linkPage(url, basename(from)));
-			console.log(`${page} opens this circuit in repath, which holds ${runsAs(circuit)}. Give the person that file.`);
+			console.log(`${page} opens this circuit in repath, which holds ${runsAs(circuit)}. ${onOpening(circuit)} Give the person that file.`);
 			return EXIT.fine;
 		}
 		case 'guide':

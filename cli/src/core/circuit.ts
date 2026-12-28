@@ -352,12 +352,13 @@ export function writeCircuit(description: Description): Written {
 	const wired = finish(parts, faults);
 	const probes = readProbes(description.probes, wired, faults);
 	if (faults.length > 0) throw new Refusal(faults);
+	const unplotted = description.probes ? [] : leftOut(wired!, probes);
 	if (onBoard) {
 		const breadboard = plug(wired!, { holes, jumpers: description.jumpers }, givenPins(parts));
 		const text = serialize(flat(wired!), probes, run, breadboard);
-		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text)), ...toBuild(parts)] };
+		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text)), ...toBuild(parts), ...unplotted] };
 	}
-	return { text: serialize(draw(wired!), probes, run), notes: [] };
+	return { text: serialize(draw(wired!), probes, run), notes: unplotted };
 }
 
 /** What a board has that nobody can buy: it is drawn and runs, and the person who builds it has to know. */
@@ -759,21 +760,38 @@ function readRun(
 }
 
 /** How many nets are watched when nothing was asked for. */
+/** How many nets are plotted when nobody says, and how many where there are that many outputs and inputs. */
 const WATCHED = 4;
+const WATCHED_AT_MOST = 8;
 
 /** Parts whose pins show what a circuit does. Of a relay, the coil: its contacts switch something else. */
 const LOADS: ReadonlySet<string> = new Set(['led', RGB_KIND, 'bargraph', 'lamp', 'buzzer', 'motor', 'servo', 'display7', 'display7x4', 'relay']);
 /** Parts somebody, or a clock, puts a signal in with. */
 const GIVERS: ReadonlySet<string> = new Set(['toggle', 'clock', 'generator', 'switch', 'spdt', 'pushbutton']);
 const RAILS = /^(5V|3V3|3\.3V|VIN)$/;
+/** A net somebody called an output: out, vout, out_2, amp_out, q3. */
+const CALLED_OUTPUT = /^(v?out(put)?|q)(_?\d+)?$|_out(put)?$/i;
 
-/** How much a net says of what a circuit does: 0 an output, 1 an input, 2 between, 3 a supply. */
+const partOf = (pin: string) => pin.slice(0, pin.indexOf('.'));
+const legOf = (pin: string) => pin.slice(pin.indexOf('.') + 1);
+
+/** An amplifier's output tied back to its own input and to nothing else: how a unit nobody uses is parked. */
+function parked({ pins }: Wired['nets'][number], wired: Wired): boolean {
+	const owner = partOf(pins[0]);
+	if (pins.some((pin) => partOf(pin) !== owner)) return false;
+	const legs = new Set(pins.map(legOf));
+	const { kind } = wired.instances.find((instance) => instance.name === owner)!;
+	const units = chipOf(kind)?.analog ?? [];
+	return units.some((unit) => unit.kind === 'opamp' && legs.has(unit.out) && (legs.has(unit.minus) || legs.has(unit.plus)));
+}
+
+/** How much a net says of what a circuit does: 0 called an output, 1 an end of the path, 2 an input, 3 between, 4 a supply. */
 function interest(net: Wired['nets'][number], wired: Wired): number {
+	if (net.name !== null && CALLED_OUTPUT.test(net.name)) return 0;
 	const pinsOf = (one: Wired['nets'][number]) =>
 		one.pins.map((text) => {
-			const cut = text.indexOf('.');
-			const part = wired.instances.find((instance) => instance.name === text.slice(0, cut))!;
-			const name = text.slice(cut + 1);
+			const part = wired.instances.find((instance) => instance.name === partOf(text))!;
+			const name = legOf(text);
 			return { part, name, pin: definitionFor(part).pins.find((pin) => pin.name === name)! };
 		});
 	const pins = pinsOf(net);
@@ -784,7 +802,7 @@ function interest(net: Wired['nets'][number], wired: Wired): number {
 			(name === 'plus' && (part.kind === 'battery' || (part.kind === 'vsource' && steady(part)))) ||
 			(chipOf(part.kind)?.board !== undefined && RAILS.test(name))
 	);
-	if (supply) return 3;
+	if (supply) return 4;
 	const given = pins.some(
 		({ part, name }) => GIVERS.has(part.kind) || (name === 'plus' && part.kind === 'vsource' && !steady(part))
 	);
@@ -797,29 +815,42 @@ function interest(net: Wired['nets'][number], wired: Wired): number {
 		const beyond = wired.nets.find((other) => other !== net && other.name !== GROUND && other.pins.includes(far));
 		return beyond !== undefined && loads(pinsOf(beyond));
 	});
-	if (given) return 1;
+	if (given) return 2;
 	const read = pins.some(({ pin }) => pin.domain === 'digital' && pin.direction === 'in');
 	const driven = pins.some(({ part, name, pin }) => !GIVERS.has(part.kind) && (pin.direction === 'out' || /^\d?out$/i.test(name)));
-	return loads(pins) || throughResistor || (driven && !read) ? 0 : 2;
+	return loads(pins) || throughResistor || (driven && !read) ? 1 : 3;
+}
+
+/** The named nets that are not in the plot, said so that nobody looks for one there. */
+function leftOut(wired: Wired, probes: readonly string[]): Check[] {
+	const shown = new Set(probes);
+	const left = wired.nets.flatMap(({ name, pins }) =>
+		name === null || name === GROUND || shown.has(probePin(partId(partOf(pins[0])), legOf(pins[0]))) ? [] : [name]
+	);
+	if (left.length === 0) return [];
+	const more = left.length > 12 ? ` and ${left.length - 12} more` : '';
+	return [{ level: 'note', message: `Not plotted: ${left.slice(0, 12).join(', ')}${more}. Give probes to choose.` }];
 }
 
 /** What to watch, as handles on pins; when nothing was asked for, outputs before the rest of the named nets. */
 function readProbes(given: string[] | undefined, wired: Wired | null, faults: Fault[]): string[] {
 	if (!wired) return [];
-	const handle = (pin: string) => probePin(partId(pin.slice(0, pin.indexOf('.'))), pin.slice(pin.indexOf('.') + 1));
+	const handle = (pin: string) => probePin(partId(partOf(pin)), legOf(pin));
 	const watchable = wired.nets.filter((net) => net.name !== GROUND);
 	if (!given) {
 		const named = watchable.filter((net) => net.name !== null);
 		// Where nothing has a name, what goes from one part to another.
-		const between = watchable.filter((net) => new Set(net.pins.map((pin) => pin.slice(0, pin.indexOf('.')))).size > 1);
+		const between = watchable.filter((net) => new Set(net.pins.map(partOf)).size > 1);
 		const candidates = named.length > 0 ? named : between;
-		const chosen = new Set(
-			candidates
-				.map((net) => ({ net, rank: interest(net, wired) }))
-				.sort((a, b) => a.rank - b.rank)
-				.slice(0, WATCHED)
-				.map(({ net }) => net)
-		);
+		const ranked = candidates
+			.map((net) => ({ net, rank: interest(net, wired) }))
+			.filter(({ net, rank }) => rank === 0 || !parked(net, wired))
+			.sort((a, b) => a.rank - b.rank);
+		// A supply is a flat line that squeezes the others: only where there is nothing else.
+		const moving = ranked.filter(({ rank }) => rank < 4);
+		const ends = moving.filter(({ rank }) => rank < 3).length;
+		const room = Math.min(WATCHED_AT_MOST, Math.max(WATCHED, ends));
+		const chosen = new Set((moving.length > 0 ? moving : ranked).slice(0, room).map(({ net }) => net));
 		// Shown in the order they were given, whatever they were chosen by.
 		return candidates.filter((net) => chosen.has(net)).map((net) => handle(net.pins[0]));
 	}
