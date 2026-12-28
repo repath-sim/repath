@@ -26,6 +26,30 @@ sketch, shows how far it has got, and your browser keeps it for the next visit.
 
 ([#241](https://github.com/repath-sim/repath/pull/241))
 
+### 28 December 2026 — A circuit of thousands of parts no longer holds up an agent
+
+**The command line and the plugin read a large file in a moment.** One of 4,000
+parts took 22 seconds to check, and a server for agents answered nothing else
+meanwhile. It now takes less than one. ([#243](https://github.com/repath-sim/repath/pull/243))
+
+### 28 December 2026 — A DS18B20 digital thermometer, and the libraries that read it
+
+**The DS18B20 answers on its 1-Wire bus bit by bit**, so a sketch reads it as it
+reads a real one. **OneWire** and **DallasTemperature** are now among the
+libraries that Compile has.
+
+- Put several on one wire. Each has an address of its own, or the one you give
+  it, and the inspector shows it.
+- Set 9 to 12 bits. A measurement takes from 94 to 750 ms.
+- Put VDD on ground and it lives off the data wire. The inspector counts the
+  measurements lost when that wire was not held high.
+- With no pull-up on the wire, the issues box tells you to add one.
+
+A new example, **Uno digital thermometer on a breadboard**, prints the
+temperature. Turn it while it runs.
+
+([#237](https://github.com/repath-sim/repath/pull/237))
+
 ### 28 December 2026 — A bench power supply
 
 **A bench supply.** Set its voltage, up to 30 V, and its current limit, up to

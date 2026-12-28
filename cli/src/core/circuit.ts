@@ -100,12 +100,15 @@ export function readCircuit(text: string): Circuit {
 	const mistakes = board && breadboard ? findMistakes(schematic, breadboard, board) : [];
 
 	const parts = schematic.instances.filter((instance) => !isSymbol(instance.kind));
-	const twice = parts.find((part, i) => parts.findIndex((other) => other.name === part.name) !== i);
+	const names = new Set<string>();
+	const twice = parts.find(({ name }) => names.size === names.add(name).size);
 	if (twice) {
 		refuse({ code: 'duplicate_name', message: `Two parts are called ${twice.name}. Rename one in the app.` });
 	}
 	const nets = readNets(compiled, schematic, parts);
-	const labels = schematic.instances.filter((instance) => instance.kind === 'label');
+	// What is said of each, made once: a circuit can have as many warnings as parts.
+	const alone = new Set(schematic.instances.flatMap((it) => (it.kind === 'label' ? [onlyPoint(it.name, netNameOf(it) ?? '')] : [])));
+	const idles = new Map(parts.map((part) => [noProgram(part.name), part]));
 	return {
 		document,
 		opened,
@@ -122,8 +125,8 @@ export function readCircuit(text: string): Circuit {
 			...mistakes.map(({ message }): Check => ({ level: 'warning', message })),
 			...unreplaced(compiled.warnings, mistakes).flatMap((message): Check[] => {
 				// Said by the pin below: nobody here knows the label by its name.
-				if (labels.some((label) => message === onlyPoint(label.name, netNameOf(label) ?? ''))) return [];
-				const idle = parts.find((part) => message === noProgram(part.name));
+				if (alone.has(message)) return [];
+				const idle = idles.get(message);
 				return [{ level: 'warning', message: idle ? `${idle.name} has no program, so it does nothing.` : message }];
 			}),
 			...lonely(nets.map((net) => ({ ...net, name: net.named ? net.name : null }))),
@@ -135,9 +138,10 @@ export function readCircuit(text: string): Circuit {
 
 /** Parts with both of their pins on one net: no current that means anything, or all there is. */
 function shorted(nets: readonly Net[], parts: readonly Instance[]): Check[] {
+	const netOf = new Map(nets.flatMap((net) => net.pins.map((pin) => [pin, net] as const)));
 	return parts.flatMap((part): Check[] => {
-		const pins = definitionFor(part).pins.map((pin) => `${part.name}.${pin.name}`);
-		const net = pins.length === 2 && nets.find((n) => pins.every((pin) => n.pins.includes(pin)));
+		const [a, b, ...more] = definitionFor(part).pins.map((pin) => netOf.get(`${part.name}.${pin.name}`));
+		const net = more.length === 0 && a === b && a;
 		return net ? [{ level: 'warning', message: `${part.name} is shorted: both of its pins are on ${net.named ? net.name : 'one net'}.` }] : [];
 	});
 }
@@ -876,7 +880,9 @@ function readProbes(given: string[] | undefined, wired: Wired | null, faults: Fa
 
 /** A name on one pin alone: an output to measure, or a slip when another name is nearly the same. */
 function lonely(nets: ReadonlyArray<{ name: string | null; pins: readonly string[] }>): Check[] {
-	const names = nets.flatMap(({ name }) => name ?? []);
+	const known = nets.flatMap(({ name }) => name ?? []);
+	// Each name is held against every other, which is for circuits that somebody wrote.
+	const names = known.length > PART_LIMIT ? [] : known;
 	return nets
 		.filter(({ name, pins }) => name !== null && name !== GROUND && pins.length === 1)
 		.map(({ name, pins }) => {

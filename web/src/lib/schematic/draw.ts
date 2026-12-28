@@ -56,6 +56,7 @@ import { THERMISTOR_KIND, thermistorOf } from './thermistor';
 import { MOTOR_KIND } from './motor';
 import { PIXELS_KIND, pixelCount } from './ws2812';
 import { DHT_KIND } from './dht22';
+import { DS18B20_KIND } from './ds18b20';
 import { FARTHEST_CM, ULTRASONIC_KIND } from './ultrasonic';
 import { CANVAS_PALETTE, CANVAS_TOKENS } from '$lib/theme';
 
@@ -422,6 +423,8 @@ function valueLabel(instance: Instance): string | null {
 			const tenths = (value: unknown) => Math.round(Number(value) * 10) / 10;
 			return `${tenths(p.celsius)} °C ${tenths(p.humidity)} %`;
 		}
+		case DS18B20_KIND:
+			return reading(Number(p.celsius), '°C');
 		case LDR_KIND:
 		case PHOTODIODE_KIND:
 		case PHOTOTRANSISTOR_KIND:

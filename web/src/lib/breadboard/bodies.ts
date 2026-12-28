@@ -153,6 +153,7 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 		case 'potentiometer':
 			return { outlines: [rect(centre, TRIMMER.side, TRIMMER.side)], from: TRIMMER.clear, to: TRIMMER.clear + TRIMMER.height + TRIMMER.shaft.height };
 		case 'temperature':
+		case 'ds18b20':
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
