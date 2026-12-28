@@ -17,6 +17,18 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — The currents at a node add up on fast edges
+
+**The current of a capacitor, a diode or a transistor is the current at that
+instant**, no longer its average over the step before it. On a fast edge the two
+could be far apart: in the *CMOS inverter* example the two drains, which are one
+wire, read up to 13 mA apart on a peak of 21 mA, and in the RC filters the
+capacitor lagged its resistor by 12 %. Now they agree.
+
+Voltages are the same as before, and so is what burns and when. On a few edges,
+zoomed to nanoseconds, a current can look fuzzy: that is the step size of the
+simulation, which the average used to hide.
+
 ### 28 December 2026 — A serial plotter
 
 **Plot**, beside a board's serial monitor, draws the numbers the sketch prints as
