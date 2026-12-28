@@ -181,7 +181,8 @@
 		say,
 		// The editor asks what is under the pointer, with the camera's eye: what the tools may say of it is not the news.
 		hover: () => {},
-		pick: (at) => editor?.pickFor(at) ?? null
+		pick: (at) => editor?.pickFor(at) ?? null,
+		front: (at) => editor?.frontFor(at) ?? null
 	};
 	const boardTool = createBoardTool(source);
 	// Built once per kind and kept, as on the flat board: a tool holds the turn it was given.
@@ -450,7 +451,7 @@
 				// What is shown, not the instant: a stopped run seeks to a time, and the next sample of it settles to other values.
 				// How far apart the dots are goes with how near the camera is, which a paused run changes too.
 				const spread = dotStep(1 / unitAt(rig.size, rig.pose.distance));
-				const key = [live.time, !!live.current, spread, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed];
+				const key = [live.time, !!live.current, spread, [...now.lit], [...now.holes.values()].join(','), ...now.screens.map((screen) => screen.key)].join('|') + [...live.pressed] + [...(live.hands?.values() ?? [])].map(({ look }) => look);
 				if (key !== last) {
 					last = key;
 					active.setLive(now);

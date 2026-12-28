@@ -14,6 +14,7 @@ import { voltageColour } from '../schematic/animate';
 import { labelPlacement, labelPosition, type SymbolPaths, type Theme } from '../schematic/draw';
 import { chipName, type BoardShape } from '../schematic/chips';
 import { SOUND, drawBoardLights, drawFace, drawPixel, pixelsAt, toneText, writeSpeed, type FaceView } from '../schematic/dynamic';
+import type { HandState } from '../schematic/hands';
 import { BUZZER_KIND, toneAt, type BuzzerTrack } from '../schematic/buzzer';
 import { MOTOR_KIND } from '../schematic/motor';
 import type { LcdFrame } from '../schematic/lcd';
@@ -92,6 +93,8 @@ export interface LiveBoard {
 	servos: ReadonlyMap<string, readonly ServoFrame[]>;
 	/** What each multimeter shows, by name. */
 	meters?: ReadonlyMap<string, MeterReading>;
+	/** The modules that a hand works, by id. */
+	hands?: ReadonlyMap<string, HandState>;
 	/** What each buzzer has played, by name. */
 	buzzers?: ReadonlyMap<string, BuzzerTrack>;
 	/** Push buttons held down at this instant, and switches that are thrown. */
@@ -372,6 +375,7 @@ export function facesOf(live: LiveBoard | null, ink: string): FaceView {
 		oleds: live?.oleds,
 		servos: live?.servos ?? new Map(),
 		meters: live?.meters,
+		hands: live?.hands,
 		time: live?.time ?? 0,
 		ink,
 		selection: new Set<string>(),
@@ -411,7 +415,7 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 			continue;
 		}
 		painter.enlarged({ x: at.x + face.x, y: at.y + face.y }, face.scale, () =>
-			drawFace(painter, facesOf(live, view.theme.symbol), uprightOf(instance))
+			drawFace(painter, { ...facesOf(live, view.theme.symbol), times: face.scale }, uprightOf(instance))
 		);
 	}
 }

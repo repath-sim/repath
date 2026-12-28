@@ -53,6 +53,7 @@ import {
 import { COLDEST, HOTTEST, TEMPERATURE_KIND } from './temperature';
 import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, ROOM_LUX } from './photo';
 import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
+import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -218,8 +219,9 @@ export function paramValue(instance: Instance, param: ParamDef): number | string
 	return instance.params[param.key] ?? param.absent ?? param.default;
 }
 
-/** The parameter a part is turned by, if it has a knob. */
+/** The parameter a part is turned by, if it has a knob. A module with controls of its own is not turned as a whole. */
 export function knobOf(instance: Instance): ParamDef | undefined {
+	if (HAND_KINDS.has(instance.kind)) return undefined;
 	return definitionFor(instance).params.find((param) => param.knob && isParamVisible(param, instance.params));
 }
 
@@ -1107,6 +1109,24 @@ const SWITCH_PARAMS: ParamDef[] = [
 			nonZero: true
 		}
 ];
+
+/** The bounce of a contact worked by hand, which has none unless it is asked for. */
+const BOUNCE: ParamDef = {
+	key: 'bounce',
+	label: 'Contact bounce',
+	unit: 's',
+	default: 0,
+	min: 0,
+	max: 50e-3,
+	advanced: true,
+	description: 'Contact chatter time.'
+};
+
+/** What a module worked by hand is, but for its name and its settings. */
+function handDef(kind: string): Pick<ComponentDef, 'kind' | 'box' | 'body' | 'group' | 'pins'> {
+	const { body, legs, legY } = HAND_SHAPES[kind];
+	return { kind, box: { ...body, h: legY - body.y }, body, group: 'modules', pins: legs.map((leg, i) => analog(leg, handLegX(kind, i), legY)) };
+}
 
 export const CATALOG: ComponentDef[] = [
 	{
@@ -2572,6 +2592,77 @@ export const CATALOG: ComponentDef[] = [
 				],
 				description: 'The sensor has 45 kΩ inside. Its manual asks for 5.1 kΩ outside.'
 			}
+		]
+	},
+	{
+		/** A 4x4 membrane keypad: sixteen contacts, each across a row and a column. See `hands.ts`. */
+		...handDef(KEYPAD_KIND),
+		label: 'Keypad (4×4)',
+		prefix: 'KP',
+		params: [
+			{
+				key: 'typed',
+				label: 'Keys pressed in a run',
+				unit: '',
+				default: '',
+				description: 'Pressed one after the other: 1234#. Empty: only by hand.'
+			},
+			{ key: 'at', label: 'First key at', unit: 's', default: 0.1, min: 0, advanced: true },
+			{ key: 'hold', label: 'Held for', unit: 's', default: 0.1, min: 1e-3, advanced: true, description: 'And as long between two keys.' },
+			{ ...BOUNCE, default: 5e-3 },
+			{ key: 'r_on', label: 'Closed resistance', unit: 'Ω', default: 100, min: 0, nonZero: true, advanced: true, description: 'An estimate. The datasheet does not give it.' }
+		]
+	},
+	{
+		/** A KY-023: a stick on two 10 kΩ tracks, and a switch under it. See `hands.ts`. */
+		...handDef(JOYSTICK_KIND),
+		label: 'Joystick (KY-023)',
+		prefix: 'JS',
+		params: [
+			{ key: 'x', label: 'X', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.01, knob: true, description: 'VRX rises to the right.' },
+			{ key: 'y', label: 'Y', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.01, knob: true, description: 'VRY rises as the stick comes down.' },
+			BOUNCE
+		]
+	},
+	{
+		/** A KY-040: an EC11 encoder, its two contacts pulled up on the board, and a switch in its shaft. See `hands.ts`. */
+		...handDef(ENCODER_KIND),
+		label: 'Rotary encoder (KY-040)',
+		prefix: 'EN',
+		params: [
+			{
+				key: 'detents',
+				label: 'Detents turned in a run',
+				unit: '',
+				default: 0,
+				min: -1000,
+				max: 1000,
+				plain: true,
+				step: 1,
+				description: '20 a turn. Below 0: anticlockwise.'
+			},
+			{ key: 'at', label: 'Turned at', unit: 's', default: 0.1, min: 0, advanced: true },
+			{ ...BOUNCE, max: 3e-3 }
+		]
+	},
+	{
+		/** An HC-SR501: a pyroelectric motion sensor. Its output is high for a time it is set to. See `hands.ts`. */
+		...handDef(MOTION_KIND),
+		label: 'Motion sensor (HC-SR501)',
+		prefix: 'U',
+		params: [
+			{ key: 'delay', label: 'Time high', unit: 's', default: 5, min: 0.3, max: 300, advanced: false, description: 'The left trimmer: 5–300 s.' },
+			{
+				key: 'repeat',
+				label: 'Jumper',
+				unit: '',
+				default: 'H',
+				choices: [
+					{ value: 'H', label: 'H: more motion extends it' },
+					{ value: 'L', label: 'L: once for each motion' }
+				]
+			},
+			{ key: 'at', label: 'Motion at', unit: 's', default: 0, min: 0, advanced: true, description: '0: only by hand.' }
 		]
 	},
 	{

@@ -17,6 +17,27 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Parts you work by hand: keypad, joystick, rotary encoder, motion sensor
+
+**Press, push, turn and move during a run**, on the part itself, in the drawing
+and on the breadboard, flat or 3D, with a mouse or a finger:
+
+- **Keypad (4×4).** Hold a key down. With the keypad selected, type it: `0` to
+  `9`, `A` to `D`, `*` and `#`.
+- **Joystick (KY-023).** Drag the stick; it goes back to the middle when you let
+  go. A click is its switch.
+- **Rotary encoder (KY-040).** Drag, or use the wheel: 20 detents a turn. A
+  click is its switch.
+- **Motion sensor (HC-SR501).** Click it: its output is high for the time you
+  set, with the repeat jumper at H or at L.
+
+The inspector has the same controls, larger. Each part can also work by itself
+at a time you set, so a circuit you share shows what it does. The contacts
+bounce, and you can turn that off.
+
+A new example, **Uno keypad on a breadboard**, prints each key on serial with no
+library.
+
 ### 28 December 2026 — Make a breadboard refuses less
 
 **"Make a breadboard" no longer says that the result does not match the

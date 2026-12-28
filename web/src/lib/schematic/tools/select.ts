@@ -32,14 +32,16 @@ import { dragTo, knobRange, wheelTo, type KnobRange } from '$lib/ui/knob/knob';
 import { elbow, fallback, lastResort, previewRouter, routeWire } from '../route';
 import { groupLabelAt } from '../groups';
 import { blockOf } from '../model';
-import type { SchematicItem } from '../scene';
+import { controlAt } from '../hands';
+import { onPart, type SchematicItem } from '../scene';
+import { graspAt, rollOver, type Grasp } from './grasp';
 import { connectsAt, drawSnapHint, netAt } from './shared';
 
 /**
  * `turn` is a knob being dragged during a run, and `still` a press on a part
  * a run does not let move: it selects, and a drag from it goes nowhere.
  */
-type Mode = 'idle' | 'move' | 'marquee' | 'wire' | 'label' | 'operate' | 'turn' | 'still';
+type Mode = 'idle' | 'move' | 'marquee' | 'wire' | 'label' | 'operate' | 'turn' | 'hold' | 'still';
 
 /** The knob of a part, as a key and a range, or null for a part with none. */
 function knobFor(part: Instance | undefined): { key: string; range: KnobRange } | null {
@@ -128,6 +130,8 @@ export function createSelectTool(): Tool {
 		y: number;
 		first: boolean;
 	} | null = null;
+	/** The control of a module that a hand is on. */
+	let holding: Grasp | null = null;
 	/** When the wheel last turned a knob, and which. */
 	let rolled: { id: string; at: number } | null = null;
 
@@ -157,8 +161,12 @@ export function createSelectTool(): Tool {
 		}
 		app.selection = [item.id];
 		const part = app.schematic.instances.find((i) => i.id === item.id);
+		holding = part ? graspAt(part, onPart(part, pointer.world), pointer.screen) : null;
 		const knob = knobFor(part);
-		if (part && knob) {
+		if (holding) {
+			mode = 'hold';
+			ctx.setCursor(holding.cursor);
+		} else if (part && knob) {
 			const from = Number(part.params[knob.key]);
 			turning = { id: part.id, ...knob, from, y: pointer.screen.y, first: true };
 			mode = 'turn';
@@ -177,6 +185,7 @@ export function createSelectTool(): Tool {
 		const item = ctx.scene.top(pointer.world, ctx.tolerance);
 		if (!item) return 'default';
 		const part = app.schematic.instances.find((i) => i.id === item.id);
+		if (part && controlAt(part.kind, onPart(part, pointer.world))) return 'pointer';
 		if (knobFor(part)) return 'ns-resize';
 		return part && OPERABLE.has(part.kind) ? 'pointer' : 'default';
 	}
@@ -319,6 +328,8 @@ export function createSelectTool(): Tool {
 		}
 		draggedLabel = null;
 		turning = null;
+		holding?.cancel();
+		holding = null;
 		mode = 'idle';
 		marquee = null;
 		wireFrom = null;
@@ -555,6 +566,10 @@ export function createSelectTool(): Tool {
 		},
 
 		pointerMove(pointer, ctx) {
+			if (mode === 'hold') {
+				holding?.move(pointer.screen);
+				return;
+			}
 			if (mode === 'turn' && turning) {
 				const value = dragTo(turning.from, pointer.screen.y - turning.y, turning.range, pointer.shift);
 				if (app.turn(turning.id, turning.key, value, turning.first) === null) turning.first = false;
@@ -687,6 +702,9 @@ export function createSelectTool(): Tool {
 			} else if (mode === 'operate') {
 				const part = app.schematic.instances.find((i) => i.id === pressedId);
 				if (part && part.kind !== 'pushbutton') app.toggleSwitch(part.id);
+			} else if (mode === 'hold') {
+				holding?.drop();
+				holding = null;
 			} else if (mode === 'turn') {
 				turning = null;
 			} else if (mode === 'label') {
@@ -712,6 +730,7 @@ export function createSelectTool(): Tool {
 			if (!app.locked || wheel.ctrl || mode !== 'idle') return false;
 			const item = ctx.scene.top(wheel.world, ctx.tolerance);
 			const part = item && app.schematic.instances.find((i) => i.id === item.id);
+			if (rollOver(part, wheel.deltaY)) return true;
 			const knob = knobFor(part);
 			if (!part || !knob) return false;
 			const now = performance.now();

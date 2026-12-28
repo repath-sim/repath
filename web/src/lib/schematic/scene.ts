@@ -75,16 +75,20 @@ export function instanceBounds(instance: Instance): Rect {
 export function hitInstance(instance: Instance, point: Vec2, tolerance: number): boolean {
 	const def = definitionFor(instance);
 	const box = def.body ?? def.box;
-	// Undo the placement, so the test is against the axis-aligned local box. The
-	// mirror is its own inverse, so undoing it is one more negation.
-	const turned = rotatePoint(point.x - instance.x, point.y - instance.y, INVERSE[instance.rotation]);
-	const local = instance.mirrored ? { x: -turned.x, y: turned.y } : turned;
+	const local = onPart(instance, point);
 	return (
 		local.x >= box.x - tolerance &&
 		local.x <= box.x + box.w + tolerance &&
 		local.y >= box.y - tolerance &&
 		local.y <= box.y + box.h + tolerance
 	);
+}
+
+/** A point of the drawing in a part's own frame: its placement undone. */
+export function onPart(instance: Instance, point: Vec2): Vec2 {
+	const turned = rotatePoint(point.x - instance.x, point.y - instance.y, INVERSE[instance.rotation]);
+	// The mirror is its own inverse, so undoing it is one more negation.
+	return instance.mirrored ? { x: -turned.x, y: turned.y } : turned;
 }
 
 export function wireBounds(wire: Wire): Rect {

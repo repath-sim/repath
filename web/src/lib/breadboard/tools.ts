@@ -18,6 +18,8 @@ import type { EditorPointer, EditorWheel, Tool, ToolContext } from '../canvas';
 import { recentParts } from '../parts/recent.svelte';
 import { app } from '../state.svelte';
 import { dragTo, knobRange, wheelTo, type KnobRange } from '../ui/knob/knob';
+import { controlAt, HAND_KINDS } from '../schematic/hands';
+import { grasp, rollOver, type Grasp } from '../schematic/tools/grasp';
 import { defaultParams, knobOf, nextName, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
 import { SLIDES } from './cases';
@@ -38,6 +40,7 @@ import {
 import { footprintFor, footprintOf, turnOf } from './footprints';
 import { createHoverTool, type Hovered } from './hover';
 import { plugRefusal, type Breadboard, type LegEnd, type Placement } from './lower';
+import { moduleOf } from './modules';
 import { carriedProbes, enclosedBy, moveOf, probeInTheWay, type Shift } from './group';
 import { drawPreview, type BoardPreview, type PreviewEnd } from './preview';
 import { roomRefusal } from './room';
@@ -69,6 +72,8 @@ export interface BoardSource {
 	 * what is under the point (`pickAt`).
 	 */
 	pick?(at: PointAt): Pick | null;
+	/** The part whose body is what is seen under a point, and the point of the table that spot of it is over: with `pick`. */
+	front?(at: PointAt): { part: string; at: Point } | null;
 }
 
 /** A tool of the board: besides what a tool is, what it would show over the board now. */
@@ -147,6 +152,7 @@ type Gesture =
 	| { mode: 'jumper'; from: { on: string; hole: string }; to: Point | null }
 	| { mode: 'turn'; part: string; key: string; from: number; y: number; range: KnobRange; first: boolean }
 	| { mode: 'press' }
+	| { mode: 'hold'; hand: Grasp }
 	/** Several held together: `on` is the one pressed, selected by itself if nothing is dragged. */
 	/** `had`: picked before this press, so that a tap on it takes it out. */
 	| { mode: 'group'; on: string; from: Point; by: Shift; had?: boolean }
@@ -231,6 +237,29 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		return null;
 	}
 
+	/** The module a hand can work under a point, and which of its controls. */
+	function handUnder(board: { table: Table }, at: PointAt, reach: number): { part: Instance; control: string } | null {
+		const seen = source.front ? source.front(at) : null;
+		if (source.front && !seen) return null;
+		for (const [id, middle] of board.table.holders) {
+			if (seen && seen.part !== id) continue;
+			const part = instanceOf(id);
+			const face = part && HAND_KINDS.has(part.kind) ? moduleOf(part.kind)?.face : undefined;
+			if (!part || !face) continue;
+			const point = seen?.at ?? at.world;
+			const local = { x: (point.x - middle.x - face.x) / face.scale, y: (point.y - middle.y - face.y) / face.scale };
+			const control = controlAt(part.kind, local, reach / face.scale);
+			if (control) return { part, control };
+		}
+		return null;
+	}
+
+	/** Let go of what is held, with nothing more done. */
+	function letGo() {
+		if (gesture.mode === 'press') app.releaseButton();
+		if (gesture.mode === 'hold') gesture.hand.cancel();
+	}
+
 	function reset(ctx: ToolContext) {
 		gesture = { mode: 'idle' };
 		ctx.invalidate('overlay');
@@ -238,6 +267,14 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 
 	/** During a run a press operates: a push button is held, a switch goes over, a pot or a trimmer is turned. */
 	function operate(pointer: EditorPointer, ctx: ToolContext, board: { table: Table; breadboard: Breadboard }) {
+		const worked = handUnder(board, pointer, isTouch(pointer) ? ctx.tolerance : 0);
+		const hand = worked && grasp(worked.part, worked.control, pointer.screen);
+		if (worked && hand) {
+			app.selection = [worked.part.id];
+			gesture = { mode: 'hold', hand };
+			ctx.setCursor(hand.cursor);
+			return;
+		}
 		// A view that picks asks once, and its answer is all three of: the button, the knob, the part read.
 		const seen = source.pick ? source.pick(pointer) : null;
 		const button = buttonUnder(board, pointer, seen);
@@ -451,6 +488,9 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 					gesture.preview = { from: jumper.from, to: jumper.to, [gesture.end]: end };
 					break;
 				}
+				case 'hold':
+					gesture.hand.move(pointer.screen);
+					return;
 				case 'bend-point':
 					gesture.at = latticePoint(breadboard, pointer.world);
 					break;
@@ -476,6 +516,10 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			ctx.invalidate('overlay');
 			const board = current(source);
 			if (done.mode === 'press') return app.releaseButton();
+			if (done.mode === 'hold') {
+				ctx.setCursor('default');
+				return pointer.native?.type === 'pointercancel' ? done.hand.cancel() : done.hand.drop();
+			}
 			// A cancelled pointer drops nothing, and nothing is dropped on a board an undo has replaced.
 			if (!board || pointer.native?.type === 'pointercancel' || board.breadboard !== startedOn) return;
 			switch (done.mode) {
@@ -520,7 +564,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		},
 
 		cancel(ctx) {
-			if (gesture.mode === 'press') app.releaseButton();
+			letGo();
 			reset(ctx);
 		},
 
@@ -548,7 +592,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		},
 
 		deactivate(ctx) {
-			if (gesture.mode === 'press') app.releaseButton();
+			letGo();
 			hover.deactivate?.(ctx);
 			pointerAt = null;
 			reset(ctx);
@@ -556,7 +600,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 
 		keyDown(event, ctx) {
 			if (event.key !== 'Escape' || gesture.mode === 'idle') return false;
-			if (gesture.mode === 'press') app.releaseButton();
+			letGo();
 			reset(ctx);
 			return true;
 		},
@@ -565,6 +609,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			// A pot under the pointer during a run turns, a notch a step.
 			if (!app.locked || wheel.ctrl || gesture.mode !== 'idle') return false;
 			const board = current(source);
+			if (board && rollOver(handUnder(board, wheel, 0)?.part, wheel.deltaY)) return true;
 			const part = board && knobUnder(board, wheel, source.pick ? source.pick(wheel) : null, ctx);
 			const knob = part && knobOf(part);
 			if (!part || !knob) return false;
