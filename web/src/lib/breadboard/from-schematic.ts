@@ -27,6 +27,7 @@
 import { later, listed, sentences } from '../i18n';
 import { unfoldBlocks } from '../schematic/blocks';
 import { negativeSupply, positiveSupply } from '../schematic/chips';
+import { SUPPLY_AMPS, SUPPLY_KIND, SUPPLY_LEGS, SUPPLY_VOLTS } from '../schematic/instruments';
 import {
 	blockOf,
 	chipOf,
@@ -229,6 +230,12 @@ interface Translation {
 
 const volts = (part: Instance) => Number(part.kind === 'supply' ? (part.params.voltage ?? 5) : (part.params.value ?? 0));
 
+/**
+ * The voltages a battery has: cells and stacks of them, and the 5 V of a USB
+ * pack. Another is a bench supply's.
+ */
+const BATTERY_VOLTS: ReadonlySet<number> = new Set([1.5, 3, 4.5, 5, 6, 9, 12]);
+
 /** A generator set to give what a voltage source does, or null when it cannot exactly. */
 function generatorFor(source: Instance, othersSweep: boolean): Record<string, number | string> | null {
 	const number = (key: string, fallback: number) => Number(source.params[key] ?? fallback);
@@ -321,6 +328,8 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 	const read = new Set(parts.map((p) => String(p.params.control ?? '')).filter(Boolean));
 	const batteries = new Map<string, Instance>();
 	const sources = new Set<string>();
+	/** The batteries made here, by the names in the drawing each one stands for. */
+	const made = new Map<Instance, string[]>();
 	const units: Unit[] = [];
 	/** The changeover switches that were logic toggles. */
 	const levers: Instance[] = [];
@@ -346,7 +355,9 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 					instances.push(battery);
 					sources.add(value > 0 ? plus : ZERO);
 					renamed.set(part.name, battery.name);
+					made.set(battery, []);
 				}
+				made.get(battery)!.push(part.name);
 				const [high, other] = value > 0 ? ['plus', 'minus'] : ['minus', 'plus'];
 				put(part, 'v', battery, high, plus);
 				nets.set(pinKey(battery.id, other), ZERO);
@@ -360,6 +371,7 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 			if (steady && value !== 0) {
 				const battery = become(part, 'battery', { ...defaultParams('battery'), voltage: Math.abs(value) });
 				instances.push(battery);
+				made.set(battery, [part.name]);
 				// A negative one is a battery the other way round.
 				const [plus, minus] = value > 0 ? ['plus', 'minus'] : ['minus', 'plus'];
 				put(part, 'plus', battery, plus, netOf(part, 'plus'));
@@ -446,6 +458,7 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 				params: { ...defaultParams('battery'), voltage: 5 }
 			};
 			instances.push(battery);
+			made.set(battery, []);
 			nets.set(pinKey(battery.id, 'plus'), VCC);
 			nets.set(pinKey(battery.id, 'minus'), ZERO);
 			supply = VCC;
@@ -481,6 +494,51 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 			held.set(chip.id, [...new Set(inside.map((u) => u.gate.name))]);
 		}
 	}
+	// A battery does not stand in for every source: no battery has 7 V, and two
+	// supplies on a bench are one instrument. A source another part reads stays a
+	// battery, which reports its current to it.
+	const bench = [...made.keys()].filter((cell) => !read.has(cell.name) && Number(cell.params.voltage) <= SUPPLY_VOLTS);
+	const toBench = made.size > 1 || bench.some((cell) => !BATTERY_VOLTS.has(Number(cell.params.voltage)));
+	const benched: string[] = [];
+	if (toBench) {
+		// Channel 1's minus is where a board takes its 0 V from.
+		const onGround = (cell: Instance) => Number(nets.get(pinKey(cell.id, 'minus')) === ZERO);
+		bench.sort((a, b) => onGround(b) - onGround(a));
+		for (let i = 0; i < bench.length; i += 2) {
+			const pair = bench.slice(i, i + 2);
+			const name = nextName([...drawing.instances, ...instances], SUPPLY_KIND);
+			const params: Instance['params'] = { ...defaultParams(SUPPLY_KIND), channels: String(pair.length) };
+			const supply: Instance = { ...pair[0], kind: SUPPLY_KIND, name, params };
+			const joined = pair.map((cell) => ['plus', 'minus'].map((pin) => nets.get(pinKey(cell.id, pin))!));
+			for (const cell of pair) for (const pin of ['plus', 'minus']) nets.delete(pinKey(cell.id, pin));
+			instances.splice(instances.indexOf(pair[0]), 1, supply);
+			if (pair[1]) instances.splice(instances.indexOf(pair[1]), 1);
+			pair.forEach((cell, n) => {
+				const [plus, minus] = SUPPLY_LEGS[n];
+				const channel = n === 0 ? '' : '2';
+				params[`voltage${channel}`] = cell.params.voltage;
+				// The most it gives, as the ideal source it stands for has no limit.
+				params[`current${channel}`] = SUPPLY_AMPS;
+				nets.set(pinKey(supply.id, plus), joined[n][0]);
+				nets.set(pinKey(supply.id, minus), joined[n][1]);
+			});
+			// After both are read: channel 1 keeps the id of the first battery.
+			for (const to of pins.values()) {
+				const n = pair.findIndex((cell) => cell.id === to.part);
+				if (n < 0) continue;
+				to.pin = SUPPLY_LEGS[n][to.pin === 'plus' ? 0 : 1];
+				to.part = supply.id;
+			}
+			// What was asked of a source by name is asked of its channel.
+			pair.forEach((cell, n) => {
+				const element = n === 0 ? name : `${name}:2`;
+				for (const was of made.get(cell)!) {
+					renamed.set(was, element);
+					benched.push(was);
+				}
+			});
+		}
+	}
 	for (const [level, net] of rails) if (level > 0) sources.add(find(net));
 
 	// The red rail takes the supply most of the circuit is on: an Arduino's 5 V before a battery's.
@@ -501,6 +559,7 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 		);
 	}
 	if (generators.length > 0) changes.push(later('{names}: now a signal generator.', { names: listed(generators) }));
+	if (benched.length > 0) changes.push(later('{names}: now a bench supply.', { names: listed(benched) }));
 	if (levers.length > 0) {
 		changes.push(later('{names}: now a changeover switch.', { names: listed(levers.map((lever) => lever.name)) }));
 	}

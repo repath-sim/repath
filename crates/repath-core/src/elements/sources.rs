@@ -6,7 +6,9 @@
 //! difference between a clean square wave and one with rounded, jittery edges.
 
 use crate::complex::{C64, ComplexSystem};
-use crate::element::{AcCtx, AcceptCtx, Element, NodeId, StampCtx, StampReport, node_index};
+use crate::element::{
+    AcCtx, AcceptCtx, Element, NodeId, StampCtx, StampReport, Tolerance, node_index,
+};
 use crate::linalg::LinearSystem;
 use serde::{Deserialize, Serialize};
 
@@ -287,6 +289,177 @@ impl Element for VoltageSource {
 
     fn next_breakpoint(&self, t: f64) -> Option<f64> {
         self.waveform.next_breakpoint(t)
+    }
+
+    fn current(&self, x: &[f64]) -> Option<f64> {
+        x.get(self.branch).copied()
+    }
+}
+
+/// Output resistance of a bench supply in constant voltage. A DP832 holds its
+/// load regulation under 0.01 % + 2 mV (Rigol DP800 User Guide, chapter 5),
+/// which is 1.7 mΩ over the 3 A of a channel.
+const SUPPLY_OHMS: f64 = 1e-3;
+/// The most it takes back from a load that holds its output above the setting,
+/// which is what lets a capacitor discharge when the voltage is turned down. The
+/// datasheet gives no figure: chosen small, as a linear supply's is.
+const SUPPLY_SINK: f64 = 10e-3;
+/// The diode across the output of a bench supply, which keeps a supply in series
+/// with a stronger one from being driven far backwards.
+const CLAMP_VOLTS: f64 = 0.7;
+const CLAMP_OHMS: f64 = 0.1;
+
+/// Which of its laws a bench supply obeys at the moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Regulation {
+    /// Constant voltage.
+    Voltage,
+    /// Constant current: the limit.
+    Current,
+    /// Taking all it can take from a load above the setting.
+    Sink,
+    /// Driven backwards: the protection diode carries the difference.
+    Clamp,
+}
+
+/// A bench power supply: a voltage up to a current, and past that the current.
+///
+/// Its branch current is an unknown, as a voltage source's is and with the same
+/// sign, so whichever law holds is one linear row. Which one holds is found as
+/// the diodes of a piecewise-linear solver are: solve with one, look at the
+/// answer, move to the next law it asks for.
+#[derive(Debug, Clone)]
+pub struct BenchSupply {
+    pub name: String,
+    pub p: NodeId,
+    pub m: NodeId,
+    /// The setting, in volts.
+    pub voltage: f64,
+    /// The current limit, in amperes.
+    pub limit: f64,
+    /// Whether the output is on. Off, it is open.
+    pub on: bool,
+    state: Regulation,
+    /// The source stepping factor of the last stamp.
+    scale: f64,
+    branch: usize,
+}
+
+impl BenchSupply {
+    pub fn new(
+        name: impl Into<String>,
+        p: NodeId,
+        m: NodeId,
+        voltage: f64,
+        limit: f64,
+        on: bool,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            p,
+            m,
+            voltage,
+            limit,
+            on,
+            state: Regulation::Voltage,
+            scale: 1.0,
+            branch: 0,
+        }
+    }
+
+    /// The law the solution `x` asks for, given the one it was solved with.
+    fn next_state(&self, x: &[f64]) -> Regulation {
+        let v = |n: NodeId| node_index(n).and_then(|i| x.get(i)).copied().unwrap_or(0.0);
+        let volts = v(self.p) - v(self.m);
+        let delivered = -x.get(self.branch).copied().unwrap_or(0.0);
+        let (set, limit, sink) =
+            (self.voltage * self.scale, self.limit * self.scale, SUPPLY_SINK * self.scale);
+        // Room for the arithmetic, so a load that takes exactly the limit does
+        // not have the two laws handing it back and forth.
+        let amps = 1e-9 + 1e-7 * limit;
+        let slack = 1e-9 + 1e-9 * set;
+        match self.state {
+            Regulation::Voltage if delivered > limit + amps => Regulation::Current,
+            Regulation::Voltage if delivered < -sink - amps => Regulation::Sink,
+            Regulation::Current if volts > set - SUPPLY_OHMS * limit + slack => Regulation::Voltage,
+            Regulation::Current if volts < -CLAMP_VOLTS - slack => Regulation::Clamp,
+            Regulation::Sink if volts < set + SUPPLY_OHMS * sink - slack => Regulation::Voltage,
+            Regulation::Clamp if delivered < limit - amps => Regulation::Current,
+            state => state,
+        }
+    }
+
+    /// The row of the branch: what multiplies the voltage across it, what
+    /// multiplies its current, and what they add up to.
+    fn law(&self) -> (f64, f64, f64) {
+        if !self.on {
+            return (0.0, 1.0, 0.0);
+        }
+        let limit = self.limit * self.scale;
+        match self.state {
+            Regulation::Voltage => (1.0, -SUPPLY_OHMS, self.voltage * self.scale),
+            Regulation::Current => (0.0, 1.0, -limit),
+            Regulation::Sink => (0.0, 1.0, SUPPLY_SINK * self.scale),
+            Regulation::Clamp => (1.0, -CLAMP_OHMS, CLAMP_OHMS * limit - CLAMP_VOLTS),
+        }
+    }
+}
+
+impl Element for BenchSupply {
+    fn drive_rows(&self) -> Option<(Option<usize>, Option<usize>)> {
+        Some((Some(self.branch), None))
+    }
+    fn kind(&self) -> &'static str {
+        "bench_supply"
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn extra_unknowns(&self) -> usize {
+        1
+    }
+    fn bind(&mut self, first_extra_index: usize) {
+        self.branch = first_extra_index;
+    }
+    fn is_nonlinear(&self) -> bool {
+        true
+    }
+
+    fn stamp(&mut self, sys: &mut LinearSystem, ctx: &StampCtx) -> StampReport {
+        self.scale = ctx.source_scale;
+        // The first iterate was not solved with the law held, so it says nothing
+        // about which one to hold next.
+        let next = if ctx.iteration > 0 && self.on { self.next_state(ctx.x) } else { self.state };
+        let changed = next != self.state;
+        self.state = next;
+
+        let (p, m, k) = (node_index(self.p), node_index(self.m), Some(self.branch));
+        let (by_volts, by_amps, rhs) = self.law();
+        sys.add(p, k, 1.0);
+        sys.add(m, k, -1.0);
+        sys.add(k, p, by_volts);
+        sys.add(k, m, -by_volts);
+        sys.add(k, k, by_amps);
+        sys.add_rhs(k, rhs);
+        if changed { StampReport::LIMITED } else { StampReport::CLEAN }
+    }
+
+    fn settled(&self, x: &[f64], _tol: &Tolerance) -> bool {
+        !self.on || self.next_state(x) == self.state
+    }
+
+    fn ac_stamp(&self, sys: &mut ComplexSystem, _ctx: &AcCtx) {
+        let (p, m, k) = (node_index(self.p), node_index(self.m), Some(self.branch));
+        let (by_volts, by_amps, _) = self.law();
+        sys.add(p, k, C64::ONE);
+        sys.add(m, k, -C64::ONE);
+        sys.add(k, p, C64::real(by_volts));
+        sys.add(k, m, C64::real(-by_volts));
+        sys.add(k, k, C64::real(by_amps));
+    }
+
+    fn reset(&mut self) {
+        self.state = Regulation::Voltage;
     }
 
     fn current(&self, x: &[f64]) -> Option<f64> {
