@@ -33,6 +33,14 @@ another voltage by hand.
 type and what to set on it.
 ([#252](https://github.com/repath-sim/repath/pull/252))
 
+### 28 December 2026 — Two ATtiny85 circuits to start from
+
+Two breadboard examples: a LED on PB0 that gets brighter and darker with PWM,
+and a potentiometer on PB2 that switches a LED on PB1 from half of the supply
+up. Their programs are a few lines of assembly, checked against the GNU
+assembler.
+([#261](https://github.com/repath-sim/repath/pull/261))
+
 ### 28 December 2026 — The ATtiny85
 
 The **ATtiny85**, the 8-pin chip a finished sketch often ends up on, is a part:
@@ -53,7 +61,6 @@ that runs thousands of times a second, is now checked by the engine itself, and
 the run goes on at speed until it holds. It made the run some 600 times slower.
 A condition with a sum or `&&`, on a local variable, or with a hit number is
 still checked stop by stop, and the panel says when that slows the run.
-
 
 ### 28 December 2026 — A serial plotter
 

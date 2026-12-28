@@ -793,6 +793,52 @@ const POT_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: str
 ];
 
 /**
+ * What the ATtiny85 fade example runs, assembled by hand like the Uno's and
+ * checked against the GNU assembler
+ * (`tests/fixtures/example/attiny85-fade.S`). There is no sketch beside it: the
+ * inspector does not compile for this chip.
+ */
+const TINY_FADE_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0x9ab8], 'sbi  DDRB, 0          ; PB0 is an output'],
+	[[0xe801], 'ldi  r16, 0x81        ; TCCR0A: OC0A clear on the way up, phase-correct'],
+	[[0xbd0a], 'out  TCCR0A, r16'],
+	[[0xe003], 'ldi  r16, 0x03        ; TCCR0B: clock / 64, 245 Hz at 8 MHz'],
+	[[0xbf03], 'out  TCCR0B, r16'],
+	[[0xe010], 'ldi  r17, 0           ; the duty'],
+	[[0xe025], 'ldi  r18, 5           ; and its step'],
+	[[0xbd19], 'loop: out OCR0A, r17'],
+	[[0x0f12], 'add  r17, r18'],
+	[[0xf011], 'breq turn             ; at 0'],
+	[[0x3f1a], 'cpi  r17, 250         ; the top'],
+	[[0xf409], 'brne wait'],
+	[[0x9521], 'turn: neg r18         ; the other way from here'],
+	[[0xe680], 'wait: ldi r24, 0x60   ; 60000 passes of 4 cycles: 30 ms'],
+	[[0xee9a], 'ldi  r25, 0xEA'],
+	[[0x9701], 'tick: sbiw r24, 1'],
+	[[0xf7f1], 'brne tick'],
+	[[0xcff5], 'rjmp loop']
+];
+
+/** What the ATtiny85 potentiometer example runs (`attiny85-threshold.S`). */
+const TINY_THRESHOLD_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0x9ab9], 'sbi  DDRB, 1          ; PB1 is an output'],
+	[[0xe201], 'ldi  r16, 0x21        ; ADMUX: ADC1 (PB2), VCC the reference, result in ADCH'],
+	[[0xb907], 'out  ADMUX, r16'],
+	[[0xe806], 'ldi  r16, 0x86        ; ADCSRA: converter on, clock / 64'],
+	[[0xb906], 'out  ADCSRA, r16'],
+	[[0x9a36], 'loop: sbi ADCSRA, 6   ; ADSC: start a conversion'],
+	[[0x9936], 'busy: sbic ADCSRA, 6  ; 1 until it is done'],
+	[[0xcffe], 'rjmp busy'],
+	[[0xb105], 'in   r16, ADCH        ; 0 to 255 for 0 V to VCC'],
+	[[0x3800], 'cpi  r16, 128         ; half of VCC'],
+	[[0xf410], 'brsh high'],
+	[[0x98c1], 'cbi  PORTB, 1'],
+	[[0xcff8], 'rjmp loop'],
+	[[0x9ac1], 'high: sbi PORTB, 1'],
+	[[0xcff6], 'rjmp loop']
+];
+
+/**
  * What the motor example runs, assembled by hand like the others and checked
  * against the GNU assembler (`tests/fixtures/example/uno-motor.S`): the Fade
  * sketch on pin 9, its PWM set up as the Arduino core does it.
@@ -4595,6 +4641,81 @@ export const EXAMPLES: Example[] = [
 					['b33', 'b43', 'blue'],
 					['a41', 'bottom-33', 'black'],
 					['a45', 'bottom+36', 'red']
+				]
+			)
+	},
+	{
+		id: 'breadboard-attiny-fade',
+		name: 'ATtiny85 fade on a breadboard',
+		description:
+			'An 8-pin ATtiny85 on 5 V. Timer 0 makes 245 Hz PWM on PB0, and the program changes its duty: the LED gets brighter for 1.5 s and darker for 1.5 s.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{ kind: 'ic:ATtiny85', name: 'U1', x: 0, y: 0, params: { firmware: intelHex(TINY_FADE_PROGRAM.flatMap(([words]) => words)) } },
+					{ kind: 'battery', name: 'BT1', x: 0, y: 0, params: { voltage: 5 } },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 330, tolerance: 5 } },
+					{ kind: 'led', name: 'D1', x: 0, y: 0, params: { colour: 'red' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					BT1: { plus: 'bottom+1', minus: 'bottom-2' },
+					U1: seated('ic:ATtiny85', 'e20'),
+					R1: { a: 'h23', b: 'h28' },
+					D1: { anode: 'g28', cathode: 'g30' }
+				},
+				[
+					// VCC, pin 8, and GND, pin 4.
+					['j20', 'top+16', 'red'],
+					['a23', 'bottom-18', 'black'],
+					['j30', 'top-25', 'black'],
+					// The rails along the top get theirs from the ones along the bottom.
+					['bottom+30', 'top+30', 'red'],
+					['bottom-31', 'top-31', 'black']
+				]
+			)
+	},
+	{
+		id: 'breadboard-attiny-threshold',
+		name: 'ATtiny85 potentiometer on a breadboard',
+		description:
+			'An ATtiny85 reads the potentiometer on PB2 with its converter. The LED on PB1 is on from half of the supply up. Turn the knob while it runs.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{ kind: 'ic:ATtiny85', name: 'U1', x: 0, y: 0, params: { firmware: intelHex(TINY_THRESHOLD_PROGRAM.flatMap(([words]) => words)) } },
+					{ kind: 'battery', name: 'BT1', x: 0, y: 0, params: { voltage: 5 } },
+					{ kind: 'potentiometer', name: 'RV1', x: 0, y: 0, params: { position: 0.7 } },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 330, tolerance: 5 } },
+					{ kind: 'led', name: 'D1', x: 0, y: 0, params: { colour: 'green' } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					BT1: { plus: 'bottom+1', minus: 'bottom-2' },
+					U1: seated('ic:ATtiny85', 'e20'),
+					RV1: { a: 'f10', wiper: 'f12', b: 'f14' },
+					R1: { a: 'i22', b: 'i27' },
+					D1: { anode: 'h27', cathode: 'h29' }
+				},
+				[
+					['j10', 'top-8', 'black'],
+					['j14', 'top+11', 'red'],
+					['i12', 'i21', 'yellow'],
+					['j20', 'top+16', 'red'],
+					['a23', 'bottom-18', 'black'],
+					['j29', 'top-24', 'black'],
+					['bottom+30', 'top+30', 'red'],
+					['bottom-31', 'top-31', 'black']
 				]
 			)
 	},
