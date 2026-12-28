@@ -10,7 +10,7 @@
 
 import type { Rect } from '../../canvas/geometry';
 import type { Schematic } from '../../schematic/model';
-import { flagRows, probePlate } from '../flags';
+import { plateRows } from '../flags';
 import { footprintFor } from '../footprints';
 import { holeKey, type Breadboard, type LegEnd } from '../lower';
 import type { Point } from '../../schematic/model';
@@ -84,7 +84,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		.flatMap((end) => ('on' in end && breadboard.boards.some((b) => b.id === end.on) ? (endPoint(table, end) ?? []) : []));
 	const cases = caseLeans(schematic, breadboard);
 	// The flags are bigger here than on the flat board, and stack their own way.
-	const plates = flagRows(table.probes, 1, probePlate);
+	const plates = plateRows(table.probes);
 	const parts: SceneItem[] = [];
 	for (const placement of breadboard.placements) {
 		const instance = instances.get(placement.part);
@@ -98,7 +98,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		}
 		// A leg in a hole that is not on the table: the part is not drawn, as on the flat board.
 		if (legs.length !== footprint.legs.length) continue;
-		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs, lean: cases.get(instance.id), row: plates.get(instance.id) });
+		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs, lean: cases.get(instance.id), plate: plates.get(instance.id) });
 		if (pieces.length > 0) parts.push({ id: instance.id, kind: 'part', pieces });
 	}
 
