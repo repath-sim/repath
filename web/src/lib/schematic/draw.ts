@@ -11,7 +11,7 @@
  */
 
 import { INSTRUMENT_KINDS } from './instruments';
-import { drawInstrumentScreen } from './instrument-screen';
+import { drawInstrumentPosts, drawInstrumentScreen } from './instrument-screen';
 import { t } from '../i18n';
 import { rectExpand, type Painter, type Rect, type Vec2 } from '$lib/canvas';
 import { formatWithUnit } from '$lib/units';
@@ -958,7 +958,10 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 			},
 			instance.mirrored
 		);
-		if (INSTRUMENT_KINDS.has(instance.kind)) drawInstrumentScreen(painter, instance);
+		if (INSTRUMENT_KINDS.has(instance.kind)) {
+			drawInstrumentPosts(painter, instance);
+			drawInstrumentScreen(painter, instance);
+		}
 
 		// Symbol text is positioned by the rotation but drawn upright, which stays
 		// legible on a component turned on its side.

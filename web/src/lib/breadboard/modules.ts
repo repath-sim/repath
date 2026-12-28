@@ -15,7 +15,24 @@ import type { Vec2 } from '../canvas/geometry';
 import type { BoardShape } from '../schematic/chips';
 import { chipOf, type Instance } from '../schematic/model';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
-import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_MODES, METER_SCREEN, meterMode, type MeterMode } from '../schematic/instruments';
+import {
+	GENERATOR_KIND,
+	GENERATOR_SCREEN,
+	METER_KIND,
+	METER_LEGS,
+	METER_MODES,
+	METER_SCREEN,
+	POST_INK,
+	SUPPLY_AMPS,
+	SUPPLY_KIND,
+	SUPPLY_LEGS,
+	SUPPLY_SCREEN,
+	SUPPLY_VOLTS,
+	meterMode,
+	supplyChannels,
+	supplySettings,
+	type MeterMode
+} from '../schematic/instruments';
 import {
 	ENCODER_KIND,
 	ENCODER_LEGS,
@@ -52,12 +69,20 @@ export interface Module extends BoardShape {
 	casing?: { face: number; sockets: number };
 	/** A dial that its settings turn: its middle, its grip as it is drawn pointing up, and how far it is turned, clockwise in degrees. */
 	dial?: { x: number; y: number; grip: string; turn: (params: Instance['params']) => number };
+	/** The same for each knob of an instrument with several. */
+	knobs?: ReadonlyArray<NonNullable<Module['dial']>>;
+	/** Keys that are lit or not by its settings. */
+	keys?: ReadonlyArray<{ x: number; y: number; w: number; h: number; on: (params: Instance['params']) => boolean }>;
+	/** Binding posts, each in its colour in both views. */
+	posts?: ReadonlyArray<{ x: number; y: number; r: number; colour: string }>;
 	/** What of the table it covers, when that is not the rectangle round it: its shadow is under these. */
 	covers?: readonly Rectangle[];
 	/** What is printed on it in a colour of its own, in 3D: under the rest of the print. */
 	tints?: ReadonlyArray<{ path: string; colour: string }>;
 	/** The colour of its circuit board, of its plug, or of its face, in 3D. */
 	colour: string;
+	/** What is printed on it in 3D, where the white of silkscreen would not show. */
+	ink?: string;
 }
 
 /** Sockets in a row along the bottom, a pitch apart, about the middle and level with the board's columns. */
@@ -621,9 +646,93 @@ const GENERATOR_MODULE: Module = {
 	}
 };
 
+/**
+ * A bench supply lying face up, 112 mm by 95 mm: a dark case round a light
+ * front, with the glass across it and under it, for each channel, a voltage
+ * and a current knob, the output key and a red and a black post, 19 mm apart.
+ */
+const SUPPLY_FACE = { x: 0, y: -58, scale: 10.5 };
+const SUPPLY_CASE_AT = { x: -440, y: -336, w: 880, h: 750 };
+export const SUPPLY_CASE = roundRect(SUPPLY_CASE_AT, 30);
+export const SUPPLY_FRONT = roundRect(grown(SUPPLY_CASE_AT, -20), 14);
+export const SUPPLY_BEZEL = roundRect(grown(onFace(SUPPLY_FACE, SUPPLY_SCREEN), 12), 10);
+/** As near the edge and as low as they go, for a lead not to pass in front of the knobs and the glass. */
+const SUPPLY_POSTS_AT = 324;
+/** Far enough under the glass not to hide it from the first camera. */
+export const SUPPLY_KNOB = { y: 90, r: 46 };
+/** The collar under a post: wide, to be seen round a plug of any colour. */
+export const SUPPLY_COLLAR = 64;
+/** The middle of each channel, and from there its knobs and its key: one alone has room to spare. */
+const SUPPLY_COLUMNS: Readonly<Record<1 | 2, readonly number[]>> = { 1: [0], 2: [-206, 206] };
+const SUPPLY_CONTROLS = { 1: { knobs: [-250, -90], key: 126 }, 2: { knobs: [-138, -14], key: 84 } } as const;
+/** All the way round but a quarter, from the lower left. */
+const knobTurn = (share: number) => -135 + 270 * share;
+
+function supplyModule(channels: 1 | 2): Module {
+	const legs = SUPPLY_LEGS.slice(0, channels).flat();
+	const columns = SUPPLY_COLUMNS[channels];
+	const controls = SUPPLY_CONTROLS[channels];
+	const posts = columns.flatMap((x) => [
+		{ x: x - POST_APART, y: SUPPLY_POSTS_AT, r: SUPPLY_COLLAR, colour: POST_INK.plus },
+		{ x: x + POST_APART, y: SUPPLY_POSTS_AT, r: SUPPLY_COLLAR, colour: POST_INK.minus }
+	]);
+	const knobs = columns.flatMap((x, i) =>
+		controls.knobs.map((at, which) => ({
+			x: x + at,
+			y: SUPPLY_KNOB.y,
+			grip: 'M0 -42 V-16',
+			turn: (params: Instance['params']) => {
+				const { voltage, limit } = supplySettings(params)[i];
+				return knobTurn(which === 0 ? voltage / SUPPLY_VOLTS : limit / SUPPLY_AMPS);
+			}
+		}))
+	);
+	const keys = columns.map((x, i) => ({ x: x + controls.key, y: SUPPLY_KNOB.y - 32, w: 96, h: 64, on: (params: Instance['params']) => supplySettings(params)[i].on }));
+	return {
+		pins: Object.fromEntries(legs.map((leg, i) => [leg, { x: posts[i].x, y: posts[i].y }])),
+		lead: 0,
+		faces: 'y',
+		silkscreen: Object.fromEntries(legs.map((leg, i) => [leg, `${channels === 2 ? Math.floor(i / 2) + 1 : ''}${i % 2 === 0 ? '+' : '−'}`])),
+		inset: 90,
+		printSize: channels === 2 ? 44 : 64,
+		body: { ...SUPPLY_CASE_AT, h: SUPPLY_CASE_AT.h + 4 },
+		lights: [],
+		face: SUPPLY_FACE,
+		casing: { face: 28 * MM, sockets: 30.5 * MM },
+		knobs,
+		keys,
+		posts,
+		colour: '#dfe2e6',
+		ink: '#20242b',
+		art: {
+			strokes: [
+				closed(SUPPLY_CASE),
+				closed(SUPPLY_FRONT),
+				closed(SUPPLY_BEZEL),
+				...knobs.map((knob) => circle(knob.x, knob.y, SUPPLY_KNOB.r)),
+				...keys.map(boxOf),
+				...posts.flatMap(({ x, y, r }) => [r, JACK.well].map((radius) => circle(x, y, radius))),
+				...(channels === 2 ? ['M0 30 V386'] : [])
+			],
+			fills: [],
+			print: [
+				{ x: 0, y: -296, text: 'BENCH SUPPLY', size: 24 },
+				...columns.flatMap((x) => [
+					{ x: x + controls.knobs[0], y: 157, text: 'V', size: 32 },
+					{ x: x + controls.knobs[1], y: 157, text: 'A', size: 32 },
+					{ x: x + controls.key + 48, y: 157, text: 'OUT', size: 32 }
+				])
+			]
+		}
+	};
+}
+
+const TWO_CHANNELS = supplyModule(2);
+
 const MODULES: Readonly<Record<string, Module>> = {
 	[METER_KIND]: METER_MODULE,
 	[GENERATOR_KIND]: GENERATOR_MODULE,
+	[SUPPLY_KIND]: supplyModule(1),
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
 	[ULTRASONIC_KIND]: ULTRASONIC,
@@ -650,11 +759,13 @@ const pixelModules = new Map<string, Module>();
  */
 export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string {
 	if (kind === 'regulator') return `${kind}-${params.part}`;
+	if (kind === SUPPLY_KIND && supplyChannels(params) === 2) return `${kind}-2`;
 	return kind === PIXELS_KIND ? `${kind}-${pixelShape(params)}-${pixelCount(params)}` : (gateLook({ kind, params }) ?? kind);
 }
 
 /** How a module of this look is, beside a breadboard, or undefined for a part that is not one. A kind alone is as it is new. */
 export function moduleOf(kind: string): Module | undefined {
+	if (kind === `${SUPPLY_KIND}-2`) return TWO_CHANNELS;
 	const known = pixelModules.get(kind);
 	if (known) return known;
 	const [, shape, count] = /^ws2812-(strip|ring)-(\d+)$/.exec(kind) ?? [];

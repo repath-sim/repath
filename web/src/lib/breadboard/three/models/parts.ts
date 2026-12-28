@@ -18,7 +18,7 @@ import { BOARD_COLOURS, JUMPER_INK, lensColour, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
-import { probeName, probePlate } from '../../flags';
+import { PLATE_LEAN, probeName, probePlate, type Plate } from '../../flags';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { INKS } from '../inks';
 import { MARK_INK, capacitorCode, digitLabel, label, markLabel, probePrintName, voltageGlyphs } from '../labels';
@@ -43,8 +43,8 @@ export interface PartSite {
 	plugs?: readonly Point[];
 	/** How far a case on three legs is leaned from its place over them. */
 	lean?: Point;
-	/** How many flags up a probe's flag stands. */
-	row?: number;
+	/** How a probe's flag stands. */
+	plate?: Plate;
 }
 
 /**
@@ -114,22 +114,79 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
 }
 
 /**
- * A test clip standing on its hole: a needle, a grip over it, pale where it
- * only names, and a flag with the name above the plugs of the jumpers round it.
+ * A test clip standing on its hole: a steel tip in it, a nose, a ribbed grip
+ * with a collar for two fingers, and the plunger that works its hook. As wide
+ * as a jumper's sleeve, so that it stands in the hole next to one. Heights
+ * from the hole.
  */
-export const PROBE = { needle: 0.3 * MM, from: 2.5 * MM, to: 6 * MM, grip: 1.4 * MM, flag: 10 * MM, thick: 0.5 * MM };
+export const PROBE = { tip: 0.3 * MM, from: 1.8 * MM, to: 10 * MM, stem: 0.28 * MM, thick: 0.5 * MM };
+const PROBE_SIDES = 14;
+const NOSE_PROFILE = [
+	{ x: 0.42 * MM, y: PROBE.from },
+	{ x: 0.62 * MM, y: 2.2 * MM },
+	{ x: 0.86 * MM, y: 3.6 * MM },
+	{ x: 0.86 * MM, y: 3.9 * MM }
+];
+/** Three ribs between the nose and the collar. */
+const GRIP_PROFILE = [
+	{ x: 0, y: 3.8 * MM },
+	{ x: 0.95 * MM, y: 3.8 * MM },
+	...[4.4, 5.2, 6].flatMap((y) => [
+		{ x: 1.02 * MM, y: y * MM },
+		{ x: 0.84 * MM, y: (y + 0.2) * MM },
+		{ x: 0.84 * MM, y: (y + 0.4) * MM },
+		{ x: 1.02 * MM, y: (y + 0.6) * MM }
+	]),
+	{ x: 1.02 * MM, y: 7.1 * MM },
+	{ x: 1.24 * MM, y: 7.25 * MM },
+	{ x: 1.24 * MM, y: 7.6 * MM },
+	{ x: 1.1 * MM, y: 7.75 * MM },
+	{ x: 0, y: 7.75 * MM }
+];
+const PLUNGER_PROFILE = [
+	{ x: 0.55 * MM, y: 7.7 * MM },
+	{ x: 0.55 * MM, y: 8.8 * MM },
+	{ x: 1 * MM, y: 8.9 * MM },
+	{ x: 1 * MM, y: 9.5 * MM },
+	{ x: 0.75 * MM, y: 9.8 * MM },
+	{ x: 0, y: 9.9 * MM }
+];
 
-function probe(instance: Instance, { at }: LegPoint, row = 0): Piece[] {
+/**
+ * A probe: its clip, in the probes' colour or pale where it only names, and a
+ * flag with the name on a stem out of the plunger, over the plugs of the
+ * jumpers round it. The flag leans back, to be read from the first camera as
+ * from the top, and is printed on both sides.
+ */
+function probe(instance: Instance, { at }: LegPoint, plate: Plate = { row: 0, grow: 1 }): Piece[] {
 	const [x, y, z] = at;
 	const ink = instance.params.trace === 'off' ? BOARD_COLOURS.silk : BOARD_COLOURS.probe;
 	const name = probeName(instance);
-	const { x: left, y: far, w, h } = probePlate(name, { x, y: z }, 1, row);
-	// One stacked behind another has its wire bent back to it.
-	const arm = row > 0 ? [wire([x, y + PROBE.flag, z], [x, y + PROBE.flag, far + h], PROBE.needle, 'metal', BOARD_COLOURS.leg)] : [];
+	const { x: left, y: far, w, h } = probePlate(name, { x, y: z }, plate);
+	const [sin, cos] = [Math.sin(PLATE_LEAN), Math.cos(PLATE_LEAN)];
+	const [half, whole] = [Math.sin(PLATE_LEAN / 2), Math.cos(PLATE_LEAN / 2)];
+	const foot = y + PROBE.to + 1 * MM;
+	// A point so far down the plate, and so far off its back, as it stands: at the height of its foot over its own hole.
+	const stands = (across: number, down: number, off = 0): Vec3 => {
+		const rise = z * cos - down;
+		return [across, foot + rise * sin - off * cos, z - rise * cos - off * sin];
+	};
+	const turned = (profile: Vec2[], material: 'plastic' | 'gloss', colour: string): Piece => ({ shape: 'lathe', geometry: { profile, sides: PROBE_SIDES }, at: { position: at }, material, colour });
+	const texture = { name: probePrintName(name), region: [0, 0, 1, 1] } as const;
+	const back = PROBE.stem;
 	return [
-		...arm,
-		wire([x, y, z], [x, y + PROBE.flag, z], PROBE.needle, 'metal', BOARD_COLOURS.leg),
-		slab(x - PROBE.grip / 2, z - PROBE.grip / 2, PROBE.grip, PROBE.grip, y + PROBE.from, y + PROBE.to, ink, PROBE.grip / 4),
+		wire(at, [x, y + PROBE.from + 0.5 * MM, z], PROBE.tip, 'metal', BOARD_COLOURS.leg),
+		turned(NOSE_PROFILE, 'plastic', BOARD_COLOURS.sleeve),
+		turned(GRIP_PROFILE, 'plastic', ink),
+		turned(PLUNGER_PROFILE, 'plastic', BOARD_COLOURS.sleeve),
+		// Up out of the plunger, then up the back of its own flag, behind those under it.
+		{
+			shape: 'tube',
+			geometry: { path: [[x, y + 9.7 * MM, z], stands(x, z * cos, back), stands(x, far + 0.3 * h, back)], radius: PROBE.stem, sides: 6 },
+			at: { position: [0, 0, 0] },
+			material: 'metal',
+			colour: BOARD_COLOURS.leg
+		},
 		{
 			shape: 'extrude',
 			geometry: {
@@ -140,11 +197,18 @@ function probe(instance: Instance, { at }: LegPoint, row = 0): Piece[] {
 					{ x: left, y: far + h }
 				],
 				depth: PROBE.thick,
-				texture: { name: probePrintName(name), region: [0, 0, 1, 1] }
+				texture
 			},
-			at: { position: [0, y + PROBE.flag, 0] },
+			at: { position: stands(0, 0), quaternion: [half, 0, 0, whole] },
 			material: 'print',
-			colour: BOARD_COLOURS.chip
+			colour: ink
+		},
+		{
+			shape: 'quad',
+			geometry: { width: w, depth: h, texture },
+			at: { position: stands(left + w / 2, far + h / 2, SKIN / 2), quaternion: [0, -half, whole, 0] },
+			material: 'print',
+			colour: ink
 		}
 	];
 }
@@ -779,7 +843,7 @@ export function partPieces(instance: Instance, legs: readonly LegPoint[], site: 
 function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite): Piece[] {
 	switch (instance.kind) {
 		case 'probe':
-			return probe(instance, legs[0], site.row);
+			return probe(instance, legs[0], site.plate);
 		case 'resistor':
 			return resistor(instance, legs);
 		case 'diode':

@@ -8,7 +8,7 @@
 
 import { z } from 'zod';
 import type { LiveRun } from '$lib/engine';
-import type { MeterSpec } from '$lib/meter';
+import type { MeterSpec, SupplySpec } from '$lib/meter';
 import { liveChanges } from '$lib/retune';
 import { contactControl, isScheduled, restingContact } from '$lib/schematic/contacts';
 import { CONTACTS, OPERABLE, type Instance } from '$lib/schematic/model';
@@ -34,11 +34,11 @@ export const ActionShape = z.strictObject({
 	to: z
 		.enum(['pressed', 'released', 'closed', 'open', 'high', 'low'])
 		.optional()
-		.describe('Push-button: pressed or released. Switch: closed or open. Logic toggle: high or low'),
+		.describe('For a push-button, a switch or a logic toggle'),
 	set: z
 		.record(z.string(), Value)
 		.optional()
-		.describe('Or a new value. Example: {"position": "75%"} for a potentiometer, {"value": "3 V"} for a source'),
+		.describe('Or a new value, as {"position": "75%"} or {"value": "3 V"}'),
 	for: Value.optional().describe('How long. Then it goes back. Left out, it stays')
 });
 
@@ -56,10 +56,11 @@ interface Move {
 	place: string;
 }
 
-/** The meters as a turn of a part left them. */
+/** The meters and supplies as a turn of a part left them. */
 export interface Turn {
 	at: number;
 	meters: readonly MeterSpec[];
+	supplies: readonly SupplySpec[];
 }
 
 /** What a list of actions comes to, or faults for those that cannot be done. `turns` is given the meters after each new value. */
@@ -197,7 +198,7 @@ function planTurns(circuit: Circuit, moves: ReadonlyArray<Move & { params: Param
 		}
 		for (const { element, change } of changes) works.push((run) => run.retune(element, change, at));
 		now = { ...next, compiled: { ...next.compiled, netlist } };
-		turns.push({ at, meters: now.compiled.meters });
+		turns.push({ at, meters: now.compiled.meters, supplies: now.compiled.supplies });
 	}
 	return works;
 }

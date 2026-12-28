@@ -145,7 +145,7 @@ export function sumTerms(
 }
 
 /** Parts that are a source: named last where either end of a wire would say the same. */
-const SOURCES = new Set(['supply', 'vsource', 'isource', 'battery', 'generator']);
+const SOURCES = new Set(['supply', 'vsource', 'isource', 'battery', 'generator', 'psu']);
 
 /** A conductor between two points: a stretch of wire, a jumper, a strip, a leg. */
 interface Edge {

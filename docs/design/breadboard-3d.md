@@ -95,6 +95,7 @@ Heights, from real parts, are the only new geometry facts:
 | Uno header sockets, 8.5 mm on the PCB | 10.1 mm |
 | 4 mm jacks of the multimeter | 25.5 mm |
 | 4 mm posts of the signal generator | 26 mm |
+| 4 mm posts of the bench supply | 30.5 mm |
 
 `breadboard/three/space.ts` holds these and the mapping, with no import of
 three.js, so the flat code can read a height if it ever needs one.
@@ -339,6 +340,7 @@ recording painter gives the flat one: something a test in Node can read.
 | **Carrier** | A dark blue board 1.6 mm thick, 2.5 mm over the holes on black pin strips, the tops of its pins in solder. Its print is a texture painted by the same code as the flat view, one for each different print, made when a carrier with it is first seen. A toggle has a slide switch lying on the board, its knob moved by a run. A pin, and the name printed by it, reads as the hole that is under it (`pinUnder`). | `carrierOf`; `carrier-print.ts`; `models/carrier.ts` |
 | **Multimeter** | 70 by 126 by 27 mm, lying face up: a yellow holster round a dark face, the glass, a dial whose grip points at the function, and three jacks, red but for COM. | `casing`, `dial`; `models/instruments.ts` |
 | **Signal generator** | 110 by 64 by 30 mm: a light case framed round a dark face, the glass, a knob, a key for each waveform, and a BNC with an adapter to a red and a black post. | `casing`; `models/instruments.ts` |
+| **Bench supply** | 112 by 95 by 30 mm, no maker's design: a dark case round a light face, the glass across it, and for each channel a voltage and a current knob turned to the setting, an output key that is lit when it is on, and a red and a black post. The knobs are 5.5 mm high and stand clear of the glass, so that they hide no figure from the first camera. A post has a collar twice as wide as a plug: a yellow jumper does not hide which one is +. The figures are seven segments drawn as shapes, green for volts and amber for amperes, with a green lamp for CV and a red one for CC. With no run they are the settings, dimmer. | `casing`, `knobs`, `keys`, `posts`; `models/instruments.ts`; `instrument-screen.ts` |
 | **Keypad, joystick, encoder, motion sensor** | Modules at their real size, but for the motion sensor: 32 mm square, not 24 mm by 32 mm, with its pins in front. The keypad is a flat sheet with a ribbon down to its plug. The cap of the stick, the knob and a pressed key are apart from the module, so a run moves them and nothing else. A click is found on the cap where it is, not on the table under it. | `capPieces`, `handMarks`; `models/hands.ts`; `covers` in `modules.ts` for the shadow |
 | **Banana plug** | A jumper's end in a jack: a shroud in the wire's colour, 5 mm down the jack, and a dark relief round the wire. | `table.jacks`; `plugPieces` |
 
@@ -696,15 +698,28 @@ computed.
 - **A pot's shaft** is turned to its value, over the 270° a trimmer has.
 - **Current dots** run at the flat board's speed, spaced along the jumper or
   the lead as it is drawn here (`three/flow.ts`), so a wire that arches high
-  over a short way carries several. Where the flat spacing would be under 11
-  pixels on the screen, every second or fourth is drawn. Each is a disc that
-  faces the camera, held clear of its wire: a deeper yellow than the flat
-  board's, with a dark rim, never under 2.5 pixels of radius, and neither tone
-  mapped nor lit (`three/dots.ts`). A ball on the wire's axis was inside the
-  wire, or a speck. They are one instanced mesh of two triangles each: one draw call, and no difference to the frame time
-  that could be measured with 650 of them on a Radeon RX 6600.
-- **Probe flags** are bigger than the flat ones, so they stack by their own
-  sizes (`breadboard/flags.ts`).
+  over a short way carries several, and nearer on a jumper to the next row.
+  From far every second is drawn. Each is a pulse of light in its wire: a round
+  bright head and a tail that thins out behind it, so that a still picture says
+  which way the current goes. More current is a larger, whiter pulse with a
+  wider halo, by the strength `dotLook` gives. As the current turns the tail
+  shortens and comes out on the other side (`headingOf`).
+  - The pulse is a shell bent along the wire, a little wider than it and at its
+    true depth, so what is in front hides it. It has a dark rim, for yellow and
+    white wires, and a head never under 2.9 pixels of radius. It is neither
+    tone mapped nor lit (`three/dots.ts`).
+  - The halo is laid over what is behind it, not added to it: added, it could
+    not be seen on a white board.
+  - Two others were drawn on the same frames. Lit balls say nothing of the way
+    in a still picture and cover the colour of a short wire. A light that moves
+    in the wire itself is lost on yellow, white and orange.
+  - It is two instanced draws, and no difference to the frame time that could
+    be measured on a Radeon RX 6600.
+- **A probe** is a test clip: a steel tip, a nose, a ribbed grip and a plunger,
+  with a flag on a stem. The flag leans back 40 degrees, near to square to the
+  first camera, and is printed on both sides. With room round it, it is half as
+  large again. The flags near each other are small and stack by their own sizes
+  (`plateRows` in `breadboard/flags.ts`).
 
 **Bloom is rejected.** Real bloom is a chain of full-screen passes on float
 render targets. Its code is small, 4.7 kB gzipped; its frames are not. It
@@ -1222,4 +1237,4 @@ A new board, its shadows and its first frame took 15 to 23 ms before and takes
 15 to 30 ms, on the same card. The lenses' materials are kept from one board to
 the next: made again they cost 20 to 40 ms more, for their shaders.
 
-What the 3D board adds to a visit is 163.9 kB gzipped (160.8 before), of a budget of 200 kB.
+What the 3D board adds to a visit is 190.0 kB gzipped, of a budget of 200 kB.

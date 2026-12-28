@@ -15,13 +15,15 @@ export interface ProgramOf {
 
 const isProgrammable = (part: Instance) => 'firmware' in part.params;
 
-/** What each microcontroller holds, for those that hold something. */
+/** What each microcontroller holds, for those that hold something: a sketch not yet compiled takes 0 bytes. */
 export function programsIn({ parts }: Circuit): Record<string, ProgramOf> {
 	return Object.fromEntries(
-		parts.filter((part) => isProgrammable(part) && String(part.params.firmware).trim() !== '').map((part) => {
+		parts.filter(isProgrammable).flatMap((part) => {
+			const firmware = String(part.params.firmware).trim();
 			const sketch = String(part.params.sketch ?? '');
-			const { bytes } = readFirmware(String(part.params.firmware), mcuFacts(chipOf(part.kind)).flash);
-			return [part.name, { bytes, ...(sketch ? { sketch } : {}) }];
+			if (!firmware && !sketch) return [];
+			const bytes = firmware ? readFirmware(String(part.params.firmware), mcuFacts(chipOf(part.kind)).flash).bytes : 0;
+			return [[part.name, { bytes, ...(sketch ? { sketch } : {}) }]];
 		})
 	);
 }
@@ -46,6 +48,9 @@ export function chipToProgram({ parts }: Circuit, name?: string): { name: string
 	const def = chipOf(chip!.kind);
 	return { name: chip!.name, clock: Number(chip!.params.frequency ?? DEFAULT_CLOCK), target: def && mcuBlock(def)?.target };
 }
+
+/** Put a sketch in a chip as text only, for the app to compile. A program of an earlier one goes: it is not this. */
+export const keepSketch = (circuit: Circuit, name: string, sketch: string): string => withParams(circuit, name, { firmware: '', sketch });
 
 /** Put a program in a chip. Nothing else of the document changes. */
 export function program(circuit: Circuit, name: string, { hex, sketch }: { hex: string; sketch?: string }): { text: string; bytes: number } {

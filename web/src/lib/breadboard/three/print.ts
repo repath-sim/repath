@@ -15,7 +15,7 @@ import { BOARD_COLOURS } from '../colours';
 import { PITCH } from '../board';
 import { paintCarrierPrint } from '../carrier-print';
 import { carrierOf } from '../carriers';
-import { flagSize } from '../flags';
+import { PLATE_LETTERS, plateSize } from '../flags';
 import { circuitBoard, lookOf, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
@@ -72,7 +72,7 @@ export function holderPrintCanvas(kind: string, limit = moduleOf(kind)?.casing ?
 	const board = circuitBoard(kind);
 	if (!board) return canvas;
 	for (const { path, colour } of module?.tints ?? []) painter.fillPath(new Path2D(path), { color: colour });
-	const ink = { color: BOARD_COLOURS.silk };
+	const ink = { color: module?.ink ?? BOARD_COLOURS.silk };
 	const scale = painter.viewport.scale;
 	// The middle of a ring of LEDs is a cut-out and no screw's: wider than one, and with no copper round it.
 	for (const { x, y, radius } of mountingHoles(kind)) if (radius < PITCH) painter.circle({ x, y }, radius + 4, { color: INKS.gold });
@@ -116,14 +116,17 @@ export function carrierPrintCanvas(print: string): HTMLCanvasElement {
 	return canvas;
 }
 
-/** A probe's flag, with its name. Small, so painted finer than the rest. */
+/** A probe's flag: its name as large as it goes, and a band where the clip holds it. Small, so painted finer than the rest. */
 export function probePrintCanvas(name: string): HTMLCanvasElement {
-	const flag = { x: 0, y: 0, ...flagSize(name) };
-	const { canvas, painter } = sheet(flag, TEXTURE_LIMIT, 3 * DETAIL);
-	painter.rect(flag, { color: BOARD_COLOURS.chip }, { color: BOARD_COLOURS.probe, width: 2 * painter.viewport.scale });
-	painter.text(name, { x: flag.w / 2, y: flag.h / 2 }, { size: 9 * painter.viewport.scale, color: BOARD_COLOURS.silk, align: 'center', baseline: 'middle', weight: '600' });
+	const flag = { x: 0, y: 0, ...plateSize(name) };
+	const { canvas, painter } = sheet(flag, TEXTURE_LIMIT, 2 * DETAIL);
+	painter.rect(flag, { color: BOARD_COLOURS.chip });
+	painter.rect({ ...flag, w: PLATE_BAND }, { color: BOARD_COLOURS.probe });
+	painter.text(name, { x: (flag.w + PLATE_BAND) / 2, y: flag.h * 0.53 }, { size: PLATE_LETTERS * painter.viewport.scale, color: '#ffffff', align: 'center', baseline: 'middle', weight: '700' });
 	return canvas;
 }
+/** How wide the band is, in the flag's units. */
+const PLATE_BAND = 5;
 
 /** Text as large as fits a box, up to a size, in the middle of it. */
 function fitted(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, size: number, weight = 700): void {

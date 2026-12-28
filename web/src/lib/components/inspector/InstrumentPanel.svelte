@@ -1,12 +1,15 @@
 <script lang="ts">
-	/** What the multimeter reads and the generator puts out, with what each does to the circuit. */
+	/** What the multimeter and the supply read and the generator puts out, with what each does to the circuit. */
 	import { t } from '$lib/i18n';
-	import { METER_WINDOW } from '$lib/meter';
+	import { METER_WINDOW, supplyText } from '$lib/meter';
 	import { unfoldBlocks } from '$lib/schematic/blocks';
 	import {
 		GENERATOR_KIND,
 		METER_KIND,
 		METER_SHUNT,
+		SUPPLY_AMPS,
+		SUPPLY_KIND,
+		SUPPLY_VOLTS,
 		drivesSweep,
 		generatorEmf,
 		generatorSettings,
@@ -28,7 +31,17 @@
 	const reading = $derived.by(() => {
 		if (!meter) return null;
 		const shown = app.meterReadings.get(instance.name);
-		return shown?.mode === mode ? shown : null;
+		return shown && shown.mode !== 'supply' && shown.mode === mode ? shown : null;
+	});
+	const supply = $derived.by(() => {
+		if (instance.kind !== SUPPLY_KIND) return null;
+		const spec = app.compiled.supplies.find((s) => s.id === instance.id);
+		const shown = app.meterReadings.get(instance.name);
+		const read = shown?.mode === 'supply' ? shown : null;
+		return (spec?.channels ?? []).map((set, i) => {
+			const channel = read?.channels[i];
+			return { set, state: channel?.state, figures: channel ? supplyText(channel) : { volts: '– –', amps: '– –' } };
+		});
 	});
 	const powered = $derived(ohms && app.compiled.meters.some((m) => m.id === instance.id && m.powered));
 	/** Whether something else is on the net of a jack: a lead is in it. */
@@ -81,6 +94,26 @@
 				{t('True RMS. The mean is not included.')}
 			{/if}
 			{t('Averages up to {time} of circuit time.', { time: formatWithUnit(METER_WINDOW, 's') })}
+		</p>
+	</div>
+{:else if supply}
+	<div class="flex flex-col gap-1.5">
+		<div class="flex flex-col gap-1 rounded-md border border-border bg-canvas px-2 py-1.5" data-testid="supply-reading">
+			{#each supply as { figures, state }, i (i)}
+				<p class="m-0 flex items-baseline justify-end gap-2 font-mono text-base text-fg">
+					{#if supply.length > 1}<span class="me-auto text-2xs text-muted">CH{i + 1}</span>{/if}
+					<span>{figures.volts} <span class="text-ui">V</span></span>
+					<span>{figures.amps} <span class="text-ui">A</span></span>
+					<span class="w-7 text-end text-ui {state === 'CC' ? 'text-danger' : 'text-muted'}">{state ?? ''}</span>
+				</p>
+			{/each}
+		</div>
+		<p class={hint}>
+			{#if !app.result}
+				{t('Run the circuit to read.')}
+			{/if}
+			{t('CV: the voltage is held. CC: the current limit is held.')}
+			{t('Each channel: 0 to {volts} V, 0 to {amps} A.', { volts: SUPPLY_VOLTS, amps: SUPPLY_AMPS })}
 		</p>
 	</div>
 {:else if generator}

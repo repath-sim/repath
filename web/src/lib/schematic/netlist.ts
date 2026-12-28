@@ -9,12 +9,15 @@
  * converter symbol to remember to place.
  */
 
-import { METER_ELEMENTS, type MeterSpec } from '../meter';
+import { METER_ELEMENTS, type MeterSpec, type SupplySpec } from '../meter';
 import {
 	GENERATOR_KIND,
 	GENERATOR_OHMS,
 	METER_INPUT,
 	METER_KIND,
+	SUPPLY_KIND,
+	SUPPLY_LEGS,
+	supplySettings,
 	METER_OPEN,
 	METER_SHUNT,
 	METER_TEST_OHMS,
@@ -194,6 +197,8 @@ export interface CompileResult {
 	portFlow: Map<string, PortInjection[]>;
 	/** The multimeters, and where each reads. */
 	meters: MeterSpec[];
+	/** The bench supplies, and where each channel's readings are taken. */
+	supplies: SupplySpec[];
 }
 
 function num(instance: Instance, key: string, fallback = 0): number {
@@ -548,6 +553,15 @@ function dcGraph(schematic: Schematic, connectivity: Connectivity) {
 			.pins.filter((pin) => pin.domain === 'analog')
 			.map((pin) => connectivity.netOfPin.get(pinKey(instance.id, pin.name)))
 			.filter((index): index is number => index !== undefined);
+		// A supply's channels are isolated: a path through one does not reach the other.
+		if (instance.kind === SUPPLY_KIND) {
+			for (let i = 0; i + 1 < on.length; i += 2) {
+				sourced.add(on[i]).add(on[i + 1]);
+				link(on[i], on[i + 1]);
+				link(on[i + 1], on[i]);
+			}
+			continue;
+		}
 		if (instance.kind === 'supply' || instance.kind === 'vsource' || instance.kind === 'battery' || instance.kind === GENERATOR_KIND) {
 			for (const index of on) sourced.add(index);
 		}
@@ -809,6 +823,15 @@ function compileFresh(
 				const other = `${pin.name[0] === 'a' ? 'k' : 'a'}${pin.name.slice(1)}`;
 				if (lone(connectivity, instance, other)) continue;
 			}
+			// Or a channel of a supply with neither of its terminals wired.
+			if (instance.kind === SUPPLY_KIND) {
+				const legs = SUPPLY_LEGS.find((channel) => (channel as readonly string[]).includes(pin.name))!;
+				const spare = legs.every((leg) => {
+					const net = connectivity.nets[connectivity.netOfPin.get(pinKey(instance.id, leg)) ?? -1];
+					return connectivity.lone ? connectivity.lone.has(pinKey(instance.id, leg)) : !net || (net.pins.length < 2 && net.points.length < 2);
+				});
+				if (spare && supplySettings(instance.params).length > 1) continue;
+			}
 			// Or the meter's jack its function does not use.
 			if (instance.kind === METER_KIND && pin.name === spareJack(instance.params)) continue;
 			const index = connectivity.netOfPin.get(pinKey(instance.id, pin.name));
@@ -951,6 +974,7 @@ function compileFresh(
 
 	// ---- components ------------------------------------------------------
 	const components: unknown[] = [];
+	const benches: SupplySpec[] = [];
 	const meters: MeterSpec[] = [];
 	const devices: unknown[] = [];
 	/** Crossings between the domains inside a chip, joined to the automatic ones below. */
@@ -1109,6 +1133,15 @@ function compileFresh(
 			if (rail !== undefined) return rail;
 			if (part.kind === 'battery' && ref.pin.name === 'plus' && grounded(part, 'minus')) {
 				return num(part, 'voltage', 9);
+			}
+			if (part.kind === SUPPLY_KIND) {
+				const settings = supplySettings(part.params);
+				for (const [i, [plus, minus]] of SUPPLY_LEGS.entries()) {
+					const set = settings[i];
+					if (!set?.on) continue;
+					if (ref.pin.name === plus && grounded(part, minus)) return set.voltage;
+					if (ref.pin.name === minus && grounded(part, plus)) return -set.voltage;
+				}
 			}
 			if (part.kind === 'vsource' && str(part, 'waveform', 'dc') === 'dc') {
 				const value = num(part, 'value', 0);
@@ -2145,6 +2178,18 @@ function compileFresh(
 					b: analogOf(instance, 'OUT'),
 					resistance: GENERATOR_OHMS
 				});
+				break;
+			}
+			// One element a channel, which holds its own limit: see the engine's.
+			case SUPPLY_KIND: {
+				const channels = supplySettings(instance.params).map((settings, i) => {
+					const element = i === 0 ? name : `${name}:2`;
+					const [plus, minus] = SUPPLY_LEGS[i].map((leg) => analogOf(instance, leg));
+					const { voltage, limit, on } = settings;
+					components.push({ type: 'bench_supply', name: element, plus, minus, voltage, limit, on });
+					return { element, plus, minus, voltage, limit, on };
+				});
+				benches.push({ id: instance.id, name, channels });
 				break;
 			}
 			// Every function is the same three elements with other values, so
@@ -3396,7 +3441,8 @@ function compileFresh(
 		warnings,
 		connectivity,
 		portFlow,
-		meters
+		meters,
+		supplies: benches
 	};
 }
 

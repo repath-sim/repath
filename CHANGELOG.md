@@ -35,6 +35,68 @@ temperature. Turn it while it runs.
 
 ([#237](https://github.com/repath-sim/repath/pull/237))
 
+### 28 December 2026 — A bench power supply
+
+**A bench supply.** Set its voltage, up to 30 V, and its current limit, up to
+3 A, and its screen says what it gives and which of the two holds it: **CV** or
+**CC**. A second channel, isolated from the first, makes a split supply. Both
+knobs and the output key work while the circuit runs, a DC sweep can turn each
+channel, and agents have it as `psu`.
+
+**It looks like one**, in the drawing and on the breadboard, flat and 3D: bright
+digits for volts and amperes, a green lamp for CV and a red one for CC, knobs
+turned to what you set, an output key that is lit when it is on, and red and
+black posts.
+
+**A breadboard gets a supply where a battery does not do.** A drawing with a
+3.3 V or a 7 V source, or with two supplies, now gets a bench supply in place
+of batteries that nobody sells.
+
+([#238](https://github.com/repath-sim/repath/pull/238))
+
+### 28 December 2026 — A bus joined in the middle of a transfer
+
+**The decoder reads no error off a transfer it joins half way.** An I²C bus that
+began to be drawn during a transfer, as when the window is brought down to 10 ms,
+could show dozens of errors: the jump of its lines was read as a start.
+
+### 28 December 2026 — What a first user of the plugin stumbled on
+
+**A share link no longer opens another run in silence.** When `simulate` runs
+something the file does not hold, such as a sweep in frequency, it says so and
+how to keep it, and `share_link` says what the link runs.
+
+**The plot shows the output.** When you name no probes, a net called `out` or
+`q` and the end of the signal path come first, the unused half of a dual op-amp
+is left out, and the answer says which named nets are not plotted.
+
+**A sketch goes with the circuit where there is no compiler.** The plugin keeps
+its text in the Arduino: open the link, press Compile, then Run. A link also
+says what you find on opening it: that it needs the internet, waits for Run, and
+how to work a switch or a button.
+
+**There is a `truth_table` tool** for gates and switches, and
+**`repath link circuit.repath page.html` writes a page that opens the circuit**,
+so that nobody copies a long link by hand.
+
+**Smaller things.** A part search can be paged, and finds some of your words
+when nothing has all of them. A field given in the wrong place is told where it
+goes. A logic toggle on a breadboard is noted as something you cannot buy. A
+tool's name works without `call`. ([#232](https://github.com/repath-sim/repath/pull/232))
+
+### 28 December 2026 — Current you can read in a picture
+
+**Current in 3D looks like light in the wire.** Each dot is now a pulse with a
+bright head and a tail behind it, so that you see which way the current goes
+also in a still picture. More current is larger, whiter and glows more. A part
+or a wire in front of a pulse hides it.
+
+**A probe in 3D looks like a test clip.** Its flag leans to the first camera
+and is larger where there is room, so that you can read the name without
+zooming in.
+
+([#233](https://github.com/repath-sim/repath/pull/233))
+
 ### 28 December 2026 — A trace replays what was done
 
 **A trace reads text back as text.** An I²C address of 0x26 replayed as the

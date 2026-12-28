@@ -307,7 +307,8 @@ export type Retune =
 	| { inductance: number }
 	| { current: number }
 	| { waveform: unknown }
-	| { generator: unknown };
+	| { generator: unknown }
+	| { bench_supply: { voltage: number; limit: number; on: boolean } };
 
 /** One piece of a live run: the timepoints solved since the last call. */
 export interface Chunk {
