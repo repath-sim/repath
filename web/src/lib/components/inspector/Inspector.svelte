@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Boxes, Group, Ungroup } from '@lucide/svelte';
+	import { Boxes, Copy, Group, Trash2, Ungroup } from '@lucide/svelte';
 	import { t, tc, tn } from '$lib/i18n';
 	import { Button } from '$lib/ui';
 	import { app } from '$lib/state.svelte';
@@ -19,6 +19,8 @@
 	 */
 	const instance = $derived(app.selectedInstances.length === 1 ? app.selectedInstances[0] : null);
 	const count = $derived(app.selectedInstances.length);
+	/** Several things of a breadboard, parts or jumpers: they move, copy and go as one. */
+	const several = $derived(app.onBoard && app.selection.length > 1);
 	const wire = $derived(
 		app.selection.length === 1 ? app.schematic.wires.find((w) => w.id === app.selection[0]) : undefined
 	);
@@ -30,7 +32,7 @@
 </script>
 
 <div class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto p-3">
-	{#if app.selectedGroup && !instance}
+	{#if app.selectedGroup && !instance && !app.onBoard}
 		<!--
 			A group is a name over its parts, and the name is the one thing about it
 			to edit here. Everything else — moving, turning, removing — is done to
@@ -64,10 +66,51 @@
 		<JumperPanel jumper={app.selectedJumper} />
 	{:else if wire}
 		<WirePanel {wire} />
-	{:else if instance}
+	{:else if instance && !several}
 		{#key instance.id}
 			<PartPanel {instance} />
 		{/key}
+	{:else if several}
+		{@const jumpersPicked = app.selection.length - count}
+		{#if app.selectedGroup}
+			<NameField
+				label={t('Group')}
+				value={app.selectedGroup.name}
+				commit={(raw) => (app.selectedGroup ? app.renameGroup(app.selectedGroup.id, raw) : null)}
+				disabled={app.locked}
+				aria-label={t('Group name')}
+			/>
+		{/if}
+		<h3 class={sectionTitle}>
+			{[
+				count > 0 ? tn(count, '{count} part', '{count} parts') : null,
+				jumpersPicked > 0 ? (jumpersPicked === 1 ? t('1 jumper') : t('{count} jumpers', { count: jumpersPicked })) : null
+			]
+				.filter((each) => each !== null)
+				.join(' · ')}
+		</h3>
+		{#if !app.viewOnly}
+			<div class="flex flex-wrap gap-1.5">
+				{#if app.selectedGroup}
+					<Button class="flex-1" disabled={app.locked} onclick={() => app.ungroupSelection()}>
+						<Ungroup /> {t('Ungroup')}
+					</Button>
+				{:else if count > 1}
+					<Button class="flex-1" disabled={app.locked} onclick={() => app.groupSelection()}>
+						<Group /> {tc('button', 'Group')}
+					</Button>
+				{/if}
+				<Button class="flex-1" disabled={app.locked} onclick={() => app.duplicateSelection()}>
+					<Copy /> {t('Duplicate')}
+				</Button>
+				<Button class="flex-1 text-danger" disabled={app.locked} onclick={() => app.deleteSelection()}>
+					<Trash2 /> {t('Delete')}
+				</Button>
+			</div>
+		{/if}
+		<p class="{hint} [@media(pointer:coarse)]:hidden">
+			{t('Drag to move them together. Arrows: one hole.')}
+		</p>
 	{:else if count > 1}
 		<h3 class={sectionTitle}>{tn(count, '{count} part selected', '{count} parts selected')}</h3>
 		<div class="flex gap-1.5">
@@ -122,12 +165,14 @@
 					<li>{t('Drag from a hole: jumper')}</li>
 					<li>{t('Drag a leg end: bend · drag a part: move')}</li>
 					<li>{t('Right drag: turn · middle drag: pan · wheel: zoom')}</li>
+					<li class="[@media(pointer:coarse)]:hidden">{t('Shift+drag: select several')}</li>
 					<li><kbd class={kbd}>R</kbd> {tc('key', 'rotate')} · <kbd class={kbd}>{t('Del')}</kbd> {tc('key', 'delete')}</li>
 					<li><kbd class={kbd}>1</kbd> {tc('key', 'top')} · <kbd class={kbd}>2</kbd> {tc('key', 'angle')} · <kbd class={kbd}>3</kbd> {tc('key', 'low')} · <kbd class={kbd}>0</kbd> {tc('key', 'fit')}</li>
 				{:else if app.onBoard}
 					<li>{t('Drag from a hole: jumper')}</li>
 					<li>{t('Drag a leg end: bend · drag a part: move')}</li>
 					<li>{t('Double-click a jumper: bend')}</li>
+					<li class="[@media(pointer:coarse)]:hidden">{t('Shift+drag: select several')}</li>
 					<li><kbd class={kbd}>R</kbd> {tc('key', 'rotate')} · <kbd class={kbd}>{t('Del')}</kbd> {tc('key', 'delete')}</li>
 				{:else}
 					<li>{t('Drag from a pin: draw wire')}</li>

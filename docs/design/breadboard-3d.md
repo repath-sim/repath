@@ -611,7 +611,7 @@ what lets the view stop rendering the moment nothing moves.
   | Low | 72° | 0° | `3` |
   | Fit | as it is | as it is | `0` |
 
-  Every preset frames `table.bounds`. A change of preset takes 200 ms; with
+  Every preset frames `table.bounds` and the tops of the jumpers' arches. A change of preset takes 200 ms; with
   reduced motion it is immediate.
 - **It opens on Angle** on a wide window and on **Top** on a narrow one
   (the width at which `+page.svelte` already turns the side panels into

@@ -8,6 +8,7 @@
  * it. Nothing here knows which.
  */
 
+import type { Rect } from '../canvas/geometry';
 import type { Painter } from '../canvas/painter';
 import { currentTheme } from '../schematic/draw';
 import type { Instance, Point } from '../schematic/model';
@@ -41,6 +42,10 @@ export interface BoardPreview {
 	 * hand has, the first or the last of the path, which a view may draw lifted.
 	 */
 	jumper?: { path: readonly Point[]; colour: JumperColour; replaces?: string; held?: 'start' | 'end' };
+	/** More of the same, for what is held together: each a part or a jumper as it would lie. */
+	others?: readonly Pick<BoardPreview, 'part' | 'jumper'>[];
+	/** The box being dragged out to select what is in it, in the world. */
+	box?: Rect;
 	/** Where ends would go, each with whether a hole would refuse it. */
 	ends: readonly PreviewEnd[];
 	/**
@@ -96,11 +101,14 @@ function drawJumperPreview(painter: Painter, points: readonly Point[], colour: s
 
 /** The flat board's way of showing a preview: the painter, over the board it is drawn on. */
 export function drawPreview(painter: Painter, view: BreadboardView, preview: BoardPreview): void {
-	if (preview.part) {
-		const { instance, placement, table } = preview.part;
-		drawPart(painter, table ? { ...view, table } : view, placement, instance);
+	for (const held of [preview, ...(preview.others ?? [])]) {
+		if (held.part) {
+			const { instance, placement, table } = held.part;
+			drawPart(painter, table ? { ...view, table } : view, placement, instance);
+		}
+		if (held.jumper) drawJumperPreview(painter, held.jumper.path, JUMPER_INK[held.jumper.colour]);
 	}
-	if (preview.jumper) drawJumperPreview(painter, preview.jumper.path, JUMPER_INK[preview.jumper.colour]);
+	if (preview.box) painter.rect(preview.box, { color: view.theme.accent, alpha: 0.08 }, { color: view.theme.accent, width: 1 });
 	for (const { end, refused } of preview.ends) markEnd(painter, view, end, refused ? view.theme.danger : view.theme.accent);
 	if (preview.inset) drawInset(painter, view.table, preview.inset.at, preview.inset.finger);
 }

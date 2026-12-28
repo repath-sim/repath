@@ -32,7 +32,7 @@
 	import { app } from '$lib/state.svelte';
 	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import { makeBreadboardAndReport } from '$lib/document';
-	import { CircuitBoard } from '@lucide/svelte';
+	import { CircuitBoard, LoaderCircle } from '@lucide/svelte';
 	import { DRAWER_QUERY, drawerClosed } from '$lib/drawers';
 
 	let schematic = $state<{ fitToContent(): void } | null>(null);
@@ -554,6 +554,12 @@
 					</div>
 				{/if}
 			{/if}
+			{#if app.converting}
+				<div class="converting" role="status">
+					<LoaderCircle class="size-4 animate-spin" />
+					{t('Making the breadboard…')}
+				</div>
+			{/if}
 		</section>
 		<aside class="right" class:open={panel === 'details'} inert={drawerClosed(narrow, panel, 'details')}>
 			<Inspector />
@@ -589,14 +595,25 @@
 		>
 			{t('Rotate')}
 		</Button>
-		<Button
-			size="touch"
-			disabled={app.selection.length === 0 || app.locked || app.viewOnly}
-			onclick={() => app.flipSelection('h')}
-			title={t('Flip left to right; the circuit stays as it is')}
-		>
-			{t('Flip')}
-		</Button>
+		{#if app.onBoard}
+			<!-- A part in a board is not flipped, and a finger has no Ctrl+D. -->
+			<Button
+				size="touch"
+				disabled={app.selection.length === 0 || app.locked || app.viewOnly}
+				onclick={() => app.duplicateSelection()}
+			>
+				{t('Duplicate')}
+			</Button>
+		{:else}
+			<Button
+				size="touch"
+				disabled={app.selection.length === 0 || app.locked || app.viewOnly}
+				onclick={() => app.flipSelection('h')}
+				title={t('Flip left to right; the circuit stays as it is')}
+			>
+				{t('Flip')}
+			</Button>
+		{/if}
 		<Button
 			size="touch"
 			class="text-danger"
@@ -790,6 +807,24 @@
 		pointer-events: auto;
 		border-radius: var(--radius-sm);
 		background: var(--canvas-bg);
+	}
+
+	.converting {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		translate: -50% -50%;
+		z-index: 2;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		white-space: nowrap;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--canvas-bg);
+		font-size: 0.875rem;
+		box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
 	}
 
 	/* Focused by the skip link only, as a place to continue tabbing from. */

@@ -16,7 +16,7 @@ import type { Point } from '../../schematic/model';
 import { endPoint, type Table } from '../table';
 import { boardHoles, boardPieces } from './models/board';
 import { holderHoles, holderPieces } from './models/holder';
-import { jumperPieces } from './models/jumper';
+import { heightAt, jumperPieces, NO_RISE, wireSamples } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import { pieceTriangles, type HoleSet, type Piece, type SceneItem } from './pieces';
 import { Obstacles, caseLeans, obstaclesOf, overBodies, remembered, routeWires, sleeveLeans, type Route, type Wire } from './route';
@@ -29,6 +29,8 @@ export interface BoardScene {
 	table: Piece | null;
 	/** What a fit takes in: the table's bounds. */
 	bounds: Rect | null;
+	/** Places along the jumpers, at their height. */
+	tops: readonly Vec3[];
 	/** The jumpers that are drawn, between where their sleeves stand, and the way each goes. */
 	wires: readonly Wire[];
 	routes: ReadonlyMap<string, Route>;
@@ -130,7 +132,13 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, { leans, jacks: { from: inJack(table, jumper.from), to: inJack(table, jumper.to) }, ...routes.get(jumper.id) }) });
 	}
 	items.push(...parts);
-	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds, wires, routes, obstacles };
+	// The top of each arch, for a fit to take in: it stands well over any part.
+	const tops = wires.flatMap((wire) => {
+		const rise = routes.get(wire.id)?.rise ?? NO_RISE;
+		const samples = wireSamples(wire.from, wire.to, routes.get(wire.id)?.bends ?? wire.bends, Infinity);
+		return samples.map(({ x, z, t }): Vec3 => [x, heightAt(wire.from, wire.to, rise, t), z]);
+	});
+	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds, tops, wires, routes, obstacles };
 }
 
 /** How many triangles the scene is drawn with: its pieces, the table, and two for each hole. */

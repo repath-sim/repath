@@ -42,6 +42,7 @@
 	import { netLabel } from '$lib/schematic/nets';
 	import { typingTarget } from '$lib/shortcuts';
 	import { app } from '$lib/state.svelte';
+	import { boardKey } from './board-keys';
 	import { formatWithUnit } from '$lib/units';
 
 	/** Called when the context is lost and does not come back: the page shows the flat board. */
@@ -343,8 +344,9 @@
 			created.resize(width, height, drawnRatio(webglProbe(), window.devicePixelRatio || 1));
 			if (!posed) {
 				posed = true;
-				const bounds = untrack(() => scene)?.bounds;
-				if (bounds) rig.bounds = bounds;
+				const first = untrack(() => scene);
+				if (first?.bounds) rig.bounds = first.bounds;
+				rig.over = first?.tops ?? [];
 				rig.preset(opening());
 			}
 			show();
@@ -387,6 +389,7 @@
 		if (!active || !canvas || !shown) return;
 		active.setScene(shown);
 		if (shown.bounds) rig.bounds = shown.bounds;
+		rig.over = shown.tops;
 		const count = (kind: string) => String(shown.items.filter((item) => item.kind === kind).length);
 		canvas.dataset.boards = count('board');
 		canvas.dataset.parts = count('part');
@@ -508,7 +511,9 @@
 				event.preventDefault();
 				if (key === 'y' || event.shiftKey) app.redo();
 				else app.undo();
+				return;
 			}
+			boardKey(app, event, pointer && editor ? editor.pointerAt.point : undefined);
 			return;
 		}
 		// The tool in hand has first refusal: it may be mid-gesture, or turning a part in the hand.
@@ -522,6 +527,7 @@
 			if (!editor?.holding) preset(PRESET_KEYS[event.key]);
 			return;
 		}
+		if (boardKey(app, event, undefined)) return;
 		switch (event.key) {
 			case ' ':
 				if (target?.closest('button, a[href], [role="button"]')) return;

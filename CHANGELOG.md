@@ -17,6 +17,26 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Copy and move parts on a breadboard
+
+**Copy, cut, paste and duplicate work on a board.** The jumpers between the
+copied parts go with them, and the copy lands at the nearest free place, on this
+board, on another or in another document. A drawing and a board do not take each
+other's copies, and the message says why.
+
+**Select several.** Shift+click adds one, Shift+drag or a drag from the empty
+table draws a box. Drag any of them to move them all, move them one hole with
+the arrow keys, delete them or group them.
+
+**"Make a breadboard" keeps wires off what you touch and read.** Switches,
+buttons, potentiometers, LEDs and displays are left clear where there is room,
+and a small circuit is spread over its board. A large one shows that it is
+working, and the page stays live.
+
+Also: Fit takes in the tallest jumpers. A jumper between two boards takes a new
+path when one of them is moved. A board cannot be moved or removed from under a
+part that reaches onto the next; you are told which part.
+
 ### 28 December 2026 — Breadboards that clip together
 
 **Add a second board, or a third, as on a bench.** A "+" at the right and at

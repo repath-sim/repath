@@ -76,7 +76,7 @@ export type Step =
 	| { op: 'move'; parts: string[]; wires: WireRef[]; dx: number; dy: number }
 	| { op: 'segment'; wire: WireRef; index: number; dx: number; dy: number }
 	| { op: 'delete'; parts: string[]; wires: WireRef[]; jumpers?: JumperRef[] }
-	| { op: 'copy'; parts: string[]; wires: WireRef[] }
+	| { op: 'copy'; parts: string[]; wires: WireRef[]; jumpers?: JumperRef[] }
 	// What is on the clipboard, as JSON, when the drawing it was copied from is not in the trace.
 	| { op: 'clipboard'; holds: string }
 	// Clear of the original where no place is given.
@@ -117,6 +117,8 @@ export type Step =
 	| { op: 'move-board'; board: number; x: number; y: number }
 	| { op: 'remove-board'; board: number }
 	// A breadboard made of the drawing, in its place: see `App.makeBreadboard`.
+	// Parts and jumpers of a breadboard moved together, by whole holes.
+	| { op: 'move-on-board'; parts: string[]; jumpers: JumperRef[]; col: number; row: number }
 	| { op: 'make-breadboard' }
 	// The board's schematic put in its place: see `App.openAsSchematic`.
 	| { op: 'schematic' }
@@ -274,7 +276,9 @@ function format(step: Step): string {
 			// Jumpers only when there are some, so a schematic's delete reads as it always did.
 			return `delete ${list(step.parts)} ${wireList(step.wires)}${step.jumpers?.length ? ` ${step.jumpers.join(';')}` : ''}`;
 		case 'copy':
-			return `copy ${list(step.parts)} ${wireList(step.wires)}`;
+			return `copy ${list(step.parts)} ${wireList(step.wires)}${step.jumpers?.length ? ` ${step.jumpers.join(';')}` : ''}`;
+		case 'move-on-board':
+			return `move-on-board ${list(step.parts)} ${wireList(step.jumpers)} ${step.col} ${step.row}`;
 		case 'clipboard':
 			// White space only ever stands inside its strings, where JSON can escape it: a reader splits on it.
 			return `clipboard ${step.holds.replace(/\s/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}`;
@@ -440,13 +444,15 @@ function read(op: string, rest: string[]): Step {
 		case 'segment':
 			return { op, wire: rest[0], index: number(rest[1]), dx: number(rest[2]), dy: number(rest[3]) };
 		case 'delete':
+		case 'copy':
 			return {
 				op,
 				parts: names(rest[0]),
 				wires: wireNames(rest[1]),
 				...(rest[2] ? { jumpers: rest[2].split(';') } : {})
 			};
-		case 'copy':
+		case 'move-on-board':
+			return { op, parts: names(rest[0]), jumpers: wireNames(rest[1]), col: number(rest[2]), row: number(rest[3]) };
 		case 'rotate':
 			return { op, parts: names(rest[0]), wires: wireNames(rest[1]) };
 		case 'clipboard':

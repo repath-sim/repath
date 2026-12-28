@@ -21,8 +21,9 @@
 
 import type { Vec2 } from '../canvas/geometry';
 import { chipOf, definitionFor, type Instance, type Point, type Rotation, type Schematic } from '../schematic/model';
-import { COLUMNS, HOLES, PITCH, holeOffset, stripOf, type Board } from './board';
+import { COLUMNS, HOLES, PITCH, holeOffset, parseHole, stripOf, type Board } from './board';
 import { bodyOn, clash, covers, edges, type Body } from './bodies';
+import { DISPLAY_KINDS } from './displays';
 import { turnStep } from './edit';
 import { footprintFor, type Footprint } from './footprints';
 import type { Jumper, JumperColour, LegEnd, Placement } from './lower';
@@ -177,7 +178,8 @@ interface State {
 	stripNet: Map<string, string>;
 	/** The strips of each net that are one conductor already. */
 	linked: Map<string, string[]>;
-	bodies: Array<{ body: Body; box: Box }>;
+	/** `handled` where a hand or an eye has to reach the part, so that nothing should lie over it. */
+	bodies: Array<{ body: Body; box: Box; handled: boolean }>;
 	/** The two ends of each part on wires of its own. */
 	leads: Array<[Point, Point]>;
 	/** Where every leg is. */
@@ -250,9 +252,9 @@ function segmentOver(a: Point, b: Point, outline: readonly Vec2[], margin: numbe
 	return to - from > 1e-6;
 }
 
-function pathOver(path: readonly Point[], body: Body): boolean {
+function pathOver(path: readonly Point[], body: Body, margin = 2): boolean {
 	for (let i = 1; i < path.length; i++) {
-		if (body.outlines.some((outline) => segmentOver(path[i - 1], path[i], outline, 2))) return true;
+		if (body.outlines.some((outline) => segmentOver(path[i - 1], path[i], outline, margin))) return true;
 	}
 	return false;
 }
@@ -290,12 +292,31 @@ function pathMeetings(path: readonly Point[], wires: readonly Wire[]): number {
 const lengthOf = (path: readonly Point[]) =>
 	path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0) / PITCH;
 
+/** The parts that are operated or read: a wire over one is in the way of a finger or of the eye. */
+const HANDLED: ReadonlySet<string> = new Set(['switch', 'spdt', 'pushbutton', 'potentiometer', 'varcap', 'led', 'lamp', ...DISPLAY_KINDS]);
+
+/** What going over a body costs a jumper, and over a handled one. */
+const OVER = 60;
+const OVER_HANDLED = 240;
+/** And passing closer to a handled one than this, which no jumper has to. */
+const CLOSE = PITCH * 0.9;
+const NEAR_HANDLED = 40;
+
+/** A layout on one board that ends this many columns short is spread over more of them. */
+const SPARE = 12;
+/** The room a spread layout asks between two bodies side by side. */
+const SPACE = 3 * PITCH;
+
 /** What a jumper along this path costs: its length, and what it goes over. */
 function wireCost(state: State, path: readonly Point[]): number {
 	let cost = 6 + lengthOf(path);
 	const around = boxAround(path);
-	for (const { body, box } of state.bodies) {
-		if (!apart(around, box) && pathOver(path, body)) cost += 60;
+	const near = { left: around.left - CLOSE, right: around.right + CLOSE, top: around.top - CLOSE, bottom: around.bottom + CLOSE };
+	for (const { body, box, handled } of state.bodies) {
+		if (apart(handled ? near : around, box)) continue;
+		if (pathOver(path, body)) cost += handled ? OVER_HANDLED : OVER;
+		// An arch leans into the view of what it passes close by.
+		else if (handled && pathOver(path, body, -CLOSE)) cost += NEAR_HANDLED;
 	}
 	cost += 2 * pathMeetings(path, state.wires);
 	// A slanted run reads worse than a straight one, the more so the more it goes both ways.
@@ -381,20 +402,48 @@ function bestLink(state: State, from: readonly Spot[], to: readonly string[], ta
 }
 
 /** The boards, the parts in them and the jumpers, or how many parts found no room. */
-export function layOut(input: PlaceInput): Layout | { unplaced: number } {
+/** How far a placing has got: the part it is about to place, of how many. */
+export interface Placing {
+	done: number;
+	total: number;
+}
+
+/** Run a task that yields between its steps to its end, at once. */
+export function drain<T>(task: Generator<unknown, T>): T {
+	let next = task.next();
+	while (!next.done) next = task.next();
+	return next.value;
+}
+
+/** Place the parts and lay the jumpers, yielding before each part, so a caller can keep a page alive. */
+export function* layOut(input: PlaceInput): Generator<Placing, Layout | { unplaced: number }> {
 	const battery = input.schematic.instances.some((part) => part.kind === 'battery');
 	// Past the battery first; a circuit that needs those columns, or another board for them, takes them.
-	let best: Layout | { unplaced: number } = layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN);
+	let best: Layout | { unplaced: number } = yield* layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN);
 	if (battery && ('unplaced' in best || best.boards.length > 1)) {
-		const again = layOnto(input, FIRST_COLUMN);
+		const again: Layout | { unplaced: number } = yield* layOnto(input, FIRST_COLUMN);
 		if (!('unplaced' in again) && ('unplaced' in best || again.boards.length < best.boards.length)) best = again;
 		else if ('unplaced' in again && 'unplaced' in best && again.unplaced < best.unplaced) best = again;
+	}
+	// A circuit that leaves columns free on its one board is placed again with room between its parts.
+	if (!('unplaced' in best) && best.boards.length === 1 && lastColumn(best) <= COLUMNS - SPARE) {
+		const spread: Layout | { unplaced: number } = yield* layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN, true);
+		if (!('unplaced' in spread) && spread.boards.length === 1) best = spread;
 	}
 	return best;
 }
 
-/** One pass over the parts, with every board there may be; those nothing came to are left off. */
-function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number } {
+/** The furthest column with a leg in it. */
+function lastColumn({ placements }: Layout): number {
+	const columns = placements.flatMap((p) => Object.values(p.legs)).map((end) => ('on' in end ? parseHole(end.hole) : null));
+	return Math.max(0, ...columns.map((place) => (place?.kind === 'terminal' ? place.column : 0)));
+}
+
+/**
+ * One pass over the parts, with every board there may be; those nothing came
+ * to are left off. `loose` keeps parts further from one another.
+ */
+function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Placing, Layout | { unplaced: number }> {
 	const count = MAX_BOARDS;
 	const { schematic, netOf, ground, supplies } = input;
 	const main = supplies[0] ?? null;
@@ -594,6 +643,7 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 	const moduleNets = new Set(wanted.filter((s) => moduleOf(lookOf(s.holder))).map((s) => s.net));
 
 	for (const [i, item] of queue.entries()) {
+		yield { done: i, total: queue.length };
 		const put = bestPlace(item, false) ?? bestPlace(item, true);
 		if (!put) return { unplaced: queue.length - i };
 		commit(item, put);
@@ -710,7 +760,7 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 		const battery = item.part.kind === 'battery';
 		const past = battery ? 0 : Math.max(0, right - state.frontier[board]);
 		const column = battery && !spots.every((s) => s.rail) ? Math.abs(left - start) : left;
-		let cost = 3 * past + 0.3 * column + 150 * board;
+		let cost = (loose ? 1 : 3) * past + 0.3 * column + 150 * board;
 		for (let i = 0; i < spots.length; i++) cost += (ROW_COST[spots[i].row] ?? 1) / spots.length;
 		for (const group of item.groups) {
 			const at = group.legs.map((i) => spots[i]);
@@ -779,12 +829,20 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 			for (const other of state.bodies) {
 				const gap = Math.max(other.box.left - box.right, box.left - other.box.right);
 				const level = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top);
-				if (gap < PITCH && level > -PITCH / 2) {
-					if (clash(body, other.body)) return null;
-					cost += gap < PITCH / 2 ? 10 : 4;
+				if (gap < (loose ? SPACE : PITCH) && level > -PITCH / 2) {
+					if (gap < PITCH) {
+						if (clash(body, other.body)) return null;
+						cost += gap < PITCH / 2 ? 10 : 4;
+					}
+					// Each column short of the room asked for costs more than one column further along.
+					if (loose) cost += (3 * (SPACE - Math.max(0, gap))) / PITCH;
 				}
 			}
-			for (const wire of state.wires) if (pathOver(wire.path, body)) cost += 40;
+			const handled = HANDLED.has(item.part.kind);
+			for (const wire of state.wires) {
+				if (pathOver(wire.path, body)) cost += handled ? OVER_HANDLED - 2 * OVER : 40;
+				else if (handled && pathOver(wire.path, body, -CLOSE)) cost += NEAR_HANDLED;
+			}
 		}
 		// No leg in the middle of another part's lead, nor another's in the middle of its own: two in a row would overlap.
 		const { shape } = item.footprint;
@@ -793,7 +851,7 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 			const leads: [Point, Point] = [point(spots[0]), point(spots[1])];
 			if (state.legs.some((leg) => within(leg, leads))) return null;
 			for (const key of state.used) if (within(point(lattice.byKey.get(key)!), leads)) cost += 40;
-			for (const other of state.bodies) if (pathOver(leads, other.body)) cost += 40;
+			for (const other of state.bodies) if (pathOver(leads, other.body)) cost += other.handled ? OVER_HANDLED - 2 * OVER : 40;
 			cost += 2 * pathMeetings(leads, state.wires);
 		}
 		// Every net must keep a hole to be reached by.
@@ -906,7 +964,7 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 		for (const spot of spots) state.used.add(spot.key);
 		if (body) {
 			const box = boxOf(body);
-			state.bodies.push({ body, box });
+			state.bodies.push({ body, box, handled: HANDLED.has(item.part.kind) });
 			for (const spot of under(lattice, body, box)) if (!state.used.has(spot.key)) state.blocked.add(spot.key);
 		}
 		if (item.footprint.shape.kind === 'flexible' && item.part.kind !== 'battery') state.leads.push([point(spots[0]), point(spots[1])]);

@@ -806,10 +806,7 @@
 						event.preventDefault();
 						return;
 					}
-					if (app.copySelection()) {
-						app.deleteSelection();
-						event.preventDefault();
-					}
+					if (app.cutSelection()) event.preventDefault();
 					return;
 				case 'v':
 					event.preventDefault();

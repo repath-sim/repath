@@ -189,7 +189,7 @@ let loading = false;
  * is loaded when first asked for. A refusal names parts, so it stays on screen.
  */
 export async function makeBreadboardAndReport(app: App): Promise<void> {
-	if (loading) return;
+	if (loading || app.converting) return;
 	loading = true;
 	// What was asked is of this drawing, not of one that arrives while the code loads.
 	const asked = app.arrivals;
@@ -205,7 +205,7 @@ export async function makeBreadboardAndReport(app: App): Promise<void> {
 		loading = false;
 	}
 	if (app.arrivals !== asked) return;
-	const made = app.makeBreadboard(placer.boardFromSchematic);
+	const made = await app.makeBreadboardInSteps(placer.conversionSteps);
 	if ('refused' in made) app.notice = made.refused;
 	else toasts.show(say(sentences([later('Made a breadboard.'), ...made.changes, later('Ctrl+Z to undo.')])));
 }

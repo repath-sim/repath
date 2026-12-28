@@ -429,6 +429,21 @@ Gestures, each a `Tool` like the schematic's:
   inset of the holes under it. Placement by touch snaps from the part's centre,
   not from the fingertip, which is hidden under the finger.
 
+**Several at once.** Shift+click (or Ctrl) adds to the selection or takes out
+of it. Shift+drag, or a mouse drag that starts on the empty table, draws a box:
+it takes the parts and jumpers wholly inside it, and a jumper between two parts
+that are taken goes with them (`breadboard/group.ts`). A drag of any one moves
+all, by whole holes, and so do the arrow keys, five with Shift. A move is taken
+only where every leg has a free hole, no body meets another and no strip gets
+two legs it did not have; else it says which hole or part is in the way.
+
+**Copy and paste.** Copy takes the parts, their values and groups, and the
+jumpers among them, with a board's contents when the board is what is selected.
+Paste puts them at the nearest offset to where they were, or to the pointer,
+that is free and joins nothing: on the same board, another, or the board of
+another document. The clipboard of a board and that of a drawing are not the
+other's: a drawing's parts have no holes, and a board's have no wires.
+
 Every edit is a trace step with hole names (`plug R1 c12 c16`,
 `jumper top+3 c10 red`), so a breadboard problem can be reported and replayed
 like a schematic one.
@@ -656,8 +671,17 @@ the minus of the first battery: a circuit with only a negative source has its
 **Layout.** Power on the rails along the bottom, every other net in column
 strips. Parts go in along the signal from left to right, each where it costs
 least: a leg in a strip its net already has costs nothing, a jumper by its
-length, a body or a wire in another's way most. It is a function of the
-drawing, so the same drawing gives the same board.
+length, a body or a wire in another's way most. A wire over a part that is
+operated or read (switch, button, potentiometer, trimmer, LED, lamp, display)
+costs four times one over another body, and passing close to it costs too,
+since an arch leans over what is beside it. A circuit that fits one board with
+twelve columns or more to spare is placed again with room between its parts. It
+is a function of the drawing, so the same drawing gives the same board.
+
+**A large drawing.** Placing is a generator that stops before each part.
+`boardFromSchematic` runs it through at once, for a trace's replay and the
+tests; the app steps it, showing "Making the breadboard…" and letting the page
+paint, and drops the board if the drawing changed meanwhile.
 
 ## Boards clipped together
 
@@ -674,7 +698,9 @@ A board is added by the "+" at the right and at the bottom of the group, or
 from the menu; moved by its number to the nearest free side, with what is
 plugged in it; and removed with what is plugged in it, said in the message.
 Legs and jumper ends are named by board and hole, so a move changes none of
-them. A part with legs on two boards holds both where they are.
+them; a jumper between two boards whose places change against each other is
+given a new path. A part with legs on two boards holds both where they are:
+a move or a removal that would part them is refused, and names it.
 
 The group stays one. When a board is taken from between others, by removing or
 moving it, those left apart slide to the nearest side of the largest group, with

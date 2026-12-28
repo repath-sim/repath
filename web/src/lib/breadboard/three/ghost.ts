@@ -152,16 +152,19 @@ export function ghostOf(preview: BoardPreview | null, input: GhostInput, colours
 	if (!preview) return NO_GHOST;
 	const hides: string[] = [];
 	const pieces: Piece[] = [];
-	if (preview.part) {
-		pieces.push(...heldPart(input, preview.part));
-		// A part of the document is moved; one that is being placed has no other self.
-		if (input.schematic.instances.some((i) => i.id === preview.part!.instance.id)) hides.push(preview.part.instance.id);
-	}
-	if (preview.jumper) {
-		pieces.push(...heldJumper(input, preview.jumper, tip));
-		if (preview.jumper.replaces) hides.push(preview.jumper.replaces);
+	for (const { part, jumper } of [preview, ...(preview.others ?? [])]) {
+		if (part) {
+			pieces.push(...heldPart(input, part));
+			// A part of the document is moved; one that is being placed has no other self.
+			if (input.schematic.instances.some((i) => i.id === part.instance.id)) hides.push(part.instance.id);
+		}
+		if (jumper) {
+			pieces.push(...heldJumper(input, jumper, tip));
+			if (jumper.replaces) hides.push(jumper.replaces);
+		}
 	}
 	const marks: Piece[] = [];
+	if (preview.box) marks.push(...frame(preview.box, BOARD_TOP, colours.accent));
 	const holes = new Map<string, string>();
 	for (const { end, refused } of preview.ends) {
 		const colour = refused ? colours.danger : colours.accent;

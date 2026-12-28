@@ -214,7 +214,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			group: 'Edit',
 			shortcut: 'Ctrl+D',
 			keywords: ['copy', 'clone'],
-			available: () => hasSelection() && drawing(),
+			available: hasSelection,
 			run: () => app.duplicateSelection()
 		},
 		{
@@ -231,7 +231,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			label: 'Group selection',
 			group: 'Edit',
 			shortcut: 'Ctrl+G',
-			available: () => editing() && drawing() && app.selection.length > 1,
+			available: () => editing() && app.selection.length > 1,
 			run: () => void app.groupSelection()
 		},
 		{

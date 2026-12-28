@@ -47,7 +47,7 @@ import { CONNECTIONS } from './convertible';
 import { footprintFor } from './footprints';
 import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, type Breadboard } from './lower';
 import { holderShape, lookOf } from './modules';
-import { MAX_BOARDS, layOut } from './place';
+import { MAX_BOARDS, drain, layOut, type Placing } from './place';
 
 export interface BuiltBoard {
 	/** The document's drawing as a board has it: the parts alone, no wires. */
@@ -670,6 +670,16 @@ export function boardFromSchematic(
 	newId: () => string,
 	logic: string = DEFAULT_FAMILY
 ): Conversion {
+	return drain(conversionSteps(schematic, probes, newId, logic));
+}
+
+/** `boardFromSchematic` a part at a time, for a circuit large enough to hold a page up. */
+export function* conversionSteps(
+	schematic: Schematic,
+	probes: readonly string[],
+	newId: () => string,
+	logic: string = DEFAULT_FAMILY
+): Generator<Placing, Conversion> {
 	const flat = flatten(schematic);
 	if (flat.cycles.length > 0) {
 		return { refused: later('{name} is placed inside itself. Delete the copy inside it.', { name: flat.cycles[0] }) };
@@ -692,7 +702,7 @@ export function boardFromSchematic(
 
 	// The boxes' definitions stay in the library; nothing on the board is one.
 	const drawing: Schematic = { ...schematic, instances, wires: [], groups: [] };
-	const layout = layOut({
+	const layout = yield* layOut({
 		schematic: drawing,
 		netOf: (part, pin) => nets.get(pinKey(part.id, pin))!,
 		ground: [...nets.values()].includes(ZERO) ? ZERO : null,
