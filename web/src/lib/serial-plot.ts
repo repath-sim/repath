@@ -7,6 +7,8 @@
  * their place when it has none. The IDE draws up to eight of them.
  */
 
+import { SERIAL_KEPT } from './serial-log';
+
 /** As many signals as the IDE's plotter draws. */
 export const PLOT_SERIES = 8;
 /** Samples on the screen, as the plotter of the Arduino IDE 1.8 keeps (`BUFFER_CAPACITY`). */
@@ -19,10 +21,16 @@ export interface PlotSeries {
 }
 
 export interface Plot {
-	/** The number of the first sample shown, counted from the oldest still held. */
+	/** The line of the first and of the last sample shown, counted from the start of the run. */
 	first: number;
+	last: number;
 	samples: number;
 	series: PlotSeries[];
+}
+
+interface Sample {
+	line: number;
+	values: Array<[string, number]>;
 }
 
 /** One line as its names and numbers; none where it has no number in it. */
@@ -45,31 +53,60 @@ function readLine(line: string): Array<[string, number]> {
 }
 
 /**
- * The samples in what a serial port has sent. `cut` says the start of the text
- * was let go, so that its first line may be half a line. The last line counts
- * once its newline has come.
+ * The samples of one serial port, kept apart from the monitor's text: the monitor
+ * holds its last characters, and the plotter the last samples.
  */
-export function readPlot(text: string, cut: boolean): Plot {
-	const lines = text.split(/\r?\n/);
-	lines.pop();
-	if (cut) lines.shift();
-	// Text that is not a number, as a greeting at the start, is no sample.
-	const samples = lines.map(readLine).filter((line) => line.length > 0);
-	const first = Math.max(samples.length - PLOT_POINTS, 0);
-	const shown = samples.slice(first);
-	const series: PlotSeries[] = [];
-	const byName = new Map<string, PlotSeries>();
-	shown.forEach((sample, at) => {
-		for (const [name, value] of sample) {
-			let of = byName.get(name);
-			if (!of) {
-				if (series.length === PLOT_SERIES) continue;
-				of = { name, values: new Array<number>(shown.length).fill(NaN) };
-				byName.set(name, of);
-				series.push(of);
-			}
-			of.values[at] = value;
+export class SerialPlotter {
+	private held: Sample[] = [];
+	/** The lines taken so far of all the port has sent. */
+	private taken = 0;
+
+	/**
+	 * Take what has come since the last time: `text` is what the monitor holds, and
+	 * `lines` how many lines the port has sent since the run began. Only the new
+	 * lines are read, from the end; the first time, all the monitor still holds.
+	 */
+	take(text: string, lines: number): Plot {
+		// Fewer than before is another run.
+		if (lines < this.taken) {
+			this.held = [];
+			this.taken = 0;
 		}
-	});
-	return { first, samples: shown.length, series };
+		const fresh: string[] = [];
+		// A line counts once its newline has come.
+		for (let to = text.lastIndexOf('\n'); to >= 0 && fresh.length < lines - this.taken; ) {
+			const from = to === 0 ? -1 : text.lastIndexOf('\n', to - 1);
+			// The oldest line of a full monitor may be half a line.
+			if (from < 0 && text.length >= SERIAL_KEPT) break;
+			fresh.push(text.slice(from + 1, to));
+			to = from;
+		}
+		for (let back = fresh.length - 1; back >= 0; back--) {
+			const values = readLine(fresh[back]);
+			// Text that is not a number, as a greeting at the start, is no sample.
+			if (values.length) this.held.push({ line: lines - 1 - back, values });
+		}
+		this.taken = lines;
+		if (this.held.length > PLOT_POINTS) this.held.splice(0, this.held.length - PLOT_POINTS);
+		return this.plot();
+	}
+
+	private plot(): Plot {
+		const samples = this.held.length;
+		const series: PlotSeries[] = [];
+		const byName = new Map<string, PlotSeries>();
+		this.held.forEach(({ values }, at) => {
+			for (const [name, value] of values) {
+				let of = byName.get(name);
+				if (!of) {
+					if (series.length === PLOT_SERIES) continue;
+					of = { name, values: new Array<number>(samples).fill(NaN) };
+					byName.set(name, of);
+					series.push(of);
+				}
+				of.values[at] = value;
+			}
+		});
+		return { first: this.held[0]?.line ?? 0, last: this.held.at(-1)?.line ?? 0, samples, series };
+	}
 }

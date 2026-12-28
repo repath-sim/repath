@@ -503,6 +503,8 @@ function nextGroupName(groups: readonly PartGroup[]): string {
 export interface McuLog {
 	/** The serial output of each of its ports as text, the newest end of it. */
 	text: string[];
+	/** How many lines each port has sent in all: the text does not keep them. */
+	lines: number[];
 	/** How many bytes it has sent in all, which is where the next poll starts. */
 	bytes: number;
 	/** The parts of the chip it used that are not simulated, oldest first. */
@@ -6607,6 +6609,7 @@ class AppState {
 		for (const name of this.mcuNames) {
 			const log = this.mcuLogs[name] ?? {
 				text: [],
+				lines: [],
 				bytes: 0,
 				notices: [],
 				fault: null,
@@ -6624,6 +6627,7 @@ class AppState {
 			}
 			this.mcuLogs[name] = {
 				text: state.listening.map((_, n) => appendSerial(log.text[n] ?? '', state.serial.filter(({ port = 0 }) => port === n).map((b) => b.byte))),
+				lines: state.listening.map((_, n) => (log.lines[n] ?? 0) + state.serial.filter(({ port = 0, byte }) => port === n && byte === 0x0a).length),
 				bytes: state.sent,
 				notices: state.notices,
 				fault: state.fault,

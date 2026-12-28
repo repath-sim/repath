@@ -36,7 +36,6 @@
 		serialPortName,
 		usbSerialName
 	} from '$lib/schematic/serial';
-	import { SERIAL_KEPT } from '$lib/serial-log';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 	import McuSketch from './McuSketch.svelte';
@@ -267,7 +266,9 @@
 		{#if plotting}
 			<!-- Loaded when asked for, as the plotter is on few runs. -->
 			{#await import('./SerialPlot.svelte') then { default: SerialPlot }}
-				<SerialPlot text={log?.text[port] ?? ''} cut={(log?.text[port]?.length ?? 0) >= SERIAL_KEPT} />
+				{#key `${instance.name}:${port}`}
+					<SerialPlot text={log?.text[port] ?? ''} lines={log?.lines[port] ?? 0} />
+				{/key}
 			{:catch}
 				<p class={problem} role="alert">{t('Cannot load this view. Reload the page.')}</p>
 			{/await}

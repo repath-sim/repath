@@ -5,25 +5,27 @@
 	 */
 	import { untrack } from 'svelte';
 	import { t } from '$lib/i18n';
-	import { PLOT_POINTS, readPlot } from '$lib/serial-plot';
+	import { PLOT_POINTS, SerialPlotter } from '$lib/serial-plot';
 	import { ticks } from '$lib/plot';
 	import { formatValue } from '$lib/units';
 	import { watchPixelRatio } from '$lib/canvas/pixel-ratio';
 	import { CANVAS_PALETTE, TRACE_COLOURS } from '$lib/theme';
 
 	type Props = {
-		/** What the port has sent, as far back as it is kept. */
+		/** What the port has sent, as far back as the monitor keeps it. */
 		text: string;
-		/** Its start was let go. */
-		cut: boolean;
+		/** How many lines it has sent since the run began. */
+		lines: number;
 	};
 
-	let { text, cut }: Props = $props();
+	let { text, lines }: Props = $props();
 
 	const PADDING = { left: 38, right: 8, top: 6, bottom: 16 };
 	const FONT_PX = 10;
 
-	const plot = $derived(readPlot(text, cut));
+	/** Made anew for each port looked at: it keeps the samples the monitor lets go. */
+	const plotter = new SerialPlotter();
+	const plot = $derived(plotter.take(text, lines));
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let width = $state(0);
@@ -82,7 +84,8 @@
 		ctx.textAlign = 'left';
 		ctx.fillText(String(plot.first), PADDING.left, height - 2);
 		ctx.textAlign = 'right';
-		ctx.fillText(String(plot.first + columns - 1), PADDING.left + w, height - 2);
+		// Past the last sample while the screen still fills.
+		ctx.fillText(String(plot.last + columns - plot.samples), PADDING.left + w, height - 2);
 
 		ctx.lineWidth = 1.4;
 		ctx.lineJoin = 'round';
@@ -112,7 +115,7 @@
 	});
 </script>
 
-<div class="flex flex-col gap-1" data-serial-plot>
+<div class="flex flex-col gap-1" data-serial-plot data-samples={plot.samples} data-last={plot.last}>
 	<div class="h-36 min-w-0 overflow-hidden rounded-control border border-border bg-canvas" bind:clientWidth={width} bind:clientHeight={height}>
 		<canvas class="block size-full" aria-label={t('Serial plot')} bind:this={canvas}></canvas>
 	</div>
