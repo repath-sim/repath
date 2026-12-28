@@ -72,6 +72,7 @@ import { LCD_HISTORY, frameAt, sameGlass, type LcdFrame } from './schematic/lcd'
 import { MATRIX_HISTORY, sameMatrix, type MatrixFrame } from './schematic/max7219';
 import { OLED_HISTORY, oledDevice, oledPart, type OledFrame } from './schematic/oled';
 import { DHT_HISTORY, dhtDevice, dhtPart, type DhtFrame } from './schematic/dht22';
+import { DS_HISTORY, dsDevice, dsPart, type DsFrame } from './schematic/ds18b20';
 import { PIXEL_HISTORY, pixelsDevice, pixelsPart, samePixels, type PixelFrame } from './schematic/ws2812';
 import {
 	absorbTones,
@@ -121,6 +122,8 @@ import {
 	definitionOf,
 	CONTACTS,
 	DIODE_PRESETS,
+	TRANSISTORS,
+	transistorPreset,
 	REGULATOR_PRESETS,
 	followRenames,
 	nextName,
@@ -167,8 +170,9 @@ import {
 } from './breadboard/lower';
 import { type Footprint, footprintFor, footprintOf, socketPrint } from './breadboard/footprints';
 import { lookOf } from './breadboard/modules';
-import { relaid, sitsAs } from './breadboard/relay';
+import { otherOrder, relaid, sitsAs } from './breadboard/relay';
 import { roomRefusal } from './breadboard/room';
+import { diodeCase } from './breadboard/diode';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/stored';
 import {
 	blockedText,
@@ -892,6 +896,9 @@ class AppState {
 	/** What each DHT22 did during this run, for the inspector: a frame whenever it was asked or its supply changed. */
 	private dhtHistory = new Map<string, DhtFrame[]>();
 	private dhtNames: string[] = [];
+	/** And each DS18B20. */
+	private dsHistory = new Map<string, DsFrame[]>();
+	private dsNames: string[] = [];
 	/**
 	 * What each buzzer has played during this run, by name. Not reactive, for
 	 * the same reason as `lcdHistory`; a readout follows `playbackTime`.
@@ -2908,6 +2915,9 @@ class AppState {
 			const preset = REGULATOR_PRESETS[String(value)];
 			if (preset) for (const [k, v] of Object.entries(preset)) instance.params[k] = v;
 		}
+		if (Object.hasOwn(TRANSISTORS, instance.kind) && key === 'part') {
+			for (const [k, v] of Object.entries(transistorPreset(instance.kind, String(value)))) instance.params[k] = v;
+		}
 		return null;
 	}
 
@@ -2919,7 +2929,15 @@ class AppState {
 	private replugged(part: Instance, board: Breadboard | null = this.breadboard): Breadboard | string | null {
 		const placement = board?.placements.find((p) => p.part === part.id);
 		const footprint = placement && footprintFor(part);
-		if (!board || !footprint || sitsAs(board, placement, footprint)) return null;
+		if (!board || !footprint) return null;
+		// A regulator's legs are numbered: another one can sit the same and have its pins in another order.
+		const was = this.schematic.instances.find((i) => i.id === part.id);
+		// A diode in a larger case keeps its holes, if there is room round it.
+		if (was && part.kind === 'diode' && diodeCase(part) !== diodeCase(was)) {
+			const others = { ...board, placements: board.placements.filter((p) => p !== placement) };
+			return roomRefusal(this.schematic, others, was, placement) ? null : roomRefusal(this.schematic, others, part, placement);
+		}
+		if (sitsAs(board, placement, footprint) && !otherOrder(was && footprintFor(was), footprint)) return null;
 		const kept = $state.snapshot(keptBreadboard(this.schematic, board)) as Breadboard;
 		const found = relaid(this.schematic, kept, part, freshId);
 		if (typeof found === 'string') return found;
@@ -6497,7 +6515,8 @@ class AppState {
 					},
 					rate: () => this.playbackRate,
 					watched: () => this.watchedSignals(),
-					decoded: () => this.decodedSignals()
+					decoded: () => this.decodedSignals(),
+					passes: () => this.debugger?.passes() ?? false
 				});
 				this.acquiring = acquiring;
 				this.capture = acquiring.capture;
@@ -6518,6 +6537,8 @@ class AppState {
 				this.pixelHistory = new Map();
 				this.dhtNames = devicesOfType(compiled.netlist, 'dht22').map(dhtPart);
 				this.dhtHistory = new Map();
+				this.dsNames = devicesOfType(compiled.netlist, 'ds18b20').map(dsPart);
+				this.dsHistory = new Map();
 				this.buzzerNames = devicesOfType(compiled.netlist, 'buzzer').map(buzzerPart);
 				this.buzzerTracks = new Map();
 				this.servoReads = new Map(
@@ -6698,6 +6719,15 @@ class AppState {
 			if (history.length > DHT_HISTORY) history.splice(0, history.length - DHT_HISTORY);
 			this.dhtHistory.set(name, history);
 		}
+		for (const name of this.dsNames) {
+			const state = acquiring.ds18b20State(dsDevice(name));
+			if (!state) continue;
+			const history = this.dsHistory.get(name) ?? [];
+			if (history[history.length - 1]?.version === state.version) continue;
+			history.push(state);
+			if (history.length > DS_HISTORY) history.splice(0, history.length - DS_HISTORY);
+			this.dsHistory.set(name, history);
+		}
 	}
 
 	/**
@@ -6810,6 +6840,12 @@ class AppState {
 		return frameAt(this.dhtHistory.get(name) ?? [], this.playbackTime);
 	}
 
+	/** What a DS18B20 had done by then, the same way. */
+	dsAt(name: string): DsFrame | null {
+		if (!this.result || this.analysis !== 'transient') return null;
+		return frameAt(this.dsHistory.get(name) ?? [], this.playbackTime);
+	}
+
 	private discardRun(): void {
 		this.runGeneration++;
 		this.speaker.release();
@@ -6837,6 +6873,8 @@ class AppState {
 		this.pixelHistory = new Map();
 		this.dhtNames = [];
 		this.dhtHistory = new Map();
+		this.dsNames = [];
+		this.dsHistory = new Map();
 		this.servoReads = new Map();
 		this.servoHistory = new Map();
 		this.meterReadings = new Map();

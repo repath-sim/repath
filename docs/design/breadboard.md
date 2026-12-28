@@ -176,7 +176,7 @@ The first set, chosen for a first Arduino lesson:
 | Push button | `pushbutton` | 1, 2 to a; 3, 4 to b | Rigid, 0.3 in by 0.2 in, made to straddle the channel |
 | Potentiometer | `potentiometer` | a, wiper, b | Rigid, in a row, 0.2 in apart |
 | Battery | `battery` | plus (red lead), minus (black lead) | Two flying leads, each end plugged anywhere |
-| Diode | `diode` | anode, cathode (the band) | Flexible, 0.3 in to 1 in. Its case, DO-35 or DO-41, from its preset |
+| Diode | `diode` | anode, cathode (the band) | Flexible, 0.3 in to 1 in. Its case, DO-35, DO-41 or DO-201AD, from its preset. The last, a 1N5408, lies across 0.4 in or more and stands on its anode's hole at 0.3 in |
 | NPN, PNP | `npn`, `pnp` | emitter, base, collector | Rigid, in a row, 0.1 in apart: TO-92, as a 2N3904 and a 2N3906 |
 | NMOS | `nmos` | source, gate, drain | The same, as a 2N7000 |
 | Arduino Uno | `ic:ArduinoUno` | none: it holds sockets, see below | Off the board |
@@ -244,7 +244,9 @@ it takes, the flat drawing and the 3D model all read from there.
 | Variable capacitor | Film trimmer, 10 mm across | a and a2 the rotor, b three rows from them |
 | Transformer | EI-14 audio, 15 × 15 mm | 1 to 3 primary, 4 to 6 secondary, across the channel; 1 and 4 have the dots |
 | Regulator | TO-220, 10.2 mm wide | 1 2 3 from the left, print to the reader |
+| AMS1117 | SOT-223 on an upright board, 9 mm wide, on three pins | GND, OUT, IN, print to the reader |
 | PMOS | TO-92 | source, gate, drain, as the 2N7000 |
+| DS18B20 | TO-92 | GND, DQ, VDD, print to the reader |
 
 - **A leg can be on no pin** (`NO_PIN`): the tap of a transformer, the third leg
   of the plain switch. It has a strip to itself. Nothing asks for a wire on it,
@@ -253,6 +255,9 @@ it takes, the flat drawing and the 3D model all read from there.
   for a 79xx, com out in for an LM317. The legs are numbers, so a change of part
   leaves them in their holes and changes what is in each. `footprintFor(part)`
   is how a part is asked for; `footprintOf` takes a look, as `regulator-7905`.
+- **A part's number can say its case too** (`caseKind`, `diodeCase`). A diode
+  keeps its holes when its case gets larger. With no room round it for the larger
+  one, the choice is refused.
 - **The order is shown**: printed on the case, and beside the pointer for every
   part with more than two legs (`holeTitle`).
 - **What a run does to it is a `CaseState`**: thrown, or burnt. A lamp lights as

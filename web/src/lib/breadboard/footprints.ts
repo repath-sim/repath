@@ -12,7 +12,8 @@
  */
 
 import type { BoardShape } from '../schematic/chips';
-import { boardHole, chipOf, definitionFor, SUBCIRCUIT_PREFIX, type Instance, type Point, type Rotation } from '../schematic/model';
+import { boardHole, chipOf, definitionFor, numberedTransistor, SUBCIRCUIT_PREFIX, TRANSISTORS, type Instance, type Point, type Rotation } from '../schematic/model';
+import { DS_LEGS } from '../schematic/ds18b20';
 import { PITCH } from './board';
 import { carrierOf, isCarried, type Carrier } from './carriers';
 import { packageOf } from './dip';
@@ -65,11 +66,13 @@ export const NO_PIN = '';
 /**
  * A three-terminal regulator's legs from the left, its print facing you. The
  * order is the family's: a 79xx has its common where a 78xx has its input,
- * and an LM317 has its output in the middle.
+ * an LM317 and an AMS1117 have their output in the middle, and a 78L05 has it
+ * first, unlike the 7805.
  */
 function regulatorPins(part: string): [string, string, string] {
 	if (part.startsWith('79')) return ['com', 'in', 'out'];
-	return part === 'LM317' ? ['com', 'out', 'in'] : ['in', 'com', 'out'];
+	if (part === '78L05') return ['out', 'com', 'in'];
+	return part === 'LM317' || part.startsWith('AMS1117') ? ['com', 'out', 'in'] : ['in', 'com', 'out'];
 }
 
 /** A TO-220 by its part. Its legs are numbered, so another part in the same holes has other pins there. */
@@ -119,7 +122,8 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 		}
 	},
 	temperature: to92('VCC', 'OUT', 'GND'),
-	// As a 2N3904, a 2N3906, a 2N7000 and a TP2104 have them. Other parts in the same case differ.
+	ds18b20: to92(...DS_LEGS),
+	// Of one with no number: as a 2N3904, a 2N3906, a 2N7000 and a TP2104 have them.
 	npn: to92('emitter', 'base', 'collector'),
 	pnp: to92('emitter', 'base', 'collector'),
 	nmos: to92('source', 'gate', 'drain'),
@@ -242,7 +246,9 @@ export function footprintOf(look: string): Footprint | undefined {
 	const known = madeFootprints.get(look);
 	if (known) return known;
 	const [, regulator] = /^regulator-(.+)$/.exec(look) ?? [];
-	const made = regulator ? to220(regulator) : (boardFootprint(look) ?? dipFootprint(look));
+	const [, kind, number] = /^(npn|pnp|nmos)-(.+)$/.exec(look) ?? [];
+	const transistor = kind ? TRANSISTORS[kind][number] : undefined;
+	const made = regulator ? to220(regulator) : transistor ? to92(...transistor.legs) : (boardFootprint(look) ?? dipFootprint(look));
 	if (made) madeFootprints.set(look, made);
 	// Not kept by its look: a subcircuit imported again has other pins under the same one.
 	return made ?? carrierFootprint(look);
@@ -250,6 +256,35 @@ export function footprintOf(look: string): Footprint | undefined {
 
 /** How this part sits in holes: each leg on the pin it has with the values the part has. */
 export const footprintFor = (part: Pick<Instance, 'kind' | 'params'>): Footprint | undefined => footprintOf(lookOf(part));
+
+/**
+ * The case a part is drawn in and takes room as, where its kind does not say
+ * it: `to92`, `regulator` for a TO-220, or `sot223` for one of those soldered
+ * to a board with three pins. A transistor with a metal tab is in the second, a
+ * 78L05 in the first and an AMS1117 in the third.
+ */
+export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
+	const { kind, params } = part;
+	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
+	if (kind === 'regulator' && String(params.part).startsWith('AMS1117')) return 'sot223';
+	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';
+	return kind;
+}
+
+/** What a TO-92 has on its flat face: the part's number, or with none its kind. */
+export const to92Print = (part: Pick<Instance, 'kind' | 'params'>): string =>
+	part.kind === 'temperature' || part.kind === 'regulator' || numberedTransistor(part) ? String(part.params.part) : part.kind.toUpperCase();
+
+/** The lines on the flat face of a TO-92, where it is seen upright: a DS18B20 has its maker over its number. */
+export const to92Lines = (part: Pick<Instance, 'kind' | 'params'>): string[] => (part.kind === 'ds18b20' ? ['DALLAS', '18B20'] : [to92Print(part)]);
+
+/** What a TO-220 or a SOT-223 has on its face: its number, the voltage after it if it says one, and by each leg from the left what it is. */
+export function to220Print(part: Pick<Instance, 'kind' | 'params'>): { name: string; volts?: string; legs: string[] } {
+	const name = String(part.params.part);
+	// A voltage after a dash is what it is called and not what is printed large.
+	const [number, volts] = name.split('-');
+	return { name: number, volts, legs: part.kind === 'regulator' ? regulatorPrint(name) : numberedTransistor(part)!.legs.map((pin) => pin[0].toUpperCase()) };
+}
 
 /** A leg as it is called: its name, and for one that is numbered what it is, `1 (IN)`. */
 export function legLabel(part: Pick<Instance, 'kind' | 'params'>, leg: string): string {

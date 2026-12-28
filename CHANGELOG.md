@@ -38,6 +38,142 @@ On the XY display a circle is round: two traces in the same unit share one
 scale, unless one of them is too small to see on it. A bright dot is where the
 run is now, and a dense figure is brighter where it passes more often. The
 reference is a wide pale band behind the thin traces.
+([#244](https://github.com/repath-sim/repath/pull/244))
+
+### 28 December 2026 — An assistant is told when a file is too large for it
+
+**A file of more than 1,000 parts gets a short answer from the MCP server**, not
+megabytes of one, and the plugin installs from a repository of it with two
+commands.
+([#245](https://github.com/repath-sim/repath/pull/245))
+
+### 28 December 2026 — Schematics an assistant wrote, made to be read
+
+**A schematic from `write_circuit` is laid out around what the parts join.** A
+chip stands among its parts with short wires to them, supplies are above and
+grounds below, and names replace wires only where a wire would not do. A divider
+stands upright and an output runs to the right where nothing is harder to read
+for it. The names stay readable at the size a circuit opens at. The circuit
+itself is the same.
+([#245](https://github.com/repath-sim/repath/pull/245))
+
+### 28 December 2026 — Numbered parts look like the real ones
+
+**An AMS1117 is the small chip it is.** On a breadboard it is a SOT-223 on a
+small board with three pins, GND-OUT-IN, and not a TO-220. A 1N5408 is the large
+diode it is, with thick leads. It lies across four holes or more, and stands on
+end across three. If there is no room for it, the board says which part it would
+hit.
+
+**A DS18B20 has its print in 3D**: DALLAS, and 18B20 under it. Long numbers, such
+as IRLZ44N, fit on their case.
+([#249](https://github.com/repath-sim/repath/pull/249))
+
+### 28 December 2026 — Pages fetch less before they work
+
+**The editor starts with 29 kB less to fetch, and an embed with 11 kB less.**
+The examples now come after the editor has started. An embed fetches the chips,
+and the code of a DS18B20, only for a circuit that has one. A first Compile
+downloads 0.2 MB less.
+
+([#247](https://github.com/repath-sim/repath/pull/247))
+
+### 28 December 2026 — A serial or SPI line read from the middle of a run
+
+On a long run the oldest edges are let go, and a decoder starts where they end.
+That could be the middle of a byte, and it showed a wrong one.
+
+- SPI reads nothing until CS has been high.
+- A serial line reads from the first idle of one whole frame and marks what is
+  before as **not read**. A line that never idles is read at once, with **may be
+  out of step**.
+
+([#250](https://github.com/repath-sim/repath/pull/250))
+
+### 28 December 2026 — A part you have not wired yet no longer stops the run
+
+**Set a part down beside a circuit and the circuit runs as before.** A capacitor
+with nothing on its legs stopped the run with "circuit matrix is singular", on a
+drawing and on a breadboard. So did a capacitor past an open switch.
+
+- A current source with a leg wired to nothing gives no current.
+- A voltage regulator with fewer than two legs wired does nothing.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
+
+### 28 December 2026 — A supply of 0 V goes to a breadboard
+
+**"Make a breadboard" takes a supply set to 0 V** and joins its net to 0 V. It
+refused: there was no breadboard part for it.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
+
+### 28 December 2026 — The debugger: conditions, watches and memory
+
+A breakpoint can now have a condition, as `i == 3 && D13`, and a hit number to
+stop from. A list of watches shows variables, registers, pins and sums of them,
+and any global, pin or port register can stop the run when it changes. The stopped
+chip also shows each peripheral register bit by bit, its RAM and EEPROM in hex,
+and how much RAM the stack and the heap have taken. A check on a line that runs
+very often slows the run, and the panel says so. ([#242](https://github.com/repath-sim/repath/pull/242))
+
+### 28 December 2026 — Parts by their number
+
+**Pick the transistor you have in your hand.** An NPN can be a 2N2222, 2N3904,
+BC547 or S8050, a PNP a 2N3906, BC557 or S8550, and an N-channel MOSFET an
+IRF520 or IRLZ44N, each with figures from its data sheet. New diodes: the
+1N5408, and zeners of 3.3, 9.1 and 12 V beside the 5.1 V one. New regulators:
+the AMS1117-3.3 and the 78L05.
+
+**Its legs are in its own order.** A 2N3904 is E-B-C, a BC547 is C-B-E, an
+AMS1117 is GND-OUT-IN. On a breadboard the legs go in that order, and another
+number in a wired part keeps each wire on its named pin: the part turns round
+or takes other holes. Changing a 7805 into a 7905 or an LM317 does the same
+now; before, the wires stayed in their holes and changed pins.
+
+**A zener reads its voltage at its test current.** Pick one and it holds its
+data sheet voltage at that current, so at 1 mA it reads a little under: the 5.1 V
+one about 4.9 V. Circuits you saved are as they were.
+
+A new example, **Logic-level MOSFET**, drives an IRF520 and an IRLZ44N from
+the same Uno pin: one lamp comes fully on and the other stays dim.
+
+**The presets of the 7805 and its family now set the current limit too**, so a
+part that was a 78L05 goes back to 1.5 A.
+([#246](https://github.com/repath-sim/repath/pull/246))
+
+### 28 December 2026 — The first Compile takes seconds
+
+**The first Compile of a sketch is some five times shorter.** The Arduino core
+and the libraries come already built, so what your browser compiles is your
+sketch. The download is some 11 MB instead of 14, starts when you go to edit a
+sketch, shows how far it has got, and your browser keeps it for the next visit.
+
+([#241](https://github.com/repath-sim/repath/pull/241))
+
+### 28 December 2026 — A circuit of thousands of parts no longer holds up an agent
+
+**The command line and the plugin read a large file in a moment.** One of 4,000
+parts took 22 seconds to check, and a server for agents answered nothing else
+meanwhile. It now takes less than one. ([#243](https://github.com/repath-sim/repath/pull/243))
+
+### 28 December 2026 — A DS18B20 digital thermometer, and the libraries that read it
+
+**The DS18B20 answers on its 1-Wire bus bit by bit**, so a sketch reads it as it
+reads a real one. **OneWire** and **DallasTemperature** are now among the
+libraries that Compile has.
+
+- Put several on one wire. Each has an address of its own, or the one you give
+  it, and the inspector shows it.
+- Set 9 to 12 bits. A measurement takes from 94 to 750 ms.
+- Put VDD on ground and it lives off the data wire. The inspector counts the
+  measurements lost when that wire was not held high.
+- With no pull-up on the wire, the issues box tells you to add one.
+
+A new example, **Uno digital thermometer on a breadboard**, prints the
+temperature. Turn it while it runs.
+
+([#237](https://github.com/repath-sim/repath/pull/237))
 
 ### 28 December 2026 — A bench power supply
 

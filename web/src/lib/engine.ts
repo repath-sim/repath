@@ -17,6 +17,7 @@ import init, {
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
 import type { DhtFrame } from './schematic/dht22';
+import type { DsFrame } from './schematic/ds18b20';
 import type { OledFrame } from './schematic/oled';
 import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
@@ -340,6 +341,8 @@ export interface McuSnapshot {
 	data: number[];
 	/** Whether it is this chip that a debugger stopped. */
 	stopped: boolean;
+	/** The word address of the instruction that changed a watched value, when that is why. */
+	changed_by: number | null;
 }
 
 /**
@@ -539,6 +542,11 @@ export class LiveRun {
 		return this.freed ? null : (JSON.parse(this.simulation.dht22State(device)) as DhtFrame | null);
 	}
 
+	/** What a DS18B20 has done, by its engine device, or null when there is none. */
+	ds18b20State(device: string): DsFrame | null {
+		return this.freed ? null : (JSON.parse(this.simulation.ds18b20State(device)) as DsFrame | null);
+	}
+
 	/** What a part of addressable LEDs shows, by its engine device, or null when there is none. */
 	ws2812State(device: string): PixelFrame | null {
 		return this.freed ? null : (JSON.parse(this.simulation.ws2812State(device)) as PixelFrame | null);
@@ -556,6 +564,15 @@ export class LiveRun {
 	/** Stop the run before each of these instructions of a chip, by word address. */
 	setBreakpoints(name: string, words: Uint32Array): void {
 		if (!this.freed) this.simulation.setBreakpoints(name, words);
+	}
+
+	/** Stop the run after a chip changes one of these: a data address and a mask, in pairs. */
+	setWatches(name: string, watches: Uint32Array): void {
+		if (!this.freed) this.simulation.setWatches(name, watches);
+	}
+
+	mcuEeprom(name: string): Uint8Array | null {
+		return this.freed ? null : (this.simulation.mcuEeprom(name) ?? null);
 	}
 
 	/**

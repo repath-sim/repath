@@ -26,7 +26,6 @@ the circuit around it* at one instant, and look at both.
 
 - Changing a variable or the program counter. It would make the run a different
   one.
-- Conditional breakpoints, watch expressions, breaking on a write.
 - Stepping through the Arduino core, libraries or instructions. The core is
   walked over like an instruction: the sketch is what is being debugged.
 - Going back in time.
@@ -210,9 +209,56 @@ may not have a value; any value it shows has to be the model's.
 Values are shown by their type: integers, `float`, `bool`, `char`, enums,
 pointers, arrays and structures a level at a time.
 
+## Conditions and counts
+
+A breakpoint can have a condition and a hit number. The engine knows neither: it
+stops as at any breakpoint, and the page asks the debugger whether to stay. One
+that is not to stay is gone through by the same path as "continue", inside the
+frame, so the results are those of a run with no stop, and a frame that runs out
+of time between two of them leaves the rest of its slices for the next. A step
+that was under way ended with that stop, and is sent again.
+
+The cost is that of a stop each time the line runs: a condition on a line that
+runs thousands of times a second makes the run slower than real time while it is
+set. A line with no condition set costs nothing more than before.
+
+A condition that cannot be worked out stops the run and says why: it is never
+taken to be false.
+
+## Expressions
+
+Conditions and watches are C expressions without calls, casts or assignments.
+A name is looked for among the locals of the frame shown, the globals, the
+registers, their bits, and the board's pins (`D13`, `A0`). The registers and
+their bits are those of avr-libc's headers, and the pins those of the Arduino
+core's variants. Whole numbers divide as whole numbers. They are not cut to the
+width of a C type: `255 + 1` is 256.
+
+## Watching for a change
+
+A watch of a global variable, a pin or a port register can stop the run when it
+changes. This one is in the engine, since the page cannot see between two
+stops: before each instruction, while there is something watched, the bytes are
+compared with what they held. With nothing watched it is the one test of
+whether there are traps at all. The stop is after the instruction that made the
+change, and the snapshot says which it was. Two stores to one `int` are seen as
+one change: the look waits for the second.
+
+An input from the circuit changes a watched pin while no instruction touches it,
+so a run ahead of the circuit is run again when such a pin moves.
+
+## Memory
+
+The peripheral registers, the RAM and the EEPROM are read from the snapshot at
+rest. The statics end where the linker's `.data`, `.bss` and `.noinit` do, the
+heap at avr-libc's `__brkval`, and the deepest stack is the lowest byte above the
+heap that is not zero, as RAM starts at zero. A zero written at the deepest end is
+not counted, and bytes a freed block left behind above the heap are.
+
 ## Saving
 
-Breakpoints are not saved, not shared, and not in Undo. They belong to a line map
+Breakpoints, their conditions and the watches are not saved, not shared, and not
+in Undo. They belong to a line map
 that is not saved either, so a file could only bring back dots that do nothing
 until a Compile; a shared link should not stop in the reader's hands; and the file
 format stays as it is. They last as long as the tab, for each chip, whatever is

@@ -7,8 +7,8 @@
 import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
-import { BPW34_CASE, BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, SLIDE, TO220, atRest, caseOf, casePlace, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium } from '../../cases';
-import { regulatorPrint } from '../../footprints';
+import { BPW34_CASE, BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, SLIDE, SOT223, TO220, atRest, caseOf, casePlace, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium } from '../../cases';
+import { caseKind, to220Print } from '../../footprints';
 import { INKS } from '../inks';
 import { MARK_INK, nameLabel } from '../labels';
 import { SKIN, moved, shadow, slab, turnTo, turned, upright, type Piece } from '../pieces';
@@ -40,11 +40,11 @@ const raised = (outline: readonly Vec2[], from: number, to: number, colour: stri
 	colour
 });
 
-/** A word in the print of the packages, its letters so high. Nothing for one the sheet has not. */
-function word(text: string, em: number, at: Vec3, face?: Vec2): Piece[] {
+/** A word in the print of the packages, its letters so high, or lower for a long one that has a width to fit. Nothing for one the sheet has not. */
+function word(text: string, em: number, at: Vec3, face?: Vec2, width = Infinity): Piece[] {
 	const name = nameLabel(text);
 	if (!name) return [];
-	const depth = em * name.ems * MM;
+	const depth = Math.min(em * name.ems, width / name.aspect) * MM;
 	return [
 		{
 			shape: 'quad',
@@ -58,7 +58,7 @@ function word(text: string, em: number, at: Vec3, face?: Vec2): Piece[] {
 
 /** Each case in its own frame, standing on y = 0. */
 function modelled(instance: Instance): Piece[] {
-	switch (instance.kind) {
+	switch (caseKind(instance)) {
 		case 'switch':
 		case 'spdt': {
 			const { length, width, clear, slot, knob } = SLIDE;
@@ -189,7 +189,7 @@ function modelled(instance: Instance): Piece[] {
 			const { width, front, back, tab, clear, plastic, hole } = TO220;
 			const top = clear + TO220.height;
 			const half = width / 2;
-			const print = regulatorPrint(String(instance.params.part));
+			const { name, legs: print } = to220Print(instance);
 			const eye = Array.from({ length: 16 }, (_, i) => ({ x: hole * MM * Math.cos((i * Math.PI) / 8), y: (hole * Math.sin((i * Math.PI) / 8) - (top - 2.8)) * MM }));
 			return [
 				gloss({
@@ -200,9 +200,29 @@ function modelled(instance: Instance): Piece[] {
 					colour: INKS.steel
 				}),
 				block([-half, half], [back + tab - 0.05, front], [clear, clear + plastic], BOARD_COLOURS.chip, 0.35),
-				...word(String(instance.params.part), 2.3, [0, clear + 5.6, front], { x: 0, y: 1 }),
-				// Its pins, over the legs: which is which is not the same from one family to the next.
+				...word(name, 2.3, [0, clear + 5.6, front], { x: 0, y: 1 }, width - 0.5),
+				// Its pins, over the legs: which is which is not the same from one number to the next.
 				...print.flatMap((text, i) => word(text, 1.1, [(i - 1) * 2.54, clear + 1.3, front], { x: 0, y: 1 }))
+			];
+		}
+		case 'sot223': {
+			const { board, strip, body, lead, tab } = SOT223;
+			const { name, volts, legs: print } = to220Print(instance);
+			const front = { x: 0, y: 1 };
+			// What lies on the board's face: from it, so far out.
+			const on = (x: number, wide: number, y: readonly [number, number], out: number, colour: string) =>
+				metal(block([x - wide / 2, x + wide / 2], [board.face - 0.05, board.face + out], y, colour));
+			const row = [-1, 0, 1];
+			return [
+				block([-strip, strip], [-1.27, 1.27], [0, 2.5], BOARD_COLOURS.header, 0.3),
+				block([-board.width / 2, board.width / 2], [board.back, board.face], [2.5, board.height], BOARD_COLOURS.carrier),
+				...row.map((i) => on(i * 2.54, 1.6, [2.6, SOT223.pin + 0.3], 0.08, INKS.gold)),
+				...row.map((i) => on(i * lead.apart, lead.wide, [lead.foot, body.from + 0.6], 0.3, INKS.tin)),
+				on(0, tab.wide, [body.to - 0.6, tab.to], 0.3, INKS.tin),
+				block([-body.width / 2, body.width / 2], [board.face + 0.05, body.front], [body.from, body.to], BOARD_COLOURS.chip, 0.25),
+				...word(name, 1.2, [0, body.to - 1.15, body.front], front, body.width - 0.3),
+				...word(volts ?? '', 1.2, [0, body.from + 1.05, body.front], front),
+				...print.flatMap((text, i) => word(text, 1, [(i - 1) * 2.54, SOT223.pin + 0.95, board.face], front))
 			];
 		}
 		case 'transformer': {
@@ -271,6 +291,8 @@ function stamped(kind: string, plugged: (i: number) => boolean): Piece[] | null 
 	switch (kind) {
 		case 'regulator':
 			return [-1, 0, 1].flatMap((i) => [strap(i * 2.54, 0, 1.3, 0.5, 1.8, TO220.clear + 0.3), strap(i * 2.54, 0, 0.8, 0.5, foot(i + 1), 1.8)]);
+		case 'sot223':
+			return [-1, 0, 1].map((i) => strap(i * 2.54, 0, 0.64, 0.64, foot(i + 1), SOT223.pin));
 		case 'transformer':
 			return [0, 1, 2, 3, 4, 5].map((i) => strap(((i < 3 ? i : 5 - i) - 1) * 2.54, i < 3 ? 6.35 : -6.35, 0.6, 0.6, foot(i), EI14.clear + 0.2));
 		case 'photodiode': {
@@ -290,9 +312,10 @@ function stamped(kind: string, plugged: (i: number) => boolean): Piece[] | null 
 
 /** A part in a case of its own on its legs, given in its footprint's order. Empty for a kind that has none. */
 export function casePieces(instance: Instance, legs: readonly LegPoint[]): Piece[] {
-	const own = caseOf(instance.kind);
+	const cased = caseKind(instance);
+	const own = caseOf(cased);
 	if (!own || legs.length < 2) return [];
-	const place = casePlace(instance.kind, legs.map((l) => ({ x: l.at[0], y: l.at[2] })));
+	const place = casePlace(cased, legs.map((l) => ({ x: l.at[0], y: l.at[2] })));
 	const held = legs.filter((l) => l.plugged);
 	const surface = Math.max(...(held.length > 0 ? held : legs).map((l) => l.at[1]));
 	const set = (piece: Piece): Piece => {
@@ -306,7 +329,7 @@ export function casePieces(instance: Instance, legs: readonly LegPoint[]): Piece
 	};
 
 	const wires = (): Piece[] => {
-		const { at, high } = entries(instance.kind, legs.length);
+		const { at, high } = entries(cased, legs.length);
 		return legs.map((l, i) => {
 			const { x, y: z } = onCase(place, at[i]);
 			const top = surface + high * MM + INTO;
@@ -317,7 +340,7 @@ export function casePieces(instance: Instance, legs: readonly LegPoint[]): Piece
 			return leg([[hx, hy, hz], [hx, knee, hz], [x, Math.max(knee, surface + (high - 0.8) * MM), z], [x, top, z]], !l.plugged);
 		});
 	};
-	const stamps = stamped(instance.kind, (i) => legs[i].plugged)?.map(set);
+	const stamps = stamped(cased, (i) => legs[i].plugged)?.map(set);
 
 	return [
 		...(stamps ?? wires()),

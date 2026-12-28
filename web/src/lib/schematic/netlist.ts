@@ -33,7 +33,7 @@ import { powered } from './powered';
 import { later } from '../i18n';
 import { contactControl, restingContact } from './contacts';
 import { BARS, DIGITS, ledDiodeModel, ledModelAt, ledRating, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS, spareColour } from './led';
-import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey } from './model';
+import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey, ZENERS } from './model';
 import { LCD_KIND, LCD_LEGS, LCD_PULL_UP, lcdAddress } from './lcd';
 import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
 import { LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
@@ -75,6 +75,12 @@ import {
 	dhtDevice
 } from './dht22';
 import {
+	DS18B20_KIND,
+	DS_LEGS,
+	dsSerial
+} from './ds18b20';
+import { netlistOf } from './part-code';
+import {
 	OLED_ASLEEP,
 	OLED_KIND,
 	OLED_LEGS,
@@ -94,7 +100,7 @@ import {
 	type ChipBlock,
 	type ChipDef,
 	type ChipVolts
-} from './chips';
+} from './chip-kinds';
 import { DEFAULT_CLOCK, MCU_FALLING, MCU_RISING, mcuFacts, mcuPin, PORT_PULL_UP_OHMS } from './chips-mcu';
 import { USB_SERIAL_OHMS, usbSerialName } from './serial';
 import { unfoldBlocks, type Tie } from './blocks';
@@ -189,7 +195,7 @@ export interface CompileResult {
 	supplies: SupplySpec[];
 }
 
-function num(instance: Instance, key: string, fallback = 0): number {
+export function num(instance: Instance, key: string, fallback = 0): number {
 	const raw = instance.params[key];
 	const value = typeof raw === 'number' ? raw : Number(raw);
 	return Number.isFinite(value) ? value : fallback;
@@ -286,14 +292,19 @@ function withCard(
  * be described without waiting for it to be added to a list.
  */
 function diodeModel(instance: Instance): Record<string, unknown> {
-	const kind = str(instance, 'model', 'silicon');
+	const n = num(instance, 'n', 1.752);
+	const rs = num(instance, 'rs', 0.568);
+	// The engine's breakdown voltage is at 1 mA, and a data sheet's at its test
+	// current: what the junction and the series resistance add between is taken off.
+	const test = Math.max(num(instance, 'izt', 1e-3), 1e-3);
+	const above = n * 0.025865 * Math.log(test / 1e-3) + (test > 1e-3 ? test * rs : 0);
 	return {
 		is: num(instance, 'is', 2.52e-9),
-		n: num(instance, 'n', 1.752),
-		rs: num(instance, 'rs', 0.568),
+		n,
+		rs,
 		cj0: num(instance, 'cj0', 4e-12),
 		tt: num(instance, 'tt', 5e-9),
-		bv: kind === 'zener' ? Math.abs(num(instance, 'breakdown', 5.1)) : null,
+		bv: ZENERS.includes(str(instance, 'model', 'silicon')) ? Math.abs(num(instance, 'breakdown', 5.1)) - above : null,
 		temp: 300.15,
 		...flicker(instance)
 	};
@@ -398,11 +409,33 @@ function drawn(instance: Instance, key: string, nominal: number, seed: number): 
 }
 
 /** Whether a pin touches nothing at all. */
-function lone(connectivity: Connectivity, instance: Instance, pin: string): boolean {
+export function lone(connectivity: Connectivity, instance: Instance, pin: string): boolean {
 	const key = pinKey(instance.id, pin);
 	if (connectivity.lone) return connectivity.lone.has(key);
 	const net = connectivity.nets[connectivity.netOfPin.get(key) ?? -1];
 	return !net || (net.pins.length < 2 && net.points.length < 2);
+}
+
+/**
+ * Whether no current can come or go by a pin: past it, and through any
+ * capacitors there, is no leg of another part. A wire or a strip of a board
+ * does not count, nor does a name or a probe.
+ */
+function openLeg(connectivity: Connectivity, instance: Instance, pin: string): boolean {
+	const seen = new Set<number>();
+	const reaches = (key: string): boolean => {
+		const net = connectivity.nets[connectivity.netOfPin.get(key) ?? -1];
+		if (!net || seen.has(net.index)) return false;
+		seen.add(net.index);
+		return net.pins.some(({ instance: other, pin: leg }) => {
+			if (other.id === instance.id || ['probe', 'label', 'port'].includes(other.kind)) return false;
+			if (other.kind !== 'capacitor') return true;
+			return definitionFor(other).pins.some(
+				(next) => next.name !== leg.name && reaches(pinKey(other.id, next.name))
+			);
+		});
+	};
+	return !reaches(pinKey(instance.id, pin));
 }
 
 /** A supply leg of a chip that does not do its work, and why. */
@@ -443,33 +476,41 @@ export function supplyFaults(chip: Instance, schematic: Schematic, connectivity:
 	if (connectivity.nets[high].isGround) return [onPositive('grounded')];
 
 	const { through, sourced } = dcGraph(schematic, connectivity);
-	const reaches = (from: number, found: (index: number) => boolean) => {
-		const seen = new Set([from]);
-		const queue = [from];
-		while (queue.length > 0) {
-			const at = queue.pop()!;
-			if (found(at)) return true;
-			for (const next of through.get(at) ?? []) {
-				if (!seen.has(next)) {
-					seen.add(next);
-					queue.push(next);
-				}
-			}
-		}
-		return false;
-	};
 	const faults: SupplyFault[] = [];
-	if (!reaches(high, (index) => sourced.has(index) && !connectivity.nets[index].isGround)) faults.push(onPositive('unfed'));
+	if (!fed(high, schematic, connectivity)) faults.push(onPositive('unfed'));
 	// A negative supply is a rail of its own rather than ground: a split-supply
 	// op-amp's VEE sits on a source, and only reaches ground through it.
 	const settled = (index: number) =>
 		connectivity.nets[index].isGround || (negative === 'VEE' && sourced.has(index));
-	if (!reaches(low, settled)) faults.push(onNegative('unfed'));
+	if (!reaches(through, low, settled)) faults.push(onNegative('unfed'));
 	return faults;
 }
 
+/** Whether parts that conduct at DC lead from a net to one that is `found`. */
+function reaches(through: ReadonlyMap<number, number[]>, from: number, found: (index: number) => boolean): boolean {
+	const seen = new Set([from]);
+	const queue = [from];
+	while (queue.length > 0) {
+		const at = queue.pop()!;
+		if (found(at)) return true;
+		for (const next of through.get(at) ?? []) {
+			if (!seen.has(next)) {
+				seen.add(next);
+				queue.push(next);
+			}
+		}
+	}
+	return false;
+}
+
+/** Whether they lead from a net to a source. */
+export function fed(net: number, schematic: Schematic, connectivity: Connectivity): boolean {
+	const { through, sourced } = dcGraph(schematic, connectivity);
+	return reaches(through, net, (index) => sourced.has(index) && !connectivity.nets[index].isGround);
+}
+
 /** Why a chip has no supply, as the compile says it, or null when it has one. */
-function chipUnpowered(chip: Instance, schematic: Schematic, connectivity: Connectivity): string | null {
+export function chipUnpowered(chip: Instance, schematic: Schematic, connectivity: Connectivity): string | null {
 	const [fault] = supplyFaults(chip, schematic, connectivity);
 	return fault ? supplyFaultReason(fault) : null;
 }
@@ -577,6 +618,7 @@ const NO_DC_PATH = new Set([
 	ULTRASONIC_KIND,
 	PIXELS_KIND,
 	DHT_KIND,
+	DS18B20_KIND,
 	OLED_KIND,
 	...HAND_KINDS,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
@@ -687,6 +729,38 @@ const NONE_HEARD: ReadonlySet<string> = new Set();
  * `heard` are pins, as `pinKey`s, to drive with nothing else on them: a
  * board's TX that only goes to its USB converter has no wire to read it off.
  */
+/** What a part's own code is given: the part, and the ways into the netlist being built. See `part-code.ts`. */
+export interface Netlisting {
+	instance: Instance;
+	name: string;
+	schematic: Schematic;
+	connectivity: Connectivity;
+	family: string;
+	components: unknown[];
+	devices: unknown[];
+	/** Crossings between the analog side and the digital one that the part makes itself. */
+	bridges: unknown[];
+	warnings: string[];
+	/** The node a leg is on. */
+	analogOf: (instance: Instance, pin: string) => string;
+	/** The digital net a leg is on. */
+	digitalOf: (instance: Instance, pin: string) => string;
+	/** The voltage a net is held at with nothing running, where that is known. */
+	restingVolts: (net: number | undefined) => number | undefined;
+	/** What the package draws from its supply legs, and by what. */
+	closeSupply: (
+		instance: Instance,
+		layout: readonly string[],
+		plusLeg: string | undefined,
+		minusLeg: string | undefined,
+		figure: number | null,
+		firstComponent: number,
+		firstDevice: number
+	) => void;
+	/** Counts a part left out for want of a supply. */
+	leftDead: () => void;
+}
+
 export function compileSchematic(
 	sheet: Schematic,
 	temperature = 300.15,
@@ -2238,7 +2312,11 @@ function compileFresh(
 				});
 				break;
 			}
-			case 'isource':
+			case 'isource': {
+				// With a leg on nothing there is no loop for its current: pushed into
+				// the open leg it would take that node to a billion volts, and draw
+				// the other one along.
+				const open = openLeg(connectivity, instance, 'plus') || openLeg(connectivity, instance, 'minus');
 				components.push({
 					type: 'current_source',
 					name,
@@ -2250,11 +2328,12 @@ function compileFresh(
 					// arrow pointing up would have pushed the node above it negative.
 					plus: analogOf(instance, 'minus'),
 					minus: analogOf(instance, 'plus'),
-					waveform: waveform(instance),
-					ac_magnitude: num(instance, 'ac', 0),
+					waveform: open ? { type: 'dc', value: 0 } : waveform(instance),
+					ac_magnitude: open ? 0 : num(instance, 'ac', 0),
 					ac_phase: 0
 				});
 				break;
+			}
 			// SPICE's F and H. The current they follow is a voltage source's,
 			// named on the part; one that is not on the drawing, or is not a
 			// source, is said here in the drawing's terms rather than left to the
@@ -2926,6 +3005,10 @@ function compileFresh(
 			// reference below the third leg, and current flowing from the output
 			// towards an input more negative than it.
 			case 'regulator': {
+				// With one leg wired or none it is a part set down and not yet in any
+				// circuit, and its amplifier, left to itself, pushed current out of
+				// that leg.
+				if (['in', 'com', 'out'].filter((pin) => !openLeg(connectivity, instance, pin)).length < 2) break;
 				const negative = /^79/.test(str(instance, 'part', '7805'));
 				const input = analogOf(instance, 'in');
 				const output = analogOf(instance, 'out');
@@ -2936,8 +3019,10 @@ function compileFresh(
 				const collector = `${name}__c`;
 				const emitter = `${name}__e`;
 				const volts = num(instance, 'voltage', 5);
-				const headroom = Math.max(num(instance, 'dropout', 2) - 0.2, 0);
 				const limit = Math.max(num(instance, 'limit', 1.5), 1e-3);
+				// A dropout given at a load includes what the sense resistor below drops there.
+				const sensed = (num(instance, 'dropout_at', 0) * 0.7) / limit;
+				const headroom = Math.max(num(instance, 'dropout', 2) - 0.2 - sensed, 0);
 				// The pass device is a Darlington on the real parts, so it is one here:
 				// a gain in the thousands, which a few milliamps of drive can turn fully
 				// on — and which the limiter can take away again without a fight.
@@ -2959,6 +3044,9 @@ function compileFresh(
 					}
 				});
 				const dc = (value: number) => ({ type: 'dc', value });
+				// Its own supply current runs from the input out of the common leg, and
+				// goes nowhere while either is on nothing: see the current source.
+				const fed = !openLeg(connectivity, instance, 'in') && !openLeg(connectivity, instance, 'com');
 				components.push(
 					{
 						type: 'voltage_source',
@@ -3005,7 +3093,7 @@ function compileFresh(
 						name: `${name}:q`,
 						plus: negative ? common : input,
 						minus: negative ? input : common,
-						waveform: dc(num(instance, 'quiescent', 5e-3)),
+						waveform: dc(fed ? num(instance, 'quiescent', 5e-3) : 0),
 						ac_magnitude: 0,
 						ac_phase: 0
 					}
@@ -3108,6 +3196,13 @@ function compileFresh(
 				});
 				break;
 			default: {
+				const build = netlistOf(instance.kind);
+				if (build) {
+					const leftDead = () => unpoweredChips++;
+					const at = { instance, name, schematic, connectivity, family, components, devices, warnings, leftDead };
+					build({ ...at, bridges: chipBridges, analogOf, digitalOf, restingVolts, closeSupply });
+					break;
+				}
 				// An imported subcircuit is flattened here rather than handed to the
 				// engine as a hierarchy, because the engine solves one matrix: a
 				// subcircuit is a way of writing a circuit down, not a thing a solver
@@ -3221,8 +3316,8 @@ function compileFresh(
 	const mcuThresholds = (net: Net): Record<string, unknown> => {
 		let mcu: { instance: Instance; chip: ChipDef } | null = null;
 		for (const ref of net.pins) {
-			// A DHT22 has a bridge of its own to read by, and an OLED's bus is not simulated bit by bit.
-			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === OLED_KIND) continue;
+			// A DHT22 and a DS18B20 have a bridge of their own to read by, and an OLED's bus is not simulated bit by bit.
+			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND) continue;
 			const chip = chipOf(ref.instance.kind);
 			const block = chip && mcuBlock(chip);
 			const isPort =

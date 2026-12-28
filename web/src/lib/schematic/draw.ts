@@ -56,6 +56,7 @@ import { THERMISTOR_KIND, thermistorOf } from './thermistor';
 import { MOTOR_KIND } from './motor';
 import { PIXELS_KIND, pixelCount } from './ws2812';
 import { DHT_KIND } from './dht22';
+import { DS18B20_KIND } from './ds18b20';
 import { FARTHEST_CM, ULTRASONIC_KIND } from './ultrasonic';
 import { CANVAS_PALETTE, CANVAS_TOKENS } from '$lib/theme';
 
@@ -422,6 +423,8 @@ function valueLabel(instance: Instance): string | null {
 			const tenths = (value: unknown) => Math.round(Number(value) * 10) / 10;
 			return `${tenths(p.celsius)} °C ${tenths(p.humidity)} %`;
 		}
+		case DS18B20_KIND:
+			return reading(Number(p.celsius), '°C');
 		case LDR_KIND:
 		case PHOTODIODE_KIND:
 		case PHOTOTRANSISTOR_KIND:
@@ -1012,7 +1015,9 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 				clippedName(name ?? instance.name, LABEL_TAG.chars),
 				labelTagCentre(instance),
 				{
-					size: Math.min(8 * scale, 12),
+					// A net is known by its name: down to half size it is held at the smallest that reads,
+					// which the tag still has room for.
+					size: Math.min(Math.max(8 * scale, scale < 0.5 ? 0 : 5), 12),
 					color: name === null ? theme.labelDim : theme.labelStrong,
 					align: 'center',
 					baseline: 'middle',

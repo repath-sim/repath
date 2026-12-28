@@ -332,13 +332,13 @@ would show you.
 | **Passive** | resistor, capacitor, variable capacitor, inductor, transformer, crystal, fuse, potentiometer, lamp, switch you can click while it runs, changeover (SPDT) switch, push-button you hold down, relay whose blade follows its coil, ground, supply terminal |
 | **Sources** | voltage and current, with DC / sine / pulse waveforms; battery; current-controlled current and voltage sources (SPICE `F` and `H`), reading the current through a voltage source |
 | **Semiconductors** | diode (five presets, one of them a zener), LED (five colours, lights and burns out), NMOS, PMOS, NPN, PNP, voltage regulator |
-| **Sensors** | Photoresistor, NTC thermistor, photodiode, phototransistor, TMP36 and LM35 temperature sensors, HC-SR501 motion sensor, DHT22 humidity and temperature sensor, HC-SR04 ultrasonic distance sensor, each with a knob for what it senses |
+| **Sensors** | Photoresistor, NTC thermistor, photodiode, phototransistor, TMP36 and LM35 temperature sensors, HC-SR501 motion sensor, DHT22 humidity and temperature sensor, DS18B20 digital thermometer on a 1-Wire bus, HC-SR04 ultrasonic distance sensor, each with a knob for what it senses |
 | **Worked by hand** | 4×4 keypad, joystick (KY-023), rotary encoder (KY-040): pressed, pushed and turned during a run by mouse, finger or keyboard |
 | **Displays and actuators** | 7-segment digit and 4-digit display, LED bar graph, addressable WS2812B LEDs as a strip or a ring, 16×2 LCD on I²C, 128×64 OLED with an SSD1306, 8×8 LED matrix on a MAX7219, piezo buzzer you can hear, servo motor, DC motor with a load you can turn |
 | **Analog** | op-amp with finite gain, bandwidth, slew rate and rail saturation; LM358, LM324, LM741, LM339 and LM393 packages; NE555 timer; voltage-controlled switch, VCVS, VCCS, CCCS and CCVS (`E`, `G`, `F`, `H`) inside an imported `.subckt` |
 | **Logic** | AND, NAND, OR, NOR, XOR, XNOR — two to four inputs each — NOT, buffer, D flip-flop, tri-state buffer, clock, logic toggle; the 74xx and 4000 series as packages, counters, shift registers, decoders, multiplexers and latches among them |
 | **Memory** | 62256 static RAM, 28C16 and 28C256 EEPROMs |
-| **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega) and a serial plotter, SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, step, see the variables |
+| **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega) and a serial plotter, SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, on a condition or on a change, step, watch expressions, see the variables, registers, memory and stack |
 | **Blocks** | any part of a drawing boxed up as one part, edited inside, placed again and nested |
 | **Imported** | `.model` cards pasted onto a part, and `.subckt` definitions placed as one |
 | **Instruments** | voltage and current probes, a multimeter (volts, amperes, ohms, continuity) that loads the circuit as a real one does, a signal generator with a 50 Ω output, a bench supply with a current limit and one or two channels, scope with cursors, measurements, per-channel gain, an edge trigger, math channels, an XY display and a reference trace, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot, noise plot |
@@ -492,8 +492,10 @@ still works if that is the habit you have: `4k7`, `10u`, `1meg`, `100n`.
 compiled at the lines you click, with the whole circuit held at that instant.
 Go on a line at a time (`F10`), into a function (`F11`) or out of it (`Shift+F11`),
 or run to the next stop (`F8`). The variables are listed under the sketch, and one
-that the compiler removed or moved says so. Breakpoints last as long as the tab
-and are not saved. How it works: [docs/design/debugger.md](docs/design/debugger.md).
+that the compiler removed or moved says so. A breakpoint can have a condition and
+a hit number; a watch shows any expression and can stop the run when it changes;
+and the registers, RAM, EEPROM and stack use are there to read. Breakpoints and
+watches last as long as the tab and are not saved. How it works: [docs/design/debugger.md](docs/design/debugger.md).
 
 The device-physics values — a saturation current, a junction capacitance, a gate
 delay — sit under **More settings**, so the value everyone sets is not one field

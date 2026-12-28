@@ -14,7 +14,7 @@
  * one number would be wrong in both directions, and BACKLOG lists those parts.
  */
 
-import { mcuBlock, type ChipDef } from './chips';
+import { mcuBlock, type ChipDef } from './chip-kinds';
 import { mcuFacts } from './chips-mcu';
 
 /** Amps, at 5 V with no load. */

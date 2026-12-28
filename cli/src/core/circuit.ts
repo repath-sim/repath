@@ -14,8 +14,10 @@ import { parseDocument, serializeDocument, toDocument, type CircuitSettings, typ
 import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from '$lib/open';
 import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
-import { chipOf, definitionFor, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
+import '$lib/schematic/every-board';
+import { chipOf, definitionFor, definitionOf, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
+import { placeSchematic } from '$lib/schematic/place';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
 import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
 import {
@@ -38,6 +40,8 @@ import { GROUND, nameFault, partId, unnamed, wire, type PartIntent, type Wired }
 
 /** More parts than anyone draws, and few enough to lay out and check at once. */
 export const PART_LIMIT = 500;
+/** Far over it: a file from the app may hold more than is written here, but not this many. */
+export const FAR_OVER = 2 * PART_LIMIT;
 
 /** Something to look at in a circuit that was nevertheless written. */
 export interface Check {
@@ -80,6 +84,24 @@ export function hearing({ opened, settings }: Circuit, heard: ReadonlySet<string
 		: compileSchematic(schematic, kelvin, settings.sample, settings.logicFamily, [], heard);
 }
 
+/**
+ * For a server, before any work on a file: what is said of a circuit grows with
+ * it, and of thousands of parts it is megabytes that an agent has to read.
+ */
+export function refuseFarOver(text: string): void {
+	let serial = 0;
+	let held: number;
+	try {
+		held = openCircuit(parseDocument(text), () => `r${++serial}`).schematic.instances.filter((instance) => !isSymbol(instance.kind)).length;
+	} catch {
+		// What is wrong with it is for `readCircuit` to say.
+		return;
+	}
+	if (held > FAR_OVER) {
+		refuse({ code: 'too_large', at: 'file', message: `This file has ${held} parts, too many to answer about: ${FAR_OVER} is the most here. Open it in the app.` });
+	}
+}
+
 /** Read a document's text. Throws a `Refusal` when it is not a circuit this can open. */
 export function readCircuit(text: string): Circuit {
 	let document: RepathDocument;
@@ -99,12 +121,15 @@ export function readCircuit(text: string): Circuit {
 	const mistakes = board && breadboard ? findMistakes(schematic, breadboard, board) : [];
 
 	const parts = schematic.instances.filter((instance) => !isSymbol(instance.kind));
-	const twice = parts.find((part, i) => parts.findIndex((other) => other.name === part.name) !== i);
+	const names = new Set<string>();
+	const twice = parts.find(({ name }) => names.size === names.add(name).size);
 	if (twice) {
 		refuse({ code: 'duplicate_name', message: `Two parts are called ${twice.name}. Rename one in the app.` });
 	}
 	const nets = readNets(compiled, schematic, parts);
-	const labels = schematic.instances.filter((instance) => instance.kind === 'label');
+	// What is said of each, made once: a circuit can have as many warnings as parts.
+	const alone = new Set(schematic.instances.flatMap((it) => (it.kind === 'label' ? [onlyPoint(it.name, netNameOf(it) ?? '')] : [])));
+	const idles = new Map(parts.map((part) => [noProgram(part.name), part]));
 	return {
 		document,
 		opened,
@@ -121,8 +146,8 @@ export function readCircuit(text: string): Circuit {
 			...mistakes.map(({ message }): Check => ({ level: 'warning', message })),
 			...unreplaced(compiled.warnings, mistakes).flatMap((message): Check[] => {
 				// Said by the pin below: nobody here knows the label by its name.
-				if (labels.some((label) => message === onlyPoint(label.name, netNameOf(label) ?? ''))) return [];
-				const idle = parts.find((part) => message === noProgram(part.name));
+				if (alone.has(message)) return [];
+				const idle = idles.get(message);
 				return [{ level: 'warning', message: idle ? `${idle.name} has no program, so it does nothing.` : message }];
 			}),
 			...lonely(nets.map((net) => ({ ...net, name: net.named ? net.name : null }))),
@@ -134,9 +159,10 @@ export function readCircuit(text: string): Circuit {
 
 /** Parts with both of their pins on one net: no current that means anything, or all there is. */
 function shorted(nets: readonly Net[], parts: readonly Instance[]): Check[] {
+	const netOf = new Map(nets.flatMap((net) => net.pins.map((pin) => [pin, net] as const)));
 	return parts.flatMap((part): Check[] => {
-		const pins = definitionFor(part).pins.map((pin) => `${part.name}.${pin.name}`);
-		const net = pins.length === 2 && nets.find((n) => pins.every((pin) => n.pins.includes(pin)));
+		const [a, b, ...more] = definitionFor(part).pins.map((pin) => netOf.get(`${part.name}.${pin.name}`));
+		const net = more.length === 0 && a === b && a;
 		return net ? [{ level: 'warning', message: `${part.name} is shorted: both of its pins are on ${net.named ? net.name : 'one net'}.` }] : [];
 	});
 }
@@ -267,11 +293,13 @@ function jumpersOf(circuit: Circuit): JumperSpec[] {
 function describeParams(part: Instance): Params {
 	const base = startingParams(part.kind, part.params);
 	const out: Params = {};
-	settable(part.kind).forEach((param, index) => {
+	let said = false;
+	settable(part.kind).forEach((param) => {
 		// Said even where the part does not store it: left out, it would be built
-		// with the default, which is not what it has.
-		const value = part.params[param.key] ?? param.absent;
-		if (value === undefined || value === '' || (index > 0 && value === base[param.key])) return;
+		// with the default, or with what its choice fills in, which is not what it has.
+		const value = part.params[param.key] ?? param.absent ?? (param.key in base ? param.default : undefined);
+		if (value === undefined || value === '' || (said && value === base[param.key])) return;
+		said = true;
 		out[param.key] = writeParam(part.kind, param, value);
 	});
 	return out;
@@ -505,7 +533,7 @@ export function editCircuit(circuit: Circuit, patch: Patch, { redraw = false }: 
 		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text)), ...toBuild(parts)] };
 	}
 	const drawing = opened.schematic;
-	if (!redraw && !(was && shape(draw(was)) === shape(drawing))) {
+	if (!redraw && !(was && (shape(draw(was)) === shape(drawing) || shape(draw(was, true)) === shape(drawing)))) {
 		refuse({
 			code: 'laid_out_by_hand',
 			message:
@@ -634,7 +662,7 @@ function applyParams(part: PartIntent, given: Record<string, string | number | n
 	for (const [key, value] of Object.entries(given)) {
 		const here = `${at}.params.${key}`;
 		// Asked for a value it already has, so that a misspelt key is still told.
-		const wanted = value ?? startingParams(part.kind)[key] ?? '';
+		const wanted = value ?? startingParams(part.kind)[key] ?? definitionOf(part.kind).params.find((p) => p.key === key)?.default ?? '';
 		const got = readParam(part.kind, key, wanted, here, faults);
 		if (got === null) continue;
 		if (value === null) reset.push(key);
@@ -875,7 +903,9 @@ function readProbes(given: string[] | undefined, wired: Wired | null, faults: Fa
 
 /** A name on one pin alone: an output to measure, or a slip when another name is nearly the same. */
 function lonely(nets: ReadonlyArray<{ name: string | null; pins: readonly string[] }>): Check[] {
-	const names = nets.flatMap(({ name }) => name ?? []);
+	const known = nets.flatMap(({ name }) => name ?? []);
+	// Each name is held against every other, which is for circuits that somebody wrote.
+	const names = known.length > PART_LIMIT ? [] : known;
 	return nets
 		.filter(({ name, pins }) => name !== null && name !== GROUND && pins.length === 1)
 		.map(({ name, pins }) => {
@@ -897,8 +927,12 @@ function namesLost(wired: Wired, { nets }: Circuit): Check[] {
 
 // -- drawing ----------------------------------------------------------------
 
-/** Lay out a schematic. Deterministic, so a drawing can be known for one of these. */
-function draw(wired: Wired): Schematic {
+/**
+ * Lay out a schematic. Deterministic, so a drawing can be known for one of
+ * these. `rows` is the layout of boards and modules, and of drawings made before
+ * parts were placed by what they join.
+ */
+function draw(wired: Wired, rows = false): Schematic {
 	const schematic: Schematic = { instances: wired.instances, wires: [] };
 	const { connectivity, names } = wired;
 	const net = (part: Instance, pin: string) => connectivity.netOfPin.get(pinKey(part.id, pin)) ?? -1;
@@ -913,7 +947,8 @@ function draw(wired: Wired): Schematic {
 			)
 			.map((part) => part.id)
 	);
-	const drawn = arrangeSchematic(schematic, connectivity, { names, supplies });
+	const placed = rows ? null : placeSchematic(schematic, connectivity, { names, supplies });
+	const drawn = placed ?? arrangeSchematic(schematic, connectivity, { names, supplies });
 	const wrong = generatedMismatch(schematic, drawn, connectivity);
 	if (wrong) throw new Error(`The drawing does not match the description. ${wrong}`);
 

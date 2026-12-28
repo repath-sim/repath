@@ -4,7 +4,7 @@
 //! A 20 000-point run has millions of numbers in it, and serializing those to
 //! JSON and back is slower than the simulation that produced them.
 
-use repath_core::avr::{Mcu, Step};
+use repath_core::avr::{Mcu, Step, Watchpoint};
 use repath_core::circuit::Retune;
 use repath_core::digital::Logic;
 use repath_core::prelude::*;
@@ -450,6 +450,20 @@ impl Simulation {
         self.circuit.set_breakpoints(name, words.to_vec())
     }
 
+    /// Stop the run after an instruction of a microcontroller changes one of
+    /// these bytes, in place of the ones it had: data space addresses, each
+    /// followed by the mask of the bits looked at. Returns whether there is
+    /// such a microcontroller.
+    #[wasm_bindgen(js_name = setWatches)]
+    pub fn set_watches(&mut self, name: &str, watches: &[u32]) -> bool {
+        let (pairs, _) = watches.as_chunks::<2>();
+        let watches = pairs
+            .iter()
+            .map(|&[address, mask]| Watchpoint { address: address as u16, mask: mask as u8 })
+            .collect();
+        self.circuit.set_watches(name, watches)
+    }
+
     /// Stop the run once, at the first of `targets` a microcontroller reaches:
     /// word addresses, each followed by the lowest stack pointer to stop there
     /// with. With `interrupts`, also in an interrupt handler run on the way. Any
@@ -470,11 +484,12 @@ impl Simulation {
 
     /// A microcontroller's registers and memory at the instant the run stands at,
     /// as JSON, or `null` if there is none by that name: `{ time, pc, sp, sreg,
-    /// data, stopped }`.
+    /// data, stopped, changed_by }`.
     ///
     /// `pc` is a word address. `data` is the data space as the program reads it, 2304
     /// bytes or an ATmega2560's 8704: r0 to r31, the I/O registers, RAM. `stopped` is whether
-    /// this is the chip a debugger stopped.
+    /// this is the chip a debugger stopped, and `changed_by` the word address of the
+    /// instruction that changed a watched value, when that is why.
     #[wasm_bindgen(js_name = mcuSnapshot)]
     pub fn mcu_snapshot(&self, name: &str) -> Result<String, JsError> {
         #[derive(Serialize)]
@@ -485,6 +500,7 @@ impl Simulation {
             sreg: u8,
             data: Vec<u8>,
             stopped: bool,
+            changed_by: Option<u32>,
         }
         let out = self.circuit.snapshot(name, self.live_time()).map(|s| Out {
             time: s.time,
@@ -493,8 +509,15 @@ impl Simulation {
             sreg: s.sreg,
             data: s.data,
             stopped: s.stopped,
+            changed_by: s.changed_by,
         });
         serde_json::to_string(&out).map_err(to_js_error)
+    }
+
+    /// What a microcontroller's EEPROM holds at the instant the run stands at.
+    #[wasm_bindgen(js_name = mcuEeprom)]
+    pub fn mcu_eeprom(&self, name: &str) -> Option<Vec<u8>> {
+        self.circuit.snapshot(name, self.live_time()).map(|s| s.eeprom)
     }
 
     /// What an I2C LCD module shows, as JSON, or `null` if there is none by
@@ -693,6 +716,47 @@ impl Simulation {
                 answered: asked.answered,
                 short: asked.short,
                 soon: asked.soon,
+            }
+        });
+        serde_json::to_string(&state).map_err(to_js_error)
+    }
+
+    /// What a DS18B20 thermometer has done, as JSON, or `null` if there is none by
+    /// that name: `{ time, version, powered, parasite, temperature, bits, measuring,
+    /// resets, measured, starved }`.
+    ///
+    /// `temperature` in degrees is what a host reads from it now, 85 before a
+    /// measurement. `resets` counts the times it said it was there, and `starved` the
+    /// measurements lost because the data wire it lives off was not held high.
+    /// `time` is the instant any of it last changed, and `version` changes with it.
+    #[wasm_bindgen(js_name = ds18b20State)]
+    pub fn ds18b20_state(&self, name: &str) -> Result<String, JsError> {
+        #[derive(Serialize)]
+        struct State {
+            time: f64,
+            version: u64,
+            powered: bool,
+            parasite: bool,
+            temperature: f64,
+            bits: u32,
+            measuring: bool,
+            resets: u64,
+            measured: u64,
+            starved: u64,
+        }
+        let state = repath_core::ds18b20::find(&self.circuit.digital, name).map(|sensor| {
+            let tally = sensor.tally();
+            State {
+                time: sensor.changed_at(),
+                version: sensor.version(),
+                powered: sensor.powered(),
+                parasite: sensor.parasite(),
+                temperature: sensor.celsius(),
+                bits: sensor.bits(),
+                measuring: sensor.measuring(),
+                resets: tally.resets,
+                measured: tally.measured,
+                starved: tally.starved,
             }
         });
         serde_json::to_string(&state).map_err(to_js_error)

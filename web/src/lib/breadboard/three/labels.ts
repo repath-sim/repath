@@ -36,7 +36,7 @@ export const LABEL_BOX = {
 	batteryTop: [8, 8, 922, 482],
 	batterySide: [8, 506, 922, 40],
 	/** What is written on a transistor's flat face, one under another, right of the battery's side. */
-	marks: [938, 8, 78, 180],
+	marks: [938, 8, 78, 540],
 	/** The characters a battery's voltage is set in, two rows of eight. */
 	volts: [8, 562, 1008, 254],
 	/** The digits 0 to 9, side by side. */
@@ -60,7 +60,10 @@ export function label(name: keyof typeof LABEL_BOX): PieceTexture {
 /** The grey of the print on a package. */
 export const MARK_INK = BOARD_COLOURS.mark;
 /** The marks there are, as the flat view writes them. */
-export const MARKS: readonly string[] = ['NPN', 'PNP', 'NMOS', 'PMOS', 'TMP36', 'LM35'];
+export const MARKS: readonly string[] = ['NPN', 'PNP', 'NMOS', 'PMOS', 'TMP36', 'LM35', '2N2222', '2N3904', 'BC547', 'S8050', '2N3906', 'BC557', 'S8550', '78L05', 'DALLAS', '18B20'];
+
+/** How high one is for its width. */
+export const MARK_ASPECT = LABEL_BOX.marks[3] / MARKS.length / LABEL_BOX.marks[2];
 
 /** One mark of the column; null for one the sheet has not. */
 export function markLabel(mark: string): PieceTexture | null {
@@ -71,8 +74,8 @@ export function markLabel(mark: string): PieceTexture | null {
 
 /** The names that are printed on a package, by the chip's id, and their sheet: so many side by side. */
 export const PACKAGED: ReadonlyMap<string, string> = new Map(CHIPS.filter((chip) => !chip.board).map((chip) => [chip.id, chipName(chip)] as const));
-/** What else is printed in the same letters: the regulators, their pins, and a transformer's two windings. */
-const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'IN', 'GND', 'OUT', 'ADJ', 'P', 'S'];
+/** What else is printed in the same letters: what is on a TO-220 or a SOT-223 and its pins, and a transformer's two windings. */
+const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'AMS1117', '3.3', 'IRF520', 'IRLZ44N', 'IN', 'GND', 'OUT', 'ADJ', 'G', 'D', 'S', 'P'];
 /** Everything on that sheet, in its order. */
 export const PRINTED: readonly string[] = [...PACKAGED.values(), ...WORDS];
 const NAME_COLUMNS = 4;

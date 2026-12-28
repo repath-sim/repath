@@ -317,6 +317,26 @@ void loop() {
   delay(100);
 }`;
 
+/** By the two libraries everybody reads a DS18B20 with. */
+export const ONE_WIRE_SKETCH = `// Digital thermometer: a DS18B20 on pin 2, with 4.7 kohm from its data wire to 5 V.
+#include <OneWire.h>
+#include <DallasTemperature.h>
+
+OneWire bus(2);
+DallasTemperature sensors(&bus);
+
+void setup() {
+  Serial.begin(9600);
+  sensors.begin();
+  sensors.setWaitForConversion(false);  // or it asks the sensor all the time
+}
+
+void loop() {
+  sensors.requestTemperatures();
+  delay(750);  // a measurement at 12 bits
+  Serial.println(sensors.getTempCByIndex(0), 4);
+}`;
+
 /** A keypad, a row at a time, with no library. */
 export const KEYPAD_SKETCH = `// Keypad: rows on pins 9 to 6, columns on pins 5 to 2. Prints each key.
 

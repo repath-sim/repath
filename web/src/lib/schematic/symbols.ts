@@ -24,8 +24,8 @@ import {
 	SUBCIRCUIT_PREFIX
 } from './model';
 import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
-import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Instance, type Rotation } from './model';
-import { chipName, isUnused, type BoardShape, type ChipDef } from './chips';
+import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Instance, type Rotation, ZENERS } from './model';
+import { chipName, isUnused, type BoardShape, type ChipDef } from './chip-kinds';
 import { chipIcon } from './chip-icon';
 import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels } from './instruments';
 import {
@@ -301,6 +301,19 @@ const EMPTY: SymbolGeometry = { shapes: [], labels: [] };
 
 /** Two arrows at a body from its upper left: light falling on it. */
 const LIGHT_IN: readonly Shape[] = [path('M-13 -22 L-4 -13 M-8 -13 H-4 V-17'), path('M0 -22 L9 -13 M5 -13 H9 V-17')];
+
+/** A thermometer in the box, and the name of its output: the leads alone would be anybody's. */
+const thermometer = (out: string, ...more: SymbolGeometry['shapes'][number][]): SymbolGeometry => ({
+	shapes: [
+		{ kind: 'rect', x: -20, y: -20, w: 40, h: 40 },
+		path('M0 -30 V-20 M20 0 H30 M0 20 V30'),
+		path('M-13 4 V-11 A3 3 0 0 1 -7 -11 V4 A5.5 5.5 0 1 1 -13 4 Z'),
+		{ kind: 'circle', cx: -10, cy: 8.5, r: 2.6, fill: true },
+		path('M-10 6 V-5'),
+		...more
+	],
+	labels: [{ x: 17, y: 0.5, text: out, anchor: 'end', size: 7, fine: true }]
+});
 
 const STATIC: Record<string, SymbolGeometry> = {
 	resistor: {
@@ -717,17 +730,9 @@ const STATIC: Record<string, SymbolGeometry> = {
 		}
 	},
 
-	// A thermometer in the box: the leads alone would be anybody's.
-	temperature: {
-		shapes: [
-			{ kind: 'rect', x: -20, y: -20, w: 40, h: 40 },
-			path('M0 -30 V-20 M20 0 H30 M0 20 V30'),
-			path('M-13 4 V-11 A3 3 0 0 1 -7 -11 V4 A5.5 5.5 0 1 1 -13 4 Z'),
-			{ kind: 'circle', cx: -10, cy: 8.5, r: 2.6, fill: true },
-			path('M-10 6 V-5')
-		],
-		labels: [{ x: 17, y: 0.5, text: 'OUT', anchor: 'end', size: 7, fine: true }]
-	},
+	temperature: thermometer('OUT'),
+	// Pulses, for one that sends bits.
+	ds18b20: thermometer('DQ', path('M0 -9 H3 V-14 H7 V-9 H10 V-14 H14 V-9 H17')),
 
 	opamp: {
 		shapes: [
@@ -1030,7 +1035,7 @@ function diode(variant: string): SymbolGeometry {
 	// The bar is the whole visual distinction: a zener's ends are bent out at a
 	// slant, a Schottky's are hooked back square into an S.
 	shapes.push(
-		variant === 'zener'
+		ZENERS.includes(variant)
 			? path('M3 -11 L8 -7 V7 L13 11')
 			: variant === 'schottky'
 				? path('M3 -5 V-9 H8 V9 H13 V5')

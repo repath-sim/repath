@@ -18,14 +18,17 @@ use std::sync::Arc;
 use super::adc::{self, Adc, AnalogLevels};
 use super::baud::BaudGenerator;
 use super::chip::{Bank, Bits, Chip, Source};
-use super::debug::Traps;
+use super::debug::{Traps, Watchpoint};
 use super::eeprom::Eeprom;
 use super::receiver::{self, Format, Receiver};
 use super::spi::Spi;
 use super::timer::{ICF, OCFA, TOV, Timer};
+use super::timer1::{OCF1A, OCF1B, TOV1, Timer1};
 use super::twi::Twi;
 use super::watchdog::{Timeout, Watchdog};
 use crate::i2c::Bus;
+
+mod tiny;
 
 // SREG bits.
 pub(super) const C: u8 = 0;
@@ -38,7 +41,7 @@ pub(super) const T: u8 = 6;
 pub(super) const I: u8 = 7;
 
 // Data-space addresses of the registers with behaviour. A chip that has one of
-// these has it here.
+// these has it here, but for an ATtiny85, whose map is in `tiny.rs`.
 const TIFR0: u8 = 0x35;
 const TIFR2: u8 = 0x37;
 const TIFR5: u8 = 0x3A;
@@ -58,7 +61,6 @@ const SPCR: u8 = 0x4C;
 const SPSR: u8 = 0x4D;
 const SPDR: u8 = 0x4E;
 const ACSR: u8 = 0x50;
-pub(super) const SMCR: u8 = 0x53;
 const MCUSR: u8 = 0x54;
 /// MCUSR's reset flags: power-on, external, watchdog.
 const PORF: u8 = 1 << 0;
@@ -449,9 +451,23 @@ impl Usart {
     }
 }
 
+/// The watched bytes as last seen: part of a chip's state, so that a run ahead
+/// that is thrown away is thrown away with what it saw.
+#[derive(Debug, Clone, Default)]
+struct Watched<P> {
+    seen: Vec<u8>,
+    /// The port pins among them, for a change outside to be run again for.
+    pins: P,
+    /// Word address of the last instruction looked ahead of.
+    pc: u32,
+    by: Option<u32>,
+}
+
 /// The chip, from its flash to its pins.
 #[derive(Clone)]
 pub struct Machine<C: Chip> {
+    /// What a debugger's watches have seen.
+    watched: Watched<C::Pins>,
     flash: Arc<[u16]>,
     pub(super) data: C::Data,
     /// Word address of the next instruction.
@@ -471,6 +487,8 @@ pub struct Machine<C: Chip> {
     port: C::Pins,
     inputs: PinLevels<C::Pins>,
     timers: C::Timers,
+    /// An ATtiny85's second timer, which is nothing like the others.
+    timer1: Timer1,
     usarts: C::Usarts,
     twi: Twi,
     spi: Spi,
@@ -590,6 +608,7 @@ impl<C: Chip> Machine<C> {
             port: C::Pins::default(),
             inputs: PinLevels::default(),
             timers: C::Timers::build(|n| Timer::new(n).starting_at(cycle)),
+            timer1: Timer1::new(frequency, cycle),
             usarts: C::Usarts::build(|_| Usart::new(cycle)),
             twi: Twi::new(),
             spi: Spi::new(),
@@ -625,6 +644,7 @@ impl<C: Chip> Machine<C> {
             notices: Vec::new(),
             released: None,
             interrupted_at: None,
+            watched: Watched::default(),
         }
     }
 
@@ -646,6 +666,7 @@ impl<C: Chip> Machine<C> {
             fresh.data.as_mut()[kept.clone()].copy_from_slice(&self.data.as_ref()[kept]);
         }
         fresh.eeprom.cells = self.eeprom.cells.clone();
+        fresh.watched = self.watched.clone();
         fresh.twi.bus = std::mem::take(&mut self.twi.bus);
         fresh.twi.draw(self.twi.drawn(), cycle);
         fresh.inputs = self.inputs;
@@ -749,7 +770,7 @@ impl<C: Chip> Machine<C> {
     /// What the chip puts on its pins right now.
     pub fn outputs(&self) -> PinOutputs<C::Pins> {
         let pin = C::Pins::pin;
-        let pull_ups_off = self.data[usize::from(MCUCR)] & 0x10 != 0;
+        let pull_ups_off = self.data[usize::from(MCUCR)] & C::PULL_UP_DISABLE != 0;
         // What PORTx pulls up wherever the pin is an input.
         let pull_ups = self.port.when(!pull_ups_off);
         let mut out = PinOutputs {
@@ -764,6 +785,16 @@ impl<C: Chip> Machine<C> {
         for &(t, ch, n) in C::COMPARE_PINS {
             if let Some(level) = self.timers[t].pin(ch) {
                 out.put(pin(n), level);
+            }
+        }
+        // An ATtiny85's Timer1 shares PB0 and PB1 with Timer0: with both on a
+        // pin it carries either, the datasheet's "OC0A + OC1A".
+        if C::TINY {
+            let (taken, level) = self.timer1.pins();
+            for n in (0..6).filter(|n| taken >> n & 1 != 0) {
+                let shared = C::COMPARE_PINS.iter().find(|&&(_, _, at)| at == n);
+                let other = shared.and_then(|&(t, ch, _)| self.timers[t].pin(ch));
+                out.put(pin(n), level >> n & 1 != 0 || other.unwrap_or(false));
             }
         }
         // An ATmega2560 has OC0A and OC1C on one pin. Both connected, they
@@ -931,6 +962,7 @@ impl<C: Chip> Machine<C> {
     pub fn depends_on_inputs_from(&self, cycle: u64, changed: C::Pins) -> bool {
         let pin = C::Pins::pin;
         self.irq_armed_seen
+            || (self.watched.pins & changed).any()
             || self.last_input_read.is_some_and(|at| at >= cycle)
             || (self.rx_seen & changed).any()
             || self.last_miso_read.is_some_and(|at| at >= cycle)
@@ -954,7 +986,8 @@ impl<C: Chip> Machine<C> {
     pub(super) fn read(&mut self, address: u16) -> u8 {
         match address {
             0x00..=0x1F => self.data[usize::from(address)],
-            0x20..=0xFF => self.read_io(address as u8),
+            0x20..=0xFF if !C::TINY => self.read_io(address as u8),
+            0x20..=0x5F if C::TINY => self.read_tiny(address as u8),
             _ if C::EXTENDED && address < C::RAMSTART => self.read_high_io(address),
             _ => self.data.as_ref().get(usize::from(address)).copied().unwrap_or(0),
         }
@@ -969,7 +1002,9 @@ impl<C: Chip> Machine<C> {
                 // Pins on a net see the change when the net answers.
                 let watching = self.pin_irqs_armed();
                 let before = if watching { self.pin_bits() } else { C::Pins::default() };
-                if C::EXTENDED && address > 0xFF {
+                if C::TINY {
+                    self.write_tiny(address as u8, value);
+                } else if C::EXTENDED && address > 0xFF {
                     self.write_high_io(address, value);
                 } else {
                     self.write_io(address as u8, value);
@@ -998,6 +1033,8 @@ impl<C: Chip> Machine<C> {
     pub(super) fn write_bit(&mut self, address: u16, bit: u8, set: bool) {
         let mask = 1 << bit;
         let strobe = match address as u8 {
+            // PINB is all an ATtiny85 has of these within SBI's reach.
+            a if C::TINY => a == C::FIRST_PORT,
             0x23 | 0x26 | 0x29 | TIFR0..=TIFR2 | PCIFR | EIFR => true,
             0x20 | 0x2C | 0x2F | 0x32 | 0x38..=TIFR5 => C::EXTENDED,
             _ => false,
@@ -1125,9 +1162,15 @@ impl<C: Chip> Machine<C> {
     /// PINx.
     fn read_pins(&mut self, p: usize) -> u8 {
         self.last_input_read = Some(self.cycle);
+        self.pin_byte(p)
+    }
+
+    fn pin_byte(&self, p: usize) -> u8 {
         let bits = (self.pin_bits() & C::PORTS).byte(p);
         // A pin whose digital input DIDRn disables reads zero.
         bits & !match (C::EXTENDED, p) {
+            // DIDR0's bit n is PBn's.
+            (false, 0) if C::TINY => self.adc.didr0,
             (false, 1) | (true, 5) => self.adc.didr0,
             (true, 9) => self.adc.didr2,
             _ => 0,
@@ -1426,6 +1469,7 @@ impl<C: Chip> Machine<C> {
                 self.eeprom.next_event(),
                 self.adc.next_event(),
                 self.watchdog.next_event(self.cycle),
+                if C::TINY { self.timer1.next_event() } else { u64::MAX },
             ])
             .min()
             .unwrap_or(u64::MAX);
@@ -1437,6 +1481,9 @@ impl<C: Chip> Machine<C> {
             if timer.next_event() <= at {
                 timer.sync(at);
             }
+        }
+        if C::TINY && self.timer1.next_event() <= at {
+            self.timer1.sync(at);
         }
         for (n, usart) in self.usarts.as_mut().iter_mut().enumerate() {
             if usart.next_event() <= at
@@ -1524,6 +1571,9 @@ impl<C: Chip> Machine<C> {
     /// The highest-priority interrupt asking to be served, the one with the lowest
     /// vector — whatever the I flag says.
     fn pending_interrupt(&self) -> Option<Source> {
+        if C::TINY {
+            return self.pending_tiny();
+        }
         if self.eimsk != 0
             && let Some(source) = self.pending_external()
         {
@@ -1639,6 +1689,7 @@ impl<C: Chip> Machine<C> {
             Source::External(n) => self.eifr &= !(1 << n),
             Source::PinChange(n) => self.pcifr &= !(1 << n),
             Source::Watchdog => self.watchdog.acknowledge(),
+            Source::Timer(1, flag) if C::TINY => self.timer1.clear_flags(flag),
             Source::Timer(t, flag) => self.timers[usize::from(t)].clear_flags(flag),
             Source::Spi => self.spi.acknowledge(),
             Source::Sent(n) => self.usarts[usize::from(n)].status &= !TXC,
@@ -1655,7 +1706,7 @@ impl<C: Chip> Machine<C> {
         self.interrupted_at.get_or_insert(self.sp);
         self.push_pc(self.pc);
         self.sreg &= !(1 << I);
-        self.pc = u32::from(C::vector(source)) * 2;
+        self.pc = u32::from(C::vector(source)) * C::VECTOR_WORDS;
         let response = if C::LONG_PC { 5 } else { 4 };
         self.cycle += if waking { 2 * response } else { response };
         self.progress += 1;
@@ -1784,11 +1835,92 @@ impl<C: Chip> Machine<C> {
 
     /// Whether the instruction about to run is one to stop before.
     fn trapped(&mut self, traps: &Traps) -> bool {
+        let changed = !traps.watches().is_empty() && self.observe(traps.watches());
         if self.released == Some((self.pc, self.sp)) {
             self.released = None;
+            if !changed {
+                return false;
+            }
+        }
+        changed || traps.hit(self.pc, self.sp, || self.interrupted_at.is_some())
+    }
+
+    /// Look at the watched bytes, ahead of an instruction. True if one is not
+    /// what it was ahead of the one before.
+    fn observe(&mut self, watches: &[Watchpoint]) -> bool {
+        // Between the two stores of an `int` a watched variable is neither the
+        // old value nor the new: looked at once the last `sts` to it has run.
+        let flash = |at: u32| self.flash[(at & Self::PC_MASK) as usize];
+        let storing = flash(self.pc) & 0xFE0F == 0x9200;
+        if storing && watches.iter().any(|w| w.address == flash(self.pc + 1)) {
+            self.watched.pc = self.pc;
             return false;
         }
-        traps.hit(self.pc, self.sp, || self.interrupted_at.is_some())
+        let mut changed = false;
+        for (k, watch) in watches.iter().enumerate() {
+            let now = self.peek(watch.address) & watch.mask;
+            if let Some(seen) = self.watched.seen.get_mut(k) {
+                changed |= std::mem::replace(seen, now) != now;
+            }
+        }
+        self.watched.by = changed.then_some(self.watched.pc);
+        self.watched.pc = self.pc;
+        changed
+    }
+
+    /// Take the watched bytes as they are now for what has been seen of them:
+    /// after they are set, and after a stretch run with nowhere to stop.
+    pub fn sync_watches(&mut self, watches: &[Watchpoint]) {
+        let seen: Vec<u8> = watches.iter().map(|w| self.peek(w.address) & w.mask).collect();
+        let mut pins = C::Pins::default();
+        for watch in watches {
+            if let Some((port, 0)) = Self::port_register(watch.address) {
+                pins |= C::Pins::port(port, watch.mask);
+            }
+        }
+        self.watched = Watched { seen, pins, pc: self.pc, by: None };
+    }
+
+    /// Word address of the instruction before the last stop for a change.
+    pub fn changed_by(&self) -> Option<u32> {
+        self.watched.by
+    }
+
+    /// The port and register of one of `PINx` (0), `DDRx` (1) and `PORTx` (2).
+    fn port_register(address: u16) -> Option<(usize, u16)> {
+        let first = u16::from(C::FIRST_PORT);
+        let low = match (C::TINY, C::EXTENDED) {
+            (true, _) => first + 2,
+            (_, true) => 0x34,
+            _ => 0x2B,
+        };
+        if (first..=low).contains(&address) {
+            let at = address - first;
+            Some((usize::from(at / 3), at % 3))
+        } else if C::EXTENDED && (PINH..=PORTL).contains(&address) {
+            Some(Self::high_port_at(address))
+        } else {
+            None
+        }
+    }
+
+    /// A byte of RAM or of a port's registers, read without doing to the chip
+    /// what the program reading it would. Anything else reads 0 here.
+    fn peek(&self, address: u16) -> u8 {
+        match Self::port_register(address) {
+            Some((port, 0)) => self.pin_byte(port),
+            Some((port, 1)) => self.ddr.byte(port),
+            Some((port, _)) => self.port.byte(port),
+            None if address >= C::RAMSTART => {
+                self.data.as_ref().get(usize::from(address)).copied().unwrap_or(0)
+            }
+            None => 0,
+        }
+    }
+
+    /// What the EEPROM holds.
+    pub fn eeprom(&self) -> Vec<u8> {
+        self.eeprom.cells.as_ref().to_vec()
     }
 
     /// Let the program go on from an instruction it was stopped before.
