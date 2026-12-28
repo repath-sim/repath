@@ -6,7 +6,7 @@
  * description. Nothing is remembered between calls.
  */
 
-import { footprintOf } from '$lib/breadboard/footprints';
+import { footprintFor } from '$lib/breadboard/footprints';
 import { compileBreadboard, type Breadboard, type LegEnd } from '$lib/breadboard/lower';
 import { findMistakes, unreplaced, type BoardMistake } from '$lib/breadboard/mistakes';
 import { arrangeSchematic, generatedMismatch } from '$lib/breadboard/schematic';
@@ -482,12 +482,14 @@ export function editCircuit(circuit: Circuit, patch: Patch, { redraw = false }: 
 	if (faults.length > 0) throw new Refusal(faults);
 
 	const was = wire(before, []);
-	const moves = patch.jumpers !== undefined || Object.values(patch.parts ?? {}).some((change) => change?.holes !== undefined);
+	// Another regulator has other pins on the same three legs: what it is joined to stays, so it is placed again.
+	const other = opened.breadboard ? parts.filter((part) => legsMoved(circuit, part)).map((part) => part.name) : [];
+	const moves = other.length > 0 || patch.jumpers !== undefined || Object.values(patch.parts ?? {}).some((change) => change?.holes !== undefined);
 	if (was && !moves && signature(was) === signature(wired!)) {
 		return { text: inPlace(circuit, parts, patch.probes === undefined ? null : probes, run), notes: [] };
 	}
 	if (opened.breadboard) {
-		const text = replug(circuit, opened.breadboard, wired!, parts, patch, [...probes, ...currents], run);
+		const text = replug(circuit, opened.breadboard, wired!, parts, patch, other, [...probes, ...currents], run);
 		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text))] };
 	}
 	const drawing = opened.schematic;
@@ -517,6 +519,14 @@ function keptCurrents({ opened }: Circuit, parts: readonly PartIntent[]): string
 	});
 }
 
+/** Whether a part that is there has its pins on other legs with the values it has now. */
+function legsMoved({ parts }: Circuit, now: PartIntent): boolean {
+	const was = parts.find((part) => part.name === now.name);
+	if (!was || was.kind !== now.kind) return false;
+	const pins = (part: Pick<PartIntent, 'kind' | 'params'>) => footprintFor(part)?.legs.map((leg) => leg.pin).join();
+	return pins(was) !== pins(now);
+}
+
 /** Change what is joined on a board, moving as little as that takes. */
 function replug(
 	circuit: Circuit,
@@ -524,20 +534,23 @@ function replug(
 	wired: Wired,
 	parts: readonly PartIntent[],
 	patch: Patch,
+	other: readonly string[],
 	probes: string[],
 	run: Run
 ): string {
 	const names = new Map(circuit.parts.map((part) => [part.id, part.name]));
 	const holes = new Map<string, Record<string, string>>();
-	const lifted = new Set<string>();
-	const changed = new Set<string>();
+	const lifted = new Set<string>(other);
+	const changed = new Set<string>(other);
 	for (const [name, change] of Object.entries(patch.parts ?? {})) {
 		if (change?.pins !== undefined) changed.add(name);
 		if (change?.holes === undefined) continue;
 		// A leg given another hole moves alone, where the part bends that far. The part follows where it does not.
 		const given = Object.entries(change.holes ?? {}).filter((entry): entry is [string, string] => entry[1] !== null);
-		if (given.length > 0) holes.set(name, Object.fromEntries(given));
-		else lifted.add(name);
+		if (given.length > 0) {
+			holes.set(name, Object.fromEntries(given));
+			lifted.delete(name);
+		} else lifted.add(name);
 	}
 	const kept: Breadboard = {
 		...before,

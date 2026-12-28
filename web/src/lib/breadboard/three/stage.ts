@@ -465,9 +465,11 @@ export class Stage {
 			const { mesh } = part;
 			// Its vertices are where the scene has it: it is moved by how far it is from there.
 			const [from, to] = [part.piece.at.position, piece.at.position];
-			const before = mesh.position.y;
-			mesh.position.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-			if (mesh.position.y !== before) this.renderer.shadowMap.needsUpdate = true;
+			const by = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
+			// The run hands over a new piece each frame: only one that went somewhere needs the shadows again.
+			if (mesh.position.x === by[0] && mesh.position.y === by[1] && mesh.position.z === by[2]) continue;
+			mesh.position.set(...by);
+			this.renderer.shadowMap.needsUpdate = true;
 		}
 		for (const lens of this.lenses) {
 			const piece = look?.pieces.get(lens.item)?.get(lens.index) ?? lens.piece;

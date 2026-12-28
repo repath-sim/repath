@@ -11,7 +11,7 @@
 import type { Rect } from '../canvas/geometry';
 import type { Instance, Point, Rotation, Schematic } from '../schematic/model';
 import { COLUMNS, PITCH, holeOffset, railName, stripOf, terminalName, type Row } from './board';
-import { footprintOf, liesUnder, turnOf, type LatticeStep } from './footprints';
+import { footprintFor, footprintOf, type LatticeStep, liesUnder, turnOf } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { holderShape } from './modules';
 import { endPoint, holeAt, type Table } from './table';
@@ -177,7 +177,7 @@ export function bentPlacement(
 	leg: string,
 	to: Point
 ): Placement | null {
-	const footprint = footprintOf(instance.kind);
+	const footprint = footprintFor(instance);
 	if (footprint?.shape.kind !== 'flexible') return null;
 	const { minSpan, maxSpan } = footprint.shape;
 	const hole = holeAt(table, breadboard, to);
@@ -222,7 +222,7 @@ export function turnedPlacement(
 	placement: Placement,
 	instance: Instance
 ): Placement | null {
-	const footprint = footprintOf(instance.kind);
+	const footprint = footprintFor(instance);
 	if (!footprint) return null;
 	if (footprint.shape.kind === 'flexible') {
 		const [a, b] = footprint.legs.map((leg) => leg.name);

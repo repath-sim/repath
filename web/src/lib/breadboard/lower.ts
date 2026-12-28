@@ -28,7 +28,7 @@ import type { Connectivity } from '../schematic/nets';
 import type { Tie } from '../schematic/blocks';
 import { DEFAULT_FAMILY } from '../schematic/logic';
 import { HOLES, STRIPS, holePoint, parseHole, type Board } from './board';
-import { footprintOf, socketPrint, socketsOf } from './footprints';
+import { footprintFor, socketPrint, socketsOf } from './footprints';
 import { partOver } from './room';
 
 /** Where one leg's end is: in a hole on a board or a socket of the Uno, or in the air beside the board. */
@@ -138,7 +138,7 @@ export function lowerBreadboard(schematic: Schematic, breadboard: Breadboard): L
 
 	for (const placement of breadboard.placements) {
 		const part = parked.get(placement.part);
-		const footprint = part && footprintOf(part.kind);
+		const footprint = part && footprintFor(part);
 		if (!part || !footprint) continue;
 		const pins = definitionFor(part).pins;
 		for (const leg of footprint.legs) {

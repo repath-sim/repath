@@ -11,30 +11,24 @@ import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance, Point } from '../../../schematic/model';
 import { BAND_INK, resistorBands } from '../../bands';
 import * as bodies from '../../bodies';
+import { caseOf } from '../../cases';
 import { flangeOutline } from '../../bodies';
 import { BOARD_COLOURS, JUMPER_INK, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
 import { BATTERY_BODY, batterySnaps } from '../../table';
-import { rounded } from '../curve';
 import { INKS } from '../inks';
 import { MARK_INK, capacitorCode, digitLabel, label, markLabel, voltageGlyphs } from '../labels';
-import { SKIN, shadow, slab, turnTo, upright, type Piece, type Quat } from '../pieces';
+import { SKIN, shadow, slab, turnTo, upright, type Piece } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import { SHADOW_MARGIN } from './board';
+import { casePieces } from './cases';
 import { chipPieces } from './dip';
 import { displayPieces } from './display';
 import { pluggedPieces } from './holder';
 import { leadPath, plugPieces, wireTube } from './jumper';
-
-/** A leg's end in the scene: on its hole, or on the surface under an end in the air. */
-export interface LegPoint {
-	name: string;
-	at: Vec3;
-	/** Whether the end is in a hole or a socket. */
-	plugged: boolean;
-}
+import { INTO, LEG, along, facing, leg, mid, type LegPoint } from './legs';
 
 /** What a model needs besides its legs. */
 export interface PartSite {
@@ -47,9 +41,6 @@ export interface PartSite {
 	/** How far a case on three legs is leaned from its place over them. */
 	lean?: Point;
 }
-
-/** A part's leg, 0.6 mm wire, and how round its bends are. */
-const LEG = { radius: 0.3 * MM, sides: 7, bend: 0.8 * MM };
 
 /**
  * How near the middle of a hole a leg can pass before the sleeve in it is in
@@ -153,29 +144,7 @@ const CASE = { bevel: 1.5 * MM, rim: 0.7 * MM, proud: 0.12 * MM };
 export const SNAP = { length: 2.6 * MM, plus: 2.9 * MM, minus: 4 * MM };
 
 export { flangeOutline };
-
-/** A leg through some points, its bends rounded. Closed at its ends when one of them is seen. */
-const leg = (points: readonly Vec3[], capped = false): Piece => ({
-	shape: 'tube',
-	geometry: { path: rounded(points, LEG.bend), radius: LEG.radius, sides: LEG.sides, ...(capped ? { capped } : {}) },
-	at: { position: [0, 0, 0] },
-	material: 'metal',
-	colour: INKS.tin
-});
-
-const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-
-/** The way from one point to another over the table, as a unit step; along x for two at one place. */
-function along(a: Vec3, b: Vec3): { x: number; z: number; span: number } {
-	const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
-	return span > 1e-9 ? { x: (b[0] - a[0]) / span, z: (b[2] - a[2]) / span, span } : { x: 1, z: 0, span: 0 };
-}
-
-/** A turn about the vertical that takes the x axis to a direction over the table. */
-function facing(x: number, z: number): Quat {
-	const angle = Math.atan2(-z, x);
-	return [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
-}
+export type { LegPoint };
 
 /** How thick a resistor's body is at a distance from its middle. */
 function resistorRadius(offset: number): number {
@@ -224,9 +193,6 @@ function resistorBody(instance: Instance, centre: Vec3, direction: Vec3): Piece[
 	if (bands.tolerance) pieces.push(band(BAND_INK[bands.tolerance], length / 2 - BAND.first));
 	return pieces;
 }
-
-/** How far a leg goes into the body it holds, so the two meet with no gap. */
-const INTO = 0.4 * MM;
 
 /** A diode's body about a point, along a unit direction from its anode, and the band at its cathode. */
 function diodeBody(instance: Instance, centre: Vec3, direction: Vec3): Piece[] {
@@ -765,11 +731,13 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
+		case 'pmos':
 			// As the flat view writes it.
 			return to92(legs, instance.kind === 'temperature' ? String(instance.params.part) : instance.kind.toUpperCase(), site.lean);
 		case 'battery':
 			return battery(instance, legs, site);
 	}
+	if (caseOf(instance.kind)) return casePieces(instance, legs);
 	if (displayOf(instance.kind)) return displayPieces(instance, legs);
 	return dipOf(instance.kind) ? chipPieces(instance, legs) : pluggedPieces(instance, legs);
 }

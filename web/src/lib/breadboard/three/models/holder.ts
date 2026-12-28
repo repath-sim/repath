@@ -23,7 +23,7 @@ import { dialPieces } from './instruments';
 import { MODULE_STANDING } from './modules';
 import { MEGA_STANDING } from './mega';
 import { NANO_STANDING } from './nano';
-import type { LegPoint } from './parts';
+import type { LegPoint } from './legs';
 import type { Standing } from './soldered';
 import { UNO_STANDING } from './uno';
 

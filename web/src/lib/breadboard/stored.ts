@@ -9,7 +9,7 @@
 
 import type { Instance, Point, Rotation, Schematic } from '../schematic/model';
 import { parseHole, type Board } from './board';
-import { footprintOf, socketsOf } from './footprints';
+import { footprintFor, socketsOf } from './footprints';
 import type { Breadboard, Jumper, JumperColour, LegEnd, Placement } from './lower';
 
 export const JUMPER_COLOURS: readonly JumperColour[] = ['red', 'black', 'blue', 'green', 'yellow', 'orange', 'white'];
@@ -136,7 +136,7 @@ export function breadboardRefusal(schematic: Schematic, breadboard: Breadboard):
 	for (const placement of breadboard.placements) {
 		const part = instances.get(placement.part);
 		if (!part) return `A part on the breadboard is not in the circuit (${placement.part}).`;
-		const footprint = footprintOf(part.kind);
+		const footprint = footprintFor(part);
 		if (!footprint) return `${part.name} cannot go on a breadboard.`;
 		if (placed.has(part.id)) return `${part.name} is on the breadboard twice.`;
 		placed.add(part.id);

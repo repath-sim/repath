@@ -8,7 +8,9 @@
  */
 
 import type { Tool } from '../canvas/tool';
-import type { Point } from '../schematic/model';
+import type { Point, Schematic } from '../schematic/model';
+import { stripOf } from './board';
+import { legLabel, socketPrint } from './footprints';
 import type { Breadboard } from './lower';
 import { hoverAt, type Table } from './table';
 
@@ -18,6 +20,28 @@ export interface Hovered {
 	hole: string;
 	net: number | null;
 	screen: Point;
+}
+
+/**
+ * What a hole is called beside the pointer: a socket by its part, a hole by
+ * its strip, and the leg in it where a part has more than two, which are not
+ * told apart by looking: `c12 · 12 a-e · U1 1 (IN)`.
+ */
+export function holeTitle(schematic: Schematic, breadboard: Breadboard, { on, hole }: { on: string; hole: string }): string {
+	const holder = schematic.instances.find((i) => i.id === on);
+	if (holder) return `${holder.name} ${socketPrint(holder, hole)}`;
+	const strip = stripOf(hole);
+	const title = strip ? `${hole} · ${strip}` : hole;
+	for (const { part, legs } of breadboard.placements) {
+		const leg = Object.keys(legs).find((name) => {
+			const end = legs[name];
+			return 'on' in end && end.on === on && end.hole === hole;
+		});
+		if (leg === undefined) continue;
+		const instance = schematic.instances.find((i) => i.id === part);
+		return instance && Object.keys(legs).length > 2 ? `${title} · ${instance.name} ${legLabel(instance, leg)}` : title;
+	}
+	return title;
 }
 
 export interface HoverSource {

@@ -2,8 +2,8 @@
  * The run on the 3D board, from the same `LiveBoard` the flat view draws:
  * each hole tinted with its net's voltage, an LED's lens glowing by its
  * current or burnt, the Uno's own lights, addressable LEDs in their colours,
- * what each display shows, a digit's segments, and a push button's cap held
- * down.
+ * what each display shows, a digit's segments, a push button's cap held down
+ * and a switch's knob moved over, a blown fuse, and a buzzer's sound.
  *
  * Pure, as the scene is: what changes is given as pieces and plain numbers,
  * and the stage applies them to what it has drawn already, with no board made
@@ -14,16 +14,18 @@ import { voltageColour } from '../../schematic/animate';
 import type { Rect } from '../../canvas/geometry';
 import type { Painter } from '../../canvas/painter';
 import { boltAcross } from '../../schematic/burnout';
-import { SCREENS, drawFace, pixelsAt, screenKey } from '../../schematic/dynamic';
-import { ledColour, lightLevel } from '../../schematic/led';
+import { SCREENS, SOUND, drawFace, pixelsAt, screenKey } from '../../schematic/dynamic';
+import { FILAMENT, lampLevel, ledColour, lightLevel } from '../../schematic/led';
+import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
-import { facesOf, uprightOf, type LiveBoard } from '../draw';
+import { WAVES, WAVE_SWEEP, facesOf, uprightOf, type LiveBoard } from '../draw';
+import { atRest } from '../cases';
 import { BOARD_COLOURS, lampInk } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
 import type { Breadboard } from '../lower';
 import { LAMP_PROUD } from './models/display';
-import { SKIN, pieceTriangles, type Piece } from './pieces';
+import { SKIN, moved, pieceTriangles, type Piece, type SceneItem } from './pieces';
 import type { BoardScene } from './scene';
 import { MM, surfaceHeight, type Vec3 } from './space';
 
@@ -152,6 +154,37 @@ function crackOver(lamp: Lamp, shape: Piece): Piece {
 	};
 }
 
+/** Moves each cap of a part as far as it goes. */
+function move(item: SceneItem, change: (item: string, index: number, piece: Piece) => void): void {
+	item.pieces.forEach((piece, i) => {
+		if (piece.role === 'cap' && piece.travel) change(item.id, i, { ...moved(piece, piece.travel), travel: piece.travel });
+	});
+}
+
+/** The waves off both sides of a buzzer that sounds, the symbol's own, level with its top. */
+function soundWaves(pieces: readonly Piece[]): Piece[] {
+	const can = pieces.find((piece) => piece.shape === 'lathe');
+	if (can?.shape !== 'lathe') return [];
+	const [x, y, z] = can.at.position;
+	const top = y + Math.max(...can.geometry.profile.map((p) => p.y));
+	return WAVES.flatMap((radius) =>
+		[0, Math.PI].map((side): Piece => ({
+			shape: 'tube',
+			geometry: {
+				path: Array.from({ length: 9 }, (_, i): Vec3 => {
+					const angle = side + (i / 8 - 0.5) * WAVE_SWEEP;
+					return [x + radius * Math.cos(angle), top, z + radius * Math.sin(angle)];
+				}),
+				radius: 0.25 * MM,
+				sides: 5
+			},
+			at: { position: [0, 0, 0] },
+			material: 'mark',
+			colour: SOUND
+		}))
+	);
+}
+
 /** The run at one instant, as what the 3D board changes to show it. */
 export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, live: LiveBoard): LiveLook {
 	const look: LiveLook = { pieces: new Map(), holes: new Map(), glows: [], screens: [], extras: [], lit: new Map() };
@@ -181,6 +214,33 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 		const instance = instances.get(item.id);
 		if (!instance) continue;
 
+		if (item.kind === 'part' && (instance.kind === 'switch' || instance.kind === 'spdt')) {
+			// The board has the knob where a run starts: it is moved where a hand has put it since.
+			if (live.pressed.has(instance.id) === atRest(instance).thrown) continue;
+			move(item, change);
+			continue;
+		}
+
+		if (item.kind === 'part' && instance.kind === 'fuse') {
+			const burn = live.burnouts.get(instance.id);
+			if (!burn || live.time < burn.time) continue;
+			// Its element is gone, and what it left on the glass is not a lighting effect either.
+			move(item, change);
+			item.pieces.forEach((piece, i) => {
+				if (piece.role === 'lens') change(item.id, i, { ...piece, colour: BOARD_COLOURS.soot });
+			});
+			look.lit.set(instance.name, 0);
+			continue;
+		}
+
+		if (item.kind === 'part' && instance.kind === BUZZER_KIND) {
+			// Shown as on the flat board, and heard as on the schematic.
+			if (!toneAt(live.buzzers?.get(instance.name), live.time)) continue;
+			look.lit.set(`${instance.name}.sound`, 1);
+			look.extras.push(...soundWaves(item.pieces));
+			continue;
+		}
+
 		if (item.kind === 'part' && instance.kind === 'pushbutton') {
 			if (!live.pressed.has(instance.id)) continue;
 			item.pieces.forEach((piece, i) => {
@@ -191,7 +251,7 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
-		if (item.kind === 'part' && instance.kind === 'led') {
+		if (item.kind === 'part' && (instance.kind === 'led' || instance.kind === 'lamp')) {
 			const dome = item.pieces.find((piece) => piece.role === 'lens' && piece.shape === 'sphere');
 			const burn = live.burnouts.get(instance.id);
 			if (burn && live.time >= burn.time) {
@@ -203,10 +263,12 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 				look.lit.set(instance.name, 0);
 				continue;
 			}
-			const lit = live.showLight ? lightLevel(live.instanceCurrent.get(instance.id) ?? 0) : 0;
+			const current = live.instanceCurrent.get(instance.id) ?? 0;
+			const filament = instance.kind === 'lamp';
+			const lit = live.showLight ? (filament ? lampLevel(current, instance.params) : lightLevel(current)) : 0;
 			look.lit.set(instance.name, lit);
 			if (lit === 0) continue;
-			const { rgb } = ledColour(instance.params.colour);
+			const rgb = filament ? FILAMENT : ledColour(instance.params.colour).rgb;
 			const emissive = emissiveOf(rgb, lit);
 			item.pieces.forEach((piece, i) => {
 				if (piece.role === 'lens') change(item.id, i, { ...piece, emissive });

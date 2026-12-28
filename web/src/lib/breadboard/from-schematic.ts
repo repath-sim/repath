@@ -10,8 +10,7 @@
  * - a voltage source with a waveform: the signal generator, where it can give
  *   that signal exactly;
  * - a logic clock: the generator too, as a square wave between the two levels;
- * - a logic toggle: a changeover switch between the supply and 0 V, once there
- *   is one with legs;
+ * - a logic toggle: a changeover switch between the supply and 0 V;
  * - gates, inverters, buffers and flip-flops: units of 74 and 4000 series
  *   chips, several to a package, powered and with the spare inputs tied off;
  * - everything else: itself.
@@ -45,7 +44,7 @@ import {
 import { DEFAULT_FAMILY, logicFamily } from '../schematic/logic';
 import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } from '../schematic/nets';
 import { CONNECTIONS } from './convertible';
-import { footprintOf } from './footprints';
+import { footprintFor } from './footprints';
 import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, type Breadboard } from './lower';
 import { holderShape, lookOf } from './modules';
 import { MAX_BOARDS, layOut } from './place';
@@ -372,7 +371,7 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 			}
 		}
 		// Its two throws are on the rails: the level it starts at is the throw it starts on.
-		if (part.kind === 'toggle' && footprintOf('spdt')) {
+		if (part.kind === 'toggle') {
 			const start = part.params.state === 'high' ? 'closed' : 'open';
 			const lever = become(part, 'spdt', { ...defaultParams('spdt'), start });
 			instances.push(lever);
@@ -519,7 +518,7 @@ function missing({ instances, held }: Translation): string | null {
 	// By what is missing, with the names of what needs it: a name alone tells nobody what it is.
 	const kinds = new Map<string, string[]>();
 	for (const part of instances) {
-		if (footprintOf(part.kind) || holderShape(lookOf(part))) continue;
+		if (footprintFor(part) || holderShape(lookOf(part))) continue;
 		const gates = held.get(part.id);
 		const kind = gates ? part.kind.slice(CHIP_PREFIX.length) : definitionFor(part).label;
 		const of = kinds.get(kind) ?? [];
@@ -589,7 +588,7 @@ export function boardMismatch(schematic: Schematic, built: BuiltBoard): string |
 		if (!there || there.kind !== part.kind || there.name !== part.name || JSON.stringify(there.params) !== JSON.stringify(part.params)) {
 			return `part ${part.name}`;
 		}
-		if (footprintOf(part.kind) && !built.breadboard.placements.some((p) => p.part === part.id)) return `unplaced ${part.name}`;
+		if (footprintFor(part) && !built.breadboard.placements.some((p) => p.part === part.id)) return `unplaced ${part.name}`;
 	}
 
 	const lowered = lowerBreadboard(built.schematic, built.breadboard);

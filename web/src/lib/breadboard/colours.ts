@@ -55,7 +55,23 @@ export const BOARD_COLOURS = {
 	/** An LED of a display that is off, and one that has burnt, with the crack across it. */
 	lamp: '#666a72',
 	burntLamp: '#35271f',
-	crack: '#9aa1ac'
+	crack: '#9aa1ac',
+	/** Clear glass, the wire in it, and the same glass sooted over when a fuse has blown. */
+	bulb: '#cdd6dd',
+	/** The same glass as a solid thing: deeper, as every lens is. */
+	glassLens: '#5d6770',
+	filament: '#7d838d',
+	soot: '#4a4038',
+	/** What an inductor is wound with, and on. */
+	copper: '#b8703a',
+	ferrite: '#43464e',
+	/** A film trimmer: its case, the plates that stay, and its shaft. */
+	film: '#2f6fb0',
+	stator: '#7f8792',
+	brass: '#cfa84c',
+	/** The iron of a transformer, and the tape round its coil. */
+	iron: '#8c9199',
+	tape: '#d8b548'
 } as const;
 
 export const JUMPER_INK: Readonly<Record<JumperColour, string>> = {

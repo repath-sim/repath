@@ -12,10 +12,9 @@
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter, type Rect, type SceneItem, type SnapPoint, type Tool } from '$lib/canvas';
 	import { BOARD_LAYERS, drawTable, partBody, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
-	import { PITCH, stripOf } from '$lib/breadboard/board';
+	import { PITCH } from '$lib/breadboard/board';
 	import { jumperPath, onBoard, segmentDistance } from '$lib/breadboard/edit';
-	import { socketPrint } from '$lib/breadboard/footprints';
-	import type { Hovered } from '$lib/breadboard/hover';
+	import { holeTitle, type Hovered } from '$lib/breadboard/hover';
 	import { BoardRun } from '$lib/breadboard/liveboard.svelte';
 	import { endPoint, layTable } from '$lib/breadboard/table';
 	import { createBoardPlaceTool, createBoardTool, type BoardSource } from '$lib/breadboard/tools';
@@ -132,13 +131,10 @@
 	let hoverVolts = $state<string | null>(null);
 
 	const readout = $derived.by(() => {
-		if (!hovered || !compiled) return null;
-		const holder = app.schematic.instances.find((i) => i.id === hovered!.on);
-		const name = holder ? `${holder.name} ${socketPrint(holder, hovered.hole)}` : hovered.hole;
-		const strip = holder ? null : stripOf(hovered.hole);
+		if (!hovered || !compiled || !app.breadboard) return null;
 		const net = hovered.net === null ? null : compiled.compiled.connectivity.nets[hovered.net];
 		const label = net && net.pins.length > 0 ? netLabel(net, '') : t('Nothing connected');
-		return { title: strip ? `${name} · ${strip}` : name, net: label, x: hovered.screen.x, y: hovered.screen.y };
+		return { title: holeTitle(app.schematic, app.breadboard, hovered), net: label, x: hovered.screen.x, y: hovered.screen.y };
 	});
 
 	const source: BoardSource = {

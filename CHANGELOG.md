@@ -38,10 +38,30 @@ boards: `2/c12` is hole c12 of the second one.
 
 **A drawing with a logic clock can become a board**: the clock is the signal
 generator, as a square wave. The generator has a new "Delay" for a square, so
-it first rises when the clock did. A logic toggle becomes a changeover switch once
-that switch plugs into the board. A part that has no board shape is now said by
-kind, "Logic toggle (A, B)", not by its names alone.
+it first rises when the clock did. A logic toggle becomes a changeover switch
+between the supply and 0 V, in the position the toggle has. A part that has no
+board shape is now said by kind with its names, not by the names alone.
 ([#222](https://github.com/repath-sim/repath/pull/222))
+
+### 28 December 2026 — Switches, coils, regulators and more on the breadboard
+
+**Eleven more parts plug into the board**, each in a real package with the pins
+its data sheet gives: a slide switch and a changeover switch, an inductor, a
+trimmer capacitor, a small audio transformer, a fuse in its holder, an HC-49
+crystal, a filament lamp, a piezo buzzer, a P-channel MOSFET in a TO-92, and the
+78xx, 79xx and LM317 regulators in a TO-220.
+
+**They work while the circuit runs.** Click or tap a switch and its knob goes
+over; drag a trimmer to turn it. A lamp lights, a blown fuse is dark with its
+wire gone, and a buzzer sounds and shows it, in 3D and in the flat view.
+
+**A regulator says which pin is which.** A 7805, a 7905 and an LM317 have the
+same three legs in three different orders. The names are printed on the part, and
+the hole under the pointer names the leg in it. A leg that is not connected to
+anything inside its part is named if you wire to it.
+
+A drawing with one of these parts turns into a board too.
+([#223](https://github.com/repath-sim/repath/pull/223))
 
 ### 27 December 2026 — LED displays on the breadboard
 

@@ -11,7 +11,7 @@
 import type { Rect, Vec2 } from '../../canvas/geometry';
 import type { Schematic } from '../../schematic/model';
 import { STRIPS, holeOffset, stripOf } from '../board';
-import { footprintOf } from '../footprints';
+import { footprintFor } from '../footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd } from '../lower';
 import type { BoardPreview } from '../preview';
 import type { Table } from '../table';
@@ -109,7 +109,7 @@ function endHeightAt(input: GhostInput, point: Vec2, tip: Tip | null): number {
 function heldPart(input: GhostInput, part: NonNullable<BoardPreview['part']>): Piece[] {
 	const { breadboard } = input;
 	const table = part.table ?? input.table;
-	const footprint = footprintOf(part.instance.kind);
+	const footprint = footprintFor(part.instance);
 	if (!footprint) return [];
 	const legs: LegPoint[] = [];
 	for (const leg of footprint.legs) {

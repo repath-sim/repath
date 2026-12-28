@@ -15,7 +15,7 @@ import { INKS } from '../inks';
 import { MARK_INK, chipNameLabel } from '../labels';
 import { SKIN, moved, shadow, slab, turned, type Piece } from '../pieces';
 import { MM } from '../space';
-import type { LegPoint } from './parts';
+import type { LegPoint } from './legs';
 
 /** A leg: how thick the metal is, how wide above the shoulder and below it, where that is, and how long it is from there. */
 const PIN = { thick: 0.28 * MM, wide: 1.4 * MM, thin: 0.48 * MM, shoulder: 0.7 * MM, tip: 3.3 * MM };

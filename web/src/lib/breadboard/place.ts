@@ -2,7 +2,7 @@
  * Where the parts of a circuit go on an empty board, and the jumpers that join
  * them: a layout a person would make.
  *
- * It knows nothing of kinds of part, only what `footprintOf` says of a shape
+ * It knows nothing of kinds of part, only what `footprintFor` says of a shape
  * and `holderShape` of one that lies beside the board, so a new footprint is
  * laid out like any other.
  *
@@ -24,7 +24,7 @@ import { chipOf, definitionFor, type Instance, type Point, type Rotation, type S
 import { COLUMNS, HOLES, PITCH, holeOffset, stripOf, type Board } from './board';
 import { bodyOn, clash, covers, edges, type Body } from './bodies';
 import { turnStep } from './edit';
-import { footprintOf, type Footprint } from './footprints';
+import { footprintFor, type Footprint } from './footprints';
 import type { Jumper, JumperColour, LegEnd, Placement } from './lower';
 import { holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_BODY, endPoint, layTable } from './table';
@@ -419,15 +419,16 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 	schematic.instances.forEach((part, order) => {
 		const joined = chipOf(part.kind)?.joined ?? [];
 		const copper = (pin: string) => joined.find((list) => list.includes(pin))?.[0] ?? pin;
-		const footprint = footprintOf(part.kind);
+		const footprint = footprintFor(part);
 		if (footprint) {
 			const groups: Group[] = [];
 			const byCopper = new Map<string, Group>();
 			const groupOf = footprint.legs.map((leg, i) => {
-				const key = copper(leg.pin);
+				// A leg on no pin keeps its strip to itself.
+				const key = leg.pin ? copper(leg.pin) : `leg ${leg.name}`;
 				let group = byCopper.get(key);
 				if (!group) {
-					group = { net: netOf(part, leg.pin), legs: [] };
+					group = { net: leg.pin ? netOf(part, leg.pin) : `${part.id} ${leg.name}`, legs: [] };
 					byCopper.set(key, group);
 					groups.push(group);
 				}
