@@ -35,7 +35,7 @@ across for you when you place it.
 **A search for a part with no board shape says so**: "Not on a breadboard",
 with its name. In the flat view, jumpers go over a chip or a Nano and not under
 it, as they do in 3D.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#219](https://github.com/repath-sim/repath/pull/219))
 
 ---
 
