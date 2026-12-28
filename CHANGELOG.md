@@ -28,8 +28,10 @@ commands.
 
 **A schematic from `write_circuit` is laid out around what the parts join.** A
 chip stands among its parts with short wires to them, supplies are above and
-grounds below, and names replace wires only where a wire would not do. The names
-stay readable at the size a circuit opens at. The circuit itself is the same.
+grounds below, and names replace wires only where a wire would not do. A divider
+stands upright and an output runs to the right where nothing is harder to read
+for it. The names stay readable at the size a circuit opens at. The circuit
+itself is the same.
 ([#245](https://github.com/repath-sim/repath/pull/245))
 
 ### 28 December 2026 — The first Compile takes seconds

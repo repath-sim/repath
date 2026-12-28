@@ -146,7 +146,10 @@ read by the parser the inspector uses. A wrong unit is refused, as there.
 to those already there, so a chip is among its parts. Supplies are named at the
 pin that takes them, above; grounds hang below; a source that only feeds the
 rest stands on the left; a signal net is wired, and named only where its wire
-would not go or would cross too much. Boards stand on the
+would not go or would cross too much. A second try asks a resistor, capacitor,
+coil or diode to stand upright from a rail or to ground, and to lie along the
+signal otherwise, and it is taken only where no name, crossing, hidden word or
+shrinking is added by it. Boards stand on the
 left, drawn as `breadboard/schematic.ts` draws them. A circuit it cannot place,
 of more than eighty parts, with probes among them, or one whose drawing does not
 read back as the nets asked for, is drawn in rows of signal flow by that same

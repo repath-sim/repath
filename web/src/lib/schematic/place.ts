@@ -45,6 +45,8 @@ const GAP = 8;
 const STUB = 20;
 /** Beside a part, for a name on one of its pins. */
 const NAME_ROOM = 60;
+/** The two-ended parts with a way they are expected to stand. */
+const STOOD = ['resistor', 'capacitor', 'inductor', 'diode', 'led'];
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 const STEP: Readonly<Record<Direction, Point>> = { right: { x: 1, y: 0 }, left: { x: -1, y: 0 }, down: { x: 0, y: 1 }, up: { x: 0, y: -1 } };
@@ -132,15 +134,50 @@ export function placeSchematic(
 	if (crowded) return null;
 
 	// Two orders of placing: by what each part is joined to, and along the way of the signal.
-	let best: { drawing: Schematic; score: number } | null = null;
-	for (const bySignal of parts.length > MOST_FOR_BOTH ? [false] : [false, true]) {
-		const drawing = lay(schematic, connectivity, arrangement, bySignal);
-		// A drawing that does not say the netlist is not shown.
-		if (generatedMismatch(schematic, drawing, connectivity) !== null) continue;
-		const score = untidiness(drawing);
-		if (!best || score < best.score) best = { drawing, score };
+	const orders = parts.length > MOST_FOR_BOTH ? [false] : [false, true];
+	const ways = (upright: boolean, tried = orders) =>
+		tried.flatMap((bySignal) => {
+			const { drawing, askew } = lay(schematic, connectivity, arrangement, bySignal, upright);
+			// A drawing that does not say the netlist is not shown.
+			if (generatedMismatch(schematic, drawing, connectivity) !== null) return [];
+			return [{ drawing, askew, bySignal, score: untidiness(drawing) }];
+		});
+	const [plain] = ways(false).sort((a, b) => a.score - b.score);
+	if (!plain) return null;
+	// Then with the parts asked to stand as a textbook has them, which is taken only where nothing is the worse for it.
+	const was = measures(plain.drawing);
+	let best = plain;
+	for (const way of plain.askew > 0 ? ways(true, [plain.bySignal]) : []) {
+		if (way.askew > best.askew || (way.askew === best.askew && (best === plain || way.score >= best.score))) continue;
+		const is = measures(way.drawing);
+		// Wire may be a little longer: standing a part up often takes a bend.
+		const worse = (Object.keys(was) as Array<keyof typeof was>).some((key) => is[key] > (key === 'length' ? 1.25 * was[key] + 60 : was[key]));
+		if (!worse) best = way;
 	}
-	return best?.drawing ?? null;
+	return best.drawing;
+}
+
+/** What a reader counts against a drawing, each the less the better. */
+function measures({ instances, wires }: Schematic) {
+	const runs = wires.flatMap((w) => w.points.slice(1).map((to, i) => [w.points[i], to] as const));
+	const area = around([...instances.map(instanceBounds), ...runs.map(([a, b]) => box(a, b))]);
+	const tags = instances.filter((i) => i.kind === 'label').map(instanceBounds);
+	const parts = instances.filter((i) => i.kind !== 'label');
+	const texts = parts.filter((i) => i.kind !== 'ground').flatMap(print);
+	const bodies = parts.map(drawn);
+	const solid = [...bodies, ...texts];
+	const times = <T>(list: readonly T[], test: (item: T) => boolean) => list.filter(test).length;
+	const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
+	return {
+		labels: tags.length,
+		crossings: sum(runs.map(([a, b], i) => times(runs.slice(i + 1), ([c, d]) => cross(a, b, c, d)))),
+		hidden:
+			sum(runs.map(([a, b]) => times(solid, (there) => through(a, b, there)) + times(tags, (tag) => through(a, b, tag)))) +
+			sum(tags.map((tag, i) => times(solid, (there) => meet(tag, there, 0)) + times(tags.slice(i + 1), (other) => meet(tag, other, -1)))),
+		length: sum(runs.map(([a, b]) => distance(a, b))),
+		// How much it has to shrink to fit the page. One that fits at full size reads as well as any smaller one.
+		shrunk: Math.max((area.w + 100) / 700, (area.h + 100) / 420, 1)
+	};
 }
 
 const isBoard = (part: Instance) => chipOf(part.kind)?.board !== undefined;
@@ -174,6 +211,10 @@ function untidiness({ instances, wires }: Schematic): number {
 	return total + 600 * spread + (spread > 1.6 ? 1500 : 0);
 }
 
+/** Whether a point is on a run of wire. */
+const onRun = (p: Point, a: Point, b: Point) =>
+	p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y);
+
 /** Whether a level run and an upright one go through each other. */
 function cross(a: Point, b: Point, c: Point, d: Point): boolean {
 	const through = (p: Point, q: Point, r: Point, t: Point) =>
@@ -185,8 +226,9 @@ function lay(
 	schematic: Schematic,
 	connectivity: Connectivity,
 	{ names: given = new Map(), supplies: feeding = new Set() }: Pick<Arrangement, 'names' | 'supplies'>,
-	bySignal: boolean
-): Schematic {
+	bySignal: boolean,
+	upright: boolean
+): { drawing: Schematic; askew: number } {
 	const parts = schematic.instances.filter((part) => !isBoard(part));
 	const pinsOf = (part: Instance) => definitionFor(part).pins;
 	const netOf = (part: Instance, pin: PinDef) => connectivity.netOfPin.get(pinKey(part.id, pin.name)) ?? -1;
@@ -289,6 +331,22 @@ function lay(
 		}
 	}
 
+	/** How far along the signal each net is: that of the first part on it that the signal reaches. */
+	const reached = new Map([...on].map(([net, there]) => [net, Math.min(...there.map((part) => depth.get(part) ?? Infinity))]));
+	/**
+	 * How far a two-ended part is from how it reads, standing this way: upright from a
+	 * rail or to ground, and lying along the signal otherwise, the further end on the right.
+	 */
+	const askewness = (mine: ReturnType<typeof spots>): number => {
+		if (mine.length !== 2 || !STOOD.includes(mine[0].part.kind)) return 0;
+		if (mine.every((spot) => kindOf(spot.net) === 'signal')) {
+			const [a, b] = mine;
+			const [near, far] = reached.get(a.net)! <= reached.get(b.net)! ? [a, b] : [b, a];
+			return reached.get(near.net)! < reached.get(far.net)! && far.out !== 'right' ? 1 : 0;
+		}
+		return mine.filter(({ net, out }) => (kindOf(net) === 'ground' && out !== 'down') || (kindOf(net) === 'supply' && out !== 'up')).length;
+	};
+
 	const placed: Instance[] = [];
 	const filled: Box[] = column ? column.instances.map(instanceBounds) : [];
 	let bounds: Box | null = column ? around([...filled, ...column.wires.flatMap((w) => w.points.map((p) => box(p, p)))]) : null;
@@ -315,7 +373,7 @@ function lay(
 	const settle = (part: Instance) => {
 		/** How badly it sits here: long wires, wires that leave backwards, a drawing that grows. */
 		const cost = ({ spots: mine, outer }: ReturnType<typeof shape>, x: number, y: number): number => {
-			let total = 0;
+			let total = upright ? 150 * askewness(mine) : 0;
 			for (const spot of mine) {
 				const kind = kindOf(spot.net);
 				if (kind === 'ground') total += spot.out === 'down' ? 0 : spot.out === 'up' ? 250 : 40;
@@ -331,6 +389,8 @@ function lay(
 					if (STEP[spot.out].x * dx + STEP[spot.out].y * dy <= 0) d += 50;
 					if (STEP[q.out].x * -dx + STEP[q.out].y * -dy <= 0) d += 50;
 					if (dx !== 0 && dy !== 0) d += 20;
+					// A part stood upright is not reached round its own far side: a wire over the top and down reads as a loop.
+					if (upright && STOOD.includes(part.kind) && STEP[spot.out].y * dy < 0) d += 100;
 					// Pins on top of one another draw no wire at all, and read as nothing.
 					if (apart < 20) d += 80;
 					best = Math.min(best, d);
@@ -381,6 +441,8 @@ function lay(
 				}
 			}
 		}
+		// The first part has nothing to be near: only the way it stands is to be chosen.
+		if (upright && !bounds) for (const one of turned) consider(one, 0, 0);
 		if (!best && bounds) {
 			// Joined to nothing that is there yet: beside the drawing, or below it.
 			const { x: left, y: top, w, h } = bounds as Box;
@@ -465,6 +527,34 @@ function lay(
 			if (hides === 0) break;
 		}
 		return chosen.tag;
+	};
+
+	/** A name that hides nothing at the end of a stub from one of these points of its net, with the stub drawn. */
+	const standOff = (from: Point[], net: number, own: ReadonlySet<string>): Instance | null => {
+		const taken = placed.flatMap(spots);
+		// Not past the edges of the drawing: the whole of it would be shown smaller for one name.
+		const edges = around([...instances.map(instanceBounds), ...wires.flatMap((w) => w.points.map((p) => box(p, p)))]);
+		const inside = (b: Box) => b.x >= edges.x && b.y >= edges.y && b.x + b.w <= edges.x + edges.w && b.y + b.h <= edges.y + edges.h;
+		for (const reach of [2 * GRID, 3 * GRID]) {
+			for (const at of from) {
+				for (const side of ['up', 'down', 'right', 'left'] as const) {
+					const end = { x: at.x + STEP[side].x * reach, y: at.y + STEP[side].y * reach };
+					const stub = box(at, end);
+					// To touch another net's wire or pin is to join it, and to run along its own is not to stand off.
+					const clear =
+						!wires.some((w) => w.points.slice(1).some((p, i) => meet(stub, box(w.points[i], p), own.has(w.id) ? -1 : 0.5))) &&
+						!taken.some((spot) => spot.net !== net && meet(stub, box(spot.at, spot.at), 0.5)) &&
+						!solid.some((there) => through(at, end, there)) &&
+						!wires.some((w) => own.has(w.id) && w.points.slice(1).some((p, i) => onRun(end, w.points[i], p)));
+					if (!clear) continue;
+					const tag = label(end, side, net);
+					if (!inside(instanceBounds(tag)) || covered(tag, new Set()) > 0) continue;
+					wire([at, end]);
+					return tag;
+				}
+			}
+		}
+		return null;
 	};
 
 	for (const part of placed) {
@@ -618,10 +708,16 @@ function lay(
 				...spotsByX.flatMap((spot) => (['right', 'up', 'down', 'left'] as const).map((side) => label(spot.at, side, net)))
 			];
 			// Room or not, it is named.
-			instances.push(leastHiding([...tries, label(spotsByX[0].at, spotsByX[0].out, net)], own));
+			const beside = leastHiding([...tries, label(spotsByX[0].at, spotsByX[0].out, net)], own);
+			// Where the wire leaves no place for it, it is stood off the wire on a short one of its own.
+			const off = covered(beside, own) > 0 ? standOff([...along.map(({ point }) => point), ...spotsByX.map((spot) => spot.at)], net, own) : null;
+			instances.push(off ?? beside);
 		}
 	}
 
 	const settled = { ...schematic, instances, wires, groups: [] };
-	return { ...settled, wires: tidiedWires(settled, () => `${GENERATED}wire-${++serial}`) };
+	return {
+		drawing: { ...settled, wires: tidiedWires(settled, () => `${GENERATED}wire-${++serial}`) },
+		askew: placed.reduce((sum, part) => sum + askewness(spots(part)), 0)
+	};
 }

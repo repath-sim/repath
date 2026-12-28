@@ -153,7 +153,7 @@
 		},
 		"answer": {
 			"file": "flasher.repath",
-			"revision": "1d60431fe1dd",
+			"revision": "8a898ee27d49",
 			"checks": []
 		},
 		"drawn": {
@@ -165,8 +165,8 @@
 						"id": "part-V1",
 						"kind": "vsource",
 						"name": "V1",
-						"x": -280,
-						"y": 40,
+						"x": -180,
+						"y": -60,
 						"rotation": 0,
 						"params": {
 							"waveform": "dc",
@@ -183,9 +183,9 @@
 						"id": "part-R1",
 						"kind": "resistor",
 						"name": "R1",
-						"x": -100,
-						"y": 0,
-						"rotation": 0,
+						"x": -50,
+						"y": -70,
+						"rotation": 90,
 						"params": {
 							"resistance": 330,
 							"tolerance": 1,
@@ -211,9 +211,9 @@
 						"id": "part-R2",
 						"kind": "resistor",
 						"name": "R2",
-						"x": 160,
-						"y": 30,
-						"rotation": 180,
+						"x": 110,
+						"y": -40,
+						"rotation": 90,
 						"params": {
 							"resistance": 33000,
 							"tolerance": 1,
@@ -251,9 +251,9 @@
 						"id": "mark-2",
 						"kind": "label",
 						"name": "NET1",
-						"x": -130,
-						"y": 0,
-						"rotation": 180,
+						"x": -50,
+						"y": -100,
+						"rotation": 270,
 						"params": {
 							"net": "vcc"
 						}
@@ -262,9 +262,9 @@
 						"id": "mark-3",
 						"kind": "label",
 						"name": "NET4",
-						"x": 190,
-						"y": 30,
-						"rotation": 0,
+						"x": 110,
+						"y": -70,
+						"rotation": 270,
 						"params": {
 							"net": "vcc"
 						}
@@ -273,8 +273,8 @@
 						"id": "mark-4",
 						"kind": "label",
 						"name": "NET7",
-						"x": -280,
-						"y": 10,
+						"x": -180,
+						"y": -90,
 						"rotation": 270,
 						"params": {
 							"net": "vcc"
@@ -284,8 +284,8 @@
 						"id": "mark-5",
 						"kind": "ground",
 						"name": "GND2",
-						"x": -280,
-						"y": 80,
+						"x": -180,
+						"y": -20,
 						"rotation": 0,
 						"params": {}
 					}
@@ -308,7 +308,11 @@
 						"id": "wire-2",
 						"points": [
 							{
-								"x": -70,
+								"x": -50,
+								"y": -40
+							},
+							{
+								"x": -50,
 								"y": 0
 							},
 							{
@@ -325,8 +329,12 @@
 								"y": 30
 							},
 							{
-								"x": 130,
+								"x": 110,
 								"y": 30
+							},
+							{
+								"x": 110,
+								"y": -10
 							}
 						]
 					}
@@ -343,7 +351,7 @@
 		"tool": "edit_circuit",
 		"arguments": {
 			"file": "flasher.repath",
-			"revision": "1d60431fe1dd",
+			"revision": "8a898ee27d49",
 			"changes": {
 				"parts": {
 					"R3": {
