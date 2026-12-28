@@ -5,6 +5,7 @@ import { DEFAULT_DECODE, ROLES, type DecodeSettings, type Protocol, type Role } 
 import { suggest } from '$lib/decode/suggest';
 import { transcript } from '$lib/decode/transcript';
 import type { DigitalTransition } from '$lib/engine';
+import { levelSignal } from '$lib/schematic/netlist';
 import { pinKey } from '$lib/schematic/nets';
 import { netCalled, type Circuit } from './circuit';
 import { choices, type Fault } from './faults';
@@ -70,7 +71,7 @@ function parse(entry: string, at: string, faults: Fault[]) {
 export function planDecoding(circuit: Circuit, asked: readonly string[], faults: Fault[]): Planned[] {
 	const { compiled, nets, opened } = circuit;
 	const suggestions = suggest(opened.schematic.instances, compiled.connectivity);
-	const digital = (net: number | undefined) => (net === undefined ? undefined : compiled.names.get(net)?.digital);
+	const digital = (net: number | undefined) => (net === undefined ? undefined : levelSignal(compiled.names.get(net)));
 	/** `pin:<instance>:<leg>` as `U1.D13` and the net's signal. */
 	const fromHandle = (handle: string) => {
 		const key = handle.slice(4);
@@ -130,7 +131,7 @@ export function heardPins({ compiled }: Circuit, plan: readonly Planned[]): Set<
 	const serial = new Set(plan.flatMap(({ settings, lines }) => (settings.protocol === 'uart' ? Object.values(lines) : [])).map((l) => l.net));
 	return new Set(
 		compiled.connectivity.nets
-			.filter((_, net) => serial.has(compiled.names.get(net)?.digital ?? ''))
+			.filter((_, net) => serial.has(levelSignal(compiled.names.get(net)) ?? ''))
 			.flatMap((net) => net.pins.map(({ instance, pin }) => pinKey(instance.id, pin.name)))
 	);
 }
