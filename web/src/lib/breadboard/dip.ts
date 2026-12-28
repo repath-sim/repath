@@ -8,15 +8,22 @@
  */
 
 import { chipOf } from '../schematic/model';
+import { displayOf } from './displays';
 
-export interface Dip {
-	/** Its name for each leg, from pin 1. */
-	layout: readonly string[];
+/** Two rows of legs under a body: a chip, or a display. */
+export interface Package {
+	/** Each leg from pin 1, and the catalog pin it is. */
+	legs: ReadonlyArray<{ name: string; pin: string }>;
 	/** Between its two rows, in pitches: 3 or 6. */
 	rows: 3 | 6;
 	/** Its plastic, in millimetres: along its rows and across them. */
 	length: number;
 	width: number;
+}
+
+export interface Dip extends Package {
+	/** Its name for each leg, from pin 1. */
+	layout: readonly string[];
 }
 
 /** How long the plastic is for so many legs, and how wide where that is not the usual for its rows. */
@@ -41,5 +48,8 @@ export function dipOf(kind: string): Dip | null {
 	if (!chip || chip.board) return null;
 	const { layout, wide } = chip;
 	const [length, width = wide ? 13.7 : 6.35] = (wide ? WIDE : NARROW)[layout.length] ?? [(layout.length / 2) * 2.54];
-	return { layout, rows: wide ? 6 : 3, length, width };
+	return { layout, legs: layout.map((name) => ({ name, pin: name })), rows: wide ? 6 : 3, length, width };
 }
+
+/** The package of a chip or a display, or null for a part that has not two rows of legs. */
+export const packageOf = (kind: string): Package | null => displayOf(kind) ?? dipOf(kind);

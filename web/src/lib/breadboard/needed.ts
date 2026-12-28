@@ -8,7 +8,27 @@
  * catalog calls optional.
  */
 
+import { BARS, DIGITS, SEGMENTS } from '../schematic/led';
 import { analogTerminals, isPower, negativeSupply, positiveSupply, type ChipDef } from '../schematic/chips';
+
+/**
+ * The pins of a display that something has to be connected to. A digit nobody
+ * uses is left alone, and so is a bar with neither of its legs connected; the
+ * decimal point always can be. One with nothing at all connected needs its
+ * first LED.
+ */
+export function unlit(kind: string, open: (pin: string) => boolean): string[] {
+	if (kind === 'bargraph') {
+		const missing = BARS.flatMap((bar) => {
+			const [anode, cathode] = [`a${bar}`, `k${bar}`];
+			return open(anode) === open(cathode) ? [] : [open(anode) ? anode : cathode];
+		});
+		return BARS.every((bar) => open(`a${bar}`) && open(`k${bar}`)) ? ['a1', 'k1'] : missing;
+	}
+	const segments = SEGMENTS.filter((segment) => segment !== 'dp' && open(segment));
+	const commons = kind === 'display7' ? ['common'] : DIGITS.map((digit) => `d${digit}`);
+	return [...segments, ...(commons.every(open) ? [commons[0]] : [])];
+}
 
 /** The second supply of a driver, for its outputs. */
 const LOAD = 'VCC2';

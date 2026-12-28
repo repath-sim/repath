@@ -496,7 +496,7 @@ export class Stage {
 		this.showScreens(look?.screens ?? []);
 
 		const extras = look?.extras ?? [];
-		const key = extras.map((piece) => `${piece.shape}:${piece.at.position.join(',')}:${piece.shape === 'tube' ? piece.geometry.path[0].join(',') : ''}`).join('|');
+		const key = extras.map((piece) => `${piece.shape}:${piece.light ?? ''}:${piece.colour}:${piece.at.position.join(',')}:${piece.shape === 'tube' ? piece.geometry.path[0].join(',') : ''}`).join('|');
 		if (key !== this.extrasKey) {
 			this.extrasKey = key;
 			this.extras.clear();

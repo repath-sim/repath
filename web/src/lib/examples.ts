@@ -30,6 +30,8 @@ import {
 	VOLTMETER_SKETCH
 } from './example-sketches';
 import type { Analysis } from './format';
+import { PITCH, holeAtOffset, holeOffset } from './breadboard/board';
+import { footprintOf } from './breadboard/footprints';
 import type { Breadboard, JumperColour, LegEnd } from './breadboard/lower';
 
 export interface Example {
@@ -193,6 +195,33 @@ const OVER_D9_TO_SERVO: Point[] = [
 	{ x: -360, y: -60 },
 	{ x: 120, y: -60 }
 ];
+
+/** A 4511's segments a, b and c past the digit it drives, one lane inside the next. */
+const OVER_TO_SEGMENT_A: Point[] = [
+	{ x: 700, y: -72 },
+	{ x: 1140, y: -72 }
+];
+const OVER_TO_SEGMENT_B: Point[] = [
+	{ x: 720, y: -56 },
+	{ x: 1120, y: -56 }
+];
+const OVER_TO_SEGMENT_C: Point[] = [
+	{ x: 740, y: -40 },
+	{ x: 1100, y: -40 }
+];
+/** The first bit of a count past the power of a 4511, to its A. */
+const UNDER_TO_A: Point[] = [
+	{ x: 480, y: 380 },
+	{ x: 760, y: 380 }
+];
+
+/** The hole of every leg of a chip or a display, from the one of its first: its notch at the left. */
+function seated(kind: string, first: string): Record<string, string> {
+	const { legs, shape } = footprintOf(kind)!;
+	const from = holeOffset(first)!;
+	const at = shape.kind === 'rigid' ? shape.at : [];
+	return Object.fromEntries(legs.map(({ name }, i) => [name, holeAtOffset({ x: from.x + at[i].col * PITCH, y: from.y + at[i].row * PITCH })!]));
+}
 
 /** The holes of a board that plugs in, from its two rows and its first column. */
 function across(kind: string, top: string, bottom: string, column: number): Record<string, string> {
@@ -3507,6 +3536,111 @@ export const EXAMPLES: Example[] = [
 				[
 					['bottom+7', 'a10', 'red'],
 					['a16', 'bottom-12', 'black']
+				]
+			)
+	},
+	{
+		id: 'breadboard-counter',
+		name: 'Digit counter on a breadboard',
+		description:
+			'A 555 gives about two pulses a second. A 7490 counts them from 0 to 9, and a 4511 lights the segments of each digit. Each segment has its 330 Ω: the 4511 does not limit current. LT and BI are high and LE is low, so the 4511 shows what it reads.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{ kind: 'battery', name: 'BT1', x: 0, y: 0, params: { voltage: 5 } },
+					{ kind: 'ic:NE555', name: 'U1', x: 0, y: 0 },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 10e3, tolerance: 5 } },
+					{ kind: 'resistor', name: 'R2', x: 0, y: 0, params: { resistance: 330e3, tolerance: 5 } },
+					{ kind: 'capacitor', name: 'C1', x: 0, y: 0, params: { capacitance: 1e-6 } },
+					{ kind: 'capacitor', name: 'C2', x: 0, y: 0, params: { capacitance: 10e-9 } },
+					{ kind: 'ic:7490', name: 'U2', x: 0, y: 0 },
+					{ kind: 'ic:4511', name: 'U3', x: 0, y: 0 },
+					...['R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9'].map((name) => ({ kind: 'resistor', name, x: 0, y: 0, params: { resistance: 330, tolerance: 5 } })),
+					{ kind: 'display7', name: 'DS1', x: 0, y: 0 }
+				],
+				[]
+			),
+		// A strip takes a signal up or down and a jumper takes it along the board, in a row of its own: no two jumpers cross.
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					BT1: { plus: 'bottom+1', minus: 'bottom-2' },
+					U1: seated('ic:NE555', 'e3'),
+					R1: { a: 'top+2', b: 'i4' },
+					R2: { a: 'h4', b: 'h9' },
+					C1: { a: 'a9', b: 'bottom-6' },
+					C2: { a: 'j6', b: 'top-4' },
+					U2: seated('ic:7490', 'e17'),
+					U3: seated('ic:4511', 'e33'),
+					// a to g, in order.
+					R3: { a: 'h58', b: 'h53' },
+					R4: { a: 'i57', b: 'i54' },
+					R5: { a: 'f56', b: 'e56' },
+					R6: { a: 'f44', b: 'e44' },
+					R7: { a: 'f42', b: 'e42' },
+					R8: { a: 'i48', b: 'i51' },
+					R9: { a: 'j46', b: 'j50' },
+					DS1: seated('display7', 'c50')
+				},
+				[
+					// The rails along the top get theirs from the ones along the bottom.
+					['bottom+50', 'top+50', 'red'],
+					['bottom-49', 'top-49', 'black'],
+					// The 555.
+					['j3', 'top+1', 'red'],
+					['a3', 'bottom-1', 'black'],
+					['a6', 'bottom+4', 'red'],
+					['g5', 'g9', 'white'],
+					['f9', 'e9', 'white'],
+					['d4', 'd9', 'white'],
+					// Its pulses to the counter.
+					['b5', 'b12', 'orange'],
+					['e12', 'f12', 'orange'],
+					['g12', 'g17', 'orange'],
+					// The counter: QA clocks its other half.
+					['h19', 'h14', 'blue'],
+					['f14', 'e14', 'blue'],
+					['b14', 'b17', 'blue'],
+					['a18', 'bottom-14', 'black'],
+					['a19', 'bottom-15', 'black'],
+					['a21', 'bottom+16', 'red'],
+					['a22', 'bottom-17', 'black'],
+					['a23', 'bottom-18', 'black'],
+					['j21', 'top-16', 'black'],
+					// What it has counted, to the 4511: A, B, C and D.
+					['i19', 'i25', 'blue'],
+					['f25', 'e25', 'blue'],
+					['a25', 'a39', 'blue', UNDER_TO_A],
+					['g22', 'g27', 'green'],
+					['f27', 'e27', 'green'],
+					['d27', 'd33', 'green'],
+					['j23', 'j29', 'green'],
+					['f29', 'e29', 'green'],
+					['c29', 'c34', 'green'],
+					['h20', 'h31', 'green'],
+					['f31', 'e31', 'green'],
+					['b31', 'b38', 'green'],
+					// The 4511.
+					['j33', 'top+26', 'red'],
+					['a35', 'bottom+28', 'red'],
+					['a36', 'bottom+29', 'red'],
+					['a37', 'bottom-30', 'black'],
+					['a40', 'bottom-32', 'black'],
+					// Its outputs to the resistors: a to g, in order.
+					['j36', 'j58', 'yellow', OVER_TO_SEGMENT_A],
+					['j37', 'j57', 'yellow', OVER_TO_SEGMENT_B],
+					['j38', 'j56', 'yellow', OVER_TO_SEGMENT_C],
+					['g39', 'g44', 'yellow'],
+					['j40', 'j42', 'yellow'],
+					['h34', 'h48', 'yellow'],
+					['i35', 'i46', 'yellow'],
+					// What is left of the way to the digit.
+					['a56', 'a53', 'yellow'],
+					['a44', 'a51', 'yellow'],
+					['b42', 'b50', 'yellow'],
+					['a52', 'bottom-42', 'black']
 				]
 			)
 	},

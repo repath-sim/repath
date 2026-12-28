@@ -178,6 +178,8 @@ interface State {
 	/** The strips of each net that are one conductor already. */
 	linked: Map<string, string[]>;
 	bodies: Array<{ body: Body; box: Box }>;
+	/** The two ends of each part on wires of its own. */
+	leads: Array<[Point, Point]>;
 	wires: Wire[];
 	/** The last column anything is in, board by board. */
 	frontier: number[];
@@ -255,6 +257,12 @@ function meeting(a: Point, b: Point, c: Point, d: Point): number {
 	const axis = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? 'x' : 'y';
 	const shared = Math.min(Math.max(a[axis], b[axis]), Math.max(c[axis], d[axis])) - Math.max(Math.min(a[axis], b[axis]), Math.min(c[axis], d[axis]));
 	return shared > PITCH / 2 ? 4 : 0;
+}
+
+/** Whether a point is on a segment, its ends left out. */
+function within(p: Point, [a, b]: readonly [Point, Point]): boolean {
+	if (Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) > 1e-6) return false;
+	return (p.x - a.x) * (p.x - b.x) + (p.y - a.y) * (p.y - b.y) < -1e-6;
 }
 
 function pathMeetings(path: readonly Point[], wires: readonly Wire[]): number {
@@ -437,6 +445,7 @@ function layOnto(input: PlaceInput, count: number, start: number): Layout | { un
 		stripNet: new Map(),
 		linked: new Map(),
 		bodies: [],
+		leads: [],
 		wires: [],
 		frontier: boards.map(() => start - 1),
 		remaining: new Map()
@@ -760,10 +769,12 @@ function layOnto(input: PlaceInput, count: number, start: number): Layout | { un
 			}
 			for (const wire of state.wires) if (pathOver(wire.path, body)) cost += 40;
 		}
-		// Its own legs and leads over what is there already.
+		// Its own legs and leads over what is there already, and its legs under the leads of others.
 		const { shape } = item.footprint;
+		for (const lead of state.leads) for (const spot of spots) if (within(point(spot), lead)) cost += 40;
 		if (shape.kind === 'flexible' && item.part.kind !== 'battery') {
-			const leads = [point(spots[0]), point(spots[1])];
+			const leads: [Point, Point] = [point(spots[0]), point(spots[1])];
+			for (const key of state.used) if (within(point(lattice.byKey.get(key)!), leads)) cost += 40;
 			for (const other of state.bodies) if (pathOver(leads, other.body)) cost += 40;
 			cost += 2 * pathMeetings(leads, state.wires);
 		}
@@ -877,6 +888,7 @@ function layOnto(input: PlaceInput, count: number, start: number): Layout | { un
 			state.bodies.push({ body, box });
 			for (const spot of under(lattice, body, box)) if (!state.used.has(spot.key)) state.blocked.add(spot.key);
 		}
+		if (item.footprint.shape.kind === 'flexible' && item.part.kind !== 'battery') state.leads.push([point(spots[0]), point(spots[1])]);
 		placements.push({
 			part: item.part.id,
 			legs: Object.fromEntries(item.footprint.legs.map((leg, i) => [leg.name, hole(spots[i])])),

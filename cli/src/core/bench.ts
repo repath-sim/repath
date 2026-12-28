@@ -11,7 +11,7 @@
 
 import { holePoint, parseHole, PITCH, stripOf, STRIPS, type Board } from '$lib/breadboard/board';
 import { bodyOn, clash, covers, type Body } from '$lib/breadboard/bodies';
-import { dipOf } from '$lib/breadboard/dip';
+import { dipOf, packageOf } from '$lib/breadboard/dip';
 import { restingSteps } from '$lib/breadboard/edit';
 import { footprintOf, socketsOf } from '$lib/breadboard/footprints';
 import {
@@ -62,7 +62,8 @@ const isSocket = (end: End) => end.includes('.');
 const isBoard = ({ kind }: Instance) => Boolean(chipOf(kind)?.board);
 /** What takes the most room goes first. */
 const room = (instance: Instance) => (isBoard(instance) ? 2 : isChip(instance) ? 1 : 0);
-const isChip = ({ kind }: Instance) => dipOf(kind) !== null;
+/** A chip, or a display: two rows of legs across the channel. */
+const isChip = ({ kind }: Instance) => packageOf(kind) !== null;
 /** Columns left clear between two chips, for the parts and the jumpers between them. */
 const BETWEEN_CHIPS = 3;
 const within = (r: Rect, p: Point) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
