@@ -197,6 +197,22 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Brushed DC motor, from the rated voltage, no-load speed and currents of its datasheet',
 		keywords: ['dc motor', 'motor', 'fan', '130', 'brushed', 'gearmotor', 'rpm', 'h-bridge', 'actuator', 'flyback']
 	},
+	keypad: {
+		description: 'Matrix of 16 keys on 8 wires: a key joins its row and its column',
+		keywords: ['keypad', '4x4', 'membrane', 'matrix keypad', 'keyboard', 'keys', 'button', 'digits', 'code lock', '27899']
+	},
+	joystick: {
+		description: 'Thumb stick on two 10 kΩ tracks, with a push switch',
+		keywords: ['joystick', 'ky-023', 'ky023', 'thumbstick', 'analog stick', 'gamepad', 'ps2', 'axis', 'potentiometer', 'xy']
+	},
+	encoder: {
+		description: 'Endless knob: two contacts, a quarter step apart, 20 detents a turn, and a push switch',
+		keywords: ['rotary encoder', 'encoder', 'ky-040', 'ky040', 'ec11', 'knob', 'quadrature', 'dial', 'detent', 'incremental']
+	},
+	motion: {
+		description: 'Motion sensor: OUT is at 3.3 V for a set time after motion',
+		keywords: ['pir', 'hc-sr501', 'hcsr501', 'motion', 'movement', 'presence', 'infrared', 'pyroelectric', 'alarm', 'sensor']
+	},
 	ultrasonic: {
 		description: 'Ultrasonic distance sensor: 10 µs on TRIG, then 58 µs of ECHO for each cm, 2–400 cm',
 		keywords: ['hc-sr04', 'hcsr04', 'ultrasonic', 'sonar', 'distance', 'ping', 'range', 'sensor', 'echo', 'trigger']

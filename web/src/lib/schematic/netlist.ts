@@ -49,6 +49,7 @@ import {
 } from './temperature';
 import { BPW34, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, TEPT5600, GL5528, ldrResistance, luxOf, photodiodeIn, phototransistorBase } from './photo';
 import { THERMISTOR_KIND, thermistorCelsius, thermistorOf, thermistorResistance } from './thermistor';
+import { ENCODER_KIND, HAND_KINDS, handComponents, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { MOTOR_KIND, motorComponents } from './motor';
 import {
 	PIXEL_HIGH,
@@ -138,7 +139,16 @@ export interface NetNames {
 	 * other.
 	 */
 	readBack?: string;
+	/** `readBack`, once something writes it: a node with no defined level is not read. */
+	level?: string;
 }
+
+/**
+ * The logic signal that says what level a net is at, for whoever looks at it
+ * and drives nothing: a scope row, a decoder. On a mixed net that is what the
+ * inputs read, since a pin that is only reading puts nothing on `digital`.
+ */
+export const levelSignal = (names: NetNames | undefined): string | undefined => names?.level ?? names?.digital;
 
 export interface CompileResult {
 	/** JSON accepted by the engine. `null` when `errors` is non-empty. */
@@ -568,6 +578,7 @@ const NO_DC_PATH = new Set([
 	PIXELS_KIND,
 	DHT_KIND,
 	OLED_KIND,
+	...HAND_KINDS,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
@@ -2668,6 +2679,21 @@ function compileFresh(
 				components.push(...motorComponents(name, analogOf(instance, 'plus'), analogOf(instance, 'minus'), rating, load));
 				break;
 			}
+			case MOTION_KIND: {
+				const unpowered = chipUnpowered(instance, schematic, connectivity);
+				if (unpowered) {
+					unpoweredChips++;
+					warnings.push(later('{name} is not powered: {reason} It sees no motion.', { name, reason: unpowered }));
+					break;
+				}
+				components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
+				break;
+			}
+			case KEYPAD_KIND:
+			case JOYSTICK_KIND:
+			case ENCODER_KIND:
+				components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
+				break;
 			case ULTRASONIC_KIND: {
 				const unpowered = chipUnpowered(instance, schematic, connectivity);
 				if (unpowered) {
@@ -3298,6 +3324,7 @@ function compileFresh(
 				delay: 0,
 				...(pixelThresholds(net) ?? mcuThresholds(net))
 			});
+			entry.level = entry.readBack;
 		}
 	}
 

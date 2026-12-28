@@ -176,6 +176,11 @@ export class Editor3D {
 		return this.pick(at.screen)?.pick ?? null;
 	}
 
+	/** The part whose body is what is seen there, and the point of the table that spot of it is over. */
+	frontFor(at: PointAt): { part: string; at: Vec2 } | null {
+		return this.pick(at.screen)?.front ?? null;
+	}
+
 	private read(screen: Vec2): { point: Vec2; height: number } {
 		const ray = this.rig.ray(screen);
 		const input = this.host.input();

@@ -25,9 +25,55 @@ then. Each group's date is the day its last entry reached `main`.
 knobs and the output key work while the circuit runs, a DC sweep can turn each
 channel, and agents have it as `psu`.
 
+**It looks like one**, in the drawing and on the breadboard, flat and 3D: bright
+digits for volts and amperes, a green lamp for CV and a red one for CC, knobs
+turned to what you set, an output key that is lit when it is on, and red and
+black posts.
+
 **A breadboard gets a supply where a battery does not do.** A drawing with a
 3.3 V or a 7 V source, or with two supplies, now gets a bench supply in place
 of batteries that nobody sells.
+
+### 28 December 2026 — A trace replays what was done
+
+**A trace reads text back as text.** An I²C address of 0x26 replayed as the
+number 38, and a function generator set to a 50 Ω load replayed without it. A
+value or a name with several spaces in a row, such as a line of a sketch, keeps
+them.
+
+**Copy on a jumper into a socket of a module no longer empties the
+clipboard.** There is nothing to copy there, and a trace with that step did not
+replay. Cut still removes the jumper.
+
+### 28 December 2026 — Parts you work by hand: keypad, joystick, rotary encoder, motion sensor
+
+**Press, push, turn and move during a run**, on the part itself, in the drawing
+and on the breadboard, flat or 3D, with a mouse or a finger:
+
+- **Keypad (4×4).** Hold a key down. With the keypad selected, type it: `0` to
+  `9`, `A` to `D`, `*` and `#`.
+- **Joystick (KY-023).** Drag the stick; it goes back to the middle when you let
+  go. A click is its switch.
+- **Rotary encoder (KY-040).** Drag, or use the wheel: 20 detents a turn. A
+  click is its switch.
+- **Motion sensor (HC-SR501).** Click it: its output is high for the time you
+  set, with the repeat jumper at H or at L.
+
+The inspector has the same controls, larger. Each part can also work by itself
+at a time you set, so a circuit you share shows what it does. The contacts
+bounce, and you can turn that off.
+
+A new example, **Uno keypad on a breadboard**, prints each key on serial with no
+library.
+
+([#235](https://github.com/repath-sim/repath/pull/235))
+
+### 28 December 2026 — The logic row of an input pin moves
+
+**The logic row of a pin that reads shows what it reads.** A0 of the night light
+stayed at high-Z while its voltage rose and fell, because the row showed what
+the pin drives. The decoders read the same level, so a UART or I²C line that a
+source drives into a pin, or that comes through analog parts, is read too.
 
 ### 28 December 2026 — Your settings stay as you set them
 

@@ -11,6 +11,7 @@ import { untrack } from 'svelte';
 import { isActuatedAt, isClosedAt, isHighAt } from '../schematic/contacts';
 import { advance } from '../schematic/animate';
 import { prepareFlow } from '../schematic/flow';
+import { closedByHand } from '../schematic/hands';
 import { burnoutsById } from '../schematic/led';
 import { logicFamily } from '../schematic/logic';
 import { CONTACTS, SINGLE_CONTACTS } from '../schematic/model';
@@ -57,12 +58,13 @@ export class BoardRun {
 		if (!plan || !run || !board || app.analysis !== 'transient') return null;
 		const { context, paths } = plan;
 		const time = app.playbackTime;
+		const hands = app.handsAt(time);
 		const { flow: sampled, wall, multiple } = this.player.frame(context, run, {
 			time,
 			window: app.stopTime,
 			rate: app.playbackRate,
 			speed: typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1,
-			operated: operatedAt(app.schematic.instances, time, (id) => app.operationsOf(id)),
+			operated: operatedAt(app.schematic.instances, time, (id) => app.operationsOf(id), hands),
 			playing: app.playing,
 			clock: performance.now() / 1000,
 			burnouts: this.burnouts,
@@ -71,7 +73,7 @@ export class BoardRun {
 		const { animation } = this.player;
 		const scale = animation.scale ?? context.currentScale;
 		if (app.showCurrent && wall !== 0) advance(animation, sampled, scale, wall, multiple, paths.runs);
-		const closed = new Set<string>();
+		const closed = new Set(closedByHand(hands));
 		const pressed = new Set<string>();
 		for (const instance of app.schematic.instances) {
 			const flips = app.operationsOf(instance.id);
@@ -100,6 +102,7 @@ export class BoardRun {
 			buzzers: app.buzzerTracks,
 			meters: app.meterReadings,
 			pressed,
+			hands,
 			showVoltage: app.showVoltage,
 			showLight: app.showLight
 		};

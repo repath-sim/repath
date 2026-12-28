@@ -18,6 +18,7 @@ import { BOARD_COLOURS } from '../../colours';
 import { DHT_CASE_AT, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, type Cable } from '../../modules';
 import { slab, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP } from '../space';
+import { HAND_STANDING } from './hands';
 import { generator, meter, supply } from './instruments';
 import type { Standing } from './soldered';
 
@@ -135,6 +136,7 @@ function dht(): Standing[] {
 
 /** What stands on each kind of module. */
 export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
+	...HAND_STANDING,
 	[METER_KIND]: meter(),
 	[GENERATOR_KIND]: generator(),
 	[SUPPLY_KIND]: supply(1),

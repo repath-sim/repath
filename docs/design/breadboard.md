@@ -586,10 +586,19 @@ with no placement, and a jumper's end can be in one of its sockets.
   enlarged, and what a run shows (text, dots, the horn) is drawn there by the
   schematic's own code.
 - **Sockets** are named by pin, a pitch apart, along the edge nearest the board.
-- **Instruments:** the multimeter and the signal generator have a `casing` in
+- **Worked by hand:** a keypad, a joystick, an encoder and a motion sensor.
+  `schematic/hands.ts` says what controls each has, where they are on its symbol,
+  and what its contacts do from what was done to it and when.
+  `schematic/tools/grasp.ts` is the one gesture for the drawing, the flat board,
+  the 3D board and the inspector: each says only which control is under the
+  pointer. A value on a part that is not a control, light or temperature, is a
+  knob (`knobOf`).
+- **Instruments:** the multimeter, the signal generator and the bench supply have a `casing` in
   place of a circuit board, and 4 mm jacks 19 mm apart in place of a header.
   `table.jacks` has the height and the radius of each one's jacks: a jack is found
-  over the whole of its mouth. `dial` is what a setting turns, in both views.
+  over the whole of its mouth. `dial` is what a setting turns, in both views;
+  a supply has several, `knobs`, and `keys` that a setting lights. Its `posts` are
+  red and black in both views, and on its symbol.
 - **Place:** a row over the board, from its left, in the document's order. The
   Uno stays on the left and batteries below.
 - **Mistakes:** a module joins no nets of its own for "what powers this rail".

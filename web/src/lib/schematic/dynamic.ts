@@ -85,6 +85,8 @@ import { RGB_ROWS } from './symbols';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
+import { drawHandFace } from './hand-face';
+import { HAND_KINDS, type HandState } from './hands';
 import { SERVO_KIND, SERVO_START_ANGLE, hornPath, servoAt, type ServoFrame } from './servo';
 
 export interface DynamicView {
@@ -123,6 +125,10 @@ export interface DynamicView {
 	buzzers: ReadonlyMap<string, BuzzerTrack>;
 	/** Where each servo's horn was during the run, by name, oldest first. */
 	servos: ReadonlyMap<string, readonly ServoFrame[]>;
+	/** The modules that a hand works, by id. */
+	hands?: ReadonlyMap<string, HandState>;
+	/** How many times larger a module is drawn than its symbol, on a board. */
+	times?: number;
 	/** The colour symbols are drawn in, for what this layer draws of one. */
 	ink: string;
 	/**
@@ -259,7 +265,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 /** What a module shows of a run: all its face needs, on the schematic or beside a breadboard. */
 export type FaceView = Pick<
 	DynamicView,
-	'displays' | 'matrices' | 'oleds' | 'pixels' | 'servos' | 'meters' | 'time' | 'ink' | 'selection' | 'selectionColour'
+	'displays' | 'matrices' | 'oleds' | 'pixels' | 'servos' | 'meters' | 'hands' | 'times' | 'time' | 'ink' | 'selection' | 'selectionColour'
 >;
 
 /** What a module shows at the playback instant: a display's picture, a servo's horn. */
@@ -269,6 +275,7 @@ export function drawFace(painter: Painter, view: FaceView, instance: Instance): 
 	else if (instance.kind === OLED_KIND) drawOled(painter, view, instance);
 	else if (instance.kind === PIXELS_KIND) drawPixels(painter, view, instance);
 	else if (instance.kind === SERVO_KIND) drawServo(painter, view, instance);
+	else if (HAND_KINDS.has(instance.kind)) drawHandFace(painter, { hands: view.hands, ink: view.selection.has(instance.id) ? view.selectionColour : view.ink, touch: SOUND, times: view.times }, instance);
 	else if (INSTRUMENT_KINDS.has(instance.kind)) drawInstrumentScreen(painter, instance, view.meters?.get(instance.name));
 }
 

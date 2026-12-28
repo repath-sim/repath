@@ -9,8 +9,8 @@ use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
 use crate::element::{AcCtx, Element, Integration, NodeId, StampCtx, Tolerance};
 use crate::elements::semiconductor::TNOM;
 use crate::elements::{
-    BenchSupply, Capacitor, CurrentSource, Inductor, Resistor, SupplyCurrent, VoltageSource,
-    Waveform,
+    BenchSupply, Capacitor, Contact, CurrentSource, Inductor, Resistor, SupplyCurrent,
+    VoltageSource, Waveform,
 };
 use crate::linalg::LinearSystem;
 use serde::{Deserialize, Serialize};
@@ -408,7 +408,7 @@ impl Circuit {
         self.digital.state(net)
     }
 
-    /// Give a voltage source a new waveform in the middle of a run.
+    /// Give a voltage source or a contact a new waveform in the middle of a run.
     ///
     /// This is somebody's hand on a switch. The waveform a switch's actuator
     /// carries is written from the instant it is thrown, so the run keeps every
@@ -416,7 +416,7 @@ impl Circuit {
     /// what makes an operation an event in the circuit's life rather than a
     /// different circuit that has to be solved from the beginning.
     ///
-    /// Returns whether a source by that name was found.
+    /// Returns whether a source or a contact by that name was found.
     pub fn set_source_waveform(&mut self, name: &str, waveform: Waveform) -> bool {
         for element in &mut self.elements {
             if element.name() != name {
@@ -424,6 +424,10 @@ impl Circuit {
             }
             if let Some(source) = element.as_any_mut().downcast_mut::<VoltageSource>() {
                 source.waveform = waveform;
+                return true;
+            }
+            if let Some(contact) = element.as_any_mut().downcast_mut::<Contact>() {
+                contact.waveform = waveform;
                 return true;
             }
         }

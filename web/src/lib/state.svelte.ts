@@ -26,6 +26,7 @@ import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
 import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
+import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, HAND_KINDS, keptWork, movedBy, type HandState } from './schematic/hands';
 import { Acquisition, type DebugListener } from './acquire';
 import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading } from './meter';
 import { drivesSweep, INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
@@ -150,7 +151,7 @@ import {
 	paramValue
 } from './schematic/model';
 import { elbow, rerouteMoved, routeWire, type RouteBetween } from './schematic/route';
-import { compileSchematic, railWarningsBeyond, withoutInitialConditions, type CompileResult } from './schematic/netlist';
+import { compileSchematic, levelSignal, railWarningsBeyond, withoutInitialConditions, type CompileResult } from './schematic/netlist';
 import {
 	compileBreadboard,
 	holeKey,
@@ -440,6 +441,9 @@ const DEFAULT_STOP_TIME = 5e-3;
  * question, so what is worked out from it can be kept against it.
  */
 const NO_OPERATIONS: readonly number[] = Object.freeze([]);
+
+/** The shortest a key of a module is held, in seconds. */
+const TAP = 30e-3;
 
 const STANDARD_KEY = 'repath.symbols';
 /** Why a port name that would not fit inside the box's edge is refused. */
@@ -1449,7 +1453,7 @@ class AppState {
 				key,
 				netIndex,
 				analog: names?.analog,
-				digital: names?.digital,
+				digital: levelSignal(names),
 				// What someone called it, or failing that what it joins — anything but
 				// the name the compiler happened to give it.
 				label: named.get(key) ?? (net ? netLabel(net, signal) : signal),
@@ -1475,7 +1479,7 @@ class AppState {
 				terms,
 				netIndex: net ?? -1,
 				analog: names?.analog,
-				digital: names?.digital,
+				digital: levelSignal(names),
 				label: currentLabel(leads, this.schematic.instances),
 				colour: TRACE_COLOURS[(this.activeProbes.length + out.length) % TRACE_COLOURS.length]
 			});
@@ -2948,9 +2952,13 @@ class AppState {
 	 * Hand an operation at `at` to the running engine, and remember it for the
 	 * drawing. Returns false when there is no run to hand it to.
 	 */
-	private operateAt(instance: Instance, at: number): boolean {
+	private operateAt(instance: Instance, at: number, control = ''): boolean {
 		const acquiring = this.acquiring;
 		if (!acquiring || this.analysis !== 'transient') return false;
+		if (control) {
+			this.workAt(instance, at, control);
+			return true;
+		}
 		const all = [...(this.operations.get(instance.id) ?? []), at];
 		const flips = keptOperations(instance, all, this.capture?.earliest ?? 0);
 		if (flips.length < all.length) {
@@ -2970,13 +2978,58 @@ class AppState {
 		return true;
 	}
 
+	/** The same for one control of a module that has several: what it moves inside the part goes to the engine. */
+	private workAt(instance: Instance, at: number, control: string): void {
+		const acquiring = this.acquiring!;
+		const id = controlId(instance.id, control);
+		const before = this.operationsOf(id);
+		// A tap's release is kept a little after it: pressed again before that, it is let go first.
+		const all = [...before, Math.max(at, (before[before.length - 1] ?? -1) + 1e-3)];
+		const kept = keptWork(instance, control, all, this.capture?.earliest ?? 0);
+		if (kept.length < all.length) this.forgotten.set(id, this.operationCount(id) + 1 - kept.length);
+		this.operations = new Map(this.operations).set(id, kept);
+		const worked = this.workedOn(instance.id);
+		for (const key of movedBy(instance.kind, control)) {
+			const points = contactPoints(instance, key, worked);
+			// From the corner before now: a run never goes back for the rest.
+			const from = Math.max(points.findLastIndex(([t]) => t <= acquiring.time), 0);
+			const high = engineLevel(instance.kind);
+			acquiring.setWaveform(contactElement(instance.name, key), { type: 'pwl', points: points.slice(from).map(([t, v]) => [t, v * high]) });
+		}
+	}
+
+	/** What a hand has done to each control of a part during this run. */
+	workedOn(id: string): (control: string) => readonly number[] {
+		return (control) => this.operationsOf(controlId(id, control));
+	}
+
+	/** What a module worked by hand shows at an instant of the run. */
+	handAt(instance: Instance, time: number): HandState {
+		return handAt(instance, time, this.workedOn(instance.id), (control) => this.forgotten.get(controlId(instance.id, control)) ?? 0);
+	}
+
+	/** Every module worked by hand, as it is at an instant, by id. */
+	handsAt(time: number): Map<string, HandState> {
+		return new Map(this.schematic.instances.filter((i) => HAND_KINDS.has(i.kind)).map((i) => [i.id, this.handAt(i, time)]));
+	}
+
+	/**
+	 * Work a control of a module once, at the instant the sweep has reached: a
+	 * detent of an encoder, or something that moves before a motion sensor.
+	 */
+	work(id: string, control: string): void {
+		const instance = this.schematic.instances.find((i) => i.id === id);
+		if (!instance || !HAND_KINDS.has(instance.kind) || !this.operating || !this.acquiring) return;
+		this.operateAt(instance, this.acquiring.time, control);
+	}
+
 	/** Whether a push-button is being held down. */
 	get pressing(): boolean {
 		return this.held !== null;
 	}
 
 	/** The push-button being held down, and the instant of the run it went down at. */
-	private held: { id: string; at: number } | null = null;
+	private held: { id: string; at: number; control: string } | null = null;
 
 	/**
 	 * Push a push-button down. Its contacts move at the instant the sweep has
@@ -2984,13 +3037,16 @@ class AppState {
 	 *
 	 * Only while the sweep is moving. A stopped one has a single instant to offer,
 	 * and a press and a release at the same instant are no press at all.
+	 *
+	 * `control` says which, on a module with contacts of its own: a keypad's key.
 	 */
-	pressButton(id: string): void {
+	pressButton(id: string, control = ''): void {
 		const instance = this.schematic.instances.find((i) => i.id === id);
-		if (!instance || instance.kind !== 'pushbutton') return;
+		if (!instance || (control ? !contactKeys(instance.kind).includes(control) : instance.kind !== 'pushbutton')) return;
 		if (this.held || !this.operating || !this.acquiring) return;
 		const at = this.acquiring.time;
-		if (this.operateAt(instance, at)) this.held = { id, at };
+		if (!this.operateAt(instance, at, control)) return;
+		this.held = { id, at: control ? this.operationsOf(controlId(id, control)).at(-1)! : at, control };
 	}
 
 	/**
@@ -3010,7 +3066,9 @@ class AppState {
 		// A hundredth of the window: long enough to be seen on the scope, and never
 		// under the few microseconds the contact's own edges take.
 		const shortest = Math.max(this.stopTime / 100, 4e-6);
-		this.operateAt(instance, Math.max(this.acquiring.time, held.at + shortest));
+		// A key is read by a sketch that looks at each now and then, and a tap is over between two looks.
+		const least = held.control ? Math.max(shortest, TAP) : shortest;
+		this.operateAt(instance, Math.max(this.acquiring.time, held.at + least), held.control);
 	}
 
 	/** When a part was operated by hand during this run. */
@@ -4738,7 +4796,11 @@ class AppState {
 		if (this.selection.length === 0) return false;
 		const board = this.onBoard && !this.viewOnly ? this.boardCopy() : null;
 		const chosen = board?.chosen ?? new Set(this.selection);
-		if (chosen.size === 0) return false;
+		// A jumper into a socket of a board that stays is selected and cannot be
+		// carried: copying nothing would empty the clipboard and write down a
+		// copy that replays as none.
+		const uncarried = board && !board.group.jumpers.length && !this.schematic.instances.some((i) => chosen.has(i.id));
+		if (chosen.size === 0 || uncarried) return false;
 
 		this.clipboard = {
 			...(board ? { board: board.group } : {}),
@@ -4792,8 +4854,11 @@ class AppState {
 
 	/** Copy the selection and take it away: on a breadboard, the jumpers that were copied with it too. */
 	cutSelection(): boolean {
-		if (this.dragging || this.refuse() || !this.copySelection()) return false;
-		const carried = this.clipboard?.board?.jumpers ?? [];
+		if (this.dragging || this.refuse()) return false;
+		const copied = this.copySelection();
+		// A jumper that cannot be copied is still cut.
+		if (!copied && !(this.onBoard && !this.selectedBoard && this.selection.length > 0)) return false;
+		const carried = copied ? (this.clipboard?.board?.jumpers ?? []) : [];
 		if (this.onBoard && !this.selectedBoard) this.selection = [...new Set([...this.selection, ...carried.map((j) => j.id)])];
 		this.deleteSelection();
 		return true;
@@ -6259,7 +6324,7 @@ class AppState {
 	/** The digital signal of the net a probe handle names, if it has one. */
 	signalOfProbe(key: string): string | undefined {
 		const net = this.netForProbe(key);
-		return net === undefined ? undefined : this.compiled.names.get(net)?.digital;
+		return net === undefined ? undefined : levelSignal(this.compiled.names.get(net));
 	}
 
 	/** Put the nets of these probe handles on the scope, those that are not on it, as one step. */

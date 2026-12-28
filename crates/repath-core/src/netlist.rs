@@ -20,9 +20,9 @@ use crate::digital::{
 use crate::element::NodeId;
 use crate::elements::semiconductor::TNOM;
 use crate::elements::{
-    BenchSupply, Bjt, BjtModel, Capacitor, Cccs, Ccvs, CurrentSource, Diode, DiodeModel, Fuse,
-    Inductor, Mosfet, MosfetModel, OpAmp, OpAmpModel, Resistor, Supply, SupplyCurrent, Switch,
-    SwitchModel, Transformer, Vccs, Vcvs, VoltageSource, Waveform,
+    BenchSupply, Bjt, BjtModel, Capacitor, Cccs, Ccvs, Contact, CurrentSource, Diode, DiodeModel,
+    Fuse, Inductor, Mosfet, MosfetModel, OpAmp, OpAmpModel, Resistor, Supply, SupplyCurrent,
+    Switch, SwitchModel, Transformer, Vccs, Vcvs, VoltageSource, Waveform,
 };
 use crate::i2c::{self, LcdModule, Ssd1306, Target};
 use crate::servo::Servo;
@@ -313,6 +313,8 @@ pub enum Component {
         #[serde(default)]
         model: SwitchModel,
     },
+    /// A contact worked by hand: open where the waveform is 0, closed where it is 1.
+    Contact { name: String, a: String, b: String, waveform: Waveform, r_on: f64, r_off: f64 },
     Vcvs {
         name: String,
         plus: String,
@@ -395,6 +397,7 @@ impl Component {
             Component::Bjt { .. } => "a bipolar transistor",
             Component::OpAmp { .. } => "an op-amp",
             Component::Switch { .. } => "a switch",
+            Component::Contact { .. } => "a contact",
             Component::Vcvs { .. } => "a voltage-controlled voltage source",
             Component::Vccs { .. } => "a voltage-controlled current source",
             Component::Cccs { .. } => "a current-controlled current source",
@@ -418,6 +421,7 @@ impl Component {
             | Component::Bjt { name, .. }
             | Component::OpAmp { name, .. }
             | Component::Switch { name, .. }
+            | Component::Contact { name, .. }
             | Component::Vcvs { name, .. }
             | Component::Vccs { name, .. }
             | Component::Cccs { name, .. }
@@ -1108,6 +1112,10 @@ impl Netlist {
                 let (a, b) = (self.node(c, a), self.node(c, b));
                 let (cp, cm) = (self.node(c, control_plus), self.node(c, control_minus));
                 c.add(Box::new(Switch::new(name, a, b, cp, cm, *model)));
+            }
+            Component::Contact { name, a, b, waveform, r_on, r_off } => {
+                let (a, b) = (self.node(c, a), self.node(c, b));
+                c.add(Box::new(Contact::new(name, a, b, waveform.clone(), *r_on, *r_off)));
             }
             Component::Vcvs { name, plus, minus, control_plus, control_minus, gain } => {
                 let (p, m) = (self.node(c, plus), self.node(c, minus));

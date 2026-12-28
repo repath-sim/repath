@@ -36,6 +36,7 @@
 	import { prepareFlow, sampleIndexAt } from '$lib/schematic/flow';
 	import { logicFamily } from '$lib/schematic/logic';
 	import { burnoutsById } from '$lib/schematic/led';
+	import { closedByHand, LIVE_HANDS } from '$lib/schematic/hands';
 	import { SERVO_KIND } from '$lib/schematic/servo';
 	import { CONTACTS, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
 	import { groupLabelBox, groupLabelSize, placeGroups } from '$lib/schematic/groups';
@@ -370,7 +371,7 @@
 			}
 			// A servo's horn turns with the run, so it is drawn on the live layer
 			// while there is one, and the symbol here goes without it.
-			if (instance.kind === SERVO_KIND) {
+			if (instance.kind === SERVO_KIND || LIVE_HANDS.has(instance.kind)) {
 				if (time === null) continue;
 				seen.add(instance.id);
 				if (switchStates.get(instance.id) !== true) {
@@ -621,18 +622,19 @@
 			// whole view on them meant switching them off hid that too.
 			const run = app.result;
 			if (context && run && app.analysis === 'transient' && app.live) {
+				const hands = app.handsAt(app.playbackTime);
 				const { flow: frame, index, wall, multiple, burnt } = player.frame(context, run, {
 					time: app.playbackTime,
 					window: app.stopTime,
 					rate: app.playbackRate,
 					speed: typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1,
-					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id)),
+					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id), hands),
 					playing: app.playing,
 					clock: performance.now() / 1000,
 					burnouts: burnoutMap,
 					quiet: !app.showLight || stillness.matches
 				});
-				const closed = closedSwitchesAt(app.playbackTime);
+				const closed = new Set([...closedSwitchesAt(app.playbackTime), ...closedByHand(hands)]);
 				dynamicView = {
 					schematic: app.schematic,
 					frame,
@@ -652,6 +654,7 @@
 					displays: app.lcdHistory,
 					matrices: app.matrixHistory,
 					oleds: app.oledHistory,
+					hands,
 					pixels: app.pixelHistory,
 					buzzers: app.buzzerTracks,
 					servos: app.servoHistory,
