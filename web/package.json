@@ -4,7 +4,7 @@
 	"version": "0.7.0",
 	"type": "module",
 	"scripts": {
-		"wasm": "wasm-pack build ../crates/repath-wasm --release --target web --out-dir ../../web/src/lib/wasm --out-name repath",
+		"wasm": "node scripts/wasm.mjs",
 		"avr": "node scripts/copy-avr.mjs",
 		"predev": "npm run avr -- development",
 		"dev": "vite dev",
