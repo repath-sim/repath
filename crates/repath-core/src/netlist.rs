@@ -20,9 +20,9 @@ use crate::digital::{
 use crate::element::NodeId;
 use crate::elements::semiconductor::TNOM;
 use crate::elements::{
-    Bjt, BjtModel, Capacitor, Cccs, Ccvs, CurrentSource, Diode, DiodeModel, Fuse, Inductor, Mosfet,
-    MosfetModel, OpAmp, OpAmpModel, Resistor, Supply, SupplyCurrent, Switch, SwitchModel,
-    Transformer, Vccs, Vcvs, VoltageSource, Waveform,
+    BenchSupply, Bjt, BjtModel, Capacitor, Cccs, Ccvs, CurrentSource, Diode, DiodeModel, Fuse,
+    Inductor, Mosfet, MosfetModel, OpAmp, OpAmpModel, Resistor, Supply, SupplyCurrent, Switch,
+    SwitchModel, Transformer, Vccs, Vcvs, VoltageSource, Waveform,
 };
 use crate::i2c::{self, LcdModule, Ssd1306, Target};
 use crate::servo::Servo;
@@ -210,6 +210,17 @@ pub enum Component {
         #[serde(default)]
         ac_phase: f64,
     },
+    /// A bench power supply. See `elements::BenchSupply`.
+    BenchSupply {
+        name: String,
+        plus: String,
+        minus: String,
+        voltage: f64,
+        /// In amperes.
+        limit: f64,
+        #[serde(default = "yes")]
+        on: bool,
+    },
     CurrentSource {
         name: String,
         plus: String,
@@ -377,6 +388,7 @@ impl Component {
             Component::Fuse { .. } => "a fuse",
             Component::VoltageSource { .. } => "a voltage source",
             Component::CurrentSource { .. } => "a current source",
+            Component::BenchSupply { .. } => "a bench supply",
             Component::SupplyCurrent { .. } => "a supply current",
             Component::Diode { .. } => "a diode",
             Component::Mosfet { .. } => "a MOSFET",
@@ -399,6 +411,7 @@ impl Component {
             | Component::Fuse { name, .. }
             | Component::VoltageSource { name, .. }
             | Component::CurrentSource { name, .. }
+            | Component::BenchSupply { name, .. }
             | Component::SupplyCurrent { name, .. }
             | Component::Diode { name, .. }
             | Component::Mosfet { name, .. }
@@ -423,6 +436,10 @@ pub struct ProgrammingSpec {
     pub load_window: f64,
     /// A net of its own, for the device to wake itself with.
     pub timer: String,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn one() -> usize {
@@ -994,6 +1011,10 @@ impl Netlist {
                 source.ac_magnitude = *ac_magnitude;
                 source.ac_phase = *ac_phase;
                 c.add(Box::new(source));
+            }
+            Component::BenchSupply { name, plus, minus, voltage, limit, on } => {
+                let (p, m) = (self.node(c, plus), self.node(c, minus));
+                c.add(Box::new(BenchSupply::new(name, p, m, *voltage, *limit, *on)));
             }
             Component::CurrentSource { name, plus, minus, waveform, ac_magnitude, ac_phase } => {
                 let (p, m) = (self.node(c, plus), self.node(c, minus));

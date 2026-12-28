@@ -9,7 +9,8 @@ use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
 use crate::element::{AcCtx, Element, Integration, NodeId, StampCtx, Tolerance};
 use crate::elements::semiconductor::TNOM;
 use crate::elements::{
-    Capacitor, CurrentSource, Inductor, Resistor, SupplyCurrent, VoltageSource, Waveform,
+    BenchSupply, Capacitor, CurrentSource, Inductor, Resistor, SupplyCurrent, VoltageSource,
+    Waveform,
 };
 use crate::linalg::LinearSystem;
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,12 @@ pub enum Retune {
     Generator(Waveform),
     /// What a supply current draws. Zero is a value: a motor with no load.
     Current(f64),
+    /// The knobs and the output key of a bench supply.
+    BenchSupply {
+        voltage: f64,
+        limit: f64,
+        on: bool,
+    },
 }
 
 /// A retune waiting for the run to reach its instant.
@@ -437,6 +444,13 @@ impl Circuit {
         if let Some(source) = any.downcast_mut::<CurrentSource>() {
             return Some(std::mem::replace(&mut source.waveform, waveform));
         }
+        // The voltage knob of a bench supply, which stops at zero.
+        if let (Some(supply), Waveform::Dc { value }) =
+            (any.downcast_mut::<BenchSupply>(), waveform)
+        {
+            let was = std::mem::replace(&mut supply.voltage, value.max(0.0));
+            return Some(Waveform::Dc { value: was });
+        }
         None
     }
 
@@ -466,6 +480,7 @@ impl Circuit {
             Retune::Waveform(_) => any.is::<VoltageSource>() || any.is::<CurrentSource>(),
             Retune::Generator(_) => any.is::<VoltageSource>(),
             Retune::Current(_) => any.is::<SupplyCurrent>(),
+            Retune::BenchSupply { .. } => any.is::<BenchSupply>(),
         };
         let valid = match &change {
             Retune::Resistance(v) | Retune::Capacitance(v) | Retune::Inductance(v) => {
@@ -473,6 +488,9 @@ impl Circuit {
             }
             Retune::Waveform(_) | Retune::Generator(_) => true,
             Retune::Current(i) => i.is_finite() && *i >= 0.0,
+            Retune::BenchSupply { voltage, limit, .. } => {
+                voltage.is_finite() && *voltage >= 0.0 && limit.is_finite() && *limit >= 0.0
+            }
         };
         if !fits || !valid || !at.is_finite() {
             return false;
@@ -567,6 +585,11 @@ impl Circuit {
                 Retune::Current(i) => {
                     if let Some(draw) = any.downcast_mut::<SupplyCurrent>() {
                         draw.current = i;
+                    }
+                }
+                Retune::BenchSupply { voltage, limit, on } => {
+                    if let Some(supply) = any.downcast_mut::<BenchSupply>() {
+                        (supply.voltage, supply.limit, supply.on) = (voltage, limit, on);
                     }
                 }
             }
