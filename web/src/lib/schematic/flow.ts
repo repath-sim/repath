@@ -34,7 +34,7 @@ import {
 	type Schematic
 } from './model';
 import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
-import { BARS, DIGITS, SEGMENTS } from './led';
+import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './led';
 import { CURRENT_FLOOR } from './animate';
 import { MOTOR_KIND, isSpeed } from './motor';
 import { LineIndex, type Connectivity } from './nets';
@@ -61,6 +61,11 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	capacitor: [['a', -1], ['b', 1]],
 	inductor: [['a', -1], ['b', 1]],
 	varcap: [['a', -1], ['b', 1]],
+	ldr: [['a', -1], ['b', 1]],
+	thermistor: [['a', -1], ['b', 1]],
+	photodiode: [['anode', -1], ['cathode', 1]],
+	// What light gives the base comes in at the collector too.
+	phototransistor: [['collector', -1], ['emitter', -1, ':e'], ['collector', -1, ':light']],
 	fuse: [['a', -1], ['b', 1]],
 	// Each winding carries its own current: the primary under the plain name and
 	// the secondary as `:s`, each into its dotted end and out of the other.
@@ -147,6 +152,13 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		['in', -1, ':q'],
 		['com', 1, ':q']
 	],
+	[RGB_KIND]: RGB_CHANNELS.flatMap(({ key }) => {
+		const element = rgbElement('', key) || undefined;
+		return [
+			[key, -1, element],
+			['common', 1, element]
+		] as Array<[pin: string, sign: number, series?: string]>;
+	}),
 	// Eight diodes in one package: every segment drains its own net, and all eight
 	// of them come back through the common pin, which is why it appears once per
 	// segment rather than once.
@@ -180,7 +192,7 @@ type FlowEntry = [pin: string, sign: number, series?: string];
 export function flowOf(kind: string, params: Record<string, unknown> = {}): FlowEntry[] | undefined {
 	const flow = PIN_FLOW[kind];
 	if (!flow) return undefined;
-	if ((kind === 'display7' || kind === 'display7x4') && params.polarity === 'anode') {
+	if ((kind === 'display7' || kind === 'display7x4' || kind === RGB_KIND) && params.polarity === 'anode') {
 		return flow.map(([pin, sign, series]) => [pin, -sign, series]);
 	}
 	if (kind === 'regulator' && /^79/.test(String(params.part ?? '7805'))) {
@@ -214,7 +226,8 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	// Segments to a common pin, inside a box: a line through it would show one
 	// segment's current as though it were the digit's.
 	display7: [],
-	display7x4: []
+	display7x4: [],
+	[RGB_KIND]: []
 };
 
 /**
@@ -414,6 +427,12 @@ export function prepareFlow(
 			for (const [i, bar] of BARS.entries()) {
 				const at = elementByName.get(i === 0 ? instance.name : `${instance.name}:${bar}`);
 				if (at !== undefined) segmentElement.set(`${instance.id}:${bar}`, at);
+			}
+		}
+		if (instance.kind === RGB_KIND) {
+			for (const { key } of RGB_CHANNELS) {
+				const at = elementByName.get(rgbElement(instance.name, key));
+				if (at !== undefined) segmentElement.set(`${instance.id}:${key}`, at);
 			}
 		}
 		if (instance.kind === 'display7x4') {

@@ -30,6 +30,46 @@ zooming in.
 
 ([#PR](https://github.com/repath-sim/repath/pull/PR))
 
+### 28 December 2026 — Make a breadboard refuses less
+
+**"Make a breadboard" no longer says that the result does not match the
+schematic** of circuits it can make: with a fuse, a display or a buzzer whose
+leg on 0 V had no hole left for its jumper, with a 4-input gate, with three pins
+of a plugged-in Nano on one net, or with a supply on a pin of an Arduino that
+holds another voltage. The NC legs of a chip get no jumper any more.
+
+### 28 December 2026 — Light and heat: photoresistor, thermistor, phototransistor, photodiode, RGB LED
+
+**Set the light on a part, and turn it during a run.** The photoresistor
+(GL5528), the phototransistor (TEPT5600) and the photodiode (BPW34) each have a
+knob in lux, from a hundredth of a lux to 100 klx, with the same turn for each
+decade: drag it on the part, use the wheel, or type `10k` in the inspector. The
+inspector shows the resistance or the current that light gives.
+
+**An NTC thermistor** as the MF52 of the Arduino kits (10 kΩ, B 3950), as two of
+Vishay's by the curve of their datasheet, or by the R25 and B you type. It is at
+a temperature of its own, on a knob, or at that of the circuit.
+
+**An RGB LED**, common cathode or common anode. Its lens shows the colours
+mixed, flat and in 3D, and a colour with too much current burns by itself.
+
+All five are in the drawing and on the breadboard. A new example, **Uno night
+light on a breadboard**, puts an LED on when it gets dark.
+
+([#230](https://github.com/repath-sim/repath/pull/230))
+
+### 28 December 2026 — A plugin for Claude, and pictures as SVG
+
+**`npm run plugin` in `cli/` builds a plugin for Claude** that needs no install
+and no network: Claude can make a circuit, run it and give you a share link or a
+picture. It compiles no Arduino sketch. It is not in any store yet.
+
+**`repath draw` writes SVG** when the file name ends in `.svg`, of a schematic or
+a breadboard, and `repath call` runs the tools of the MCP server from a shell.
+
+**A share link can be made on Node 18.** It is longer, because it is not
+compressed there. ([#228](https://github.com/repath-sim/repath/pull/228))
+
 ### 28 December 2026 — Current in 3D, and probes that follow
 
 **The current shows in 3D.** Its dots are bright, have a dark rim and keep a

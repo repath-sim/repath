@@ -31,6 +31,9 @@ import {
 	brightness,
 	lampLevel,
 	lightLevel,
+	RGB_CHANNELS,
+	RGB_KIND,
+	rgbLight,
 	ledColour,
 	SEGMENTS,
 	SEGMENT_SHAPES,
@@ -78,6 +81,7 @@ import type { MeterReading } from '../meter';
 import { drawInstrumentScreen } from './instrument-screen';
 import { onScreen } from './screen';
 import { GENERATOR_KIND, GENERATOR_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN } from './instruments';
+import { RGB_ROWS } from './symbols';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
@@ -240,6 +244,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 			continue;
 		}
 		if (instance.kind === 'led') drawLed(painter, view, instance);
+		else if (instance.kind === RGB_KIND) drawRgb(painter, view, instance);
 		else if (instance.kind === 'display7') drawDigit(painter, view, instance);
 		else if (instance.kind === 'display7x4') drawDigits(painter, view, instance);
 		else if (instance.kind === 'fuse') drawFuse(painter, view, instance);
@@ -666,6 +671,7 @@ function drawFuse(painter: Painter, view: DynamicView, instance: Instance): void
 /** Parts that give off light, and so are drawn again once something flows. */
 const LIT = new Set([
 	'led',
+	RGB_KIND,
 	'display7',
 	'display7x4',
 	'bargraph',
@@ -933,6 +939,26 @@ function drawLed(painter: Painter, view: DynamicView, instance: Instance): void 
 	const lit = lightLevel(view.frame.instanceCurrent.get(instance.id) ?? 0);
 	if (lit > 0) drawLight(painter, { x: instance.x, y: instance.y }, ledColour(instance.params.colour).rgb, lit);
 }
+
+/** The one light three LEDs give, and those of them that have burnt. */
+function drawRgb(painter: Painter, view: DynamicView, instance: Instance): void {
+	painter.placed(instance, () => {
+		for (const [i, { key }] of RGB_CHANNELS.entries()) {
+			const y = RGB_ROWS[i];
+			drawBurntBar(painter, view, `${instance.id}:${key}`, { x: -8, y }, { x: 0, y }, 8);
+		}
+	});
+	if (!view.showLight) return;
+	const light = rgbLight(instance.id, view.frame.segmentCurrent, (key) => hasBurnt(view, key));
+	// In the middle of the lens.
+	if (light) painter.placed(instance, () => drawLight(painter, { x: -4, y: 0 }, light.rgb, light.lit));
+}
+
+/** Whether an LED of a package has burnt by the instant shown. */
+const hasBurnt = (view: DynamicView, key: string): boolean => {
+	const burn = view.burnouts.get(key);
+	return burn !== undefined && view.time >= burn.time;
+};
 
 /**
  * The flash a fuse or one bar of a display goes out with, as a function of

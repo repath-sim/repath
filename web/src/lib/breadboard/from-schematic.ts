@@ -289,8 +289,10 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 		const rail = part.kind === 'supply' ? rails.get(volts(part)) : undefined;
 		if (rail === undefined) continue;
 		const net = netOf(part, 'v');
-		// 0 V stays 0 V: a supply on it is a short, and stays one below.
-		if (net === ZERO) continue;
+		// A supply on 0 V or on another of the pins, or one for a pin that is
+		// itself on 0 V, is a short or a fight: it stays one, as a battery.
+		const held = [...rails.values()].map(find);
+		if (net === ZERO || find(rail!) === ZERO || (net !== find(rail!) && held.includes(net))) continue;
 		merged.add(part.id);
 		if (net !== find(rail)) same.set(net, find(rail));
 	}

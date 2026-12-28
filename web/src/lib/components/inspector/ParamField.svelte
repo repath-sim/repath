@@ -4,7 +4,9 @@
 	import { controllerChoices, NO_CONTROLLER, type ParamDef } from '$lib/schematic/model';
 	import { app, LOCKED_NOTE } from '$lib/state.svelte';
 	import { onLeave, readEntry } from '$lib/entry';
-	import { rangeOf } from '$lib/ui/knob/knob';
+	import { knobRange } from '$lib/ui/knob/knob';
+	import { LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, TEPT5600, ldrResistance, photodiodeIn } from '$lib/schematic/photo';
+	import { THERMISTOR_KIND, thermistorOf, thermistorResistance } from '$lib/schematic/thermistor';
 	import {
 		formatWithUnit,
 		joinValue,
@@ -71,6 +73,13 @@
 			const low = Number(part.params.minimum);
 			return formatWithUnit(low + (Number(part.params.maximum) - low) * value, 'F');
 		}
+		if (part.kind === LDR_KIND) {
+			const { r10, gamma, dark } = part.params;
+			return formatWithUnit(ldrResistance(value, { r10: Number(r10), gamma: Number(gamma), dark: Number(dark) }), 'Ω');
+		}
+		if (part.kind === THERMISTOR_KIND) return formatWithUnit(thermistorResistance(thermistorOf(part.params), value), 'Ω');
+		if (part.kind === PHOTODIODE_KIND) return formatWithUnit(photodiodeIn(value).current, 'A');
+		if (part.kind === PHOTOTRANSISTOR_KIND) return formatWithUnit(TEPT5600.perLux * value + TEPT5600.dark, 'A');
 		return '';
 	});
 
@@ -235,7 +244,7 @@
 			{value}
 			label={name}
 			detail={knobDetail}
-			range={rangeOf(param.min, param.max)}
+			range={knobRange(param)}
 			unit={param.unit}
 			disabled={!editable}
 			onturn={turned}

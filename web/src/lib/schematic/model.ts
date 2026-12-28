@@ -8,7 +8,7 @@
  */
 
 import { t, tr } from '../i18n';
-import { BARS, DIGITS, LED_COLOURS, RATED, SEGMENTS } from './led';
+import { BARS, DIGITS, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
 import {
 	addChip,
 	analogTerminals,
@@ -51,6 +51,8 @@ import {
 	matrixLegY
 } from './max7219';
 import { COLDEST, HOTTEST, TEMPERATURE_KIND } from './temperature';
+import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, ROOM_LUX } from './photo';
+import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -202,6 +204,8 @@ export interface ParamDef {
 	 * percentage, or as itself if it has a unit.
 	 */
 	knob?: boolean;
+	/** The knob gives each decade as much of its turn: for a value that goes over many. */
+	log?: boolean;
 	/**
 	 * What a stored part without this field has, where that is not what a new
 	 * one gets: a default moved since parts were saved without it.
@@ -216,7 +220,7 @@ export function paramValue(instance: Instance, param: ParamDef): number | string
 
 /** The parameter a part is turned by, if it has a knob. */
 export function knobOf(instance: Instance): ParamDef | undefined {
-	return definitionFor(instance).params.find((param) => param.knob);
+	return definitionFor(instance).params.find((param) => param.knob && isParamVisible(param, instance.params));
 }
 
 /** Why a value was refused, or null when it is fine. */
@@ -619,6 +623,20 @@ const tolerance = (percent: number) => ({
 	step: 0.5,
 	description: 'Used only when sampling is on.'
 });
+
+/** The light on a part that answers to it, turned while a run is going. */
+const LIGHT: ParamDef = {
+	key: 'lux',
+	label: 'Light',
+	unit: 'lx',
+	default: ROOM_LUX,
+	min: DIMMEST,
+	max: BRIGHTEST,
+	plain: true,
+	knob: true,
+	log: true,
+	description: 'Full moon: 0.2 lx. Office: 500 lx. Direct sun: 100 klx.'
+};
 
 /** Ties parts together for tolerances, as two resistors of one network are. */
 const MATCHED: ParamDef = {
@@ -1301,6 +1319,107 @@ export const CATALOG: ComponentDef[] = [
 				nonZero: true,
 				advanced: true
 			}
+		]
+	},
+	{
+		/** A CdS photoresistor, a GL5528 as it comes. See `photo.ts`. */
+		kind: LDR_KIND,
+		box: { x: -30, y: -24, w: 60, h: 33 },
+		label: 'Photoresistor (LDR)',
+		group: 'passive',
+		prefix: 'R',
+		pins: [analog('a', -30, 0), analog('b', 30, 0)],
+		params: [
+			LIGHT,
+			{
+				key: 'r10',
+				label: 'Resistance at 10 lx',
+				unit: 'Ω',
+				default: GL5528.r10,
+				min: 0,
+				nonZero: true,
+				description: 'GL5528: 10–20 kΩ.'
+			},
+			{
+				key: 'gamma',
+				label: 'Slope γ',
+				unit: '',
+				default: GL5528.gamma,
+				min: 0,
+				max: 2,
+				plain: true,
+				step: 0.05,
+				advanced: true,
+				description: 'Decades of resistance for each decade of light.'
+			},
+			{ key: 'dark', label: 'Dark resistance', unit: 'Ω', default: GL5528.dark, min: 0, nonZero: true, advanced: true },
+			tolerance(33)
+		]
+	},
+	{
+		/** An NTC thermistor, at a temperature of its own or at the circuit's. See `thermistor.ts`. */
+		kind: THERMISTOR_KIND,
+		box: { x: -30, y: -16, w: 60, h: 33 },
+		label: 'Thermistor (NTC)',
+		group: 'passive',
+		prefix: 'RT',
+		pins: [analog('a', -30, 0), analog('b', 30, 0)],
+		params: [
+			{
+				key: 'part',
+				label: 'Part',
+				unit: '',
+				default: 'MF52',
+				choices: [
+					{ value: 'MF52', label: 'MF52 10 kΩ (B 3950)' },
+					{ value: 'NTCLE100E3103', label: 'NTCLE100E3103 10 kΩ (B 3977)' },
+					{ value: 'NTCLE100E3104', label: 'NTCLE100E3104 100 kΩ (B 4190)' },
+					{ value: 'custom', label: 'Other' }
+				]
+			},
+			{
+				key: 'r25',
+				label: 'Resistance at 25 °C',
+				unit: 'Ω',
+				default: THERMISTORS.MF52.r25,
+				min: 0,
+				nonZero: true,
+				visibleWhen: { key: 'part', values: ['custom'] }
+			},
+			{
+				key: 'beta',
+				label: 'B',
+				unit: 'K',
+				default: THERMISTORS.MF52.beta,
+				min: 0,
+				nonZero: true,
+				plain: true,
+				step: 10,
+				visibleWhen: { key: 'part', values: ['custom'] }
+			},
+			{
+				key: 'at',
+				label: 'Temperature of',
+				unit: '',
+				default: 'own',
+				choices: [
+					{ value: 'own', label: 'The thermistor' },
+					{ value: 'circuit', label: 'The circuit' }
+				]
+			},
+			{
+				key: 'celsius',
+				label: 'Temperature',
+				unit: '°C',
+				default: 25,
+				min: THERMISTOR_COLDEST,
+				max: THERMISTOR_HOTTEST,
+				plain: true,
+				step: 1,
+				knob: true,
+				visibleWhen: { key: 'at', values: ['own'] }
+			},
+			tolerance(5)
 		]
 	},
 	{
@@ -2020,6 +2139,60 @@ export const CATALOG: ComponentDef[] = [
 			// `.model` line has an opinion on.
 			...SPICE_CARD
 		]
+	},
+	{
+		/**
+		 * Three LEDs in one lens, a red, a green and a blue, with one end of each
+		 * on a leg they share. The colour seen is the light of the three together.
+		 */
+		kind: RGB_KIND,
+		box: { x: -40, y: -32, w: 80, h: 62 },
+		body: { x: -32, y: -30, w: 58, h: 60 },
+		label: 'RGB LED',
+		group: 'semiconductor',
+		prefix: 'D',
+		pins: [analog('red', -40, -20), analog('green', -40, 0), analog('blue', -40, 20), analog('common', 40, 0)],
+		params: [
+			{
+				key: 'polarity',
+				label: 'Common pin',
+				unit: '',
+				default: 'cathode',
+				choices: [
+					{ value: 'cathode', label: 'Cathode (lights on a high)' },
+					{ value: 'anode', label: 'Anode (lights on a low)' }
+				]
+			},
+			{
+				key: 'imax',
+				label: 'Rated current',
+				unit: 'A',
+				default: RGB_RATED,
+				min: 0,
+				nonZero: true,
+				description: 'Per colour. Above this, it burns out.'
+			}
+		]
+	},
+	{
+		/** A BPW34 photodiode. See `photo.ts`. */
+		kind: PHOTODIODE_KIND,
+		box: { x: -30, y: -24, w: 60, h: 33 },
+		label: 'Photodiode',
+		group: 'semiconductor',
+		prefix: 'D',
+		pins: [analog('anode', -30, 0), analog('cathode', 30, 0)],
+		params: [LIGHT]
+	},
+	{
+		/** A TEPT5600 phototransistor: an NPN whose base is its light. See `photo.ts`. */
+		kind: PHOTOTRANSISTOR_KIND,
+		box: { x: -32, y: -30, w: 44, h: 60 },
+		label: 'Phototransistor',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('collector', 10, -30), analog('emitter', 10, 30)],
+		params: [LIGHT]
 	},
 	{
 		/**

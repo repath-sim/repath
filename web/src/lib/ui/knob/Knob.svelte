@@ -48,7 +48,7 @@
 	let rolledAt = -Infinity;
 
 	const angle = $derived(angleOf(value, range));
-	const shown = $derived(unit ? reading(value, unit) : percent(value, range));
+	const shown = $derived(unit ? reading(value, unit, range.log) : percent(value, range));
 	const track = arcPath(20, 20, 15, -SWEEP / 2, SWEEP / 2);
 	const fill = $derived(arcPath(20, 20, 15, -SWEEP / 2, Math.max(angle, -SWEEP / 2 + 0.01)));
 
