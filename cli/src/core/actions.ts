@@ -34,11 +34,11 @@ export const ActionShape = z.strictObject({
 	to: z
 		.enum(['pressed', 'released', 'closed', 'open', 'high', 'low'])
 		.optional()
-		.describe('Push-button: pressed or released. Switch: closed or open. Logic toggle: high or low'),
+		.describe('For a push-button, a switch or a logic toggle'),
 	set: z
 		.record(z.string(), Value)
 		.optional()
-		.describe('Or a new value. Example: {"position": "75%"} for a potentiometer, {"value": "3 V"} for a source'),
+		.describe('Or a new value, as {"position": "75%"} or {"value": "3 V"}'),
 	for: Value.optional().describe('How long. Then it goes back. Left out, it stays')
 });
 

@@ -1,6 +1,8 @@
 # repath
 
-[repath](https://repath-lake.vercel.app) is a circuit simulator. With this plugin, Claude can make a circuit from your description, check it, simulate and measure it, and give you a link that opens it in the app, or an SVG of the schematic or breadboard.
+[repath](https://repath-lake.vercel.app) is a circuit simulator. With this plugin, Claude can make a circuit from your description, check it, simulate and measure it, and give you a link or a small page that opens it in the app, or an SVG of the schematic or breadboard.
+
+The link or page opens repath-lake.vercel.app, so it needs the internet. Nothing runs until you press Run. While it runs, click a switch to flip it, and press and hold a push-button to work it.
 
 ## Try
 
@@ -18,7 +20,7 @@ It needs Node.js 18 or later. The MCP server needs `node` on your `PATH`.
 
 ## What it cannot do
 
-- It has no Arduino compiler. It runs a compiled HEX file. To compile a sketch, use the app.
+- It has no Arduino compiler. It runs a compiled HEX file. A sketch goes into the circuit as text: open the circuit, click the Arduino, press Compile, then Run.
 - It makes SVG pictures, not PNG, and Claude cannot look at the picture.
 - It simulates a model of each part. Check anything that matters against a datasheet and a real circuit.
 

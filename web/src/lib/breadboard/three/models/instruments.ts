@@ -84,17 +84,27 @@ function round(profile: ReadonlyArray<readonly [number, number]>, at: readonly [
 const ringOf = (x: number, y: number, r: number, sides = 28): Vec2[] =>
 	Array.from({ length: sides }, (_, i) => ({ x: x + r * Math.cos((i / sides) * 2 * Math.PI), y: y + r * Math.sin((i / sides) * 2 * Math.PI) }));
 
-/** A 4 mm jack: a collar in its colour round a well, and the contact at the bottom of it. `down` is how much of the collar is seen under its mouth. */
-function jack(name: string, x: number, z: number, top: number, colour: string, down: number): Standing {
+/** A 4 mm jack: a collar in its colour round a well, and the contact at the bottom of it. `down` is how much of the collar is seen under its mouth, and `foot` how wide a flange it has there. */
+function jack(name: string, x: number, z: number, top: number, colour: string, down: number, foot = 0): Standing {
 	const { well } = JACK;
-	const radius = JACK.radius + COVER;
+	const neck = JACK.radius + COVER;
+	const radius = Math.max(neck, foot);
 	const edge = 0.4 * MM;
 	return standing(name, [x - radius, z - radius, x + radius, z + radius], top - Math.max(down, JACK_DEPTH), top, [
 		round(
 			[
-				[radius, -down],
-				[radius, -edge],
-				[radius - edge, 0],
+				...(foot
+					? ([
+							[neck, -down - JACK_DEPTH],
+							[neck, -down],
+							[foot, -down],
+							[foot, 1.6 * MM - down],
+							[foot - 0.6 * MM, 2.2 * MM - down],
+							[neck, 2.2 * MM - down]
+						] as const)
+					: ([[neck, -down]] as const)),
+				[neck, -edge],
+				[neck - edge, 0],
 				[well + edge, 0],
 				[well, -edge],
 				[well, -JACK_DEPTH],
@@ -212,11 +222,8 @@ export function supply(channels: 1 | 2): Standing[] {
 			])
 		),
 		...Object.keys(module.pins).map((name, i) => {
-			const { x, y, r: wide, colour } = module.posts![i];
-			const out = wide + COVER;
-			const made = jack(`post-${name}`, x, y, mouth, colour, JACK_DEPTH);
-			const collar = round([[out, 0], [out, 1.6 * MM], [out - 0.6 * MM, 2.2 * MM], [JACK.radius, 2.2 * MM], [JACK.radius, -JACK_DEPTH]], [x, face, y], colour, { sides: 32 });
-			return standing(made.name, [x - out, y - out, x + out, y + out], made.from, made.to, [collar, ...made.pieces]);
+			const { x, y, r, colour } = module.posts![i];
+			return jack(`post-${name}`, x, y, mouth, colour, mouth - face, r + COVER);
 		})
 	];
 }

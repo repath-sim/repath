@@ -1,20 +1,23 @@
 /** `repath`: circuits from a terminal. */
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_CLOCK } from '$lib/schematic/chips-mcu';
+import { shareUrl } from '$lib/share';
 import { describe, readCircuit, writeCircuit, type Check } from './core/circuit';
 import { Refusal, sentence } from './core/faults';
 import { Description, readAs } from './core/language';
 import { QuestionSchema } from './core/question';
-import { simulate, type Answer } from './core/simulate';
+import { runsAs, simulate, type Answer } from './core/simulate';
 import { loadEngine } from './host/engine';
-import { draw, drawSvg } from './host/picture';
+import { canDraw, draw, drawSvg } from './host/picture';
 import { hasCompiler, isCompiler, serveCompiler, warm } from './host/compiler';
 import { isRun, serveRun } from './host/runner';
 import { guide } from './mcp/guide';
 import { serve } from './mcp/server';
-import { callTool, describeTools } from './mcp/terminal';
+import { callTool, describeTools, isTool } from './mcp/terminal';
+import { onOpening, SITE } from './mcp/tools';
 
 const USAGE = `repath <command>
 
@@ -22,10 +25,12 @@ const USAGE = `repath <command>
   show <file>                  Print a circuit as its description
   build <description> <file>   Make a circuit from a description (- reads it from the input)
   run <file>                   Simulate a circuit and measure it
-  draw <file> <picture>        Draw a circuit as a PNG, or as an SVG where the name ends in .svg
+  draw <file> <picture>        ${canDraw() ? 'Draw a circuit as a PNG, or as an SVG where the name ends in .svg' : 'Draw a circuit as an SVG: end the name in .svg. No PNG without a canvas'}
+  link <file> [page.html]      Print the link that opens a circuit, or write a page that opens it
   guide                        Say how to describe a circuit
   tools [name]                 List the tools of the MCP server, or describe one
   call <tool> [arguments]      Run one of those tools. The arguments are JSON, a file that holds it, or -
+                               A tool's name alone does the same: repath simulate '{"file": "a.repath"}'
       --dir <folder>           The folder of circuits. This one, unless given
   mcp --dir <folder>           Serve the circuits in a folder to an AI agent, over stdio
       --project                Instead of --dir: the folder that CLAUDE_PROJECT_DIR names, as in a plugin
@@ -45,6 +50,10 @@ Options for run
       --json                   Print the answer as JSON`;
 
 const EXIT = { fine: 0, wrong: 1, usage: 2 } as const;
+
+/** The commands that do something with a circuit and are not tools. */
+const PLAIN = ['check', 'show', 'build', 'run', 'draw', 'link', 'guide'];
+const usageOf = (command: string) => USAGE.split('\n').find((line) => line.startsWith(`  ${command} `))!.trim();
 
 class UsageError extends Error {}
 
@@ -120,17 +129,34 @@ async function main(args: string[]): Promise<number> {
 			console.log(values.json ? JSON.stringify(answer, null, 2) : table(answer));
 			return answer.limits?.passed === false ? EXIT.wrong : EXIT.fine;
 		}
+		case 'link': {
+			const from = file(0, 'file');
+			const circuit = readCircuit(readFileSync(from, 'utf8'));
+			const url = await shareUrl(circuit.document, SITE);
+			const page = rest[1];
+			if (page === undefined) {
+				console.log(url);
+				return EXIT.fine;
+			}
+			if (!/\.html?$/i.test(page)) throw new UsageError('The name of the page ends in .html.');
+			writeFileSync(page, linkPage(url, basename(from)));
+			console.log(`${page} opens this circuit in repath, which holds ${runsAs(circuit)}. ${onOpening(circuit)} Give the person that file.`);
+			return EXIT.fine;
+		}
 		case 'guide':
 			console.log(guide(hasCompiler()));
 			return EXIT.fine;
-		case 'tools':
-			console.log(describeTools(rest[0]));
+		case 'tools': {
+			const [name] = rest;
+			if (name === undefined) {
+				const others = PLAIN.map((plain) => `  ${usageOf(plain)}`).join('\n');
+				console.log(`${describeTools()}\n\nCommands of their own, without call:\n${others}`);
+			} else if (PLAIN.includes(name)) console.log(`${name} is a command of its own, not a tool:\n  repath ${usageOf(name)}`);
+			else console.log(describeTools(name));
 			return EXIT.fine;
-		case 'call': {
-			const { output, failed } = await callTool(file(0, 'tool'), rest[1], values.dir ?? '.');
-			console.log(output);
-			return failed ? EXIT.wrong : EXIT.fine;
 		}
+		case 'call':
+			return called(file(0, 'tool'), rest[1], values.dir);
 		case 'mcp': {
 			const folder = values.dir ?? (values.project ? process.env.CLAUDE_PROJECT_DIR : undefined);
 			if (!folder) {
@@ -143,8 +169,27 @@ async function main(args: string[]): Promise<number> {
 		case undefined:
 			throw new UsageError('Name a command.');
 		default:
+			// A tool by its own name, which is how it is often typed.
+			if (isTool(command)) return called(command, rest[0], values.dir);
 			throw new UsageError(`There is no command ${command}.`);
 	}
+}
+
+async function called(tool: string, given: string | undefined, folder = '.'): Promise<number> {
+	const { output, failed } = await callTool(tool, given, folder);
+	console.log(output);
+	return failed ? EXIT.wrong : EXIT.fine;
+}
+
+/** A file that goes to the circuit's link when it is opened, so that nobody has to copy the link by hand. */
+function linkPage(url: string, name: string): string {
+	const said = name.replace(/[&<>"]/g, (mark) => `&#${mark.charCodeAt(0)};`);
+	return `<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0; url=${url}">
+<title>${said}</title>
+<p><a href="${url}">Open ${said} in repath</a></p>
+`;
 }
 
 function readJson(from: string | 0, what: string): unknown {
@@ -170,6 +215,7 @@ function table(answer: Answer): string {
 		lines.push(`${name}  ${shown.join('  ')}`);
 	};
 	for (const [name, reading] of Object.entries(answer.signals)) line(name, { ...reading, parts: undefined });
+	if (answer.note) lines.push(answer.note);
 	if (answer.analysis === 'noise') {
 		for (const [name, { parts }] of Object.entries(answer.signals)) {
 			for (const { part, kind, share } of parts) lines.push(`  ${name}  ${part} ${kind} ${Math.round(share * 1000) / 10}%`);
