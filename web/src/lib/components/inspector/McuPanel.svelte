@@ -267,7 +267,7 @@
 			<!-- Loaded when asked for, as the plotter is on few runs. -->
 			{#await import('./SerialPlot.svelte') then { default: SerialPlot }}
 				{#key `${instance.name}:${port}`}
-					<SerialPlot text={log?.text[port] ?? ''} lines={log?.lines[port] ?? 0} />
+					<SerialPlot text={log?.text[port] ?? ''} sent={log?.lines[port] ?? 0} />
 				{/key}
 			{:catch}
 				<p class={problem} role="alert">{t('Cannot load this view. Reload the page.')}</p>

@@ -21,7 +21,7 @@ export interface PlotSeries {
 }
 
 export interface Plot {
-	/** The line of the first and of the last sample shown, counted from the start of the run. */
+	/** The number of the first and of the last sample shown, counted from the start of the run. */
 	first: number;
 	last: number;
 	samples: number;
@@ -29,7 +29,7 @@ export interface Plot {
 }
 
 interface Sample {
-	line: number;
+	number: number;
 	values: Array<[string, number]>;
 }
 
@@ -60,6 +60,8 @@ export class SerialPlotter {
 	private held: Sample[] = [];
 	/** The lines taken so far of all the port has sent. */
 	private taken = 0;
+	/** The number of the next sample. */
+	private next = 0;
 
 	/**
 	 * Take what has come since the last time: `text` is what the monitor holds, and
@@ -70,7 +72,7 @@ export class SerialPlotter {
 		// Fewer than before is another run.
 		if (lines < this.taken) {
 			this.held = [];
-			this.taken = 0;
+			this.taken = this.next = 0;
 		}
 		const fresh: string[] = [];
 		// A line counts once its newline has come.
@@ -81,10 +83,12 @@ export class SerialPlotter {
 			fresh.push(text.slice(from + 1, to));
 			to = from;
 		}
+		// A line that came and went unread is taken for a sample, to keep count.
+		this.next += lines - this.taken - fresh.length;
 		for (let back = fresh.length - 1; back >= 0; back--) {
 			const values = readLine(fresh[back]);
 			// Text that is not a number, as a greeting at the start, is no sample.
-			if (values.length) this.held.push({ line: lines - 1 - back, values });
+			if (values.length) this.held.push({ number: this.next++, values });
 		}
 		this.taken = lines;
 		if (this.held.length > PLOT_POINTS) this.held.splice(0, this.held.length - PLOT_POINTS);
@@ -107,6 +111,6 @@ export class SerialPlotter {
 				of.values[at] = value;
 			}
 		});
-		return { first: this.held[0]?.line ?? 0, last: this.held.at(-1)?.line ?? 0, samples, series };
+		return { first: this.held[0]?.number ?? 0, last: this.held.at(-1)?.number ?? 0, samples, series };
 	}
 }
