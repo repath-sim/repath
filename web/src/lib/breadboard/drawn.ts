@@ -15,7 +15,7 @@
 
 import type { EditorPointer, EditorWheel, Tool, ToolContext } from '../canvas';
 import { app } from '../state.svelte';
-import { dragTo, rangeOf, wheelTo } from '../ui/knob/knob';
+import { dragTo, knobRange, wheelTo, type KnobRange } from '../ui/knob/knob';
 import { knobOf, pointKey, wireStart, type Instance } from '../schematic/model';
 import { instancePins, type SchematicItem } from '../schematic/scene';
 import { SLIDES } from './cases';
@@ -59,7 +59,7 @@ export function drawnNetAt(point: { x: number; y: number }, ctx: ToolContext, dr
 type Gesture =
 	| { mode: 'idle' }
 	| { mode: 'press' }
-	| { mode: 'turn'; part: string; key: string; from: number; y: number; min: number; max: number; first: boolean };
+	| { mode: 'turn'; part: string; key: string; from: number; y: number; range: KnobRange; first: boolean };
 
 /** The drawing's one tool: see the top of this file. */
 export function createDrawnTool(source: DrawnSource): Tool {
@@ -105,8 +105,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 				key: knob.key,
 				from: Number(part.params[knob.key]),
 				y: pointer.screen.y,
-				min: knob.min ?? 0,
-				max: knob.max ?? 1,
+				range: knobRange(knob),
 				first: true
 			};
 		},
@@ -114,7 +113,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 		pointerMove(pointer: EditorPointer, ctx: ToolContext) {
 			hover(pointer.world, ctx);
 			if (gesture.mode !== 'turn') return;
-			const value = dragTo(gesture.from, pointer.screen.y - gesture.y, rangeOf(gesture.min, gesture.max), pointer.shift);
+			const value = dragTo(gesture.from, pointer.screen.y - gesture.y, gesture.range, pointer.shift);
 			const id = gesture.part;
 			const now = app.schematic.instances.find((i) => i.id === id)?.params[gesture.key];
 			// Only a change is a step: the first one is the one undo goes back to.
@@ -156,7 +155,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 			const part = partAt(wheel.world, ctx);
 			const knob = part && knobOf(part);
 			if (!part || !knob) return false;
-			const value = wheelTo(Number(part.params[knob.key]), wheel.deltaY, rangeOf(knob.min, knob.max), wheel.shift);
+			const value = wheelTo(Number(part.params[knob.key]), wheel.deltaY, knobRange(knob), wheel.shift);
 			app.turn(part.id, knob.key, value, true);
 			return true;
 		}

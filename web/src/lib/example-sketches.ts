@@ -317,6 +317,22 @@ void loop() {
   delay(100);
 }`;
 
+/** An LED that comes on when it gets dark, by a photoresistor. */
+export const NIGHT_LIGHT_SKETCH = `// Night light: a photoresistor from 5 V to A0, and 10 k from A0 to ground.
+
+const int DARK = 300;     // about 5 lux
+const int LIGHT = 500;    // about 20 lux; between the two, the LED stays as it is
+
+void setup() {
+  pinMode(9, OUTPUT);
+}
+
+void loop() {
+  int light = analogRead(A0);
+  if (light < DARK) digitalWrite(9, HIGH);
+  if (light > LIGHT) digitalWrite(9, LOW);
+}`;
+
 export const VOLTMETER_SKETCH = `// Voltmeter: A0 on a 128x64 OLED, with the last 128 measurements under it.
 #include <Adafruit_SSD1306.h>
 

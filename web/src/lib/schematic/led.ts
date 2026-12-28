@@ -103,6 +103,60 @@ const N = 2;
 const TEMP = 300.15;
 const VT = 8.617333262e-5 * TEMP;
 
+export const RGB_KIND = 'rgbled';
+
+/** One LED of an RGB one. */
+export interface RgbChannel {
+	/** The leg it has to itself, and what it is called. */
+	key: 'red' | 'green' | 'blue';
+	vf: number;
+	rgb: readonly [number, number, number];
+}
+
+/**
+ * The three LEDs in a 5 mm RGB one, as China Young Sun's YSL-R596CR3G4B5C-C10
+ * has them: 2.0, 3.2 and 3.2 V at 20 mA. The green is not the one of a green
+ * LED: it is of the blue one's stuff, purer and with a higher drop.
+ */
+export const RGB_CHANNELS: readonly RgbChannel[] = [
+	{ key: 'red', vf: 2.0, rgb: [255, 48, 38] },
+	{ key: 'green', vf: 3.2, rgb: [44, 255, 84] },
+	{ key: 'blue', vf: 3.2, rgb: [48, 88, 255] }
+];
+
+/** What RS PRO's 0588791, another of the kind, takes in each colour without end. The first gives 20 mA as its most. */
+export const RGB_RATED = 0.025;
+
+/** How the eye has light: a channel of a colour is the light in it to this. */
+const GAMMA = 2.2;
+
+/**
+ * What three lights are together in one lens, from how lit each is: a colour
+ * at its full, and how much of it. Null in the dark. The light is what adds,
+ * not the numbers of the colours: red and green as strong as each other are
+ * yellow, and all three nearly white.
+ */
+export function mixedLight(levels: readonly number[]): { rgb: [number, number, number]; lit: number } | null {
+	const lit = Math.max(...levels);
+	if (!(lit > 0)) return null;
+	const sum = [0, 1, 2].map((i) => RGB_CHANNELS.reduce((all, { rgb }, k) => all + levels[k] ** GAMMA * (rgb[i] / 255) ** GAMMA, 0));
+	const full = Math.max(...sum);
+	const [r, g, b] = sum.map((light) => Math.round(255 * (light / full) ** (1 / GAMMA)));
+	return { rgb: [r, g, b], lit };
+}
+
+/** The name of an LED of an RGB one in the netlist: the first has the part's own, as a digit's does. */
+export const rgbElement = (name: string, key: RgbChannel['key']): string => (key === RGB_CHANNELS[0].key ? name : `${name}:${key}`);
+
+/** Whether a leg of an RGB LED with nothing on it is a colour that is not used, and not one that was forgotten: another is. */
+export const spareColour = (pin: string, open: (pin: string) => boolean): boolean =>
+	pin !== 'common' && RGB_CHANNELS.some(({ key }) => key !== pin && !open(key));
+
+/** What an RGB LED gives at an instant, less the colours of it that have burnt. */
+export function rgbLight(id: string, currents: ReadonlyMap<string, number>, burnt: (key: string) => boolean): ReturnType<typeof mixedLight> {
+	return mixedLight(RGB_CHANNELS.map(({ key }) => (burnt(`${id}:${key}`) ? 0 : lightLevel(currents.get(`${id}:${key}`) ?? 0))));
+}
+
 const BY_VALUE = new Map(LED_COLOURS.map((c) => [c.value, c] as const));
 
 /** The named colour, falling back to red rather than throwing on an old file. */
@@ -163,7 +217,11 @@ export function ledDiodeModel(
 	value: unknown,
 	rated: number
 ): { is: number; n: number; bv: null; rs: number; temp: number; rated: number; eg: number } {
-	const { vf } = ledColour(value);
+	return ledModelAt(ledColour(value).vf, rated);
+}
+
+/** The same for an LED that drops `vf` at the test current. */
+export function ledModelAt(vf: number, rated: number): ReturnType<typeof ledDiodeModel> {
 	// The curve is anchored at the fixed test current, never at `rated`. The
 	// rating says how much abuse the part takes, and raising it to keep a circuit
 	// alive must not quietly move the forward voltage and change how much current
@@ -292,6 +350,7 @@ export interface Burnout {
  * and plain `DS1` its segment a.
  */
 const PACKAGES: Readonly<Record<string, { first: string; describe: (key: string) => string }>> = {
+	[RGB_KIND]: { first: RGB_CHANNELS[0].key, describe: (key) => key },
 	display7: { first: SEGMENTS[0], describe: (key) => `segment ${key}` },
 	display7x4: {
 		first: `${DIGITS[0]}${SEGMENTS[0]}`,
