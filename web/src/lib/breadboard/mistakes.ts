@@ -156,7 +156,14 @@ function plug(schematic: Schematic, breadboard: Breadboard): Plugged {
 function holeName(plugged: Plugged, end: LegEnd): string {
 	if (!('on' in end)) return later('the air');
 	const holder = plugged.boards.has(end.on) ? undefined : plugged.instances.get(end.on);
-	return holder ? `${holder.name} ${socketPrint(holder, end.hole)}` : end.hole;
+	if (holder) return `${holder.name} ${socketPrint(holder, end.hole)}`;
+	const board = boardNumber(plugged, end.on);
+	return board ? later('{hole} of board {board}', { hole: end.hole, board }) : end.hole;
+}
+
+/** Which of several boards one is, from 1; null where there is but the one, which needs no number. */
+function boardNumber(plugged: Plugged, id: string): number | null {
+	return plugged.boards.size > 1 ? [...plugged.boards].indexOf(id) + 1 : null;
 }
 
 /** How a strip or socket is printed: `12 a-e`, `top +`, `U1 13`. */
@@ -167,22 +174,24 @@ function stripName(plugged: Plugged, node: string): string {
 	const instance = plugged.boards.has(holder) ? undefined : plugged.instances.get(holder);
 	if (instance) return `${instance.name} ${socketPrint(instance, name)}`;
 	const [side, sign] = name.split(' ');
-	if (side === 'top') return later('top {sign}', { sign });
-	return side === 'bottom' ? later('bottom {sign}', { sign }) : name;
+	const strip = side === 'top' ? later('top {sign}', { sign }) : side === 'bottom' ? later('bottom {sign}', { sign }) : name;
+	const board = boardNumber(plugged, holder);
+	return board ? later('{strip} of board {board}', { strip, board }) : strip;
 }
 
 /** A rail as a sentence names it, `the top + rail`, or null for a strip that is not one. */
-function railCalled(rail: string): string | null {
+function railCalled(rail: string, board: number | null): string | null {
 	const [side, sign] = rail.split(' ');
-	if (side === 'top') return later('the top {sign} rail', { sign });
-	return side === 'bottom' ? later('the bottom {sign} rail', { sign }) : null;
+	const called = side === 'top' ? later('the top {sign} rail', { sign }) : side === 'bottom' ? later('the bottom {sign} rail', { sign }) : null;
+	return called && board ? later('{strip} of board {board}', { strip: called, board }) : called;
 }
 
 /** A strip as a sentence names it: `strip 12 a-e`, `the top + rail`, `socket U1 13`. */
 function inStrip(plugged: Plugged, node: string): string {
 	const name = stripName(plugged, node);
 	if (isSocket(plugged, node)) return later('socket {name}', { name });
-	return railCalled(node.slice(node.indexOf(':') + 1)) ?? later('strip {name}', { name });
+	const cut = node.indexOf(':');
+	return railCalled(node.slice(cut + 1), boardNumber(plugged, node.slice(0, cut))) ?? later('strip {name}', { name });
 }
 
 /** A leg as a sentence names it: `D1's cathode`, `BT1's minus lead`, `R1's leg a`. */
@@ -644,10 +653,15 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 			const net = board.holeNet.get(holeKey(id, railName(side, sign, 1)));
 			if (net === undefined || powered.has(reached(net))) continue;
 			if (!connectivity.nets[net]?.pins.some((ref) => ref.instance.id !== LOWERED_GROUND)) continue;
+			// Nothing joins boards but jumpers: a second board's rails are said to be its own.
+			const number = boardNumber(plugged, id);
 			mistakes.push({
 				id: `rail:${node}`,
-				message: 
-					side === 'top'
+				message: number
+					? side === 'top'
+						? later('The top {sign} rail of board {board} is not connected to anything that powers it.', { sign, board: number })
+						: later('The bottom {sign} rail of board {board} is not connected to anything that powers it.', { sign, board: number })
+					: side === 'top'
 						? later('The top {sign} rail is not connected to anything that powers it.', { sign })
 						: later('The bottom {sign} rail is not connected to anything that powers it.', { sign }),
 				strips: [node],

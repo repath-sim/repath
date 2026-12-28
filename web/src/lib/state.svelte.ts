@@ -6,7 +6,7 @@
  * simulator quietly runs the circuit you drew a minute ago.
  */
 
-import { later, sentences } from './i18n';
+import { later, listed, sentences } from './i18n';
 import { TRACE_COLOURS } from '$lib/theme';
 import {
 	EngineError,
@@ -172,6 +172,8 @@ import { layTable } from './breadboard/table';
 import { findMistakes, reversedLeds, unreplaced, type BoardMistake } from './breadboard/mistakes';
 import { drawBoard, type BoardDrawing } from './breadboard/schematic';
 import type { boardFromSchematic } from './breadboard/from-schematic';
+import type { Board } from './breadboard/board';
+import { addAt, freeAt, heldBy, movedBoard, removedBoard, straddling } from './breadboard/clip';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
 import { appendSerial } from './serial-log';
 import { bridgedByPaste, joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
@@ -1532,6 +1534,16 @@ class AppState {
 	);
 
 	/** The jumper selected, when it is all that is. */
+	/** The board selected, by itself, with its number from 1. */
+	selectedBoard = $derived.by((): { board: Board; number: number } | null => {
+		if (!this.breadboard || this.depth > 0 || this.selection.length !== 1) return null;
+		const at = this.breadboard.boards.findIndex((board) => board.id === this.selection[0]);
+		return at < 0 ? null : { board: this.breadboard.boards[at], number: at + 1 };
+	});
+
+	/** Raised when boards are added, moved or removed: the views take them all in again. */
+	boardsChanged = $state(0);
+
 	selectedJumper = $derived.by((): Jumper | null => {
 		if (!this.breadboard || this.depth > 0 || this.selection.length !== 1) return null;
 		return this.breadboard.jumpers.find((jumper) => jumper.id === this.selection[0]) ?? null;
@@ -1718,6 +1730,17 @@ class AppState {
 		return ids.filter((id) => present.has(id));
 	}
 
+	/** Where the boards are, to tell whether a step moved, added or removed one. */
+	private boardPlaces(): string {
+		return this.breadboard?.boards.map((board) => `${board.x},${board.y}`).join(' ') ?? '';
+	}
+
+	/** Have the views take the boards in again when a step of the history changed where they are. */
+	private takeInBoards(were: string): void {
+		const are = this.boardPlaces();
+		if (were && are && are !== were) this.boardsChanged++;
+	}
+
 	undo(): void {
 		if (this.dragging) return;
 		if (this.refuse()) return;
@@ -1726,6 +1749,7 @@ class AppState {
 		if (!previous) return;
 		this.historyBytes -= entryBytes(previous);
 		const now = this.snapshot(previous.around !== undefined);
+		const boards = this.boardPlaces();
 		if (previous.levels) now.levels = this.swapLevels(previous.levels);
 		this.future.push(now);
 		this.historyChanged();
@@ -1733,6 +1757,7 @@ class AppState {
 		this.breadboard = previous.breadboard ? (JSON.parse(previous.breadboard) as Breadboard) : null;
 		this.probes = [...previous.probes];
 		if (previous.around) this.restoreAround(previous.around);
+		this.takeInBoards(boards);
 		// Put the selection back too: undoing a nudge and finding nothing selected
 		// means re-picking the thing you were working on every single time.
 		this.selection = this.stillPresent(previous.selection);
@@ -1745,6 +1770,7 @@ class AppState {
 		const next = this.future.pop();
 		if (!next) return;
 		const now = this.snapshot(next.around !== undefined);
+		const boards = this.boardPlaces();
 		if (next.levels) now.levels = this.swapLevels(next.levels);
 		this.past.push(now);
 		this.historyChanged();
@@ -1753,6 +1779,7 @@ class AppState {
 		this.breadboard = next.breadboard ? (JSON.parse(next.breadboard) as Breadboard) : null;
 		this.probes = [...next.probes];
 		if (next.around) this.restoreAround(next.around);
+		this.takeInBoards(boards);
 		this.selection = this.stillPresent(next.selection);
 	}
 
@@ -1874,6 +1901,11 @@ class AppState {
 
 	deleteSelection(route: RouteBetween = this.router()): void {
 		if (this.selection.length === 0 || this.dragging) return;
+		if (this.onBoard && this.selectedBoard) {
+			const removed = this.removeBoard(this.selectedBoard.board.id);
+			this.sayOnBoard('refused' in removed ? removed.refused : removed.said);
+			return;
+		}
 		if (!this.onlyProbes(this.selection) && this.refuse()) return;
 		const chosen = new Set(this.selection);
 		const jumpers = this.onBoard ? this.breadboard!.jumpers.filter((jumper) => chosen.has(jumper.id)) : [];
@@ -3184,6 +3216,77 @@ class AppState {
 	}
 
 	/**
+	 * Clip another board to the ones there are, under them or to their right,
+	 * or at a point given, as one step.
+	 */
+	addBoard(where: 'below' | 'right' | Point = 'below'): string | null {
+		if (this.refuse()) return LOCKED_NOTE;
+		if (this.dragging) return MID_DRAG;
+		const breadboard = this.breadboard;
+		if (!breadboard || this.depth > 0 || this.viewOnly) return NO_BOARD;
+		const at = typeof where === 'string' ? addAt(breadboard.boards, where) : { x: where.x, y: where.y };
+		if (!freeAt(breadboard.boards, at)) return later('There is a board there already.');
+		this.trace.record({ op: 'add-board', x: at.x, y: at.y });
+		this.checkpoint();
+		breadboard.boards.push({ id: freshId(), x: at.x, y: at.y, size: '830', rails: 'continuous' });
+		this.boardsChanged++;
+		return null;
+	}
+
+	/**
+	 * Unclip a board and clip it elsewhere, what is plugged in it with it, as
+	 * one step, or say why not: a part with legs on two boards holds them.
+	 */
+	moveBoard(id: string, to: Point): string | null {
+		if (this.refuse()) return LOCKED_NOTE;
+		if (this.dragging) return MID_DRAG;
+		const breadboard = this.breadboard;
+		if (!breadboard || this.depth > 0 || this.viewOnly) return NO_BOARD;
+		const at = breadboard.boards.findIndex((board) => board.id === id);
+		const board = breadboard.boards[at];
+		if (!board || (board.x === to.x && board.y === to.y)) return null;
+		if (!freeAt(breadboard.boards, to, id)) return later('There is a board there already.');
+		const kept = keptBreadboard(this.schematic, breadboard);
+		const holds = straddling(this.schematic, kept, id);
+		if (holds) return later('{part} is on two boards. Move it first.', { part: holds.name });
+		this.trace.record({ op: 'move-board', board: at + 1, x: to.x, y: to.y });
+		this.checkpoint();
+		this.breadboard = movedBoard($state.snapshot(breadboard) as Breadboard, id, to);
+		this.boardsChanged++;
+		return null;
+	}
+
+	/** Take a board off, with what is plugged in it, as one step. Says what went with it, or why not. */
+	removeBoard(id: string): { refused: string } | { said: string } {
+		if (this.refuse()) return { refused: LOCKED_NOTE };
+		if (this.dragging) return { refused: MID_DRAG };
+		const breadboard = this.breadboard;
+		if (!breadboard || this.depth > 0 || this.viewOnly) return { refused: NO_BOARD };
+		const at = breadboard.boards.findIndex((board) => board.id === id);
+		if (at < 0) return { refused: NO_BOARD };
+		if (breadboard.boards.length === 1) return { refused: later('The only board stays.') };
+		const held = heldBy(keptBreadboard(this.schematic, breadboard), id);
+		const doomed = new Set(held.placements.map((p) => p.part));
+		const names = this.schematic.instances.filter((i) => doomed.has(i.id)).map((i) => i.name);
+		const jumpers = held.jumpers.length;
+		this.trace.record({ op: 'remove-board', board: at + 1 });
+		this.checkpoint();
+		this.breadboard = removedBoard($state.snapshot(breadboard) as Breadboard, id);
+		this.schematic.instances = this.schematic.instances.filter((i) => !doomed.has(i.id));
+		this.forgetMembers(doomed);
+		this.selection = [];
+		this.boardsChanged++;
+		const count = jumpers === 0 ? null : jumpers === 1 ? later('1 jumper') : later('{count} jumpers', { count: jumpers });
+		const gone = [...names, ...(count ? [count] : [])];
+		return {
+			said: sentences([
+				gone.length > 0 ? later('Removed the board, with {what}.', { what: listed(gone) }) : later('Removed the board.'),
+				later('Ctrl+Z to undo.')
+			])
+		};
+	}
+
+	/**
 	 * Start a new circuit on an empty breadboard, as one step that can be
 	 * undone, as clearing is. Any block open for editing is left first.
 	 */
@@ -3217,7 +3320,7 @@ class AppState {
 		// A run that is still loading the engine would start on the board.
 		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
 		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
-		const built = build($state.snapshot(this.schematic) as Schematic, [...this.probes], freshId);
+		const built = build($state.snapshot(this.schematic) as Schematic, [...this.probes], freshId, this.logicFamily);
 		if ('refused' in built) return built;
 		this.stop();
 		this.trace.record({ op: 'make-breadboard' });
@@ -5469,6 +5572,20 @@ class AppState {
 					break;
 				case 'breadboard': {
 					const refused = this.newBreadboard();
+					if (refused) return stop(refused);
+					break;
+				}
+				case 'add-board': {
+					const refused = this.addBoard({ x: step.x, y: step.y });
+					if (refused) return stop(refused);
+					break;
+				}
+				case 'move-board':
+				case 'remove-board': {
+					const board = this.breadboard?.boards[step.board - 1];
+					if (!board) return stop(`no board ${step.board}`);
+					const removed = step.op === 'remove-board' ? this.removeBoard(board.id) : null;
+					const refused = step.op === 'move-board' ? this.moveBoard(board.id, { x: step.x, y: step.y }) : removed && 'refused' in removed ? removed.refused : null;
 					if (refused) return stop(refused);
 					break;
 				}

@@ -21,10 +21,11 @@
 	import { onBoard } from '$lib/breadboard/edit';
 	import { holeTitle, type Hovered } from '$lib/breadboard/hover';
 	import { BoardRun } from '$lib/breadboard/liveboard.svelte';
+	import BoardClips from './BoardClips.svelte';
 	import { drawnRatio, webglProbe } from '$lib/breadboard/probe';
 	import { layTable } from '$lib/breadboard/table';
 	import { createBoardPlaceTool, createBoardTool, type BoardSource, type BoardTool } from '$lib/breadboard/tools';
-	import { OrbitRig, mixPose, type Pose, type Preset } from '$lib/breadboard/three/camera';
+	import { OrbitRig, mixPose, planeHit, type Pose, type Preset } from '$lib/breadboard/three/camera';
 	import { Editor3D } from '$lib/breadboard/three/editor';
 	import { NO_GHOST, ghostOf } from '$lib/breadboard/three/ghost';
 	import { insetBox } from '$lib/breadboard/three/inset';
@@ -33,7 +34,8 @@
 	import { currentMarks } from '$lib/current';
 	import { pieceTriangles, SKIN, type Piece } from '$lib/breadboard/three/pieces';
 	import { boardScene, sceneTriangles } from '$lib/breadboard/three/scene';
-	import { socketTop, surfaceHeight, toScene } from '$lib/breadboard/three/space';
+	import { BOARD_TOP, socketTop, surfaceHeight, toScene, toTable } from '$lib/breadboard/three/space';
+	import type { Point } from '$lib/schematic/model';
 	import { Stage } from '$lib/breadboard/three/stage';
 	import { DRAWER_QUERY } from '$lib/drawers';
 	import { readTheme, type Theme } from '$lib/schematic/draw';
@@ -55,7 +57,7 @@
 	let stage = $state.raw<Stage | null>(null);
 	const rig = new OrbitRig();
 	/** Whether the camera has been put somewhere yet: not before the view has a size. */
-	let posed = false;
+	let posed = $state(false);
 	let moving = 0;
 
 	const table = $derived(app.breadboard ? layTable(app.schematic, app.breadboard) : null);
@@ -247,8 +249,21 @@
 	/** Where the mouse is over the view with no button held; null when it is not. */
 	let pointer: Vec2 | null = null;
 
+	/** Raised when a point of the table is at another place on screen. */
+	let revision = $state(0);
+	let revisions = 0;
+	function project(point: Point): Point | null {
+		return rig.project(toScene(point, BOARD_TOP));
+	}
+	/** Where the ray through a point of the view meets the height of a board's top. */
+	function unproject(screen: Point): Point | null {
+		const hit = planeHit(rig.ray(screen), BOARD_TOP);
+		return hit && toTable(hit);
+	}
+
 	function show() {
 		stage?.setCamera(rig.frame, rig.pose.distance);
+		revision = ++revisions;
 		// The board moved under the pointer: what is under it now is asked again.
 		if (pointer) editor?.hoverAt(pointer);
 		// Where the camera is, for a check that has to find a hole on the screen.
@@ -455,6 +470,14 @@
 		});
 	});
 
+	// Boards clipped anew are all taken in, from the angle the board is seen at.
+	$effect(() => {
+		if (app.boardsChanged === 0) return;
+		queueMicrotask(() => {
+			if (posed) preset('fit');
+		});
+	});
+
 	// The print is text: painted again once the font it is set in has arrived.
 	$effect(() => {
 		const active = stage;
@@ -549,6 +572,7 @@
 			}}
 		></canvas>
 	</div>
+	{#if posed}<BoardClips {project} {unproject} {revision} />{/if}
 	{#if inset}
 		<div class="inset" data-testid="touch-inset" style="left: {inset.x}px; top: {inset.y}px; width: {inset.size}px; height: {inset.size}px"></div>
 	{/if}

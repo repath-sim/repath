@@ -31,6 +31,7 @@ import {
 } from './catalog';
 import { choices, refuse, Refusal, type Fault } from './faults';
 import { boardFaults, buildBoard, type BoardAsk } from './bench';
+import { onBoardAt } from './holes';
 import { analysisOf, appAnalysis, type Description, type JumperSpec, type Patch, type RunSpec } from './language';
 import { GROUND, nameFault, partId, unnamed, wire, type PartIntent, type Wired } from './wiring';
 
@@ -243,8 +244,7 @@ function endName({ opened, parts }: Circuit, end: LegEnd): string | null {
 	if (!('on' in end)) return null;
 	const boards = opened.breadboard!.boards;
 	const board = boards.findIndex(({ id }) => id === end.on);
-	// A second board is beyond the language, and its holes are at least told apart.
-	if (board >= 0) return board === 0 ? end.hole : `board ${board + 1} ${end.hole}`;
+	if (board >= 0) return onBoardAt(board, end.hole);
 	const holder = parts.find((part) => part.id === end.on);
 	return holder ? `${holder.name}.${end.hole}` : null;
 }
@@ -538,9 +538,6 @@ function replug(
 	probes: string[],
 	run: Run
 ): string {
-	if (before.boards.length !== 1) {
-		refuse({ code: 'unsupported', message: 'This has more than one breadboard. Its values can be changed here, and its wiring in the app.' });
-	}
 	const names = new Map(circuit.parts.map((part) => [part.id, part.name]));
 	const holes = new Map<string, Record<string, string>>();
 	const lifted = new Set<string>(other);

@@ -12,7 +12,7 @@
 
 import type { Rect } from '../canvas/geometry';
 import type { Instance, Point, Schematic } from '../schematic/model';
-import { COLUMNS, HOLES, PITCH, holeAtOffset, holePoint, type Board } from './board';
+import { COLUMNS, HOLES, PITCH, holeAtOffset, holePoint } from './board';
 import { pinHole, socketsOf } from './footprints';
 import { holeKey, type Breadboard, type LegEnd } from './lower';
 import { JACK, holderShape, lookOf, moduleOf } from './modules';
@@ -76,14 +76,16 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 		areas.push({ ...BOARD_BODY, x: board.x + BOARD_BODY.x, y: board.y + BOARD_BODY.y });
 	}
 
-	// Beside the first board, or about the origin with none; and past every other board on its side, so that
-	// nothing is laid on one.
-	const first: Board = breadboard.boards[0] ?? { id: '', x: 0, y: 0, size: '830', rails: 'continuous' };
-	const all = breadboard.boards.length > 0 ? breadboard.boards : [first];
-	const left = Math.min(...all.map((board) => board.x)) + BOARD_BODY.x - GAP;
-	const below = Math.max(...all.map((board) => board.y)) + BOARD_BODY.y + BOARD_BODY.h + GAP;
-	const above = Math.min(...all.map((board) => board.y)) + BOARD_BODY.y - GAP;
-	const middle = first.y + BOARD_BODY.y + BOARD_BODY.h / 2;
+	// Beside the boards as one group, or about the origin with none, so that nothing is laid on any of them.
+	const all: readonly Point[] = breadboard.boards.length > 0 ? breadboard.boards : [{ x: 0, y: 0 }];
+	const west = Math.min(...all.map((board) => board.x));
+	// Sockets are beside the northmost board, so that one clipped under it or to its right moves nothing.
+	const north = Math.min(...all.map((board) => board.y));
+	const south = Math.max(...all.map((board) => board.y));
+	const left = west + BOARD_BODY.x - GAP;
+	const below = south + BOARD_BODY.y + BOARD_BODY.h + GAP;
+	const above = north + BOARD_BODY.y - GAP;
+	const middle = north + BOARD_BODY.y + BOARD_BODY.h / 2;
 	const lattice = (x: number, y: number): Point => ({
 		x: Math.round(x / PITCH) * PITCH,
 		y: Math.round(y / PITCH) * PITCH
@@ -96,8 +98,8 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 		if (!shape) continue;
 		let at: Point;
 		if (moduleOf(lookOf(instance))) {
-			// In a row over the highest board, from its left, the sockets towards it.
-			at = lattice(first.x + BOARD_BODY.x + across - shape.body.x, above - (shape.body.y + shape.body.h));
+			// In a row over the highest board, from the left, the sockets towards it.
+			at = lattice(west + BOARD_BODY.x + across - shape.body.x, above - (shape.body.y + shape.body.h));
 			across += shape.body.w + GAP;
 		} else {
 			// Its right edge a gap from the board, centred on it, one under another.
@@ -118,7 +120,7 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 	let along = 0;
 	for (const instance of schematic.instances) {
 		if (instance.kind !== 'battery' || !placed.has(instance.id)) continue;
-		const at = { x: first.x + along + BATTERY_BODY.w / 2, y: below + BATTERY_BODY.h / 2 };
+		const at = { x: west + along + BATTERY_BODY.w / 2, y: below + BATTERY_BODY.h / 2 };
 		along += BATTERY_BODY.w + GAP;
 		batteries.set(instance.id, at);
 		areas.push({

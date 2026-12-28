@@ -3,6 +3,7 @@
 	import { t, tc, tn } from '$lib/i18n';
 	import { Button } from '$lib/ui';
 	import { app } from '$lib/state.svelte';
+	import BoardPanel from './BoardPanel.svelte';
 	import CircuitIssues from './CircuitIssues.svelte';
 	import JumperPanel from './JumperPanel.svelte';
 	import NameField from './NameField.svelte';
@@ -57,6 +58,8 @@
 				<Boxes /> {t('Box up')} <kbd class="font-mono text-3xs text-muted">B</kbd>
 			</Button>
 		</div>
+	{:else if app.selectedBoard}
+		<BoardPanel board={app.selectedBoard.board} number={app.selectedBoard.number} />
 	{:else if app.selectedJumper}
 		<JumperPanel jumper={app.selectedJumper} />
 	{:else if wire}
