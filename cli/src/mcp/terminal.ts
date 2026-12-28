@@ -13,6 +13,8 @@ import { toolsOf, type Tool } from './tools';
 /** A picture is bytes, and a terminal shows none: `draw` writes it to a file. */
 const offered = (folder: string): Tool[] => toolsOf(new Workspace(folder)).filter((tool) => tool.name !== 'render_circuit');
 
+export const isTool = (name: string): boolean => offered('.').some((tool) => tool.name === name);
+
 function named(tools: Tool[], name: string): Tool {
 	const tool = tools.find((t) => t.name === name);
 	if (tool) return tool;

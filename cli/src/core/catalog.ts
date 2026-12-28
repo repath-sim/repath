@@ -40,15 +40,41 @@ export interface PartSummary {
 	description: string;
 }
 
-/** Part types that fit a query, best first, and how many there are in all. */
-export function searchTypes(query: string, limit: number): { parts: PartSummary[]; total: number } {
-	const found = searchParts(PARTS, query);
+/** Part types that fit a query, best first, from `offset` on, and how many there are in all. */
+export function searchTypes(query: string, limit: number, offset = 0): { parts: PartSummary[]; total: number; loose?: true } {
+	const all = searchParts(PARTS, query);
+	const found = all.length > 0 ? all : anyOf(query);
 	return {
 		parts: found
-			.slice(0, limit)
+			.slice(offset, offset + limit)
 			.map((entry) => ({ type: entry.kind, name: entry.label, description: entry.description })),
-		total: found.length
+		total: found.length,
+		...(all.length === 0 && found.length > 0 ? { loose: true as const } : {})
 	};
+}
+
+/**
+ * Whether a part has a word, and not only its letters inside another: a lone
+ * word that is in "everything" or "ladder" says nothing. A word of one or two
+ * letters, as "or", has to be the name.
+ */
+function says(entry: (typeof PARTS)[number], word: string): boolean {
+	const texts = [entry.kind.replace(/^ic:/, ''), entry.label, ...(entry.keywords ?? []), entry.description].map((text) =>
+		text.toLowerCase()
+	);
+	if (word.length < 3) return texts.slice(0, 2).includes(word);
+	const start = new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+	return texts.some((text) => start.test(text));
+}
+
+/** What fits some of the words. A word that few parts have says more than one that many have. */
+function anyOf(query: string) {
+	const score = new Map<(typeof PARTS)[number], number>();
+	for (const word of new Set(query.toLowerCase().split(/\s+/).filter(Boolean))) {
+		const fits = searchParts(PARTS, word).filter((entry) => says(entry, word));
+		for (const entry of fits) score.set(entry, (score.get(entry) ?? 0) + 1 / fits.length);
+	}
+	return [...score].sort((a, b) => b[1] - a[1]).map(([entry]) => entry);
 }
 
 /** The type meant by `text`: as listed, without the `ic:`, or in another case. */

@@ -354,9 +354,18 @@ export function writeCircuit(description: Description): Written {
 	if (onBoard) {
 		const breadboard = plug(wired!, { holes, jumpers: description.jumpers }, givenPins(parts));
 		const text = serialize(flat(wired!), probes, run, breadboard);
-		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text))] };
+		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text)), ...toBuild(parts)] };
 	}
 	return { text: serialize(draw(wired!), probes, run), notes: [] };
+}
+
+/** What a board has that nobody can buy: it is drawn and runs, and the person who builds it has to know. */
+function toBuild(parts: readonly PartIntent[]): Check[] {
+	const names = parts.filter((part) => part.kind === 'toggle').map((part) => part.name);
+	if (names.length === 0) return [];
+	const which = `${names.join(', ')}: a logic toggle is not a part you can buy.`;
+	const instead = 'For a board you build, use type spdt: com where y is, no on the supply, nc on GND.';
+	return [{ level: 'note', message: `${which} ${instead}` }];
 }
 
 const boardOnly = (at: string): Fault => ({
@@ -491,7 +500,7 @@ export function editCircuit(circuit: Circuit, patch: Patch, { redraw = false }: 
 	}
 	if (opened.breadboard) {
 		const text = replug(circuit, opened.breadboard, wired!, parts, patch, other, [...probes, ...currents], run);
-		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text))] };
+		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text)), ...toBuild(parts)] };
 	}
 	const drawing = opened.schematic;
 	if (!redraw && !(was && shape(draw(was)) === shape(drawing))) {
@@ -748,7 +757,52 @@ function readRun(
 	return out;
 }
 
-/** What to watch, as handles on pins; the first named nets when nothing was asked for. */
+/** How many nets are watched when nothing was asked for. */
+const WATCHED = 4;
+
+/** Parts whose pins show what a circuit does. Of a relay, the coil: its contacts switch something else. */
+const LOADS: ReadonlySet<string> = new Set(['led', 'bargraph', 'lamp', 'buzzer', 'motor', 'servo', 'display7', 'display7x4', 'relay']);
+/** Parts somebody, or a clock, puts a signal in with. */
+const GIVERS: ReadonlySet<string> = new Set(['toggle', 'clock', 'generator', 'switch', 'spdt', 'pushbutton']);
+const RAILS = /^(5V|3V3|3\.3V|VIN)$/;
+
+/** How much a net says of what a circuit does: 0 an output, 1 an input, 2 between, 3 a supply. */
+function interest(net: Wired['nets'][number], wired: Wired): number {
+	const pinsOf = (one: Wired['nets'][number]) =>
+		one.pins.map((text) => {
+			const cut = text.indexOf('.');
+			const part = wired.instances.find((instance) => instance.name === text.slice(0, cut))!;
+			const name = text.slice(cut + 1);
+			return { part, name, pin: definitionFor(part).pins.find((pin) => pin.name === name)! };
+		});
+	const pins = pinsOf(net);
+	const steady = (part: Instance) => part.params.waveform === 'dc' && Number(part.params.ac ?? 0) === 0;
+	const supply = pins.some(
+		({ part, name }) =>
+			part.kind === 'supply' ||
+			(name === 'plus' && (part.kind === 'battery' || (part.kind === 'vsource' && steady(part)))) ||
+			(chipOf(part.kind)?.board !== undefined && RAILS.test(name))
+	);
+	if (supply) return 3;
+	const given = pins.some(
+		({ part, name }) => GIVERS.has(part.kind) || (name === 'plus' && part.kind === 'vsource' && !steady(part))
+	);
+	const loads = (all: ReturnType<typeof pinsOf>) =>
+		all.some(({ part, name }) => LOADS.has(part.kind) && !(part.kind === 'relay' && name !== 'a' && name !== 'b'));
+	// A load is as often a resistor away: out, a resistor, an LED.
+	const throughResistor = pins.some(({ part, name }) => {
+		if (part.kind !== 'resistor') return false;
+		const far = `${part.name}.${name === 'a' ? 'b' : 'a'}`;
+		const beyond = wired.nets.find((other) => other !== net && other.name !== GROUND && other.pins.includes(far));
+		return beyond !== undefined && loads(pinsOf(beyond));
+	});
+	if (given) return 1;
+	const read = pins.some(({ pin }) => pin.domain === 'digital' && pin.direction === 'in');
+	const driven = pins.some(({ part, name, pin }) => !GIVERS.has(part.kind) && (pin.direction === 'out' || /^\d?out$/i.test(name)));
+	return loads(pins) || throughResistor || (driven && !read) ? 0 : 2;
+}
+
+/** What to watch, as handles on pins; when nothing was asked for, outputs before the rest of the named nets. */
 function readProbes(given: string[] | undefined, wired: Wired | null, faults: Fault[]): string[] {
 	if (!wired) return [];
 	const handle = (pin: string) => probePin(partId(pin.slice(0, pin.indexOf('.'))), pin.slice(pin.indexOf('.') + 1));
@@ -757,7 +811,16 @@ function readProbes(given: string[] | undefined, wired: Wired | null, faults: Fa
 		const named = watchable.filter((net) => net.name !== null);
 		// Where nothing has a name, what goes from one part to another.
 		const between = watchable.filter((net) => new Set(net.pins.map((pin) => pin.slice(0, pin.indexOf('.')))).size > 1);
-		return (named.length > 0 ? named : between).slice(0, 4).map((net) => handle(net.pins[0]));
+		const candidates = named.length > 0 ? named : between;
+		const chosen = new Set(
+			candidates
+				.map((net) => ({ net, rank: interest(net, wired) }))
+				.sort((a, b) => a.rank - b.rank)
+				.slice(0, WATCHED)
+				.map(({ net }) => net)
+		);
+		// Shown in the order they were given, whatever they were chosen by.
+		return candidates.filter((net) => chosen.has(net)).map((net) => handle(net.pins[0]));
 	}
 	const found: string[] = [];
 	given.forEach((said, i) => {

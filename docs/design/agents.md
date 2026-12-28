@@ -219,7 +219,7 @@ to redraw one is refused, saying so.
 
 ## Tools
 
-Ten. A test of the list was whether two of them could be confused.
+Eleven. A test of the list was whether two of them could be confused.
 
 | Tool | What it does |
 |---|---|
@@ -231,11 +231,14 @@ Ten. A test of the list was whether two of them could be confused.
 | `read_circuit` | The circuit as its description, with its checks and revision |
 | `program_chip` | Put a sketch or a HEX file on an Uno, a Nano, a Mega or an ATmega328P |
 | `simulate` | Run it and measure: `transient`, `ac` or `dc`; work its buttons and knobs; hold it to limits |
+| `truth_table` | What gates and switches give for every combination of the inputs |
 | `render_circuit` | A PNG of the schematic or the breadboard |
 | `share_link` | A link that opens the circuit in the app |
 
 - **Checks are not a tool.** Every write, edit, read and program returns them. An agent
   that must remember to check will not.
+- **`truth_table` came from trying it.** An agent made one out of `actions` and
+  `at`, and it took a lot of thought for something with one right way to do it.
 - **There is no save.** The file is the state; see below.
 - **Tools, not resources, for reading a circuit.** Many clients show resources
   to the person and not to the model. The language reference is a resource

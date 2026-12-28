@@ -20,11 +20,12 @@ const JOB = 'repath-run';
 interface Job {
 	kind: typeof JOB;
 	text: string;
-	asked: Asked;
+	/** One run of the circuit for each. */
+	asked: Asked[];
 	seconds: number;
 }
 
-type Reply = { started: true } | { answer: Answer } | { faults: Fault[] } | { error: string };
+type Reply = { started: true } | { answers: Answer[] } | { faults: Fault[] } | { error: string };
 
 /** After its time is up, how long a run has to notice and measure what it has. */
 const GRACE = 5000;
@@ -38,6 +39,11 @@ const waiting: Array<() => void> = [];
 
 /** Simulate a circuit, given the text of its file, for at most `seconds` of real time. */
 export async function run(text: string, asked: Asked, seconds: number, signal?: AbortSignal): Promise<Answer> {
+	return (await runEach(text, [asked], seconds, signal))[0];
+}
+
+/** The same for several questions, one after the other in one thread, with `seconds` for all of them. */
+export async function runEach(text: string, asked: Asked[], seconds: number, signal?: AbortSignal): Promise<Answer[]> {
 	if (running >= AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
 	else running++;
 	try {
@@ -50,7 +56,7 @@ export async function run(text: string, asked: Asked, seconds: number, signal?: 
 	}
 }
 
-async function start(job: Job, signal?: AbortSignal): Promise<Answer> {
+async function start(job: Job, signal?: AbortSignal): Promise<Answer[]> {
 	// Its output is kept from ours, which is the protocol's.
 	const worker = new Worker(fileURLToPath(import.meta.url), { workerData: job, argv: [], stdout: true, stderr: true });
 	let timer: NodeJS.Timeout | undefined;
@@ -69,7 +75,7 @@ async function start(job: Job, signal?: AbortSignal): Promise<Answer> {
 			abort = () => reject(signal!.reason);
 			signal?.addEventListener('abort', abort, { once: true });
 		});
-		if ('answer' in reply) return reply.answer;
+		if ('answers' in reply) return reply.answers;
 		if ('faults' in reply) throw new Refusal(reply.faults);
 		throw new Error('error' in reply ? reply.error : 'The run ended without an answer.');
 	} catch (cause) {
@@ -98,7 +104,9 @@ export async function serveRun(): Promise<void> {
 		parentPort!.postMessage({ started: true } satisfies Reply);
 		const end = performance.now() + seconds * 1000;
 		const stop = () => (performance.now() > end ? `It took more than ${seconds} s to run.` : null);
-		reply = { answer: await simulate(circuit, asked, stop) };
+		const answers: Answer[] = [];
+		for (const question of asked) answers.push(await simulate(circuit, question, stop));
+		reply = { answers };
 	} catch (cause) {
 		reply = cause instanceof Refusal ? { faults: cause.faults } : { error: (cause as Error).message };
 	}

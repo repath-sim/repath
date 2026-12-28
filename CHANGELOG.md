@@ -17,6 +17,22 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — What a first user of the plugin stumbled on
+
+**A share link no longer opens another run in silence.** When `simulate` runs
+something the file does not hold, such as a sweep in frequency, it says so and
+how to keep it, and `share_link` says what the link runs.
+
+**There is a `truth_table` tool** for gates and switches, and
+**`repath link circuit.repath page.html` writes a page that opens the circuit**,
+so that nobody copies a long link by hand.
+
+**Smaller things.** Outputs are watched first when you name no probes. A part
+search can be paged, and finds some of your words when nothing has all of them.
+A field given in the wrong place is told where it goes. A logic toggle on a
+breadboard is noted as something you cannot buy. A tool's name works without
+`call`.
+
 ### 28 December 2026 — A plugin for Claude, and pictures as SVG
 
 **`npm run plugin` in `cli/` builds a plugin for Claude** that needs no install

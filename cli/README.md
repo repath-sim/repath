@@ -18,8 +18,9 @@ cd ../cli && npm ci && npm run build
 ```
 
 `node dist/repath.mjs --help` lists the commands. `draw` writes a PNG, or an SVG where the name ends
-in `.svg`, which needs no native package. `tools` and `call` run the tools of the MCP server from a
-shell, for an agent with no MCP client.
+in `.svg`, which needs no native package. `link` prints the share link of a circuit, or writes a
+small page that opens it, for a link too long to copy by hand. `tools` and `call` run the tools of the
+MCP server from a shell, for an agent with no MCP client; a tool's name alone does the same as `call`.
 
 ## The plugin for Claude
 

@@ -16,14 +16,18 @@ import { refuse, Refusal, type Fault } from '../core/faults';
 import { ANALYSES, BRIEF, Description, Patch } from '../core/language';
 import { QuestionShape } from '../core/question';
 import { compile, hasCompiler } from '../host/compiler';
+import { runsAs } from '../core/simulate';
+import { planTable, readTable, TableShape } from '../core/table';
 import { canDraw, draw } from '../host/picture';
-import { run } from '../host/runner';
+import { run, runEach } from '../host/runner';
 import type { Workspace } from '../host/workspace';
 
 /** The widest picture, in pixels. Beyond this a model is shown it smaller anyway. */
 const WIDEST = 1600;
 /** Where a link opens. */
-const SITE = new URL('https://repath-lake.vercel.app/');
+export const SITE = new URL('https://repath-lake.vercel.app/');
+/** Real seconds all the rows of a truth table may take. */
+const TABLE_SECONDS = 60;
 
 export interface Tool<In extends z.ZodType = z.ZodType, Out extends z.ZodType = z.ZodType> {
 	name: string;
@@ -35,6 +39,8 @@ export interface Tool<In extends z.ZodType = z.ZodType, Out extends z.ZodType = 
 	reads?: true;
 	/** Called again with the same arguments, it changes nothing more. */
 	repeats?: true;
+	/** Fields given beside the arguments that belong inside one of them: where each goes. */
+	inside?: Readonly<Record<string, string>>;
 	run: (args: z.infer<In>, call: Call) => Promise<z.input<Out> | Shown<z.input<Out>>> | z.input<Out>;
 }
 
@@ -57,6 +63,9 @@ export class Shown<T = unknown> {
 }
 
 const tool = <In extends z.ZodType, Out extends z.ZodType>(definition: Tool<In, Out>) => definition as unknown as Tool;
+
+const within = (argument: string, fields: readonly string[]) =>
+	Object.fromEntries(fields.map((field) => [field, `${argument}.${field}`]));
 
 const File = z.string().describe('Example: "filter.repath"');
 const Revision = z.string().describe('From your last read or write');
@@ -125,7 +134,8 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 		description: 'Find part types by name or use. Example: "op amp", "led", "uno", "nand". Then use describe_parts for the pins.',
 		input: z.strictObject({
 			query: z.string().max(200).optional().describe('Leave out to list every type'),
-			limit: z.number().int().min(1).max(200).default(10)
+			limit: z.number().int().min(1).max(200).default(10),
+			offset: z.number().int().min(0).default(0).describe('Matches to pass over')
 		}),
 		output: z.object({
 			parts: z.array(z.object({ type: z.string(), name: z.string(), description: z.string() })),
@@ -133,10 +143,17 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 			note: z.string().optional()
 		}),
 		reads: true,
-		run: ({ query, limit }) => {
-			const found = searchTypes(query ?? '', limit);
-			if (found.total > 0) return found;
-			return { ...found, note: 'No part fits. Search for one kind of part, or leave out query to list every type.' };
+		run: ({ query, limit, offset }) => {
+			const { loose, ...found } = searchTypes(query ?? '', limit, offset);
+			if (found.total === 0) {
+				return { ...found, note: 'No part fits. Search for one kind of part, or leave out query to list every type.' };
+			}
+			const next = offset + found.parts.length;
+			const notes = [
+				...(loose ? ['No part has all of those words. These have some of them.'] : []),
+				...(next < found.total ? [`${found.total - next} more. For them, set offset to ${next}.`] : [])
+			];
+			return { ...found, ...(notes.length > 0 ? { note: notes.join(' ') } : {}) };
 		}
 	}),
 
@@ -215,6 +232,7 @@ A pin is on a net name ("out") or on another pin ("U1.D13"). GND is 0 V, and eve
 Example: {"parts": {"V1": {"type": "vsource", "params": {"value": "9 V"}, "pins": {"plus": "vcc", "minus": "GND"}}, "R1": {"type": "resistor", "params": {"resistance": "4k7"}, "pins": {"a": "vcc", "b": "GND"}}}}
 For a breadboard, add "view": "breadboard". repath picks holes and jumpers, or takes yours. 0 V is the Arduino's GND or a battery's minus.
 At most ${PART_LIMIT} parts. If anything is wrong, nothing is written and every fault is listed. Read the checks in the answer.`,
+		inside: { ...within('circuit', ['view', 'parts', 'jumpers', 'probes', 'run']), changes: 'circuit' },
 		input: z.strictObject({
 			file: File,
 			circuit: Description,
@@ -231,9 +249,10 @@ At most ${PART_LIMIT} parts. If anything is wrong, nothing is written and every 
 	tool({
 		name: 'edit_circuit',
 		title: 'Edit a circuit',
-		description: `Change part of a circuit. Give only what changes, in the shape of write_circuit. null removes.
-Example: {"parts": {"R1": {"params": {"resistance": "2k2"}}, "C2": null}}
+		description: `Change part of a circuit. Give what changes as changes, in the shape of write_circuit's circuit. null removes.
+Example of changes: {"parts": {"R1": {"params": {"resistance": "2k2"}}, "C2": null}}
 All of it is applied, or none. A new value moves nothing. New wiring draws the schematic again. On a breadboard it moves only what it must.`,
+		inside: { ...within('changes', ['parts', 'jumpers', 'probes', 'run']), circuit: 'changes' },
 		input: z.strictObject({
 			file: File,
 			revision: Revision,
@@ -261,10 +280,10 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 			sketches: z.boolean().default(false).describe('Include the text of the Arduino sketches')
 		}),
 		output: Saved.extend({
-			programs: z
-				.record(z.string(), z.object({ bytes: z.number(), sketch: z.string().optional() }))
-				.optional()
-				.describe('What each microcontroller runs'),
+			programs: inWords(
+				z.record(z.string(), z.object({ bytes: z.number(), sketch: z.string().optional() })),
+				'What each microcontroller runs: bytes, and sketch if asked for'
+			).optional(),
 			circuit: z.looseObject({}).describe('As write_circuit takes it. An unnamed net is called by one of its pins')
 		}),
 		reads: true,
@@ -289,7 +308,7 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 			? `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a sketch, compiled here, or a HEX file.
 Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still_compiling, call again. If it does not compile, nothing is written and the fault says why.`
 			: `Put a compiled program, a HEX file, in an Arduino Uno, Nano or Mega, or an ATmega328P.
-This install has no Arduino compiler: it cannot turn a sketch into HEX.`,
+This install has no Arduino compiler: it cannot turn a sketch into HEX. The guide says how to test without one.`,
 		input: z.strictObject({
 			file: File,
 			revision: Revision,
@@ -350,6 +369,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			file: z.string(),
 			revision: z.string(),
 			analysis: z.enum(ANALYSES),
+			note: z.string().optional(),
 			simulated_s: z.number().optional(),
 			partial: inWords(
 				z.object({ wanted_s: z.number(), reason: z.string() }),
@@ -360,15 +380,17 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			to_hz: z.number().optional(),
 			input: z.string().optional(),
 			dc_source: z.string().optional(),
-			input_unit: z.string().optional().describe('dc: the unit of every input'),
+			input_unit: z.string().optional(),
 			from: z.number().optional(),
 			to: z.number().optional(),
-			signals: z.record(z.string(), Reading),
-			limits: z
-				.object({
-					passed: z.boolean().describe('Every limit was kept, and the run got to its end'),
-					results: inWords(
-						z.array(
+			signals: inWords(
+				z.record(z.string(), Reading),
+				'Of each signal: unit, min, max, average, rms, frequency_hz, duty, at; ac: peak, corners_hz'
+			),
+			limits: inWords(
+				z.object({
+					passed: z.boolean(),
+					results: z.array(
 							z.object({
 								signal: z.string(),
 								measure: z.string().optional(),
@@ -393,11 +415,10 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 									})
 									.optional()
 							})
-						),
-						'Each limit, with the value it had'
-					)
-				})
-				.optional(),
+						)
+				}),
+				'passed: each limit was kept and the run ended; results: each with its value'
+			).optional(),
 			leds: inWords(
 				z.record(
 					z.string(),
@@ -449,6 +470,29 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 	}),
 
 	tool({
+		name: 'truth_table',
+		title: 'Truth table',
+		description: 'Outputs for every combination of the inputs, as 0 or 1, or volts where they are neither. For logic without memory.',
+		input: z.strictObject({ file: File, ...TableShape }),
+		output: z.object({
+			file: z.string(),
+			revision: z.string(),
+			columns: z.array(z.string()),
+			rows: inWords(z.array(z.array(Level)), 'In the order of columns')
+		}),
+		reads: true,
+		run: async ({ file, ...table }, { signal }) => {
+			const { text, revision } = await files.read(file);
+			const circuit = readCircuit(text);
+			const answers = await runEach(text, planTable(circuit, table), TABLE_SECONDS, signal);
+			// Half a row is not a row.
+			const cut = answers.find((answer) => answer.analysis === 'transient' && answer.partial);
+			if (cut) refuse({ code: 'timed_out', message: `The rows did not all run in ${TABLE_SECONDS} s. Give a shorter settle, or fewer inputs.` });
+			return { file, revision, ...readTable(circuit, table, answers) };
+		}
+	}),
+
+	tool({
 		name: 'render_circuit',
 		title: 'Look at a circuit',
 		description: 'The circuit as the app draws it, schematic or breadboard. Marks on a breadboard are warnings.',
@@ -468,24 +512,31 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 	tool({
 		name: 'share_link',
 		title: 'Make a share link',
-		description: 'A link that opens the circuit in repath. The circuit is in the link: nothing is uploaded.',
+		description:
+			'A link that opens the circuit in repath. The circuit is in the link: nothing is uploaded. It is long: pass it on whole.',
 		input: z.strictObject({
 			file: File,
 			allow_long: z.boolean().default(false).describe(`Return the link even above ${LONG_LINK} characters`)
 		}),
-		output: z.object({ file: z.string(), revision: z.string(), url: z.string(), characters: z.number() }),
+		output: z.object({
+			file: z.string(),
+			revision: z.string(),
+			url: z.string(),
+			characters: z.number(),
+			runs: z.string()
+		}),
 		reads: true,
 		run: async ({ file, allow_long }) => {
 			const { text, revision } = await files.read(file);
-			const { document } = readCircuit(text);
-			const url = await shareUrl(document, SITE);
+			const circuit = readCircuit(text);
+			const url = await shareUrl(circuit.document, SITE);
 			if (url.length > LONG_LINK && !allow_long) {
 				refuse({
 					code: 'too_long',
 					message: `The link is ${url.length} characters, and some apps cut links longer than ${LONG_LINK}. Give the person the file ${file} instead, or set allow_long.`
 				});
 			}
-			return { file, revision, url, characters: url.length };
+			return { file, revision, url, characters: url.length, runs: runsAs(circuit) };
 		}
 	})
 ];
