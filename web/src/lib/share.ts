@@ -69,8 +69,14 @@ function fromBase64Url(text: string): Uint8Array {
 }
 
 async function deflate(bytes: Uint8Array): Promise<Uint8Array | null> {
-	if (typeof CompressionStream === 'undefined') return null;
-	const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+	let packer: CompressionStream;
+	try {
+		packer = new CompressionStream('deflate-raw');
+	} catch {
+		// There is none, or one that does not know this format, as in Node 18.
+		return null;
+	}
+	const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(packer);
 	return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
