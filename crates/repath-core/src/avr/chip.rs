@@ -102,6 +102,9 @@ pub enum Source {
     Adc,
     Eeprom,
     Twi,
+    /// An ATtiny85's USI: a START on the wires, and its counter running over.
+    UsiStart,
+    UsiOverflow,
 }
 
 /// The number of the first vector of each kind. Those of one kind follow each
@@ -203,6 +206,8 @@ pub trait Chip: Copy + Debug + 'static {
             Source::Adc => v.adc,
             Source::Eeprom => v.eeprom,
             Source::Twi => v.twi,
+            // Only an ATtiny85 has one, and says where.
+            Source::UsiStart | Source::UsiOverflow => 0,
         }
     }
 }
@@ -320,7 +325,7 @@ impl Chip for Attiny85 {
         eeprom: 6,
         twi: 0,
     };
-    const ADC_INPUTS: Inputs = Inputs::Eight;
+    const ADC_INPUTS: Inputs = Inputs::Four;
 
     type Pins = u32;
     type Data = [u8; 0x260];
@@ -350,6 +355,8 @@ impl Chip for Attiny85 {
             Source::Timer(_, _) => 9,
             Source::Adc => v.adc,
             Source::Eeprom => v.eeprom,
+            Source::UsiStart => 13,
+            Source::UsiOverflow => 14,
             // It has no SPI, USART or TWI to ask.
             _ => 0,
         }
