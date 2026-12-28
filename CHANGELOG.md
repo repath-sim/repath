@@ -24,6 +24,8 @@ and the libraries come already built, so what your browser compiles is your
 sketch. The download is some 11 MB instead of 14, starts when you go to edit a
 sketch, shows how far it has got, and your browser keeps it for the next visit.
 
+([#241](https://github.com/repath-sim/repath/pull/241))
+
 ### 28 December 2026 — A bench power supply
 
 **A bench supply.** Set its voltage, up to 30 V, and its current limit, up to
