@@ -101,7 +101,7 @@ import {
 	type ChipDef,
 	type ChipVolts
 } from './chip-kinds';
-import { DEFAULT_CLOCK, MCU_FALLING, MCU_RISING, mcuFacts, mcuPin, PORT_PULL_UP_OHMS } from './chips-mcu';
+import { MCU_FALLING, MCU_RISING, mcuFacts, mcuPin, PORT_PULL_UP_OHMS } from './chips-mcu';
 import { USB_SERIAL_OHMS, usbSerialName } from './serial';
 import { unfoldBlocks, type Tie } from './blocks';
 import { pinLabel } from './nets';
@@ -1557,7 +1557,7 @@ function compileFresh(
 			name: deviceName,
 			model: block.model ?? chip.id.toLowerCase(),
 			firmware,
-			frequency: num(instance, 'frequency', DEFAULT_CLOCK),
+			frequency: num(instance, 'frequency', mcuFacts(chip).clock),
 			pins: { ...pins, ...inputs },
 			// Left unwired, reset is held off by its pull-up: the chip runs.
 			reset: reset && wired(reset) ? net(reset) : null,
@@ -1638,7 +1638,7 @@ function compileFresh(
 			const facts = mcuFacts(chip);
 			const data = mcuLeg(chip, block, facts.sda);
 			const clock = mcuLeg(chip, block, facts.scl);
-			return data && clock ? [{ part, data, clock, ports: [facts.sda, facts.scl].map((port) => `${mcuPin(chip, port)} (${port})`) }] : [];
+			return data && clock ? [{ part, data, clock, ports: [facts.sda, facts.scl].map((port) => (mcuPin(chip, port) === port ? port : `${mcuPin(chip, port)} (${port})`)) }] : [];
 		});
 		const wired = (master: (typeof masters)[number], a: number | undefined, b: number | undefined) =>
 			a !== undefined &&
@@ -1768,7 +1768,7 @@ function compileFresh(
 				chip.layout,
 				positiveSupply(chip),
 				negativeSupply(chip),
-				quiescentCurrent(chip, family, num(instance, 'frequency', DEFAULT_CLOCK)),
+				quiescentCurrent(chip, family, num(instance, 'frequency', mcuFacts(chip).clock)),
 				firstComponent,
 				firstDevice
 			);

@@ -76,7 +76,6 @@ pub enum Inputs {
     /// the other, with a gain.
     Sixteen,
     /// An ATtiny85's: ADC0 to ADC3, pairs of them, and a temperature sensor.
-    #[cfg_attr(not(test), allow(dead_code))] // No part is wired to the ATtiny85 yet.
     Four,
 }
 

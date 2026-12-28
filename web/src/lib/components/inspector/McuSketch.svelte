@@ -24,7 +24,7 @@ void loop() {
 	import { say, t } from '$lib/i18n';
 	import { Button, TextArea } from '$lib/ui';
 	import { mcuBlock } from '$lib/schematic/chip-kinds';
-	import { DEFAULT_CLOCK, mcuFacts } from '$lib/schematic/chips-mcu';
+	import { mcuFacts } from '$lib/schematic/chips-mcu';
 	import { readFirmware } from '$lib/schematic/firmware';
 	import { chipOf, type Instance } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
@@ -38,7 +38,7 @@ void loop() {
 	// the chip already has a program, though (an example's, or a loaded .hex): Blink would
 	// pass for that program's source, and compiling it would replace the program.
 	const sketch = $derived(draft ?? (saved || (firmware.trim() ? '' : blink)));
-	const clock = $derived(Number(instance.params.frequency ?? DEFAULT_CLOCK));
+	const clock = $derived(Number(instance.params.frequency ?? mcuFacts(chipOf(instance.kind)).clock));
 
 	let available = $state<boolean | null>(null);
 	let compiling = $state(false);
@@ -258,7 +258,7 @@ void loop() {
 			const { bytes, problem: invalid } = readFirmware(body.hex, mcuFacts(chipOf(target.kind)).flash);
 			if (invalid || !bytes) throw new Error(invalid || t('The compiled program is empty.'));
 			if (target.params.firmware !== before) throw new Error(t('The program changed while compiling. Compile again.'));
-			if (Number(target.params.frequency ?? DEFAULT_CLOCK) !== targetClock) {
+			if (Number(target.params.frequency ?? mcuFacts(chipOf(target.kind)).clock) !== targetClock) {
 				throw new Error(t('The clock changed while compiling. Compile again.'));
 			}
 

@@ -15,7 +15,8 @@
 	/** Which ports the numbered pins are, by the engine's name for the chip: those that run in order. */
 	const PORT_PINS: Readonly<Record<string, readonly string[]>> = {
 		atmega328p: ['D0–7 = PD0–7', 'D8–13 = PB0–5', 'A0–5 = PC0–5'],
-		atmega2560: ['A0–7 = PF0–7', 'A8–15 = PK0–7', 'D22–29 = PA0–7', 'D37–30 = PC0–7', 'D49–42 = PL0–7']
+		atmega2560: ['A0–7 = PF0–7', 'A8–15 = PK0–7', 'D22–29 = PA0–7', 'D37–30 = PC0–7', 'D49–42 = PL0–7'],
+		attiny85: ['D0–4 = PB0–4', 'A1–3 = PB2, PB4, PB3']
 	};
 </script>
 
@@ -136,7 +137,9 @@
 	}
 </script>
 
-<McuSketch {instance} />
+{#if facts.compiles}
+	<McuSketch {instance} />
+{/if}
 
 <section class="flex flex-col gap-1.5">
 	<h3 class={sectionTitle}>{t('Program')}</h3>
@@ -202,11 +205,17 @@
 		/>
 	{/if}
 	<p class={hint}>
-		<Message
-			text={'Or compile the sketch above. Intel HEX, no bootloader. Arduino IDE: Sketch → Export Compiled Binary, the {extension} without “with_bootloader”.'}
-		>
-			{#snippet extension()}<code>.hex</code>{/snippet}
-		</Message>
+		{#if facts.compiles}
+			<Message
+				text={'Or compile the sketch above. Intel HEX, no bootloader. Arduino IDE: Sketch → Export Compiled Binary, the {extension} without “with_bootloader”.'}
+			>
+				{#snippet extension()}<code>.hex</code>{/snippet}
+			</Message>
+		{:else}
+			<Message text={'Intel HEX, no bootloader. Arduino IDE with ATTinyCore: Sketch → Export Compiled Binary, the {extension} file.'}>
+				{#snippet extension()}<code>.hex</code>{/snippet}
+			</Message>
+		{/if}
 	</p>
 	<p class={hint}>
 		{#each PORT_PINS[mcuModel(chip)] as pins, i (pins)}{i > 0 ? ' · ' : ''}<span class="whitespace-nowrap">{pins}</span>{/each}
@@ -242,7 +251,17 @@
 	</section>
 {/if}
 
-{#if ran && loaded && !summary?.problem}
+<!-- A chip with no USART has no monitor; why it stopped is still said. -->
+{#if ran && loaded && !summary?.problem && facts.serial.length === 0 && log?.fault}
+	<p class={problem} role="alert">
+		{t('Stopped at {time}: {reason}.', {
+			time: formatWithUnit(log.fault.time, 's', 4),
+			reason: log.fault.message
+		})}
+	</p>
+{/if}
+
+{#if ran && loaded && !summary?.problem && facts.serial.length > 0}
 	<section class="flex flex-col gap-1.5">
 		<div class="flex items-center justify-between gap-2">
 			<h3 class={sectionTitle}>{t('Serial')}</h3>

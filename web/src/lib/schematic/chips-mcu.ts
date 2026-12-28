@@ -2,7 +2,8 @@
  * Microcontrollers: chips that run a program somebody compiled.
  *
  * The ATmega328P is here because it is the chip on an Arduino Uno, which makes
- * it the one a student already has a sketch for. Its port pins are the engine's
+ * it the one a student already has a sketch for; the ATtiny85 is the small one
+ * people move a finished sketch to. Their port pins are the engine's
  * `mcu` device (`avr` in repath-core); what the silicon puts between those pins
  * and the board — the pull-ups, the reset pull-up — is built in `netlist.ts`
  * from what is declared here.
@@ -34,6 +35,8 @@ export const ARDUINO_NAMES: Readonly<Record<string, string>> = Object.fromEntrie
 	...[0, 1, 2, 3, 4, 5].map((bit) => [`PC${bit}`, `A${bit}`])
 ]);
 
+const TINY_PORTS: readonly string[] = ['PB0', 'PB1', 'PB2', 'PB3', 'PB4'];
+
 /** Flash, in bytes: the most program a 328P holds, and what a HEX file is checked against. */
 export const FLASH_BYTES = 32 * 1024;
 
@@ -41,20 +44,32 @@ export const FLASH_BYTES = 32 * 1024;
 export interface McuFacts {
 	/** Flash, in bytes. */
 	flash: number;
+	/** The clock a fresh part starts with, in hertz. */
+	clock: number;
+	/** What people call a bare chip's port pins, where that is not the port's name. */
+	names: Readonly<Record<string, string>>;
+	/** Whether the inspector can compile a sketch for it. */
+	compiles: boolean;
 	/** The ports each serial port is on, in order: RXD0 and TXD0 first. */
 	serial: ReadonlyArray<{ rx: string; tx: string }>;
-	/** Those of I²C and of SPI's slave select. */
+	/** Those of I²C and of SPI's slave select, which only an SPI has. */
 	sda: string;
 	scl: string;
-	ss: string;
+	ss?: string;
 	/** Active supply current at 5 V and 8 MHz, in amps, typical (datasheet, DC characteristics). */
 	active: number;
 }
 
+/** The clock an Uno runs its 328P at. */
+export const DEFAULT_CLOCK = 16e6;
+
 const FACTS: Readonly<Record<string, McuFacts>> = {
-	atmega328p: { flash: FLASH_BYTES, serial: [{ rx: 'PD0', tx: 'PD1' }], sda: 'PC4', scl: 'PC5', ss: 'PB2', active: 5.2e-3 },
+	atmega328p: { flash: FLASH_BYTES, clock: DEFAULT_CLOCK, names: ARDUINO_NAMES, compiles: true, serial: [{ rx: 'PD0', tx: 'PD1' }], sda: 'PC4', scl: 'PC5', ss: 'PB2', active: 5.2e-3 },
 	atmega2560: {
 		flash: 256 * 1024,
+		clock: DEFAULT_CLOCK,
+		names: ARDUINO_NAMES,
+		compiles: true,
 		serial: [
 			{ rx: 'PE0', tx: 'PE1' },
 			{ rx: 'PD2', tx: 'PD3' },
@@ -65,7 +80,9 @@ const FACTS: Readonly<Record<string, McuFacts>> = {
 		scl: 'PD0',
 		ss: 'PB0',
 		active: 10e-3
-	}
+	},
+	// Its internal oscillator, and no USART: a sketch's Serial there is software.
+	attiny85: { flash: 8 * 1024, clock: 8e6, names: {}, compiles: false, serial: [], sda: 'PB0', scl: 'PB2', active: 5e-3 }
 };
 
 const programmed = (chip: ChipDef | undefined) => chip?.blocks.find(({ kind }) => kind === 'mcu');
@@ -77,11 +94,8 @@ export const mcuFacts = (chip: ChipDef | undefined): McuFacts => FACTS[mcuModel(
 
 /** What people call a port's pin: by the number printed on the board, or on the Uno a bare chip would be in. */
 export function mcuPin(chip: ChipDef | undefined, port: string): string {
-	return (chip?.board ? programmed(chip)?.legs?.[port] : ARDUINO_NAMES[port]) ?? port;
+	return (chip?.board ? programmed(chip)?.legs?.[port] : mcuFacts(chip).names[port]) ?? port;
 }
-
-/** The clock an Uno runs its 328P at, and the one a fresh part starts with. */
-export const DEFAULT_CLOCK = 16e6;
 
 /**
  * A port pin's pull-up, in ohms. The datasheet gives 20 to 50 kΩ; this is the
@@ -109,9 +123,11 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 		}),
 	spi: (chip) =>
 		t('SPI slave mode not simulated: SCK and MOSI stop, SPI.transfer() never returns. Cause: the program set slave mode, or {pin} (SS, {port}) was a low input in master mode. SPI.begin() makes {pin} an output: keep it an output, or hold it high.', {
-			pin: mcuPin(chip, mcuFacts(chip).ss),
-			port: mcuFacts(chip).ss
+			pin: mcuPin(chip, mcuFacts(chip).ss ?? ''),
+			port: mcuFacts(chip).ss ?? ''
 		}),
+	'usi-clock': () => t('USI clock from Timer0 not simulated: nothing is shifted.'),
+	'clock-prescaler': () => t('CLKPR not simulated: the chip stays at the clock set here.'),
 	comparator: () => t('Analog comparator not simulated: its output reads 0 and it never interrupts.')
 };
 
@@ -186,5 +202,28 @@ export const MCU_CHIPS: readonly ChipDef[] = [
 		boardNames: ARDUINO_NAMES,
 		caveat:
 			"Runs a sketch compiled in the inspector, or the .hex the Arduino IDE exports: the CPU, the pins and their pull-ups, interrupts, the three timers, serial in and out — type to it in the inspector — the EEPROM, erased at the start of every run, the watchdog, which resets the chip or wakes it from sleep, and analogRead(), which measures A0 to A5 against AVCC, AREF or the internal 1.1 V when its conversion samples. I²C reaches only the LCD and OLED modules wired to A4 and A5; SPI is a master on the pins, clocking D13 and D11 and reading D12, so a scope or a shift register sees every bit; a sketch that uses SPI as a slave is told so while it runs. AVCC is the converter's supply and reference, so analogRead() needs it wired, as on the real chip; the clock is set in the inspector rather than by a crystal on PB6 and PB7."
+	},
+	{
+		id: 'ATtiny85',
+		role: 'microcontrollers',
+		description: '8-pin microcontroller; runs a .hex',
+		aliases: ['attiny', 'tiny85', 'avr', 'mcu', 'microcontroller', 'micro', 'digispark'],
+		layout: ['RESET', 'PB3', 'PB4', 'GND', 'PB0', 'PB1', 'PB2', 'VCC'],
+		blocks: [
+			{
+				kind: 'mcu',
+				model: 'attiny85',
+				ports: TINY_PORTS,
+				reset: 'RESET',
+				// ADC1 to ADC3; ADC0 is on RESET. AREF shares PB0, and the
+				// converter's supply is the chip's own.
+				converter: { inputs: ['PB2', 'PB4', 'PB3'], aref: 'PB0', avcc: 'VCC', agnd: 'GND' }
+			}
+		],
+		pullUps: { RESET: RESET_PULL_UP_OHMS },
+		optional: [...TINY_PORTS, 'RESET'],
+		boardNames: { RESET: 'PB5' },
+		caveat:
+			"Runs the .hex another tool builds, for example the Arduino IDE with ATTinyCore; the inspector does not compile for it. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C reaches only the LCD and OLED modules wired to PB0 (SDA) and PB2 (SCL). There is no serial monitor: the chip has no USART. The clock is set in the inspector: the fuses and CLKPR are not simulated, and RESET is not a pin."
 	}
 ];
