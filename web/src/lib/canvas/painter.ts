@@ -284,6 +284,17 @@ export class Painter {
 		ctx.restore();
 	}
 
+	/** Run `draw` with nothing of it painted outside a rectangle. */
+	within(rect: Rect, draw: () => void): void {
+		const { ctx } = this;
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(rect.x, rect.y, rect.w, rect.h);
+		ctx.clip();
+		draw();
+		ctx.restore();
+	}
+
 	/** Run `draw` about `translate`, so many times larger. */
 	enlarged(translate: Vec2, times: number, draw: () => void): void {
 		const { ctx } = this;

@@ -29,13 +29,14 @@ import { formatWithUnit } from '../units';
 import { BAND_INK, resistorBands, type BandColour } from './bands';
 import { COLUMNS, HOLES, PITCH, STRIPS, holeOffset, stripOf, type Board, type Strip } from './board';
 import { diodeCase } from './diode';
-import { dipOf, type Dip } from './dip';
+import { dipOf, packageOf, type Dip } from './dip';
+import { crackAcross, displayOf, displayOutline, type Display } from './displays';
 import { boardPlace, footprintOf, liesUnder } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
 import type { MeterReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
-import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK } from './colours';
+import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, lampInk } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, stands } from './bodies';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
@@ -442,6 +443,18 @@ function drawJumper(painter: Painter, view: BreadboardView, jumper: Jumper): voi
 	for (const end of [from, to]) painter.circle(end, 2.2, { color: BOARD_COLOURS.leg });
 }
 
+/** Whether a jumper could be over a rectangle: a part of it is, or passes by its corner. */
+function passesOver(table: Table, jumper: Jumper, { x, y, w, h }: Rect): boolean {
+	const from = endPoint(table, jumper.from);
+	const to = endPoint(table, jumper.to);
+	if (!from || !to) return false;
+	const path = [from, ...(jumper.bends ?? []), to];
+	return path.slice(1).some((b, i) => {
+		const a = path[i];
+		return Math.max(a.x, b.x) > x && Math.min(a.x, b.x) < x + w && Math.max(a.y, b.y) > y && Math.min(a.y, b.y) < y + h;
+	});
+}
+
 function drawLegs(painter: Painter, from: Point, to: readonly Point[]): void {
 	for (const end of to) painter.line(from, end, { color: BOARD_COLOURS.leg, width: px(painter, 1.6) });
 	for (const end of to) painter.circle(end, 1.8, { color: BOARD_COLOURS.leg });
@@ -477,6 +490,8 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 		case 'nmos':
 			return drawTo92(painter, instance, instance.kind.toUpperCase(), legs, fault);
 	}
+	const display = displayOf(instance.kind);
+	if (display) return drawDisplay(painter, instance, display, legs, fault);
 	const dip = dipOf(instance.kind);
 	if (dip) drawDip(painter, instance, dip, legs, fault);
 	else if (circuitBoard(instance.kind)) drawPlugged(painter, instance, legs, fault);
@@ -513,6 +528,54 @@ function drawDip(painter: Painter, instance: Instance, dip: Dip, legs: readonly 
 		weight: '600'
 	});
 	drawName(painter, instance.name, { x: middle.x, y: middle.y + 9 }, BOARD_COLOURS.silk);
+}
+
+/** An outline in millimetres as a path on the table. */
+const outlinePath = (outline: readonly Vec2[]): Path2D => new Path2D(`M${outline.map(({ x, y }) => `${x * MM} ${y * MM}`).join(' L')} Z`);
+
+const displayPaths = new Map<Display, { body: Path2D; lamps: Map<string, Path2D> }>();
+
+function pathsOf(display: Display) {
+	let paths = displayPaths.get(display);
+	if (!paths) {
+		paths = { body: outlinePath(displayOutline(display)), lamps: new Map(display.lamps.map((lamp) => [lamp.key, outlinePath(lamp.outline)])) };
+		displayPaths.set(display, paths);
+	}
+	return paths;
+}
+
+/** A display from above: its face, and each LED on it, off. It covers its own legs. */
+function drawDisplay(painter: Painter, instance: Instance, display: Display, legs: readonly Point[], fault: string | null): void {
+	const { at, rotation } = boardPlace(legs);
+	const { body, lamps } = pathsOf(display);
+	painter.transformed(at, rotation, () => {
+		painter.fillPath(body, { color: BOARD_COLOURS.chip });
+		painter.strokePath(body, { color: fault ?? '#0f1013', width: fault ? 1.5 : 1 });
+		for (const path of lamps.values()) painter.fillPath(path, { color: BOARD_COLOURS.lamp });
+	});
+	// In the margin under what lights.
+	drawName(painter, instance.name, { x: at.x, y: at.y + (display.width / 2 - 1.15) * MM }, BOARD_COLOURS.silk);
+}
+
+/** The LEDs of a display as the run has them: lit by their current, or burnt. */
+function drawLamps(painter: Painter, live: LiveBoard, instance: Instance, display: Display, legs: readonly Point[]): void {
+	const { at, rotation } = boardPlace(legs);
+	const paths = pathsOf(display).lamps;
+	const { rgb } = ledColour(instance.params.colour);
+	painter.transformed(at, rotation, () => {
+		for (const lamp of display.lamps) {
+			const key = `${instance.id}:${lamp.key}`;
+			const path = paths.get(lamp.key)!;
+			const burn = live.burnouts.get(key);
+			if (burn && live.time >= burn.time) {
+				painter.fillPath(path, { color: BOARD_COLOURS.burntLamp });
+				painter.polyline(crackAcross(lamp).map(({ x, y }) => ({ x: x * MM, y: y * MM })), { color: BOARD_COLOURS.crack, width: px(painter, 1.6), cap: 'butt', join: 'miter' });
+				continue;
+			}
+			const lit = live.showLight ? lightLevel(live.segmentCurrent.get(key) ?? 0) : 0;
+			if (lit > 0) painter.fillPath(path, { color: lampInk(rgb, lit) });
+		}
+	});
 }
 
 const pluggedPaths = new Map<string, { board: Path2D; stroke: Path2D; fill: Path2D }>();
@@ -824,8 +887,8 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 		case 'nmos':
 			return roundBody(centre(around(legs, 0)), TO92.radius, legs);
 	}
-	const dip = dipOf(instance.kind);
-	if (dip) return boxBody(around([{ x: -dip.length / 2, y: -dip.width / 2 }, { x: dip.length / 2, y: dip.width / 2 }].map((p) => turnedAbout(boardPlace(legs), p.x * MM, p.y * MM)), 0));
+	const pack = packageOf(instance.kind);
+	if (pack) return boxBody(around([{ x: -pack.length / 2, y: -pack.width / 2 }, { x: pack.length / 2, y: pack.width / 2 }].map((p) => turnedAbout(boardPlace(legs), p.x * MM, p.y * MM)), 0));
 	const plugged = circuitBoard(instance.kind)?.body;
 	return plugged ? boxBody(pluggedBounds(plugged, legs)) : null;
 }
@@ -900,16 +963,25 @@ export function drawVoltages(painter: Painter, view: BreadboardView, live: LiveB
 }
 
 /**
- * The run on the parts: the LEDs lit by their current or burnt, the Uno's own
- * LEDs, and a button held down.
+ * The run on the parts: the LEDs lit by their current or burnt, and those of
+ * the displays, the Uno's own LEDs, and a button held down.
  */
 export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard): void {
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);
-		if (!instance || (instance.kind !== 'led' && instance.kind !== 'pushbutton')) continue;
+		const display = instance && displayOf(instance.kind);
+		if (!instance || (instance.kind !== 'led' && instance.kind !== 'pushbutton' && !display)) continue;
 		const legs = legPoints(view.table, placement, instance);
 		if (!legs) continue;
+		if (display) {
+			drawLamps(painter, live, instance, display, legs);
+			// A jumper over its face is over its light too.
+			const face = partBody(view.table, placement, instance)!.bounds;
+			const over = view.breadboard.jumpers.filter((jumper) => passesOver(view.table, jumper, face));
+			if (over.length > 0) painter.within(face, () => over.forEach((jumper) => drawJumper(painter, view, jumper)));
+			continue;
+		}
 		if (instance.kind === 'pushbutton') {
 			if (!live.pressed.has(instance.id)) continue;
 			const body = around(legs, BUTTON_PAD);
