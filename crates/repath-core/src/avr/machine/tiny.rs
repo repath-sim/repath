@@ -35,6 +35,7 @@ const USIBR: u8 = 0x30;
 const DI: u32 = 0;
 const DO: u32 = 1;
 const USCK: u32 = 2;
+const CLKPR: u8 = 0x46;
 const DIDR0: u8 = 0x34;
 const PCMSK: u8 = 0x35;
 const PINB: u8 = 0x36;
@@ -231,6 +232,13 @@ impl<C: Chip> Machine<C> {
                 if strobe.timer_clock {
                     self.note(Peripheral::UsiClock);
                 }
+            }
+            CLKPR => {
+                // CLKPCE, bit 7, only unlocks: the divisor comes without it.
+                if v & 0x80 == 0 && v & 0x0F != 0 {
+                    self.note(Peripheral::ClockPrescaler);
+                }
+                self.data.as_mut()[usize::from(CLKPR)] = v & 0x0F;
             }
             USISR => self.usi.write_status(v),
             USIDR => self.usi.data = v,

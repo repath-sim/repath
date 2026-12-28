@@ -187,6 +187,8 @@ fn it_has_no_mul_and_no_jmp_or_call() {
         let mut m = tiny(&[op, target, idle()]);
         run(&mut m, 20);
         assert_eq!(m.fault().map(|f| (f.pc, f.opcode)), Some((0, op)), "{op:#06x}");
+        let said = m.fault().map(|f| f.to_string()).unwrap_or_default();
+        assert!(said.ends_with("built for a larger AVR"), "{said}");
     }
     let mut m = tiny(&[movw(2, 16), idle()]);
     run(&mut m, 20);
@@ -713,6 +715,19 @@ fn a_software_strobe_shifts_the_data_register_and_counts() {
     assert_eq!(data[17..20], [0x5F, 0x04, 0x01]);
     // Sixteen: USIOIF and nothing else, the byte in USIBR, USICLK reads zero.
     assert_eq!(data[20..23], [0x40, 0xFF, THREE_WIRE]);
+}
+
+/// A CLKPR that divides is said; the sequence that sets no division is not.
+#[test]
+fn dividing_the_clock_with_clkpr_is_said_not_to_be_simulated() {
+    const CLKPR: u16 = 0x26;
+    let mut m = program(&[(CLKPR, 0x80), (CLKPR, 0x00)]);
+    run(&mut m, 20);
+    assert!(m.notices.is_empty(), "{:?}", m.notices);
+    let mut m = program(&[(CLKPR, 0x80), (CLKPR, 0x03)]);
+    run(&mut m, 20);
+    assert_eq!(m.notices.iter().map(|n| n.1).collect::<Vec<_>>(), [Peripheral::ClockPrescaler]);
+    assert_eq!(register(&mut m, CLKPR), 0x03);
 }
 
 /// The datasheet's SPI master (15.3.2), with DO wired to DI, sampling on the

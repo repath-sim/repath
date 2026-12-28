@@ -1294,16 +1294,17 @@ impl Netlist {
                     |reason: String| NetlistError::BadValue { component: name.clone(), reason };
                 let Some(model) = Model::parse(model) else {
                     return Err(bad_value(format!(
-                        "'{model}' is not simulated; only atmega328p and atmega2560 are"
+                        "'{model}' is not simulated; only atmega328p, atmega2560 and attiny85 are"
                     )));
                 };
                 if let Some(b) = bootloader
-                    && !b.eq_ignore_ascii_case(model.bootloader())
+                    && !model.bootloader().is_some_and(|known| b.eq_ignore_ascii_case(known))
                 {
-                    return Err(bad_value(format!(
-                        "'{b}' is not a simulated bootloader; only {} is",
-                        model.bootloader()
-                    )));
+                    let known = match model.bootloader() {
+                        Some(known) => format!("only {known} is"),
+                        None => format!("an {} has none", model.name()),
+                    };
+                    return Err(bad_value(format!("'{b}' is not a simulated bootloader; {known}")));
                 }
                 if !(frequency.is_finite() && *frequency > 0.0) {
                     return Err(bad_value(format!(
@@ -2054,8 +2055,66 @@ mod tests {
         assert!(matches!(err, NetlistError::BadTerminals { .. }), "{err}");
 
         let json = mcu_json(&good, "{}")
-            .replace(r#""type":"mcu","#, r#""type":"mcu","model":"attiny85","#);
+            .replace(r#""type":"mcu","#, r#""type":"mcu","model":"attiny13","#);
         assert!(matches!(compile(json), Err(NetlistError::BadValue { .. })));
+
+        // An ATtiny85 has no bootloader to ask for.
+        let json = mcu_json(&good, "{}").replace(
+            r#""type":"mcu","#,
+            r#""type":"mcu","model":"attiny85","bootloader":"optiboot","#,
+        );
+        let err = compile(json).unwrap_err();
+        assert!(err.to_string().contains("an ATtiny85 has none"), "{err}");
+    }
+
+    /// Software I2C on PB0 and PB2, onto nets with nothing analog on them: the
+    /// module's pull-ups hold the lines, and it acknowledges and takes a byte.
+    #[test]
+    fn an_attiny85_reaches_an_i2c_module_wired_to_pb0_and_pb2() {
+        use crate::avr::asm::*;
+        // DDRB, PORTB and PINB at their I/O addresses. A line is pulled by
+        // making its pin an output, PORTB holding zero.
+        let (ddr, port, pin) = (0x17, 0x18, 0x16);
+        let mut words = vec![sbi(ddr, 1), sbi(ddr, 3), sbi(ddr, 4)];
+        // To the module at 0x27 an address and a byte, then an address nobody
+        // has, which tells a line held high from one that only floats.
+        let transfers: [&[(u8, u16)]; 2] = [&[(0x27 << 1, 1), (0x00, 3)], &[(0x3F << 1, 4)]];
+        for bytes in transfers {
+            words.extend([sbi(ddr, 0), sbi(ddr, 2)]);
+            for &(byte, answered) in bytes {
+                for n in (0..8).rev() {
+                    let sda = if byte >> n & 1 != 0 { cbi(ddr, 0) } else { sbi(ddr, 0) };
+                    words.extend([sda, cbi(ddr, 2), sbi(ddr, 2)]);
+                }
+                // The pin goes high if SDA reads low on the ninth clock.
+                words.extend([cbi(ddr, 0), cbi(ddr, 2), nop()]);
+                words.extend([sbis(pin, 0), sbi(port, answered), sbi(ddr, 2)]);
+            }
+            words.extend([sbi(ddr, 0), cbi(ddr, 2), cbi(ddr, 0)]);
+        }
+        words.push(idle());
+        let json = format!(
+            r#"{{"components":[],"devices":[{{"type":"mcu","name":"U1","model":"attiny85",
+                "firmware":{},"frequency":8e6,"pins":{{
+                "PB0":{{"input":"sda","output":"sda"}},"PB1":{{"output":"address"}},
+                "PB2":{{"input":"scl","output":"scl"}},"PB3":{{"output":"data"}},
+                "PB4":{{"output":"nobody"}}}},
+                "wake":"u1_wake"}},
+                {{"type":"i2c_lcd","name":"LCD1","address":39,"sda":"sda","scl":"scl"}}]}}"#,
+            serde_json::to_string(&hex_of(&words)).unwrap()
+        );
+        let netlist: Netlist = serde_json::from_str(&json).unwrap();
+        let mut circuit = netlist.compile().unwrap();
+        let run = crate::solver::Simulator::default()
+            .transient(&mut circuit, crate::solver::TransientConfig::new(1e-4))
+            .unwrap();
+        let pins = [("address", Logic::High), ("data", Logic::High), ("nobody", Logic::Low)];
+        for (name, level) in pins {
+            let net = run.net_names.iter().position(|n| n == name).unwrap();
+            assert_eq!(run.digital[net].last().map(|e| e.1), Some(level), "{name}");
+        }
+        let (lcd, _) = crate::i2c::find_lcd(&circuit.digital, "LCD1").expect("on U1's bus");
+        assert!(!lcd.backlight(), "the zero it was written turns the backlight off");
     }
 
     #[test]

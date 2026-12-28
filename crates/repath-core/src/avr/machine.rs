@@ -196,8 +196,20 @@ pub struct Fault {
 impl std::fmt::Display for Fault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let at = self.pc * 2;
-        if self.opcode == 0xFFFF {
+        let op = self.opcode;
+        // MUL, MULS, the fractional ones, JMP and CALL: only an ATtiny85 of the
+        // chips here lacks them, so its program was built for another.
+        let larger = op & 0xFC00 == 0x9C00
+            || op & 0xFE00 == 0x0200
+            || matches!(op & 0xFE0E, 0x940C | 0x940E);
+        if op == 0xFFFF {
             write!(f, "the program ran into erased flash at 0x{at:04X}")
+        } else if larger {
+            write!(
+                f,
+                "this chip has no instruction 0x{op:04X} (at 0x{at:04X}): \
+                 the program is built for a larger AVR"
+            )
         } else {
             write!(f, "unknown instruction 0x{:04X} at 0x{at:04X}", self.opcode)
         }
@@ -233,6 +245,8 @@ pub enum Peripheral {
     Comparator,
     /// The USI clocked by Timer0's compare match: nothing is shifted.
     UsiClock,
+    /// An ATtiny85's CLKPR set to divide: the clock stays as it was.
+    ClockPrescaler,
 }
 
 impl Peripheral {
@@ -244,6 +258,7 @@ impl Peripheral {
             Self::I2c => "i2c",
             Self::Comparator => "comparator",
             Self::UsiClock => "usi-clock",
+            Self::ClockPrescaler => "clock-prescaler",
         }
     }
 }
