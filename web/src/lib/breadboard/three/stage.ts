@@ -29,6 +29,7 @@ import {
 	SRGBColorSpace,
 	Sprite,
 	SpriteMaterial,
+	Quaternion,
 	Vector3,
 	WebGLRenderer,
 	type InstancedBufferAttribute,
@@ -197,6 +198,9 @@ const blockOf = (item: BoardScene['items'][number], sign: string): Block => ({
 	sign,
 	...joined(item.pieces.filter((piece) => piece.role !== 'lens' && piece.role !== 'cap' && piece.material !== 'shadow'))
 });
+
+/** A piece as it is made, turned no way. */
+const NOT_TURNED = [0, 0, 0, 1] as const;
 
 /**
  * What is drawn when. First what is solid, nearest first: a print hides the
@@ -476,10 +480,12 @@ export class Stage {
 			const { mesh } = part;
 			// Its vertices are where the scene has it: it is moved by how far it is from there.
 			const [from, to] = [part.piece.at.position, piece.at.position];
-			const by = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
+			const turn = new Quaternion(...(piece.at.quaternion ?? NOT_TURNED)).multiply(new Quaternion(...(part.piece.at.quaternion ?? NOT_TURNED)).invert());
+			const place = new Vector3(...to).sub(new Vector3(...from).applyQuaternion(turn));
 			// The run hands over a new piece each frame: only one that went somewhere needs the shadows again.
-			if (mesh.position.x === by[0] && mesh.position.y === by[1] && mesh.position.z === by[2]) continue;
-			mesh.position.set(...by);
+			if (mesh.position.equals(place) && mesh.quaternion.equals(turn)) continue;
+			mesh.position.copy(place);
+			mesh.quaternion.copy(turn);
 			this.renderer.shadowMap.needsUpdate = true;
 		}
 		for (const lens of this.lenses) {

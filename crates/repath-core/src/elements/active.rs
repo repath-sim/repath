@@ -12,6 +12,7 @@ use crate::element::{
     AcCtx, AcceptCtx, Element, Integration, Mode, NodeId, RingDetector, StampCtx, StampReport,
     node_index,
 };
+use crate::elements::sources::Waveform;
 use crate::linalg::LinearSystem;
 use crate::lte::Trace;
 use crate::noise::{Generator, NoiseCtx, NoiseKind};
@@ -586,6 +587,79 @@ impl Default for SwitchModel {
 /// so the two curves agree to well under a percent wherever the switch changes
 /// which one it is on.
 const LATCH_TRAVEL: f64 = 0.02;
+
+/// A contact that a hand works: open at 0 on its waveform and closed at 1.
+///
+/// A [`Switch`] with an actuator says the same with a source and a node more,
+/// two unknowns. A keypad has sixteen contacts, and the one of these that is
+/// moving is a conductance that changes with time and nothing else, so the
+/// circuit stays as linear as it was.
+#[derive(Debug, Clone)]
+pub struct Contact {
+    pub name: String,
+    pub p: NodeId,
+    pub m: NodeId,
+    pub waveform: Waveform,
+    pub r_on: f64,
+    pub r_off: f64,
+    /// Conductance where it was last stamped.
+    op_g: f64,
+}
+
+impl Contact {
+    pub fn new(
+        name: impl Into<String>,
+        p: NodeId,
+        m: NodeId,
+        waveform: Waveform,
+        r_on: f64,
+        r_off: f64,
+    ) -> Self {
+        Self { name: name.into(), p, m, waveform, r_on, r_off, op_g: 0.0 }
+    }
+
+    /// Travels in the logarithm of the conductance, as a [`Switch`] does.
+    fn conductance(&self, t: f64) -> f64 {
+        let (on, off) = ((1.0 / self.r_on.max(1e-9)).ln(), (1.0 / self.r_off.max(1e-9)).ln());
+        (off + self.waveform.value(t).clamp(0.0, 1.0) * (on - off)).exp()
+    }
+}
+
+impl Element for Contact {
+    fn kind(&self) -> &'static str {
+        "contact"
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn stamp(&mut self, sys: &mut LinearSystem, ctx: &StampCtx) -> StampReport {
+        self.op_g = self.conductance(ctx.time);
+        sys.add_conductance(node_index(self.p), node_index(self.m), self.op_g);
+        StampReport::CLEAN
+    }
+
+    fn noise(&self, ctx: &NoiseCtx, out: &mut Vec<Generator>) {
+        out.push(Generator::thermal(node_index(self.p), node_index(self.m), self.op_g, ctx.temp));
+    }
+
+    fn ac_stamp(&self, sys: &mut ComplexSystem, _ctx: &AcCtx) {
+        sys.add_admittance(node_index(self.p), node_index(self.m), C64::real(self.op_g));
+    }
+
+    fn max_timestep(&self, ctx: &AcceptCtx) -> f64 {
+        self.waveform.max_timestep(ctx.time)
+    }
+
+    fn next_breakpoint(&self, t: f64) -> Option<f64> {
+        self.waveform.next_breakpoint(t)
+    }
+
+    fn current(&self, x: &[f64]) -> Option<f64> {
+        let at = |node| node_index(node).map_or(0.0, |i| x[i]);
+        Some((at(self.p) - at(self.m)) * self.op_g)
+    }
+}
 
 /// A voltage-controlled switch. Also the workhorse behind digital output drivers.
 #[derive(Debug, Clone)]

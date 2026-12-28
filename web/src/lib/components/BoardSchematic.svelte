@@ -21,6 +21,7 @@
 	import { drawGrid, drawSchematic, readTheme, setCurrentTheme, type SchematicView, type Theme } from '$lib/schematic/draw';
 	import { drawDynamic, tick, type DynamicView } from '$lib/schematic/dynamic';
 	import { prepareFlow } from '$lib/schematic/flow';
+	import { closedByHand, LIVE_HANDS } from '$lib/schematic/hands';
 	import { logicFamily } from '$lib/schematic/logic';
 	import { burnoutsById } from '$lib/schematic/led';
 	import { CONTACTS, GRID, SINGLE_CONTACTS } from '$lib/schematic/model';
@@ -111,6 +112,7 @@
 		if (time !== null) {
 			for (const instance of app.schematic.instances) {
 				if (instance.kind === 'toggle') next.set(instance.id, isHighAt(instance, time, app.operationsOf(instance.id)));
+				if (LIVE_HANDS.has(instance.kind)) next.set(instance.id, true);
 				if (CONTACTS.has(instance.kind)) next.set(instance.id, isActuatedAt(instance, time, app.operationsOf(instance.id)));
 			}
 		}
@@ -229,18 +231,19 @@
 			const drawn = drawing;
 			const run = app.result;
 			if (context && drawn && run && app.analysis === 'transient' && app.live) {
+				const hands = app.handsAt(app.playbackTime);
 				const { flow, wall, multiple, burnt } = player.frame(context, run, {
 					time: app.playbackTime,
 					window: app.stopTime,
 					rate: app.playbackRate,
 					speed: typeof app.playbackSpeed === 'number' ? app.playbackSpeed : 1,
-					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id)),
+					operated: operatedAt(app.schematic.instances, app.playbackTime, (id) => app.operationsOf(id), hands),
 					playing: app.playing,
 					clock: performance.now() / 1000,
 					burnouts: burnoutMap,
 					quiet: !app.showLight || stillness.matches
 				});
-				const closed = closedSwitchesAt(app.playbackTime);
+				const closed = new Set([...closedSwitchesAt(app.playbackTime), ...closedByHand(hands)]);
 				dynamicView = {
 					schematic: drawn.schematic,
 					frame: flow,
@@ -260,6 +263,7 @@
 					displays: app.lcdHistory,
 					matrices: app.matrixHistory,
 					oleds: app.oledHistory,
+					hands,
 					pixels: app.pixelHistory,
 					buzzers: app.buzzerTracks,
 					servos: app.servoHistory,
