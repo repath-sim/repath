@@ -473,11 +473,12 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 			const groups: Group[] = [];
 			const byCopper = new Map<string, Group>();
 			const groupOf = footprint.legs.map((leg, i) => {
-				// A leg on no pin keeps its strip to itself.
-				const key = leg.pin ? copper(leg.pin) : `leg ${leg.name}`;
+				// A leg on no net keeps its strip to itself: no pin, or one not connected inside, as a chip's NC.
+				const net = leg.pin ? netOf(part, leg.pin) : undefined;
+				const key = net === undefined ? `leg ${leg.name}` : copper(leg.pin);
 				let group = byCopper.get(key);
 				if (!group) {
-					group = { net: leg.pin ? netOf(part, leg.pin) : `${part.id} ${leg.name}`, legs: [] };
+					group = { net: net ?? `${part.id} ${leg.name}`, legs: [] };
 					byCopper.set(key, group);
 					groups.push(group);
 				}
@@ -810,6 +811,39 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		return item.footprint.shape.kind === 'rigid' && Boolean(item.footprint.shape.long);
 	}
 
+	/**
+	 * The legs of one net in the order they can be wired, each by a jumper from
+	 * a hole of its strip to a hole the net has already; or null when one is
+	 * left with no hole. The order of the legs, where that does: else the ones
+	 * with the most holes first, as each then leaves more for the next.
+	 * `open` is what is left once all are wired.
+	 */
+	function joinOrder(net: string, groups: readonly Group[], spots: readonly Spot[], free: (strip: string) => number): { groups: readonly Group[]; open: number } | null {
+		const linked = state.linked.get(net) ?? [];
+		const strips = (group: Group) => group.legs.map((i) => spots[i]).filter((s) => !s.rail);
+		const room = (group: Group) => strips(group).reduce((sum, s) => sum + free(s.strip), 0);
+		const inOrder = (order: readonly Group[]) => {
+			let open = linked.reduce((sum, strip) => sum + free(strip), 0);
+			let started = linked.length > 0;
+			for (const group of order) {
+				const at = group.legs.map((i) => spots[i]);
+				// On a rail or a strip of the net already: no jumper.
+				if (at.some((s) => s.rail || linked.includes(s.strip))) continue;
+				const holes = room(group);
+				if (!started) {
+					started = true;
+					open += holes;
+					continue;
+				}
+				// A rail always has a hole; a strip of the net may have none left.
+				if (holes < 1 || (!isRail(net) && open < 1)) return null;
+				open += holes - 2;
+			}
+			return { groups: order, open };
+		};
+		return inOrder(groups) ?? inOrder([...groups].sort((a, b) => room(b) - room(a)));
+	}
+
 	/** The whole cost of a way, or null when it cannot be: its body in another's place, or a net left with no hole. */
 	function fullCost(item: Plugged, spots: readonly Spot[], rough: number): number | null {
 		const body = bodyOn(item.part, spots.map(point));
@@ -864,30 +898,14 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		}
 		const taken = new Set(legs);
 		const touched = new Set([...added.keys(), ...[...hidden].map((key) => state.stripNet.get(lattice.byKey.get(key)!.strip))]);
+		const free = (strip: string) => freeIn(state, strip, taken, hidden).length;
 		for (const net of touched) {
-			if (net === undefined || isRail(net)) continue;
+			if (net === undefined) continue;
 			const groups = item.groups.filter((g) => g.net === net);
+			const joined = joinOrder(net, groups, spots, free);
+			if (!joined) return null;
 			const pending = (socketsOn.get(net) ?? 0) + ((state.remaining.get(net) ?? 0) > groups.length ? 1 : 0);
-			const linked = state.linked.get(net) ?? [];
-			const free = (strip: string) => freeIn(state, strip, taken, hidden).length;
-			const open = linked.reduce((sum, strip) => sum + free(strip), 0);
-			let joining = 0;
-			let fresh = 0;
-			for (const group of groups) {
-				const strips = group.legs.map((i) => spots[i]).filter((s) => !s.rail);
-				if (strips.length === 0 || strips.some((s) => linked.includes(s.strip))) continue;
-				const room = strips.reduce((sum, s) => sum + free(s.strip), 0);
-				if (linked.length === 0 && joining === 0 && fresh === 0) {
-					fresh += room;
-					continue;
-				}
-				if (room < 1) return null;
-				joining++;
-				fresh += room - 1;
-			}
-			const left = open + fresh - joining;
-			if (joining > 0 && open < 1 && linked.length > 0) return null;
-			if (left < pending) return null;
+			if (!isRail(net) && joined.open < pending) return null;
 		}
 		return cost;
 	}
@@ -977,7 +995,16 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		const { board } = spots[0];
 		if (item.part.kind !== 'battery') state.frontier[board] = Math.max(state.frontier[board], ...spots.map((s) => s.col));
 		for (let i = 0; i < spots.length; i++) if (!spots[i].rail) state.stripNet.set(spots[i].strip, item.groupOf[i].net);
-		for (const group of item.groups) {
+		const free = (strip: string) => freeIn(state, strip, new Set(), new Set()).length;
+		// Worked out before any of them is laid; each net keeps its turns among the others.
+		const turns = new Map(
+			[...new Set(item.groups.map((g) => g.net))].map((net) => {
+				const groups = item.groups.filter((g) => g.net === net);
+				return [net, [...(joinOrder(net, groups, spots, free)?.groups ?? groups)]];
+			})
+		);
+		for (const { net: turn } of item.groups) {
+			const group = turns.get(turn)!.shift()!;
 			const { net } = group;
 			state.remaining.set(net, state.remaining.get(net)! - 1);
 			const at = group.legs.map((i) => spots[i]);

@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Make a breadboard refuses less
+
+**"Make a breadboard" no longer says that the result does not match the
+schematic** of circuits it can make: with a fuse, a display or a buzzer whose
+leg on 0 V had no hole left for its jumper, with a 4-input gate, with three pins
+of a plugged-in Nano on one net, or with a supply on a pin of an Arduino that
+holds another voltage. A chip also gets no jumper between legs that are not
+connected inside.
+
 ### 28 December 2026 — Probes, current and SVG on a breadboard
 
 **Clip a probe onto a hole or a leg.** It has a name of its own, and its trace
