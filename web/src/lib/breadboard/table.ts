@@ -10,6 +10,7 @@
  * Also the hit test that goes with it: the hole under a point.
  */
 
+import { flagRows, probeName } from './flags';
 import type { Rect } from '../canvas/geometry';
 import type { Instance, Point, Schematic } from '../schematic/model';
 import { COLUMNS, HOLES, PITCH, holeAtOffset, holePoint } from './board';
@@ -44,6 +45,8 @@ export interface Table {
 	jacks: Map<string, { top: number; radius: number }>;
 	/** Where each battery's body is centred. */
 	batteries: Map<string, Point>;
+	/** How many flags up the flag of each probe stands. */
+	flags: Map<string, number>;
 	/** Each board, holder and battery body, apart: what the scene indexes, so empty table between them costs nothing. */
 	areas: Rect[];
 	/** What a fit should take in: all of `areas`. */
@@ -132,7 +135,15 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 	}
 
 	const bounds = areas.reduce<Rect | null>(union, null);
-	return { holes, holders, jacks, batteries, areas, bounds };
+	const flags = flagRows(
+		breadboard.placements.flatMap((placement) => {
+			const instance = schematic.instances.find((i) => i.id === placement.part);
+			const end = instance?.kind === 'probe' ? placement.legs.p : undefined;
+			const at = end && ('on' in end ? holes.get(holeKey(end.on, end.hole)) : end);
+			return instance && at ? [{ id: instance.id, name: probeName(instance), at }] : [];
+		})
+	);
+	return { holes, holders, jacks, batteries, flags, areas, bounds };
 }
 
 /** Where a leg or jumper end is drawn, or null for a hole that is not on the table. */

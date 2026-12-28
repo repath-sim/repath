@@ -18,7 +18,7 @@ import { BOARD_COLOURS, JUMPER_INK, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
-import { flagSize, probeName } from '../../draw';
+import { flagSize, probeName } from '../../flags';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { INKS } from '../inks';
 import { MARK_INK, capacitorCode, digitLabel, label, markLabel, probePrintName, voltageGlyphs } from '../labels';
@@ -43,6 +43,8 @@ export interface PartSite {
 	plugs?: readonly Point[];
 	/** How far a case on three legs is leaned from its place over them. */
 	lean?: Point;
+	/** How many flags up a probe's flag stands. */
+	row?: number;
 }
 
 /**
@@ -117,13 +119,16 @@ function giveWay(path: Vec3[], plugs: readonly Point[]): Vec3[] {
  */
 export const PROBE = { needle: 0.3 * MM, from: 2.5 * MM, to: 6 * MM, grip: 1.4 * MM, flag: 10 * MM, thick: 0.5 * MM };
 
-function probe(instance: Instance, { at }: LegPoint): Piece[] {
+function probe(instance: Instance, { at }: LegPoint, row = 0): Piece[] {
 	const [x, y, z] = at;
 	const ink = instance.params.trace === 'off' ? BOARD_COLOURS.silk : BOARD_COLOURS.probe;
 	const name = probeName(instance);
 	const [w, h] = [1.4 * flagSize(name).w, 1.4 * flagSize(name).h];
-	const [left, far] = [x - 4, z - h / 2];
+	const [left, far] = [x - 4, z - h / 2 - row * (h + 2)];
+	// One stacked behind another has its wire bent back to it.
+	const arm = row > 0 ? [wire([x, y + PROBE.flag, z], [x, y + PROBE.flag, far + h], PROBE.needle, 'metal', BOARD_COLOURS.leg)] : [];
 	return [
+		...arm,
 		wire([x, y, z], [x, y + PROBE.flag, z], PROBE.needle, 'metal', BOARD_COLOURS.leg),
 		slab(x - PROBE.grip / 2, z - PROBE.grip / 2, PROBE.grip, PROBE.grip, y + PROBE.from, y + PROBE.to, ink, PROBE.grip / 4),
 		{
@@ -753,7 +758,7 @@ export function partPieces(instance: Instance, legs: readonly LegPoint[], site: 
 function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite): Piece[] {
 	switch (instance.kind) {
 		case 'probe':
-			return probe(instance, legs[0]);
+			return probe(instance, legs[0], site.row);
 		case 'resistor':
 			return resistor(instance, legs);
 		case 'diode':

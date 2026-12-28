@@ -57,7 +57,6 @@
 		"A bare ATmega328P. D13 blinks at 1 Hz. D12 lights while the D2 button is held; D2 uses the internal pull-up. Each D13 blink sends the next count digit on serial. The other button resets the chip.": "एक अकेला ATmega328P। D13 1 Hz पर ब्लिंक करता है। D2 बटन दबे रहने तक D12 जलता है; D2 अंदर का पुल-अप इस्तेमाल करता है। D13 के हर ब्लिंक पर सीरियल पर गिनती का अगला अंक जाता है। दूसरा बटन चिप को रीसेट करता है।",
 		"A block called {name} already exists.": "{name} नाम का ब्लॉक पहले से मौजूद है।",
 		"A block needs a name.": "ब्लॉक को नाम चाहिए।",
-		"A breadboard has no schematic. Open it as a schematic first.": "ब्रेडबोर्ड का कोई स्कीमैटिक नहीं होता। पहले उसे स्कीमैटिक के रूप में खोलें।",
 		"A change inside changes every copy. Each port is a pin on the box. The block stays in the palette after Open up.": "अंदर का कोई भी बदलाव हर कॉपी को बदलता है। हर पोर्ट बॉक्स पर एक पिन है। तोड़ने के बाद भी ब्लॉक पैलेट में रहता है।",
 		"A common-cathode digit with one switch and one resistor per segment. It shows 4 (b, c, f, g). One resistor on the common pin would make the digit dim as more segments light.": "कॉमन-कैथोड अंक, हर सेगमेंट पर एक स्विच और एक रेसिस्टर। यह 4 दिखाता है (b, c, f, g)। कॉमन पिन पर एक ही रेसिस्टर होता तो ज़्यादा सेगमेंट जलने पर अंक धुंधला हो जाता।",
 		"A diode and a smoothing capacitor turn AC into DC with ripple.": "एक डायोड और एक स्मूदिंग कैपेसिटर AC को रिपल वाले DC में बदलते हैं।",

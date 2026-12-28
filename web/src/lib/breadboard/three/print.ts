@@ -15,7 +15,7 @@ import { BOARD_COLOURS } from '../colours';
 import { PITCH } from '../board';
 import { paintCarrierPrint } from '../carrier-print';
 import { carrierOf } from '../carriers';
-import { flagSize } from '../draw';
+import { flagSize } from '../flags';
 import { circuitBoard, lookOf, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';

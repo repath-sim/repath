@@ -646,8 +646,8 @@ Each view keeps its own geometry. What they share is the instances (from stage
 
 Risks:
 
-- **Parts with no footprint.** Probes, the symbols of ground and supply, net
-  labels and blocks exist only on a schematic. They are listed in the
+- **Parts with no footprint.** The symbols of ground and supply, net labels and
+  blocks exist only on a schematic. They are listed in the
   board's tray as "not on the board", and a document with one of them in its
   circuit cannot have its views agree. That is honest, and it will annoy.
 - **Two sources of truth** is the class of bug this editor has had most of:
@@ -671,7 +671,8 @@ circuit, so a part with no way across is named and nothing changes.
 | In the drawing | On the board |
 |---|---|
 | A part with a footprint, or an Uno, a module, an instrument | itself |
-| Ground, net labels, probes, ports | connections; a probe moves to a pin of its net |
+| Ground, net labels, ports | connections |
+| A probe, a net label | a probe clipped onto a hole of its net, with its name |
 | A supply symbol, or a DC voltage source | a battery of that voltage, one for each net; a negative one is turned round |
 | A 5 V or 3.3 V supply beside an Arduino | the Arduino's pin |
 | A sine or pulse source the generator can give exactly | the signal generator |
@@ -747,6 +748,15 @@ below or to the right moves none of them.
 
 The command line and the MCP server name a hole of the second board `2/c12`;
 naming one adds the board.
+
+## Probes
+
+A probe is clipped onto a hole, beside whatever is in it, or onto a leg's hole.
+It joins nothing and takes no room: parts and jumpers go where they would
+without it, and moving a part does not take along a probe that was on its leg.
+Its name names the net, so its trace has that name, and with Trace off it names
+the net and plots nothing. It can be clipped on during a run. Its flag stands
+between two rows of holes, and flags that would cover each other are stacked.
 
 ## Stage 1, PR by PR
 
@@ -964,5 +974,5 @@ The maintainer's answers to the questions this design first left open.
 5. **"Net names that join" comes before stage 2**, since it is what makes a
    generated schematic readable. Done in #126, as net labels; see "Power and
    ground" under stage 2.
-6. **No scope probes on the board** in stage 1. Traces stay named after nets
-   until a probe can clip on a hole, later.
+6. **No scope probes on the board** in stage 1. They came later: see "Probes"
+   below.

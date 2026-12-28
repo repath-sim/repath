@@ -83,7 +83,6 @@
 		"A bare ATmega328P. D13 blinks at 1 Hz. D12 lights while the D2 button is held; D2 uses the internal pull-up. Each D13 blink sends the next count digit on serial. The other button resets the chip.": "Un ATmega328P solo. D13 parpadea a 1 Hz. D12 se enciende mientras se mantiene el pulsador de D2; D2 usa el pull-up interno. Cada parpadeo de D13 envía el siguiente dígito de la cuenta por el puerto serie. El otro pulsador reinicia el chip.",
 		"A block called {name} already exists.": "Ya existe un bloque llamado {name}.",
 		"A block needs a name.": "Un bloque necesita un nombre.",
-		"A breadboard has no schematic. Open it as a schematic first.": "Una protoboard no tiene esquemático. Ábrala primero como esquemático.",
 		"A change inside changes every copy. Each port is a pin on the box. The block stays in the palette after Open up.": "Un cambio en el interior cambia todas las copias. Cada puerto es un pin de la caja. El bloque sigue en la paleta después de Desarmar.",
 		"A common-cathode digit with one switch and one resistor per segment. It shows 4 (b, c, f, g). One resistor on the common pin would make the digit dim as more segments light.": "Un dígito de cátodo común con un interruptor y un resistor por segmento. Muestra 4 (b, c, f, g). Con un solo resistor en el pin común, el dígito se atenuaría al encender más segmentos.",
 		"A diode and a smoothing capacitor turn AC into DC with ripple.": "Un diodo y un capacitor de filtrado convierten AC en DC con rizado.",

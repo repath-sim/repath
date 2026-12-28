@@ -95,7 +95,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		}
 		// A leg in a hole that is not on the table: the part is not drawn, as on the flat board.
 		if (legs.length !== footprint.legs.length) continue;
-		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs, lean: cases.get(instance.id) });
+		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs, lean: cases.get(instance.id), row: table.flags.get(instance.id) });
 		if (pieces.length > 0) parts.push({ id: instance.id, kind: 'part', pieces });
 	}
 
