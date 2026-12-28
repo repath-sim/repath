@@ -14,6 +14,7 @@ import {
 	type MeterSpec,
 	type SupplySpec
 } from '$lib/meter';
+import { beyondSupplies, signalNodes } from '$lib/schematic/beyond';
 import { mcuFacts, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 import { partOf } from '$lib/schematic/culprits';
 import { chipOf, type Instance } from '$lib/schematic/model';
@@ -84,6 +85,8 @@ export interface TransientAnswer {
 	supplies?: Record<string, string>;
 	leds?: Record<string, LedReading>;
 	burned_out?: Array<{ part: string; time_s: number; peak_a: number; rated_a: number }>;
+	/** Analog switches given a signal beyond their supplies, which the real part would clamp. */
+	beyond_supplies?: Array<{ part: string; pin: string; volts: number }>;
 	/** What each program had to say, for those that said something. */
 	chips?: Record<string, ChipReport>;
 	/** What was asked to be read off the buses. */
@@ -149,7 +152,8 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		run.keepEdges(decodedNets(buses));
 		if (!works.every((work) => work(run))) throw new Error('The engine refused an action.');
 		const { meters, supplies } = circuit.compiled;
-		const trace = new Trace(run, signals, leds, decodedNets(buses), meters, supplies);
+		const { connectivity, names } = circuit.compiled;
+		const trace = new Trace(run, signals, leds, decodedNets(buses), meters, supplies, signalNodes(connectivity, names));
 		const reason = follow(circuit, run, trace, stop, shouldStop);
 		const reached = Math.min(run.time, stop);
 		const start = from < reached ? from : 0;
@@ -157,6 +161,7 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		const readings = Object.fromEntries(signals.map((signal) => [signal.text, window.read(signal)]));
 		const lit = Object.fromEntries(leds.flatMap((led) => (window.led(led.name) ? [[led.name, window.led(led.name)!]] : [])));
 		const chips = chipReports(circuit, run);
+		const beyond = beyondSupplies(connectivity, names, (node) => trace.samples(node));
 		return held<TransientAnswer>({
 			analysis: 'transient',
 			simulated_s: round(reached),
@@ -175,6 +180,9 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 							rated_a: failure.rated
 						}))
 					}
+				: {}),
+			...(beyond.length > 0
+				? { beyond_supplies: beyond.map(({ name, pin, volts }) => ({ part: name, pin, volts: round(volts) })) }
 				: {}),
 			...(Object.keys(chips).length > 0 ? { chips } : {}),
 			...(buses.length > 0 ? { decoded: readBuses(buses, (net) => trace.edges(net), reached) } : {})
@@ -226,8 +234,10 @@ class Trace {
 		leds: readonly Instance[],
 		decoded: readonly string[],
 		meters: readonly MeterSpec[],
-		supplies: readonly SupplySpec[]
+		supplies: readonly SupplySpec[],
+		others: readonly string[]
 	) {
+		for (const node of others) this.nodes.set(this.node(node), []);
 		for (const net of decoded) this.nets.set(this.net(net), { list: [], bursts: [] });
 		for (const led of leds) this.currents.set(this.element(led.name), []);
 		for (const meter of meters) {
@@ -248,6 +258,11 @@ class Trace {
 
 	get length(): number {
 		return this.time.length;
+	}
+
+	/** What is kept of a node's voltage, by the node's name. */
+	samples(node: string): readonly number[] | undefined {
+		return this.nodes.get(this.node(node));
 	}
 
 	/** Every change of a net that is kept, by its name. */

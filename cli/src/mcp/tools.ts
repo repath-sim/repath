@@ -489,6 +489,10 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			burned_out: inWords(
 				z.array(z.object({ part: z.string(), time_s: z.number(), peak_a: z.number(), rated_a: z.number() })),
 				'Parts that took more current than they can'
+			).optional(),
+			beyond_supplies: inWords(
+				z.array(z.object({ part: z.string(), pin: z.string(), volts: z.number() })),
+				'Analog switches given a signal beyond their supplies, which the real part clamps'
 			).optional()
 		}),
 		reads: true,

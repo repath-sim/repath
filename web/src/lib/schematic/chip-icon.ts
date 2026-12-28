@@ -91,7 +91,7 @@ const MARKS: ReadonlyMap<string, ChipMark> = new Map([
 	...words('MCU', ['ATmega328P']),
 	...drawn('opamp', ['LM358', 'LM324', 'TL072', 'TL074', 'LM741']),
 	...drawn('comparator', ['LM393', 'LM339']),
-	...drawn('switch', ['4066']),
+	...drawn('switch', ['4066', '4051', '4052', '4053', '74HC4067']),
 	...drawn('motor', ['L293D']),
 	...drawn('driver', ['ULN2003'])
 ]);

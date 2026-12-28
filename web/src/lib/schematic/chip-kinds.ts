@@ -211,6 +211,11 @@ export interface ChipDef {
 		 */
 		ohms: number;
 	};
+	/**
+	 * The legs that carry a signal rather than a level, as an analog switch's
+	 * do: one that goes beyond the supplies there is warned of after a run.
+	 */
+	signals?: readonly string[];
 	/** Drawn as the board it is rather than as a DIP. */
 	board?: BoardShape;
 }
@@ -418,9 +423,17 @@ export function positiveSupply(chip: ChipDef): string | undefined {
 	return chip.power?.supply ?? chip.layout.find((pin) => pin === 'VCC' || pin === 'VDD');
 }
 
-/** The leg a chip takes its negative supply or ground on. */
+/**
+ * The leg a chip takes its negative supply or ground on. A multiplexer has both
+ * VSS and VEE, and VSS is its ground: VEE is only as far as its signals go.
+ */
 export function negativeSupply(chip: ChipDef): string | undefined {
-	return chip.power?.ground ?? chip.layout.find((pin) => pin === 'GND' || pin === 'VSS' || pin === 'VEE');
+	return chip.power?.ground ?? groundLeg(chip.layout);
+}
+
+/** Of these legs, the one that is the ground, or the negative supply where there is no ground. */
+export function groundLeg(legs: readonly string[]): string | undefined {
+	return legs.find((pin) => pin === 'GND' || pin === 'VSS') ?? legs.find((pin) => pin === 'VEE');
 }
 
 /**

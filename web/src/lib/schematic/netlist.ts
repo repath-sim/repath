@@ -95,6 +95,7 @@ import {
 	analogTerminals,
 	mcuBlock,
 	mcuLeg,
+	groundLeg,
 	negativeSupply,
 	positiveSupply,
 	type ChipBlock,
@@ -461,7 +462,7 @@ export interface SupplyFault {
 export function supplyFaults(chip: Instance, schematic: Schematic, connectivity: Connectivity): SupplyFault[] {
 	const legs = definitionFor(chip).pins.map((pin) => pin.name);
 	const positive = legs.find((pin) => pin === 'VCC' || pin === 'VDD');
-	const negative = legs.find((pin) => pin === 'GND' || pin === 'VSS' || pin === 'VEE');
+	const negative = groundLeg(legs);
 	if (!positive || !negative) return [];
 	const netOf = (instance: Instance, pin: string) =>
 		connectivity.netOfPin.get(pinKey(instance.id, pin));
