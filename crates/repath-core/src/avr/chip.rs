@@ -4,10 +4,11 @@
 //! The machine is written once and compiled for each chip, every one of these a
 //! constant by then: a chip pays nothing for what only another one has. Where a
 //! register is the same thing on two chips it is at the same address on both, so
-//! a chip says only what it has more of.
+//! a chip says only what it has more of. An ATtiny85 is the exception, and has a
+//! map of its own in `machine/tiny.rs`.
 //!
-//! The numbers are the datasheets': ATmega48A/PA/88A/PA/168A/PA/328/P (DS40002061)
-//! and ATmega640/1280/1281/2560/2561 (Atmel-2549Q).
+//! The numbers are the datasheets': ATmega48A/PA/88A/PA/168A/PA/328/P (DS40002061),
+//! ATmega640/1280/1281/2560/2561 (Atmel-2549Q) and ATtiny25/45/85 (Atmel-2586).
 
 use std::fmt::Debug;
 use std::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, IndexMut, Not};
@@ -15,6 +16,7 @@ use std::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, IndexMut, Not};
 use super::adc::Inputs;
 use super::machine::Usart;
 use super::timer::{ICF, OCFA, TOV, Timer};
+use super::timer1::{OCF1A, TOV1};
 
 /// One bit for each port pin of a chip, pin `port * 8 + bit`.
 pub trait Bits:
@@ -153,6 +155,17 @@ pub trait Chip: Copy + Debug + 'static {
     const COMPARE_PINS: &'static [(usize, usize, u32)];
     const VECTORS: Vectors;
     const ADC_INPUTS: Inputs;
+    /// The registers are an ATtiny85's: another map, all of it below 0x60. See
+    /// `machine/tiny.rs`.
+    const TINY: bool = false;
+    /// MUL and its kind, and JMP and CALL, which the avr25 core does not have.
+    const MUL_AND_JMP: bool = true;
+    /// Words of each entry of the vector table.
+    const VECTOR_WORDS: u32 = 2;
+    /// The register with the sleep enable bit, and that bit.
+    const SLEEP_ENABLE: (u8, u8) = (0x53, 0x01);
+    /// MCUCR's PUD bit.
+    const PULL_UP_DISABLE: u8 = 0x10;
 
     type Pins: Bits;
     /// The registers, the I/O space and the SRAM.
@@ -262,6 +275,84 @@ impl Chip for Atmega328p {
     #[inline]
     fn pin_change(pins: u32, group: usize) -> u8 {
         pins.byte(group)
+    }
+}
+
+/// An ATtiny85. Port B: PB0 to PB4, PB5 being RESET.
+#[cfg_attr(not(test), allow(dead_code))] // No part is wired to it yet.
+#[derive(Debug, Clone, Copy)]
+pub struct Attiny85;
+
+impl Chip for Attiny85 {
+    const NAME: &'static str = "ATtiny85";
+    const FLASH_WORDS: usize = 4 * 1024;
+    const RAMSTART: u16 = 0x60;
+    const RAMEND: u16 = 0x25F;
+    const SPH_BITS: u8 = 0x03;
+    const LONG_PC: bool = false;
+    const EXTENDED: bool = false;
+    const TINY: bool = true;
+    const MUL_AND_JMP: bool = false;
+    const VECTOR_WORDS: u32 = 1;
+    const SLEEP_ENABLE: (u8, u8) = (0x55, 0x20);
+    const PULL_UP_DISABLE: u8 = 0x40;
+
+    const PORTS: u32 = 0x1F;
+    const FIRST_PORT: u8 = 0x36;
+    /// It has none: pins that no port has.
+    const SPI: SpiPins = SpiPins { ss: 31, sck: 31, mosi: 31, miso: 31 };
+    /// The USI's two-wire pins, PB0 and PB2.
+    const SDA: u32 = 0;
+    const SCL: u32 = 2;
+    const USARTS: &'static [(u32, u32)] = &[];
+    const EXTERNAL: &'static [u32] = &[2];
+    const COMPARE_PINS: &'static [(usize, usize, u32)] = &[(0, 0, 0), (0, 1, 1)];
+    /// Unused: [`Chip::vector`] is its own, the vectors of one kind not
+    /// following each other here.
+    const VECTORS: Vectors = Vectors {
+        external: 1,
+        pin_change: 2,
+        watchdog: 12,
+        timers: [0; 6],
+        spi: 0,
+        usarts: [0; 4],
+        adc: 8,
+        eeprom: 6,
+        twi: 0,
+    };
+    const ADC_INPUTS: Inputs = Inputs::Eight;
+
+    type Pins = u32;
+    type Data = [u8; 0x260];
+    type Eeprom = [u8; 512];
+    type Compares = [u16; 2];
+    type Latches = [bool; 2];
+    type Timers = [Timer<Self>; 1];
+    type Usarts = [Usart; 0];
+
+    #[inline]
+    fn pin_change(pins: u32, group: usize) -> u8 {
+        if group == 0 { pins as u8 } else { 0 }
+    }
+
+    fn vector(source: Source) -> u8 {
+        let v = Self::VECTORS;
+        match source {
+            Source::External(_) => v.external,
+            Source::PinChange(_) => v.pin_change,
+            Source::Watchdog => v.watchdog,
+            Source::Timer(0, TOV) => 5,
+            Source::Timer(0, OCFA) => 10,
+            Source::Timer(0, _) => 11,
+            // Timer1's, by their bits of TIFR.
+            Source::Timer(_, OCF1A) => 3,
+            Source::Timer(_, TOV1) => 4,
+            Source::Timer(_, _) => 9,
+            Source::Adc => v.adc,
+            Source::Eeprom => v.eeprom,
+            // It has no SPI, USART or TWI to ask.
+            _ => 0,
+        }
     }
 }
 
