@@ -598,7 +598,7 @@ circuit, so a part with no way across is named and nothing changes.
 | A supply symbol, or a DC voltage source | a battery of that voltage, one for each net; a negative one is turned round |
 | A 5 V or 3.3 V supply beside an Arduino | the Arduino's pin |
 | A sine or pulse source the generator can give exactly | the signal generator |
-| A logic clock | the signal generator, a square wave between the two levels of the logic family, at its frequency and duty |
+| A logic clock | the signal generator, a square wave between the two levels of the logic family, at its frequency and duty, its first rise when the clock's is |
 | A logic toggle | a changeover switch, its common on the net and its throws on the supply and 0 V rails, on the side of the toggle's level. Until `footprintOf` gives the switch legs, it is refused |
 | Gates, NOT, buffer, tri-state, D flip-flop | 74xx and 4000-series chips, several to a package, powered from the rails, spare inputs tied off |
 | A boxed block | its parts, named `B1.R1` |
@@ -646,6 +646,11 @@ from the menu; moved by its number to the nearest free side, with what is
 plugged in it; and removed with what is plugged in it, said in the message.
 Legs and jumper ends are named by board and hole, so a move changes none of
 them. A part with legs on two boards holds both where they are.
+
+The group stays one. When a board is taken from between others, by removing or
+moving it, those left apart slide to the nearest side of the largest group, with
+what is in them; a jumper to a board that stayed loses its corners. Boards a
+file has apart are left as they are.
 
 What lies beside (the Uno, modules, instruments, batteries) is laid out about
 the whole group. Sockets stay level with the northmost board, so a board added

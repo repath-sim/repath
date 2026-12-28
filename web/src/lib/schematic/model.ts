@@ -932,6 +932,7 @@ const GENERATOR_PARAMS: ParamDef[] = [
 		step: 0.05,
 		visibleWhen: { key: 'waveform', values: ['square'] }
 	},
+	{ key: 'delay', label: 'Delay', unit: 's', default: 0, min: 0, visibleWhen: { key: 'waveform', values: ['square'] } },
 	{
 		key: 'load',
 		label: 'Load setting',

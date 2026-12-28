@@ -253,7 +253,9 @@ function generatorForClock(clock: Instance, logic: string): Record<string, numbe
 	if (!(frequency >= 1e-6) || !(duty >= 0.01 && duty <= 0.99)) return null;
 	const { v_low, v_high } = logicFamily(logic);
 	const levels = { amplitude: v_high - v_low, offset: (v_high + v_low) / 2 };
-	return { ...defaultParams('generator'), waveform: 'square', frequency, duty, ...levels, load: 'hiz' };
+	// A clock starts low and first rises when its low time is over.
+	const delay = (1 - duty) / frequency;
+	return { ...defaultParams('generator'), waveform: 'square', frequency, duty, ...levels, delay, load: 'hiz' };
 }
 
 /** What the parts of a flat drawing are on a board, and which of their pins have to be joined. */

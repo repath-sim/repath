@@ -1728,6 +1728,17 @@ class AppState {
 		return ids.filter((id) => present.has(id));
 	}
 
+	/** Where the boards are, to tell whether a step moved, added or removed one. */
+	private boardPlaces(): string {
+		return this.breadboard?.boards.map((board) => `${board.x},${board.y}`).join(' ') ?? '';
+	}
+
+	/** Have the views take the boards in again when a step of the history changed where they are. */
+	private takeInBoards(were: string): void {
+		const are = this.boardPlaces();
+		if (were && are && are !== were) this.boardsChanged++;
+	}
+
 	undo(): void {
 		if (this.dragging) return;
 		if (this.refuse()) return;
@@ -1736,6 +1747,7 @@ class AppState {
 		if (!previous) return;
 		this.historyBytes -= entryBytes(previous);
 		const now = this.snapshot(previous.around !== undefined);
+		const boards = this.boardPlaces();
 		if (previous.levels) now.levels = this.swapLevels(previous.levels);
 		this.future.push(now);
 		this.historyChanged();
@@ -1743,6 +1755,7 @@ class AppState {
 		this.breadboard = previous.breadboard ? (JSON.parse(previous.breadboard) as Breadboard) : null;
 		this.probes = [...previous.probes];
 		if (previous.around) this.restoreAround(previous.around);
+		this.takeInBoards(boards);
 		// Put the selection back too: undoing a nudge and finding nothing selected
 		// means re-picking the thing you were working on every single time.
 		this.selection = this.stillPresent(previous.selection);
@@ -1755,6 +1768,7 @@ class AppState {
 		const next = this.future.pop();
 		if (!next) return;
 		const now = this.snapshot(next.around !== undefined);
+		const boards = this.boardPlaces();
 		if (next.levels) now.levels = this.swapLevels(next.levels);
 		this.past.push(now);
 		this.historyChanged();
@@ -1763,6 +1777,7 @@ class AppState {
 		this.breadboard = next.breadboard ? (JSON.parse(next.breadboard) as Breadboard) : null;
 		this.probes = [...next.probes];
 		if (next.around) this.restoreAround(next.around);
+		this.takeInBoards(boards);
 		this.selection = this.stillPresent(next.selection);
 	}
 
@@ -3181,7 +3196,7 @@ class AppState {
 		if (this.refuse()) return LOCKED_NOTE;
 		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
-		if (!breadboard || this.depth > 0) return NO_BOARD;
+		if (!breadboard || this.depth > 0 || this.viewOnly) return NO_BOARD;
 		const at = typeof where === 'string' ? addAt(breadboard.boards, where) : { x: where.x, y: where.y };
 		if (!freeAt(breadboard.boards, at)) return later('There is a board there already.');
 		this.trace.record({ op: 'add-board', x: at.x, y: at.y });
@@ -3199,7 +3214,7 @@ class AppState {
 		if (this.refuse()) return LOCKED_NOTE;
 		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
-		if (!breadboard || this.depth > 0) return NO_BOARD;
+		if (!breadboard || this.depth > 0 || this.viewOnly) return NO_BOARD;
 		const at = breadboard.boards.findIndex((board) => board.id === id);
 		const board = breadboard.boards[at];
 		if (!board || (board.x === to.x && board.y === to.y)) return null;
@@ -3219,7 +3234,7 @@ class AppState {
 		if (this.refuse()) return { refused: LOCKED_NOTE };
 		if (this.dragging) return { refused: MID_DRAG };
 		const breadboard = this.breadboard;
-		if (!breadboard || this.depth > 0) return { refused: NO_BOARD };
+		if (!breadboard || this.depth > 0 || this.viewOnly) return { refused: NO_BOARD };
 		const at = breadboard.boards.findIndex((board) => board.id === id);
 		if (at < 0) return { refused: NO_BOARD };
 		if (breadboard.boards.length === 1) return { refused: later('The only board stays.') };

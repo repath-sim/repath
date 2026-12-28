@@ -94,7 +94,7 @@ class NoRoom extends Error {}
 function boardsFor({ before, holes, jumpers }: BoardAsk): Board[] {
 	const boards: Board[] = [...(before?.breadboard.boards ?? [{ id: 'board', x: 0, y: 0, size: '830', rails: 'continuous' } as const])];
 	const texts = [...[...holes.values()].flatMap((legs) => Object.values(legs)), ...(jumpers ?? []).flatMap((j) => [j.from, j.to])];
-	const named = Math.min(MOST_BOARDS, Math.max(1, ...texts.map((text) => Number(/^\s*(\d+)\s*\//.exec(text)?.[1] ?? 1))));
+	const named = Math.min(MOST_BOARDS, Math.max(1, ...texts.map((text) => Number(/^(\d+)\//.exec(text.replace(/\s+/g, ''))?.[1] ?? 1))));
 	for (let n = boards.length + 1; n <= named; n++) {
 		let id = `board-${n}`;
 		while (boards.some((board) => board.id === id)) id += 'b';

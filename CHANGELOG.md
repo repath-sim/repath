@@ -23,7 +23,8 @@ then. Each group's date is the day its last entry reached `main`.
 the bottom of the board clips another one there, and it is in the File menu and
 the command search too. Drag a board by its number to clip it to another side;
 what is plugged in it goes with it. Remove one and you are told what went with
-it; undo brings all of it back.
+it; undo brings all of it back. Boards left apart by either slide together
+again.
 
 Clipping connects nothing, as with real boards: a jumper does. A rail on a
 second board that nothing feeds is pointed out. A part can reach from one board
@@ -36,7 +37,8 @@ now goes round it. The command line and the MCP server read and wire several
 boards: `2/c12` is hole c12 of the second one.
 
 **A drawing with a logic clock can become a board**: the clock is the signal
-generator, as a square wave. A logic toggle becomes a changeover switch once
+generator, as a square wave. The generator has a new "Delay" for a square, so
+it first rises when the clock did. A logic toggle becomes a changeover switch once
 that switch plugs into the board. A part that has no board shape is now said by
 kind, "Logic toggle (A, B)", not by its names alone.
 ([#222](https://github.com/repath-sim/repath/pull/222))

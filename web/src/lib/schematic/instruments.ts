@@ -91,6 +91,8 @@ export interface GeneratorSettings {
 	offset: number;
 	/** Of a square: the share of the period it is high. */
 	duty: number;
+	/** Of a square: how long it stays low before the first rise. */
+	delay: number;
 	load: 'hiz' | '50';
 }
 
@@ -103,6 +105,7 @@ export function generatorSettings(params: Record<string, unknown>): GeneratorSet
 		amplitude: Math.abs(finite(params.amplitude, 5)),
 		offset: finite(params.offset, 0),
 		duty: Math.min(Math.max(finite(params.duty, 0.5), 0.01), 0.99),
+		delay: Math.max(finite(params.delay, 0), 0),
 		load: params.load === '50' ? '50' : 'hiz'
 	};
 }
@@ -134,5 +137,5 @@ export function generatorWaveform(params: Record<string, unknown>): unknown {
 	if (wave === 'ramp') return { ...swing, rise: period - edge, fall: edge, width: 0 };
 	const high = period * duty;
 	const side = Math.min(edge, high / 10, (period - high) / 10);
-	return { ...swing, rise: side, fall: side, width: high - side };
+	return { ...swing, delay: settings.delay, rise: side, fall: side, width: high - side };
 }

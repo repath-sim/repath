@@ -93,45 +93,100 @@ export function straddling(schematic: Schematic, breadboard: Breadboard, id: str
 	return null;
 }
 
+/** Whether two boards share part of a side: clipped to each other. */
+const clipped = (a: Point, b: Point): boolean => {
+	const [dx, dy] = [Math.abs(a.x - b.x), Math.abs(a.y - b.y)];
+	return (dx === BOARD_BODY.w && dy < BOARD_BODY.h) || (dy === BOARD_BODY.h && dx < BOARD_BODY.w);
+};
+
+/** The boards as they hold together, each group reached through the sides its boards share. */
+function groupsOf(boards: readonly Board[]): Board[][] {
+	const left = [...boards];
+	const groups: Board[][] = [];
+	while (left.length > 0) {
+		const group = [left.shift()!];
+		for (const board of group) {
+			for (let i = left.length - 1; i >= 0; i--) if (clipped(board, left[i])) group.push(...left.splice(i, 1));
+		}
+		groups.push(group);
+	}
+	return groups;
+}
+
 /**
- * The breadboard with a board clipped somewhere else, and what is plugged in
- * it gone with it: legs and jumper ends are in its holes, so only what is in
- * the air or drawn as corners has to be moved. A jumper to another board
- * loses its corners, which were drawn for where this one was.
+ * The breadboard with some of its boards moved by one amount, and what is
+ * plugged in them gone with them: legs and jumper ends are in their holes, so
+ * only what is in the air or drawn as corners has to be moved. A jumper to a
+ * board that stays loses its corners, which were drawn for where this one was.
  */
-export function movedBoard(breadboard: Breadboard, id: string, to: Point): Breadboard {
-	const was = breadboard.boards.find((board) => board.id === id);
-	if (!was) return breadboard;
-	const [dx, dy] = [to.x - was.x, to.y - was.y];
+function shifted(breadboard: Breadboard, ids: ReadonlySet<string>, dx: number, dy: number): Breadboard {
 	const shift = <T extends Point>(p: T): T => ({ ...p, x: p.x + dx, y: p.y + dy });
-	/** An end in the air that hangs from something on this board. */
+	/** An end in the air that hangs from something on these boards. */
 	const follow = (end: LegEnd): LegEnd => ('on' in end ? end : shift(end));
-	const held = heldBy(breadboard, id);
-	const placements = new Set(held.placements);
-	const jumpers = new Set(held.jumpers);
+	const moves = (end: LegEnd) => 'on' in end && ids.has(end.on);
+	const stays = (end: LegEnd) => 'on' in end && !ids.has(end.on);
 	return {
-		boards: breadboard.boards.map((board) => (board.id === id ? { ...board, x: to.x, y: to.y } : board)),
+		boards: breadboard.boards.map((board) => (ids.has(board.id) ? shift(board) : board)),
 		placements: breadboard.placements.map((p) =>
-			placements.has(p) ? { ...p, legs: Object.fromEntries(Object.entries(p.legs).map(([leg, end]) => [leg, follow(end)])) } : p
+			Object.values(p.legs).some(moves)
+				? { ...p, legs: Object.fromEntries(Object.entries(p.legs).map(([leg, end]) => [leg, follow(end)])) }
+				: p
 		),
 		jumpers: breadboard.jumpers.map((jumper) => {
-			if (!jumpers.has(jumper)) return jumper;
-			const elsewhere = [jumper.from, jumper.to].some((end) => 'on' in end && end.on !== id);
+			const ends = [jumper.from, jumper.to];
+			if (!ends.some(moves)) return jumper;
 			const { bends, ...rest } = jumper;
 			const moved: Jumper = { ...rest, from: follow(jumper.from), to: follow(jumper.to) };
-			if (bends && !elsewhere) moved.bends = bends.map(shift);
+			if (bends && !ends.some(stays)) moved.bends = bends.map(shift);
 			return moved;
 		})
 	};
+}
+
+/**
+ * The boards one group again after one was taken from between them: what was
+ * left apart slides, with what is in it, to the nearest side of the largest
+ * group. Of two as large, the one with `keep` stays where it is.
+ */
+function closedUp(breadboard: Breadboard, keep?: string): Breadboard {
+	const groups = groupsOf(breadboard.boards);
+	if (groups.length < 2) return breadboard;
+	const kept = (group: readonly Board[]) => (group.some((board) => board.id === keep) ? 1 : 0);
+	const [main, apart] = [...groups].sort((a, b) => b.length - a.length || kept(b) - kept(a));
+	const ids = new Set(apart.map((board) => board.id));
+	const others = breadboard.boards.filter((board) => !ids.has(board.id));
+	let best: Point = { x: 0, y: 0 };
+	let least = Infinity;
+	for (const side of ['right', 'below', 'left', 'above'] as const) {
+		for (const host of main) {
+			const at = clippedAt(host, side);
+			for (const board of apart) {
+				const by = { x: at.x - board.x, y: at.y - board.y };
+				const away = Math.hypot(by.x, by.y);
+				if (away < least && apart.every((b) => freeAt(others, { x: b.x + by.x, y: b.y + by.y }))) [best, least] = [by, away];
+			}
+		}
+	}
+	return closedUp(shifted(breadboard, ids, best.x, best.y), keep);
+}
+
+/** The breadboard with a board clipped somewhere else, what is plugged in it with it. */
+export function movedBoard(breadboard: Breadboard, id: string, to: Point): Breadboard {
+	const was = breadboard.boards.find((board) => board.id === id);
+	if (!was) return breadboard;
+	const moved = shifted(breadboard, new Set([id]), to.x - was.x, to.y - was.y);
+	// Boards a file has apart already are left as they are.
+	return groupsOf(breadboard.boards).length > 1 ? moved : closedUp(moved, id);
 }
 
 /** The breadboard without a board, and without what is plugged in it. */
 export function removedBoard(breadboard: Breadboard, id: string): Breadboard {
 	const held = heldBy(breadboard, id);
 	const [placements, jumpers] = [new Set(held.placements), new Set(held.jumpers)];
-	return {
+	const left = {
 		boards: breadboard.boards.filter((board) => board.id !== id),
 		placements: breadboard.placements.filter((p) => !placements.has(p)),
 		jumpers: breadboard.jumpers.filter((j) => !jumpers.has(j))
 	};
+	return groupsOf(breadboard.boards).length > 1 ? left : closedUp(left);
 }

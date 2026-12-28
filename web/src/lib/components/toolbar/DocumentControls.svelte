@@ -86,7 +86,7 @@
 	{#if offersBreadboard(app)}
 		<MenuItem onAction={() => makeBreadboardAndReport(app)}><CircuitBoard /> {t('Make a breadboard')}</MenuItem>
 	{/if}
-	{#if app.onBoard}
+	{#if app.onBoard && !app.viewOnly}
 		<MenuItem onAction={() => addBoardAndReport(app)} disabled={app.locked}><Plus /> {t('Add a board')}</MenuItem>
 		<MenuItem onAction={() => openAsSchematicAndReport(app)} disabled={app.locked}><Workflow /> {t('Open as schematic')}</MenuItem>
 	{/if}

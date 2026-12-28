@@ -272,7 +272,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			label: 'Add a board',
 			group: 'Edit',
 			keywords: ['breadboard', 'board', 'clip', 'protoboard', 'second'],
-			available: () => app.onBoard && !app.locked,
+			available: () => app.onBoard && building(),
 			run: () => addBoardAndReport(app)
 		},
 		{
