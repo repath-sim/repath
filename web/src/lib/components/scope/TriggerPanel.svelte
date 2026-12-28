@@ -20,8 +20,8 @@
 		status: TriggerStatus | null;
 		/** What an automatic level and hysteresis come to on the source. */
 		resolved: { level: number; hysteresis: number } | null;
-		/** The source's unit: a voltage or a current. */
-		unit: 'V' | 'A';
+		/** The source's unit: a voltage, a current, or what a math channel makes of them. */
+		unit: string;
 		/** Catch the next trigger, in single. */
 		arm: () => void;
 	};

@@ -59,6 +59,8 @@ mod adc;
 pub(crate) mod asm;
 #[cfg(test)]
 mod atmega2560;
+#[cfg(test)]
+mod attiny85;
 mod baud;
 mod chip;
 mod cpu;
@@ -69,6 +71,7 @@ mod machine;
 mod receiver;
 mod spi;
 mod timer;
+mod timer1;
 mod twi;
 mod usb_serial;
 mod watchdog;

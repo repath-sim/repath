@@ -26,6 +26,7 @@ import {
 import { remapProbes, tidiedWires } from './schematic/nets';
 import { rerouteMoved, routeWire } from './schematic/route';
 import { readSpectrum, type SpectrumSettings } from './spectrum';
+import { readMath, readXy, type MathChannel, type XyPair } from './math-channels';
 import { readTrigger, type TriggerSettings } from './trigger';
 
 /** Degrees Celsius: the temperature every datasheet quotes at. */
@@ -161,6 +162,8 @@ export interface RunSettings {
 	dcCurrents: string[];
 	trigger: TriggerSettings;
 	spectrum: SpectrumSettings;
+	math: MathChannel[];
+	xy: XyPair | null;
 }
 
 /** The settings a document arrived with, held to their limits, and the defaults for the rest. */
@@ -191,6 +194,8 @@ export function readSettings(settings: CircuitSettings = {}): RunSettings {
 			? settings.dcCurrents.filter((name): name is string => typeof name === 'string')
 			: [],
 		trigger: readTrigger(settings.trigger),
-		spectrum: readSpectrum(settings.spectrum)
+		spectrum: readSpectrum(settings.spectrum),
+		math: readMath(settings.math),
+		xy: readXy(settings.xy)
 	};
 }
