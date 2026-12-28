@@ -21,7 +21,8 @@ then. Each group's date is the day its last entry reached `main`.
 
 **Plot**, beside a board's serial monitor, draws the numbers the sketch prints as
 they arrive: one sample on each line, several signals apart by commas or spaces,
-named `label:value`, as the Arduino IDE's Serial Plotter reads them.
+named `label:value`, as the Arduino IDE's Serial Plotter reads them. It keeps the
+last 500 samples, more than the monitor holds text for.
 
 ### 28 December 2026 — Math channels, XY, cursors and a reference on the scope
 
