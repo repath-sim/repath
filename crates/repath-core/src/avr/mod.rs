@@ -59,6 +59,8 @@ mod adc;
 pub(crate) mod asm;
 #[cfg(test)]
 mod atmega2560;
+#[cfg(test)]
+mod attiny85;
 mod baud;
 mod chip;
 mod cpu;

@@ -7,7 +7,7 @@
 //! stops the CPU with a fault rather than being guessed at.
 
 use super::chip::Chip;
-use super::machine::{C, EIND, H, I, Machine, N, RAMPZ, S, SMCR, T, V, Z};
+use super::machine::{C, EIND, H, I, Machine, N, RAMPZ, S, T, V, Z};
 
 /// Whether an opcode is the first word of a two-word instruction, which is
 /// what a skip has to step over whole.
@@ -389,6 +389,7 @@ impl<K: Chip> Machine<K> {
                 self.data[d + 1] = self.data[r + 1];
                 1
             }
+            2 | 3 if !K::MUL_AND_JMP => self.unknown(op, pc),
             2 => {
                 // MULS
                 let a = self.data[16 + usize::from((op >> 4) & 0x0F)] as i8;
@@ -526,11 +527,12 @@ impl<K: Chip> Machine<K> {
                     }
                 }
             }
-            _ => {
+            _ if K::MUL_AND_JMP => {
                 // MUL
                 let p = u16::from(rd) * u16::from(self.data[r]);
                 self.multiply(p, false)
             }
+            _ => self.unknown(op, pc),
         }
     }
 
@@ -620,8 +622,9 @@ impl<K: Chip> Machine<K> {
                     cycles
                 }
                 0x8 => {
-                    // SLEEP, if SMCR's sleep enable is set.
-                    if self.data[usize::from(SMCR)] & 1 != 0 {
+                    // SLEEP, if the sleep enable bit is set: SMCR's, or MCUCR's.
+                    let (register, enable) = K::SLEEP_ENABLE;
+                    if self.data[usize::from(register)] & enable != 0 {
                         self.sleeping = true;
                     }
                     1
@@ -656,7 +659,7 @@ impl<K: Chip> Machine<K> {
                 0x9519 if K::LONG_PC => self.call(self.extended_pointer(), self.pc, 3),
                 _ => self.unknown(op, pc),
             },
-            0xC..=0xF => {
+            0xC..=0xF if K::MUL_AND_JMP => {
                 // JMP and CALL: 22 bits of address, of which a part has 14 or 17.
                 let high = ((op >> 3) & 0x3E) | (op & 1);
                 let low = self.fetch(self.pc);
