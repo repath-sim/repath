@@ -1344,7 +1344,8 @@ function compileFresh(
 							v_on: volts(block.on) - (block.reference === '0' ? 0 : low),
 							v_off: volts(block.off) - (block.reference === '0' ? 0 : low),
 							r_on: block.ron,
-							r_off: block.roff ?? 1e9
+							r_off: block.roff ?? 1e9,
+							...(block.latch ? { latch: true } : {})
 						}
 					});
 					break;

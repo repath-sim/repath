@@ -82,6 +82,9 @@ const LS: Readonly<Record<string, Figure>> = {
 	'7430': 0.5e-3,
 	'7432': 4e-3,
 	'7447': 7e-3,
+	// 25 mA typical on the sheet, less the 2.5 mA each of the seven pull-ups takes
+	// while its segment is dark, which are resistors here and draw it themselves.
+	'7448': 25e-3 - 7 * (5 / 2e3),
 	'7473': 4e-3,
 	'7474': 4e-3,
 	'7476': 4e-3,

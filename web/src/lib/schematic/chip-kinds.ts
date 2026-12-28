@@ -325,6 +325,11 @@ export type AnalogBlock =
 			on: ChipVolts;
 			off: ChipVolts;
 			ron: number;
+			/**
+			 * Open until `control` reaches `on`, closed until it is back to `off`, and
+			 * open at the start. For a control a drive works, which begins a run halfway.
+			 */
+			latch?: boolean;
 			roff?: number;
 	  }
 	| { kind: 'source'; plus: string; minus: string; volts: number }

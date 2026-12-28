@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Digits, one of sixteen, and an oscillator
+
+**Four more logic chips: 7448, CD4026, 74HC154 and CD4060.** The 7448 and the
+4026 drive a common-cathode digit, the first from four bits and the second by
+counting on its own. The 74154 takes one of sixteen lines low, in a wide
+package. The 4060 runs from a resistor and a capacitor and divides that by up to
+16384; a crystal does not set its frequency here.
+(PR)
+
 ### 28 December 2026 — A shift register, two octal registers and a ripple counter
 
 **Four more logic chips: CD4094, 74HC573, 74HC273 and 7493.** Each runs by its
