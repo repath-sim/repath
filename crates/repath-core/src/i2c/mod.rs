@@ -35,6 +35,7 @@ pub mod hd44780;
 pub mod lcd;
 pub mod pcf8574;
 pub mod ssd1306;
+pub(crate) mod wire;
 
 pub use hd44780::{Hd44780, Screen};
 pub use lcd::LcdModule;

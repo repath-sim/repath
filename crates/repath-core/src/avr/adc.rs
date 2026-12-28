@@ -19,6 +19,9 @@
 //! the start of a conversion on entering ADC noise reduction sleep, the
 //! sampling capacitor's load on the pin, and the reference settling after it
 //! is switched. The temperature sensor reads 0 V.
+//!
+//! An ATtiny85's is the same converter with four inputs, the pairs and gains of
+//! its own (Atmel-2586, chapter 17), and a supply that is its reference too.
 
 use super::chip::Chip;
 
@@ -44,15 +47,21 @@ const ADLAR: u8 = 1 << 5;
 /// ADCSRB's MUX5, on a converter of sixteen inputs.
 const MUX5: u8 = 1 << 3;
 
-/// MUX3:0 of an ATmega328P for its temperature sensor.
+/// MUX3:0 of an ATmega328P for its temperature sensor, and of an ATtiny85.
 const TEMPERATURE_CHANNEL: u8 = 0x08;
+const TINY_TEMPERATURE_CHANNEL: u8 = 0x0F;
+
+// An ATtiny85's REFS2, in ADMUX, and BIN and IPR, in ADCSRB.
+const REFS2: u8 = 1 << 4;
+const BIN: u8 = 1 << 7;
+const IPR: u8 = 1 << 5;
 
 /// The internal bandgap reference, as both an input (MUX 1110) and a
 /// reference (REFS 11): the datasheet's typical 1.1 V. A real part is
 /// anywhere from 1.0 V to 1.2 V, which is why a sketch that cares calibrates.
 pub const BANDGAP: f64 = 1.1;
 
-/// The ATmega2560's other internal reference, made from the first.
+/// The ATmega2560's and ATtiny85's other internal reference, made from the first.
 const INTERNAL_2V56: f64 = 2.56;
 
 /// The most inputs on pins a converter has.
@@ -66,6 +75,9 @@ pub enum Inputs {
     /// An ATmega2560's: ADC0 to ADC15, and pairs of them measured one against
     /// the other, with a gain.
     Sixteen,
+    /// An ATtiny85's: ADC0 to ADC3, pairs of them, and a temperature sensor.
+    #[cfg_attr(not(test), allow(dead_code))] // No part is wired to the ATtiny85 yet.
+    Four,
 }
 
 impl Inputs {
@@ -73,6 +85,7 @@ impl Inputs {
         match self {
             Inputs::Eight => 8,
             Inputs::Sixteen => CHANNELS,
+            Inputs::Four => 4,
         }
     }
 }
@@ -81,7 +94,7 @@ impl Inputs {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Selection {
     admux: u8,
-    mux5: bool,
+    adcsrb: u8,
 }
 
 /// What a conversion can be asked to measure, as it was at its
@@ -102,6 +115,7 @@ impl AnalogLevels {
         match inputs {
             Inputs::Eight => self.convert_eight(selection.admux),
             Inputs::Sixteen => self.convert_sixteen(selection),
+            Inputs::Four => self.convert_four(selection),
         }
     }
 
@@ -124,7 +138,8 @@ impl AnalogLevels {
 
     /// The datasheet's table 26-4. The eight codes of ADC8 to ADC15 are those of
     /// ADC0 to ADC7 with MUX5 set, and so are the pairs.
-    fn convert_sixteen(&self, Selection { admux, mux5 }: Selection) -> u16 {
+    fn convert_sixteen(&self, Selection { admux, adcsrb }: Selection) -> u16 {
+        let mux5 = adcsrb & MUX5 != 0;
         let reference = match admux >> 6 {
             0 => self.aref - self.agnd,
             1 => self.avcc - self.agnd,
@@ -148,6 +163,36 @@ impl AnalogLevels {
             _ => (mux & 7, 2, 1.0),
         };
         differential((volts(positive) - volts(negative)) * gain, reference)
+    }
+
+    /// Tables 17-3 and 17-4 of the ATtiny85's datasheet. It has one supply,
+    /// `avcc`, and its AREF is PB0.
+    fn convert_four(&self, Selection { admux, adcsrb }: Selection) -> u16 {
+        let reference = match (admux >> 6, admux & REFS2 != 0) {
+            (0, _) => self.avcc - self.agnd,
+            (1, _) => self.aref - self.agnd,
+            (_, false) => BANDGAP,
+            (_, true) => INTERNAL_2V56,
+        };
+        let volts = |n: u8| self.channels[usize::from(n)];
+        let mux = admux & 0x0F;
+        let (positive, negative) = match mux {
+            0..=3 => return transfer(volts(mux) - self.agnd, reference),
+            0x4 | 0x5 => (2, 2),
+            0x6 | 0x7 => (2, 3),
+            0x8 | 0x9 => (0, 0),
+            0xA | 0xB => (0, 1),
+            0xC => return transfer(BANDGAP, reference),
+            // Ground, the code with no meaning, and the temperature sensor,
+            // which is not modelled, and the device says so.
+            _ => return 0,
+        };
+        let gain = if mux & 1 == 0 { 1.0 } else { 20.0 };
+        let (positive, negative) =
+            if adcsrb & IPR != 0 { (negative, positive) } else { (positive, negative) };
+        let input = (volts(positive) - volts(negative)) * gain;
+        // One-sided unless BIN, and then what is below zero reads as zero.
+        if adcsrb & BIN != 0 { differential(input, reference) } else { transfer(input, reference) }
     }
 }
 
@@ -230,12 +275,17 @@ impl Adc {
     }
 
     fn selection(&self) -> Selection {
-        Selection { admux: self.admux, mux5: self.adcsrb & MUX5 != 0 }
+        Selection { admux: self.admux, adcsrb: self.adcsrb }
     }
 
     /// Whether what is selected is the temperature sensor, which is not simulated.
     pub fn on_thermometer(&self) -> bool {
-        self.inputs == Inputs::Eight && self.admux & 0x0F == TEMPERATURE_CHANNEL
+        let channel = self.admux & 0x0F;
+        match self.inputs {
+            Inputs::Eight => channel == TEMPERATURE_CHANNEL,
+            Inputs::Four => channel == TINY_TEMPERATURE_CHANNEL,
+            Inputs::Sixteen => false,
+        }
     }
 
     /// CPU cycles per ADC clock, from ADPS2:0. 000 and 001 both divide by two.
@@ -325,7 +375,11 @@ impl Adc {
 
     /// The same of ADCSRB, for the MUX5 in it.
     pub fn write_trigger(&mut self, v: u8, at: u64) {
-        self.adcsrb = v & if self.inputs == Inputs::Eight { 0x47 } else { 0x4F };
+        self.adcsrb = v & match self.inputs {
+            Inputs::Eight => 0x47,
+            Inputs::Sixteen => 0x4F,
+            Inputs::Four => 0xE7,
+        };
         self.select(at);
     }
 
@@ -618,7 +672,10 @@ mod tests {
         volts[..4].copy_from_slice(&[1.0, 1.01, 2.0, 1.5]);
         (volts[8], volts[9], volts[15]) = (2.5, 2.0, 4.0);
         let v = AnalogLevels { channels: volts, aref: 3.3, avcc: 5.0, agnd: 0.0 };
-        let read = |admux, mux5| v.convert(Inputs::Sixteen, Selection { admux, mux5 });
+        let read = |admux, mux5: bool| {
+            let adcsrb = if mux5 { MUX5 } else { 0 };
+            v.convert(Inputs::Sixteen, Selection { admux, adcsrb })
+        };
         // One LSB of AVCC is 4.883 mV: ADC0 at 1 V, ADC8 at 2.5 V, ADC15 at 4 V.
         assert_eq!(read(0x40, false), 204);
         assert_eq!(read(0x40, true), 512);
