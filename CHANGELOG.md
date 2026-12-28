@@ -23,6 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 glass diode is shorter and thinner, a 1N4007 has thicker leads, and the board of
 an AMS1117 is narrower and taller. The other cases were already in the makers'
 limits. Each size in the code now names its source.
+([#259](https://github.com/repath-sim/repath/pull/259))
 
 ### 28 December 2026 — Math channels, XY, cursors and a reference on the scope
 
