@@ -97,7 +97,7 @@ export function resolveType(text: string, at: string, faults: Fault[]): string |
 		similar.length === 1
 			? similar[0]
 			: (nearest(text, similar.length > 0 ? similar : PARTS.map((entry) => entry.kind)) ??
-				similar.find((kind) => kind.toLowerCase().includes(folded)));
+				(similar[0]?.toLowerCase().includes(folded) ? similar[0] : undefined));
 	faults.push({
 		code: 'unknown_type',
 		at,

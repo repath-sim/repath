@@ -293,7 +293,7 @@ const lengthOf = (path: readonly Point[]) =>
 	path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0) / PITCH;
 
 /** The parts that are operated or read: a wire over one is in the way of a finger or of the eye. */
-const HANDLED: ReadonlySet<string> = new Set(['switch', 'spdt', 'toggle', 'pushbutton', 'potentiometer', 'varcap', 'led', 'lamp', ...DISPLAY_KINDS]);
+const HANDLED: ReadonlySet<string> = new Set(['switch', 'spdt', 'toggle', 'pushbutton', 'potentiometer', 'varcap', 'led', 'rgbled', 'lamp', 'ldr', 'thermistor', 'photodiode', 'phototransistor', ...DISPLAY_KINDS]);
 
 /** What going over a body costs a jumper, and over a handled one. */
 const OVER = 60;

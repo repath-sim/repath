@@ -86,6 +86,15 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	diode: pair('anode', 'cathode', 3, 10),
 	// The anode is the long leg, the cathode the short one by the flat side.
 	led: pair('anode', 'cathode', 1, 5),
+	// As an LED, with its collector the short leg by the flat side.
+	phototransistor: pair('emitter', 'collector', 1, 5),
+	// The common leg is the longest, and red is by the flat side.
+	rgbled: row(1, 'red', 'common', 'green', 'blue'),
+	// 3 mm from wire to wire, and thin wire: it lies with its face up.
+	ldr: pair('a', 'b', 1, 3),
+	thermistor: pair('a', 'b', 1, 4),
+	// Its legs go down past its two sides, 0.2 in apart.
+	photodiode: pair('anode', 'cathode', 2, 3),
 	// A ceramic disc.
 	capacitor: pair('a', 'b', 1, 3),
 	// Two flying leads, red and black, each end plugged in anywhere.

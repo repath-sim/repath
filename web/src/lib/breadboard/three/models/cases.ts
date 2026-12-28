@@ -7,7 +7,7 @@
 import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
-import { BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, SLIDE, TO220, atRest, caseOf, casePlace, filmTurn, halfDisc, onCase, slideAt, stadium } from '../../cases';
+import { BPW34_CASE, BUZZER, CAN, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, SLIDE, TO220, atRest, caseOf, casePlace, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium } from '../../cases';
 import { regulatorPrint } from '../../footprints';
 import { INKS } from '../inks';
 import { MARK_INK, nameLabel } from '../labels';
@@ -80,6 +80,27 @@ function modelled(instance: Instance): Piece[] {
 				round([[0, clear], [flange, clear], [flange, clear + 1.2]], BOARD_COLOURS.ferrite),
 				gloss(round([[flange - 0.3, clear + 1.1], [radius - 0.2, clear + 1.5], [radius, clear + 3], [radius, top - 3], [radius - 0.2, top - 1.5], [flange - 0.3, top - 1.1]], BOARD_COLOURS.copper)),
 				round([[flange, top - 1.2], [flange, top - 0.3], [flange - 0.3, top], [1, top], [0.8, top - 0.3], [0, top - 0.3]], BOARD_COLOURS.ferrite)
+			];
+		}
+		case 'ldr': {
+			const top = LDR.clear + LDR.thick;
+			return [
+				raised(flattened(LDR.radius, LDR.flat), LDR.clear, top, BOARD_COLOURS.ldr, 0.15),
+				{ ...tube(ldrTrack().map(({ x, y }): [number, number, number] => [x, top, y]), 0.13, BOARD_COLOURS.track), material: 'plastic' }
+			];
+		}
+		case 'thermistor': {
+			const { radius: r, clear, height } = NTC;
+			return [gloss(round([[0.5, clear], [0.75 * r, clear + 0.7], [r, clear + 1.7], [r, clear + 2.6], [0.8 * r, clear + 3.6], [0.4 * r, clear + 4.05], [0, clear + height]], BOARD_COLOURS.drop, undefined, 20))];
+		}
+		case 'photodiode': {
+			const { along, across, clear, height, die } = BPW34_CASE;
+			const [x, z, d] = [along / 2, across / 2, die / 2];
+			const top = clear + height;
+			return [
+				gloss(block([-x, x], [-z, z], [clear, top], BOARD_COLOURS.bulb, 0.1)),
+				// What is seen of the silicon through its clear face.
+				gloss(block([-d, d], [-d, d], [top - 0.1, top + 0.02], BOARD_COLOURS.die))
 			];
 		}
 		case 'crystal': {
@@ -225,6 +246,10 @@ function entries(kind: string, count: number): { at: Vec2[]; high: number } {
 	switch (kind) {
 		case 'inductor':
 			return pair(DRUM.legs, DRUM.clear);
+		case 'ldr':
+			return pair(LDR.legs, LDR.clear);
+		case 'thermistor':
+			return pair(NTC.legs, NTC.clear + 0.5);
 		case 'crystal':
 			return pair(CAN.legs, CAN.clear);
 		case 'lamp':
@@ -248,6 +273,15 @@ function stamped(kind: string, plugged: (i: number) => boolean): Piece[] | null 
 			return [-1, 0, 1].flatMap((i) => [strap(i * 2.54, 0, 1.3, 0.5, 1.8, TO220.clear + 0.3), strap(i * 2.54, 0, 0.8, 0.5, foot(i + 1), 1.8)]);
 		case 'transformer':
 			return [0, 1, 2, 3, 4, 5].map((i) => strap(((i < 3 ? i : 5 - i) - 1) * 2.54, i < 3 ? 6.35 : -6.35, 0.6, 0.6, foot(i), EI14.clear + 0.2));
+		case 'photodiode': {
+			// Out of its two sides and down, the cathode's with a tab on it.
+			const x = BPW34_CASE.along / 2;
+			const y = [BPW34_CASE.clear + 0.6, BPW34_CASE.clear + 0.8] as const;
+			return [-1, 1].flatMap((side, i) => [
+				metal(block(side < 0 ? [-2.69, -x + 0.2] : [x - 0.2, 2.69], [-0.3 - 0.45 * i, 0.3 + 0.45 * i], y, INKS.tin)),
+				strap(side * 2.54, 0, 0.3, 0.6, foot(i), y[1])
+			]);
+		}
 		case 'fuse':
 			return [-1, 1].map((side, i) => strap(side * 11.43, 0, 0.4, 1.4, foot(i), FUSE.base * 0.8));
 	}
