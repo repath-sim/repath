@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t, tc } from '$lib/i18n';
+	import { overflowHint } from '$lib/ui/overflow';
 	import { ArrowDown, ArrowUp, Minus, Plus, Search, X } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 	import { Button, Pressable, TextInput } from '$lib/ui';
@@ -121,7 +122,11 @@
 {/snippet}
 
 <aside class="flex h-full min-h-0 flex-col overflow-y-auto border-s border-border bg-panel text-3xs">
-	<header class="flex flex-wrap items-center gap-1 px-2.5 pt-2 pb-1">
+	<!-- On a phone the buttons are one row that scrolls: wrapped, they pushed the signals out of view. -->
+	<header
+		use:overflowHint
+		class="scroll-row flex shrink-0 flex-wrap items-center gap-1 px-2.5 pt-2 pb-1 narrow:flex-nowrap narrow:*:shrink-0"
+	>
 		<h3 class="m-0 me-auto eyebrow">
 			{t('Signals')}
 		</h3>
