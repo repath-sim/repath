@@ -36,6 +36,7 @@ working, and the page stays live.
 Also: Fit takes in the tallest jumpers. A jumper between two boards takes a new
 path when one of them is moved. A board cannot be moved or removed from under a
 part that reaches onto the next; you are told which part.
+([#225](https://github.com/repath-sim/repath/pull/225))
 
 ### 28 December 2026 — Breadboards that clip together
 
