@@ -24,7 +24,7 @@ then. Each group's date is the day its last entry reached `main`.
 counting on its own. The 74154 takes one of sixteen lines low, in a wide
 package. The 4060 runs from a resistor and a capacitor and divides that by up to
 16384; a crystal does not set its frequency here.
-(PR)
+([#262](https://github.com/repath-sim/repath/pull/262))
 
 ### 28 December 2026 — A shift register, two octal registers and a ripple counter
 
