@@ -97,6 +97,17 @@ function isReference(instance: Instance): boolean {
 	return definitionFor(instance).pins.some((pin) => pin.reference);
 }
 
+/**
+ * The parts whose minus can be a board's 0 V, when nothing on it is at 0 V by
+ * itself: its batteries, or the sources on carriers where there is no battery
+ * and no generator, whose own ground is one.
+ */
+export function referenceSources(instances: readonly Instance[]): Instance[] {
+	const kinds = instances.some((part) => part.kind === 'generator') ? ['battery'] : ['battery', 'vsource', 'isource'];
+	const kind = kinds.find((one) => instances.some((part) => part.kind === one));
+	return instances.filter((part) => part.kind === kind);
+}
+
 /** A breadboard and the instances on it, as the flat schematic the compiler takes. */
 export function lowerBreadboard(schematic: Schematic, breadboard: Breadboard): Lowered {
 	const holes = new Map<string, Point>();
@@ -153,12 +164,12 @@ export function lowerBreadboard(schematic: Schematic, breadboard: Breadboard): L
 	// is wherever the black probe goes. An Uno's GND already is one. Without
 	// one, the first battery placed has its minus made 0 V, by a ground symbol
 	// that exists only here, so the same battery on a schematic still needs
-	// a ground drawn. With no battery it is a source on a carrier. One whose
+	// a ground drawn. With no battery it is a source on a carrier
+	// (`referenceSources`). One whose
 	// loop never reaches it floats, and is refused as on the schematic.
 	let reference: string | null = null;
 	if (!instances.some(isReference)) {
-		const placed = breadboard.placements.map((placement) => parked.get(placement.part));
-		const battery = ['battery', 'vsource', 'isource'].map((kind) => placed.find((part) => part?.kind === kind)).find(Boolean);
+		const [battery] = referenceSources([...breadboard.placements.flatMap(({ part }) => parked.get(part) ?? []), ...instances.filter(({ kind }) => kind === 'generator')]);
 		if (battery) {
 			const ground: Instance = {
 				id: LOWERED_GROUND,

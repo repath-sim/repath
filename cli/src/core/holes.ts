@@ -14,14 +14,16 @@ import {
 	STRIPS,
 	terminalName
 } from '$lib/breadboard/board';
+import { bodyOn } from '$lib/breadboard/bodies';
+import { CARRIER_KINDS, isCarried } from '$lib/breadboard/carriers';
 import { caseOutlines } from '$lib/breadboard/cases';
 import { packageOf } from '$lib/breadboard/dip';
 import { DISPLAY_KINDS } from '$lib/breadboard/displays';
 import { turnStep } from '$lib/breadboard/edit';
-import { FOOTPRINTS, footprintOf, type Footprint } from '$lib/breadboard/footprints';
+import { FOOTPRINTS, footprintFor, footprintOf, type Footprint } from '$lib/breadboard/footprints';
 import { circuitBoard } from '$lib/breadboard/modules';
 import { BUILT_IN } from '$lib/parts/library';
-import { CHIP_PREFIX, type Point, type Rotation } from '$lib/schematic/model';
+import { CHIP_PREFIX, type Instance, type Point, type Rotation } from '$lib/schematic/model';
 import type { Fault } from './faults';
 
 /** Which hole each leg is in, by leg name. */
@@ -110,14 +112,22 @@ export function besides(hole: string): string[] {
 }
 
 /** The holes a part's body is over. One whose legs are in a line and do not bend is wider than the line. */
-export function bodyOf(kind: string, holes: readonly string[], offsets: Offsets = ONE_BOARD): Rect {
-	const footprint = footprintOf(kind)!;
+export function bodyOf(part: Instance, holes: readonly string[], offsets: Offsets = ONE_BOARD): Rect {
+	const { kind } = part;
+	const footprint = footprintFor(part)!;
 	const spots = holes.map((hole) => spotOf(hole, offsets));
 	// A part with a case of its own is as large as its case.
-	const own = caseOutlines(kind, spots.map((p) => ({ x: p.x * PITCH, y: p.y * PITCH }))).flat();
+	const points = spots.map((p) => ({ x: p.x * PITCH, y: p.y * PITCH }));
+	const own = caseOutlines(kind, points).flat();
 	if (own.length > 0) {
 		const [xs, ys] = [own.map((p) => p.x / PITCH), own.map((p) => p.y / PITCH)];
 		return { left: Math.floor(Math.min(...xs)), right: Math.ceil(Math.max(...xs)), top: Math.floor(Math.min(...ys)), bottom: Math.ceil(Math.max(...ys)) };
+	}
+	// A carrier leaves the holes free that its edge only comes near.
+	const board = isCarried(kind) ? bodyOn(part, points)?.outlines.flat() : undefined;
+	if (board) {
+		const [xs, ys] = [board.map((p) => Math.round(p.x / PITCH)), board.map((p) => Math.round(p.y / PITCH))];
+		return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
 	}
 	const pack = packageOf(kind);
 	// How far a package goes past its outer legs, in holes.
@@ -211,6 +221,7 @@ const onBoard = (kind: string): boolean => footprintOf(kind) !== undefined || ci
 export const ON_BOARD: readonly string[] = [
 	...Object.keys(FOOTPRINTS),
 	...DISPLAY_KINDS,
+	...CARRIER_KINDS,
 	...BUILT_IN.map(({ kind }) => kind).filter((kind) => !kind.startsWith(CHIP_PREFIX) && circuitBoard(kind)),
 	`every ${CHIP_PREFIX} type`
 ];
@@ -230,12 +241,16 @@ export function sitting(kind: string): string {
 	const names = legs.map(({ name, pin }) => (name === pin ? name : pin ? `${name} (pin ${pin})` : `${name} (not used)`)).join(', ');
 	// The same three legs are other pins in another family.
 	const others = kind === 'regulator' ? ['79xx', 'LM317'].map((part) => ` ${part}: ${footprintOf(`regulator-${part}`)!.legs.map((leg) => `${leg.name} (pin ${leg.pin})`).join(', ')}.`).join('') : '';
-	if (shape.kind === 'rigid') return `Legs ${names}.${others} They do not bend. ${isLong(footprint) ? ACROSS : ''}${example(footprint, packageOf(kind) || !isLong(footprint) ? 'e10' : 'h10')}`;
+	if (shape.kind === 'rigid') return `Legs ${names}.${others}${wider(kind)} They do not bend. ${twoRows(footprint) ? ACROSS : ''}${example(footprint, packageOf(kind) || !isLong(footprint) ? 'e10' : 'h10')}`;
 	const reach = Number.isFinite(shape.maxSpan) ? `${shape.minSpan} to ${shape.maxSpan} holes apart` : 'any distance apart';
 	return `Legs ${names}, ${reach}.`;
 }
 
 const isLong = ({ shape }: Footprint) => shape.kind === 'rigid' && Boolean(shape.long);
+const twoRows = (footprint: Footprint) => isLong(footprint) && footprint.shape.kind === 'rigid' && new Set(footprint.shape.at.map(({ row }) => row)).size > 1;
+
+/** What more inputs do to the legs of a gate. */
+const wider = (kind: string): string => (footprintOf(`${kind}-3`) ? ' With 3 or 4 inputs these are in one row, and y is across the channel from a.' : '');
 
 /** Of a chip, a display, and a Nano. */
 const ACROSS = 'It lies across the channel, a row of legs on each side. ';
@@ -252,7 +267,7 @@ function example(footprint: Footprint, hole: string | undefined): string {
 	if (rest.some((other) => !other.hole)) return FREE;
 	// Two rows: their ends say it.
 	const row = legs.length / 2;
-	if (isLong(footprint)) rest = [rest[row - 2], rest[row - 1], rest[2 * row - 2]];
+	if (isLong(footprint) && legs.length >= 6) rest = [rest[row - 2], rest[row - 1], rest[2 * row - 2]];
 	return `With ${legs[0].name} in ${hole}: ${rest.map((other) => `${other.leg} in ${other.hole}`).join(', ')}.`;
 }
 
@@ -268,5 +283,5 @@ export function misfit(name: string, footprint: Footprint, holes: Holes, offsets
 	if (!isLong(footprint)) return `The legs of ${name} do not bend, and do not fit there. ${example(footprint, first)}`;
 	// An example from the hole given, if its first leg can go there at all.
 	const can = first && waysToSit(footprint, { [footprint.legs[0].name]: first }).length > 0;
-	return `The legs of ${name} do not bend, and do not fit there. ${ACROSS}${example(footprint, can ? first : 'e10')}`;
+	return `The legs of ${name} do not bend, and do not fit there. ${twoRows(footprint) ? ACROSS : ''}${example(footprint, can ? first : 'e10')}`;
 }
