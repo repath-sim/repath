@@ -2,14 +2,22 @@
 //! bits, pins and vectors here are written down again from the datasheet
 //! (Atmel-2586), not taken from `chip.rs` or `machine/tiny.rs`.
 
+use super::adc::{AnalogLevels, CHANNELS};
 use super::asm::*;
 use super::chip::Attiny85;
-use super::machine::{Machine, PinLevels, Stop, Watch, flash_words};
+use super::machine::{Machine, Peripheral, PinLevels, Stop, Watch, flash_words};
+use crate::i2c::lcd::LcdModule;
+use crate::i2c::{Bus, Target};
 
 type Tiny = Machine<Attiny85>;
 
 // I/O addresses, as `in`, `out`, `sbi` and `cbi` take them. The data space has
 // them 0x20 higher.
+const ADCSRB: u16 = 0x03;
+const ADCL: u16 = 0x04;
+const ADCH: u16 = 0x05;
+const ADCSRA: u16 = 0x06;
+const ADMUX: u16 = 0x07;
 const DTPS1: u16 = 0x23;
 const DT1A: u16 = 0x25;
 const PLLCSR: u16 = 0x27;
@@ -545,4 +553,459 @@ fn a_long_run_nobody_looks_at_counts_the_same() {
     let data = m.into_data();
     assert_eq!(data[usize::from(TCNT1) + 0x20], expected);
     assert_eq!(data[usize::from(TIFR) + 0x20], 1 << 6 | 1 << 5 | 1 << 2);
+}
+
+// ---------------------------------------------------------------------------
+// The converter
+// ---------------------------------------------------------------------------
+
+/// ADC0 to ADC3 at these volts, PB0 as AREF at 3 V and a supply of 5 V.
+fn levels() -> AnalogLevels {
+    let mut channels = [0.0; CHANNELS];
+    channels[..4].copy_from_slice(&[0.5, 1.0, 2.0, 1.9]);
+    AnalogLevels { channels, aref: 3.0, avcc: 5.0, agnd: 0.0 }
+}
+
+/// Run for `cycles`, giving every conversion [`levels`].
+fn run_converting(m: &mut Tiny, cycles: u64) {
+    let all = Watch { drive: !0, pullup: !0 };
+    let limit = m.cycle + cycles;
+    while m.cycle < limit {
+        match m.run(limit, &all) {
+            Stop::Sample(_) => m.give_adc_levels(levels()),
+            Stop::Idle | Stop::Fault(_) => break,
+            _ => {}
+        }
+    }
+}
+
+/// One conversion with ADMUX and ADCSRB at these, the program waiting on ADSC.
+fn conversion(admux: u8, adcsrb: u8) -> u16 {
+    let mut words = set(ADMUX, admux).to_vec();
+    words.extend(set(ADCSRB, adcsrb));
+    // ADEN, ADSC and a prescaler of 64.
+    words.extend(set(ADCSRA, 0xC6));
+    words.extend([sbic(ADCSRA, 6), rjmp(-2), in_(20, ADCL), in_(21, ADCH), idle()]);
+    let mut m = tiny(&words);
+    run_converting(&mut m, 4000);
+    let data = m.into_data();
+    u16::from_le_bytes([data[20], data[21]])
+}
+
+#[test]
+fn a_conversion_reads_its_input_against_each_reference() {
+    // ADC1 against the supply, ADC2 against AREF, ADC0 against 1.1 V and ADC2
+    // against 2.56 V: vin * 1024 / vref, truncated.
+    for (admux, code) in [(0x01, 204), (0x42, 682), (0x80, 465), (0x92, 800), (0x0C, 225)] {
+        assert_eq!(conversion(admux, 0), code, "ADMUX {admux:#04x}");
+    }
+}
+
+#[test]
+fn a_pair_is_measured_at_1x_and_20x_one_sided_or_two() {
+    // ADC2 - ADC3 is 0.1 V, and ADC0 - ADC1 is -0.5 V.
+    assert_eq!(conversion(0x06, 0x00), 20);
+    assert_eq!(conversion(0x07, 0x00), 409);
+    assert_eq!(conversion(0x0A, 0x00), 0);
+    // IPR turns the pair round.
+    assert_eq!(conversion(0x06, 0x20), 0);
+    assert_eq!(conversion(0x0A, 0x20), 102);
+    // BIN: two's complement, vin * 512 / vref, in ten bits.
+    assert_eq!(conversion(0x06, 0x80), 10);
+    assert_eq!(conversion(0x0A, 0x80), 0x400 - 52);
+    // A pair of one pin is its offset, which there is none of.
+    assert_eq!(conversion(0x05, 0x00), 0);
+}
+
+#[test]
+fn the_converter_interrupts_on_vector_8() {
+    let mut main = set(ADCSRA, 0xCE).to_vec();
+    main.push(sei());
+    let mut m = vectored(&main);
+    // The first conversion after ADEN is 25 clocks of 64.
+    run_converting(&mut m, 1500);
+    assert_eq!(m.registers().1, RAMEND);
+    run_converting(&mut m, 300);
+    assert_eq!(vector(&m), 8);
+}
+
+#[test]
+fn the_temperature_sensor_and_the_comparator_are_said_to_be_missing() {
+    let mut m = program(&[(ADMUX, 0x8F), (ADCSRA, 0xC6)]);
+    run_converting(&mut m, 4000);
+    assert_eq!(m.notices.iter().map(|n| n.1).collect::<Vec<_>>(), [Peripheral::Thermometer]);
+    let mut comparator = tiny(&[in_(20, 0x08), idle()]);
+    run(&mut comparator, 20);
+    assert_eq!(
+        comparator.notices.iter().map(|n| n.1).collect::<Vec<_>>(),
+        [Peripheral::Comparator]
+    );
+}
+
+// The USI. Its registers from the datasheet, chapter 15.
+const USICR: u16 = 0x0D;
+const USISR: u16 = 0x0E;
+const USIDR: u16 = 0x0F;
+const USIBR: u16 = 0x10;
+/// USIWM0: three-wire mode, and USIWM1: two-wire.
+const THREE_WIRE: u8 = 0x10;
+const TWO_WIRE: u8 = 0x20;
+/// USICS1, the clock from USCK; then USICLK and USITC.
+const EXTERNAL: u8 = 0x08;
+const USICLK: u8 = 0x02;
+const USITC: u8 = 0x01;
+
+fn register(m: &mut Tiny, address: u16) -> u8 {
+    m.read(address + 0x20)
+}
+
+fn assign(m: &mut Tiny, address: u16, value: u8) {
+    m.write(address + 0x20, value);
+}
+
+/// What the chip pulls low of port B.
+fn pulled(m: &Tiny) -> u32 {
+    let out = m.outputs();
+    out.driven & !out.level
+}
+
+/// Run an instruction at a time with what `net` makes of the pins' levels
+/// given back to them.
+fn wired(m: &mut Tiny, cycles: u64, net: impl Fn(&Tiny) -> PinLevels<u32>) {
+    let end = m.cycle + cycles;
+    while m.cycle < end {
+        let before = m.cycle;
+        m.set_inputs(net(m), m.cycle);
+        run(m, 1);
+        if m.cycle == before {
+            break;
+        }
+    }
+    m.set_inputs(net(m), m.cycle);
+}
+
+/// PB0 and PB2 on a net with pull-ups, each low only while somebody pulls it:
+/// the chip, or whoever holds the lines in `outside`.
+fn bus(outside: u32) -> impl Fn(&Tiny) -> PinLevels<u32> {
+    move |m| PinLevels { high: !(pulled(m) | outside) & 0x1F, floating: 0 }
+}
+
+/// The strobes of USICLK shift DI in and DO out, and count.
+#[test]
+fn a_software_strobe_shifts_the_data_register_and_counts() {
+    // PB1 is DO; PB0 is left an input with its pull-up, so ones are shifted in.
+    let mut words = set(DDRB, 0x02).to_vec();
+    words.extend(set(PORTB, 0x01));
+    words.extend(set(USICR, THREE_WIRE));
+    words.extend(set(USIDR, 0xA5));
+    let strobe = set(USICR, THREE_WIRE | USICLK);
+    for n in 0..16 {
+        words.extend(strobe);
+        if n == 3 {
+            words.extend([in_(17, USIDR), in_(18, USISR), in_(19, PINB)]);
+        }
+    }
+    words.extend([in_(20, USISR), in_(21, USIBR), in_(22, USICR), idle()]);
+    let mut m = tiny(&words);
+    run(&mut m, 100);
+    let data = m.into_data();
+    // Four strobes: 0x5F, a count of 4, and DO with the MSB, now a zero.
+    assert_eq!(data[17..20], [0x5F, 0x04, 0x01]);
+    // Sixteen: USIOIF and nothing else, the byte in USIBR, USICLK reads zero.
+    assert_eq!(data[20..23], [0x40, 0xFF, THREE_WIRE]);
+}
+
+/// The datasheet's SPI master (15.3.2), with DO wired to DI, sampling on the
+/// rising edge and on the falling one.
+#[test]
+fn a_three_wire_master_gets_back_what_it_sends_with_do_wired_to_di() {
+    for edge in [0, 0x04] {
+        let go = THREE_WIRE | EXTERNAL | edge | USICLK | USITC;
+        let mut words = set(DDRB, 0x06).to_vec();
+        words.extend(set(USIDR, 0xC5));
+        words.extend(set(USISR, 0x40));
+        // The mode first, so that DO is on the wire before the first edge.
+        words.extend(set(USICR, go & !USITC));
+        words.push(ldi(16, go));
+        // out USICR, r16 / sbis USISR, USIOIF / rjmp back
+        words.extend([out(USICR, 16), sbis(USISR, 6), rjmp(-3)]);
+        words.extend([in_(17, USIDR), in_(18, USIBR), idle()]);
+        let mut m = tiny(&words);
+        let looped = |m: &Tiny| PinLevels { high: m.outputs().level >> 1 & 1, floating: !1 };
+        let watch = Watch { drive: 0x04, pullup: 0 };
+        let mut edges = 0;
+        for _ in 0..200 {
+            let before = m.outputs().level & 0x04;
+            m.set_inputs(looped(&m), m.cycle);
+            m.run(m.cycle + 1, &watch);
+            edges += u32::from(m.outputs().level & 0x04 != before);
+        }
+        assert_eq!(edges, 16, "edge {edge}");
+        let data = m.into_data();
+        assert_eq!(data[17..19], [0xC5, 0xC5], "edge {edge}");
+    }
+}
+
+#[test]
+fn a_three_wire_slave_changes_do_on_the_edge_it_does_not_sample() {
+    let mut words = set(DDRB, 0x02).to_vec();
+    words.extend(set(USICR, THREE_WIRE | EXTERNAL));
+    words.extend(set(USIDR, 0x96));
+    words.push(idle());
+    let mut m = tiny(&words);
+    let lines = |m: &mut Tiny, sck: bool, di: bool| {
+        let high = u32::from(sck) << 2 | u32::from(di);
+        m.set_inputs(PinLevels { high, floating: !0x05 }, m.cycle);
+        run(m, 4);
+        m.outputs().level >> 1 & 1
+    };
+    lines(&mut m, false, false);
+    let mut sent = 0u8;
+    for n in (0..8).rev() {
+        let di = 0x3C >> n & 1 != 0;
+        let low = lines(&mut m, false, di);
+        let high = lines(&mut m, true, di);
+        assert_eq!(high, low, "DO holds through the edge that samples");
+        sent = sent << 1 | high as u8;
+    }
+    lines(&mut m, false, false);
+    assert_eq!(sent, 0x96);
+    // The byte that came in; USISIF for the edges of SCK, USIOIF, a count of 0.
+    assert_eq!((register(&mut m, USIDR), register(&mut m, USIBR)), (0x3C, 0x3C));
+    assert_eq!(register(&mut m, USISR), 0xC0);
+}
+
+#[test]
+fn two_wire_mode_pulls_low_or_lets_go_without_pull_ups() {
+    let mut words = set(PORTB, 0x05).to_vec();
+    words.extend(set(DDRB, 0x05));
+    words.extend(set(USICR, TWO_WIRE));
+    words.push(idle());
+    let mut m = tiny(&words);
+    run(&mut m, 20);
+    assert_eq!(pulled(&m), 0x01, "USIDR is zero from reset, and pulls SDA");
+    assign(&mut m, USIDR, 0x80);
+    assert_eq!((m.outputs().driven, m.outputs().pullup), (0, 0), "released, without pull-ups");
+    assign(&mut m, PORTB, 0x00);
+    assert_eq!(pulled(&m), 0x05, "and a zero in PORTB pulls either");
+}
+
+#[test]
+fn two_wire_mode_finds_start_and_stop_and_holds_scl() {
+    for mode in [TWO_WIRE, TWO_WIRE | THREE_WIRE] {
+        // A slave: SCL an output to hold it, SDA an input.
+        let mut words = set(PORTB, 0x05).to_vec();
+        words.extend(set(DDRB, 0x04));
+        words.extend(set(USICR, mode | EXTERNAL));
+        words.push(idle());
+        let mut m = tiny(&words);
+        wired(&mut m, 20, bus(0));
+        wired(&mut m, 4, bus(0x01));
+        assert_eq!(register(&mut m, USISR) & 0xE0, 0x80, "SDA fell with SCL high");
+        assert_eq!(pulled(&m), 0, "SCL is the master's to lower first");
+        wired(&mut m, 4, bus(0x05));
+        assert_eq!(pulled(&m), 0x04, "and then it is held");
+        wired(&mut m, 4, bus(0x01));
+        assign(&mut m, USISR, 0x80);
+        assert_eq!(pulled(&m), 0, "until USISIF is cleared");
+        for n in (0..8).rev() {
+            let sda = u32::from(0x5A >> n & 1 == 0);
+            wired(&mut m, 4, bus(0x04 | sda));
+            wired(&mut m, 4, bus(sda));
+            wired(&mut m, 4, bus(0x04 | sda));
+        }
+        assert_eq!((register(&mut m, USIDR), register(&mut m, USIBR)), (0x5A, 0x5A));
+        assert_eq!(register(&mut m, USISR) & 0xEF, 0x40, "USIOIF after 16 edges");
+        wired(&mut m, 4, bus(0));
+        let held = if mode & THREE_WIRE != 0 { 0x04 } else { 0 };
+        assert_eq!(pulled(&m), held, "only mode 3 holds SCL on an overflow");
+        assign(&mut m, USISR, 0x40);
+        assert_eq!(pulled(&m), 0);
+        // SCL up with SDA low, then SDA up: a STOP.
+        wired(&mut m, 4, bus(0x05));
+        wired(&mut m, 4, bus(0x01));
+        wired(&mut m, 4, bus(0));
+        assert_eq!(register(&mut m, USISR) & 0x20, 0x20, "USIPF");
+    }
+}
+
+#[test]
+fn usidc_says_that_sda_is_not_what_the_register_has() {
+    let mut words = set(USICR, TWO_WIRE).to_vec();
+    words.extend(set(USIDR, 0x80));
+    words.push(idle());
+    let mut m = tiny(&words);
+    wired(&mut m, 10, bus(0x01));
+    assert_eq!(register(&mut m, USISR) & 0x10, 0x10);
+    wired(&mut m, 4, bus(0));
+    assert_eq!(register(&mut m, USISR) & 0x10, 0);
+}
+
+#[test]
+fn a_start_takes_vector_13_and_wakes_from_sleep() {
+    for asleep in [false, true] {
+        let mut main = set(MCUCR, if asleep { 0x20 } else { 0 }).to_vec();
+        main.extend(set(PORTB, 0x05));
+        main.extend(set(USICR, 0x80 | TWO_WIRE));
+        main.push(sei());
+        if asleep {
+            main.push(sleep());
+        }
+        let mut m = vectored(&main);
+        wired(&mut m, 30, bus(0));
+        wired(&mut m, 20, bus(0x01));
+        assert_eq!(vector(&m), 13, "asleep {asleep}");
+        assert_eq!(register(&mut m, USISR) & 0x80, 0x80, "the flag is the program's to clear");
+    }
+}
+
+#[test]
+fn the_counter_running_over_takes_vector_14() {
+    // USIOIE, and one strobe with the counter at 15.
+    let mut main = set(USISR, 0x0F).to_vec();
+    main.extend(set(USICR, 0x40 | THREE_WIRE));
+    main.push(sei());
+    main.extend(set(USICR, 0x40 | THREE_WIRE | USICLK));
+    let mut m = vectored(&main);
+    run(&mut m, 60);
+    assert_eq!(vector(&m), 14);
+    assert_eq!(register(&mut m, USISR) & 0x40, 0x40);
+}
+
+#[test]
+fn sbi_on_the_usis_registers_changes_one_bit_and_keeps_the_counter() {
+    let mut words = set(DDRB, 0x04).to_vec();
+    words.extend(set(USISR, 0x0F));
+    words.extend(set(USICR, THREE_WIRE | USICLK));
+    words.extend(set(USISR, 0x05));
+    // USISIF is not set; USIOIF is not the bit, and stays.
+    words.push(sbi(USISR, 7));
+    words.extend([in_(17, USISR), sbi(USISR, 6), in_(18, USISR)]);
+    // USITC toggles PB2 and strobes nothing else.
+    words.extend([sbi(USICR, 0), in_(19, USISR), in_(20, PINB), idle()]);
+    let mut m = tiny(&words);
+    run(&mut m, 60);
+    let data = m.into_data();
+    // USISIF comes back: in three-wire mode any edge of PB2 sets it.
+    assert_eq!(data[17..20], [0x45, 0x05, 0x85]);
+    assert_eq!(data[20] & 0x04, 0x04);
+}
+
+#[test]
+fn a_usi_clocked_by_timer0_is_said_not_to_be_simulated() {
+    let mut m = program(&[(USICR, THREE_WIRE | 0x04)]);
+    run(&mut m, 20);
+    assert_eq!(m.notices.iter().map(|n| n.1).collect::<Vec<_>>(), [Peripheral::UsiClock]);
+}
+
+/// A two-wire master on the USI as the application notes write it, unrolled.
+struct Master(Vec<u16>);
+
+impl Master {
+    fn new() -> Self {
+        let mut words = set(PORTB, 0x05).to_vec();
+        words.extend(set(DDRB, 0x05));
+        words.extend(set(USIDR, 0xFF));
+        words.extend(set(USICR, TWO_WIRE | EXTERNAL | USICLK));
+        words.push(ldi(20, TWO_WIRE | EXTERNAL | USICLK | USITC));
+        Self(words)
+    }
+
+    /// Both lines up and SDA down, which starts or starts again; SCL low.
+    fn start(&mut self) {
+        self.0.extend([sbi(PORTB, 0), sbi(DDRB, 0), sbi(PORTB, 2)]);
+        self.0.extend([cbi(PORTB, 0), cbi(PORTB, 2), sbi(PORTB, 0)]);
+    }
+
+    /// The flags cleared, the counter set for `edges` of SCL, and those.
+    fn clock(&mut self, edges: u8) {
+        self.0.extend(set(USISR, 0xF0 | (16 - edges) & 0x0F));
+        self.0.extend(std::iter::repeat_n(out(USICR, 20), usize::from(edges)));
+    }
+
+    /// Send `byte` and leave the acknowledge bit, low for one, in `ack`.
+    fn send(&mut self, byte: u8, ack: u16) {
+        self.0.extend(set(USIDR, byte));
+        self.0.push(sbi(DDRB, 0));
+        self.clock(16);
+        self.0.push(cbi(DDRB, 0));
+        self.clock(2);
+        self.0.push(in_(ack, USIDR));
+        // What was shifted in is let go of SDA again.
+        self.0.extend(set(USIDR, 0xFF));
+    }
+
+    /// Read a byte into `register` and answer that there is no more wanted.
+    fn last(&mut self, register: u16) {
+        self.0.push(cbi(DDRB, 0));
+        self.clock(16);
+        self.0.push(in_(register, USIDR));
+        self.0.extend(set(USIDR, 0xFF));
+        self.0.push(sbi(DDRB, 0));
+        self.clock(2);
+        self.0.extend(set(USIDR, 0xFF));
+    }
+
+    fn stop(mut self) -> Vec<u16> {
+        self.0.extend([cbi(PORTB, 0), sbi(DDRB, 0), sbi(PORTB, 2), sbi(PORTB, 0), idle()]);
+        self.0
+    }
+}
+
+/// A tiny with an LCD's backpack at 0x27 on its wires, the program run.
+fn with_an_lcd(words: &[u16]) -> Tiny {
+    let mut m = tiny(words);
+    m.set_i2c(Bus::new(vec![Target::Lcd(LcdModule::new("LCD1", 0x27))]));
+    wired(&mut m, words.len() as u64 * 3, bus(0));
+    m
+}
+
+#[test]
+fn a_usi_master_writes_to_an_i2c_module_and_reads_it_back() {
+    let mut master = Master::new();
+    master.start();
+    master.send(0x27 << 1, 17);
+    master.send(0xA9, 18);
+    master.start();
+    master.send(0x27 << 1 | 1, 19);
+    master.last(21);
+    let mut m = with_an_lcd(&master.stop());
+    assert_eq!(m.i2c().read(0x27, 0.0), 0xA9);
+    assert!(m.notices.is_empty(), "{:?}", m.notices);
+    assert_eq!(register(&mut m, USISR) & 0x20, 0x20, "it sees its own STOP");
+    let data = m.into_data();
+    assert_eq!([data[17] & 1, data[18] & 1, data[19] & 1], [0, 0, 0], "acknowledged");
+    assert_eq!(data[21], 0xA9);
+}
+
+#[test]
+fn an_address_nobody_has_is_not_acknowledged_and_is_said() {
+    let mut master = Master::new();
+    master.start();
+    master.send(0x3F << 1, 17);
+    master.send(0xA5, 18);
+    let m = with_an_lcd(&master.stop());
+    assert_eq!(m.notices.iter().map(|n| n.1).collect::<Vec<_>>(), [Peripheral::I2c]);
+    assert_eq!(m.i2c().targets[0].as_lcd().map(LcdModule::version), Some(0));
+    let data = m.into_data();
+    assert_eq!([data[17] & 1, data[18] & 1], [1, 1]);
+}
+
+/// Software I2C: the USI off, PORTB0 and PORTB2 low and the direction bits
+/// pulling.
+#[test]
+fn a_program_that_moves_the_pins_itself_reaches_the_module_too() {
+    let mut words = vec![sbi(DDRB, 0), sbi(DDRB, 2)];
+    for byte in [0x27 << 1, 0x59u8] {
+        for n in (0..8).rev() {
+            let sda = if byte >> n & 1 != 0 { cbi(DDRB, 0) } else { sbi(DDRB, 0) };
+            words.extend([sda, cbi(DDRB, 2), sbi(DDRB, 2)]);
+        }
+        // The acknowledge, read while SCL is high.
+        words.extend([cbi(DDRB, 0), cbi(DDRB, 2), nop(), in_(17, PINB), sbi(DDRB, 2)]);
+    }
+    words.extend([sbi(DDRB, 0), cbi(DDRB, 2), cbi(DDRB, 0), idle()]);
+    let m = with_an_lcd(&words);
+    assert_eq!(m.i2c().read(0x27, 0.0), 0x59);
+    assert_eq!(m.into_data()[17] & 1, 0, "the module pulled SDA");
 }

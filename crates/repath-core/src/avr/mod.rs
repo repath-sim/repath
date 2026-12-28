@@ -74,6 +74,7 @@ mod timer;
 mod timer1;
 mod twi;
 mod usb_serial;
+mod usi;
 mod watchdog;
 
 use std::sync::Arc;
