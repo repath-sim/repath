@@ -162,7 +162,7 @@ import {
 	type LegEnd,
 	type Placement
 } from './breadboard/lower';
-import { type Footprint, footprintFor, footprintOf } from './breadboard/footprints';
+import { type Footprint, footprintFor, footprintOf, socketPrint } from './breadboard/footprints';
 import { lookOf } from './breadboard/modules';
 import { relaid, sitsAs } from './breadboard/relay';
 import { roomRefusal } from './breadboard/room';
@@ -170,6 +170,8 @@ import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/
 import {
 	blockedText,
 	carriedJumpers,
+	carriedProbes,
+	probeInTheWay,
 	freePlace,
 	groupPoints,
 	holdGroup,
@@ -2054,19 +2056,18 @@ class AppState {
 		// Each against the others where they end up, not where they were.
 		const ids = new Map(turned.map(({ next }) => [next.part, next] as const));
 		const working: Breadboard = { ...breadboard, placements: breadboard.placements.map((p) => ids.get(p.part) ?? p) };
-		for (const { part, next } of turned) {
-			const refused = this.legsRefusal(part, next, working);
-			if (refused) {
-				this.sayOnBoard(refused);
-				return refused;
-			}
+		const placements = turned.map(({ next }) => next);
+		const probes = carriedProbes(this.schematic, breadboard, placements);
+		let refused: string | null = null;
+		for (const { part, next } of turned) refused ??= this.legsRefusal(part, next, working);
+		refused ??= this.probeRefusal(placements, probes, breadboard);
+		if (refused) {
+			this.sayOnBoard(refused);
+			return refused;
 		}
 		this.trace.record({ op: 'rotate', ...this.selectionRef() });
 		this.checkpoint();
-		for (const { next } of turned) {
-			const at = breadboard.placements.findIndex((p) => p.part === next.part);
-			breadboard.placements[at] = $state.snapshot(next) as Placement;
-		}
+		this.putPlacements(breadboard, [...placements, ...probes]);
 		return null;
 	}
 
@@ -3086,7 +3087,7 @@ class AppState {
 	 * Put a part's legs where `placement` says, as one step, or say why not:
 	 * a hole that is not there or already has something in it, a leg the part
 	 * does not have. A part already on the board is moved, so its own legs do
-	 * not stand in its way.
+	 * not stand in its way, and the probes on them go with it.
 	 */
 	plug(placement: Placement): string | null {
 		if (this.refuse()) return LOCKED_NOTE;
@@ -3095,15 +3096,31 @@ class AppState {
 		if (!breadboard || this.depth > 0) return NO_BOARD;
 		const part = this.schematic.instances.find((i) => i.id === placement.part);
 		if (!part) return null;
-		const refused = this.legsRefusal(part, placement, breadboard);
+		const probes = carriedProbes(this.schematic, breadboard, [placement]);
+		const refused = this.legsRefusal(part, placement, breadboard) ?? this.probeRefusal([placement], probes, breadboard);
 		if (refused) return refused;
 		this.trace.record({ op: 'plug', part: part.name, ends: this.legTokens(lookOf(part), placement), rotation: placement.rotation });
 		this.checkpoint();
-		const copy = $state.snapshot(placement) as Placement;
-		const at = breadboard.placements.findIndex((p) => p.part === part.id);
-		if (at < 0) breadboard.placements.push(copy);
-		else breadboard.placements[at] = copy;
+		this.putPlacements(breadboard, [placement, ...probes]);
 		return null;
+	}
+
+	/** Each placement in the place of its part's, or added where it had none. */
+	private putPlacements(breadboard: Breadboard, placements: readonly Placement[]): void {
+		for (const placement of placements) {
+			const copy = $state.snapshot(placement) as Placement;
+			const at = breadboard.placements.findIndex((p) => p.part === copy.part);
+			if (at < 0) breadboard.placements.push(copy);
+			else breadboard.placements[at] = copy;
+		}
+	}
+
+	/** Why the probes on moved legs cannot go with them, or null when they can. */
+	private probeRefusal(moved: readonly Placement[], probes: readonly Placement[], breadboard: Breadboard): string | null {
+		const end = probeInTheWay(this.schematic, breadboard, moved, probes);
+		if (!end) return null;
+		const holder = this.schematic.instances.find((i) => i.id === end.on);
+		return later('{hole} already has a probe.', { hole: holder ? socketPrint(holder, end.hole) : end.hole });
 	}
 
 	/** Why a part's legs cannot go where `placement` says on this board, or null when they can. */
@@ -5000,11 +5017,12 @@ class AppState {
 		const move = moveOf(layTable(this.schematic, kept), this.schematic, kept, new Set(this.selection), by);
 		if (!move) return null;
 		if (move.refused) return blockedText(move.refused);
-		const moved = new Map(move.laid.placements.map((p) => [p.part, p] as const));
+		const moved = new Map([...move.probes, ...move.laid.placements].map((p) => [p.part, p] as const));
 		const wires = new Map(move.laid.jumpers.map((j) => [j.id, j] as const));
 		this.trace.record({
 			op: 'move-on-board',
-			parts: this.schematic.instances.filter((i) => moved.has(i.id)).map((i) => i.name),
+			// The probes that go along are carried again on a replay, so they are not named.
+			parts: this.schematic.instances.filter((i) => move.laid.placements.some((p) => p.part === i.id)).map((i) => i.name),
 			jumpers: breadboard.jumpers.filter((j) => wires.has(j.id)).map((j) => this.jumperRef(j)),
 			col: by.col,
 			row: by.row
