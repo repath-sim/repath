@@ -99,10 +99,11 @@ interface Runtime {
 }
 
 /**
- * The tools only C sources and archives need: the core and the libraries have both, and
- * come built. A sketch is C++. Fetched when something is not built ahead.
+ * The tools a sketch never runs on a core and libraries that come built: it is C++, so
+ * nothing compiles C or makes an archive, and nothing reads a symbol table. Fetched when
+ * something is not built ahead, or a build asks.
  */
-const ONLY_TO_BUILD_AHEAD = ['cc1', 'avr-gcc-ar', 'avr-ar'];
+const NOT_FOR_A_SKETCH = ['cc1', 'avr-gcc-ar', 'avr-ar', 'avr-nm'];
 
 const scope = self as unknown as {
 	postMessage(message: CompileReply): void;
@@ -257,7 +258,7 @@ function loadRuntime(): Promise<Runtime> {
 			loadModule<ArduinoMod>('runtime/arduino.mjs', manifest.version)
 		]);
 		const found: Runtime = { manifest, toolchain, tar, arduino, tools: {}, missed: false, made: new Map(), built: new Map() };
-		for (const name of ONLY_TO_BUILD_AHEAD) {
+		for (const name of NOT_FOR_A_SKETCH) {
 			Object.defineProperty(found.tools, name, {
 				configurable: true,
 				get: () => void (found.missed = true)
@@ -339,7 +340,7 @@ async function gather(held: Runtime, board: Board, names: string[]) {
 				.filter((name) => names.includes(name))
 				.map((name) => archive(held, `prebuilt/${ahead!.folder}/${name}.tar`, '/build/libraries'))
 		),
-		Promise.all(toolchain.TOOLS.filter((name) => !whole || !ONLY_TO_BUILD_AHEAD.includes(name)).map((name) => loadTool(held, name)))
+		Promise.all(toolchain.TOOLS.filter((name) => !whole || !NOT_FOR_A_SKETCH.includes(name)).map((name) => loadTool(held, name)))
 	]);
 	const chain = await once(held.made, `chip ${board.mcu}`, async () =>
 		toolchain.createToolchain({ tools: held.tools, install: new Map([...install, ...chipInstall]) })

@@ -21,7 +21,8 @@ then. Each group's date is the day its last entry reached `main`.
 
 **The editor starts with 29 kB less to fetch, and an embed with 11 kB less.**
 The examples now come after the editor has started. An embed fetches the chips,
-and the code of a DS18B20, only for a circuit that has one.
+and the code of a DS18B20, only for a circuit that has one. A first Compile
+downloads 0.2 MB less.
 
 ([#247](https://github.com/repath-sim/repath/pull/247))
 
