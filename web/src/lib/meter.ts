@@ -1,6 +1,7 @@
 /**
- * What the multimeter shows, from the samples of a run. No state of its own
- * but the beeper's, so the page and the command line read the same figure.
+ * What the multimeter and the bench supply show, from the samples of a run. No
+ * state of its own but the beeper's, so the page and the command line read the
+ * same figures.
  */
 
 import { BEEP_OFF, BEEP_ON, type MeterJack, type MeterMode } from './schematic/instruments';
@@ -19,6 +20,44 @@ export interface MeterSpec {
 	a: string;
 	/** Some source can drive current through its V and COM jacks: ohms reads wrong. */
 	powered: boolean;
+}
+
+/** A bench supply of a compiled circuit, and where each channel is read. */
+export interface SupplySpec {
+	id: string;
+	name: string;
+	channels: ReadonlyArray<{
+		/** Its element in the engine, which reports its current. */
+		element: string;
+		plus: string;
+		minus: string;
+		voltage: number;
+		limit: number;
+		on: boolean;
+	}>;
+}
+
+export interface SupplyChannelReading {
+	volts: number;
+	amps: number;
+	/** Constant voltage, constant current, or the output off. */
+	state: 'CV' | 'CC' | 'OFF';
+}
+
+export interface SupplyReading {
+	mode: 'supply';
+	channels: readonly SupplyChannelReading[];
+}
+
+export type InstrumentReading = MeterReading | SupplyReading;
+
+/** A supply's figures as it shows them: 10 mV and 1 mA, the readback of a DP832. */
+export function supplyText({ volts, amps }: { volts: number; amps: number }): { volts: string; amps: string } {
+	const shown = (value: number, decimals: number) => {
+		const text = Math.abs(value).toFixed(decimals);
+		return value < 0 && Number(text) !== 0 ? `−${text}` : text;
+	};
+	return { volts: shown(volts, 2), amps: shown(amps, 3) };
 }
 
 export const METER_ELEMENTS = {
@@ -125,6 +164,8 @@ class Stretches {
 	readonly time = new Float64Array(STRETCHES);
 	readonly sum = QUANTITIES.map(() => new Float64Array(STRETCHES));
 	readonly square = QUANTITIES.map(() => new Float64Array(STRETCHES));
+	/** The least the `input` quantity was: the most current a supply gave. */
+	readonly least = new Float64Array(STRETCHES);
 	/** The values at the sample before, where the next step starts. */
 	readonly last = [0, 0, 0];
 
@@ -140,7 +181,9 @@ class Stretches {
 				this.which[slot] = k;
 				this.time[slot] = 0;
 				for (const series of [...this.sum, ...this.square]) series[slot] = 0;
+				this.least[slot] = Infinity;
 			}
+			this.least[slot] = Math.min(this.least[slot], this.last[1], values[1]);
 			this.time[slot] += t1 - t0;
 			for (let q = 0; q < QUANTITIES.length; q++) {
 				const slope = (values[q] - this.last[q]) / step;
@@ -150,6 +193,16 @@ class Stretches {
 				this.square[q][slot] += ((t1 - t0) * (a * a + a * b + b * b)) / 3;
 			}
 		}
+	}
+
+	/** The least `input` was in the stretches from `from` to `to`. */
+	lowest(from: number, to: number): number {
+		let least = Infinity;
+		for (let k = Math.floor(from / STRETCH); k * STRETCH < to; k++) {
+			const slot = k % STRETCHES;
+			if (this.which[slot] === k) least = Math.min(least, this.least[slot]);
+		}
+		return least;
 	}
 
 	/** As `moments`, with the weight of each stretch taken at its middle. */
@@ -184,18 +237,28 @@ export class MeterHistory {
 	private first: number | null = null;
 	private now = 0;
 
-	constructor(specs: readonly MeterSpec[], unknownNames: readonly string[], elementNames: readonly string[]) {
-		this.taps = specs.map((meter) => {
+	constructor(
+		specs: readonly MeterSpec[],
+		unknownNames: readonly string[],
+		elementNames: readonly string[],
+		supplies: readonly SupplySpec[] = []
+	) {
+		const tap = (name: string, v: string, com: string, input: string, shunt: string): (typeof this.taps)[number] => {
 			const stretches = new Stretches();
-			this.meters.set(meter.name, stretches);
+			this.meters.set(name, stretches);
 			return [
 				stretches,
-				unknownNames.indexOf(`v(${meter.v})`),
-				unknownNames.indexOf(`v(${meter.com})`),
-				elementNames.indexOf(METER_ELEMENTS.input(meter.name)),
-				elementNames.indexOf(METER_ELEMENTS.shunt(meter.name))
+				unknownNames.indexOf(`v(${v})`),
+				unknownNames.indexOf(`v(${com})`),
+				elementNames.indexOf(input),
+				elementNames.indexOf(shunt)
 			];
-		});
+		};
+		this.taps = [
+			...specs.map((meter) => tap(meter.name, meter.v, meter.com, METER_ELEMENTS.input(meter.name), METER_ELEMENTS.shunt(meter.name))),
+			// A channel has one current, taken as the input.
+			...supplies.flatMap(({ channels }) => channels.map((c) => tap(c.element, c.plus, c.minus, c.element, '')))
+		];
 	}
 
 	add(time: Float64Array, signals: readonly Float64Array[], currents: readonly Float64Array[]): void {
@@ -317,9 +380,52 @@ export function readMeter(
 	return { ...shown, beep, mode };
 }
 
-/** What a meter's dial puts in the circuit: the ohms source, 10 MΩ or neither on V, and a shunt on A. */
-const meterCircuit = ({ mode, jack }: Pick<MeterSpec, 'mode' | 'jack'>) =>
-	`${mode === 'ohm' || mode === 'cont' ? 'Ω' : mode === 'vdc' || mode === 'vac' ? 'V' : 'A'} ${jack}`;
+/** What the supply shows at `now`, or null before there is a sample. */
+export function readSupply(
+	supply: SupplySpec,
+	run: Samples,
+	since: number,
+	now: number,
+	history?: MeterHistory | null
+): SupplyReading | null {
+	if (run.time.length === 0 || (since > 0 && now <= since)) return null;
+	const from = now - meterWindow(since, now);
+	const whole = since === 0 || from - since >= STRETCH;
+	const zero = new Float64Array(0);
+	const node = (name: string) => run.signals.get(`v(${name})`) ?? zero;
+	const channels = supply.channels.map((channel): SupplyChannelReading => {
+		if (!channel.on) return { volts: 0, amps: 0, state: 'OFF' };
+		const older = run.time[0] > from && whole ? history?.of(channel.element, from) : undefined;
+		const plus = node(channel.plus);
+		const minus = node(channel.minus);
+		// The element's current runs into its + terminal: what it gives is the other way.
+		const current = run.currents[run.elementNames.indexOf(channel.element)] ?? zero;
+		const volts = older
+			? older.moments('volts', from, now)
+			: moments(run.time, (i) => (plus[i] ?? 0) - (minus[i] ?? 0), from, now);
+		const amps = older ? older.moments('input', from, now) : moments(run.time, (i) => current[i] ?? 0, from, now);
+		// The light is on if the limit held at any time of the window, however short.
+		let least = older ? older.lowest(from, now) : (current[run.time.length - 1] ?? 0);
+		if (!older) {
+			for (let i = run.time.length - 1; i >= 0 && run.time[i] >= from; i--) {
+				if (run.time[i] <= now) least = Math.min(least, current[i] ?? 0);
+			}
+		}
+		const limited = -least > 1e-9 && -least >= channel.limit * (1 - 1e-6) - 1e-9;
+		return { volts: volts.mean, amps: -amps.mean, state: limited ? 'CC' : 'CV' };
+	});
+	return { mode: 'supply', channels };
+}
+
+/**
+ * What an instrument's dials put in the circuit: of a meter, the ohms source,
+ * 10 MΩ or neither on V, and a shunt on A; of a supply, its knobs and keys.
+ */
+const meterCircuit = (spec: MeterSpec | SupplySpec) => {
+	if ('channels' in spec) return spec.channels.map((c) => `${c.voltage} ${c.limit} ${c.on}`).join();
+	const { mode, jack } = spec;
+	return `${mode === 'ohm' || mode === 'cont' ? 'Ω' : mode === 'vdc' || mode === 'vac' ? 'V' : 'A'} ${jack}`;
+};
 
 /** What the dials put in the circuit of a run, and from when. */
 export interface Dialled {
@@ -328,7 +434,7 @@ export interface Dialled {
 }
 
 /** `history` with what the dials of `meters` put in the circuit from `at` on. */
-export function dialled(history: readonly Dialled[], at: number, meters: readonly MeterSpec[]): readonly Dialled[] {
+export function dialled(history: readonly Dialled[], at: number, meters: ReadonlyArray<MeterSpec | SupplySpec>): readonly Dialled[] {
 	const circuits = new Map(meters.map((meter) => [meter.name, meterCircuit(meter)]));
 	const same = (other?: Dialled) => other !== undefined && meters.every((m) => other.circuits.get(m.name) === circuits.get(m.name));
 	if (same(history.at(-1))) return history;
@@ -341,7 +447,7 @@ export function dialled(history: readonly Dialled[], at: number, meters: readonl
  * Since when the circuit at `at` has been what the meter's dial makes it now,
  * or null where it was another: those samples are no reading of this function.
  */
-export function dialSince(history: readonly Dialled[], meter: MeterSpec, at: number): number | null {
+export function dialSince(history: readonly Dialled[], meter: MeterSpec | SupplySpec, at: number): number | null {
 	let since = 0;
 	let circuit: string | undefined;
 	for (const entry of history) {

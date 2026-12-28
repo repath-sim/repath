@@ -11,9 +11,31 @@ export interface Given {
 
 export async function answer(tool: Tool, args: unknown, call: Call): Promise<Given> {
 	// `readAs` checks what comes in: its faults say what would have been right, and the SDK's do not.
-	const given = await tool.run(readAs(tool.input, args ?? {}), call);
+	const given = await tool.run(argumentsOf(tool, args ?? {}), call);
 	const shown = given instanceof Shown;
 	return { answer: clean(shown ? given.answer : given) as Given['answer'], ...(shown ? { png: given.png } : {}) };
+}
+
+/** The arguments checked. A field given beside them, and not in them, is told where it goes. */
+function argumentsOf(tool: Tool, args: unknown) {
+	try {
+		return readAs(tool.input, args);
+	} catch (cause) {
+		const inside = tool.inside;
+		if (!inside || !(cause instanceof Refusal)) throw cause;
+		const misplaced = cause.faults.filter((fault) => fault.code === 'unknown_field' && Object.hasOwn(inside, fault.at!));
+		if (misplaced.length === 0) throw cause;
+		const wanted = new Set(misplaced.map((fault) => inside[fault.at!].split('.')[0]));
+		throw new Refusal([
+			...misplaced.map(({ at }) => ({
+				code: 'unknown_field',
+				at,
+				message: `There is no field ${at}. Give it as ${inside[at!]}.`
+			})),
+			// That one is missing is what has just been said.
+			...cause.faults.filter((fault) => !misplaced.includes(fault) && !(fault.code === 'missing_field' && wanted.has(fault.at!)))
+		]);
+	}
 }
 
 /** What a failed call says. */

@@ -54,7 +54,7 @@ A circuit is named parts, and what each of their pins is on.
 - Holes are \`a1\` to \`j63\`. Holes a to e of a column are joined, and so are f to j. The rails are \`top+1\` to \`top+50\`, \`top-\`, \`bottom+\` and \`bottom-\`.
 - A breadboard keeps no net names. A net is then called by one of its pins, such as \`V(U1.D13)\`.
 - An \`ic:ArduinoNano\` has pins, not sockets: it plugs in across the channel, and a jumper goes in a hole beside its pin. An Uno or an \`ic:ArduinoMega\` lies beside the board.
-- 0 V is the GND of the Arduino, or else the minus of the first battery, or else the GND of a \`generator\`, or the COM of a \`multimeter\`.
+- 0 V is the GND of the Arduino, or else the minus of the first battery or \`psu\`, or else the GND of a \`generator\`, or the COM of a \`multimeter\`.
 
 ## Programs
 
@@ -66,7 +66,7 @@ A circuit is named parts, and what each of their pins is on.
 
 ## Changing a circuit
 
-- edit_circuit takes the same shape with only what changes. \`null\` removes a part, opens a pin, or puts a value back to its default.
+- edit_circuit takes \`changes\`: the shape of \`circuit\` with only what changes, as \`{ "file": "filter.repath", "revision": "…", "changes": { "parts": { "R1": { "params": { "resistance": "2k2" } } } } }\`. \`null\` removes a part, opens a pin, or puts a value back to its default.
 - It needs the revision of your last read or write. If the file changed since, read it again.
 - On a breadboard, parts stay in their holes unless they must move. \`"holes": null\` places a part again, and \`"jumpers": null\` chooses every jumper again.
 - New values move nothing on the drawing. New wiring draws it again. If a person laid the drawing out, that needs \`"redraw": true\`: ask them first.
@@ -74,9 +74,13 @@ A circuit is named parts, and what each of their pins is on.
 ## Measuring
 
 - A \`multimeter\` on V and COM, or on A and COM in series, loads the circuit as a real one does. simulate says what it shows, under \`meters\`. A \`generator\` is a bench source with 50 Ω in series, and drives an ac run with 1 V.
+- A \`psu\` is a bench supply: \`voltage\` up to 30 V, \`current\` limit up to 3 A, and with \`"channels": "2"\` a second, isolated, on \`plus2\` and \`minus2\`. simulate says its volts, amps and CV or CC under \`supplies\`.
 - \`V(out)\` is a net to 0 V, \`V(R1.a)\` a pin, \`V(a,b)\` a difference, \`I(R1)\` the current into the first pin of a part. In a source that gives it is below 0: hold \`I(V1)\` to a \`min\` of -2 mA for less than 2 mA.
 - Use \`from\` to leave out the settling, and \`at\` to read levels at given times.
 - For a filter use analysis \`ac\`, with \`"ac": 1\` on the source.
+- A share link opens what the file holds under \`run\`, not what was last asked of simulate. To show a sweep, put it there.
+- For the table of gates or switches use truth_table.
+- A logic output drives whatever is put on it, through 50 Ω (CMOS) or 100 Ω (TTL), and no current limit of it is reported. Compare the current into the load with the datasheet of the chip.
 - For noise use analysis \`noise\`. The band is \`ac_start\` to \`ac_stop\`, and the total depends on it. \`noise_input\` names the source it is also referred to.
 - For a transfer curve or a threshold use analysis \`dc\`: \`{ "analysis": "dc", "dc_source": "V2", "dc_start": "0 V", "dc_stop": "5 V", "at": ["2.5 V"] }\`. Each point is a circuit at rest, so a circuit with memory needs a transient run with a slow ramp.
 - Work out by hand what you expect, and hold the circuit to it with \`limits\`.
@@ -109,7 +113,7 @@ A circuit is named parts, and what each of their pins is on.
 ]
 \`\`\`
 
-- With no \`measure\` and no \`at\`, the level must stay inside for all of the run. \`from\` leaves out the start.
+- With no \`measure\` and no \`at\`, the level must stay inside for all of the run. To leave out the start, give simulate \`from\`.
 - \`limits.passed\` is true only if each limit was kept and the run got to its end.
 - Do not make a limit wider to pass. Say what the circuit does.
 
@@ -119,11 +123,10 @@ A circuit is named parts, and what each of their pins is on.
 - A check means the circuit was written, and something looks wrong. Read them all.
 `;
 
-/** The guide for an install: without the compiler, a program comes as HEX. */
+const WITHOUT_COMPILER = `- This install has no Arduino compiler. program_chip keeps a sketch in the file as text, which does not run here: the person opens the share link, clicks the Arduino, presses Compile, then Run. A HEX file runs.
+- With no HEX file, test the rest of the circuit in a second file without the Arduino: a toggle in place of each pin the sketch drives, which gives 0 or 5 V, and \`actions\` to work it in time. A toggle gives more current than a pin can: check what is taken from it. Say that the sketch was not run: its logic, its timing and how it sets its pins stay untested.
+`;
+
+/** The guide for an install: without the compiler, a sketch is kept and does not run. */
 export const guide = (compiles: boolean): string =>
-	compiles
-		? GUIDE
-		: GUIDE.replace(
-				'## Programs\n\n',
-				'## Programs\n\n- This install has no Arduino compiler: give program_chip a HEX file, not a sketch.\n'
-			);
+	compiles ? GUIDE : GUIDE.replace('## Programs\n\n', `## Programs\n\n${WITHOUT_COMPILER}`);
