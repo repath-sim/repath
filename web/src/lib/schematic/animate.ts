@@ -65,6 +65,8 @@ export function voltageColour(volts: number, range: { lo: number; hi: number }):
 
 /** Spacing between current dots, in schematic units. */
 export const DOT_SPACING = 22;
+/** What a run's phase is kept within: a view that shows every second or fourth dot needs as many spacings. */
+export const PHASE_SPAN = 4 * DOT_SPACING;
 /** How far a dot travels per second at the reference current. */
 const REFERENCE_SPEED = 90;
 /** Up to this many units a second, speed is in proportion to current. */
@@ -296,7 +298,7 @@ export function advance(
 
 		// Wrap rather than grow without bound: after a few minutes of playback the
 		// accumulated value would start losing precision where it matters.
-		state.phase.set(key, (at + move) % DOT_SPACING);
+		state.phase.set(key, (at + move) % PHASE_SPAN);
 
 		// A row standing still with nothing flowing says current where there is
 		// none, so it goes, softly enough that bursts do not make it blink.

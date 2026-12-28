@@ -768,7 +768,9 @@ naming one adds the board.
 
 A probe is clipped onto a hole, beside whatever is in it, or onto a leg's hole.
 It joins nothing and takes no room: parts and jumpers go where they would
-without it, and moving a part does not take along a probe that was on its leg.
+without it. A probe on a leg's hole goes with that leg when the part is moved,
+turned or bent; one elsewhere in the strip stays. A move that would put two
+probes in one hole is refused.
 Its name names the net, so its trace has that name, and with Trace off it names
 the net and plots nothing. It can be clipped on during a run. Its flag stands
 between two rows of holes, and flags that would cover each other are stacked.

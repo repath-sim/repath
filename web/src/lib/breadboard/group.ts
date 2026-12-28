@@ -69,6 +69,63 @@ export function carriedJumpers(breadboard: Breadboard, parts: ReadonlySet<string
 	return breadboard.jumpers.filter((jumper) => picked.has(jumper.id) || (held(jumper.from) && held(jumper.to)));
 }
 
+const probeIds = (schematic: Schematic) => new Set(schematic.instances.filter((i) => i.kind === 'probe').map((i) => i.id));
+
+/** Where an end is, for a probe and a leg to be at one place: a hole, or a point in the air. */
+const whereIs = (end: LegEnd): string => ('on' in end ? holeKey(end.on, end.hole) : `${end.x},${end.y}`);
+
+/**
+ * The probes clipped onto legs that `moved` takes elsewhere, each as it goes
+ * with its leg: into the same hole, or into the air and back. A probe that
+ * `moved` puts somewhere else itself goes there instead.
+ */
+export function carriedProbes(schematic: Schematic, breadboard: Breadboard, moved: readonly Placement[]): Placement[] {
+	const probes = probeIds(schematic);
+	const to = new Map<string, LegEnd>();
+	const taken = new Set<string>();
+	for (const next of moved) {
+		const now = breadboard.placements.find((placement) => placement.part === next.part);
+		for (const [leg, end] of Object.entries(now?.legs ?? {})) {
+			const after = next.legs[leg];
+			if (!after || whereIs(after) === whereIs(end)) continue;
+			if (probes.has(next.part)) taken.add(next.part);
+			else to.set(whereIs(end), after);
+		}
+	}
+	if (to.size === 0) return [];
+	return breadboard.placements.flatMap((placement) => {
+		if (!probes.has(placement.part) || taken.has(placement.part)) return [];
+		const legs = Object.entries(placement.legs).map(([leg, end]) => {
+			const after = to.get(whereIs(end));
+			return { leg, after, end: after ? { ...after } : end };
+		});
+		return legs.some(({ after }) => after) ? [{ ...placement, legs: Object.fromEntries(legs.map(({ leg, end }) => [leg, end])) }] : [];
+	});
+}
+
+/** The hole where a probe that goes along would find one that stays; null with none. */
+export function probeInTheWay(
+	schematic: Schematic,
+	breadboard: Breadboard,
+	moved: readonly Placement[],
+	carried: readonly Placement[]
+): { on: string; hole: string } | null {
+	const probes = probeIds(schematic);
+	// A probe that goes along may be among the moved too, unmoved by itself: it is where its leg takes it.
+	const along = new Set(carried.map((placement) => placement.part));
+	const gone = new Set([...moved, ...carried].map((placement) => placement.part));
+	const staying = new Set(
+		[...breadboard.placements.filter((p) => !gone.has(p.part)), ...moved.filter((p) => !along.has(p.part))]
+			.filter((p) => probes.has(p.part))
+			.flatMap((p) => Object.values(p.legs))
+			.flatMap((end) => ('on' in end ? [holeKey(end.on, end.hole)] : []))
+	);
+	for (const end of carried.flatMap((placement) => Object.values(placement.legs))) {
+		if ('on' in end && staying.has(holeKey(end.on, end.hole))) return end;
+	}
+	return null;
+}
+
 /** The group of these parts and jumpers, as it lies now. A part with nothing placed is not in it. */
 export function holdGroup(table: Table, breadboard: Breadboard, parts: ReadonlySet<string>, jumpers: readonly Jumper[]): Group {
 	const ends = (legs: Record<string, LegEnd>) =>
@@ -200,7 +257,7 @@ export function roomOn(schematic: Schematic, others: Breadboard): Room {
 
 /** Why a group cannot go somewhere: the hole or the part in the way. */
 export type Blocked =
-	| { reason: 'used' | 'under' | 'joined'; hole: string }
+	| { reason: 'used' | 'under' | 'joined' | 'probed'; hole: string }
 	| { reason: 'hit'; part: Instance; other: Instance }
 	| { reason: 'covers'; part: Instance; hole: string }
 	| { reason: 'short' }
@@ -385,6 +442,8 @@ export function enclosedBy(table: Table, breadboard: Breadboard, box: Rect): str
 export interface Move {
 	/** The placements and jumpers as they would be, by the same ids. */
 	laid: Laid;
+	/** The probes that go along with their legs, as they would be. */
+	probes: Placement[];
 	/** Why they cannot go there, or null when they can. */
 	refused: Blocked | null;
 }
@@ -401,17 +460,22 @@ export function moveOf(table: Table, schematic: Schematic, breadboard: Breadboar
 	const laid = laidAt(breadboard, group, by, table);
 	const parts = new Set(group.parts.map((part) => part.part));
 	const jumpers = new Set(group.jumpers.map((jumper) => jumper.id));
+	const probes = carriedProbes(schematic, breadboard, laid.placements);
+	// What goes along is not in the way where it was.
+	const gone = new Set([...parts, ...probes.map((placement) => placement.part)]);
 	const others = {
 		...breadboard,
-		placements: breadboard.placements.filter((placement) => !parts.has(placement.part)),
+		placements: breadboard.placements.filter((placement) => !gone.has(placement.part)),
 		jumpers: breadboard.jumpers.filter((jumper) => !jumpers.has(jumper.id))
 	};
 	const inAir = group.jumpers.some(
 		(jumper, i) => ('strip' in jumper.from && !('on' in laid.jumpers[i].from)) || ('strip' in jumper.to && !('on' in laid.jumpers[i].to))
 	);
 	const instances = new Map(schematic.instances.map((instance) => [instance.id, instance] as const));
-	const refused = inAir ? { reason: 'off' as const } : blocked(roomOn(schematic, others), instances, breadboard, group, laid);
-	return { laid, refused };
+	let refused = inAir ? { reason: 'off' as const } : blocked(roomOn(schematic, others), instances, breadboard, group, laid);
+	const probed = probeInTheWay(schematic, breadboard, laid.placements, probes);
+	if (!refused && probed) refused = { reason: 'probed', hole: probed.hole };
+	return { laid, probes, refused };
 }
 
 /** A refusal as the board says it. */
@@ -419,6 +483,8 @@ export function blockedText(why: Blocked): string {
 	switch (why.reason) {
 		case 'used':
 			return later('{hole} is in use.', { hole: why.hole });
+		case 'probed':
+			return later('{hole} already has a probe.', { hole: why.hole });
 		case 'under':
 			return later('{hole} is under a part.', { hole: why.hole });
 		case 'joined':
