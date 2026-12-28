@@ -193,7 +193,8 @@
 				overlay: () => {}
 			}
 		});
-		created.viewport.limits = { minScale: 0.15, maxScale: 6 };
+		// Out far enough to take in four boards in a row on a phone.
+		created.viewport.limits = { minScale: 0.05, maxScale: 6 };
 		editor = created;
 
 		if (import.meta.env.DEV) {

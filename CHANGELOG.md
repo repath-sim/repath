@@ -35,6 +35,11 @@ rails of each fed from the one before. A jumper that would have run over a chip
 now goes round it. The command line and the MCP server read and wire several
 boards: `2/c12` is hole c12 of the second one.
 
+**A drawing with a logic clock can become a board**: the clock is the signal
+generator, as a square wave. A logic toggle becomes a changeover switch once
+that switch plugs into the board. A part that has no board shape is now said by
+kind, "Logic toggle (A, B)", not by its names alone.
+
 ### 27 December 2026 — LED displays on the breadboard
 
 **The 7-segment digit, the 4-digit display and the LED bar graph now plug into

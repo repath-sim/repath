@@ -4,6 +4,7 @@
 		"\"{text}\" is not a value in {unit}. Examples: 330, 4k7, 4.7 k{unit}.": "\"{text}\" no es un valor en {unit}. Ejemplos: 330, 4k7, 4.7 k{unit}.",
 		"{count} jumpers": "{count} puentes",
 		"{hole} of board {board}": "{hole} de la protoboard {board}",
+		"{names}: now a changeover switch.": "{names}: ahora es un conmutador.",
 		"{part} is on two boards. Move it first.": "{part} está en dos protoboards. Muévalo primero.",
 		"{strip} of board {board}": "{strip} de la protoboard {board}",
 		"* Not checked by a native speaker": "* Sin revisar por un hablante nativo",

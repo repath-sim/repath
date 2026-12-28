@@ -141,6 +141,7 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Breadboard | "Make a breadboard" stacks its boards on the long side only, up to four, and keeps each part on one board. The sockets of an Uno are wired to the rails of the first | A wide circuit is a tall stack. Clip the boards another way and redo the jumpers that look long |
 | Breadboard | There is no 400-hole half board | A small circuit is on a long board |
 | Breadboard | A board is moved by the number on it, to the nearest free side; it cannot be left apart from the others, and a part across two boards has to be lifted first | Boards in a file may lie anywhere; only the app clips them |
+| Breadboard | In 3D, Fit frames the boards and what stands low on them, not the tallest jumper arches | On a crowded group of several boards the top of some arches is out of view; zoom out |
 | Breadboard | Making a board of a large drawing takes some seconds, with the page busy: about 6 s for 85 parts on two boards | The examples are made at once |
 | Router | Widening the search box is a fixed ladder (12 then 40 cells) | An obstacle wider than 40 cells is still routed through rather than around |
 | Blocks | A box that grows wider (a longer name, a longer port name) grows over whatever stands beside it | The wires follow the pins; a part under the box has to be moved out by hand. A longer name only grows the box downward, under the ports, for the same reason |

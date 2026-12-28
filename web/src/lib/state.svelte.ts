@@ -3278,7 +3278,7 @@ class AppState {
 		// A run that is still loading the engine would start on the board.
 		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
 		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
-		const built = build($state.snapshot(this.schematic) as Schematic, [...this.probes], freshId);
+		const built = build($state.snapshot(this.schematic) as Schematic, [...this.probes], freshId, this.logicFamily);
 		if ('refused' in built) return built;
 		this.stop();
 		this.trace.record({ op: 'make-breadboard' });

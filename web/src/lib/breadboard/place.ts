@@ -180,6 +180,8 @@ interface State {
 	bodies: Array<{ body: Body; box: Box }>;
 	/** The two ends of each part on wires of its own. */
 	leads: Array<[Point, Point]>;
+	/** Where every leg is. */
+	legs: Point[];
 	wires: Wire[];
 	/** The last column anything is in, board by board. */
 	frontier: number[];
@@ -465,6 +467,7 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 		linked: new Map(),
 		bodies: [],
 		leads: [],
+		legs: [],
 		wires: [],
 		frontier: boards.map(() => start - 1),
 		remaining: new Map()
@@ -782,11 +785,12 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 			}
 			for (const wire of state.wires) if (pathOver(wire.path, body)) cost += 40;
 		}
-		// Its own legs and leads over what is there already, and its legs under the leads of others.
+		// No leg in the middle of another part's lead, nor another's in the middle of its own: two in a row would overlap.
 		const { shape } = item.footprint;
-		for (const lead of state.leads) for (const spot of spots) if (within(point(spot), lead)) cost += 40;
+		if (state.leads.some((lead) => spots.some((spot) => within(point(spot), lead)))) return null;
 		if (shape.kind === 'flexible' && item.part.kind !== 'battery') {
 			const leads: [Point, Point] = [point(spots[0]), point(spots[1])];
+			if (state.legs.some((leg) => within(leg, leads))) return null;
 			for (const key of state.used) if (within(point(lattice.byKey.get(key)!), leads)) cost += 40;
 			for (const other of state.bodies) if (pathOver(leads, other.body)) cost += 40;
 			cost += 2 * pathMeetings(leads, state.wires);
@@ -905,6 +909,7 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 			for (const spot of under(lattice, body, box)) if (!state.used.has(spot.key)) state.blocked.add(spot.key);
 		}
 		if (item.footprint.shape.kind === 'flexible' && item.part.kind !== 'battery') state.leads.push([point(spots[0]), point(spots[1])]);
+		state.legs.push(...spots.map(point));
 		placements.push({
 			part: item.part.id,
 			legs: Object.fromEntries(item.footprint.legs.map((leg, i) => [leg.name, hole(spots[i])])),
@@ -944,12 +949,12 @@ function layOnto(input: PlaceInput, start: number): Layout | { unplaced: number 
 	const ends = [...placements.flatMap((p) => Object.values(p.legs)), ...jumpers.flatMap((j) => [j.from, j.to])];
 	const last = Math.max(0, ...ends.map((end) => ('on' in end ? boards.findIndex((b) => b.id === end.on) : -1)));
 	// Before the feeds within a board, so that one kept for a rail nothing uses keeps none of these.
-	const within = railFeeds.splice(0);
+	const inner = railFeeds.splice(0);
 	for (const net of [ground, main]) {
 		if (net === null) continue;
 		for (let board = 1; board <= last; board++) feed(net, railsOf(net, board - 1)[0]!, railsOf(net, board)[0]!);
 	}
-	railFeeds.push(...within);
+	railFeeds.push(...inner);
 	return { boards: boards.slice(0, last + 1), placements, jumpers: used() };
 
 	function wireSockets(): boolean {

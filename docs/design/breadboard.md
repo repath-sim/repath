@@ -598,9 +598,11 @@ circuit, so a part with no way across is named and nothing changes.
 | A supply symbol, or a DC voltage source | a battery of that voltage, one for each net; a negative one is turned round |
 | A 5 V or 3.3 V supply beside an Arduino | the Arduino's pin |
 | A sine or pulse source the generator can give exactly | the signal generator |
+| A logic clock | the signal generator, a square wave between the two levels of the logic family, at its frequency and duty |
+| A logic toggle | a changeover switch, its common on the net and its throws on the supply and 0 V rails, on the side of the toggle's level. Until `footprintOf` gives the switch legs, it is refused |
 | Gates, NOT, buffer, tri-state, D flip-flop | 74xx and 4000-series chips, several to a package, powered from the rails, spare inputs tied off |
 | A boxed block | its parts, named `B1.R1` |
-| Anything else with no footprint | refused, by name, until it has one |
+| Anything else with no footprint | refused, by kind with the names after it, until it has one |
 
 A kind goes across by itself once `footprintOf` gives it a footprint: the
 placer (`breadboard/place.ts`) reads only shapes.

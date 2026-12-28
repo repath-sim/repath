@@ -9,6 +9,9 @@
  * - any other supply, and a steady voltage source: a battery;
  * - a voltage source with a waveform: the signal generator, where it can give
  *   that signal exactly;
+ * - a logic clock: the generator too, as a square wave between the two levels;
+ * - a logic toggle: a changeover switch between the supply and 0 V, once there
+ *   is one with legs;
  * - gates, inverters, buffers and flip-flops: units of 74 and 4000 series
  *   chips, several to a package, powered and with the spare inputs tied off;
  * - everything else: itself.
@@ -39,6 +42,7 @@ import {
 	type PinDef,
 	type Schematic
 } from '../schematic/model';
+import { DEFAULT_FAMILY, logicFamily } from '../schematic/logic';
 import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } from '../schematic/nets';
 import { CONNECTIONS } from './convertible';
 import { footprintOf } from './footprints';
@@ -56,6 +60,8 @@ export interface BuiltBoard {
 	renamed: Map<string, string>;
 	/** What is not the part it was in the drawing, said in sentences (`later`). */
 	changes: string[];
+	/** The logic family it was made for, whose levels a clock's generator gives. */
+	logic: string;
 }
 
 export type Conversion = BuiltBoard | { refused: string };
@@ -239,8 +245,19 @@ function generatorFor(source: Instance, othersSweep: boolean): Record<string, nu
 	return { ...set, waveform: 'square', amplitude: value, offset: offset + value / 2, duty };
 }
 
+/** A generator set to give the levels a logic clock does, or null when it cannot. */
+function generatorForClock(clock: Instance, logic: string): Record<string, number | string> | null {
+	const frequency = Number(clock.params.frequency ?? 1e6);
+	const duty = Number(clock.params.duty ?? 0.5);
+	// As low as a microhertz, and between 1 % and 99 % high.
+	if (!(frequency >= 1e-6) || !(duty >= 0.01 && duty <= 0.99)) return null;
+	const { v_low, v_high } = logicFamily(logic);
+	const levels = { amplitude: v_high - v_low, offset: (v_high + v_low) / 2 };
+	return { ...defaultParams('generator'), waveform: 'square', frequency, duty, ...levels, load: 'hiz' };
+}
+
 /** What the parts of a flat drawing are on a board, and which of their pins have to be joined. */
-function translate({ drawing, connectivity }: Flat): Translation {
+function translate({ drawing, connectivity }: Flat, logic: string): Translation {
 	const parts = drawing.instances.filter((part) => isPart(drawing, part));
 	// Nets that are one on the board though two in the drawing.
 	const same = new Map<string, string>();
@@ -296,6 +313,8 @@ function translate({ drawing, connectivity }: Flat): Translation {
 	const batteries = new Map<string, Instance>();
 	const sources = new Set<string>();
 	const units: Unit[] = [];
+	/** The changeover switches that were logic toggles. */
+	const levers: Instance[] = [];
 	let internal = 0;
 
 	for (const part of parts) {
@@ -350,6 +369,25 @@ function translate({ drawing, connectivity }: Flat): Translation {
 				continue;
 			}
 		}
+		// Its two throws are on the rails: the level it starts at is the throw it starts on.
+		if (part.kind === 'toggle' && footprintOf('spdt')) {
+			const start = part.params.state === 'high' ? 'closed' : 'open';
+			const lever = become(part, 'spdt', { ...defaultParams('spdt'), start });
+			instances.push(lever);
+			put(part, 'y', lever, 'com', netOf(part, 'y'));
+			levers.push(lever);
+			continue;
+		}
+		// The generator drives a sweep of its own: not beside a source that is swept.
+		const square = part.kind === 'clock' && !parts.some(sweeps) ? generatorForClock(part, logic) : null;
+		if (square) {
+			const other = become(part, 'generator', square);
+			instances.push(other);
+			put(part, 'out', other, 'OUT', netOf(part, 'out'));
+			nets.set(pinKey(other.id, 'GND'), ZERO);
+			generators.push(part.name);
+			continue;
+		}
 		instances.push(part);
 		for (const { name } of definitionFor(part).pins) put(part, name, part, name, netOf(part, name));
 		if (part.kind === 'battery') sources.add(netOf(part, 'plus'));
@@ -382,17 +420,17 @@ function translate({ drawing, connectivity }: Flat): Translation {
 		}
 	}
 
-	// ---- and what they run from
-	if (chips.length > 0) {
+	// ---- and what they and the switches run from
+	const first = chips[0]?.chip ?? levers[0];
+	if (first) {
 		const five = instances.find(
 			(p) => p.kind === 'battery' && Number(p.params.voltage) === 5 && nets.get(pinKey(p.id, 'minus')) === ZERO
 		);
 		let supply = rails.get(5) ?? (five && nets.get(pinKey(five.id, 'plus'))) ?? rails.get(3.3);
 		if (supply === undefined) {
-			const { chip } = chips[0];
 			const battery: Instance = {
-				...chip,
-				id: `${chip.id}-supply`,
+				...first,
+				id: `${first.id}-supply`,
 				kind: 'battery',
 				name: nextName([...drawing.instances, ...instances], 'battery'),
 				x: Math.min(...parts.map((p) => p.x)) - 1,
@@ -405,6 +443,10 @@ function translate({ drawing, connectivity }: Flat): Translation {
 		}
 		supply = find(supply);
 		sources.add(supply);
+		for (const lever of levers) {
+			nets.set(pinKey(lever.id, 'no'), supply);
+			nets.set(pinKey(lever.id, 'nc'), ZERO);
+		}
 		for (const { chip, id, units: inside } of chips) {
 			instances.push(chip);
 			const def = chipOf(chip.kind)!;
@@ -450,6 +492,9 @@ function translate({ drawing, connectivity }: Flat): Translation {
 		);
 	}
 	if (generators.length > 0) changes.push(later('{names}: now a signal generator.', { names: listed(generators) }));
+	if (levers.length > 0) {
+		changes.push(later('{names}: now a changeover switch.', { names: listed(levers.map((lever) => lever.name)) }));
+	}
 
 	// A board's 0 V is an Arduino's GND, or else the minus of a battery: there is no symbol to put it elsewhere.
 	const onZero = (part: Instance, pin: string) => nets.get(pinKey(part.id, pin)) === ZERO;
@@ -469,12 +514,17 @@ function translate({ drawing, connectivity }: Flat): Translation {
 
 /** Why there is no board, naming what has no real part to stand for it yet. */
 function missing({ instances, held }: Translation): string | null {
-	const names = instances
-		.filter((part) => !footprintOf(part.kind) && !holderShape(lookOf(part)))
-		.map((part) => {
-			const gates = held.get(part.id);
-			return gates ? `${part.kind.slice(CHIP_PREFIX.length)} (${gates.join(', ')})` : part.name;
-		});
+	// By what is missing, with the names of what needs it: a name alone tells nobody what it is.
+	const kinds = new Map<string, string[]>();
+	for (const part of instances) {
+		if (footprintOf(part.kind) || holderShape(lookOf(part))) continue;
+		const gates = held.get(part.id);
+		const kind = gates ? part.kind.slice(CHIP_PREFIX.length) : definitionFor(part).label;
+		const of = kinds.get(kind) ?? [];
+		of.push(...(gates ?? [part.name]));
+		kinds.set(kind, of);
+	}
+	const names = [...kinds].map(([kind, of]) => `${later(kind as 'Logic toggle')} (${of.join(', ')})`);
 	if (names.length === 0) return null;
 	return sentences([later('Cannot make a breadboard.'), later('No breadboard part yet for: {parts}.', { parts: listed(names) })]);
 }
@@ -529,7 +579,7 @@ function probesOn({ drawing, connectivity, handle }: Flat, translation: Translat
  */
 export function boardMismatch(schematic: Schematic, built: BuiltBoard): string | null {
 	const flat = flatten(schematic);
-	const { instances, nets, pins, grounded } = translate(flat);
+	const { instances, nets, pins, grounded } = translate(flat, built.logic);
 	const byId = new Map(built.schematic.instances.map((i) => [i.id, i]));
 	if (byId.size !== instances.length) return 'parts';
 	for (const part of instances) {
@@ -613,7 +663,12 @@ function mergedWrongly({ drawing, connectivity }: Flat, board: Connectivity, pin
  * The breadboard of a drawing, or why there is none. The drawing's blocks must
  * be registered, as an open document's are.
  */
-export function boardFromSchematic(schematic: Schematic, probes: readonly string[], newId: () => string): Conversion {
+export function boardFromSchematic(
+	schematic: Schematic,
+	probes: readonly string[],
+	newId: () => string,
+	logic: string = DEFAULT_FAMILY
+): Conversion {
 	const flat = flatten(schematic);
 	if (flat.cycles.length > 0) {
 		return { refused: later('{name} is placed inside itself. Delete the copy inside it.', { name: flat.cycles[0] }) };
@@ -621,7 +676,7 @@ export function boardFromSchematic(schematic: Schematic, probes: readonly string
 	if (!flat.drawing.instances.some((part) => isPart(flat.drawing, part))) {
 		return { refused: later('There are no parts to put on a breadboard.') };
 	}
-	const translation = translate(flat);
+	const translation = translate(flat, logic);
 	const without = missing(translation);
 	if (without) return { refused: without };
 	const { instances, nets, supplies, renamed, changes } = translation;
@@ -653,6 +708,7 @@ export function boardFromSchematic(schematic: Schematic, probes: readonly string
 		};
 	}
 
-	const built: BuiltBoard = { schematic: drawing, breadboard: layout, probes: probesOn(flat, translation, probes), renamed, changes };
+	const moved = probesOn(flat, translation, probes);
+	const built: BuiltBoard = { schematic: drawing, breadboard: layout, probes: moved, renamed, changes, logic };
 	return boardMismatch(schematic, built) ? { refused: BOARD_DIFFERS } : built;
 }

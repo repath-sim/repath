@@ -40,6 +40,9 @@
 		return project(point);
 	}
 
+	/** Kept in the view while the edge it belongs to is: a fit can leave less room than the control takes. */
+	const inside = (at: number, edge: number, size = Infinity) => (edge < size ? Math.min(at, size - 12) : at);
+
 	/** The "+" controls: each in the middle of the edge the new board would clip to, just past it. */
 	const adds = $derived.by(() => {
 		if (!shown || boards.length === 0) return [];
@@ -54,7 +57,10 @@
 			// Below, past the middle: batteries are laid out from the left.
 			const edge = side === 'right' ? { x: body.x, y: body.y + body.h / 2 } : { x: body.x + body.w * 0.75, y: body.y };
 			const screen = at(edge);
-			return screen ? [{ side, label, x: screen.x + dx, y: screen.y + dy }] : [];
+			if (!screen) return [];
+			const x = inside(screen.x + dx, screen.x, root?.clientWidth);
+			const y = inside(screen.y + dy, screen.y, root?.clientHeight);
+			return [{ side, label, x, y }];
 		});
 	});
 
