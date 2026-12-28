@@ -26,7 +26,7 @@
 
 import { later, listed, sentences } from '../i18n';
 import { unfoldBlocks } from '../schematic/blocks';
-import { negativeSupply, positiveSupply } from '../schematic/chips';
+import { negativeSupply, positiveSupply } from '../schematic/chip-kinds';
 import { SUPPLY_AMPS, SUPPLY_KIND, SUPPLY_LEGS, SUPPLY_VOLTS } from '../schematic/instruments';
 import {
 	blockOf,

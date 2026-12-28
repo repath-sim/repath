@@ -136,6 +136,34 @@ The agent's session on it is a recording, in `site/session`. Its text on the pag
 comes out of the recording. A change to what the MCP server answers makes a test
 fail; build `cli`, then `node site/session/record.mjs` records it again.
 
+## What a page loads first
+
+A first visit to the editor and an embed, which is a page inside somebody
+else's, each have a budget for what they fetch before they work, and
+`npm run check:bundle` holds them to it. A budget goes down when the pages get
+smaller. Raising one is a decision to make in the pull request.
+
+A new part keeps out of it like this:
+
+- **Its definition** in `model.ts` is data that the palette, the search, the
+  links, the undo, the command line and the converter read, so every page has
+  it. Keep it to what they read.
+- **A chip** is a row of the table (`chips.ts` and its neighbours). The editor
+  has the table from the start; an embed fetches it for a circuit that has a
+  chip. Take types and lookups from `chip-kinds.ts`: an import from
+  `chips.ts` brings the whole table.
+- **What the part adds to the netlist** goes in the module of its family under
+  `web/src/lib/schematic/families`, which registers it (`part-code.ts`), and
+  not in the switch in `netlist.ts`. Import the module in `every-board.ts` and
+  name the kind in `board-loader.ts`. The DS18B20 in `families/sensors.ts` is
+  the one to copy.
+- **An example** goes in `examples.ts`, which the editor fetches once it has
+  started. Nothing a page starts from may import it.
+
+The suite checks that the chip table, the examples and the families stay out
+(`tests/web/first-load.test.ts`), and that an embed can fetch every family the
+editor has.
+
 ## Text on the screen
 
 Every text a person reads goes through `$lib/i18n`, in English:

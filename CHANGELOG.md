@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Pages fetch less before they work
+
+**The editor starts with 29 kB less to fetch, and an embed with 11 kB less.**
+The examples now come after the editor has started. An embed fetches the chips,
+and the code of a DS18B20, only for a circuit that has one. A first Compile
+downloads 0.2 MB less.
+
+([#247](https://github.com/repath-sim/repath/pull/247))
+
 ### 28 December 2026 — A part you have not wired yet no longer stops the run
 
 **Set a part down beside a circuit and the circuit runs as before.** A capacitor

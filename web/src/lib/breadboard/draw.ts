@@ -12,7 +12,7 @@ import type { Rect, Vec2 } from '../canvas/geometry';
 import type { Painter } from '../canvas/painter';
 import { voltageColour } from '../schematic/animate';
 import { labelPlacement, labelPosition, type SymbolPaths, type Theme } from '../schematic/draw';
-import { chipName, type BoardShape } from '../schematic/chips';
+import { chipName, type BoardShape } from '../schematic/chip-kinds';
 import { SOUND, drawBoardLights, drawFace, drawPixel, pixelsAt, toneText, writeSpeed, type FaceView } from '../schematic/dynamic';
 import type { HandState } from '../schematic/hands';
 import { BUZZER_KIND, toneAt, type BuzzerTrack } from '../schematic/buzzer';
