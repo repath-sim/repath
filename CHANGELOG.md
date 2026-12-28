@@ -22,7 +22,7 @@ then. Each group's date is the day its last entry reached `main`.
 **A file of more than 1,000 parts gets a short answer from the MCP server**, not
 megabytes of one, and the plugin installs from a repository of it with two
 commands.
-([#LAYOUTPR](https://github.com/repath-sim/repath/pull/LAYOUTPR))
+([#245](https://github.com/repath-sim/repath/pull/245))
 
 ### 28 December 2026 — Schematics an assistant wrote, made to be read
 
@@ -30,7 +30,7 @@ commands.
 chip stands among its parts with short wires to them, supplies are above and
 grounds below, and names replace wires only where a wire would not do. The names
 stay readable at the size a circuit opens at. The circuit itself is the same.
-([#LAYOUTPR](https://github.com/repath-sim/repath/pull/LAYOUTPR))
+([#245](https://github.com/repath-sim/repath/pull/245))
 
 ### 28 December 2026 — A circuit of thousands of parts no longer holds up an agent
 
