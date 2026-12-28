@@ -120,6 +120,8 @@ import {
 	definitionOf,
 	CONTACTS,
 	DIODE_PRESETS,
+	TRANSISTORS,
+	transistorPreset,
 	REGULATOR_PRESETS,
 	followRenames,
 	nextName,
@@ -166,7 +168,7 @@ import {
 } from './breadboard/lower';
 import { type Footprint, footprintFor, footprintOf, socketPrint } from './breadboard/footprints';
 import { lookOf } from './breadboard/modules';
-import { relaid, sitsAs } from './breadboard/relay';
+import { otherOrder, relaid, sitsAs } from './breadboard/relay';
 import { roomRefusal } from './breadboard/room';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/stored';
 import {
@@ -2866,6 +2868,9 @@ class AppState {
 			const preset = REGULATOR_PRESETS[String(value)];
 			if (preset) for (const [k, v] of Object.entries(preset)) instance.params[k] = v;
 		}
+		if (Object.hasOwn(TRANSISTORS, instance.kind) && key === 'part') {
+			for (const [k, v] of Object.entries(transistorPreset(instance.kind, String(value)))) instance.params[k] = v;
+		}
 		return null;
 	}
 
@@ -2877,7 +2882,10 @@ class AppState {
 	private replugged(part: Instance, board: Breadboard | null = this.breadboard): Breadboard | string | null {
 		const placement = board?.placements.find((p) => p.part === part.id);
 		const footprint = placement && footprintFor(part);
-		if (!board || !footprint || sitsAs(board, placement, footprint)) return null;
+		if (!board || !footprint) return null;
+		// A regulator's legs are numbered: another one can sit the same and have its pins in another order.
+		const was = this.schematic.instances.find((i) => i.id === part.id);
+		if (sitsAs(board, placement, footprint) && !otherOrder(was && footprintFor(was), footprint)) return null;
 		const kept = $state.snapshot(keptBreadboard(this.schematic, board)) as Breadboard;
 		const found = relaid(this.schematic, kept, part, freshId);
 		if (typeof found === 'string') return found;

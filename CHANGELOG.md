@@ -26,6 +26,31 @@ downloads 0.2 MB less.
 
 ([#247](https://github.com/repath-sim/repath/pull/247))
 
+### 28 December 2026 — Parts by their number
+
+**Pick the transistor you have in your hand.** An NPN can be a 2N2222, 2N3904,
+BC547 or S8050, a PNP a 2N3906, BC557 or S8550, and an N-channel MOSFET an
+IRF520 or IRLZ44N, each with figures from its data sheet. New diodes: the
+1N5408, and zeners of 3.3, 9.1 and 12 V beside the 5.1 V one. New regulators:
+the AMS1117-3.3 and the 78L05.
+
+**Its legs are in its own order.** A 2N3904 is E-B-C, a BC547 is C-B-E, an
+AMS1117 is GND-OUT-IN. On a breadboard the legs go in that order, and another
+number in a wired part keeps each wire on its named pin: the part turns round
+or takes other holes. Changing a 7805 into a 7905 or an LM317 does the same
+now; before, the wires stayed in their holes and changed pins.
+
+**A zener reads its voltage at its test current.** Pick one and it holds its
+data sheet voltage at that current, so at 1 mA it reads a little under: the 5.1 V
+one about 4.9 V. Circuits you saved are as they were.
+
+A new example, **Logic-level MOSFET**, drives an IRF520 and an IRLZ44N from
+the same Uno pin: one lamp comes fully on and the other stays dim.
+
+**The presets of the 7805 and its family now set the current limit too**, so a
+part that was a 78L05 goes back to 1.5 A.
+([#246](https://github.com/repath-sim/repath/pull/246))
+
 ### 28 December 2026 — The first Compile takes seconds
 
 **The first Compile of a sketch is some five times shorter.** The Arduino core

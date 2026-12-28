@@ -24,7 +24,7 @@ import {
 	SUBCIRCUIT_PREFIX
 } from './model';
 import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
-import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Instance, type Rotation } from './model';
+import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Instance, type Rotation, ZENERS } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chip-kinds';
 import { chipIcon } from './chip-icon';
 import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels } from './instruments';
@@ -1035,7 +1035,7 @@ function diode(variant: string): SymbolGeometry {
 	// The bar is the whole visual distinction: a zener's ends are bent out at a
 	// slant, a Schottky's are hooked back square into an S.
 	shapes.push(
-		variant === 'zener'
+		ZENERS.includes(variant)
 			? path('M3 -11 L8 -7 V7 L13 11')
 			: variant === 'schottky'
 				? path('M3 -5 V-9 H8 V9 H13 V5')
