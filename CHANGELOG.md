@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A shift register, two octal registers and a ripple counter
+
+**Four more logic chips: CD4094, 74HC573, 74HC273 and 7493.** Each runs by its
+maker's function table, on a schematic and on a breadboard, and answers after
+about the delay on its data sheet rather than after a nanosecond.
+(PR)
+
 ### 28 December 2026 — An assistant is told when a file is too large for it
 
 **A file of more than 1,000 parts gets a short answer from the MCP server**, not

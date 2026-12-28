@@ -41,7 +41,11 @@ export interface ChipBlock {
 	dataOut?: readonly string[];
 	/** Stores what is on `dataIn` while high. */
 	write?: string;
-	/** From an address or a write to the outputs following it, seconds. */
+	/**
+	 * From what goes in to what comes out, seconds: an address or a write to a
+	 * memory's outputs, or a gate's or flip-flop's own delay. 1 ns where unsaid.
+	 * A package says it on the block at its legs, from its data sheet.
+	 */
 	delay?: number;
 	/**
 	 * How an EEPROM writes: address latched as `write` rises and data as it

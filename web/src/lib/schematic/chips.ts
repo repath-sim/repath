@@ -718,6 +718,30 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 		]
 	},
 	{
+		id: '7493',
+		role: 'counters',
+		description: '4-bit ripple binary counter, divide-by-two and divide-by-eight',
+		// The 7490's legs less the set-to-nine pair: VCC on 5, GND on 10. QA on
+		// its own, and QB to QD on a second clock: tie QA to CKB to count to
+		// sixteen. Each stage clocks the next, so the bits change one after
+		// another, about 11 ns apart (TI SN7493A: CKB to QB 10 to 14 ns, to QD
+		// 34 ns).
+		layout: [
+			'CKB', 'R01', 'R02', 'NC1', 'VCC', 'NC2', 'NC3',
+			'QC', 'QB', 'GND', 'QD', 'QA', 'NC4', 'CKA'
+		],
+		blocks: [
+			{ kind: 'and', inputs: ['R01', 'R02'], output: 'zero' },
+			{ kind: 'not', inputs: ['CKA'], output: 'cka_fall' },
+			{ kind: 'not', inputs: ['CKB'], output: 'ckb_fall' },
+			{ kind: 'dff', clock: 'cka_fall', data: 'qan', reset: 'zero', q: 'QA', qn: 'qan', delay: 11e-9 },
+			// A complement rising is the bit before it falling.
+			{ kind: 'dff', clock: 'ckb_fall', data: 'qbn', reset: 'zero', q: 'QB', qn: 'qbn', delay: 11e-9 },
+			{ kind: 'dff', clock: 'qbn', data: 'qcn', reset: 'zero', q: 'QC', qn: 'qcn', delay: 11e-9 },
+			{ kind: 'dff', clock: 'qcn', data: 'qdn', reset: 'zero', q: 'QD', qn: 'qdn', delay: 11e-9 }
+		]
+	},
+	{
 		id: '74157',
 		role: 'decoders',
 		description: 'Quad 2-to-1 multiplexer',
@@ -1282,6 +1306,42 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 		// Only a second 595 takes QHS; with one chip on the board it is left open.
 		optional: ['QHS']
 	},
+	{
+		id: '4094',
+		role: 'shift-registers',
+		description: '8-stage shift-and-store bus register, 3-state (CMOS)',
+		// Data moves on each rising edge of CLK; while STR is high the outputs'
+		// latches follow the stages, and OE high puts them on the legs. QS is the
+		// last stage, for a chain; QS2 (Q'S on the data sheet) is the same bit
+		// half a clock later, on the falling edge, for a chain with slow edges.
+		//
+		// The delays are TI's CD4094B typicals at 5 V: 420 ns from the clock to
+		// an output and 290 ns from the strobe, 140 ns from OE, 300 ns to QS and
+		// 230 ns to QS2.
+		layout: [
+			'STR', 'DATA', 'CLK', 'Q1', 'Q2', 'Q3', 'Q4', 'VSS',
+			'QS', 'QS2', 'Q8', 'Q7', 'Q6', 'Q5', 'OE', 'VDD'
+		],
+		blocks: [
+			...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+				kind: 'dff' as const,
+				clock: 'CLK',
+				data: n === 1 ? 'DATA' : `s${n - 1}`,
+				q: `s${n}`,
+				qn: `s${n}n`,
+				delay: 130e-9
+			})),
+			{ kind: 'buffer', inputs: ['s8'], output: 'QS', delay: 170e-9 },
+			{ kind: 'not', inputs: ['CLK'], output: 'clk_fall' },
+			{ kind: 'dff', clock: 'clk_fall', data: 's8', q: 'QS2', qn: 'qs2n', delay: 230e-9 },
+			...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((n): ChipBlock[] => [
+				...latch(`l${n}`, `s${n}`, 'STR', `l${n}q`),
+				{ kind: 'buffer', inputs: [`l${n}q`], output: `h${n}`, delay: 150e-9 },
+				{ kind: 'tristate', inputs: [`h${n}`], enable: 'OE', output: `Q${n}`, delay: 140e-9 }
+			])
+		],
+		optional: ['QS', 'QS2']
+	},
 
 	// JK flip-flops that act on the falling edge.
 	{
@@ -1319,6 +1379,29 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 			'2Q', '2PRE', '2J', '2K', '2CLK', '2CLR', '1CLR', 'VCC'
 		],
 		blocks: [1, 2].flatMap((n) => fallingJk(n, { preset: `${n}PRE`, clear: `${n}CLR` }))
+	},
+	{
+		id: '74273',
+		role: 'flip-flops',
+		description: 'Octal D flip-flop with clear',
+		// One clock and one clear for all eight. CLR low clears at once. TI
+		// SN74HC273: 15 ns from CLK or CLR to an output, at 4.5 V.
+		layout: [
+			'CLR', '1Q', '1D', '2D', '2Q', '3Q', '3D', '4D', '4Q', 'GND',
+			'CLK', '5Q', '5D', '6D', '6Q', '7Q', '7D', '8D', '8Q', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['CLR'], output: 'clear' },
+			...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+				kind: 'dff' as const,
+				clock: 'CLK',
+				data: `${n}D`,
+				reset: 'clear',
+				q: `${n}Q`,
+				qn: `q${n}n`,
+				delay: 15e-9
+			}))
+		]
 	},
 
 	// Three-state buffers, latches and bus drivers: parts that can let go of an
@@ -1427,6 +1510,25 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 					qn: `f${n}qn`
 				},
 				{ kind: 'tristate' as const, inputs: [`f${n}q`], enable: 'drive', output: `${n}Q` }
+			])
+		]
+	},
+	{
+		id: '74573',
+		role: 'bus',
+		description: 'Octal transparent D latch, 3-state, inputs opposite outputs',
+		// The 74373 with every input on one side of the package and its output
+		// across from it, which is what a board wants. TI SN74HC573A: about 26 ns
+		// from D or LE to an output, 24 ns from OE, at 4.5 V.
+		layout: [
+			'OE', '1D', '2D', '3D', '4D', '5D', '6D', '7D', '8D', 'GND',
+			'LE', '8Q', '7Q', '6Q', '5Q', '4Q', '3Q', '2Q', '1Q', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['OE'], output: 'drive' },
+			...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((n): ChipBlock[] => [
+				...latch(`l${n}`, `${n}D`, 'LE', `l${n}q`),
+				{ kind: 'tristate', inputs: [`l${n}q`], enable: 'drive', output: `${n}Q`, delay: 24e-9 }
 			])
 		]
 	}

@@ -1704,7 +1704,7 @@ function compileFresh(
 						preset: block.preset ? net(block.preset) : null,
 						q: net(block.q!),
 						q_not: net(block.qn!),
-						delay: 1e-9
+						delay: block.delay ?? 1e-9
 					});
 				} else if (block.kind === 'memory') {
 					const address = block.address ?? [];
@@ -1749,7 +1749,7 @@ function compileFresh(
 						input: net(block.inputs![0]),
 						enable: net(block.enable!),
 						output: net(block.output!),
-						delay: 1e-9
+						delay: block.delay ?? 1e-9
 					});
 				} else {
 					devices.push({
@@ -1758,7 +1758,7 @@ function compileFresh(
 						kind: block.kind,
 						inputs: (block.inputs ?? []).map(net),
 						output: net(block.output!),
-						delay: 1e-9
+						delay: block.delay ?? 1e-9
 					});
 				}
 			}

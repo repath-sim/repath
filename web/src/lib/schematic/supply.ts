@@ -88,6 +88,7 @@ const LS: Readonly<Record<string, Figure>> = {
 	'7485': 10e-3,
 	'7486': 6.1e-3,
 	'7490': 9e-3,
+	'7493': 9e-3,
 	'74107': 4e-3,
 	'74112': 4e-3,
 	'74132': 7e-3,
@@ -103,9 +104,13 @@ const LS: Readonly<Record<string, Figure>> = {
 	'74165': 21e-3,
 	'74193': 19e-3,
 	'74194': 15e-3,
+	'74273': 17e-3,
 	'74283': 19e-3,
 	'74373': 24e-3,
-	'74374': 27e-3
+	'74374': 27e-3,
+	// No LS573 sheet was found to read: this is the '373's figure, the same latch
+	// with its legs in another order.
+	'74573': 24e-3
 };
 
 /**
