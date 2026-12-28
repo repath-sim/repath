@@ -26,8 +26,10 @@ use super::spi::Spi;
 use super::timer::{ICF, OCFA, TOV, Timer};
 use super::timer1::{OCF1A, OCF1B, TOV1, Timer1};
 use super::twi::Twi;
+use super::usi::Usi;
 use super::watchdog::{Timeout, Watchdog};
 use crate::i2c::Bus;
+use crate::i2c::wire::Listener;
 
 mod tiny;
 
@@ -230,6 +232,8 @@ pub enum Peripheral {
     I2c,
     /// ACSR read, or its interrupt enabled, while the comparator is on.
     Comparator,
+    /// The USI clocked by Timer0's compare match: nothing is shifted.
+    UsiClock,
 }
 
 impl Peripheral {
@@ -240,6 +244,7 @@ impl Peripheral {
             Self::Spi => "spi",
             Self::I2c => "i2c",
             Self::Comparator => "comparator",
+            Self::UsiClock => "usi-clock",
         }
     }
 }
@@ -493,6 +498,10 @@ pub struct Machine<C: Chip> {
     usarts: C::Usarts,
     twi: Twi,
     spi: Spi,
+    /// An ATtiny85's serial interface, and the I2C devices listening to the
+    /// wires it or the program moves.
+    usi: Usi,
+    wire: Listener,
     pub(super) eeprom: Eeprom<C>,
     adc: Adc,
     watchdog: Watchdog,
@@ -613,6 +622,8 @@ impl<C: Chip> Machine<C> {
             usarts: C::Usarts::build(|_| Usart::new(cycle)),
             twi: Twi::new(),
             spi: Spi::new(),
+            usi: Usi::default(),
+            wire: Listener::default(),
             eeprom: Eeprom::new(frequency),
             adc: Adc::new::<C>(),
             watchdog: Watchdog::new(frequency, cycle),
@@ -770,6 +781,21 @@ impl<C: Chip> Machine<C> {
 
     /// What the chip puts on its pins right now.
     pub fn outputs(&self) -> PinOutputs<C::Pins> {
+        let mut out = self.own_outputs();
+        // An acknowledge, or a bit being read, from a device that listens to
+        // the wires.
+        if C::TINY && self.wire.pulls() {
+            let sda = C::Pins::pin(C::SDA);
+            out.let_go(sda, C::Pins::default());
+            out.pullup &= !sda;
+            out.held_up &= !sda;
+            out.driven |= sda;
+        }
+        out
+    }
+
+    /// The same without what a device on the chip's own wires pulls.
+    fn own_outputs(&self) -> PinOutputs<C::Pins> {
         let pin = C::Pins::pin;
         let pull_ups_off = self.data[usize::from(MCUCR)] & C::PULL_UP_DISABLE != 0;
         // What PORTx pulls up wherever the pin is an input.
@@ -797,6 +823,7 @@ impl<C: Chip> Machine<C> {
                 let other = shared.and_then(|&(t, ch, _)| self.timers[t].pin(ch));
                 out.put(pin(n), level >> n & 1 != 0 || other.unwrap_or(false));
             }
+            self.usi_outputs(&mut out);
         }
         // An ATmega2560 has OC0A and OC1C on one pin. Both connected, they
         // modulate each other: PORTB7 says whether by OR or by AND.
@@ -875,6 +902,9 @@ impl<C: Chip> Machine<C> {
             }
         }
         self.pin_edges(changed, after);
+        if C::TINY {
+            self.settle_tiny(after);
+        }
         self.none_asking = false;
         self.next_sample = self.sample_due();
         if (changed & C::Pins::pin(C::SPI.ss)).any() {
@@ -889,6 +919,9 @@ impl<C: Chip> Machine<C> {
     /// pins are configured as outputs. This feature provides a way of
     /// generating a software interrupt."
     fn pin_edges(&mut self, changed: C::Pins, after: C::Pins) {
+        if C::TINY {
+            self.usi_edges(changed, after);
+        }
         for (n, &pin) in C::EXTERNAL.iter().enumerate() {
             let bit = C::Pins::pin(pin);
             if self.eimsk & (1 << n) == 0 || !(changed & bit).any() {
@@ -951,7 +984,7 @@ impl<C: Chip> Machine<C> {
         self.last_miso_read = None;
         self.last_twi_read = None;
         self.ss_seen = self.ss_listening();
-        self.irq_armed_seen = self.pin_irqs_armed();
+        self.irq_armed_seen = self.pin_irqs_armed() || C::TINY && self.usi.active();
         self.rx_seen = self.receiving();
     }
 
@@ -1001,7 +1034,7 @@ impl<C: Chip> Machine<C> {
                 // A pin no net drives reads the chip's own output, so a write
                 // that moves that output is an edge on it like any other.
                 // Pins on a net see the change when the net answers.
-                let watching = self.pin_irqs_armed();
+                let watching = self.pin_irqs_armed() || C::TINY && self.wired(address);
                 let before = if watching { self.pin_bits() } else { C::Pins::default() };
                 if C::TINY {
                     self.write_tiny(address as u8, value);
@@ -1017,6 +1050,9 @@ impl<C: Chip> Machine<C> {
                     if before != after {
                         self.pin_edges(before ^ after, after);
                         self.refresh_next_event();
+                    }
+                    if C::TINY && self.wired(address) {
+                        self.settle_tiny(after);
                     }
                 }
             }
@@ -1040,13 +1076,24 @@ impl<C: Chip> Machine<C> {
             0x20 | 0x2C | 0x2F | 0x32 | 0x38..=TIFR5 => C::EXTENDED,
             _ => false,
         };
-        let value = if strobe {
+        // SBI and CBI touch their own bit of the USI's registers too: its
+        // status keeps the counter and clears no other flag, and its control
+        // strobes nothing else.
+        let kept = match address as u8 {
+            tiny::USISR if C::TINY => Some(self.usi.counter()),
+            tiny::USICR if C::TINY => Some(self.usi.stored_control()),
+            _ => None,
+        };
+        let value = if let Some(kept) = kept {
+            kept & !mask | if set { mask } else { 0 }
+        } else if strobe {
             if set { mask } else { 0 }
         } else {
             // `sbi ACSR, ACD` switches the comparator off; the read it does on
             // the way is not the program looking at the comparator's output.
-            let old = if address == u16::from(ACSR) {
-                self.data[usize::from(ACSR)]
+            let comparator = if C::TINY { tiny::ACSR } else { ACSR };
+            let old = if address == u16::from(comparator) {
+                self.data[usize::from(comparator)]
             } else {
                 self.read(address)
             };
@@ -1423,7 +1470,8 @@ impl<C: Chip> Machine<C> {
 
     /// What a write to any I/O register can have changed.
     fn after_write(&mut self) {
-        if self.pin_irqs_armed() {
+        // A USI in a wire mode, or on an outside clock, takes what the pins do.
+        if self.pin_irqs_armed() || C::TINY && self.usi.active() {
             self.irq_armed_seen = true;
         }
         self.rx_seen |= self.receiving();
@@ -1695,7 +1743,9 @@ impl<C: Chip> Machine<C> {
             Source::Spi => self.spi.acknowledge(),
             Source::Sent(n) => self.usarts[usize::from(n)].status &= !TXC,
             Source::Adc => self.adc.acknowledge(),
+            // The USI's flags stay until the program writes them.
             Source::Received(_) | Source::DataEmpty(_) | Source::Eeprom | Source::Twi => {}
+            Source::UsiStart | Source::UsiOverflow => {}
         }
     }
 
