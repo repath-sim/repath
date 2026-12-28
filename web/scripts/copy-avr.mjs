@@ -5,6 +5,7 @@
 // The files go in static/avr/<version>/, named by a hash of their bytes, and
 // static/avr/manifest.json names that version: a page opened before a deploy
 // then finds its version missing, instead of mixing its files with the new ones.
+// The Arduino core and the libraries go there already built too (prebuild-avr.mjs).
 //
 // The release archive is cached in web/.cache/avr, which `npm ci` leaves alone. Offline
 // with no cached archive, dev warns and keeps what is staged already; build stops.
@@ -19,12 +20,14 @@ import {
 	readdirSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync
 } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { loadEnv } from 'vite';
+import { prebuild } from './prebuild-avr.mjs';
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -166,6 +169,34 @@ function renameTools(dir) {
 	return files;
 }
 
+/**
+ * What prebuild-avr.mjs makes of the files in `dir`, kept in the cache under `version`,
+ * which names everything it is made from: it takes a minute or more to make.
+ */
+async function prebuilt(dir, version, listing) {
+	const all = join(cacheDir, 'prebuilt');
+	const kept = join(all, version);
+	if (!existsSync(kept)) {
+		console.log('Building the Arduino core and libraries ahead...');
+		const staging = join(all, `.${process.pid}`);
+		rmSync(staging, { recursive: true, force: true });
+		mkdirSync(staging, { recursive: true });
+		const said = await prebuild(dir, join(staging, 'prebuilt'), listing);
+		writeFileSync(join(staging, 'listing.json'), JSON.stringify(said));
+		try {
+			renameSync(staging, kept);
+		} catch (error) {
+			if (!existsSync(kept)) throw error;
+			rmSync(staging, { recursive: true, force: true });
+		}
+		for (const entry of readdirSync(all)) {
+			if (/^[0-9a-f]{12}$/.test(entry) && entry !== version) rmSync(join(all, entry), { recursive: true, force: true });
+		}
+	}
+	cpSync(join(kept, 'prebuilt'), join(dir, 'prebuilt'), { recursive: true });
+	return JSON.parse(readFileSync(join(kept, 'listing.json'), 'utf8'));
+}
+
 /** How long to wait for another run's publish lock before giving up (ms). */
 const LOCK_WAIT_MS = 30_000;
 /** Delay between lock retries: short enough not to slow a queued run, gentle on the filesystem. */
@@ -279,8 +310,11 @@ async function main() {
 	};
 
 	// The bytes of everything served, so an edited library or a new release
-	// reaches browsers that cached the old files under the same names.
+	// reaches browsers that cached the old files under the same names. What is
+	// built ahead is named by what it is built from: the compiler does not make
+	// the same bytes twice.
 	const hash = createHash('sha256').update(JSON.stringify(listing));
+	hash.update(readFileSync(join(web, 'scripts', 'prebuild-avr.mjs'), 'utf8').replaceAll('\r\n', '\n'));
 	const walk = (dir) =>
 		readdirSync(dir, { withFileTypes: true })
 			.sort((a, b) => (a.name < b.name ? -1 : 1))
@@ -292,6 +326,18 @@ async function main() {
 			});
 	walk(out);
 	listing.version = hash.digest('hex').slice(0, 12);
+	Object.assign(listing, await prebuilt(out, listing.version, listing));
+	// The size of each file, so the page can say how far a download has come.
+	const sizes = {};
+	const measure = (dir) => {
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			const path = join(dir, entry.name);
+			if (entry.isDirectory()) measure(path);
+			else sizes[relative(out, path).split(sep).join('/')] = statSync(path).size;
+		}
+	};
+	measure(out);
+	listing.sizes = sizes;
 
 	withPublishLock(() => {
 		// Publish: the version's folder first, then the manifest that names it, replaced in one step.

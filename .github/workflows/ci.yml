@@ -313,9 +313,17 @@ jobs:
           # file `vercel link` would leave behind.
           printf '{"projectId":"%s","orgId":"%s"}'             "$VERCEL_PROJECT_ID" "$VERCEL_ORG_ID" > .vercel/project.json
           # Everything that is not a file on disk is the app's own route, which
-          # is what adapter-static's fallback page is for.
+          # is what adapter-static's fallback page is for. Not under the two
+          # folders of files named by their contents: a missing one there is a
+          # 404, never the page, and one that is there is kept for good.
           cat > .vercel/output/config.json <<'JSON'
-          {"version":3,"routes":[{"handle":"filesystem"},{"src":"/.*","dest":"/index.html"}]}
+          {"version":3,"routes":[
+            {"handle":"filesystem"},
+            {"src":"/(_app|avr)/.*","status":404},
+            {"src":"/.*","dest":"/index.html"},
+            {"handle":"hit"},
+            {"src":"/(_app/immutable|avr/[0-9a-f]{12})/.*","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true}
+          ]}
           JSON
 
       # Vercel's own answer to a token that cannot reach the project is "Could
@@ -429,7 +437,13 @@ jobs:
           # See the deploy job for why the link is written by hand.
           printf '{"projectId":"%s","orgId":"%s"}' "$VERCEL_PROJECT_ID" "$VERCEL_ORG_ID" > .vercel/project.json
           cat > .vercel/output/config.json <<'JSON'
-          {"version":3,"routes":[{"handle":"filesystem"},{"src":"/.*","dest":"/index.html"}]}
+          {"version":3,"routes":[
+            {"handle":"filesystem"},
+            {"src":"/(_app|avr)/.*","status":404},
+            {"src":"/.*","dest":"/index.html"},
+            {"handle":"hit"},
+            {"src":"/(_app/immutable|avr/[0-9a-f]{12})/.*","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true}
+          ]}
           JSON
 
       - name: Deploy a preview

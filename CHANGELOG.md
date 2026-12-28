@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — The first Compile takes seconds
+
+**The first Compile of a sketch is some five times shorter.** The Arduino core
+and the libraries come already built, so what your browser compiles is your
+sketch. The download is some 11 MB instead of 14, starts when you go to edit a
+sketch, shows how far it has got, and your browser keeps it for the next visit.
+
 ### 28 December 2026 — Current you can read in a picture
 
 **Current in 3D looks like light in the wire.** Each dot is now a pulse with a
