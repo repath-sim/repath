@@ -25,6 +25,31 @@ and any global, pin or port register can stop the run when it changes. The stopp
 chip also shows each peripheral register bit by bit, its RAM and EEPROM in hex,
 and how much RAM the stack and the heap have taken.
 
+### 28 December 2026 — A bench power supply
+
+**A bench supply.** Set its voltage, up to 30 V, and its current limit, up to
+3 A, and its screen says what it gives and which of the two holds it: **CV** or
+**CC**. A second channel, isolated from the first, makes a split supply. Both
+knobs and the output key work while the circuit runs, a DC sweep can turn each
+channel, and agents have it as `psu`.
+
+**It looks like one**, in the drawing and on the breadboard, flat and 3D: bright
+digits for volts and amperes, a green lamp for CV and a red one for CC, knobs
+turned to what you set, an output key that is lit when it is on, and red and
+black posts.
+
+**A breadboard gets a supply where a battery does not do.** A drawing with a
+3.3 V or a 7 V source, or with two supplies, now gets a bench supply in place
+of batteries that nobody sells.
+
+([#238](https://github.com/repath-sim/repath/pull/238))
+
+### 28 December 2026 — A bus joined in the middle of a transfer
+
+**The decoder reads no error off a transfer it joins half way.** An I²C bus that
+began to be drawn during a transfer, as when the window is brought down to 10 ms,
+could show dozens of errors: the jump of its lines was read as a start.
+
 ### 28 December 2026 — What a first user of the plugin stumbled on
 
 **A share link no longer opens another run in silence.** When `simulate` runs

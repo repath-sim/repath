@@ -7,7 +7,7 @@
  */
 
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
-import { GENERATOR_KIND, METER_KIND } from '../../../schematic/instruments';
+import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from '../../../schematic/instruments';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
@@ -19,7 +19,7 @@ import { DHT_CASE_AT, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf
 import { slab, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP } from '../space';
 import { HAND_STANDING } from './hands';
-import { generator, meter } from './instruments';
+import { generator, meter, supply } from './instruments';
 import type { Standing } from './soldered';
 
 type Rectangle = { x: number; y: number; w: number; h: number };
@@ -139,6 +139,8 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	...HAND_STANDING,
 	[METER_KIND]: meter(),
 	[GENERATOR_KIND]: generator(),
+	[SUPPLY_KIND]: supply(1),
+	[`${SUPPLY_KIND}-2`]: supply(2),
 	[LCD_KIND]: [
 		block('bezel', onFace(lcdFace, LCD_BEZEL), 0, 7 * MM, BOARD_COLOURS.chip),
 		screen('glass', onFace(lcdFace, LCD_GLASS), 7 * MM, 7.2 * MM, '#22408f', 'gloss')

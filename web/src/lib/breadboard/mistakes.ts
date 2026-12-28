@@ -25,7 +25,7 @@ import { RGB_KIND, spareColour } from '../schematic/led';
 import { NO_PIN, footprintFor, legLabel, socketPrint, turnOf } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 import { circuitBoard, lookOf, moduleOf } from './modules';
-import { GENERATOR_KIND } from '../schematic/instruments';
+import { GENERATOR_KIND, SUPPLY_KIND } from '../schematic/instruments';
 import { needed, unlit } from './needed';
 import { bodiesOn, placeOf } from './room';
 
@@ -363,7 +363,7 @@ function boardSources(kind: string): ReadonlySet<string> {
 
 /** Can this pin power a rail: a battery's, a supply's, the reference, or a board's that drives? */
 function powers(instance: Instance, pin: string): boolean {
-	if (instance.kind === 'battery' || instance.kind === 'supply' || instance.kind === 'ground') return true;
+	if (instance.kind === 'battery' || instance.kind === SUPPLY_KIND || instance.kind === 'supply' || instance.kind === 'ground') return true;
 	// A generator can feed a rail: that is what its output is for.
 	if (instance.kind === GENERATOR_KIND) return pin === 'OUT';
 	// On a carrier: a source, what comes out of a gate or an op-amp, and whatever is in a subcircuit.

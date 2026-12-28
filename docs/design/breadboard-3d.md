@@ -95,6 +95,7 @@ Heights, from real parts, are the only new geometry facts:
 | Uno header sockets, 8.5 mm on the PCB | 10.1 mm |
 | 4 mm jacks of the multimeter | 25.5 mm |
 | 4 mm posts of the signal generator | 26 mm |
+| 4 mm posts of the bench supply | 30.5 mm |
 
 `breadboard/three/space.ts` holds these and the mapping, with no import of
 three.js, so the flat code can read a height if it ever needs one.
@@ -339,6 +340,7 @@ recording painter gives the flat one: something a test in Node can read.
 | **Carrier** | A dark blue board 1.6 mm thick, 2.5 mm over the holes on black pin strips, the tops of its pins in solder. Its print is a texture painted by the same code as the flat view, one for each different print, made when a carrier with it is first seen. A toggle has a slide switch lying on the board, its knob moved by a run. A pin, and the name printed by it, reads as the hole that is under it (`pinUnder`). | `carrierOf`; `carrier-print.ts`; `models/carrier.ts` |
 | **Multimeter** | 70 by 126 by 27 mm, lying face up: a yellow holster round a dark face, the glass, a dial whose grip points at the function, and three jacks, red but for COM. | `casing`, `dial`; `models/instruments.ts` |
 | **Signal generator** | 110 by 64 by 30 mm: a light case framed round a dark face, the glass, a knob, a key for each waveform, and a BNC with an adapter to a red and a black post. | `casing`; `models/instruments.ts` |
+| **Bench supply** | 112 by 95 by 30 mm, no maker's design: a dark case round a light face, the glass across it, and for each channel a voltage and a current knob turned to the setting, an output key that is lit when it is on, and a red and a black post. The knobs are 5.5 mm high and stand clear of the glass, so that they hide no figure from the first camera. A post has a collar twice as wide as a plug: a yellow jumper does not hide which one is +. The figures are seven segments drawn as shapes, green for volts and amber for amperes, with a green lamp for CV and a red one for CC. With no run they are the settings, dimmer. | `casing`, `knobs`, `keys`, `posts`; `models/instruments.ts`; `instrument-screen.ts` |
 | **Keypad, joystick, encoder, motion sensor** | Modules at their real size, but for the motion sensor: 32 mm square, not 24 mm by 32 mm, with its pins in front. The keypad is a flat sheet with a ribbon down to its plug. The cap of the stick, the knob and a pressed key are apart from the module, so a run moves them and nothing else. A click is found on the cap where it is, not on the table under it. | `capPieces`, `handMarks`; `models/hands.ts`; `covers` in `modules.ts` for the shadow |
 | **Banana plug** | A jumper's end in a jack: a shroud in the wire's colour, 5 mm down the jack, and a dark relief round the wire. | `table.jacks`; `plugPieces` |
 

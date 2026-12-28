@@ -99,11 +99,12 @@ function isReference(instance: Instance): boolean {
 
 /**
  * The parts whose minus can be a board's 0 V, when nothing on it is at 0 V by
- * itself: its batteries, or the sources on carriers where there is no battery
- * and no generator, whose own ground is one.
+ * itself: its batteries, else its bench supplies, else the sources on carriers
+ * where there is no generator, whose own ground is one.
  */
 export function referenceSources(instances: readonly Instance[]): Instance[] {
-	const kinds = instances.some((part) => part.kind === 'generator') ? ['battery'] : ['battery', 'vsource', 'isource'];
+	const own = ['battery', 'psu'];
+	const kinds = instances.some((part) => part.kind === 'generator') ? own : [...own, 'vsource', 'isource'];
 	const kind = kinds.find((one) => instances.some((part) => part.kind === one));
 	return instances.filter((part) => part.kind === kind);
 }
