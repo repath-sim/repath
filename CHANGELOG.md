@@ -27,6 +27,8 @@ That could be the middle of a byte, and it showed a wrong one.
   before as **not read**. A line that never idles is read at once, with **may be
   out of step**.
 
+([#250](https://github.com/repath-sim/repath/pull/250))
+
 ### 28 December 2026 — A part you have not wired yet no longer stops the run
 
 **Set a part down beside a circuit and the circuit runs as before.** A capacitor
