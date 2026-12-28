@@ -42,7 +42,7 @@ import {
 import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } from '../schematic/nets';
 import { CONNECTIONS } from './convertible';
 import { footprintOf } from './footprints';
-import { LOWERED_GROUND, lowerBreadboard, type Breadboard } from './lower';
+import { LOWERED_GROUND, NO_SUPPLY, lowerBreadboard, type Breadboard } from './lower';
 import { holderShape, lookOf } from './modules';
 import { layOut } from './place';
 
@@ -167,9 +167,24 @@ function flatten(schematic: Schematic) {
 	const unfolded = unfoldBlocks(schematic);
 	const id = (old: string) => old.replaceAll('/', '_');
 	const flat: Schematic = { ...unfolded.schematic, instances: unfolded.schematic.instances.map((i) => ({ ...i, id: id(i.id) })) };
+	// Found before the ids lose their `/`: it is what keeps a block's labels to itself.
+	const found = buildConnectivity(unfolded.schematic, unfolded.ties);
+	const byId = new Map(flat.instances.map((i) => [i.id, i]));
+	const netOfPin = new Map<string, number>();
+	for (const part of unfolded.schematic.instances) {
+		for (const { name } of definitionFor(part).pins) {
+			const net = found.netOfPin.get(pinKey(part.id, name));
+			if (net !== undefined) netOfPin.set(pinKey(id(part.id), name), net);
+		}
+	}
+	const connectivity: Connectivity = {
+		...found,
+		netOfPin,
+		nets: found.nets.map((net) => ({ ...net, pins: net.pins.map((ref) => ({ ...ref, instance: byId.get(id(ref.instance.id))! })) }))
+	};
 	return {
 		drawing: flat,
-		connectivity: buildConnectivity(flat, unfolded.ties),
+		connectivity,
 		cycles: unfolded.cycles,
 		/** A probe of the drawing, on the sheet. */
 		handle: (probe: string) => mapProbePins(probe, (part, pin) => probePin(id(part), pin))
@@ -189,6 +204,8 @@ interface Translation {
 	nets: Map<string, string>;
 	/** Where each pin of the drawing that has a pin on the board went, by `pinKey`. */
 	pins: Map<string, { part: string; pin: string }>;
+	/** The net of each supply symbol that is a board's pin now, by `pinKey`. */
+	absorbed: Map<string, string>;
 	/** The supply nets, the one for the red rail first. */
 	supplies: string[];
 	renamed: Map<string, string>;
@@ -209,6 +226,8 @@ function generatorFor(source: Instance, othersSweep: boolean): Record<string, nu
 	// A generator always drives a sweep, with 1 V: a source that does not is one only where no other does.
 	if (ac !== 1 && (ac !== 0 || othersSweep)) return null;
 	const set = { ...defaultParams('generator'), frequency: number('frequency', 1000), load: 'hiz' };
+	// It goes no slower than a microhertz.
+	if (waveform !== 'dc' && !(set.frequency >= 1e-6)) return null;
 	if (waveform === 'dc') return Math.abs(value) <= 10 ? { ...set, waveform: 'sine', amplitude: 0, offset: value } : null;
 	if (waveform === 'sine') {
 		if (value < 0 || number('phase', 0) % 360 !== 0 || Math.abs(offset) + value > 10) return null;
@@ -251,6 +270,8 @@ function translate({ drawing, connectivity }: Flat): Translation {
 		merged.add(part.id);
 		if (net !== find(rail)) same.set(net, find(rail));
 	}
+
+	const absorbed = new Map([...merged].map((id) => [pinKey(id, 'v'), netOf(parts.find((p) => p.id === id)!, 'v')]));
 
 	const instances: Instance[] = [];
 	const nets = new Map<string, string>();
@@ -440,7 +461,10 @@ function translate({ drawing, connectivity }: Flat): Translation {
 	if (!grounded && cells.length > 0 && [...nets.values()].includes(ZERO)) {
 		changes.push(later('0 V is now at the minus of {name}.', { name: cells[0].name }));
 	}
-	return { instances, nets, pins, supplies, renamed, changes, held, grounded };
+	// A drawing with a ground and no source: the board has nothing to be 0 V until one is added.
+	const referenced = cells.length > 0 || instances.some((part) => definitionFor(part).pins.some((pin) => pin.reference));
+	if (!referenced && [...nets.values()].includes(ZERO)) changes.push(NO_SUPPLY);
+	return { instances, nets, pins, absorbed, supplies, renamed, changes, held, grounded };
 }
 
 /** Why there is no board, naming what has no real part to stand for it yet. */
@@ -470,18 +494,22 @@ function pinOn(instances: readonly Instance[], nets: ReadonlyMap<string, string>
 
 /** The drawing's probes, symbols first as the scope lists them, on the board's pins. */
 function probesOn({ drawing, connectivity, handle }: Flat, translation: Translation, probes: readonly string[]): string[] {
-	const { instances, nets, pins } = translation;
+	const { instances, nets, pins, absorbed } = translation;
 	// A probe on a symbol or on a block's box, which the board has not: the net, on a part of it.
 	const symbols = new Set(drawing.instances.filter((i) => !isPart(drawing, i)).map((i) => i.id));
 	const move = (id: string, pin: string): string | null => {
 		const to = pins.get(pinKey(id, pin));
 		if (to) return probePin(to.part, to.pin);
+		const rail = absorbed.get(pinKey(id, pin));
+		if (rail !== undefined) return pinOn(instances, nets, rail);
 		if (!symbols.has(id)) return null;
 		const index = connectivity.netOfPin.get(pinKey(id, pin));
 		if (index === undefined || connectivity.nets[index].isGround) return null;
 		for (const ref of connectivity.nets[index].pins) {
 			const there = pins.get(pinKey(ref.instance.id, ref.pin.name));
 			if (there) return pinOn(instances, nets, nets.get(pinKey(there.part, there.pin))!);
+			const held = absorbed.get(pinKey(ref.instance.id, ref.pin.name));
+			if (held !== undefined) return pinOn(instances, nets, held);
 		}
 		return null;
 	};

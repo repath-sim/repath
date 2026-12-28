@@ -1000,16 +1000,27 @@ function layOnto(input: PlaceInput, count: number, start: number): Layout | { un
 		return true;
 	}
 
-	/** A strip for a net that is in sockets only, to meet in. */
+	/** Strips for a net that is in sockets only, to meet in: one for five of them, else several joined in a row. */
 	function hub(net: string, sockets: number): boolean {
+		// Each strip past the first costs a hole at both ends of the jumper to it.
+		const needed = sockets <= 5 ? 1 : Math.ceil((sockets - 2) / 3);
+		const strips: string[] = [];
 		for (let board = 0; board < count; board++) {
 			for (let col = Math.max(start, state.frontier[board] + 2); col <= COLUMNS; col++) {
 				const strip = `${board}/${col} a-e`;
 				if (state.stripNet.has(strip) || freeIn(state, strip, new Set(), new Set()).length < Math.min(5, sockets)) continue;
 				state.stripNet.set(strip, net);
-				state.linked.set(net, [strip]);
+				if (strips.length > 0) {
+					const link = bestLink(state, freeIn(state, strips.at(-1)!, new Set(), new Set()), [strip], new Set());
+					if (!link) return false;
+					lay(net, link);
+				}
+				strips.push(strip);
 				state.frontier[board] = col;
-				return true;
+				if (strips.length === needed) {
+					state.linked.set(net, strips);
+					return true;
+				}
 			}
 		}
 		return false;

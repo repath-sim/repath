@@ -176,11 +176,17 @@ export function newBreadboardAndReport(app: App): void {
 	toasts.show(refused ?? t('New breadboard. Ctrl+Z to undo.'));
 }
 
+let loading = false;
+
 /**
  * Put a breadboard made of the drawing in its place, as one step. The placing
  * is loaded when first asked for. A refusal names parts, so it stays on screen.
  */
 export async function makeBreadboardAndReport(app: App): Promise<void> {
+	if (loading) return;
+	loading = true;
+	// What was asked is of this drawing, not of one that arrives while the code loads.
+	const asked = app.arrivals;
 	let placer: typeof import('$lib/breadboard/from-schematic');
 	try {
 		placer = await import('$lib/breadboard/from-schematic');
@@ -189,7 +195,10 @@ export async function makeBreadboardAndReport(app: App): Promise<void> {
 			reason: cause instanceof Error ? cause.message : String(cause)
 		});
 		return;
+	} finally {
+		loading = false;
 	}
+	if (app.arrivals !== asked) return;
 	const made = app.makeBreadboard(placer.boardFromSchematic);
 	if ('refused' in made) app.notice = made.refused;
 	else toasts.show(say(sentences([later('Made a breadboard.'), ...made.changes, later('Ctrl+Z to undo.')])));

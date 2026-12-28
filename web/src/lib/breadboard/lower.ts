@@ -208,9 +208,11 @@ export function compileBreadboard(
 ): CompiledBreadboard {
 	const lowered = lowerBreadboard(schematic, breadboard);
 	const compiled = compileSchematic(lowered.schematic, temperature, seed, family, lowered.ties, heard);
-	const at = compiled.errors.indexOf(NO_GROUND);
-	if (at >= 0) compiled.errors[at] = NO_SUPPLY;
-	return { lowered, compiled, holeNet: holeNet(lowered, compiled.connectivity) };
+	// A copy: the compile keeps its result, and a drawing of the same parts is told of its ground.
+	const said = compiled.errors.includes(NO_GROUND)
+		? { ...compiled, errors: compiled.errors.map((error) => (error === NO_GROUND ? NO_SUPPLY : error)) }
+		: compiled;
+	return { lowered, compiled: said, holeNet: holeNet(lowered, compiled.connectivity) };
 }
 
 /**
