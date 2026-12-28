@@ -21,6 +21,10 @@ export function boxText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string[
 			return ['STOP', 'P'];
 		case 'partial':
 			return ['?', '!'];
+		case 'unread':
+			return [t('not read'), '…'];
+		case 'unsure':
+			return ['?'];
 		case 'break':
 			return ['BREAK', '!'];
 		case 'address': {
@@ -63,6 +67,10 @@ export function listText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string
 			return null;
 		case 'partial':
 			return fault;
+		case 'unread':
+			return t('not read');
+		case 'unsure':
+			return t('may be out of step');
 		case 'break':
 			return `BREAK, ${fault}`;
 		case 'address':

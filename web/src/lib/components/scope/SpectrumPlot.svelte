@@ -38,8 +38,8 @@
 		/** Whether that stretch is a whole number of periods. */
 		whole: boolean;
 		colour: string;
-		/** The trace's unit: a voltage or a current. */
-		unit: 'V' | 'A';
+		/** The trace's unit: a voltage, a current, or what a math channel makes of them. */
+		unit: string;
 		/** The analog traces the spectrum can be of, by their place in the scope's list. */
 		sources: Array<{ value: string; label: string }>;
 	};
@@ -71,10 +71,15 @@
 					{ value: 'db', label: 'dBV', description: t('dB re 1 V peak') },
 					{ value: 'linear', label: 'V', description: t('Peak volts') }
 				]
-			: [
-					{ value: 'db', label: 'dBA', description: t('dB re 1 A peak') },
-					{ value: 'linear', label: 'A', description: t('Peak amperes') }
-				]
+			: unit === 'A'
+				? [
+						{ value: 'db', label: 'dBA', description: t('dB re 1 A peak') },
+						{ value: 'linear', label: 'A', description: t('Peak amperes') }
+					]
+				: [
+						{ value: 'db', label: `dB${unit}`, description: t('dB re 1 {unit} peak', { unit }) },
+						{ value: 'linear', label: unit, description: t('Peak {unit}', { unit }) }
+					]
 	);
 	const axisItems = $derived([
 		{ value: 'log', label: t('log f'), description: t('Logarithmic frequency axis') },

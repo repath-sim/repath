@@ -3,14 +3,14 @@
  * opens a board in 3D downloads none of it, and nobody downloads a language
  * they do not read.
  *
- * Five things, read off `build/` after `vite build`:
+ * Six things, read off `build/` after `vite build`:
  *
  * 1. No file loaded on a first visit holds three.js. A first visit loads the
  *    entry, every route node but the embed's, and whatever those import
  *    statically.
  * 2. What the 3D board adds, three.js included, is within its budget.
  * 3. An embed (`/embed`), which is a page inside somebody else's, is within
- *    its own, and holds no three.js either.
+ *    its own, and holds no three.js either. So is a first visit.
  * 4. No file loaded on a first visit holds a language, and each language is a
  *    file of its own.
  * 5. An embed fetches the scope only when it has something to plot, and the
@@ -27,7 +27,9 @@ import { gzipSync } from 'node:zlib';
 /** The most the 3D board may add to a visit that opens one, gzipped, in bytes. */
 const BUDGET = 200_000;
 /** The most scripts an embed may load, gzipped, in bytes. */
-const EMBED_BUDGET = 300_000;
+const EMBED_BUDGET = 285_000;
+/** The most scripts a first visit to the editor may load, gzipped, in bytes. */
+const FIRST_BUDGET = 460_000;
 /** An attribute only the embed's page has, which is how its node is told from the others. */
 const EMBED_MARK = 'data-embed';
 /** What an embed's first download must not hold, each by a mark only it has. */
@@ -98,7 +100,12 @@ for (const file of marked) {
 const reaches = [...sources.keys()].filter((file) => marked.some((mark) => closure([file]).has(mark)));
 const added = [...closure(reaches)].filter((file) => !first.has(file));
 const size = added.reduce((sum, file) => sum + gzipped(file), 0);
-console.log(`first visit: ${kB([...first].reduce((sum, file) => sum + gzipped(file), 0))} gzipped in ${first.size} scripts`);
+const firstSize = [...first].reduce((sum, file) => sum + gzipped(file), 0);
+console.log(`first visit: ${kB(firstSize)} gzipped in ${first.size} scripts (budget ${kB(FIRST_BUDGET)})`);
+if (firstSize > FIRST_BUDGET) {
+	console.error(`a first visit is over its budget by ${kB(firstSize - FIRST_BUDGET)}`);
+	failed = true;
+}
 console.log(`3D board: ${kB(size)} gzipped in ${added.length} scripts (budget ${kB(BUDGET)})`);
 if (size > BUDGET) {
 	console.error(`the 3D board is over its budget by ${kB(size - BUDGET)}`);

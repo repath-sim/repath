@@ -14,8 +14,10 @@ import { parseDocument, serializeDocument, toDocument, type CircuitSettings, typ
 import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from '$lib/open';
 import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
+import '$lib/schematic/every-board';
 import { chipOf, definitionFor, definitionOf, netNameOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
+import { placeSchematic } from '$lib/schematic/place';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
 import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
 import {
@@ -38,6 +40,8 @@ import { GROUND, nameFault, partId, unnamed, wire, type PartIntent, type Wired }
 
 /** More parts than anyone draws, and few enough to lay out and check at once. */
 export const PART_LIMIT = 500;
+/** Far over it: a file from the app may hold more than is written here, but not this many. */
+export const FAR_OVER = 2 * PART_LIMIT;
 
 /** Something to look at in a circuit that was nevertheless written. */
 export interface Check {
@@ -78,6 +82,24 @@ export function hearing({ opened, settings }: Circuit, heard: ReadonlySet<string
 	return breadboard
 		? compileBreadboard(schematic, breadboard, kelvin, settings.sample, settings.logicFamily, heard).compiled
 		: compileSchematic(schematic, kelvin, settings.sample, settings.logicFamily, [], heard);
+}
+
+/**
+ * For a server, before any work on a file: what is said of a circuit grows with
+ * it, and of thousands of parts it is megabytes that an agent has to read.
+ */
+export function refuseFarOver(text: string): void {
+	let serial = 0;
+	let held: number;
+	try {
+		held = openCircuit(parseDocument(text), () => `r${++serial}`).schematic.instances.filter((instance) => !isSymbol(instance.kind)).length;
+	} catch {
+		// What is wrong with it is for `readCircuit` to say.
+		return;
+	}
+	if (held > FAR_OVER) {
+		refuse({ code: 'too_large', at: 'file', message: `This file has ${held} parts, too many to answer about: ${FAR_OVER} is the most here. Open it in the app.` });
+	}
 }
 
 /** Read a document's text. Throws a `Refusal` when it is not a circuit this can open. */
@@ -511,7 +533,7 @@ export function editCircuit(circuit: Circuit, patch: Patch, { redraw = false }: 
 		return { text, notes: [...lonely(wired!.nets), ...namesLost(wired!, readCircuit(text)), ...toBuild(parts)] };
 	}
 	const drawing = opened.schematic;
-	if (!redraw && !(was && shape(draw(was)) === shape(drawing))) {
+	if (!redraw && !(was && (shape(draw(was)) === shape(drawing) || shape(draw(was, true)) === shape(drawing)))) {
 		refuse({
 			code: 'laid_out_by_hand',
 			message:
@@ -905,8 +927,12 @@ function namesLost(wired: Wired, { nets }: Circuit): Check[] {
 
 // -- drawing ----------------------------------------------------------------
 
-/** Lay out a schematic. Deterministic, so a drawing can be known for one of these. */
-function draw(wired: Wired): Schematic {
+/**
+ * Lay out a schematic. Deterministic, so a drawing can be known for one of
+ * these. `rows` is the layout of boards and modules, and of drawings made before
+ * parts were placed by what they join.
+ */
+function draw(wired: Wired, rows = false): Schematic {
 	const schematic: Schematic = { instances: wired.instances, wires: [] };
 	const { connectivity, names } = wired;
 	const net = (part: Instance, pin: string) => connectivity.netOfPin.get(pinKey(part.id, pin)) ?? -1;
@@ -921,7 +947,8 @@ function draw(wired: Wired): Schematic {
 			)
 			.map((part) => part.id)
 	);
-	const drawn = arrangeSchematic(schematic, connectivity, { names, supplies });
+	const placed = rows ? null : placeSchematic(schematic, connectivity, { names, supplies });
+	const drawn = placed ?? arrangeSchematic(schematic, connectivity, { names, supplies });
 	const wrong = generatedMismatch(schematic, drawn, connectivity);
 	if (wrong) throw new Error(`The drawing does not match the description. ${wrong}`);
 

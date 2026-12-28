@@ -259,12 +259,14 @@ export const footprintFor = (part: Pick<Instance, 'kind' | 'params'>): Footprint
 
 /**
  * The case a part is drawn in and takes room as, where its kind does not say
- * it: `to92`, or `regulator` for a TO-220. A transistor with a metal tab is in
- * the second, and a 78L05 in the first.
+ * it: `to92`, `regulator` for a TO-220, or `sot223` for one of those soldered
+ * to a board with three pins. A transistor with a metal tab is in the second, a
+ * 78L05 in the first and an AMS1117 in the third.
  */
 export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 	const { kind, params } = part;
 	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
+	if (kind === 'regulator' && String(params.part).startsWith('AMS1117')) return 'sot223';
 	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';
 	return kind;
 }
@@ -273,11 +275,15 @@ export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 export const to92Print = (part: Pick<Instance, 'kind' | 'params'>): string =>
 	part.kind === 'temperature' || part.kind === 'regulator' || numberedTransistor(part) ? String(part.params.part) : part.kind.toUpperCase();
 
-/** What a TO-220 has on its face: its number, and by each leg from the left what it is. */
-export function to220Print(part: Pick<Instance, 'kind' | 'params'>): { name: string; legs: string[] } {
+/** The lines on the flat face of a TO-92, where it is seen upright: a DS18B20 has its maker over its number. */
+export const to92Lines = (part: Pick<Instance, 'kind' | 'params'>): string[] => (part.kind === 'ds18b20' ? ['DALLAS', '18B20'] : [to92Print(part)]);
+
+/** What a TO-220 or a SOT-223 has on its face: its number, the voltage after it if it says one, and by each leg from the left what it is. */
+export function to220Print(part: Pick<Instance, 'kind' | 'params'>): { name: string; volts?: string; legs: string[] } {
 	const name = String(part.params.part);
 	// A voltage after a dash is what it is called and not what is printed large.
-	return { name: name.split('-')[0], legs: part.kind === 'regulator' ? regulatorPrint(name) : numberedTransistor(part)!.legs.map((pin) => pin[0].toUpperCase()) };
+	const [number, volts] = name.split('-');
+	return { name: number, volts, legs: part.kind === 'regulator' ? regulatorPrint(name) : numberedTransistor(part)!.legs.map((pin) => pin[0].toUpperCase()) };
 }
 
 /** A leg as it is called: its name, and for one that is numbered what it is, `1 (IN)`. */

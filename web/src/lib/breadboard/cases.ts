@@ -34,6 +34,11 @@ export const FUSE = { length: 22.5, width: 9.6, height: 11.5, base: 3, wall: 0.8
 export const FILM = { radius: 5, off: 2.5, clear: 0.5, body: 6, stack: 7.4, plate: 3.4, height: 11, shaft: 0.8, head: 1.25, slot: { width: 0.6, depth: 0.7 } };
 /** A TO-220 on its legs: its plastic in front of a steel tab, which is taller. */
 export const TO220 = { width: 10.16, front: 2, back: -2.5, tab: 1.3, clear: 3.6, plastic: 9.1, height: 15.2, hole: 1.8 };
+/**
+ * A SOT-223 on a circuit board that stands on three pins, its face to the front as a TO-220's is. The board
+ * is behind the line of its pins, which are soldered up its face; the chip's own legs come down to them.
+ */
+export const SOT223 = { board: { width: 9, back: -1.52, face: -0.32, height: 13.8 }, strip: 3.81, pin: 4.6, body: { width: 6.5, front: 1.3, from: 7.5, to: 11 }, lead: { apart: 2.3, wide: 0.7, foot: 6.3 }, tab: { wide: 3, to: 12.7 } };
 /** A photoresistor, as Senba's GL5528: a disc with two flat sides, on wires 3 mm apart. */
 export const LDR = { radius: 2.55, flat: 2.15, clear: 3, thick: 2.1, legs: 3, track: { reach: 1.75, step: 0.5, half: 1.15 } };
 /** A bead of epoxy on two wires, as an MF52. */
@@ -100,6 +105,11 @@ const CASES: Readonly<Record<string, Case>> = {
 	fuse: { outlines: [oblong(FUSE.length, FUSE.width)], from: 0, to: FUSE.height },
 	varcap: { outlines: [ring(FILM.radius, { x: 0, y: FILM.off })], from: FILM.clear, to: FILM.height },
 	regulator: { outlines: [block(-TO220.width / 2, TO220.back, TO220.width / 2, TO220.front)], from: TO220.clear, to: TO220.clear + TO220.height },
+	sot223: {
+		outlines: [block(-SOT223.board.width / 2, SOT223.board.back, SOT223.board.width / 2, SOT223.board.face), block(-SOT223.strip, SOT223.board.face, SOT223.strip, SOT223.body.front)],
+		from: 0,
+		to: SOT223.board.height
+	},
 	transformer: { outlines: [oblong(EI14.iron.length, EI14.iron.depth), oblong(EI14.bobbin.length, EI14.bobbin.depth)], from: EI14.clear, to: EI14.clear + EI14.iron.height }
 };
 
@@ -254,6 +264,17 @@ export function caseMarks(instance: Instance, state: CaseState = atRest(instance
 				fill(block(-half, front, half, TO220.front), BOARD_COLOURS.chip),
 				{ shape: 'text', at: { x: 0, y: -0.45 }, text: name, size: 1.2, colour: BOARD_COLOURS.silk },
 				...legs.map((text, i): Mark => ({ shape: 'text', at: { x: (i - 1) * 2.54, y: 1.2 }, text, size: 0.9, colour: BOARD_COLOURS.silk }))
+			];
+		}
+		case 'sot223': {
+			const { board, strip, body } = SOT223;
+			const half = board.width / 2;
+			const { name, legs } = to220Print(instance);
+			return [
+				fill(block(-half, board.back, half, board.face), BOARD_COLOURS.carrier),
+				fill(block(-strip, board.face, strip, body.front), BOARD_COLOURS.chip),
+				{ shape: 'text', at: { x: 0, y: -0.9 }, text: name, size: 1.1, colour: BOARD_COLOURS.silk },
+				...legs.map((text, i): Mark => ({ shape: 'text', at: { x: (i - 1) * 2.54, y: 0.5 }, text, size: 0.8, colour: BOARD_COLOURS.silk }))
 			];
 		}
 		case 'transformer':

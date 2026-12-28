@@ -131,6 +131,8 @@ function exponent(value: number, digits: number): string {
 
 /** Format with a unit, e.g. `formatWithUnit(4700, 'Ω')` → `4.7 kΩ`. */
 export function formatWithUnit(value: number, unit: string, digits = 4): string {
+	// A prefix on a squared unit reads as squared with it: 1 mV² is not a thousandth of a V².
+	if (unit.endsWith('²')) return `${Number(value.toPrecision(digits))} ${unit}`;
 	const text = formatValue(value, digits);
 	const match = /^(.*?)([fpnµmkMGT])?$/.exec(text);
 	const prefix = match?.[2] ?? '';

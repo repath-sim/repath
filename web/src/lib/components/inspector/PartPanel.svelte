@@ -4,7 +4,7 @@
 	import Message from '$lib/i18n/Message.svelte';
 	import { partName } from '$lib/parts/library';
 	import { Button, Disclosure } from '$lib/ui';
-	import { mcuBlock } from '$lib/schematic/chips';
+	import { mcuBlock } from '$lib/schematic/chip-kinds';
 	import { ledRating } from '$lib/schematic/led';
 	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { pinKey } from '$lib/schematic/nets';
