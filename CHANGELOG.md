@@ -15,7 +15,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
-## Unreleased
+## 0.8.0 — 28 December 2026
 
 ### 28 December 2026 — Type a number, get that part
 
