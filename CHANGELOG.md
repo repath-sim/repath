@@ -38,6 +38,14 @@ and the LCD and OLED modules answer on PB0 and PB2 whether the USI or the
 program moves them. What a program uses that is not simulated is said.
 ([#258](https://github.com/repath-sim/repath/pull/258))
 
+### 28 December 2026 — A condition on a busy line no longer stalls the run
+
+A breakpoint condition such as `i == 100`, `count > limit` or `D2`, on a line
+that runs thousands of times a second, is now checked by the engine itself, and
+the run goes on at speed until it holds. It made the run some 600 times slower.
+A condition with a sum or `&&`, on a local variable, or with a hit number is
+still checked stop by stop, and the panel says when that slows the run.
+
 ### 28 December 2026 — A serial plotter
 
 **Plot**, beside a board's serial monitor, draws the numbers the sketch prints as
