@@ -35,7 +35,6 @@ chip also shows each peripheral register bit by bit, its RAM and EEPROM in hex,
 and how much RAM the stack and the heap have taken. A check on a line that runs
 very often slows the run, and the panel says so. ([#242](https://github.com/repath-sim/repath/pull/242))
 
-
 ### 28 December 2026 — Parts by their number
 
 **Pick the transistor you have in your hand.** An NPN can be a 2N2222, 2N3904,
