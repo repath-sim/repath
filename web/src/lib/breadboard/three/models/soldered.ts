@@ -9,6 +9,7 @@
 
 import type { Vec2 } from '../../../canvas/geometry';
 import { BOARD_COLOURS } from '../../colours';
+import type { Cable } from '../../modules';
 import { INKS } from '../inks';
 import { label } from '../labels';
 import { slab, turnTo, type Piece, type PieceMaterial, type Quat } from '../pieces';
@@ -340,4 +341,30 @@ export function diagonalChip(x: number, z: number, half: number, reach: number, 
 		},
 		...legs
 	]);
+}
+
+/** Points along one of a module's wires. */
+const CABLE_STEPS = 16;
+
+/**
+ * A module's own wire: round and in its plastic, over the way the flat view
+ * draws it, at one height where it leaves and another where it arrives. In
+ * between it hangs down towards `sag`.
+ */
+export function cable(name: string, way: Cable, from: number, to: number, sag: number, radius: number, colour: string): Standing {
+	const path = Array.from({ length: CABLE_STEPS + 1 }, (_, i): [number, number, number] => {
+		const t = i / CABLE_STEPS;
+		const mix = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+		const [x, z] = [0, 1].map((k) => way.reduce((sum, point, j) => sum + point[k] * mix[j], 0));
+		const along = from + (to - from) * t;
+		return [x, along + (Math.min(sag, along) - along) * 4 * t * (1 - t), z];
+	});
+	const [xs, heights, zs] = [0, 1, 2].map((k) => path.map((p) => p[k]));
+	return {
+		name,
+		box: [Math.min(...xs) - radius, Math.min(...zs) - radius, Math.max(...xs) + radius, Math.max(...zs) + radius],
+		from: Math.min(...heights) - radius,
+		to: Math.max(...heights) + radius,
+		pieces: [{ shape: 'tube', geometry: { path, radius, sides: 8 }, at: { position: [0, 0, 0] }, material: 'plastic', colour }]
+	};
 }
