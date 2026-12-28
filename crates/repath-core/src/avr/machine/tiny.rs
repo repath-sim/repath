@@ -3,11 +3,25 @@
 //! machine's; only the map differs, and all of it is below 0x60.
 //!
 //! The addresses are of the data space, the datasheet's (Atmel-2586) I/O
-//! addresses plus 0x20. Timer1, the converter and the USI are not here yet:
-//! their registers hold what is written to them and nothing more.
+//! addresses plus 0x20. The converter and the USI are not here yet: their
+//! registers hold what is written to them and nothing more.
 
-use super::{Bits, Chip, MCUCR, MCUSR, Machine, OCFA, SPH, SPL, SREG, Source, TOV, WDRF};
+use super::{
+    Bits, Chip, MCUCR, MCUSR, Machine, OCF1A, OCF1B, OCFA, SPH, SPL, SREG, Source, TOV, TOV1,
+    Timer1, WDRF,
+};
+use crate::avr::timer1::FLAGS;
 
+const DTPS1: u8 = 0x43;
+const DT1B: u8 = 0x44;
+const DT1A: u8 = 0x45;
+const PLLCSR: u8 = 0x47;
+const OCR1B: u8 = 0x4B;
+const GTCCR: u8 = 0x4C;
+const OCR1C: u8 = 0x4D;
+const OCR1A: u8 = 0x4E;
+const TCNT1: u8 = 0x4F;
+const TCCR1: u8 = 0x50;
 const DIDR0: u8 = 0x34;
 const PCMSK: u8 = 0x35;
 const PINB: u8 = 0x36;
@@ -40,6 +54,12 @@ fn timer0(bits: u8) -> u8 {
 }
 
 impl<C: Chip> Machine<C> {
+    fn timer1(&mut self) -> &mut Timer1 {
+        let cycle = self.cycle;
+        self.timer1.sync(cycle);
+        &mut self.timer1
+    }
+
     pub(super) fn read_tiny(&mut self, a: u8) -> u8 {
         match a {
             PINB => self.read_pins(0),
@@ -57,8 +77,15 @@ impl<C: Chip> Machine<C> {
             TCNT0 => self.timer(0).count() as u8,
             OCR0A => self.timers[0].compare_value(0) as u8,
             OCR0B => self.timers[0].compare_value(1) as u8,
-            TIFR => shared(self.timer(0).flags()),
-            TIMSK => shared(self.timers[0].mask()),
+            TIFR => shared(self.timer(0).flags()) | self.timer1().flags(),
+            TIMSK => shared(self.timers[0].mask()) | self.timer1.mask(),
+            TCCR1 => self.timer1.control(),
+            GTCCR => self.timer1.general_control(),
+            TCNT1 => self.timer1().count(),
+            OCR1A => self.timer1.compare(0),
+            OCR1B => self.timer1.compare(1),
+            OCR1C => self.timer1.top(),
+            PLLCSR => self.timer1.pll(self.cycle),
             GIFR => (self.eifr & 1) << 6 | (self.pcifr & 1) << 5,
             GIMSK => (self.eimsk & 1) << 6 | (self.pcicr & 1) << 5,
             MCUSR => self.mcusr,
@@ -93,8 +120,27 @@ impl<C: Chip> Machine<C> {
             TCNT0 => self.timer(0).set_count(u16::from(v)),
             OCR0A => self.timer(0).set_compare_value(0, u16::from(v)),
             OCR0B => self.timer(0).set_compare_value(1, u16::from(v)),
-            TIFR => self.timer(0).clear_flags(timer0(v)),
-            TIMSK => self.timers[0].set_mask(timer0(v)),
+            TIFR => {
+                self.timer(0).clear_flags(timer0(v));
+                self.timer1().clear_flags(v & FLAGS);
+            }
+            TIMSK => {
+                self.timers[0].set_mask(timer0(v));
+                self.timer1().set_mask(v);
+            }
+            TCCR1 => self.timer1().set_control(v),
+            GTCCR => self.timer1().set_general_control(v),
+            TCNT1 => self.timer1().set_count(v),
+            OCR1A => self.timer1().set_compare(0, v),
+            OCR1B => self.timer1().set_compare(1, v),
+            OCR1C => self.timer1().set_top(v),
+            DTPS1 => self.timer1().set_dead_prescaler(v),
+            DT1A => self.timer1().set_dead_time(0, v),
+            DT1B => self.timer1().set_dead_time(1, v),
+            PLLCSR => {
+                let cycle = self.cycle;
+                self.timer1().set_pll(v, cycle);
+            }
             GIFR => {
                 self.eifr &= !(v >> 6 & 1);
                 self.pcifr &= !(v >> 5 & 1);
@@ -129,12 +175,21 @@ impl<C: Chip> Machine<C> {
         if self.pcifr & self.pcicr != 0 {
             return Some(Source::PinChange(0));
         }
+        let second = self.timer1.pending();
+        for flag in [OCF1A, TOV1] {
+            if second & flag != 0 {
+                return Some(Source::Timer(1, flag));
+            }
+        }
         let timer = self.timers[0].pending();
         if timer & TOV != 0 {
             return Some(Source::Timer(0, TOV));
         }
         if self.eeprom.interrupt() {
             return Some(Source::Eeprom);
+        }
+        if second & OCF1B != 0 {
+            return Some(Source::Timer(1, OCF1B));
         }
         for compare in [OCFA, OCFA << 1] {
             if timer & compare != 0 {

@@ -16,6 +16,7 @@ use std::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, IndexMut, Not};
 use super::adc::Inputs;
 use super::machine::Usart;
 use super::timer::{ICF, OCFA, TOV, Timer};
+use super::timer1::{OCF1A, TOV1};
 
 /// One bit for each port pin of a chip, pin `port * 8 + bit`.
 pub trait Bits:
@@ -340,9 +341,13 @@ impl Chip for Attiny85 {
             Source::External(_) => v.external,
             Source::PinChange(_) => v.pin_change,
             Source::Watchdog => v.watchdog,
-            Source::Timer(_, TOV) => 5,
-            Source::Timer(_, OCFA) => 10,
-            Source::Timer(_, _) => 11,
+            Source::Timer(0, TOV) => 5,
+            Source::Timer(0, OCFA) => 10,
+            Source::Timer(0, _) => 11,
+            // Timer1's, by their bits of TIFR.
+            Source::Timer(_, OCF1A) => 3,
+            Source::Timer(_, TOV1) => 4,
+            Source::Timer(_, _) => 9,
             Source::Adc => v.adc,
             Source::Eeprom => v.eeprom,
             // It has no SPI, USART or TWI to ask.

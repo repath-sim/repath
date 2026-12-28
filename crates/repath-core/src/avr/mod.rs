@@ -71,6 +71,7 @@ mod machine;
 mod receiver;
 mod spi;
 mod timer;
+mod timer1;
 mod twi;
 mod usb_serial;
 mod watchdog;

@@ -10,6 +10,15 @@ type Tiny = Machine<Attiny85>;
 
 // I/O addresses, as `in`, `out`, `sbi` and `cbi` take them. The data space has
 // them 0x20 higher.
+const DTPS1: u16 = 0x23;
+const DT1A: u16 = 0x25;
+const PLLCSR: u16 = 0x27;
+const OCR1B: u16 = 0x2B;
+const GTCCR: u16 = 0x2C;
+const OCR1C: u16 = 0x2D;
+const OCR1A: u16 = 0x2E;
+const TCNT1: u16 = 0x2F;
+const TCCR1: u16 = 0x30;
 const DIDR0: u16 = 0x14;
 const PCMSK: u16 = 0x15;
 const PINB: u16 = 0x16;
@@ -65,6 +74,27 @@ fn run(m: &mut Tiny, cycles: u64) {
             break;
         }
     }
+}
+
+/// How many of the next `cycles` each pin of port B is driven high.
+fn high_times(m: &mut Tiny, cycles: u64) -> [u64; 5] {
+    let watch = Watch { drive: 0x1F, pullup: 0 };
+    let mut high = [0u64; 5];
+    let (mut last, mut level) = (m.cycle, m.outputs().level);
+    let end = last + cycles;
+    while last < end {
+        // The cycle the pin changed, not where the instruction under way ends.
+        let now = match m.run(end, &watch) {
+            Stop::Changed(at) => at,
+            _ => m.cycle,
+        }
+        .min(end);
+        for (pin, time) in high.iter_mut().enumerate() {
+            *time += u64::from(level >> pin & 1) * (now - last);
+        }
+        (last, level) = (now, m.outputs().level);
+    }
+    high
 }
 
 /// The word address of the vector the program is in, having taken it.
@@ -246,24 +276,9 @@ fn oc0a_is_pb0_and_oc0b_is_pb1() {
     words.push(idle());
     let mut m = tiny(&words);
     run(&mut m, 512);
-    let watch = Watch { drive: 0x03, pullup: 0 };
-    let mut high = [0u64; 2];
-    let start = m.cycle;
-    let (mut last, mut level) = (start, m.outputs().level);
-    while last < start + 2560 {
-        // The cycle the pin changed, not where the instruction under way ends.
-        let now = match m.run(start + 2560, &watch) {
-            Stop::Changed(at) => at,
-            _ => m.cycle,
-        }
-        .min(start + 2560);
-        for (pin, time) in high.iter_mut().enumerate() {
-            *time += u64::from(level >> pin & 1) * (now - last);
-        }
-        (last, level) = (now, m.outputs().level);
-    }
     // Ten periods of 256: 65 and 193 counts of each high.
-    assert_eq!(high, [650, 1930]);
+    let high = high_times(&mut m, 2560);
+    assert_eq!(high[..2], [650, 1930]);
 }
 
 #[test]
@@ -321,4 +336,213 @@ fn a_watchdog_reset_leaves_wdrf_in_mcusr() {
     assert_eq!(m.outputs().driven, 0x01, "PORF");
     run(&mut m, 200_000);
     assert_eq!(m.outputs().driven, 0x09, "PORF and WDRF");
+}
+
+// ---------------------------------------------------------------------------
+// Timer1
+// ---------------------------------------------------------------------------
+
+/// `ldi` and `out` for each, and then a jump to itself.
+fn program(writes: &[(u16, u8)]) -> Tiny {
+    let mut words: Vec<u16> = writes.iter().flat_map(|&(at, v)| set(at, v)).collect();
+    words.push(idle());
+    tiny(&words)
+}
+
+/// The byte at an I/O address, read once the program has run for `cycles`.
+fn io(mut m: Tiny, cycles: u64, address: u16) -> u8 {
+    run(&mut m, cycles);
+    m.into_data()[usize::from(address) + 0x20]
+}
+
+#[test]
+fn timer1_has_a_prescaler_to_16384() {
+    for (select, divide) in [(1, 1), (3, 4), (8, 128), (15, 16_384)] {
+        let mut m = program(&[(TCCR1, select)]);
+        run(&mut m, 100_000);
+        // Started by the `out` at cycle 1: the edges before it do not count.
+        let expected = ((m.cycle / divide - 1 / divide) % 256) as u8;
+        assert_eq!(m.into_data()[usize::from(TCNT1) + 0x20], expected, "CS1 {select}");
+    }
+}
+
+#[test]
+fn ocr1c_clears_the_counter_under_ctc1_and_that_is_no_overflow() {
+    let setup = [(OCR1C, 9), (OCR1A, 5), (TCCR1, 0x81)];
+    for cycles in [100, 101, 1000, 1001] {
+        assert!(io(program(&setup), cycles, TCNT1) < 10);
+    }
+    assert_eq!(io(program(&setup), 1000, TIFR), 1 << 6 | 1 << 5, "OCF1A, and OCF1B at 0");
+}
+
+#[test]
+fn timer1s_matches_and_overflow_have_vectors_3_4_and_9() {
+    for (mask, taken) in [(1 << 6, 3), (1 << 2, 4), (1 << 5, 9)] {
+        let mut main = set(OCR1A, 100).to_vec();
+        main.extend(set(OCR1B, 50));
+        main.extend(set(TIMSK, mask));
+        main.extend(set(TCCR1, 0x01));
+        main.push(sei());
+        let mut m = vectored(&main);
+        run(&mut m, 400);
+        assert_eq!(vector(&m), taken, "TIMSK {mask:#04x}");
+    }
+}
+
+#[test]
+fn timer1s_compare_a_comes_before_timer0s_overflow() {
+    let mut main = set(OCR1A, 10).to_vec();
+    main.extend(set(TCCR0B, 0x01));
+    main.extend(set(TCCR1, 0x01));
+    main.extend([ldi(18, 200), dec(18), brne(-2)]);
+    main.extend(set(TIMSK, 1 << 6 | 1 << 1));
+    main.push(sei());
+    let mut m = vectored(&main);
+    run(&mut m, 1000);
+    assert_eq!(vector(&m), 3);
+}
+
+#[test]
+fn each_timer_clears_its_own_flags_in_the_tifr_they_share() {
+    // Every flag of both, then both stopped. TIFR is at I/O 0x38, past the 0x1F
+    // that SBI and CBI reach, so a store is all that can clear one.
+    let mut words = Vec::new();
+    for (at, v) in [(OCR0A, 1), (OCR0B, 2), (OCR1A, 3), (OCR1B, 4), (TCCR0B, 1), (TCCR1, 1)] {
+        words.extend(set(at, v));
+    }
+    words.extend([ldi(18, 200), dec(18), brne(-2)]);
+    words.extend(set(TCCR0B, 0));
+    words.extend(set(TCCR1, 0));
+    words.push(in_(20, TIFR));
+    // TOV1, then TOV0 by `sts`, then OCF0A, OCF1B.
+    words.extend(set(TIFR, 1 << 2));
+    words.push(in_(21, TIFR));
+    words.push(ldi(16, 1 << 1));
+    words.extend(sts(TIFR + 0x20, 16));
+    words.push(in_(22, TIFR));
+    words.extend(set(TIFR, 1 << 4));
+    words.push(in_(23, TIFR));
+    words.extend(set(TIFR, 1 << 5));
+    words.push(in_(24, TIFR));
+    words.push(idle());
+    let mut m = tiny(&words);
+    run(&mut m, 1000);
+    assert_eq!(m.into_data()[20..25], [0x7E, 0x7A, 0x78, 0x68, 0x48]);
+}
+
+/// Both channels in PWM with their complements, a period of 200 clocks.
+fn pwm(ocr1a: u8, ocr1b: u8, more: &[(u16, u8)]) -> Tiny {
+    let mut writes = vec![(DDRB, 0x1B), (OCR1C, 199), (OCR1A, ocr1a), (OCR1B, ocr1b)];
+    writes.extend_from_slice(more);
+    writes.extend([(GTCCR, 0x50), (TCCR1, 0x51)]);
+    program(&writes)
+}
+
+#[test]
+fn oc1a_and_oc1b_are_pb1_and_pb4_and_their_complements_pb0_and_pb3() {
+    let mut m = pwm(49, 149, &[]);
+    run(&mut m, 500);
+    // PB0 to PB4 over ten periods.
+    assert_eq!(high_times(&mut m, 2000), [1500, 500, 0, 500, 1500]);
+}
+
+#[test]
+fn a_compare_of_zero_or_of_ocr1c_holds_the_output() {
+    let mut m = pwm(0, 199, &[]);
+    run(&mut m, 500);
+    assert_eq!(high_times(&mut m, 2000), [2000, 0, 0, 0, 2000]);
+}
+
+#[test]
+fn com1x_of_2_leaves_the_complement_to_the_port() {
+    let mut m = program(&[(DDRB, 0x03), (OCR1C, 199), (OCR1A, 49), (TCCR1, 0x61)]);
+    run(&mut m, 500);
+    assert_eq!(high_times(&mut m, 2000)[..2], [0, 500]);
+    // And of 3 inverts it.
+    let mut inverted = program(&[(DDRB, 0x03), (OCR1C, 199), (OCR1A, 49), (TCCR1, 0x71)]);
+    run(&mut inverted, 500);
+    assert_eq!(high_times(&mut inverted, 2000)[..2], [0, 1500]);
+}
+
+#[test]
+fn a_dead_time_delays_each_outputs_rise() {
+    // DT1AH of 4 and DT1AL of 2 clocks, of the source and of an eighth of it.
+    // Over ten periods PB0, the complement, is high for 1500 cycles without it,
+    // and PB1 for 500.
+    for (prescaler, high) in [(0, [1480, 460]), (3, [1340, 180])] {
+        let mut m = pwm(49, 149, &[(DT1A, 0x42), (DTPS1, prescaler)]);
+        run(&mut m, 500);
+        assert_eq!(high_times(&mut m, 2000)[..2], high, "DTPS1 {prescaler}");
+    }
+}
+
+#[test]
+fn foc1a_toggles_pb1_and_reads_as_zero() {
+    let mut words = set(DDRB, 0x02).to_vec();
+    words.extend(set(TCCR1, 0x10));
+    words.extend(set(GTCCR, 0x04));
+    words.push(in_(20, GTCCR));
+    words.push(idle());
+    let mut m = tiny(&words);
+    run(&mut m, 40);
+    assert_eq!(m.outputs().level, 0x02);
+    assert_eq!(m.into_data()[20], 0);
+}
+
+#[test]
+fn pb1_carries_either_timers_output() {
+    // OC0B set by its strobe, OC1A cleared and connected.
+    let m = &mut program(&[(DDRB, 0x02), (TCCR1, 0x20), (TCCR0A, 0x30), (TCCR0B, 0x40)]);
+    run(m, 40);
+    assert_eq!(m.outputs().level, 0x02);
+}
+
+#[test]
+fn pck_is_taken_only_with_the_pll_on_which_locks_in_100_us() {
+    // 800 cycles of 8 MHz.
+    assert_eq!(io(program(&[(PLLCSR, 0x04)]), 2000, PLLCSR), 0x00);
+    assert_eq!(io(program(&[(PLLCSR, 0x02)]), 700, PLLCSR), 0x02);
+    assert_eq!(io(program(&[(PLLCSR, 0x02)]), 900, PLLCSR), 0x03);
+    assert_eq!(io(program(&[(PLLCSR, 0x02), (PLLCSR, 0x06)]), 900, PLLCSR), 0x07);
+}
+
+#[test]
+fn clocked_by_the_pll_timer1_runs_eight_to_a_cycle_of_8_mhz() {
+    let mut m = program(&[
+        (DDRB, 0x02),
+        (OCR1C, 255),
+        (OCR1A, 127),
+        (PLLCSR, 0x02),
+        (PLLCSR, 0x06),
+        (TCCR1, 0x61),
+    ]);
+    run(&mut m, 500);
+    // A period of 256 clocks is 32 cycles, half of them high.
+    assert_eq!(high_times(&mut m, 3200)[1], 1600);
+}
+
+#[test]
+fn at_16_5_mhz_the_pll_is_on_from_reset_and_runs_at_66_mhz() {
+    let words: Vec<u16> = [(DDRB, 0x02), (OCR1C, 255), (OCR1A, 63), (PLLCSR, 0x06), (TCCR1, 0x61)]
+        .iter()
+        .flat_map(|&(at, v)| set(at, v))
+        .chain([in_(20, PLLCSR), idle()])
+        .collect();
+    let image: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let mut m = Tiny::new(flash_words::<Attiny85>(&image), 0, 16.5e6);
+    run(&mut m, 500);
+    // 256 clocks of 66 MHz are 64 cycles, a quarter of them high.
+    assert_eq!(high_times(&mut m, 6400)[1], 1600);
+    assert_eq!(m.into_data()[20], 0x07);
+}
+
+#[test]
+fn a_long_run_nobody_looks_at_counts_the_same() {
+    let mut m = program(&[(OCR1A, 7), (TCCR1, 0x01)]);
+    run(&mut m, 30_000_000);
+    // Started by the second `out`, at cycle 3.
+    let expected = ((m.cycle - 3) % 256) as u8;
+    let data = m.into_data();
+    assert_eq!(data[usize::from(TCNT1) + 0x20], expected);
+    assert_eq!(data[usize::from(TIFR) + 0x20], 1 << 6 | 1 << 5 | 1 << 2);
 }

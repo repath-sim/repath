@@ -23,6 +23,7 @@ use super::eeprom::Eeprom;
 use super::receiver::{self, Format, Receiver};
 use super::spi::Spi;
 use super::timer::{ICF, OCFA, TOV, Timer};
+use super::timer1::{OCF1A, OCF1B, TOV1, Timer1};
 use super::twi::Twi;
 use super::watchdog::{Timeout, Watchdog};
 use crate::i2c::Bus;
@@ -486,6 +487,8 @@ pub struct Machine<C: Chip> {
     port: C::Pins,
     inputs: PinLevels<C::Pins>,
     timers: C::Timers,
+    /// An ATtiny85's second timer, which is nothing like the others.
+    timer1: Timer1,
     usarts: C::Usarts,
     twi: Twi,
     spi: Spi,
@@ -605,6 +608,7 @@ impl<C: Chip> Machine<C> {
             port: C::Pins::default(),
             inputs: PinLevels::default(),
             timers: C::Timers::build(|n| Timer::new(n).starting_at(cycle)),
+            timer1: Timer1::new(frequency, cycle),
             usarts: C::Usarts::build(|_| Usart::new(cycle)),
             twi: Twi::new(),
             spi: Spi::new(),
@@ -781,6 +785,16 @@ impl<C: Chip> Machine<C> {
         for &(t, ch, n) in C::COMPARE_PINS {
             if let Some(level) = self.timers[t].pin(ch) {
                 out.put(pin(n), level);
+            }
+        }
+        // An ATtiny85's Timer1 shares PB0 and PB1 with Timer0: with both on a
+        // pin it carries either, the datasheet's "OC0A + OC1A".
+        if C::TINY {
+            let (taken, level) = self.timer1.pins();
+            for n in (0..6).filter(|n| taken >> n & 1 != 0) {
+                let shared = C::COMPARE_PINS.iter().find(|&&(_, _, at)| at == n);
+                let other = shared.and_then(|&(t, ch, _)| self.timers[t].pin(ch));
+                out.put(pin(n), level >> n & 1 != 0 || other.unwrap_or(false));
             }
         }
         // An ATmega2560 has OC0A and OC1C on one pin. Both connected, they
@@ -1455,6 +1469,7 @@ impl<C: Chip> Machine<C> {
                 self.eeprom.next_event(),
                 self.adc.next_event(),
                 self.watchdog.next_event(self.cycle),
+                if C::TINY { self.timer1.next_event() } else { u64::MAX },
             ])
             .min()
             .unwrap_or(u64::MAX);
@@ -1466,6 +1481,9 @@ impl<C: Chip> Machine<C> {
             if timer.next_event() <= at {
                 timer.sync(at);
             }
+        }
+        if C::TINY && self.timer1.next_event() <= at {
+            self.timer1.sync(at);
         }
         for (n, usart) in self.usarts.as_mut().iter_mut().enumerate() {
             if usart.next_event() <= at
@@ -1671,6 +1689,7 @@ impl<C: Chip> Machine<C> {
             Source::External(n) => self.eifr &= !(1 << n),
             Source::PinChange(n) => self.pcifr &= !(1 << n),
             Source::Watchdog => self.watchdog.acknowledge(),
+            Source::Timer(1, flag) if C::TINY => self.timer1.clear_flags(flag),
             Source::Timer(t, flag) => self.timers[usize::from(t)].clear_flags(flag),
             Source::Spi => self.spi.acknowledge(),
             Source::Sent(n) => self.usarts[usize::from(n)].status &= !TXC,
