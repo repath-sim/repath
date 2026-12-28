@@ -301,13 +301,14 @@ const EMPTY: SymbolGeometry = { shapes: [], labels: [] };
 const LIGHT_IN: readonly Shape[] = [path('M-13 -22 L-4 -13 M-8 -13 H-4 V-17'), path('M0 -22 L9 -13 M5 -13 H9 V-17')];
 
 /** A thermometer in the box, and the name of its output: the leads alone would be anybody's. */
-const thermometer = (out: string): SymbolGeometry => ({
+const thermometer = (out: string, ...more: SymbolGeometry['shapes'][number][]): SymbolGeometry => ({
 	shapes: [
 		{ kind: 'rect', x: -20, y: -20, w: 40, h: 40 },
 		path('M0 -30 V-20 M20 0 H30 M0 20 V30'),
 		path('M-13 4 V-11 A3 3 0 0 1 -7 -11 V4 A5.5 5.5 0 1 1 -13 4 Z'),
 		{ kind: 'circle', cx: -10, cy: 8.5, r: 2.6, fill: true },
-		path('M-10 6 V-5')
+		path('M-10 6 V-5'),
+		...more
 	],
 	labels: [{ x: 17, y: 0.5, text: out, anchor: 'end', size: 7, fine: true }]
 });
@@ -728,7 +729,8 @@ const STATIC: Record<string, SymbolGeometry> = {
 	},
 
 	temperature: thermometer('OUT'),
-	ds18b20: thermometer('DQ'),
+	// Pulses, for one that sends bits.
+	ds18b20: thermometer('DQ', path('M0 -9 H3 V-14 H7 V-9 H10 V-14 H14 V-9 H17')),
 
 	opamp: {
 		shapes: [
