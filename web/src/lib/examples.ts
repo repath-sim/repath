@@ -28,6 +28,7 @@ import {
 	POT_SKETCH,
 	RECEIVER_SKETCH,
 	REMOTE_SKETCH,
+	ONE_WIRE_SKETCH,
 	THERMOMETER_SKETCH,
 	VOLTMETER_SKETCH
 } from './example-sketches';
@@ -121,6 +122,11 @@ const OVER_D13_TO_11: Point[] = [
 const OVER_D2_TO_17: Point[] = [
 	{ x: -200, y: -60 },
 	{ x: 320, y: -60 }
+];
+/** The ground beside pin 13 past a jumper from pin 2, to the rail. */
+const OVER_GND_TO_19: Point[] = [
+	{ x: -460, y: -76 },
+	{ x: 360, y: -76 }
 ];
 const OVER_D13_TO_27: Point[] = [
 	{ x: -440, y: -80 },
@@ -1511,6 +1517,163 @@ const KEYPAD_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: 
 	[[0xf7d1], 'brne column'],
 	[[0x9508], 'ret'],
 	[[0x3231, 0x4133, 0x3534, 0x4236, 0x3837, 0x4339, 0x302a, 0x4423], 'keys: .ascii "123A456B789C*0#D"']
+];
+
+/**
+ * The program the digital thermometer example runs, assembled by hand the same
+ * way: the example's sketch with no library. Pin 2 is held low or let go, never
+ * driven high, at the times of the OneWire library. The temperature comes as
+ * sixteenths of a degree and is sent with four decimals at 9600 baud. With no
+ * sensor there it is -127, as the library says it.
+ */
+const ONE_WIRE_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe008], 'start: ldi r16, 0x08  ; the stack at RAMEND, 0x08FF'],
+	[[0xbf0e], 'out  0x3E, r16'],
+	[[0xef0f], 'ldi  r16, 0xFF'],
+	[[0xbf0d], 'out  0x3D, r16'],
+	[[0xe607], 'ldi  r16, 103         ; UBRR0L: 9600 baud at 16 MHz'],
+	[[0x9300, 0x00c4], 'sts  0xC4, r16'],
+	[[0xe008], 'ldi  r16, 0x08        ; UCSR0B: transmitter on'],
+	[[0x9300, 0x00c1], 'sts  0xC1, r16'],
+	[[0xd046], 'loop: rcall reset'],
+	[[0xec0c], 'ldi  r16, 0xCC        ; SKIP ROM: whichever sensor is there'],
+	[[0xd051], 'rcall write'],
+	[[0xe404], 'ldi  r16, 0x44        ; CONVERT T'],
+	[[0xd04f], 'rcall write'],
+	[[0xe044], 'ldi  r20, 4           ; 750 ms, a measurement at 12 bits'],
+	[[0xef5a], 'half: ldi r21, 250'],
+	[[0xef1a], 'pause: ldi r17, 250'],
+	[[0xd069], 'rcall wait'],
+	[[0x955a], 'dec  r21'],
+	[[0xf7e1], 'brne pause'],
+	[[0x954a], 'dec  r20'],
+	[[0xf7c9], 'brne half'],
+	[[0xd039], 'rcall reset'],
+	[[0xf04e], 'brts none'],
+	[[0xec0c], 'ldi  r16, 0xCC'],
+	[[0xd043], 'rcall write'],
+	[[0xeb0e], 'ldi  r16, 0xBE        ; READ SCRATCHPAD'],
+	[[0xd041], 'rcall write'],
+	[[0xd046], 'rcall read            ; sixteenths of a degree in r25:r24'],
+	[[0x2f80], 'mov  r24, r16'],
+	[[0xd044], 'rcall read'],
+	[[0x2f90], 'mov  r25, r16'],
+	[[0xc002], 'rjmp print'],
+	[[0xe180], 'none: ldi r24, 0x10   ; -127 degrees'],
+	[[0xef98], 'ldi  r25, 0xF8'],
+	[[0x2399], 'print: tst r25'],
+	[[0xf42a], 'brpl above'],
+	[[0x9591], 'neg  r25              ; below zero: its size, and a minus before it'],
+	[[0x9581], 'neg  r24'],
+	[[0x4090], 'sbci r25, 0'],
+	[[0xe20d], 'ldi  r16, 0x2D'],
+	[[0xd065], 'rcall send'],
+	[[0x2f58], 'above: mov r21, r24   ; the sixteenths, for later'],
+	[[0x705f], 'andi r21, 0x0F'],
+	[[0x9582], 'swap r24              ; the degrees: the middle eight bits'],
+	[[0x708f], 'andi r24, 0x0F'],
+	[[0x9592], 'swap r25'],
+	[[0x2b89], 'or   r24, r25'],
+	[[0x2799], 'clr  r25'],
+	[[0x2744], 'clr  r20              ; no digit sent yet'],
+	[[0x2777], 'clr  r23'],
+	[[0xe664], 'ldi  r22, 100'],
+	[[0xd04c], 'rcall digit'],
+	[[0xe06a], 'ldi  r22, 10'],
+	[[0xd04a], 'rcall digit'],
+	[[0xe041], 'ldi  r20, 1           ; the units, even a 0'],
+	[[0xe061], 'ldi  r22, 1'],
+	[[0xd047], 'rcall digit'],
+	[[0xe20e], 'ldi  r16, 0x2E        ; the point'],
+	[[0xd053], 'rcall send'],
+	[[0xe721], 'ldi  r18, 0x71        ; r25:r24 = sixteenths * 625, by the bytes of 0x0271'],
+	[[0x9f52], 'mul  r21, r18'],
+	[[0x01c0], 'movw r24, r0'],
+	[[0x0f55], 'lsl  r21'],
+	[[0x0f95], 'add  r25, r21'],
+	[[0xee68], 'ldi  r22, 0xE8        ; 1000'],
+	[[0xe073], 'ldi  r23, 0x03'],
+	[[0xd03d], 'rcall digit'],
+	[[0x2777], 'clr  r23'],
+	[[0xe664], 'ldi  r22, 100'],
+	[[0xd03a], 'rcall digit'],
+	[[0xe06a], 'ldi  r22, 10'],
+	[[0xd038], 'rcall digit'],
+	[[0xe061], 'ldi  r22, 1'],
+	[[0xd036], 'rcall digit'],
+	[[0xe00d], 'ldi  r16, 0x0D        ; CR'],
+	[[0xd042], 'rcall send'],
+	[[0xe00a], 'ldi  r16, 0x0A        ; LF'],
+	[[0xd040], 'rcall send'],
+	[[0xcfb9], 'rjmp loop'],
+	[[0x9468], 'reset: set'],
+	[[0x9b4a], 'sbis 0x09, 2          ; a wire that is low already has no pull-up'],
+	[[0x9508], 'ret'],
+	[[0x9a52], 'sbi  0x0A, 2'],
+	[[0xea10], 'ldi  r17, 160         ; 480 us'],
+	[[0xd025], 'rcall wait'],
+	[[0x9852], 'cbi  0x0A, 2'],
+	[[0xe117], 'ldi  r17, 23          ; 69 us'],
+	[[0xd022], 'rcall wait'],
+	[[0xb139], 'in   r19, 0x09'],
+	[[0xfb32], 'bst  r19, 2'],
+	[[0xe819], 'ldi  r17, 137         ; 411 us'],
+	[[0xc01e], 'rjmp wait'],
+	[[0xe068], 'write: ldi r22, 8'],
+	[[0x9506], 'send1: lsr r16'],
+	[[0xd00a], 'rcall slot'],
+	[[0x956a], 'dec  r22'],
+	[[0xf7e1], 'brne send1'],
+	[[0x9508], 'ret'],
+	[[0xe068], 'read: ldi r22, 8'],
+	[[0x9408], 'read1: sec'],
+	[[0xd004], 'rcall slot'],
+	[[0x9507], 'ror  r16'],
+	[[0x956a], 'dec  r22'],
+	[[0xf7d9], 'brne read1'],
+	[[0x9508], 'ret'],
+	[[0x9a52], 'slot: sbi 0x0A, 2'],
+	[[0xe011], 'ldi  r17, 1           ; 3 us'],
+	[[0xd00e], 'rcall wait'],
+	[[0xf408], 'brcc hold'],
+	[[0x9852], 'cbi  0x0A, 2          ; let go for a 1, or to hear the sensor'],
+	[[0xe013], 'hold: ldi r17, 3      ; 9 us'],
+	[[0xd00a], 'rcall wait'],
+	[[0xb139], 'in   r19, 0x09'],
+	[[0xe111], 'ldi  r17, 17          ; 51 us'],
+	[[0xd007], 'rcall wait'],
+	[[0x9852], 'cbi  0x0A, 2'],
+	[[0xe012], 'ldi  r17, 2           ; 6 us'],
+	[[0xd004], 'rcall wait'],
+	[[0x9536], 'lsr  r19              ; PD2 into C'],
+	[[0x9536], 'lsr  r19'],
+	[[0x9536], 'lsr  r19'],
+	[[0x9508], 'ret'],
+	[[0xe02f], 'wait: ldi r18, 15'],
+	[[0x952a], 'tick: dec r18'],
+	[[0xf7f1], 'brne tick'],
+	[[0x951a], 'dec  r17'],
+	[[0xf7d9], 'brne wait'],
+	[[0x9508], 'ret'],
+	[[0xe300], 'digit: ldi r16, 0x30'],
+	[[0x1786], 'count: cp r24, r22'],
+	[[0x0797], 'cpc  r25, r23'],
+	[[0xf020], 'brlo show'],
+	[[0x1b86], 'sub  r24, r22'],
+	[[0x0b97], 'sbc  r25, r23'],
+	[[0x9503], 'inc  r16'],
+	[[0xcff9], 'rjmp count'],
+	[[0x3300], 'show: cpi r16, 0x30   ; a leading zero is not sent'],
+	[[0xf419], 'brne put'],
+	[[0x2344], 'tst  r20'],
+	[[0xf409], 'brne put'],
+	[[0x9508], 'ret'],
+	[[0xe041], 'put: ldi r20, 1'],
+	[[0x9110, 0x00c0], 'send: lds r17, 0xC0   ; UCSR0A'],
+	[[0xff15], 'sbrs r17, 5           ; until UDRE0: room to send'],
+	[[0xcffc], 'rjmp send'],
+	[[0x9300, 0x00c6], 'sts  0xC6, r16        ; UDR0'],
+	[[0x9508], 'ret']
 ];
 
 /**
@@ -4176,6 +4339,45 @@ export const EXAMPLES: Example[] = [
 					['a7', 'bottom-5', 'black']
 				],
 				{ U2: 180 }
+			)
+	},
+	{
+		id: 'breadboard-uno-one-wire',
+		name: 'Uno digital thermometer on a breadboard',
+		description:
+			'A DS18B20 on pin 2, read with the OneWire and DallasTemperature libraries. The sensor sends its temperature as bits, on one wire that 4.7 kΩ holds high. The sketch prints it on serial about once a second: a measurement takes 750 ms at 12 bits. Turn the temperature while it runs. The readings go by steps of 0.0625 °C.',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{
+						kind: 'ic:ArduinoUno',
+						name: 'U1',
+						x: 0,
+						y: 0,
+						params: { firmware: intelHex(ONE_WIRE_PROGRAM.flatMap(([words]) => words)), sketch: ONE_WIRE_SKETCH }
+					},
+					{ kind: 'ds18b20', name: 'U2', x: 0, y: 0 },
+					{ kind: 'resistor', name: 'R1', x: 0, y: 0, params: { resistance: 4700, tolerance: 5 } }
+				],
+				[]
+			),
+		breadboard: (schematic) =>
+			plugged(
+				schematic,
+				{
+					U2: { GND: 'f16', DQ: 'f17', VDD: 'f18' },
+					R1: { a: 'h17', b: 'h22' }
+				},
+				[
+					['U1.D2', 'j17', 'yellow', OVER_D2_TO_17],
+					['U1.GND3', 'top-15', 'black', OVER_GND_TO_19],
+					['top-12', 'j16', 'black'],
+					['U1.5V', 'bottom+8', 'red', UNDER_5V],
+					['bottom+49', 'top+49', 'red'],
+					['top+14', 'j18', 'red'],
+					['top+17', 'j22', 'red']
+				]
 			)
 	},
 	{

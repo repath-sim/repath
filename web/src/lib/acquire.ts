@@ -27,6 +27,7 @@ import {
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
 import type { DhtFrame } from './schematic/dht22';
+import type { DsFrame } from './schematic/ds18b20';
 import type { OledFrame } from './schematic/oled';
 import type { PixelFrame } from './schematic/ws2812';
 import type { BuzzerState } from './schematic/buzzer';
@@ -338,6 +339,11 @@ export class Acquisition {
 	/** What a DHT22 has done so far, by the name of its engine device. */
 	dht22State(device: string): DhtFrame | null {
 		return this.run.dht22State(device);
+	}
+
+	/** What a DS18B20 has done so far, by the name of its engine device. */
+	ds18b20State(device: string): DsFrame | null {
+		return this.run.ds18b20State(device);
 	}
 
 	/** What addressable LEDs show right now, by the name of their engine device. */

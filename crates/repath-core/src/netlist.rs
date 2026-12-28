@@ -17,6 +17,7 @@ use crate::digital::{
     AsyncInputs, Clock, DFlipFlop, Gate, GateKind, Logic, LogicSource, Memory, Programming,
     TriStateBuffer,
 };
+use crate::ds18b20::{self, Ds18b20};
 use crate::element::NodeId;
 use crate::elements::semiconductor::TNOM;
 use crate::elements::{
@@ -692,6 +693,31 @@ pub enum Device {
         /// A net of its own, for the device to wake itself with.
         wake: String,
     },
+    /// A DS18B20 thermometer on a 1-Wire bus. See `ds18b20::Ds18b20`.
+    ///
+    /// The logic only: the pull-up the bus needs is among the components.
+    Ds18b20 {
+        name: String,
+        /// The 48 bits that are its own on the bus.
+        serial: u64,
+        /// What it measures with, 9 to 12.
+        bits: u32,
+        /// It lives off DQ, with its VDD on GND. `plus` is DQ's node then.
+        #[serde(default)]
+        parasite: bool,
+        /// DQ as the sensor reads it, and as it drives it.
+        sense: String,
+        data: String,
+        /// The node with 10 mV on it for each degree.
+        temperature: String,
+        /// The nodes of its supply, which it does nothing without.
+        plus: String,
+        minus: String,
+        /// The supply current among the components that is what it draws.
+        draws: String,
+        /// A net of its own, for the device to wake itself with.
+        wake: String,
+    },
 }
 
 /// Has a part of a device, for `name`, decide the supply current named `draws`.
@@ -740,7 +766,8 @@ impl Device {
             | Device::Servo { name, .. }
             | Device::Ultrasonic { name, .. }
             | Device::Ws2812 { name, .. }
-            | Device::Dht22 { name, .. } => name,
+            | Device::Dht22 { name, .. }
+            | Device::Ds18b20 { name, .. } => name,
         }
     }
 }
@@ -1443,6 +1470,37 @@ impl Netlist {
                 let (sense, data, wake) = (c.net(sense), c.net(data), c.net(wake));
                 let wiring = dht22::Wiring { sense, data, wake, supply, humidity, temperature };
                 let device = c.add_device(Box::new(Dht22::new(name, wiring)));
+                drawn_by(c, name, (device, 0), draws)?;
+            }
+            Device::Ds18b20 {
+                name,
+                serial,
+                bits,
+                parasite,
+                sense,
+                data,
+                temperature,
+                plus,
+                minus,
+                draws,
+                wake,
+            } => {
+                let refused = |reason: &str| NetlistError::BadValue {
+                    component: name.clone(),
+                    reason: reason.into(),
+                };
+                if !(9..=12).contains(bits) {
+                    return Err(refused("it measures with 9 to 12 bits"));
+                }
+                if serial >> 48 != 0 {
+                    return Err(refused("its serial number has 48 bits"));
+                }
+                let supply = [self.node(c, plus), self.node(c, minus)];
+                let temperature = self.node(c, temperature);
+                let (sense, data, wake) = (c.net(sense), c.net(data), c.net(wake));
+                let wiring = ds18b20::Wiring { sense, data, wake, supply, temperature };
+                let device =
+                    c.add_device(Box::new(Ds18b20::new(name, *serial, *bits, *parasite, wiring)));
                 drawn_by(c, name, (device, 0), draws)?;
             }
         }

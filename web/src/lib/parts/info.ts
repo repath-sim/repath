@@ -224,6 +224,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'celsius', 'one-wire', 'single bus'
 		]
 	},
+	ds18b20: {
+		description: 'Digital thermometer on a 1-Wire bus: 9 to 12 bits, −55 to 125 °C, many on one wire',
+		keywords: ['ds18b20', '18b20', 'dallas', 'onewire', '1-wire', 'one-wire', 'thermometer', 'temperature', 'sensor', 'celsius', 'heat', 'to-92']
+	},
 	temperature: {
 		description: 'Analog temperature sensor: TMP36 or LM35, 10 mV for each °C on OUT',
 		keywords: ['tmp36', 'tmp35', 'lm35', 'thermometer', 'temperature', 'sensor', 'celsius', 'heat', 'to-92']

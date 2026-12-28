@@ -253,7 +253,7 @@ export async function runPage(say: (message: string) => void): Promise<void> {
 			const { compileSketch } = await import('$lib/arduino/compile');
 			const began = performance.now();
 			const { hex } = await compileSketch(sketch, (stage) => {
-				compiler.textContent = stage === 'download' ? 'Downloading the compiler, about 14 MB.' : 'Compiling.';
+				compiler.textContent = stage === 'download' ? 'Downloading the compiler, about 11 MB.' : 'Compiling.';
 			});
 			load({ sketch, hex });
 			compiler.textContent = `Compiled in this tab in ${((performance.now() - began) / 1000).toFixed(1)} s. It is running.`;
