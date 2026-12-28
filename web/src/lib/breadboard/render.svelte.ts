@@ -10,6 +10,7 @@
 import { later } from '../i18n';
 import type { Component } from 'svelte';
 import { app } from '../state.svelte';
+import { FAMILIES, loadFamilies, missingFamilies } from './three/families';
 import { probeNote, webglProbe, type Probe } from './probe';
 
 /** What the 3D view takes, and what it gives the page. */
@@ -48,12 +49,16 @@ class Board3D {
 		return probeNote(this.probe);
 	}
 
-	/** Ask for the chunk, once. If it does not come, the board is shown flat, and says so. */
+	/** Ask for the chunk, once, and for the models of the parts that are on the board. If it does not come, the board is shown flat, and says so. */
 	load(): void {
 		if (this.view || this.loading) return;
 		this.loading = true;
-		import('../components/Breadboard3D.svelte')
-			.then((module) => (this.view = module.default as unknown as Board3DView))
+		Promise.all([import('../components/Breadboard3D.svelte'), loadFamilies(missingFamilies(app.schematic.instances))])
+			.then(([module]) => {
+				this.view = module.default as unknown as Board3DView;
+				// The rest, for the parts put on later. One that does not come is asked for again when a part needs it.
+				loadFamilies(FAMILIES).catch(() => {});
+			})
 			.catch(() => this.fallBack())
 			.finally(() => (this.loading = false));
 	}

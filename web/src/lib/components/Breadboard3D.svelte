@@ -28,6 +28,7 @@
 	import { createBoardPlaceTool, createBoardTool, type BoardSource, type BoardTool } from '$lib/breadboard/tools';
 	import { OrbitRig, mixPose, planeHit, unitAt, type Pose, type Preset } from '$lib/breadboard/three/camera';
 	import { Editor3D } from '$lib/breadboard/three/editor';
+	import { loadFamilies, missingFamilies } from '$lib/breadboard/three/families';
 	import { NO_GHOST, ghostOf } from '$lib/breadboard/three/ghost';
 	import { insetBox } from '$lib/breadboard/three/inset';
 	import { liveLook, liveTriangles } from '$lib/breadboard/three/live';
@@ -60,10 +61,29 @@
 	const rig = new OrbitRig();
 	/** Whether the camera has been put somewhere yet: not before the view has a size. */
 	let posed = $state(false);
+	let sized = false;
 	let moving = 0;
 
 	const table = $derived(app.breadboard ? layTable(app.schematic, app.breadboard) : null);
+	/** Counts the families of models that came while the board was open. */
+	let arrived = $state(0);
+	/** Those that a part on the board or in the hand still needs. Until they come, the last picture stays. */
+	const missing = $derived.by(() => {
+		void arrived;
+		const { tool } = app;
+		return missingFamilies(tool.mode === 'place' ? [...app.schematic.instances, { kind: tool.kind, params: {} }] : app.schematic.instances);
+	});
+	$effect(() => {
+		if (missing.length === 0) return;
+		let stale = false;
+		loadFamilies(missing).then(
+			() => stale || (arrived += 1),
+			() => stale || onLost()
+		);
+		return () => (stale = true);
+	});
 	const scene = $derived.by(() => {
+		if (missing.length > 0) return null;
 		// The symbols printed on the carriers are in it.
 		void app.symbolStandard;
 		return app.breadboard && table ? boardScene({ schematic: app.schematic, breadboard: app.breadboard, table }) : null;
@@ -306,6 +326,15 @@
 		return window.matchMedia(DRAWER_QUERY).matches ? 'top' : 'angle';
 	}
 
+	/** Put the camera where a board opens, once: when there is a scene to look at and a size to see it in. */
+	function open() {
+		if (posed || !scene || !sized) return;
+		posed = true;
+		if (scene.bounds) rig.bounds = scene.bounds;
+		rig.over = scene.tops;
+		rig.preset(opening());
+	}
+
 	export function preset(name: Preset) {
 		moveTo(rig.presetPose(name));
 	}
@@ -351,14 +380,9 @@
 			const { width, height } = entry.contentRect;
 			if (width <= 0 || height <= 0) return;
 			rig.size = { width, height };
+			sized = true;
 			created.resize(width, height, drawnRatio(webglProbe(), window.devicePixelRatio || 1));
-			if (!posed) {
-				posed = true;
-				const first = untrack(() => scene);
-				if (first?.bounds) rig.bounds = first.bounds;
-				rig.over = first?.tops ?? [];
-				rig.preset(opening());
-			}
+			untrack(open);
 			show();
 		});
 		observer.observe(host);
@@ -400,6 +424,11 @@
 		active.setScene(shown);
 		if (shown.bounds) rig.bounds = shown.bounds;
 		rig.over = shown.tops;
+		untrack(() => {
+			if (posed) return;
+			open();
+			if (posed) show();
+		});
 		const count = (kind: string) => String(shown.items.filter((item) => item.kind === kind).length);
 		canvas.dataset.boards = count('board');
 		canvas.dataset.parts = count('part');
@@ -480,6 +509,11 @@
 		queueMicrotask(() => {
 			if (!posed) return;
 			settle();
+			// Its models are still to come: the camera is put where it opens when they are here.
+			if (!scene) {
+				posed = false;
+				return;
+			}
 			rig.preset(opening());
 			show();
 		});

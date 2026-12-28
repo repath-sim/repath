@@ -190,6 +190,16 @@ renderer, tested in Node. It also saves the 5.8 kB.
 - **Budget.** The 3D chunk is at most 200 kB gzipped, three.js included. The
   build check fails above it. Raising the number is a decision made in a
   pull request, as `RUST_VERSION` is in `ci.yml`.
+- **Models by family** (`three/families.ts`). What stands on the modules, and the
+  parts with a case of their own, are two scripts apart from the view, each with
+  a budget of 20 kB. The page asks for those the circuit needs together with the
+  view, and shows the flat board until all are here: a part is never missing from
+  the scene. Then it asks for the rest, so that a part put on later is there at
+  once. If one does come late, with another circuit opened or a part in the hand,
+  the last picture stays until it is here; if it does not come, the board is
+  shown flat, as when the view does not. A new body goes in one of these two, or
+  in a third, and adds nothing to a board without it. The boards that plug in and
+  the Uno stay in the view: most circuits that have a module have one of them.
 - **The version is pinned exactly** (`"three": "0.187.0"`, no caret).
   three.js makes breaking changes in ordinary releases. It is raised on
   purpose, in a pull request of its own.

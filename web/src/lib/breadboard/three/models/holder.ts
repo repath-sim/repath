@@ -15,13 +15,11 @@ import { boardPlace, pinHole, socketsOf } from '../../footprints';
 import { holeKey } from '../../lower';
 import { PIXEL, circuitBoard, lookOf, moduleOf } from '../../modules';
 import { socketOffset } from '../../table';
+import { family } from '../families';
 import { holderPrint } from '../labels';
 import { SKIN, moved, shadow, slab, turned, upright, type HoleSet, type Piece, type PieceTexture } from '../pieces';
 import { JACK_DEPTH, MM, PCB_TOP, SOCKET_TOP } from '../space';
 import { SHADOW_MARGIN } from './board';
-import { capPieces } from './hands';
-import { dialPieces } from './instruments';
-import { MODULE_STANDING } from './modules';
 import { MEGA_STANDING } from './mega';
 import { NANO_STANDING } from './nano';
 import type { LegPoint } from './legs';
@@ -35,7 +33,8 @@ const STANDING: Readonly<Record<string, readonly Standing[]>> = { ArduinoUno: UN
 export function standingOn(kind: string): readonly Standing[] {
 	const id = chipOf(kind)?.id ?? '';
 	if (Object.hasOwn(STANDING, id)) return STANDING[id];
-	return Object.hasOwn(MODULE_STANDING, kind) ? MODULE_STANDING[kind] : [];
+	const modules = family('modules')?.MODULE_STANDING ?? {};
+	return Object.hasOwn(modules, kind) ? modules[kind] : [];
 }
 
 /** How round a header's edges are. */
@@ -302,7 +301,8 @@ function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 			colour: module!.colour
 		});
 	}
-	pieces.push(...[...dialPieces(instance), ...capPieces(instance)].map((piece) => moved(piece, [0, PCB_TOP, 0])));
+	const modules = family('modules');
+	pieces.push(...[...(modules?.dialPieces(instance) ?? []), ...(modules?.capPieces(instance) ?? [])].map((piece) => moved(piece, [0, PCB_TOP, 0])));
 	for (const light of shape.lights) {
 		pieces.push({
 			...slab(light.x - LIGHT.w / 2, light.y - LIGHT.d / 2, LIGHT.w, LIGHT.d, PCB_TOP, PCB_TOP + LIGHT.height, lensInk(light.colour), 0.12 * MM),
