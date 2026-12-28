@@ -4930,7 +4930,23 @@ class AppState {
 			at && points.length > 0
 				? { col: Math.round((snap(at.x) - corner.x) / PITCH), row: Math.round((snap(at.y) - corner.y) / PITCH) }
 				: { col: 0, row: 0 };
-		const parts = new Map(clipboard.instances.map((instance) => [instance.id, instance] as const));
+		// An imported part is what its definition says, pins and all: one this
+		// drawing has not seen is made known before room is looked for.
+		const needed = reachedDefinitions(
+			clipboard.instances.map((i) => i.kind),
+			{ instances: [], wires: [], blocks: clipboard.blocks }
+		);
+		const imported = mergeSubcircuits(
+			(clipboard.subcircuits ?? []).filter((s) => needed.subcircuits.has(s.id)),
+			this.schematic.subcircuits ?? [],
+			(name, ...taken) => this.freeSubcircuitId(name, ...taken)
+		);
+		registerSubcircuits({ instances: [], wires: [], subcircuits: imported.added });
+		const known = (kind: string) => {
+			const to = kind.startsWith(SUBCIRCUIT_PREFIX) ? imported.renamed.get(kind.slice(SUBCIRCUIT_PREFIX.length)) : undefined;
+			return to ? SUBCIRCUIT_PREFIX + to : kind;
+		};
+		const parts = new Map(clipboard.instances.map((instance) => [instance.id, { ...instance, kind: known(instance.kind) }] as const));
 		const found = freePlace(roomOn(this.schematic, kept), parts, kept, held, target);
 		if (!found) {
 			this.sayOnBoard(later('No free place for the copy. Add a board.'));
