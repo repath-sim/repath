@@ -402,6 +402,14 @@ export function findMistakes(schematic: Schematic, breadboard: Breadboard, board
 	// Shorts: a two-pin part whose pins are one conductor.
 	for (const { part, pins } of placed) {
 		const names = definitionFor(part).pins.map((pin) => pin.name);
+		// The compile's warning speaks of a wire, and a board has none.
+		if (names.length > 2) {
+			const nets = new Set(names.map((name) => connectivity.netOfPin.get(pinKey(part.id, name))));
+			if (nets.size === 1 && !nets.has(undefined)) {
+				const message = later('All legs of {part} are joined, so no current goes through it.', { part: part.name });
+				mistakes.push({ id: `short:${part.id}`, message, strips: [], marks: [part.id], select: part.id, replaces: shortedWarning(part.name) });
+			}
+		}
 		if (names.length !== 2) continue;
 		const [one, two] = names.map((name) => pins.get(name));
 		if (!one || !two) continue;
