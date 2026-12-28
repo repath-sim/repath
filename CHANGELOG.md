@@ -35,7 +35,9 @@ working, and the page stays live.
 
 Also: Fit takes in the tallest jumpers. A jumper between two boards takes a new
 path when one of them is moved. A board cannot be moved or removed from under a
-part that reaches onto the next; you are told which part.
+part that reaches onto the next; you are told which part. A short notice, like
+what "Make a breadboard" changed, no longer takes the tap meant for a button
+under it, stands clear of the buttons and stays no longer than it takes to read.
 ([#225](https://github.com/repath-sim/repath/pull/225))
 
 ### 28 December 2026 — Every part of a schematic has a place on the breadboard
