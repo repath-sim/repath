@@ -9,6 +9,7 @@
 
 import { later } from '../i18n';
 import { mcuBlock, positiveSupply } from './chips';
+import { controlId, HAND_KINDS, insideOf } from './hands';
 import { GENERATOR_KIND, METER_KIND } from './instruments';
 import {
 	SINGLE_CONTACTS,
@@ -1209,7 +1210,8 @@ const NO_DC_PATH = new Set([
 	'ultrasonic',
 	'ws2812',
 	'dht22',
-	'ssd1306'
+	'ssd1306',
+	...HAND_KINDS
 ]);
 
 /**
@@ -1316,6 +1318,13 @@ export function floatingLogicInputs(
 		if (instance.kind === 'dht22') {
 			const [supply, data] = [netOf(instance, 'VCC'), netOf(instance, 'DATA')];
 			if (supply !== undefined && data !== undefined) join(supply, data);
+		}
+		// What is inside a module a hand works, a contact while it is closed.
+		for (const { from, to, via, oneWay } of insideOf(instance.kind)) {
+			const [a, b] = [netOf(instance, from), netOf(instance, to)];
+			if (a === undefined || b === undefined) continue;
+			if (oneWay) edges.set(a, [...(edges.get(a) ?? []), { to: b }]);
+			else join(a, b, via && controlId(instance.id, via));
 		}
 		// An OLED module has one to SDA and one to SCL, unless it was set to have none.
 		if (instance.kind === 'ssd1306' && instance.params.pull_up !== 'none') {
