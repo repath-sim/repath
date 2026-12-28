@@ -27,7 +27,7 @@ hit.
 
 **A DS18B20 has its print in 3D**: DALLAS, and 18B20 under it. Long numbers, such
 as IRLZ44N, fit on their case.
-([#PRN](https://github.com/repath-sim/repath/pull/PRN))
+([#249](https://github.com/repath-sim/repath/pull/249))
 
 ### 28 December 2026 — The debugger: conditions, watches and memory
 
