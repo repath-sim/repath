@@ -4738,7 +4738,10 @@ class AppState {
 		if (this.selection.length === 0) return false;
 		const board = this.onBoard && !this.viewOnly ? this.boardCopy() : null;
 		const chosen = board?.chosen ?? new Set(this.selection);
-		if (chosen.size === 0) return false;
+		// A jumper into a socket of a board that stays is selected and cannot be
+		// carried: copying nothing would empty the clipboard and write down a
+		// copy that replays as none.
+		if (chosen.size === 0 || (board && !board.group.parts.length && !board.group.jumpers.length)) return false;
 
 		this.clipboard = {
 			...(board ? { board: board.group } : {}),
@@ -4792,8 +4795,11 @@ class AppState {
 
 	/** Copy the selection and take it away: on a breadboard, the jumpers that were copied with it too. */
 	cutSelection(): boolean {
-		if (this.dragging || this.refuse() || !this.copySelection()) return false;
-		const carried = this.clipboard?.board?.jumpers ?? [];
+		if (this.dragging || this.refuse()) return false;
+		const copied = this.copySelection();
+		// A jumper that cannot be copied is still cut.
+		if (!copied && !(this.onBoard && !this.selectedBoard && this.selection.length > 0)) return false;
+		const carried = copied ? (this.clipboard?.board?.jumpers ?? []) : [];
 		if (this.onBoard && !this.selectedBoard) this.selection = [...new Set([...this.selection, ...carried.map((j) => j.id)])];
 		this.deleteSelection();
 		return true;

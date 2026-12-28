@@ -17,6 +17,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A trace replays what was done
+
+**A trace reads text back as text.** An I²C address of 0x26 replayed as the
+number 38, and a function generator set to a 50 Ω load replayed without it. A
+value or a name with several spaces in a row, such as a line of a sketch, keeps
+them.
+
+**Copy on a jumper into a socket of a module no longer empties the
+clipboard.** There is nothing to copy there, and a trace with that step did not
+replay. Cut still removes the jumper.
+
 ### 28 December 2026 — Make a breadboard refuses less
 
 **"Make a breadboard" no longer says that the result does not match the
