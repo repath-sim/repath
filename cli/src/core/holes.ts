@@ -226,9 +226,6 @@ export const ON_BOARD: readonly string[] = [
 	`every ${CHIP_PREFIX} type`
 ];
 
-/** The types that do not go on a breadboard: the shorter list. */
-export const OFF_BOARD: readonly string[] = BUILT_IN.map(({ kind }) => kind).filter((kind) => !onBoard(kind));
-
 /** How a type goes on a breadboard, in words. */
 export function sitting(kind: string): string {
 	const footprint = footprintOf(kind);

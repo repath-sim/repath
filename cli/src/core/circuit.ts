@@ -7,7 +7,7 @@
  */
 
 import { footprintFor } from '$lib/breadboard/footprints';
-import { compileBreadboard, type Breadboard, type LegEnd } from '$lib/breadboard/lower';
+import { compileBreadboard, referenceSources, type Breadboard, type LegEnd } from '$lib/breadboard/lower';
 import { findMistakes, unreplaced, type BoardMistake } from '$lib/breadboard/mistakes';
 import { arrangeSchematic, generatedMismatch } from '$lib/breadboard/schematic';
 import { parseDocument, serializeDocument, toDocument, type CircuitSettings, type RepathDocument } from '$lib/format';
@@ -381,21 +381,22 @@ const flat = (wired: Wired): Schematic => ({
 function plug(wired: Wired, ask: BoardAsk, given: ReadonlySet<string>): Breadboard {
 	const faults: Fault[] = [];
 	const zero = wired.nets.find((net) => net.name === GROUND);
-	// With neither an Uno nor a battery, 0 V is the generator's GND, or the
-	// meter's COM where there is no generator: the app decides it the same way.
-	const bench = !wired.instances.some((i) => i.kind === 'battery' || chipOf(i.kind)?.board !== undefined);
+	// With neither an Uno nor a source whose minus is 0 V, it is the generator's
+	// GND, or the meter's COM where there is no generator: the app decides it the same way.
+	const givers = new Set(referenceSources(wired.instances));
+	const bench = givers.size === 0 && !wired.instances.some((i) => chipOf(i.kind)?.board !== undefined);
 	const lead = wired.instances.some((i) => i.kind === GENERATOR_KIND) ? GENERATOR_KIND : METER_KIND;
 	const holdsZero = (pin: string) => {
 		const part = wired.instances.find((instance) => instance.name === pin.slice(0, pin.indexOf('.')))!;
 		if (bench && part.kind === lead) return pin.endsWith(lead === GENERATOR_KIND ? '.GND' : '.COM');
-		return chipOf(part.kind)?.board !== undefined || (part.kind === 'battery' && pin.endsWith('.minus'));
+		return chipOf(part.kind)?.board !== undefined || (givers.has(part) && pin.endsWith('.minus'));
 	};
 	if (zero && !zero.pins.some(holdsZero)) {
-		const battery = wired.instances.find((instance) => instance.kind === 'battery');
+		const [giver] = givers;
 		faults.push({
 			code: 'no_ground',
-			at: battery ? `parts.${battery.name}.pins.minus` : 'parts',
-			message: `On a breadboard, ${GROUND} is the GND of an Arduino, or the minus of a battery. ${battery ? `Put ${battery.name}.minus on ${GROUND}.` : 'Add one of them.'}`
+			at: giver ? `parts.${giver.name}.pins.minus` : 'parts',
+			message: `On a breadboard, ${GROUND} is the GND of an Arduino, or the minus of a battery. ${giver ? `Put ${giver.name}.minus on ${GROUND}.` : 'Add one of them.'}`
 		});
 	}
 	if (faults.length > 0) throw new Refusal(faults);

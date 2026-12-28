@@ -597,8 +597,8 @@ class Bench {
 	/** Whether a net is one a red rail is for: a supply of the Uno, or the plus of a battery. */
 	private powers(net: number): boolean {
 		return this.wired.nets[net].pins.some((pin) => {
-			const { kind } = this.instances.get(partOf(pin))!;
-			return pinOf(pin) in (chipOf(kind)?.power?.rails ?? {}) || (kind === 'battery' && pinOf(pin) === 'plus');
+			const { kind, params } = this.instances.get(partOf(pin))!;
+			return pinOf(pin) in (chipOf(kind)?.power?.rails ?? {}) || ((kind === 'battery' || (kind === 'vsource' && params.waveform === 'dc')) && pinOf(pin) === 'plus');
 		});
 	}
 
