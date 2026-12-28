@@ -698,15 +698,28 @@ computed.
 - **A pot's shaft** is turned to its value, over the 270° a trimmer has.
 - **Current dots** run at the flat board's speed, spaced along the jumper or
   the lead as it is drawn here (`three/flow.ts`), so a wire that arches high
-  over a short way carries several. Where the flat spacing would be under 11
-  pixels on the screen, every second or fourth is drawn. Each is a disc that
-  faces the camera, held clear of its wire: a deeper yellow than the flat
-  board's, with a dark rim, never under 2.5 pixels of radius, and neither tone
-  mapped nor lit (`three/dots.ts`). A ball on the wire's axis was inside the
-  wire, or a speck. They are one instanced mesh of two triangles each: one draw call, and no difference to the frame time
-  that could be measured with 650 of them on a Radeon RX 6600.
-- **Probe flags** are bigger than the flat ones, so they stack by their own
-  sizes (`breadboard/flags.ts`).
+  over a short way carries several, and nearer on a jumper to the next row.
+  From far every second is drawn. Each is a pulse of light in its wire: a round
+  bright head and a tail that thins out behind it, so that a still picture says
+  which way the current goes. More current is a larger, whiter pulse with a
+  wider halo, by the strength `dotLook` gives. As the current turns the tail
+  shortens and comes out on the other side (`headingOf`).
+  - The pulse is a shell bent along the wire, a little wider than it and at its
+    true depth, so what is in front hides it. It has a dark rim, for yellow and
+    white wires, and a head never under 2.9 pixels of radius. It is neither
+    tone mapped nor lit (`three/dots.ts`).
+  - The halo is laid over what is behind it, not added to it: added, it could
+    not be seen on a white board.
+  - Two others were drawn on the same frames. Lit balls say nothing of the way
+    in a still picture and cover the colour of a short wire. A light that moves
+    in the wire itself is lost on yellow, white and orange.
+  - It is two instanced draws, and no difference to the frame time that could
+    be measured on a Radeon RX 6600.
+- **A probe** is a test clip: a steel tip, a nose, a ribbed grip and a plunger,
+  with a flag on a stem. The flag leans back 40 degrees, near to square to the
+  first camera, and is printed on both sides. With room round it, it is half as
+  large again. The flags near each other are small and stack by their own sizes
+  (`plateRows` in `breadboard/flags.ts`).
 
 **Bloom is rejected.** Real bloom is a chain of full-screen passes on float
 render targets. Its code is small, 4.7 kB gzipped; its frames are not. It
@@ -1224,4 +1237,4 @@ A new board, its shadows and its first frame took 15 to 23 ms before and takes
 15 to 30 ms, on the same card. The lenses' materials are kept from one board to
 the next: made again they cost 20 to 40 ms more, for their shaders.
 
-What the 3D board adds to a visit is 163.9 kB gzipped (160.8 before), of a budget of 200 kB.
+What the 3D board adds to a visit is 190.0 kB gzipped, of a budget of 200 kB.
