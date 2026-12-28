@@ -22,7 +22,7 @@ then. Each group's date is the day its last entry reached `main`.
 **Four more logic chips: CD4094, 74HC573, 74HC273 and 7493.** Each runs by its
 maker's function table, on a schematic and on a breadboard, and answers after
 about the delay on its data sheet rather than after a nanosecond.
-(PR)
+([#257](https://github.com/repath-sim/repath/pull/257))
 
 ### 28 December 2026 — An assistant is told when a file is too large for it
 
