@@ -36,9 +36,9 @@ import { crackAcross, displayOf, displayOutline, type Display } from './displays
 import { boardPlace, footprintFor, liesUnder } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
-import type { MeterReading } from '../meter';
+import type { InstrumentReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
-import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, lampInk, lensColour } from './colours';
+import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, lampInk, lensColour } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
@@ -92,7 +92,7 @@ export interface LiveBoard {
 	pixels?: ReadonlyMap<string, readonly PixelFrame[]>;
 	servos: ReadonlyMap<string, readonly ServoFrame[]>;
 	/** What each multimeter shows, by name. */
-	meters?: ReadonlyMap<string, MeterReading>;
+	meters?: ReadonlyMap<string, InstrumentReading>;
 	/** The modules that a hand works, by id. */
 	hands?: ReadonlyMap<string, HandState>;
 	/** What each buzzer has played, by name. */
@@ -405,8 +405,9 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 			}
 			continue;
 		}
-		const { dial, face } = module;
-		if (dial) painter.transformed({ x: at.x + dial.x, y: at.y + dial.y }, dial.turn(instance.params), () => painter.strokePath(new Path2D(dial.grip), { color: view.theme.symbol, width: 1.5 }));
+		const { dial, face, knobs = [], keys = [] } = module;
+		for (const knob of dial ? [dial, ...knobs] : knobs) painter.transformed({ x: at.x + knob.x, y: at.y + knob.y }, knob.turn(instance.params), () => painter.strokePath(new Path2D(knob.grip), { color: view.theme.symbol, width: 1.5 }));
+		for (const { x, y, w, h, on } of keys) if (on(instance.params)) painter.rect({ x: at.x + x, y: at.y + y, w, h }, { color: KEY_LIT });
 		if (!face) continue;
 		if (instance.kind === MOTOR_KIND) {
 			// Text is placed on the screen and not in a part's frame, so it is told its own size.
@@ -429,6 +430,7 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 	const shape = holderShape(lookOf(instance));
 	if (!shape) return;
 	const paths = holderPaths(lookOf(instance), shape);
+	for (const { x, y, r, colour } of module?.posts ?? []) painter.circle({ x: at.x + x, y: at.y + y }, r, { color: colour });
 	painter.transformed(at, 0, () => {
 		painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
 		if (paths.hasFill) painter.fillPath(paths.fill, { color: colour });

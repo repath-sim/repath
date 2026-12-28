@@ -5,7 +5,7 @@
  * with no power, whatever else the board is doing.
  */
 
-import { GENERATOR_KIND, METER_KIND, generatorSettings, meterMode } from './instruments';
+import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND, SUPPLY_LEGS, generatorSettings, meterMode, supplySettings } from './instruments';
 import { chipOf, definitionFor, type Instance, type Schematic } from './model';
 import { pinKey, type Connectivity } from './nets';
 
@@ -44,6 +44,13 @@ export function powered(schematic: Schematic, connectivity: Connectivity, meter:
 		}
 		if (kind === 'vsource' || kind === 'isource') {
 			join(at('plus'), at('minus'), (params.waveform ?? 'dc') !== 'dc' || Number(params.value) !== 0);
+			continue;
+		}
+		if (kind === SUPPLY_KIND) {
+			supplySettings(params).forEach(({ voltage, limit, on }, i) => {
+				const [plus, minus] = SUPPLY_LEGS[i];
+				join(at(plus), at(minus), on && voltage !== 0 && limit !== 0);
+			});
 			continue;
 		}
 		if (kind === GENERATOR_KIND) {

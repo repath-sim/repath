@@ -134,3 +134,7 @@ export function lampInk(rgb: readonly [number, number, number], lit: number): st
 
 /** Side of a drawn hole, in world units. */
 export const HOLE_SIZE = 0.36 * PITCH;
+
+/** An instrument's output key with its light on, and off. */
+export const KEY_LIT = '#2fe07a';
+export const KEY_DARK = '#5a626c';

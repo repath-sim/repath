@@ -1,14 +1,14 @@
 /**
- * The bodies of the two bench instruments: a handheld multimeter in its
- * holster and a compact signal generator, with their 4 mm jacks. In a
+ * The bodies of the bench instruments: a handheld multimeter in its holster, a
+ * compact signal generator and a power supply, with their 4 mm jacks. In a
  * module's frame, as in `modules.ts`: from its centre, and heights above the
  * top of a circuit board, though these have none and stand on the table.
  */
 
 import type { Vec2 } from '../../../canvas/geometry';
-import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_SCREEN } from '../../../schematic/instruments';
+import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN } from '../../../schematic/instruments';
 import type { Instance } from '../../../schematic/model';
-import { BOARD_COLOURS } from '../../colours';
+import { BOARD_COLOURS, KEY_DARK, KEY_LIT } from '../../colours';
 import {
 	ADAPTER,
 	BNC,
@@ -23,7 +23,12 @@ import {
 	METER_FRONT,
 	METER_GRIP,
 	METER_HOLSTER,
+	SUPPLY_BEZEL,
+	SUPPLY_CASE,
+	SUPPLY_FRONT,
+	SUPPLY_KNOB,
 	grown,
+	lookOf,
 	moduleOf,
 	onFace,
 	type Module
@@ -40,6 +45,9 @@ const RED = '#b3261e';
 const BLACK = '#141519';
 const KNOB = '#3c414a';
 const KEY = '#8d949e';
+const SUPPLY_SHELL = '#30353d';
+/** How far a supply's knobs stand out of its face. */
+const KNOB_TOP = 5.5 * MM;
 
 /** How much wider a part is than its outline on the face, so the line printed there is under it. */
 const COVER = 2;
@@ -76,17 +84,27 @@ function round(profile: ReadonlyArray<readonly [number, number]>, at: readonly [
 const ringOf = (x: number, y: number, r: number, sides = 28): Vec2[] =>
 	Array.from({ length: sides }, (_, i) => ({ x: x + r * Math.cos((i / sides) * 2 * Math.PI), y: y + r * Math.sin((i / sides) * 2 * Math.PI) }));
 
-/** A 4 mm jack: a collar in its colour round a well, and the contact at the bottom of it. `down` is how much of the collar is seen under its mouth. */
-function jack(name: string, x: number, z: number, top: number, colour: string, down: number): Standing {
+/** A 4 mm jack: a collar in its colour round a well, and the contact at the bottom of it. `down` is how much of the collar is seen under its mouth, and `foot` how wide a flange it has there. */
+function jack(name: string, x: number, z: number, top: number, colour: string, down: number, foot = 0): Standing {
 	const { well } = JACK;
-	const radius = JACK.radius + COVER;
+	const neck = JACK.radius + COVER;
+	const radius = Math.max(neck, foot);
 	const edge = 0.4 * MM;
 	return standing(name, [x - radius, z - radius, x + radius, z + radius], top - Math.max(down, JACK_DEPTH), top, [
 		round(
 			[
-				[radius, -down],
-				[radius, -edge],
-				[radius - edge, 0],
+				...(foot
+					? ([
+							[neck, -down - JACK_DEPTH],
+							[neck, -down],
+							[foot, -down],
+							[foot, 1.6 * MM - down],
+							[foot - 0.6 * MM, 2.2 * MM - down],
+							[neck, 2.2 * MM - down]
+						] as const)
+					: ([[neck, -down]] as const)),
+				[neck, -edge],
+				[neck - edge, 0],
 				[well + edge, 0],
 				[well, -edge],
 				[well, -JACK_DEPTH],
@@ -101,7 +119,7 @@ function jack(name: string, x: number, z: number, top: number, colour: string, d
 
 /** The face of a case, with its print: inside the frame round it, a little lower than that. */
 function front(kind: string, outline: readonly Vec2[], from: number, to: number, holes?: Vec2[][]): Piece {
-	const whole = boundsOf(kind === METER_KIND ? METER_HOLSTER : GENERATOR_CASE);
+	const whole = boundsOf(kind === METER_KIND ? METER_HOLSTER : kind === GENERATOR_KIND ? GENERATOR_CASE : SUPPLY_CASE);
 	const [left, top, right, bottom] = boundsOf(outline);
 	const [w, h] = [whole[2] - whole[0], whole[3] - whole[1]];
 	const made = raised(outline, from, to, moduleOf(kind)!.colour, { holes, material: 'print' });
@@ -148,14 +166,66 @@ export function meter(): Standing[] {
 	];
 }
 
-/** What a part's settings turn: a meter's grip, with the line on it at the function. */
+/** What a part's settings turn or light: a meter's grip, with the line on it at the function, and a supply's knobs and output keys. */
 export function dialPieces(instance: Instance): Piece[] {
-	const { dial, casing } = moduleOf(instance.kind) ?? {};
-	if (!dial || !casing) return [];
-	const on = over(casing.face) + 2 * MM;
-	const top = on + 8 * MM;
-	const degrees = dial.turn(instance.params);
-	return [raised(METER_GRIP, on, top, BLACK, { bevel: 1.4 * MM }), slab(-3.5, -94, 7, 70, top - 0.2 * MM, top + 0.15 * MM, '#f1f3f5')].map((piece) => moved(turned(piece, degrees), [dial.x, 0, dial.y]));
+	const { dial, knobs = [], keys = [], casing } = moduleOf(lookOf(instance)) ?? {};
+	if (!casing) return [];
+	const face = over(casing.face);
+	const pieces: Piece[] = [];
+	if (dial) {
+		const on = face + 2 * MM;
+		const top = on + 8 * MM;
+		const degrees = dial.turn(instance.params);
+		pieces.push(
+			...[raised(METER_GRIP, on, top, BLACK, { bevel: 1.4 * MM }), slab(-3.5, -94, 7, 70, top - 0.2 * MM, top + 0.15 * MM, '#f1f3f5')].map((piece) =>
+				moved(turned(piece, degrees), [dial.x, 0, dial.y])
+			)
+		);
+	}
+	for (const knob of knobs) {
+		const line = slab(-4, -SUPPLY_KNOB.r + 5, 8, 30, face + KNOB_TOP - 0.2 * MM, face + KNOB_TOP + 0.15 * MM, '#f8f9fa');
+		pieces.push(moved(turned(line, knob.turn(instance.params)), [knob.x, 0, knob.y]));
+	}
+	for (const { x, y, w, h, on } of keys) {
+		pieces.push({
+			...slab(x - COVER, y - COVER, w + 2 * COVER, h + 2 * COVER, face, face + 2.4 * MM, on(instance.params) ? KEY_LIT : KEY_DARK, 0.6 * MM),
+			material: 'gloss'
+		});
+	}
+	return pieces;
+}
+
+/**
+ * A bench supply in a dark case round a light front: the glass across it, two
+ * knobs a channel, and binding posts on wide collars in their own colour, so
+ * that a plug of another does not hide which is which.
+ */
+export function supply(channels: 1 | 2): Standing[] {
+	const kind = channels === 2 ? `${SUPPLY_KIND}-2` : SUPPLY_KIND;
+	const module = moduleOf(kind)!;
+	const face = over(module.casing!.face);
+	const mouth = over(module.casing!.sockets);
+	const [left, back, right, near] = boundsOf(SUPPLY_CASE);
+	const foot = over(2.5 * MM);
+	const feet = [left + 40, right - 104].flatMap((x) => [back + 40, near - 104].map((z) => slab(x, z, 64, 64, over(0), foot, BLACK, 0.4 * MM)));
+	const r = SUPPLY_KNOB.r + COVER;
+	return [
+		standing('case', [left, back, right, near], over(0), face, [
+			raised(SUPPLY_CASE, foot, over(30 * MM), SUPPLY_SHELL, { holes: [[...SUPPLY_FRONT]], bevel: 2 * MM }),
+			front(kind, SUPPLY_FRONT, over(16 * MM), face, module.posts!.map(({ x, y }) => ringOf(x, y, JACK.radius - 0.1 * MM))),
+			...feet
+		]),
+		...display(module, SUPPLY_SCREEN, SUPPLY_BEZEL, face, '#070a0d'),
+		...module.knobs!.map(({ x, y }, i) =>
+			standing(`knob-${i}`, [x - r, y - r, x + r, y + r], face, face + KNOB_TOP, [
+				round([[r, 0], [r, 1.5 * MM], [r - 1 * MM, 2.2 * MM], [r - 1.3 * MM, KNOB_TOP - 1 * MM], [r - 2.2 * MM, KNOB_TOP], [0, KNOB_TOP]], [x, face, y], KNOB, { sides: 32 })
+			])
+		),
+		...Object.keys(module.pins).map((name, i) => {
+			const { x, y, r, colour } = module.posts![i];
+			return jack(`post-${name}`, x, y, mouth, colour, mouth - face, r + COVER);
+		})
+	];
 }
 
 /** Red for the signal and black for 0 V, on a BNC. */
