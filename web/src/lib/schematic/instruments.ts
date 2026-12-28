@@ -1,21 +1,53 @@
 /**
- * The two instruments that are parts of a circuit: a handheld multimeter and a
- * bench signal generator. A voltmeter loads what it measures and a generator
- * has an output resistance, so both are in the netlist like anything else.
+ * The instruments that are parts of a circuit: a handheld multimeter, a bench
+ * signal generator and a bench power supply. A voltmeter loads what it
+ * measures, a generator has an output resistance and a supply a current limit,
+ * so all are in the netlist like anything else.
  *
  * The meter's figures are those of the Fluke 175 (Users Manual, "Electrical
- * Specifications"). What it shows is worked out in `meter.ts`.
+ * Specifications") and the supply's those of the Rigol DP832 (DP800 series
+ * data sheet, channels 1 and 2). What each shows is worked out in `meter.ts`.
  */
 
 import type { Rect } from '$lib/canvas';
 
 export const METER_KIND = 'multimeter';
 export const GENERATOR_KIND = 'generator';
-export const INSTRUMENT_KINDS: ReadonlySet<string> = new Set([METER_KIND, GENERATOR_KIND]);
+export const SUPPLY_KIND = 'psu';
+export const INSTRUMENT_KINDS: ReadonlySet<string> = new Set([METER_KIND, GENERATOR_KIND, SUPPLY_KIND]);
 
 /** The three jacks, left to right. */
 export const METER_LEGS = ['A', 'COM', 'V'] as const;
 export const GENERATOR_LEGS = ['OUT', 'GND'] as const;
+
+/** The terminals of each channel of a supply, the positive one first. */
+export const SUPPLY_LEGS = [
+	['plus', 'minus'],
+	['plus2', 'minus2']
+] as const;
+/** The most a channel gives: 30 V and 3 A. */
+export const SUPPLY_VOLTS = 30;
+export const SUPPLY_AMPS = 3;
+
+/** The knobs and the output key of one channel. */
+export interface SupplySettings {
+	voltage: number;
+	/** The current limit, in amperes. */
+	limit: number;
+	on: boolean;
+}
+
+export const supplyChannels = (params: Record<string, unknown>): 1 | 2 => (String(params.channels) === '2' ? 2 : 1);
+
+export function supplySettings(params: Record<string, unknown>): SupplySettings[] {
+	const within = (value: unknown, fallback: number, most: number) =>
+		Number.isFinite(Number(value ?? fallback)) ? Math.min(Math.max(Number(value ?? fallback), 0), most) : fallback;
+	return ['', '2'].slice(0, supplyChannels(params)).map((n) => ({
+		voltage: within(params[`voltage${n}`], 5, SUPPLY_VOLTS),
+		limit: within(params[`current${n}`], 1, SUPPLY_AMPS),
+		on: params[`output${n}`] !== 'off'
+	}));
+}
 
 /**
  * The glass of each, in its symbol's own frame. Everything that shows a screen

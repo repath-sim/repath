@@ -7,16 +7,18 @@
 import type { Painter } from '$lib/canvas';
 import { tr } from '$lib/i18n';
 import { formatWithUnit } from '$lib/units';
-import { onRange, type MeterReading } from '../meter';
+import { onRange, supplyText, type InstrumentReading, type MeterReading, type SupplyReading } from '../meter';
 import {
 	GENERATOR_KIND,
 	GENERATOR_SCREEN,
 	GENERATOR_WAVES,
 	METER_KIND,
 	METER_SCREEN,
+	SUPPLY_KIND,
 	generatorSettings,
 	meterJack,
 	meterMode,
+	supplySettings,
 	type GeneratorWave
 } from './instruments';
 import type { Instance } from './model';
@@ -69,13 +71,36 @@ function generatorScreen(painter: Painter, instance: Instance): void {
 	painter.print(settings.load === '50' ? '50 Ω' : 'High-Z', { x: x + w - 3, y: y + h - 2 }, { ...line, size: 5, align: 'right' });
 }
 
-/** The glass of a multimeter or a generator. A meter with no reading shows dashes. */
-export function drawInstrumentScreen(painter: Painter, instance: Instance, reading?: MeterReading | null): void {
+/**
+ * A line a channel on a supply's glass: what it reads and which of its limits
+ * holds, or with no reading what it is set to.
+ */
+function supplyScreen(painter: Painter, instance: Instance, reading: SupplyReading | null): void {
+	const settings = supplySettings(instance.params);
+	const { x, y, w, h } = GENERATOR_SCREEN;
+	const line = { size: 5.5, color: GREEN, family: MONO, weight: '600', align: 'left' as const };
+	painter.rect(GENERATOR_SCREEN, { color: DARK });
+	settings.forEach((set, i) => {
+		const channel = reading?.channels[i];
+		const figures = supplyText(channel ?? { volts: set.voltage, amps: set.limit });
+		const state = channel ? channel.state : set.on ? 'SET' : 'OFF';
+		const at = y + (h / (settings.length + 1)) * (i + 1) + 2;
+		painter.print(`${figures.volts}V ${figures.amps}A`, { x: x + 3, y: at }, line, w - 17);
+		painter.print(state, { x: x + w - 2, y: at }, { ...line, size: 5, align: 'right' });
+	});
+}
+
+/** The glass of an instrument that is a part. A meter with no reading shows dashes. */
+export function drawInstrumentScreen(painter: Painter, instance: Instance, reading?: InstrumentReading | null): void {
 	// Text, so it reads as the rest of the sheet's does: level, or from the bottom up.
 	const angle = instance.rotation % 180 === 0 ? 0 : -90;
 	if (instance.kind === METER_KIND) {
-		const current = reading?.mode === meterMode(instance.params.mode) ? reading : blank(instance);
+		const current = reading && reading.mode !== 'supply' && reading.mode === meterMode(instance.params.mode) ? reading : blank(instance);
 		onScreen(painter, instance, METER_SCREEN, angle, () => meterScreen(painter, instance, current));
 	}
 	else if (instance.kind === GENERATOR_KIND) onScreen(painter, instance, GENERATOR_SCREEN, angle, () => generatorScreen(painter, instance));
+	else if (instance.kind === SUPPLY_KIND) {
+		const current = reading?.mode === 'supply' ? reading : null;
+		onScreen(painter, instance, GENERATOR_SCREEN, angle, () => supplyScreen(painter, instance, current));
+	}
 }

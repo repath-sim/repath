@@ -27,7 +27,7 @@ import { BARS, DIGITS, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
 import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Rotation } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chips';
 import { chipIcon } from './chip-icon';
-import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN } from './instruments';
+import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, supplyChannels } from './instruments';
 import {
 	DOT_SIZE,
 	LCD_BEZEL,
@@ -242,6 +242,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 			return `potentiometer:${wiperStep(params)}`;
 		case PIXELS_KIND:
 			return `${kind}:${pixelShape(params as PixelParams)}:${pixelCount(params as PixelParams)}`;
+		case SUPPLY_KIND:
+			return `${kind}:${supplyChannels(params)}`;
 		case SERVO_KIND:
 			return `servo:${params.horn === 'live' ? 'live' : 'rest'}`;
 		case 'and':
@@ -1182,6 +1184,7 @@ export function symbolGeometry(
 	else if (kind === OLED_KIND) geometry = oledSymbol();
 	else if (kind === GENERATOR_KIND) geometry = generatorSymbol();
 	else if (kind === METER_KIND) geometry = meterSymbol();
+	else if (kind === SUPPLY_KIND) geometry = supplySymbol(supplyChannels(params));
 	else if (kind === PIXELS_KIND) geometry = pixelsSymbol(params as PixelParams);
 	else if (kind === SERVO_KIND) geometry = servoSymbol(params.horn !== 'live');
 	else if (GATES.has(kind)) {
@@ -1283,6 +1286,23 @@ function generatorSymbol(): SymbolGeometry {
 			{ x: 14, y: -23.75, text: 'OUT', size: 6.5, anchor: 'middle' as const, fine: true, onSide: { x: 33, y: -21 } },
 			{ x: 14, y: 23.75, text: 'GND', size: 6.5, anchor: 'middle' as const, fine: true, onSide: { x: 33, y: 22 } }
 		]
+	};
+}
+
+/** A bench supply: the generator's case, with a + above and a − below each channel. */
+function supplySymbol(channels: number): SymbolGeometry {
+	const xs = [-20, 20].slice(0, channels);
+	return {
+		shapes: [
+			rectShape({ x: -40, y: -30, w: 80, h: 60 }),
+			rectShape(GENERATOR_SCREEN),
+			{ kind: 'circle', cx: 33, cy: 8, r: 5 },
+			path(`${xs.map((x) => `M${x} -40 V-30 M${x} 30 V40`).join(' ')} M33 8 V4`)
+		],
+		labels: xs.flatMap((x) => [
+			{ x: x + 7, y: -23.75, text: '+', size: 8, anchor: 'middle' as const, fine: true, onSide: { x: 33, y: x - 1 } },
+			{ x: x + 7, y: 23.75, text: '−', size: 8, anchor: 'middle' as const, fine: true, onSide: { x: -36, y: x - 1 } }
+		])
 	};
 }
 

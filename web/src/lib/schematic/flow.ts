@@ -110,6 +110,8 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	vsource: [['plus', -1], ['minus', 1]],
 	// The source and its 50 Ω are one path, so the source's current is it.
 	generator: [['OUT', -1], ['GND', 1]],
+	// Each channel is its own element and its own path.
+	psu: [['plus', -1], ['minus', 1], ['plus2', -1, ':2'], ['minus2', 1, ':2']],
 	// The shunt and the input each come back through COM.
 	multimeter: [['A', -1, ':a'], ['COM', 1, ':a'], ['V', -1, ':v'], ['COM', 1, ':v']],
 	// One pin, like an op-amp output: the return is the ground the symbol means
@@ -208,6 +210,7 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	relay: [['a', 'b', 'a'], ['com', 'no', 'no'], ['com', 'nc', 'nc']],
 	transformer: [['p1', 'p2', 'p1'], ['s1', 's2', 's1']],
 	generator: [['OUT', 'GND', 'OUT']],
+	psu: [['plus', 'minus', 'plus'], ['plus2', 'minus2', 'plus2']],
 	// In at A or at V, and back out at COM, meeting by the jacks.
 	multimeter: [['A', null, 'A'], ['V', null, 'V'], [null, 'COM', 'COM']],
 	bargraph: BARS.map((bar) => [`a${bar}`, `k${bar}`, `a${bar}`]),

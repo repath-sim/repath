@@ -27,6 +27,11 @@ import { DEFAULT_CLOCK } from './chips-mcu';
 import { BUZZER_KIND, PIEZO_CAPACITANCE } from './buzzer';
 import {
 	GENERATOR_KIND,
+	SUPPLY_AMPS,
+	SUPPLY_KIND,
+	SUPPLY_LEGS,
+	SUPPLY_VOLTS,
+	supplyChannels,
 	GENERATOR_LEGS,
 	GENERATOR_WAVES,
 	METER_KIND,
@@ -318,7 +323,8 @@ export const READS_ITS_FACE: ReadonlySet<string> = new Set([
 	'max7219',
 	'ssd1306',
 	'multimeter',
-	'generator'
+	'generator',
+	'psu'
 ]);
 
 export interface Point {
@@ -945,6 +951,46 @@ const GENERATOR_PARAMS: ParamDef[] = [
 		description: 'The output is always 50 Ω. This sets which load the levels are for.'
 	}
 ];
+
+/** The knobs and the output key of one channel of a supply; the second channel's are numbered. */
+const channelParams = (n: '' | '2'): ParamDef[] => {
+	const shown = n === '2' ? { visibleWhen: { key: 'channels', values: ['2'] } } : {};
+	return [
+		{ key: `voltage${n}`, label: n ? 'CH2 voltage' : 'Voltage', unit: 'V', default: 5, min: 0, max: SUPPLY_VOLTS, ...shown },
+		{ key: `current${n}`, label: n ? 'CH2 current limit' : 'Current limit', unit: 'A', default: 1, min: 0, max: SUPPLY_AMPS, ...shown },
+		{
+			key: `output${n}`,
+			label: n ? 'CH2 output' : 'Output',
+			unit: '',
+			default: 'on',
+			choices: [
+				{ value: 'on', label: 'On' },
+				{ value: 'off', label: 'Off' }
+			],
+			...shown
+		}
+	];
+};
+
+const SUPPLY_PARAMS: ParamDef[] = [
+	{
+		key: 'channels',
+		label: 'Channels',
+		unit: '',
+		default: '1',
+		choices: [
+			{ value: '1', label: '1' },
+			{ value: '2', label: '2' }
+		],
+		description: 'The channels are isolated from each other.'
+	},
+	...channelParams(''),
+	...channelParams('2')
+];
+
+/** The terminals of `count` channels side by side, + above and − below. */
+const supplyPins = (count: number): PinDef[] =>
+	SUPPLY_LEGS.slice(0, count).flatMap(([plus, minus], i) => [analog(plus, i * 40 - 20, -40), analog(minus, i * 40 - 20, 40)]);
 
 const METER_PARAMS: ParamDef[] = [
 	{ key: 'mode', label: 'Function', unit: '', default: 'vdc', choices: [...METER_MODES] },
@@ -1789,6 +1835,15 @@ export const CATALOG: ComponentDef[] = [
 		prefix: 'GEN',
 		pins: GENERATOR_LEGS.map((leg, i) => analog(leg, 0, i === 0 ? -40 : 40)),
 		params: GENERATOR_PARAMS
+	},
+	{
+		kind: SUPPLY_KIND,
+		box: { x: -40, y: -40, w: 80, h: 80 },
+		label: 'Bench supply',
+		group: 'sources',
+		prefix: 'PS',
+		pins: supplyPins(1),
+		params: SUPPLY_PARAMS
 	},
 	{
 		kind: METER_KIND,
@@ -3239,11 +3294,14 @@ const LABEL_ACROSS: ComponentDef = {
  * catalog entry stays the two-input one: that is what the palette offers and
  * what a freshly placed part is.
  */
+let twoChannels: ComponentDef | undefined;
+
 export function definitionFor(instance: Instance): ComponentDef {
 	const base = definitionOf(instance.kind);
 	// A port's flag hangs off whichever side of its pin the signal comes from.
 	if (instance.kind === 'port') return portFlow(instance) === 'out' ? PORT_OUT : base;
 	if (instance.kind === 'label') return labelAcross(instance) ? LABEL_ACROSS : base;
+	if (instance.kind === SUPPLY_KIND) return supplyChannels(instance.params) === 2 ? (twoChannels ??= { ...base, pins: supplyPins(2) }) : base;
 	if (!WIDE_GATES.has(instance.kind)) return base;
 
 	const count = gateInputCount(instance.params);

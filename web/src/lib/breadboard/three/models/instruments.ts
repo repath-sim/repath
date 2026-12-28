@@ -6,7 +6,7 @@
  */
 
 import type { Vec2 } from '../../../canvas/geometry';
-import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_SCREEN } from '../../../schematic/instruments';
+import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_SCREEN, SUPPLY_KIND } from '../../../schematic/instruments';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
 import {
@@ -26,6 +26,7 @@ import {
 	grown,
 	moduleOf,
 	onFace,
+	supplyBlock,
 	type Module
 } from '../../modules';
 import { INKS } from '../inks';
@@ -156,6 +157,37 @@ export function dialPieces(instance: Instance): Piece[] {
 	const top = on + 8 * MM;
 	const degrees = dial.turn(instance.params);
 	return [raised(METER_GRIP, on, top, BLACK, { bevel: 1.4 * MM }), slab(-3.5, -94, 7, 70, top - 0.2 * MM, top + 0.15 * MM, '#f1f3f5')].map((piece) => moved(turned(piece, degrees), [dial.x, 0, dial.y]));
+}
+
+/**
+ * A bench supply in the generator's case: its glass, its knob, and a block with
+ * a red and a black post a channel, in place of the BNC.
+ */
+export function supply(channels: 1 | 2): Standing[] {
+	const kind = channels === 2 ? `${SUPPLY_KIND}-2` : SUPPLY_KIND;
+	const module = moduleOf(kind)!;
+	const face = over(module.casing!.face);
+	const mouth = over(module.casing!.sockets);
+	const [left, back, right, near] = boundsOf(GENERATOR_CASE);
+	const { x, y } = GENERATOR_KNOB;
+	const r = GENERATOR_KNOB.r + COVER;
+	const block = supplyBlock(channels);
+	const top = over(18 * MM);
+	return [
+		standing('case', [left, back, right, near], over(0), face, [
+			raised(GENERATOR_CASE, over(0), over(30 * MM), SHELL, { holes: [[...GENERATOR_FRONT]], bevel: 2 * MM }),
+			front(kind, GENERATOR_FRONT, over(16 * MM), face)
+		]),
+		...display(module, GENERATOR_SCREEN, GENERATOR_BEZEL, face, '#0b1712'),
+		standing('knob', [x - r, y - r, x + r, y + r], face, face + 12 * MM, [
+			round([[r, 0], [r, 1.5 * MM], [r - 1.5 * MM, 2.2 * MM], [r - 2 * MM, 11 * MM], [r - 3 * MM, 12 * MM], [0, 12 * MM]], [x, face, y], KNOB, { sides: 40 }),
+			slab(x - 3.5, y - 54, 7, 34, face + 11.8 * MM, face + 12.15 * MM, '#f1f3f5')
+		]),
+		standing('posts', [block.x, block.y, block.x + block.w, block.y + block.h], over(0), top, [
+			slab(block.x, block.y, block.w, block.h, over(0), top, BOARD_COLOURS.chip, 1 * MM)
+		]),
+		...Object.entries(module.pins).map(([name, pin]) => jack(`post-${name}`, pin.x, pin.y, mouth, name.startsWith('plus') ? RED : BLACK, mouth - top))
+	];
 }
 
 /** Red for the signal and black for 0 V, on a BNC. */

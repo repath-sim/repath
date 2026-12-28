@@ -35,7 +35,7 @@ import { crackAcross, displayOf, displayOutline, type Display } from './displays
 import { boardPlace, footprintFor, liesUnder } from './footprints';
 import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { stripKey, type BoardMistake } from './mistakes';
-import type { MeterReading } from '../meter';
+import type { InstrumentReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, lampInk } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
@@ -91,7 +91,7 @@ export interface LiveBoard {
 	pixels?: ReadonlyMap<string, readonly PixelFrame[]>;
 	servos: ReadonlyMap<string, readonly ServoFrame[]>;
 	/** What each multimeter shows, by name. */
-	meters?: ReadonlyMap<string, MeterReading>;
+	meters?: ReadonlyMap<string, InstrumentReading>;
 	/** What each buzzer has played, by name. */
 	buzzers?: ReadonlyMap<string, BuzzerTrack>;
 	/** Push buttons held down at this instant, and switches that are thrown. */

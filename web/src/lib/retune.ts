@@ -106,6 +106,13 @@ export function liveChanges(from: unknown, to: unknown): ElementRetune[] | null 
 		const b = after[i];
 		if (same(a, b)) continue;
 		if (!isRecord(a) || !isRecord(b) || a.type !== b.type || a.name !== b.name) return null;
+		// A bench supply's two knobs and its output key are one change.
+		if (b.type === 'bench_supply') {
+			if (!differsOnlyIn(a, b, new Set(['voltage', 'limit', 'on']))) return null;
+			const { voltage, limit, on } = b as { voltage: number; limit: number; on: boolean };
+			changes.push({ element: String(b.name), change: { bench_supply: { voltage, limit, on } } });
+			continue;
+		}
 		const key = TUNABLE[String(b.type)];
 		if (!key) return null;
 		if (!differsOnlyIn(a, b, new Set([key, ...IGNORED]))) return null;

@@ -21,7 +21,7 @@ export const DEFAULT_DC_STOP = 5;
 export const DEFAULT_DC_STEP = 0.05;
 
 /** Parts that are an independent source the sweep can turn. */
-const SWEEPABLE = new Set(['vsource', 'isource', 'battery', 'supply']);
+const SWEEPABLE = new Set(['vsource', 'isource', 'battery', 'supply', 'psu']);
 
 export interface SweepSource {
 	name: string;
@@ -85,6 +85,8 @@ export function sweepSources(schematic: Schematic, netlist: unknown): SweepSourc
 	const built = componentNames(netlist);
 	return schematic.instances
 		.filter((i) => SWEEPABLE.has(i.kind) && built.has(i.name))
+		// Each channel of a bench supply is a source of its own, by its element's name.
+		.flatMap((i) => (i.kind === 'psu' && built.has(`${i.name}:2`) ? [i, { ...i, name: `${i.name}:2` }] : [i]))
 		.map((i) => ({ name: i.name, unit: i.kind === 'isource' ? 'A' : 'V' }));
 }
 

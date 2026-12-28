@@ -15,7 +15,7 @@ import type { Vec2 } from '../canvas/geometry';
 import type { BoardShape } from '../schematic/chips';
 import { chipOf, type Instance } from '../schematic/model';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
-import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_MODES, METER_SCREEN, meterMode, type MeterMode } from '../schematic/instruments';
+import { GENERATOR_KIND, GENERATOR_SCREEN, SUPPLY_KIND, SUPPLY_LEGS, supplyChannels, METER_KIND, METER_LEGS, METER_MODES, METER_SCREEN, meterMode, type MeterMode } from '../schematic/instruments';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
@@ -482,9 +482,53 @@ const GENERATOR_MODULE: Module = {
 	}
 };
 
+/** Where a supply's posts are across, a channel at a time, + first. */
+const SUPPLY_POSTS: Readonly<Record<1 | 2, readonly number[]>> = { 1: [-POST_APART, POST_APART], 2: [-300, -150, 150, 300] };
+/** The block the posts stand on, as wide as they need. */
+export const supplyBlock = (channels: 1 | 2): Rectangle => {
+	const reach = Math.max(...SUPPLY_POSTS[channels]) + 59;
+	return { x: -reach, y: ADAPTER.y, w: 2 * reach, h: ADAPTER.h };
+};
+
+/**
+ * A bench supply: the generator's case and face, with a red and a black post a
+ * channel on the side nearest the board.
+ */
+function supplyModule(channels: 1 | 2): Module {
+	const legs = SUPPLY_LEGS.slice(0, channels).flat();
+	return {
+		pins: Object.fromEntries(legs.map((leg, i) => [leg, { x: SUPPLY_POSTS[channels][i], y: POSTS_AT }])),
+		lead: 0,
+		silkscreen: Object.fromEntries(legs.map((leg, i) => [leg, `${channels === 2 ? Math.floor(i / 2) + 1 : ''}${i % 2 === 0 ? '+' : '−'}`])),
+		inset: POSTS_AT - 182,
+		printSize: 32,
+		body: GENERATOR_MODULE.body,
+		lights: [],
+		face: GENERATOR_FACE,
+		casing: GENERATOR_MODULE.casing,
+		colour: GENERATOR_MODULE.colour,
+		art: {
+			strokes: [
+				closed(GENERATOR_CASE),
+				closed(GENERATOR_FRONT),
+				closed(GENERATOR_BEZEL),
+				circle(GENERATOR_KNOB.x, GENERATOR_KNOB.y, GENERATOR_KNOB.r),
+				`M${GENERATOR_KNOB.x} ${GENERATOR_KNOB.y - 62} v30`,
+				boxOf(supplyBlock(channels)),
+				...SUPPLY_POSTS[channels].flatMap((x) => [JACK.radius, JACK.well].map((r) => circle(x, POSTS_AT, r)))
+			],
+			fills: [],
+			print: [{ x: GENERATOR_FACE.x - 24, y: -208, text: 'BENCH SUPPLY', size: 24 }]
+		}
+	};
+}
+
+const TWO_CHANNELS = supplyModule(2);
+
 const MODULES: Readonly<Record<string, Module>> = {
 	[METER_KIND]: METER_MODULE,
 	[GENERATOR_KIND]: GENERATOR_MODULE,
+	[SUPPLY_KIND]: supplyModule(1),
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
 	[ULTRASONIC_KIND]: ULTRASONIC,
@@ -507,11 +551,13 @@ const pixelModules = new Map<string, Module>();
  */
 export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string {
 	if (kind === 'regulator') return `${kind}-${params.part}`;
+	if (kind === SUPPLY_KIND && supplyChannels(params) === 2) return `${kind}-2`;
 	return kind === PIXELS_KIND ? `${kind}-${pixelShape(params)}-${pixelCount(params)}` : (gateLook({ kind, params }) ?? kind);
 }
 
 /** How a module of this look is, beside a breadboard, or undefined for a part that is not one. A kind alone is as it is new. */
 export function moduleOf(kind: string): Module | undefined {
+	if (kind === `${SUPPLY_KIND}-2`) return TWO_CHANNELS;
 	const known = pixelModules.get(kind);
 	if (known) return known;
 	const [, shape, count] = /^ws2812-(strip|ring)-(\d+)$/.exec(kind) ?? [];

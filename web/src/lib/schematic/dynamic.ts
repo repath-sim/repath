@@ -74,10 +74,10 @@ import {
 	type MatrixFrame
 } from './max7219';
 import { currentLanguage } from '../i18n';
-import type { MeterReading } from '../meter';
+import { supplyText, type InstrumentReading, type SupplyReading } from '../meter';
 import { drawInstrumentScreen } from './instrument-screen';
 import { onScreen } from './screen';
-import { GENERATOR_KIND, GENERATOR_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN } from './instruments';
+import { GENERATOR_KIND, GENERATOR_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN, SUPPLY_KIND } from './instruments';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
@@ -113,8 +113,8 @@ export interface DynamicView {
 	oleds?: ReadonlyMap<string, readonly OledFrame[]>;
 	/** What the addressable LEDs showed during the run, by name, oldest first. */
 	pixels?: ReadonlyMap<string, readonly PixelFrame[]>;
-	/** What each multimeter shows, by name. */
-	meters?: ReadonlyMap<string, MeterReading>;
+	/** What each multimeter and bench supply shows, by name. */
+	meters?: ReadonlyMap<string, InstrumentReading>;
 	/** What each buzzer played during the run, by name. */
 	buzzers: ReadonlyMap<string, BuzzerTrack>;
 	/** Where each servo's horn was during the run, by name, oldest first. */
@@ -273,7 +273,8 @@ export const SCREENS: Readonly<Record<string, Rect>> = {
 	[MATRIX_KIND]: MATRIX_FACE,
 	[OLED_KIND]: OLED_GLASS,
 	[METER_KIND]: METER_SCREEN,
-	[GENERATOR_KIND]: GENERATOR_SCREEN
+	[GENERATOR_KIND]: GENERATOR_SCREEN,
+	[SUPPLY_KIND]: GENERATOR_SCREEN
 };
 
 /** Another string whenever `drawFace` would paint another picture on a display, or null where it paints none. */
@@ -281,7 +282,13 @@ export function screenKey(view: FaceView, { kind, name, params }: Instance): str
 	if (kind === METER_KIND) {
 		const reading = view.meters?.get(name);
 		// A reading of another function is painted as dashes, whose unit is the jack's.
-		return reading?.mode === params.mode ? `${reading.mode}/${reading.text}/${reading.unit}/${reading.beep}` : `${params.mode}/${params.input}`;
+		return reading && reading.mode !== 'supply' && reading.mode === params.mode
+			? `${reading.mode}/${reading.text}/${reading.unit}/${reading.beep}`
+			: `${params.mode}/${params.input}`;
+	}
+	if (kind === SUPPLY_KIND) {
+		const reading = view.meters?.get(name);
+		return `${JSON.stringify(params)}/${JSON.stringify(reading?.mode === 'supply' ? shownSupply(reading) : null)}`;
 	}
 	if (kind === GENERATOR_KIND) return `${currentLanguage()}/${JSON.stringify(params)}`;
 	if (kind === LCD_KIND) {
@@ -295,6 +302,9 @@ export function screenKey(view: FaceView, { kind, name, params }: Instance): str
 	}
 	return kind === OLED_KIND ? (frameAt(view.oleds?.get(name) ?? [], view.time)?.look ?? null) : null;
 }
+
+/** The figures of a supply as its glass prints them: another picture only when one of them turns. */
+const shownSupply = ({ channels }: SupplyReading) => channels.map((channel) => ({ ...supplyText(channel), state: channel.state }));
 
 /** A motor's speed in r/min, to three figures, with a minus when it turns backwards. */
 export function writeSpeed(painter: Painter, sensed: number, at: Vec2, align: 'center' | 'left', color: string, times = 1): void {
@@ -678,7 +688,8 @@ const LIT = new Set([
 	MOTOR_KIND,
 	BUZZER_KIND,
 	METER_KIND,
-	GENERATOR_KIND
+	GENERATOR_KIND,
+	SUPPLY_KIND
 ]);
 
 /** The colours of addressable LEDs at the playback instant, or null for a part the run has not reached. */

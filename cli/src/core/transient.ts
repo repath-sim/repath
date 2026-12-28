@@ -2,7 +2,18 @@
 
 import { I2C_DRAWN_STEP, LiveRun, type Burst, type DigitalTransition, type LogicState, type PartFailure } from '$lib/engine';
 import { measure, measureBurst, measureLogic, valueAt } from '$lib/measure';
-import { dialled, dialSince, METER_ELEMENTS, readingText, readMeter, type Dialled, type MeterSpec } from '$lib/meter';
+import {
+	dialled,
+	dialSince,
+	METER_ELEMENTS,
+	readingText,
+	readMeter,
+	readSupply,
+	supplyText,
+	type Dialled,
+	type MeterSpec,
+	type SupplySpec
+} from '$lib/meter';
 import { mcuFacts, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 import { partOf } from '$lib/schematic/culprits';
 import { chipOf, type Instance } from '$lib/schematic/model';
@@ -69,6 +80,8 @@ export interface TransientAnswer {
 	signals: Record<string, Reading>;
 	/** What each multimeter of the circuit shows at the end. */
 	meters?: Record<string, string>;
+	/** What each bench supply reads at the end, a channel at a time. */
+	supplies?: Record<string, string>;
 	leds?: Record<string, LedReading>;
 	burned_out?: Array<{ part: string; time_s: number; peak_a: number; rated_a: number }>;
 	/** What each program had to say, for those that said something. */
@@ -105,7 +118,7 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		const names = leds.map((led) => led.name);
 		faults.push({ code: 'unknown_part', at: `limits.${i}.signal`, message: `There is no LED ${signal}.`, ...choices(signal, names) });
 	});
-	const turns: Turn[] = [{ at: 0, meters: circuit.compiled.meters }];
+	const turns: Turn[] = [{ at: 0, meters: circuit.compiled.meters, supplies: circuit.compiled.supplies }];
 	const works = planActions(circuit, asked.actions ?? [], stop, faults, turns);
 	const buses = planDecoding(circuit, asked.decode ?? [], faults);
 	if (faults.length > 0) throw new Refusal(faults);
@@ -135,8 +148,8 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		}
 		run.keepEdges(decodedNets(buses));
 		if (!works.every((work) => work(run))) throw new Error('The engine refused an action.');
-		const meters = circuit.compiled.meters;
-		const trace = new Trace(run, signals, leds, decodedNets(buses), meters);
+		const { meters, supplies } = circuit.compiled;
+		const trace = new Trace(run, signals, leds, decodedNets(buses), meters, supplies);
 		const reason = follow(circuit, run, trace, stop, shouldStop);
 		const reached = Math.min(run.time, stop);
 		const start = from < reached ? from : 0;
@@ -151,6 +164,7 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 			measured_from_s: start,
 			signals: readings,
 			...(meters.length > 0 ? { meters: trace.meters(turns, reached) } : {}),
+			...(supplies.length > 0 ? { supplies: trace.supplies(turns, reached) } : {}),
 			...(leds.length > 0 ? { leds: lit } : {}),
 			...(trace.failures.length > 0
 				? {
@@ -211,13 +225,18 @@ class Trace {
 		signals: readonly Signal[],
 		leds: readonly Instance[],
 		decoded: readonly string[],
-		meters: readonly MeterSpec[]
+		meters: readonly MeterSpec[],
+		supplies: readonly SupplySpec[]
 	) {
 		for (const net of decoded) this.nets.set(this.net(net), { list: [], bursts: [] });
 		for (const led of leds) this.currents.set(this.element(led.name), []);
 		for (const meter of meters) {
 			for (const node of [meter.v, meter.com]) if (node !== ZERO) this.nodes.set(this.node(node), []);
 			for (const element of [METER_ELEMENTS.input, METER_ELEMENTS.shunt]) this.currents.set(this.element(element(meter.name)), []);
+		}
+		for (const { element, plus, minus } of supplies.flatMap((supply) => supply.channels)) {
+			for (const node of [plus, minus]) if (node !== ZERO) this.nodes.set(this.node(node), []);
+			this.currents.set(this.element(element), []);
 		}
 		for (const signal of signals) {
 			if (signal.kind === 'current') for (const { element } of signal.terms) this.currents.set(this.element(element), []);
@@ -248,10 +267,10 @@ class Trace {
 		this.failures.push(...chunk.failures);
 	}
 
-	/** What each meter shows at `now`, as its screen would, its dial where the turns up to then left it. */
-	meters(turns: readonly Turn[], now: number): Record<string, string> {
+	/** The dials up to `now`, what is set then, and the run as the instruments read it. */
+	private instruments(turns: readonly Turn[], now: number) {
 		const done = turns.filter((turn) => turn.at <= now);
-		const dials = done.reduce<readonly Dialled[]>((history, turn) => dialled(history, turn.at, turn.meters), []);
+		const dials = done.reduce<readonly Dialled[]>((history, turn) => dialled(history, turn.at, [...turn.meters, ...turn.supplies]), []);
 		const samples = (kept: Map<number, number[]>, names: readonly string[]) =>
 			new Map([...kept].map(([i, values]) => [names[i], Float64Array.from(values)] as const));
 		const currents = samples(this.currents, this.run.elementNames);
@@ -261,8 +280,30 @@ class Trace {
 			elementNames: [...currents.keys()],
 			currents: [...currents.values()]
 		};
+		return { dials, set: done.at(-1)!, read };
+	}
+
+	/** What each supply reads at `now`, as its screen would. */
+	supplies(turns: readonly Turn[], now: number): Record<string, string> {
+		const { dials, set, read } = this.instruments(turns, now);
 		return Object.fromEntries(
-			done.at(-1)!.meters.flatMap((meter) => {
+			set.supplies.flatMap((supply) => {
+				const reading = readSupply(supply, read, dialSince(dials, supply, now)!, now);
+				if (!reading) return [];
+				const channels = reading.channels.map((channel, i) => {
+					const { volts, amps } = supplyText(channel);
+					return `${reading.channels.length > 1 ? `CH${i + 1} ` : ''}${volts} V ${amps} A ${channel.state}`;
+				});
+				return [[supply.name, channels.join(', ')]];
+			})
+		);
+	}
+
+	/** What each meter shows at `now`, as its screen would, its dial where the turns up to then left it. */
+	meters(turns: readonly Turn[], now: number): Record<string, string> {
+		const { dials, set, read } = this.instruments(turns, now);
+		return Object.fromEntries(
+			set.meters.flatMap((meter) => {
 				const reading = readMeter(meter, read, dialSince(dials, meter, now)!, now);
 				if (!reading) return [];
 				const power = meter.powered && (meter.mode === 'ohm' || meter.mode === 'cont');

@@ -17,6 +17,18 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A bench power supply
+
+**A bench supply.** Set its voltage, up to 30 V, and its current limit, up to
+3 A, and its screen says what it gives and which of the two holds it: **CV** or
+**CC**. A second channel, isolated from the first, makes a split supply. Both
+knobs and the output key work while the circuit runs, a DC sweep can turn each
+channel, and agents have it as `psu`.
+
+**A breadboard gets a supply where a battery does not do.** A drawing with a
+3.3 V or a 7 V source, or with two supplies, now gets a bench supply in place
+of batteries that nobody sells.
+
 ### 28 December 2026 — Current in 3D, and probes that follow
 
 **The current shows in 3D.** Its dots are bright, have a dark rim and keep a

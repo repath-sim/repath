@@ -97,6 +97,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Bench instrument: sine, square, triangle or ramp from 50 Ω',
 		keywords: ['signal generator', 'function generator', 'waveform', 'sine', 'square', 'triangle', 'sawtooth', 'awg', 'instrument']
 	},
+	psu: {
+		description: 'Bench instrument: voltage with a current limit, one or two channels',
+		keywords: ['bench supply', 'power supply', 'psu', 'dc source', 'lab supply', 'current limit', 'cv', 'cc', 'instrument']
+	},
 	multimeter: {
 		description: 'Volts, amperes, ohms and continuity, as a real meter loads them',
 		keywords: ['dmm', 'voltmeter', 'ammeter', 'ohmmeter', 'continuity', 'meter', 'tester', 'measure', 'instrument']
