@@ -341,7 +341,7 @@ would show you.
 | **Microcontrollers** | ATmega328P, an Arduino Uno, an Arduino Nano that plugs into the breadboard and an Arduino Mega 2560, running a sketch you write and compile in the inspector, or a `.hex` you load: timers and PWM, ADC, USART to a serial monitor (all four on a Mega), SPI, I²C, EEPROM and the watchdog. A debugger for the sketch: stop at a line, step, see the variables |
 | **Blocks** | any part of a drawing boxed up as one part, edited inside, placed again and nested |
 | **Imported** | `.model` cards pasted onto a part, and `.subckt` definitions placed as one |
-| **Instruments** | voltage and current probes, a multimeter (volts, amperes, ohms, continuity) that loads the circuit as a real one does, a signal generator with a 50 Ω output, a bench supply with a current limit and one or two channels, scope with cursors, measurements, per-channel gain and an edge trigger, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot, noise plot |
+| **Instruments** | voltage and current probes, a multimeter (volts, amperes, ohms, continuity) that loads the circuit as a real one does, a signal generator with a 50 Ω output, a bench supply with a current limit and one or two channels, scope with cursors, measurements, per-channel gain, an edge trigger, math channels, an XY display and a reference trace, a logic analyzer for I²C, SPI and serial, FFT of a trace with THD, Bode plot, noise plot |
 | **Analyses** | DC operating point, mixed-signal transient, AC frequency sweep, noise, tolerance sweep and worst case |
 
 ## Using the editor
@@ -377,6 +377,10 @@ would show you.
 | Plot a net | type its name under **Add a signal** beside the scope; the × on a plotted one takes it off |
 | Plot a current | select a part, a wire or a jumper and click `I(…)`, or type it under **Add a signal**; positive is into the named pin |
 | Hold a waveform still | **Trigger** beside the scope: Auto, Normal or Single, on a trace's rising or falling edge, with level, hysteresis, holdoff and how much of the screen comes before the trigger |
+| Add, subtract or multiply traces | **math** beside the scope; volts by amperes reads in watts |
+| Plot one trace against another | **xy** beside the scope |
+| Measure between two points | **cursors** beside the scope: drag the two instants and the two levels, by mouse or finger |
+| Compare with an earlier run | **ref** beside the scope keeps what is on the screen, drawn dashed |
 | See a trace's spectrum | **fft** beside the scope: the spectrum of a trace under it, its strongest tones with their frequency and level, and the THD of the strongest to the 10th harmonic |
 | Read a bus | **decode** beside the scope: select a bus found by its pins, or the lines yourself; the bytes are boxes under the logic lanes and a list, and a missing acknowledge or a framing error is red |
 | Read it in your own symbols | the **ANSI / IEC / GOST** selector in the toolbar — zigzag or box resistors, shaped or boxed gates, an EMF drawn with an arrow |

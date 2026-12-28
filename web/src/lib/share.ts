@@ -27,6 +27,7 @@ import { mustFit, type Sheet } from './schematic/size';
 import { CURRENT_PROBE, mapProbePins, probePin } from './schematic/nets';
 import { compactTrigger, readTrigger } from './trigger';
 import { compactSpectrum, readSpectrum } from './spectrum';
+import { readMath, readXy } from './math-channels';
 import {
 	FORMAT_VERSION,
 	NewerFormatError,
@@ -511,6 +512,10 @@ function readSettings(raw: unknown): CircuitSettings {
 	if (trigger) out.trigger = trigger;
 	const spectrum = s.spectrum === undefined ? undefined : compactSpectrum(readSpectrum(s.spectrum));
 	if (spectrum) out.spectrum = spectrum;
+	const math = readMath(s.math);
+	if (math.length) out.math = math;
+	const xy = readXy(s.xy);
+	if (xy) out.xy = xy;
 	return out;
 }
 

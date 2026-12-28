@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Math channels, XY, cursors and a reference on the scope
+
+**Math channels** add, subtract or multiply two traces: the voltage across a
+part, or its power from its voltage and its current. They are measured,
+triggered on and taken to the spectrum as any trace is.
+
+**XY** shows one trace against another. **Cursors** are dragged by mouse or by
+finger: two instants with Δt and 1/Δt, two levels, and every trace at both
+instants. **Ref** keeps what is on the screen, to compare the next run with it.
+
 ### 28 December 2026 — A bench power supply
 
 **A bench supply.** Set its voltage, up to 30 V, and its current limit, up to

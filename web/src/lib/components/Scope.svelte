@@ -34,6 +34,10 @@
 	import SignalsPanel from './scope/SignalsPanel.svelte';
 	import SpectrumPlot from './scope/SpectrumPlot.svelte';
 	import TriggerPanel from './scope/TriggerPanel.svelte';
+	import { MATH_LIMIT, MATH_SIGNS, combine, mathKey, mathUnit } from '$lib/math-channels';
+	import { screenOf } from '$lib/reference';
+	import { cursorNear, newCursors, pixelOf, sampleAt, valueOfPixel, type Band, type CursorHandle, type Cursors } from '$lib/scope-cursors';
+	import { TRACE_COLOURS } from '$lib/theme';
 	import { Button } from '$lib/ui';
 	import { CANVAS_PALETTE } from '$lib/theme';
 
@@ -62,7 +66,8 @@
 	const analogProbes = $derived(app.activeProbes.filter((p) => p.analog && p.analog !== 'gnd'));
 	const digitalProbes = $derived(app.activeProbes.filter((p) => p.digital));
 
-	type Unit = 'V' | 'A';
+	/** A voltage or a current, or what a math channel makes of them. */
+	type Unit = string;
 
 	interface Trace {
 		label: string;
@@ -138,6 +143,26 @@
 				offset: knobs.offset,
 				key: probe.key,
 				averaged: averaged(probe.digital)
+			});
+		}
+		// The math channels, of the signals above: worked out only when there are any.
+		const signals = out.length;
+		for (const [index, channel] of app.math.entries()) {
+			const a = out.slice(0, signals).find((trace) => trace.key === channel.a);
+			const b = out.slice(0, signals).find((trace) => trace.key === channel.b);
+			const unit = a && b && mathUnit(a.unit, channel.op, b.unit);
+			if (!a || !b || !unit) continue;
+			const key = mathKey(channel);
+			const knobs = app.channels[key] ?? { gain: 1, offset: 0 };
+			out.push({
+				label: `${a.label} ${MATH_SIGNS[channel.op]} ${b.label}`,
+				colour: TRACE_COLOURS[(signals + index) % TRACE_COLOURS.length],
+				unit,
+				samples: combine(a.samples, channel.op, b.samples),
+				gain: knobs.gain,
+				offset: knobs.offset,
+				key,
+				averaged: a.averaged || b.averaged
 			});
 		}
 		return out;
@@ -553,15 +578,16 @@
 
 	/** The units plotted, volts first: a panel each. Volts alone with nothing plotted. */
 	const units = $derived.by((): Unit[] => {
-		const out = (['V', 'A'] as const).filter((unit) => traces.some((t) => t.unit === unit));
+		// Volts over amperes, and then what the math channels add to them.
+		const present = new Set(traces.map((t) => t.unit));
+		const out = ['V', 'A', ...present].filter((unit, i, all) => present.has(unit) && all.indexOf(unit) === i);
 		return out.length > 0 ? out : ['V'];
 	});
 
 	/** Vertical range of each unit's traces, padded so nothing touches the frame. */
-	const ranges = $derived({
-		V: spanOf(traces.filter((t) => t.unit === 'V'), 'V'),
-		A: spanOf(traces.filter((t) => t.unit === 'A'), 'A')
-	});
+	const ranges = $derived(
+		Object.fromEntries(units.map((unit) => [unit, spanOf(traces.filter((t) => t.unit === unit), unit)]))
+	);
 
 	function niceStep(span: number, target: number): number {
 		const raw = span / Math.max(target, 1);
@@ -675,6 +701,94 @@
 		return () => scheme.removeEventListener('change', forget);
 	});
 
+	/** Where the plot, the lanes and each trace's scale are on the screen. */
+	const geometry = $derived.by(() => {
+		// A purely digital circuit has no voltage axis to draw, so give the whole
+		// panel over to the logic lanes instead of leaving an empty graph above.
+		// With both, the lanes shrink first and the analog plot keeps a floor;
+		// lanes there is no room for at all are counted rather than drawn over
+		// the time axis.
+		const layout = scopeLayout({
+			width: size.width,
+			height: size.height,
+			padding,
+			analog: traces.length > 0,
+			lanes: digitalTraces.length + (decodeLayer?.names.length ?? 0)
+		});
+		const { plot } = layout;
+		// Where each trace lives and what it is scaled against. Shared, they all
+		// have the whole plot and one range; separated, a band each and their own.
+		// Worked out once and not for every point: each point of each trace asks,
+		// and built there they were a large part of what a paint cost.
+		const panels = unitPanels(plot, units.length);
+		const bands = traces.map((t, index): Band & { name: number | null } => {
+			const panel = panels[units.indexOf(t.unit)];
+			const band = separate
+				? { ...splitBand(plot, index, traces.length, FONT_PX + 3), span: lanes[index] }
+				: { top: panel.y, h: panel.h, span: ranges[t.unit], name: null };
+			return { ...band, centre: (band.span.lo + band.span.hi) / 2, gain: t.gain, offset: t.offset };
+		});
+		return { layout, panels, bands };
+	});
+
+	/** Two instants and two levels to drag over the screen, when they are on. */
+	let cursors = $state<Cursors | null>(null);
+	/** The line that is held. */
+	let holding: CursorHandle | null = null;
+
+	const cursorSource = $derived(Math.min(cursors?.source ?? 0, traces.length - 1));
+
+	const cursorReading = $derived.by(() => {
+		const run = app.result;
+		if (!cursors || !run || run.time.length === 0) return null;
+		const [a, b] = cursors.t.map((place) => span.from + place * (span.to - span.from));
+		const source = traces[cursorSource];
+		const band = geometry.bands[cursorSource];
+		const { plot } = geometry.layout;
+		const levels =
+			source && band
+				? cursors.y.map((place) => valueOfPixel(band, plot.y + place * plot.h))
+				: null;
+		return {
+			times: [a, b] as [number, number],
+			levels: levels as [number, number] | null,
+			unit: source?.unit ?? 'V',
+			values: traces.map((trace) => ({
+				key: trace.key,
+				label: trace.label,
+				colour: trace.colour,
+				unit: trace.unit,
+				at: [sampleAt(run.time, trace.samples, a), sampleAt(run.time, trace.samples, b)] as const
+			}))
+		};
+	});
+
+	/** Keep what is on the screen, or let go of what was kept. */
+	function toggleReference() {
+		const run = app.result;
+		app.reference =
+			app.reference || !run
+				? null
+				: traces.map((t) => ({
+						key: t.key,
+						label: t.label,
+						unit: t.unit,
+						colour: t.colour,
+						...screenOf(run.time, t.samples, span.from, span.to)
+					}));
+	}
+
+	/** The traces the XY display has, or null while it is off or one of them is not plotted. */
+	const xyTraces = $derived.by(() => {
+		const pair = app.xy;
+		if (!pair) return null;
+		const x = traces.findIndex((t) => t.key === pair.x);
+		const y = traces.findIndex((t) => t.key === pair.y);
+		const of = (index: number) =>
+			index < 0 ? null : { ...traces[index], range: spanOf([traces[index]], traces[index].unit) };
+		return { x: of(x), y: of(y) };
+	});
+
 	function draw() {
 		if (!canvas || size.width === 0) return;
 		const ctx = canvas.getContext('2d');
@@ -685,19 +799,8 @@
 		const h = size.height;
 		ctx.clearRect(0, 0, w, h);
 
-		// A purely digital circuit has no voltage axis to draw, so give the whole
-		// panel over to the logic lanes instead of leaving an empty graph above.
-		// With both, the lanes shrink first and the analog plot keeps a floor;
-		// lanes there is no room for at all are counted rather than drawn over
-		// the time axis.
 		const hasAnalog = traces.length > 0;
-		const layout = scopeLayout({
-			width: w,
-			height: h,
-			padding,
-			analog: hasAnalog,
-			lanes: digitalTraces.length + (decodeLayer?.names.length ?? 0)
-		});
+		const { layout, panels, bands } = geometry;
 		const { plot, lane } = layout;
 		const laneHeight = layout.shown * lane;
 		hiddenLanes = layout.hidden;
@@ -710,27 +813,10 @@
 		const width = Math.max(to - from, 1e-15);
 		const toX = (t: number) => plot.x + ((t - from) / width) * plot.w;
 
-		// Where each trace lives and what it is scaled against. Shared, they all
-		// have the whole plot and one range; separated, a band each and their own.
-		// Worked out once a paint and not for every point: each point of each trace
-		// asks, and built there they were a large part of what a paint cost.
-		const panels = unitPanels(plot, units.length);
-		const bands = traces.map((t, index) => {
-			const panel = panels[units.indexOf(t.unit)];
-			const band = separate
-				? { ...splitBand(plot, index, traces.length, FONT_PX + 3), span: lanes[index] }
-				: { top: panel.y, h: panel.h, span: ranges[t.unit], name: null };
-			return { ...band, centre: (band.span.lo + band.span.hi) / 2, gain: t.gain, offset: t.offset };
-		});
-		const mapY = (index: number, v: number) => {
-			const b = bands[index];
-			// Gain about the middle of the band, so turning it up expands the trace
-			// where it is rather than launching it off the top; offset in divisions,
-			// which is what the marks on the screen are.
-			const scaled = b.centre + (v - b.centre) * b.gain;
-			const y = b.top + b.h - ((scaled - b.span.lo) / (b.span.hi - b.span.lo)) * b.h;
-			return y - b.offset * (b.h / 5);
-		};
+		// Gain about the middle of the band, so turning it up expands the trace
+		// where it is rather than launching it off the top; offset in divisions,
+		// which is what the marks on the screen are.
+		const mapY = (index: number, v: number) => pixelOf(bands[index], v);
 		// Grid. On the axis itself, not through any channel's knobs: mapped through
 		// the first trace's gain, the gridlines and their volts followed that one
 		// knob out of the plot and over the lanes.
@@ -819,6 +905,26 @@
 			ctx.fill();
 			ctx.globalAlpha = 1;
 		});
+
+		// The reference behind them, from the same left edge it was saved from.
+		for (const saved of app.reference ?? []) {
+			const index = traces.findIndex((trace) => trace.key === saved.key);
+			if (index < 0) continue;
+			ctx.save();
+			ctx.globalAlpha = 0.55;
+			ctx.setLineDash([5, 3]);
+			ctx.lineWidth = 1.4;
+			ctx.strokeStyle = saved.colour;
+			ctx.beginPath();
+			saved.time.forEach((t, i) => {
+				const x = toX(from + t);
+				const y = mapY(index, saved.samples[i]);
+				if (i === 0) ctx.moveTo(x, y);
+				else ctx.lineTo(x, y);
+			});
+			ctx.stroke();
+			ctx.restore();
+		}
 
 		// Analog traces.
 		ctx.lineWidth = 1.6;
@@ -988,6 +1094,34 @@
 				ctx.fillRect(a, plot.y + plot.h - 3, b - a, 3);
 				ctx.restore();
 			}
+		}
+
+		// The dragged cursors, each with its number at one end.
+		if (cursors) {
+			ctx.save();
+			ctx.strokeStyle = colour('--scope-cursor');
+			ctx.fillStyle = colour('--label-strong');
+			ctx.lineWidth = 1;
+			ctx.setLineDash([6, 4]);
+			ctx.textAlign = 'left';
+			ctx.textBaseline = 'bottom';
+			for (const [i, place] of cursors.t.entries()) {
+				const x = plot.x + place * plot.w;
+				ctx.beginPath();
+				ctx.moveTo(x, plot.y);
+				ctx.lineTo(x, plot.y + plot.h + laneHeight);
+				ctx.stroke();
+				ctx.fillText(`t${i + 1}`, x + 3, plot.y + plot.h - 2);
+			}
+			for (const [i, place] of (hasAnalog ? cursors.y : []).entries()) {
+				const y = plot.y + place * plot.h;
+				ctx.beginPath();
+				ctx.moveTo(plot.x, y);
+				ctx.lineTo(plot.x + plot.w, y);
+				ctx.stroke();
+				ctx.fillText(`y${i + 1}`, plot.x + 3, y - 1);
+			}
+			ctx.restore();
 		}
 
 		// Cursor.
@@ -1195,6 +1329,18 @@
 				return;
 			}
 		}
+		if (cursors && canvas) {
+			const rect = canvas.getBoundingClientRect();
+			holding = cursorNear(
+				cursors,
+				geometry.layout.plot,
+				event.clientX - rect.left,
+				event.clientY - rect.top,
+				event.pointerType === 'touch' ? 16 : 6,
+				traces.length > 0
+			);
+			if (holding) return;
+		}
 		if (event.shiftKey) {
 			// Second press in the same place picks it up again.
 			marker =
@@ -1223,6 +1369,7 @@
 		if (touches.size < 2) pinchSpread = null;
 		dragging = null;
 		scrubbing = false;
+		holding = null;
 	}
 
 	function spread(): number {
@@ -1247,6 +1394,15 @@
 		}
 		const rect = canvas.getBoundingClientRect();
 		const x = event.clientX - rect.left;
+		if (holding && cursors) {
+			const { plot } = geometry.layout;
+			const place =
+				holding.axis === 't'
+					? (x - plot.x) / plot.w
+					: (event.clientY - rect.top - plot.y) / plot.h;
+			cursors[holding.axis][holding.index] = Math.min(Math.max(place, 0), 1);
+			return;
+		}
 		const t = timeAt(event.clientX);
 		cursor = t !== null && t >= span.from && t <= span.to ? { x, time: t } : null;
 
@@ -1305,7 +1461,10 @@
 			triggerLevels,
 			fftSpan,
 			app.spectrum.on,
-			decodeLayer
+			decodeLayer,
+			geometry,
+			app.reference,
+			cursors && [...cursors.t, ...cursors.y]
 		];
 		// Untracked, so the list above is the whole of what repaints it. `draw`
 		// reads the raw playback time, and tracked it would repaint the canvas on
@@ -1323,7 +1482,7 @@
 	{:else if app.analysis === 'dc'}
 		<SweepPlot />
 	{:else}
-	<div class="stack" class:split={app.spectrum.on && !bare} class:decoding={app.decoder && !bare}>
+	<div class="stack" class:split={(app.spectrum.on || app.xy) && !bare} class:xy={app.xy && !bare} class:decoding={app.decoder && !bare}>
 	<div class="plot" bind:this={host}>
 		<canvas
 			aria-label={t('Scope traces')}
@@ -1418,6 +1577,22 @@
 			sources={sourceItems}
 		/>
 	{/if}
+	{#if app.xy && !bare}
+		<!-- Fetched when it is turned on, as the cursors' and the math channels' panels are. -->
+		{#await import('./scope/XyPlot.svelte') then { default: XyPlot }}
+			<XyPlot
+				time={app.result?.time ?? null}
+				x={xyTraces?.x ?? null}
+				y={xyTraces?.y ?? null}
+				from={span.from}
+				to={span.to}
+				mark={cursor?.time ?? null}
+				sources={traces.map((t) => ({ value: t.key, label: t.label }))}
+			/>
+		{:catch}
+			<p class="problem" role="alert">{t('Cannot load this view. Reload the page.')}</p>
+		{/await}
+	{/if}
 	{#if app.decoder && !bare}
 		<!-- Fetched when it is opened: nothing of the analyzer is in the first download. -->
 		{#await import('./scope/DecoderPanel.svelte') then { default: DecoderPanel }}
@@ -1453,10 +1628,69 @@
 				>
 					{tc('button', 'decode')}
 				</Button>
+				<Button
+					size="sm"
+					class="h-5 px-1.5 text-3xs"
+					disabled={traces.length === 0 || app.math.length >= MATH_LIMIT}
+					onclick={() => {
+						const [a, b = a] = traces.filter((trace) => !trace.key.startsWith('math:'));
+						if (a) app.addMath({ a: a.key, op: a.unit === b.unit ? 'sub' : 'mul', b: b.key });
+					}}
+					title={t('Add a math channel: A+B, A−B, A×B')}
+				>
+					{tc('button', 'math')}
+				</Button>
+				<Button
+					size="sm"
+					class="h-5 px-1.5 text-3xs"
+					active={app.xy !== null}
+					aria-pressed={app.xy !== null}
+					disabled={app.xy === null && traces.length < 2}
+					onclick={() => app.setXy(app.xy ? null : { x: traces[0].key, y: traces[1].key })}
+					title={t('XY display: one trace against another')}
+				>
+					{tc('button', 'xy')}
+				</Button>
+				<Button
+					size="sm"
+					class="h-5 px-1.5 text-3xs"
+					active={cursors !== null}
+					aria-pressed={cursors !== null}
+					onclick={() => (cursors = cursors ? null : newCursors())}
+					title={t('Cursors: drag two instants and two levels')}
+				>
+					{tc('button', 'cursors')}
+				</Button>
+				<Button
+					size="sm"
+					class="h-5 px-1.5 text-3xs"
+					active={app.reference !== null}
+					aria-pressed={app.reference !== null}
+					disabled={app.reference === null && traces.length === 0}
+					onclick={toggleReference}
+					title={app.reference ? t('Delete the reference traces') : t('Keep the traces as a reference')}
+				>
+					{tc('button', 'ref')}
+				</Button>
 			{/if}
 		{/snippet}
 		{#snippet measures()}
 		{#if app.analysis === 'transient'}
+			{#if app.math.length > 0}
+				{#await import('./scope/MathPanel.svelte') then { default: MathPanel }}
+					<MathPanel traces={traces.map((t) => ({ key: t.key, label: t.label, unit: t.unit, colour: t.colour }))} />
+				{/await}
+			{/if}
+			{#if cursors && cursorReading}
+				{#await import('./scope/CursorPanel.svelte') then { default: CursorPanel }}
+					<CursorPanel
+						reading={cursorReading}
+						sources={sourceItems}
+						source={cursorSource}
+						onsource={(index) => cursors && (cursors.source = index)}
+					/>
+				{/await}
+			{/if}
 			<TriggerPanel
 				sources={sourceItems}
 				status={triggerFrame?.status ?? null}
@@ -1676,6 +1910,23 @@
 	.stack.decoding > :global(section[aria-label]:last-child) {
 		grid-column: 2;
 		grid-row: 1 / -1;
+	}
+
+	/* The XY display is beside the plot, where it is nearer square than under it. */
+	.stack.xy:not(.decoding) {
+		grid-template-rows: minmax(0, 1fr);
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	}
+
+	/* On a phone it takes the plot's place, as XY does on a bench scope's one screen. */
+	@media (max-width: 700px) {
+		.stack.xy:not(.decoding) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.stack.xy:not(.decoding) > .plot {
+			display: none;
+		}
 	}
 
 	.not-drawn {
