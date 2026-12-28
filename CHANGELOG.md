@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Debug a .hex without its sketch
+
+A program that came as a `.hex`, or with a file, now has a debugger too, on the
+Uno, the Nano, the Mega and the ATtiny85: **Debug .hex** shows its instructions
+by address, with the registers and vectors by name. Click an address to stop
+there, step one instruction or over a call, or run to an instruction, and see
+the pins, registers and memory as they are. With a sketch compiled here, the
+debugger shows the sketch as before.
+([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+
 ### 28 December 2026 — Two ATtiny85 circuits to start from
 
 Two breadboard examples: a LED on PB0 that gets brighter and darker with PWM,
