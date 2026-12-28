@@ -40,7 +40,9 @@ still go into real chips, a toggle into a switch and a clock into the
 generator; the plug-in boards are for the rest.
 
 Also fixed: on a schematic, the digit of a logic toggle did not change when it
-was flipped in a run.
+was flipped in a run; on the flat board, a slide switch moved in a run hid the
+jumper over it; the command line lost imported subcircuits when it changed a
+board; and a subcircuit in use can no longer be replaced in a run.
 ([#224](https://github.com/repath-sim/repath/pull/224))
 
 ### 28 December 2026 — Breadboards that clip together

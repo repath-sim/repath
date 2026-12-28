@@ -112,9 +112,11 @@ export function besides(hole: string): string[] {
 }
 
 /** The holes a part's body is over. One whose legs are in a line and do not bend is wider than the line. */
-export function bodyOf(part: Instance, holes: readonly string[], offsets: Offsets = ONE_BOARD): Rect {
+export function bodyOf(part: Instance, legs: Holes, offsets: Offsets = ONE_BOARD): Rect {
 	const { kind } = part;
 	const footprint = footprintFor(part)!;
+	// In the footprint's order: a pin with a number for a name comes out of an object before its turn.
+	const holes = footprint.legs.flatMap(({ name }) => legs[name] ?? []);
 	const spots = holes.map((hole) => spotOf(hole, offsets));
 	// A part with a case of its own is as large as its case.
 	const points = spots.map((p) => ({ x: p.x * PITCH, y: p.y * PITCH }));
@@ -247,7 +249,7 @@ const isLong = ({ shape }: Footprint) => shape.kind === 'rigid' && Boolean(shape
 const twoRows = (footprint: Footprint) => isLong(footprint) && footprint.shape.kind === 'rigid' && new Set(footprint.shape.at.map(({ row }) => row)).size > 1;
 
 /** What more inputs do to the legs of a gate. */
-const wider = (kind: string): string => (footprintOf(`${kind}-3`) ? ' With 3 or 4 inputs, the inputs are one row and y is across the channel from a.' : '');
+const wider = (kind: string): string => (isCarried(kind) && footprintOf(`${kind}-3`) ? ' With 3 or 4 inputs, the inputs are one row and y is across the channel from a.' : '');
 
 /** Of a chip, a display, and a Nano. */
 const ACROSS = 'It lies across the channel, a row of legs on each side. ';

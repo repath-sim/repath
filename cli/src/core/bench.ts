@@ -421,7 +421,7 @@ class Bench {
 		}
 		// A battery is beside the board: only its leads are on it.
 		if (instance.kind !== 'battery' && Object.keys(holes).length > 0) {
-			const body = bodyOf(instance, Object.values(holes), this.offsets);
+			const body = bodyOf(instance, holes, this.offsets);
 			this.bodies.push(body);
 			if (isBoard(instance)) {
 				for (const hole of [...this.stripHoles.values()].flat()) if (within(body, this.spot(hole))) this.hidden.add(hole);
@@ -487,7 +487,7 @@ class Bench {
 	private cost(instance: Instance, holes: Holes, enough: number): number {
 		const footprint = footprintFor(instance)!;
 		const ends = Object.values(holes);
-		const body = bodyOf(instance, ends, this.offsets);
+		const body = bodyOf(instance, holes, this.offsets);
 		// To the left, near the Uno, with room for a jumper to come in.
 		let cost = body.left * 0.1 + (body.left < 3 ? 1 : 0);
 		if (isChip(instance)) {

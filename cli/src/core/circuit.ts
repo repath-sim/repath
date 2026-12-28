@@ -567,7 +567,8 @@ function replug(
 			? saidPins(Object.entries(patch.parts ?? {}).map(([name, change]) => [name, Object.entries(change?.pins ?? {})] as const))
 			: givenPins(parts)
 	);
-	return serialize(flat(wired), probes, run, breadboard);
+	const { subcircuits } = circuit.document.schematic;
+	return serialize({ ...flat(wired), ...(subcircuits ? { subcircuits } : {}) }, probes, run, breadboard);
 }
 
 /** The same drawing with other values in it. */

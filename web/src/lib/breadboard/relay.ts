@@ -11,7 +11,7 @@ import type { Instance, Point, Schematic } from '../schematic/model';
 import { HOLES, PITCH, STRIPS, holeAtOffset, holePoint, stripOf } from './board';
 import { covers } from './bodies';
 import { turnStep } from './edit';
-import { NO_PIN, footprintFor } from './footprints';
+import { NO_PIN, footprintFor, type Footprint } from './footprints';
 import { holeKey, plugRefusal, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { bodyAt, placeOf, roomRefusal } from './room';
 
@@ -22,6 +22,18 @@ const JUMPER_COST = 6;
 
 const HOLES_OF = new Map(STRIPS.map((strip) => [strip.name, strip.holes] as const));
 const stripKeyOf = ({ on, hole }: Plug) => `${on}:${stripOf(hole)}`;
+
+/** Whether a part is plugged in as this footprint goes: the same legs, and each where it is from the first. */
+export function sitsAs(breadboard: Breadboard, { legs, rotation }: Placement, footprint: Footprint): boolean {
+	const names = footprint.legs.map(({ name }) => name);
+	if (names.length !== Object.keys(legs).length || !names.every((name) => name in legs)) return false;
+	if (footprint.shape.kind !== 'rigid') return true;
+	const steps = footprint.shape.at.map((step) => turnStep(step, rotation));
+	const at = names.map((name) => placeOf(breadboard, legs[name]));
+	const [first] = at;
+	// A leg in the air has no place to compare.
+	return at.every((p, i) => !p || !first || (Math.abs(p.x - first.x - (steps[i].col - steps[0].col) * PITCH) < 1 && Math.abs(p.y - first.y - (steps[i].row - steps[0].row) * PITCH) < 1));
+}
 
 /** The placement and the jumpers of the part `now` in place of what it was, or why there are none. */
 export function relaid(

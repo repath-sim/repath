@@ -263,12 +263,7 @@ export function casePieces(instance: Instance, legs: readonly LegPoint[]): Piece
 	const surface = Math.max(...(held.length > 0 ? held : legs).map((l) => l.at[1]));
 	const set = (piece: Piece): Piece => {
 		const by: Vec3 = [place.at.x, surface, place.at.y];
-		if (piece.shape !== 'tube') {
-			const there = moved(turned(piece, place.angle), by);
-			const [x, , z] = piece.travel ?? [0, 0, 0];
-			const [sin, cos] = [Math.sin((place.angle * Math.PI) / 180), Math.cos((place.angle * Math.PI) / 180)];
-			return piece.travel ? { ...there, travel: [x * cos - z * sin, piece.travel[1], x * sin + z * cos] } : there;
-		}
+		if (piece.shape !== 'tube') return moved(turned(piece, place.angle), by);
 		const path = piece.geometry.path.map(([x, y, z]): Vec3 => {
 			const on = onCase(place, { x: x / MM, y: z / MM });
 			return [on.x, surface + y, on.y];

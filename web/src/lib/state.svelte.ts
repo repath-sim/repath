@@ -164,7 +164,7 @@ import {
 } from './breadboard/lower';
 import { type Footprint, footprintFor, footprintOf } from './breadboard/footprints';
 import { lookOf } from './breadboard/modules';
-import { relaid } from './breadboard/relay';
+import { relaid, sitsAs } from './breadboard/relay';
 import { roomRefusal } from './breadboard/room';
 import { JUMPER_COLOURS, breadboardRefusal, keptBreadboard } from './breadboard/stored';
 import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
@@ -2848,8 +2848,8 @@ class AppState {
 	 */
 	private replugged(part: Instance, board: Breadboard | null = this.breadboard): Breadboard | string | null {
 		const placement = board?.placements.find((p) => p.part === part.id);
-		const legs = placement && footprintFor(part)?.legs;
-		if (!board || !legs || (legs.length === Object.keys(placement.legs).length && legs.every(({ name }) => name in placement.legs))) return null;
+		const footprint = placement && footprintFor(part);
+		if (!board || !footprint || sitsAs(board, placement, footprint)) return null;
 		const kept = $state.snapshot(keptBreadboard(this.schematic, board)) as Breadboard;
 		const found = relaid(this.schematic, kept, part, freshId);
 		if (typeof found === 'string') return found;
@@ -4548,6 +4548,11 @@ class AppState {
 		}
 		if (added.length === 0) {
 			return { added: [], ids: [], error: later('That definition has no terminals.') };
+		}
+
+		// In a run a new part does no harm, but another definition would change what runs.
+		if (added.some(({ id }) => existing.some((s) => s.id === id)) && this.refuse()) {
+			return { added: [], ids: [], error: later('Running. Stop to edit.') };
 		}
 
 		// A definition with other terminals has other legs: what is on the board from it is plugged in again.

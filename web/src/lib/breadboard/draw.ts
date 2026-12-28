@@ -1011,29 +1011,38 @@ function drawCase(painter: Painter, instance: Instance, legs: readonly Point[], 
 export const WAVES: readonly number[] = [8 * MM, 10.4 * MM];
 export const WAVE_SWEEP = Math.PI / 2;
 
-/** What a run changes in a case: a knob moved over, a fuse blown, a lamp lit, a buzzer sounding. */
-function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, instance: Instance, legs: readonly Point[]): void {
+/** The jumpers over a part, again, after a run has painted it: they are over that too. */
+function drawJumpersOver(painter: Painter, view: BreadboardView, placement: Placement, instance: Instance): void {
+	const face = partBody(view.table, placement, instance)!.bounds;
+	const over = view.breadboard.jumpers.filter((jumper) => passesOver(view.table, jumper, face));
+	if (over.length > 0) painter.within(face, () => over.forEach((jumper) => drawJumper(painter, view, jumper)));
+}
+
+/** What a run changes in a case: a knob moved over, a fuse blown, a lamp lit, a buzzer sounding. True once its body is painted again. */
+function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, instance: Instance, legs: readonly Point[]): boolean {
 	const { at, angle } = casePlace(instance.kind, legs);
 	switch (instance.kind) {
 		case 'switch':
 		case 'spdt': {
 			const thrown = live.pressed.has(instance.id);
-			if (thrown !== atRest(instance).thrown) drawCase(painter, instance, legs, partMark(view, instance.id), { thrown });
-			return;
+			if (thrown === atRest(instance).thrown) return false;
+			drawCase(painter, instance, legs, partMark(view, instance.id), { thrown });
+			return true;
 		}
 		case 'fuse': {
 			const burn = live.burnouts.get(instance.id);
-			if (burn && live.time >= burn.time) drawCase(painter, instance, legs, partMark(view, instance.id), { burnt: true });
-			return;
+			if (!burn || live.time < burn.time) return false;
+			drawCase(painter, instance, legs, partMark(view, instance.id), { burnt: true });
+			return true;
 		}
 		case 'lamp': {
 			const lit = live.showLight ? lampLevel(live.instanceCurrent.get(instance.id) ?? 0, instance.params) : 0;
 			if (lit > 0) drawLight(painter, at, FILAMENT, lit);
-			return;
+			return false;
 		}
 		case BUZZER_KIND: {
 			const tone = toneAt(live.buzzers?.get(instance.name), live.time);
-			if (!tone) return;
+			if (!tone) return false;
 			const waves = new Path2D();
 			for (const radius of WAVES) {
 				for (const side of [0, Math.PI]) {
@@ -1048,8 +1057,10 @@ function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, i
 				painter.strokePath(waves, { color: SOUND, width: 2.5, cap: 'round' });
 			});
 			drawName(painter, toneText(tone.frequency), { x: at.x, y: at.y + 0.5 * BUZZER.radius * MM }, SOUND);
+			return false;
 		}
 	}
+	return false;
 }
 
 /** Each hole tinted with its net's voltage. */
@@ -1089,13 +1100,15 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		const instance = instances.get(placement.part);
 		if (instance && caseOf(instance.kind)) {
 			const legs = legPoints(view.table, placement, instance);
-			if (legs) drawLiveCase(painter, view, live, instance, legs);
+			if (legs && drawLiveCase(painter, view, live, instance, legs)) drawJumpersOver(painter, view, placement, instance);
 			continue;
 		}
 		if (instance?.kind === 'toggle') {
 			const legs = legPoints(view.table, placement, instance);
 			const high = live.pressed.has(instance.id);
-			if (legs && high !== atRest(instance).thrown) drawCarrier(painter, instance, legs, partMark(view, instance.id), high);
+			if (!legs || high === atRest(instance).thrown) continue;
+			drawCarrier(painter, instance, legs, partMark(view, instance.id), high);
+			drawJumpersOver(painter, view, placement, instance);
 			continue;
 		}
 		const display = instance && displayOf(instance.kind);
@@ -1104,10 +1117,7 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		if (!legs) continue;
 		if (display) {
 			drawLamps(painter, live, instance, display, legs);
-			// A jumper over its face is over its light too.
-			const face = partBody(view.table, placement, instance)!.bounds;
-			const over = view.breadboard.jumpers.filter((jumper) => passesOver(view.table, jumper, face));
-			if (over.length > 0) painter.within(face, () => over.forEach((jumper) => drawJumper(painter, view, jumper)));
+			drawJumpersOver(painter, view, placement, instance);
 			continue;
 		}
 		if (instance.kind === 'pushbutton') {

@@ -93,7 +93,7 @@ function scoreToken(item: Indexed, token: string): number {
 	return 0;
 }
 
-/** The best a thing that is kept behind can fit: less than a keyword of another, or the start of one. */
+/** The best a thing that is kept behind can fit, all words together: less than a keyword of another, or the start of one. */
 const BEHIND = 39;
 
 /**
@@ -120,7 +120,7 @@ export function search<T extends object>(
 		cache = new WeakMap();
 		cachedFor = language;
 	}
-	const scored: Array<{ item: T; score: number; order: number }> = [];
+	const scored: Array<{ item: T; rank: number; score: number; order: number }> = [];
 	items.forEach((item, order) => {
 		let indexed = cache.get(item);
 		if (!indexed) {
@@ -128,16 +128,15 @@ export function search<T extends object>(
 			indexed = language === 'en' ? [build(english)] : [build(translated(english)), build(english)];
 			cache.set(item, indexed);
 		}
-		const most = behind?.(item) ? BEHIND : null;
 		let score = 0;
 		for (const token of tokens) {
 			const fit = Math.max(...indexed.map((names) => scoreToken(names, token)));
 			if (fit === 0) return;
-			score += most ? Math.min(fit, most) : fit;
+			score += fit;
 		}
-		scored.push({ item, score, order });
+		scored.push({ item, rank: behind?.(item) ? Math.min(score, BEHIND) : score, score, order });
 	});
-	return scored.sort((a, b) => b.score - a.score || a.order - b.order).map((s) => s.item);
+	return scored.sort((a, b) => b.rank - a.rank || b.score - a.score || a.order - b.order).map((s) => s.item);
 }
 
 let cache = new WeakMap<object, Indexed[]>();
