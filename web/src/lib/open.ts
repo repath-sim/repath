@@ -16,7 +16,6 @@ import { DEFAULT_FAMILY, isLogicFamily } from './schematic/logic';
 import {
 	GRID,
 	definitionOf,
-	migrateInstance,
 	normaliseWire,
 	registerSubcircuits,
 	type BlockDef,
@@ -69,7 +68,7 @@ export function openCircuit(
 	const blocks: BlockDef[] = (schematic.blocks ?? []).map((block) => ({
 		id: String(block.id),
 		name: String(block.name ?? ''),
-		instances: (block.instances ?? []).map((i) => migrateInstance(i)),
+		instances: block.instances ?? [],
 		wires: (block.wires ?? [])
 			.map((wire, index) => normaliseWire(wire, `w${index}`))
 			.filter((wire): wire is Wire => wire !== null),
@@ -86,9 +85,8 @@ export function openCircuit(
 	const instances = schematic.instances.map((instance) => {
 		const id = freshId();
 		remap.set(instance.id, id);
-		const migrated = migrateInstance({ ...instance, id });
-		definitionOf(migrated.kind); // throws early on an unknown component
-		return migrated;
+		definitionOf(instance.kind); // throws early on an unknown component
+		return { ...instance, id };
 	});
 	// Files written before wires became polylines still load: the two-point
 	// form is upgraded rather than rejected.
