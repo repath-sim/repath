@@ -250,6 +250,8 @@ const DHT: Module = {
 		print: [{ x: 0, y: 76, text: 'DHT22', size: 11 }]
 	}
 };
+/** The same board with the other sensor on it. */
+const DHT11: Module = { ...DHT, art: { ...DHT.art!, print: [{ x: 0, y: 76, text: 'DHT11', size: 11 }] } };
 
 /**
  * A membrane keypad, 69 mm by 76 mm, the way Parallax's 27899 is, with its
@@ -738,7 +740,6 @@ const MODULES: Readonly<Record<string, Module>> = {
 	relay: RELAY,
 	[ULTRASONIC_KIND]: ULTRASONIC,
 	[DHT_KIND]: DHT,
-	[`${DHT_KIND}-DHT11`]: { ...DHT, art: { ...DHT.art!, print: [{ x: 0, y: 76, text: 'DHT11', size: 11 }] } },
 	[KEYPAD_KIND]: KEYPAD,
 	[JOYSTICK_KIND]: JOYSTICK,
 	[ENCODER_KIND]: ENCODER,
@@ -770,6 +771,7 @@ export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): str
 /** How a module of this look is, beside a breadboard, or undefined for a part that is not one. A kind alone is as it is new. */
 export function moduleOf(kind: string): Module | undefined {
 	if (kind === `${SUPPLY_KIND}-2`) return TWO_CHANNELS;
+	if (kind === `${DHT_KIND}-DHT11`) return DHT11;
 	const known = pixelModules.get(kind);
 	if (known) return known;
 	const [, shape, count] = /^ws2812-(strip|ring)-(\d+)$/.exec(kind) ?? [];
