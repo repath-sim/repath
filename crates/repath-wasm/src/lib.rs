@@ -4,6 +4,7 @@
 //! A 20 000-point run has millions of numbers in it, and serializing those to
 //! JSON and back is slower than the simulation that produced them.
 
+use repath_core::adapter::{MOST_READ, Request};
 use repath_core::avr::{Check, Mcu, Step, Watchpoint};
 use repath_core::circuit::Retune;
 use repath_core::digital::Logic;
@@ -378,6 +379,46 @@ impl Simulation {
     #[wasm_bindgen(js_name = sendSerial)]
     pub fn send_serial(&mut self, name: &str, bytes: &[u8], baud: u32, at: f64) -> bool {
         self.circuit.send_serial(name, bytes, baud, at).is_some()
+    }
+
+    /// Have the bus adapter by that name do a transfer, from `at` onwards: on
+    /// I²C `write` to `address` and then read `read` bytes, on SPI `write` in
+    /// `mode`. Returns whether there is such an adapter.
+    #[wasm_bindgen(js_name = sendBus)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_bus(
+        &mut self,
+        name: &str,
+        address: u8,
+        write: &[u8],
+        read: usize,
+        clock: f64,
+        mode: u8,
+        at: f64,
+    ) -> bool {
+        let request = Request {
+            address: address & 0x7F,
+            write: write.to_vec(),
+            read: read.min(MOST_READ),
+            clock,
+            mode,
+        };
+        self.circuit.send_bus(name, request, at)
+    }
+
+    /// The transfers of a bus adapter as `{ version, transfers }` JSON, the
+    /// oldest first, or `null` if there is no adapter by that name or nothing
+    /// has changed since the version `seen`.
+    pub fn transfers(&self, name: &str, seen: f64) -> Result<Option<String>, JsError> {
+        let Some(adapter) = self.circuit.bus_adapter(name) else { return Ok(None) };
+        let version = adapter.version() as f64;
+        if version == seen {
+            return Ok(None);
+        }
+        let transfers: Vec<_> = adapter.transfers().collect();
+        serde_json::to_string(&serde_json::json!({ "version": version, "transfers": transfers }))
+            .map(Some)
+            .map_err(to_js_error)
     }
 
     /// What a microcontroller has to report: `{ serial, notices, fault,

@@ -17,6 +17,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — I²C and SPI masters
+
+Try a module before writing a sketch for it. Wire an **I²C master** or an
+**SPI master** to it, type the bytes in hexadecimal and press **Send** during a
+run; the panel lists each transfer with what came back and where it was not
+acknowledged. What the part's settings give is also sent as a run starts, so a
+shared link or an agent gets an answer with no button. That goes out 1 ms into
+the run: a module still starting then, as an LCD is for its first 10 ms, does
+not take it, so press **Send** again.
+([#271](https://github.com/repath-sim/repath/pull/271))
+
 ### 28 December 2026 — Analog multiplexers
 
 **Four of them.** The CD4051, CD4052 and CD4053, and the 74HC4067 with its
