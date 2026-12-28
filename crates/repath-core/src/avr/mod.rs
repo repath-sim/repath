@@ -86,7 +86,7 @@ use adc::AnalogLevels;
 use chip::{Atmega328p, Atmega2560, Bits, Chip};
 pub use chip::{Model, Pin};
 use debug::Traps;
-pub use debug::{Snapshot, Step, Watchpoint};
+pub use debug::{Check, Compare, Operand, Snapshot, Step, Watchpoint};
 pub use machine::{Fault, Peripheral};
 use machine::{Machine, PinLevels, PinOutputs, Stop, Watch, flash_words};
 pub use usb_serial::UsbSerial;
@@ -812,23 +812,30 @@ impl<C: Chip> Device<C> {
     }
 
     /// What is stopped at now, to change one part of.
-    fn trap_parts(&self) -> (Vec<u32>, Option<Step>, Vec<Watchpoint>) {
+    fn trap_parts(&self) -> (Vec<u32>, Option<Step>, Vec<Watchpoint>, Vec<Check>) {
         self.traps.as_ref().map_or_else(Default::default, |traps| {
-            (traps.breakpoints().to_vec(), traps.step().cloned(), traps.watches().to_vec())
+            let (breakpoints, step) = (traps.breakpoints().to_vec(), traps.step().cloned());
+            (breakpoints, step, traps.watches().to_vec(), traps.checks().to_vec())
         })
     }
 
     fn set_breakpoints(&mut self, ctx: &mut EvalCtx, breakpoints: Vec<u32>) {
-        let (_, step, watches) = self.trap_parts();
-        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches));
+        let (_, step, watches, _) = self.trap_parts();
+        // The checks were of the breakpoints there were.
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches, Vec::new()));
+    }
+
+    fn set_checks(&mut self, ctx: &mut EvalCtx, checks: Vec<Check>) {
+        let (breakpoints, step, watches, _) = self.trap_parts();
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches, checks));
     }
 
     fn set_watches(&mut self, ctx: &mut EvalCtx, watches: Vec<Watchpoint>) {
-        let (breakpoints, step, _) = self.trap_parts();
+        let (breakpoints, step, _, checks) = self.trap_parts();
         // From what they hold now: a watch is for what changes from here on. A
         // run ahead is run again up to now and looked at afresh there.
         self.committed.sync_watches(&watches);
-        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches));
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches, checks));
     }
 
     fn set_step(&mut self, ctx: &mut EvalCtx, step: Option<Step>) {
@@ -837,8 +844,8 @@ impl<C: Chip> Device<C> {
             return;
         }
         self.committed.begin_step();
-        let (breakpoints, _, watches) = self.trap_parts();
-        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches));
+        let (breakpoints, _, watches, checks) = self.trap_parts();
+        self.set_traps(ctx, Traps::new(C::FLASH_WORDS, breakpoints, step, watches, checks));
     }
 
     fn snapshot(&self, time: f64) -> Snapshot {
@@ -1150,6 +1157,11 @@ impl Mcu {
     /// Stop before each of these instructions, given by word address.
     pub fn set_breakpoints(&mut self, ctx: &mut EvalCtx, breakpoints: Vec<u32>) {
         on!(&mut self.0, d => d.set_breakpoints(ctx, breakpoints));
+    }
+
+    /// Stop at a breakpoint with a check only where it holds.
+    pub fn set_checks(&mut self, ctx: &mut EvalCtx, checks: Vec<Check>) {
+        on!(&mut self.0, d => d.set_checks(ctx, checks));
     }
 
     /// Stop after an instruction changes one of these.

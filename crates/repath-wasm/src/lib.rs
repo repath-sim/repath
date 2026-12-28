@@ -4,7 +4,7 @@
 //! A 20 000-point run has millions of numbers in it, and serializing those to
 //! JSON and back is slower than the simulation that produced them.
 
-use repath_core::avr::{Mcu, Step, Watchpoint};
+use repath_core::avr::{Check, Mcu, Step, Watchpoint};
 use repath_core::circuit::Retune;
 use repath_core::digital::Logic;
 use repath_core::prelude::*;
@@ -462,6 +462,14 @@ impl Simulation {
             .map(|&[address, mask]| Watchpoint { address: address as u16, mask: mask as u8 })
             .collect();
         self.circuit.set_watches(name, watches)
+    }
+
+    /// Have a microcontroller stop at a breakpoint only where its check holds:
+    /// eight numbers to a check, as `Check::decode_all` reads them. Returns
+    /// whether there is such a microcontroller.
+    #[wasm_bindgen(js_name = setChecks)]
+    pub fn set_checks(&mut self, name: &str, checks: &[f64]) -> bool {
+        self.circuit.set_checks(name, Check::decode_all(checks))
     }
 
     /// Stop the run once, at the first of `targets` a microcontroller reaches:
