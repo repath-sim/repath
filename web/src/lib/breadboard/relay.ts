@@ -7,11 +7,11 @@
  */
 
 import { later } from '../i18n';
-import type { Instance, Point, Schematic } from '../schematic/model';
+import type { Instance, Point, Rotation, Schematic } from '../schematic/model';
 import { HOLES, PITCH, STRIPS, holeAtOffset, holePoint, stripOf } from './board';
 import { covers } from './bodies';
 import { turnStep } from './edit';
-import { NO_PIN, footprintFor, type Footprint } from './footprints';
+import { NO_PIN, footprintFor, type Footprint, type LatticeStep } from './footprints';
 import { holeKey, plugRefusal, type Breadboard, type Jumper, type LegEnd, type Placement } from './lower';
 import { bodyAt, placeOf, roomRefusal } from './room';
 
@@ -33,6 +33,15 @@ export function sitsAs(breadboard: Breadboard, { legs, rotation }: Placement, fo
 	const [first] = at;
 	// A leg in the air has no place to compare.
 	return at.every((p, i) => !p || !first || (Math.abs(p.x - first.x - (steps[i].col - steps[0].col) * PITCH) < 1 && Math.abs(p.y - first.y - (steps[i].row - steps[0].row) * PITCH) < 1));
+}
+
+/** Whether two footprints are the same pins, one each, with other legs on them: then a wire follows its pin. */
+export function otherOrder(was: Footprint | undefined, now: Footprint): boolean {
+	if (!was || was.legs.length !== now.legs.length) return false;
+	const pins = (footprint: Footprint) => footprint.legs.map(({ pin }) => pin);
+	const [before, after] = [pins(was), pins(now)];
+	if (new Set(before).size !== before.length || before.includes(NO_PIN) || !before.every((pin) => after.includes(pin))) return false;
+	return before.join() !== after.join();
 }
 
 /** The placement and the jumpers of the part `now` in place of what it was, or why there are none. */
@@ -62,11 +71,21 @@ export function relaid(
 	for (const { part, legs } of others.placements) if (!probes.has(part)) for (const end of Object.values(legs)) occupy(end, null);
 	for (const jumper of others.jumpers) for (const end of [jumper.from, jumper.to]) occupy(end, jumper);
 
-	/** Where each pin was, if it was joined to anything there. */
+	// With the same pins in another order a wire stays on its pin, and otherwise on its leg.
+	const old = schematic.instances.find((i) => i.id === now.id);
+	const then = old && footprintFor(old);
+	const reordered = otherOrder(then, footprint);
+	const keyOf = ({ name, pin }: Footprint['legs'][number]) => (reordered ? pin : name);
+	/** Where each leg was, if it was joined to anything there. */
 	const was = new Map<string, Plug>();
-	for (const [leg, end] of Object.entries(before.legs)) if ('on' in end) was.set(leg, end);
+	for (const [leg, end] of Object.entries(before.legs)) {
+		const key = reordered ? then!.legs.find(({ name }) => name === leg)?.pin : leg;
+		if (key !== undefined && 'on' in end) was.set(key, end);
+	}
 
-	const steps = footprint.shape.at.map((step) => turnStep(step, before.rotation));
+	// Turned end for end where it stands, a part whose pins are reversed needs no jumper.
+	const turns = reordered ? [before.rotation, ((before.rotation + 180) % 360) as Rotation] : [before.rotation];
+	const stepsOf = new Map(turns.map((rotation) => [rotation, (footprint.shape as { at: readonly LatticeStep[] }).at.map((step) => turnStep(step, rotation))]));
 	const start = Object.values(before.legs)
 		.map((end) => placeOf(breadboard, end))
 		.find((at) => at !== null);
@@ -78,17 +97,20 @@ export function relaid(
 		.sort((a, b) => a.away - b.away);
 
 	let best: { cost: number; placement: Placement; jumpers: Jumper[] } | null = null;
-	for (const { board, at, away } of places) {
+	const tries = places.flatMap((place) => turns.map((rotation) => ({ ...place, rotation })));
+	for (const { board, at, away, rotation } of tries) {
 		if (best && away >= best.cost) break;
+		const steps = stepsOf.get(rotation)!;
 		const legs: Record<string, LegEnd> = {};
 		const strips = new Set<string>();
-		const fits = footprint.legs.every(({ name, pin }, i) => {
+		const fits = footprint.legs.every((leg, i) => {
+			const { name, pin } = leg;
 			const hole = holeAtOffset({ x: at.x + steps[i].col * PITCH - board.x, y: at.y + steps[i].row * PITCH - board.y });
 			if (!hole) return false;
 			const end = { on: board.id, hole };
 			const strip = stripKeyOf(end);
 			// A strip of its own for each pin, with nothing in it but what that pin was joined to.
-			const own = was.get(name);
+			const own = was.get(keyOf(leg));
 			if (strips.has(strip) || used.has(holeKey(end.on, hole))) return false;
 			if (pin !== NO_PIN && busy.has(strip) && !(own && stripKeyOf(own) === strip)) return false;
 			strips.add(strip);
@@ -96,7 +118,7 @@ export function relaid(
 			return true;
 		});
 		if (!fits) continue;
-		const placement: Placement = { part: now.id, legs, rotation: before.rotation };
+		const placement: Placement = { part: now.id, legs, rotation };
 		if (Object.values(legs).some((end) => plugRefusal(circuit, others, end as Plug)) || roomRefusal(circuit, others, now, placement)) continue;
 		const jumpers = joined(placement);
 		if (!jumpers) continue;
@@ -116,8 +138,9 @@ export function relaid(
 				return open ? [{ on: end.on, hole, at }] : [];
 			});
 		const jumpers: Jumper[] = [];
-		for (const { name, pin } of footprint!.legs) {
-			const from = was.get(name);
+		for (const leg of footprint!.legs) {
+			const { name, pin } = leg;
+			const from = was.get(keyOf(leg));
 			const to = placement.legs[name] as Plug;
 			if (!from || pin === NO_PIN || stripKeyOf(from) === stripKeyOf(to) || !busy.has(stripKeyOf(from))) continue;
 			const ends = free(from)

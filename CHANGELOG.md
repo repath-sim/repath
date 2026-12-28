@@ -34,6 +34,67 @@ for it. The names stay readable at the size a circuit opens at. The circuit
 itself is the same.
 ([#245](https://github.com/repath-sim/repath/pull/245))
 
+### 28 December 2026 — Pages fetch less before they work
+
+**The editor starts with 29 kB less to fetch, and an embed with 11 kB less.**
+The examples now come after the editor has started. An embed fetches the chips,
+and the code of a DS18B20, only for a circuit that has one. A first Compile
+downloads 0.2 MB less.
+
+([#247](https://github.com/repath-sim/repath/pull/247))
+
+### 28 December 2026 — A part you have not wired yet no longer stops the run
+
+**Set a part down beside a circuit and the circuit runs as before.** A capacitor
+with nothing on its legs stopped the run with "circuit matrix is singular", on a
+drawing and on a breadboard. So did a capacitor past an open switch.
+
+- A current source with a leg wired to nothing gives no current.
+- A voltage regulator with fewer than two legs wired does nothing.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
+
+### 28 December 2026 — A supply of 0 V goes to a breadboard
+
+**"Make a breadboard" takes a supply set to 0 V** and joins its net to 0 V. It
+refused: there was no breadboard part for it.
+
+([#248](https://github.com/repath-sim/repath/pull/248))
+
+### 28 December 2026 — The debugger: conditions, watches and memory
+
+A breakpoint can now have a condition, as `i == 3 && D13`, and a hit number to
+stop from. A list of watches shows variables, registers, pins and sums of them,
+and any global, pin or port register can stop the run when it changes. The stopped
+chip also shows each peripheral register bit by bit, its RAM and EEPROM in hex,
+and how much RAM the stack and the heap have taken. A check on a line that runs
+very often slows the run, and the panel says so. ([#242](https://github.com/repath-sim/repath/pull/242))
+
+### 28 December 2026 — Parts by their number
+
+**Pick the transistor you have in your hand.** An NPN can be a 2N2222, 2N3904,
+BC547 or S8050, a PNP a 2N3906, BC557 or S8550, and an N-channel MOSFET an
+IRF520 or IRLZ44N, each with figures from its data sheet. New diodes: the
+1N5408, and zeners of 3.3, 9.1 and 12 V beside the 5.1 V one. New regulators:
+the AMS1117-3.3 and the 78L05.
+
+**Its legs are in its own order.** A 2N3904 is E-B-C, a BC547 is C-B-E, an
+AMS1117 is GND-OUT-IN. On a breadboard the legs go in that order, and another
+number in a wired part keeps each wire on its named pin: the part turns round
+or takes other holes. Changing a 7805 into a 7905 or an LM317 does the same
+now; before, the wires stayed in their holes and changed pins.
+
+**A zener reads its voltage at its test current.** Pick one and it holds its
+data sheet voltage at that current, so at 1 mA it reads a little under: the 5.1 V
+one about 4.9 V. Circuits you saved are as they were.
+
+A new example, **Logic-level MOSFET**, drives an IRF520 and an IRLZ44N from
+the same Uno pin: one lamp comes fully on and the other stays dim.
+
+**The presets of the 7805 and its family now set the current limit too**, so a
+part that was a 78L05 goes back to 1.5 A.
+([#246](https://github.com/repath-sim/repath/pull/246))
+
 ### 28 December 2026 — The first Compile takes seconds
 
 **The first Compile of a sketch is some five times shorter.** The Arduino core

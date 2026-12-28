@@ -9,7 +9,7 @@
  */
 
 import { BARS, DIGITS, SEGMENTS } from '../schematic/led';
-import { analogTerminals, isPower, negativeSupply, positiveSupply, type ChipDef } from '../schematic/chips';
+import { analogTerminals, isPower, negativeSupply, positiveSupply, type ChipDef } from '../schematic/chip-kinds';
 
 /**
  * The pins of a display that something has to be connected to. A digit nobody

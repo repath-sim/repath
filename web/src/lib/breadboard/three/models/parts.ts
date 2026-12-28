@@ -18,6 +18,7 @@ import { BOARD_COLOURS, JUMPER_INK, lensColour, lensInk } from '../../colours';
 import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
+import { caseKind, to92Print } from '../../footprints';
 import { PLATE_LEAN, probeName, probePlate, type Plate } from '../../flags';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { INKS } from '../inks';
@@ -841,7 +842,8 @@ export function partPieces(instance: Instance, legs: readonly LegPoint[], site: 
 }
 
 function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite): Piece[] {
-	switch (instance.kind) {
+	const cased = caseKind(instance);
+	switch (cased) {
 		case 'probe':
 			return probe(instance, legs[0], site.plate);
 		case 'resistor':
@@ -859,18 +861,13 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 			return pushbutton(legs);
 		case 'potentiometer':
 			return potentiometer(instance, legs);
-		case 'temperature':
-		case 'ds18b20':
-		case 'npn':
-		case 'pnp':
-		case 'nmos':
-		case 'pmos':
+		case 'to92':
 			// As the flat view writes it.
-			return to92(legs, instance.kind === 'temperature' ? String(instance.params.part) : instance.kind.toUpperCase(), site.lean);
+			return to92(legs, to92Print(instance), site.lean);
 		case 'battery':
 			return battery(instance, legs, site);
 	}
-	if (caseOf(instance.kind)) return casePieces(instance, legs);
+	if (caseOf(cased)) return casePieces(instance, legs);
 	if (displayOf(instance.kind)) return displayPieces(instance, legs);
 	if (isCarried(instance.kind)) return carrierPieces(instance, legs);
 	return dipOf(instance.kind) ? chipPieces(instance, legs) : pluggedPieces(instance, legs);

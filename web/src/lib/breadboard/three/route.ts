@@ -11,6 +11,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Point, Schematic } from '../../schematic/model';
 import { edges } from '../bodies';
+import { caseKind } from '../footprints';
 import { holeKey, type Breadboard } from '../lower';
 import { bodiesOn, placeOf } from '../room';
 import { thin } from './curve';
@@ -526,9 +527,6 @@ function clearance(outline: readonly Point[], sides: ReturnType<typeof edges>, p
 	return best;
 }
 
-/** The kinds that are a case up on three thin legs: what can be leaned to one side. */
-const LOOSE = new Set(['temperature', 'ds18b20', 'npn', 'pnp', 'nmos', 'pmos']);
-
 /** How far a case can be leaned, and the air it is left with. */
 const CASE = { give: 1.2 * MM, gap: 0.05 * MM };
 
@@ -550,11 +548,11 @@ function wayOut(one: readonly Point[], other: readonly Point[]): Point | null {
 }
 
 /**
- * How far each transistor's case is leaned from a body it would be in. The room
+ * How far each TO-92, up on its three thin legs, is leaned from a body it would be in. The room
  * rule lets legs give, and drawn upright the two would be in each other.
  */
 export function caseLeans(schematic: Schematic, breadboard: Breadboard): Map<string, Point> {
-	const bodies = bodiesOn(schematic, breadboard).map(({ part, body }) => ({ id: part.id, loose: LOOSE.has(part.kind), body, by: { x: 0, y: 0 } }));
+	const bodies = bodiesOn(schematic, breadboard).map(({ part, body }) => ({ id: part.id, loose: caseKind(part) === 'to92', body, by: { x: 0, y: 0 } }));
 	// A few times round: two that lean take half each, and one can come up against a third.
 	for (let round = 0; round < 4; round++) {
 		for (const one of bodies.filter((body) => body.loose)) {
