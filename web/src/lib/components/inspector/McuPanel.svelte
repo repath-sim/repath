@@ -9,6 +9,8 @@
 	const monitors = new Map<string, { baud: number; ending: LineEnding }>();
 	/** The port each chip's monitor was last on. */
 	const ports = new Map<string, number>();
+	/** The chips whose plotter is open. */
+	const plotted = new Set<string>();
 
 	/** Which ports the numbered pins are, by the engine's name for the chip: those that run in order. */
 	const PORT_PINS: Readonly<Record<string, readonly string[]>> = {
@@ -19,7 +21,7 @@
 </script>
 
 <script lang="ts">
-	import { FileUp, SendHorizontal, X } from '@lucide/svelte';
+	import { ChartLine, FileUp, SendHorizontal, X } from '@lucide/svelte';
 	import { t, tr } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { Button, Select, TextArea, TextInput } from '$lib/ui';
@@ -86,6 +88,7 @@
 	let baud = $state(DEFAULT_BAUD);
 	let ending = $state<LineEnding>(DEFAULT_LINE_ENDING);
 	let port = $state(0);
+	let plotting = $state(false);
 	/** Whose settings are showing: the panel can be handed another chip without being rebuilt. */
 	let shown: string | null = null;
 	$effect.pre(() => {
@@ -93,7 +96,13 @@
 		shown = instance.name;
 		const last = ports.get(instance.name) ?? 0;
 		listen(last < facts.serial.length ? last : 0);
+		plotting = plotted.has(instance.name);
 	});
+	function plot(on: boolean) {
+		plotting = on;
+		if (on) plotted.add(instance.name);
+		else plotted.delete(instance.name);
+	}
 	function listen(to: number) {
 		port = to;
 		ports.set(instance.name, to);
@@ -256,9 +265,14 @@
 	<section class="flex flex-col gap-1.5">
 		<div class="flex items-center justify-between gap-2">
 			<h3 class={sectionTitle}>{t('Serial')}</h3>
-			{#if facts.serial.length > 1}
-				<Select size="sm" items={portItems} value={String(port)} onChange={(value) => listen(Number(value))} aria-label={t('Serial port')} />
-			{/if}
+			<div class="flex items-center gap-1.5">
+				{#if facts.serial.length > 1}
+					<Select size="sm" items={portItems} value={String(port)} onChange={(value) => listen(Number(value))} aria-label={t('Serial port')} />
+				{/if}
+				<Button size="sm" variant="ghost" active={plotting} aria-pressed={plotting} onclick={() => plot(!plotting)}>
+					<ChartLine /> {t('Plot')}
+				</Button>
+			</div>
 		</div>
 		{#if log?.fault}
 			<p class={problem} role="alert">
@@ -267,6 +281,16 @@
 					reason: log.fault.message
 				})}
 			</p>
+		{/if}
+		{#if plotting}
+			<!-- Loaded when asked for, as the plotter is on few runs. -->
+			{#await import('./SerialPlot.svelte') then { default: SerialPlot }}
+				{#key `${instance.name}:${port}`}
+					<SerialPlot text={log?.text[port] ?? ''} sent={log?.lines[port] ?? 0} />
+				{/key}
+			{:catch}
+				<p class={problem} role="alert">{t('Cannot load this view. Reload the page.')}</p>
+			{/await}
 		{/if}
 		<!-- Turned over, so that the newest line stays in view with nothing scrolling it. -->
 		<pre
