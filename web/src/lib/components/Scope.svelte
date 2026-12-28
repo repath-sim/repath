@@ -19,7 +19,8 @@
 		scopeLayout,
 		splitBand,
 		settleReading,
-		unitPanels
+		unitPanels,
+		type Rect
 	} from '$lib/plot-layout';
 	import { sumTerms } from '$lib/current';
 	import { watchPixelRatio } from '$lib/canvas/pixel-ratio';
@@ -36,7 +37,7 @@
 	import TriggerPanel from './scope/TriggerPanel.svelte';
 	import { MATH_LIMIT, MATH_SIGNS, combine, mathKey, mathUnit } from '$lib/math-channels';
 	import { screenOf } from '$lib/reference';
-	import { cursorNear, newCursors, pixelOf, sampleAt, valueOfPixel, type Band, type CursorHandle, type Cursors } from '$lib/scope-cursors';
+	import { cursorNear, cursorTags, newCursors, pixelOf, sampleAt, valueOfPixel, type Band, type CursorHandle, type Cursors } from '$lib/scope-cursors';
 	import { TRACE_COLOURS } from '$lib/theme';
 	import { Button } from '$lib/ui';
 	import { CANVAS_PALETTE } from '$lib/theme';
@@ -910,11 +911,18 @@
 		for (const saved of app.reference ?? []) {
 			const index = traces.findIndex((trace) => trace.key === saved.key);
 			if (index < 0) continue;
+			// A wide pale band, where a trace is a thin line: they are told apart where
+			// one lies on the other, too, and by who does not see their colours.
 			ctx.save();
-			ctx.globalAlpha = 0.55;
-			ctx.setLineDash([5, 3]);
-			ctx.lineWidth = 1.4;
+			ctx.globalAlpha = 0.32;
+			ctx.lineWidth = 5;
 			ctx.strokeStyle = saved.colour;
+			if (separate) {
+				// What does not fit the scale of now stays out of the next trace's band.
+				ctx.beginPath();
+				ctx.rect(plot.x, bands[index].top - 3, plot.w, bands[index].h + 6);
+				ctx.clip();
+			}
 			ctx.beginPath();
 			saved.time.forEach((t, i) => {
 				const x = toX(from + t);
@@ -950,6 +958,7 @@
 		// colour: a shared axis on the left would be describing only one of them.
 		// Written outside the clip, where the numbers are.
 		ctx.restore();
+		const written: Rect[] = [];
 		if (separate) {
 			traces.forEach((trace, index) => {
 				const b = bands[index];
@@ -966,7 +975,9 @@
 				ctx.fillText(formatWithUnit(b.span.lo, trace.unit, 3), plot.x - 8, b.top + b.h);
 				ctx.textAlign = 'left';
 				ctx.textBaseline = 'top';
-				ctx.fillText(fitLabel(trace.label, plot.w - 12, textWidth), plot.x + 6, b.name);
+				const name = fitLabel(trace.label, plot.w - 12, textWidth);
+				ctx.fillText(name, plot.x + 6, b.name);
+				written.push({ x: plot.x + 6, y: b.name, w: textWidth(name), h: FONT_PX + 1 });
 			});
 		}
 		ctx.save();
@@ -1096,30 +1107,35 @@
 			}
 		}
 
-		// The dragged cursors, each with its number at one end.
+		// The dragged cursors. Whole lines: what follows the pointer is dashed.
 		if (cursors) {
 			ctx.save();
-			ctx.strokeStyle = colour('--scope-cursor');
-			ctx.fillStyle = colour('--label-strong');
+			ctx.strokeStyle = colour('--label-strong');
+			ctx.globalAlpha = 0.7;
 			ctx.lineWidth = 1;
-			ctx.setLineDash([6, 4]);
-			ctx.textAlign = 'left';
-			ctx.textBaseline = 'bottom';
-			for (const [i, place] of cursors.t.entries()) {
+			ctx.beginPath();
+			for (const place of cursors.t) {
 				const x = plot.x + place * plot.w;
-				ctx.beginPath();
 				ctx.moveTo(x, plot.y);
 				ctx.lineTo(x, plot.y + plot.h + laneHeight);
-				ctx.stroke();
-				ctx.fillText(`t${i + 1}`, x + 3, plot.y + plot.h - 2);
 			}
-			for (const [i, place] of (hasAnalog ? cursors.y : []).entries()) {
+			for (const place of hasAnalog ? cursors.y : []) {
 				const y = plot.y + place * plot.h;
-				ctx.beginPath();
 				ctx.moveTo(plot.x, y);
 				ctx.lineTo(plot.x + plot.w, y);
-				ctx.stroke();
-				ctx.fillText(`y${i + 1}`, plot.x + 3, y - 1);
+			}
+			ctx.stroke();
+			// Their names on a ground of their own, to be read over any trace.
+			ctx.globalAlpha = 1;
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			for (const { name, x, y, w, h } of cursorTags(cursors, plot, { w: 19, h: FONT_PX + 4 }, hasAnalog, written)) {
+				ctx.fillStyle = colour('--label-strong');
+				ctx.beginPath();
+				ctx.roundRect(x, y, w, h, 3);
+				ctx.fill();
+				ctx.fillStyle = colour('--canvas-bg');
+				ctx.fillText(name, x + w / 2, y + h / 2 + 0.5);
 			}
 			ctx.restore();
 		}
@@ -1162,6 +1178,12 @@
 		if (!run || run.time.length === 0) return -1;
 		const plotW = Math.max(size.width - left - PADDING.right, 10);
 		return playheadPixel(app.playbackTime, span, plotW);
+	});
+
+	/** Where the XY display's beam is: the playhead, moved when its pixel is another. */
+	const beamAt = $derived.by(() => {
+		const { from, to } = span;
+		return playheadPx < 0 ? null : untrack(() => Math.min(Math.max(app.playbackTime, from), to));
 	});
 
 	/** Logic lanes there was no room for in the last frame drawn. */
@@ -1586,6 +1608,7 @@
 				y={xyTraces?.y ?? null}
 				from={span.from}
 				to={span.to}
+				now={beamAt}
 				mark={cursor?.time ?? null}
 				sources={traces.map((t) => ({ value: t.key, label: t.label }))}
 			/>

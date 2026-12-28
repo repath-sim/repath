@@ -83,3 +83,46 @@ export function sampleAt(time: Float64Array, samples: Float64Array, at: number):
 	const share = (at - time[lo - 1]) / (time[lo] - time[lo - 1]);
 	return samples[lo - 1] + share * (samples[lo] - samples[lo - 1]);
 }
+
+/** The box a cursor's name is written in. */
+export type Tag = Rect & { name: string };
+
+const TAG_GAP = 3;
+
+/**
+ * The boxes of the four names, inside the plot and apart: `t` at its foot, `y`
+ * at its left, clear of each other and of what is written there, `taken`.
+ */
+export function cursorTags(cursors: Cursors, plot: Rect, tag: { w: number; h: number }, levels: boolean, taken: Rect[] = []): Tag[] {
+	const tags: Tag[] = [];
+	const right = plot.x + plot.w;
+	const foot = plot.y + plot.h - tag.h - TAG_GAP;
+	const xs = cursors.t.map((place) => plot.x + place * plot.w);
+	const near = Math.abs(xs[0] - xs[1]) < tag.w + 2 * TAG_GAP;
+	const first = xs[0] <= xs[1] ? 0 : 1;
+	xs.forEach((x, i) => {
+		// After its line, but before it where the other line, or the edge, is there.
+		const before = (near && i === first) || x + TAG_GAP + tag.w > right;
+		let at = before ? x - TAG_GAP - tag.w : x + TAG_GAP;
+		if (at < plot.x) at = x + TAG_GAP;
+		const other = tags[0];
+		const under = other && at < other.x + other.w && other.x < at + tag.w;
+		tags.push({ name: `t${i + 1}`, x: at, y: under ? foot - tag.h - TAG_GAP : foot, ...tag });
+	});
+	if (!levels) return tags;
+	const ys = cursors.y.map((place) => plot.y + place * plot.h);
+	const close = Math.abs(ys[0] - ys[1]) < 2 * TAG_GAP + tag.h;
+	const upper = ys[0] <= ys[1] ? 0 : 1;
+	ys.forEach((y, i) => {
+		// Over its line, but under it where the other line, or the top, is there.
+		const under = (close && i !== upper) || y - TAG_GAP - tag.h < plot.y;
+		let top = under ? y + TAG_GAP : y - TAG_GAP - tag.h;
+		if (top + tag.h > plot.y + plot.h) top = y - TAG_GAP - tag.h;
+		let x = plot.x + TAG_GAP;
+		// Along its line past whatever is there.
+		const hit = () => [...tags, ...taken].find((o) => x < o.x + o.w + 1 && o.x < x + tag.w + 1 && top < o.y + o.h + 1 && o.y < top + tag.h + 1);
+		for (let o = hit(); o; o = hit()) x = o.x + o.w + TAG_GAP;
+		tags.push({ name: `y${i + 1}`, x, y: top, ...tag });
+	});
+	return tags;
+}
