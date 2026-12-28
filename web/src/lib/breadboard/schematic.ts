@@ -225,6 +225,8 @@ export interface Arrangement {
 	names?: ReadonlyMap<number, string>;
 	/** Steady voltage sources that feed the circuit, by id: drawn on the left as a battery is. */
 	supplies?: ReadonlySet<string>;
+	/** Only the boards, with what is on their headers: another layout places the rest. */
+	boardsOnly?: boolean;
 }
 
 /**
@@ -234,7 +236,7 @@ export interface Arrangement {
 export function arrangeSchematic(
 	schematic: Schematic,
 	connectivity: Connectivity,
-	{ across: boardX = new Map(), plugged = new Set(), names: given = new Map(), supplies: feeding = new Set() }: Arrangement = {}
+	{ across: boardX = new Map(), plugged = new Set(), names: given = new Map(), supplies: feeding = new Set(), boardsOnly = false }: Arrangement = {}
 ): Schematic {
 	const parts = schematic.instances;
 	const order = new Map(parts.map((part, i) => [part.id, i]));
@@ -706,6 +708,7 @@ export function arrangeSchematic(
 		for (const made of wires.slice(wiresFrom)) for (const p of made.points) p.y += shift;
 		boardY += drawn.bottom - drawn.top + ROW_GAP * 2;
 	}
+	if (boardsOnly) return { ...schematic, instances, wires, groups: [] };
 	const boardsBox = extent(0);
 	function layHeader(board: Instance, pins: PinDef[]) {
 		for (const side of ['up', 'down'] as const) {

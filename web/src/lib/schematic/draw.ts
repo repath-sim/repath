@@ -1023,7 +1023,9 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 				clippedName(name ?? instance.name, LABEL_TAG.chars),
 				labelTagCentre(instance),
 				{
-					size: Math.min(8 * scale, 12),
+					// A net is known by its name: down to half size it is held at the smallest that reads,
+					// which the tag still has room for.
+					size: Math.min(Math.max(8 * scale, scale < 0.5 ? 0 : 5), 12),
 					color: name === null ? theme.labelDim : theme.labelStrong,
 					align: 'center',
 					baseline: 'middle',

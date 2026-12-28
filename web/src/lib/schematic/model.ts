@@ -4117,7 +4117,9 @@ export function partNumberOf({ kind, params }: Pick<Instance, 'kind' | 'params'>
 	if (!number) return null;
 	const preset = presetOf(kind, { ...params, [param.key]: value });
 	const named = kind !== 'diode' || ZENERS.includes(value) ? (NAMING[kind] ?? []) : [];
-	return named.every((key) => Number(params[key] ?? preset[key]) === preset[key]) ? number : null;
+	// A file that leaves a value out runs with the catalog's, not with the part's.
+	const inForce = (key: string) => Number(params[key] ?? definitionOf(kind).params.find((p) => p.key === key)!.default);
+	return named.every((key) => inForce(key) === preset[key]) ? number : null;
 }
 
 export function defaultParams(kind: string): Record<string, number | string> {

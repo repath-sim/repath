@@ -31,8 +31,8 @@ MCP server from a shell, for an agent with no MCP client; a tool's name alone do
 npm run plugin
 ```
 
-The folder holds a skill, the program and the engine, an MCP server entry, the licences and a
-privacy text. It needs Node.js 18 or later, no install and no network. It has no Arduino compiler and
+The folder holds a skill, the program and the engine, an MCP server entry, the licences, a
+privacy text and a marketplace file, so that a repository of it installs with two commands. It needs Node.js 18 or later, no install and no network. It has no Arduino compiler and
 no canvas, so pictures are SVG, and a sketch is kept in the circuit as text for the app to compile. It is built from this checkout
 and never committed. `claude --plugin-dir dist/plugin` loads it for one session of Claude Code.
 The sources of its own texts are in `plugin/files/`.
