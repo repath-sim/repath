@@ -603,7 +603,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 					const probed = probeInTheWay(app.schematic, breadboard, [next.placement], probes);
 					preview = {
 						part: next,
-						others: probeGhosts(probes),
+						...(probes.length > 0 ? { others: probeGhosts(probes) } : {}),
 						ends: previewEnds(ends, probed ? new Set(ends) : refusedEnds(breadboard, ends, next, null))
 					};
 					if (gesture.mode === 'bend') end = endPoint(table, gesture.preview.legs[gesture.leg]);
