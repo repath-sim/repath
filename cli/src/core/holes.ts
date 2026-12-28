@@ -238,7 +238,7 @@ export function sitting(kind: string): string {
 	const names = legs.map(({ name, pin }) => (name === pin ? name : pin ? `${name} (pin ${pin})` : `${name} (not used)`)).join(', ');
 	// The same three legs are other pins in another family.
 	const others = kind === 'regulator' ? ['79xx', 'LM317'].map((part) => ` ${part}: ${footprintOf(`regulator-${part}`)!.legs.map((leg) => `${leg.name} (pin ${leg.pin})`).join(', ')}.`).join('') : '';
-	if (shape.kind === 'rigid') return `Legs ${names}.${others}${wider(kind)} They do not bend. ${twoRows(footprint) ? ACROSS : ''}${example(footprint, packageOf(kind) || !isLong(footprint) ? 'e10' : 'h10')}`;
+	if (shape.kind === 'rigid') return `Legs ${names}.${others}${wider(kind)} They do not bend. ${twoRows(footprint) ? ACROSS : ''}${example(footprint, circuitBoard(kind) ? 'h10' : 'e10')}`;
 	const reach = Number.isFinite(shape.maxSpan) ? `${shape.minSpan} to ${shape.maxSpan} holes apart` : 'any distance apart';
 	return `Legs ${names}, ${reach}.`;
 }
@@ -247,7 +247,7 @@ const isLong = ({ shape }: Footprint) => shape.kind === 'rigid' && Boolean(shape
 const twoRows = (footprint: Footprint) => isLong(footprint) && footprint.shape.kind === 'rigid' && new Set(footprint.shape.at.map(({ row }) => row)).size > 1;
 
 /** What more inputs do to the legs of a gate. */
-const wider = (kind: string): string => (footprintOf(`${kind}-3`) ? ' With 3 or 4 inputs these are in one row, and y is across the channel from a.' : '');
+const wider = (kind: string): string => (footprintOf(`${kind}-3`) ? ' With 3 or 4 inputs, the inputs are one row and y is across the channel from a.' : '');
 
 /** Of a chip, a display, and a Nano. */
 const ACROSS = 'It lies across the channel, a row of legs on each side. ';
@@ -264,7 +264,7 @@ function example(footprint: Footprint, hole: string | undefined): string {
 	if (rest.some((other) => !other.hole)) return FREE;
 	// Two rows: their ends say it.
 	const row = legs.length / 2;
-	if (isLong(footprint) && legs.length >= 6) rest = [rest[row - 2], rest[row - 1], rest[2 * row - 2]];
+	if (isLong(footprint) && legs.length >= 6 && legs.length % 2 === 0) rest = [rest[row - 2], rest[row - 1], rest[2 * row - 2]];
 	return `With ${legs[0].name} in ${hole}: ${rest.map((other) => `${other.leg} in ${other.hole}`).join(', ')}.`;
 }
 

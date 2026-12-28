@@ -73,15 +73,15 @@ export function carrierPrint(part: Printed, carrier: Carrier): CarrierPrint {
 	const middle = { x: room.x + room.w / 2, y: room.y + room.h / 2 };
 	if (part.kind.startsWith(SUBCIRCUIT_PREFIX)) return { symbol: null, texts: [...texts, fitted(definitionOf(part.kind).label, room.w, middle)] };
 	if (part.kind === 'toggle') {
-		// At each end of its slot, on the side of its pin.
-		const y = TOGGLE.y + TOGGLE.body.h / 2 + 9;
+		// At each end of its slot, on the side of its pin, and as far from it as the slide hides when it is turned.
+		const y = TOGGLE.y + TOGGLE.body.h / 2 + 14;
 		return { symbol: null, texts: [...texts, ...[false, true].map((high) => ({ text: high ? '1' : '0', size: 11, x: TOGGLE.x + knobAt(high), y }))] };
 	}
 	const { box } = definitionFor(part as Instance);
 	const lines = valueLines(part);
 	// By a symbol that is tall, and under one that is wide.
 	const beside = lines.length > 0 && box.h > box.w;
-	const under = lines.length > 0 && !beside ? TEXT.line : 0;
+	const under = lines.length > 0 && !beside ? TEXT.line + 4 : 0;
 	const scale = Math.min(1, (room.h - under) / box.h, room.w / box.w);
 	const symbol = { x: beside ? room.x + (box.w * scale) / 2 : middle.x, y: middle.y - under / 2, scale };
 	const free = beside ? room.w - box.w * scale - 2 : room.w;
