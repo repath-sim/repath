@@ -129,14 +129,14 @@ const Reading = z.object({
 export function onOpening(circuit: Circuit): string {
 	const kinds = [...new Set(circuit.parts.map((part) => part.kind))];
 	const hands = [
-		kinds.some((kind) => kind !== 'pushbutton' && OPERABLE.has(kind)) ? 'a click flips a switch' : '',
-		kinds.includes('pushbutton') ? 'holding the mouse down presses a push-button' : ''
+		kinds.some((kind) => kind !== 'pushbutton' && OPERABLE.has(kind)) ? 'click a switch to flip it' : '',
+		kinds.includes('pushbutton') ? 'press and hold a push-button to work it' : ''
 	].filter(Boolean);
 	const unbuilt = Object.entries(programsIn(circuit)).flatMap(([name, { bytes }]) => (bytes === 0 ? [name] : []));
 	return [
 		`It opens at ${SITE.host}, so it needs the internet, and nothing moves until Run is pressed.`,
 		unbuilt.length > 0 ? `The sketch is not compiled: before Run, click ${unbuilt.join(', ')} and press Compile.` : '',
-		hands.length > 0 && analysisOf(circuit.settings.analysis) === 'transient' ? `While it runs, ${hands.join(' and ')}.` : ''
+		hands.length > 0 && analysisOf(circuit.settings.analysis) === 'transient' ? `While it runs, ${hands.join(', and ')}.` : ''
 	].filter(Boolean).join(' ');
 }
 

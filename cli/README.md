@@ -21,7 +21,7 @@ cd ../cli && npm ci && npm run build
 in `.svg`, which needs no native package. `link` prints the share link of a circuit, or writes a
 small page that opens it, for a link too long to copy by hand. A link opens the circuit in
 repath-lake.vercel.app, so it needs the internet, and nothing runs until Run is pressed; while it runs, a
-click flips a switch and holding the mouse down presses a push-button. `tools` and `call` run the tools of the
+click flips a switch, and you press and hold a push-button. `tools` and `call` run the tools of the
 MCP server from a shell, for an agent with no MCP client; a tool's name alone does the same as `call`.
 
 ## The plugin for Claude

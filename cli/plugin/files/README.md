@@ -2,7 +2,7 @@
 
 [repath](https://repath-lake.vercel.app) is a circuit simulator. With this plugin, Claude can make a circuit from your description, check it, simulate and measure it, and give you a link or a small page that opens it in the app, or an SVG of the schematic or breadboard.
 
-The link or page opens repath-lake.vercel.app, so it needs the internet. Nothing runs until you press Run. While it runs, click a switch to flip it, and hold the mouse on a push-button to press it.
+The link or page opens repath-lake.vercel.app, so it needs the internet. Nothing runs until you press Run. While it runs, click a switch to flip it, and press and hold a push-button to work it.
 
 ## Try
 
