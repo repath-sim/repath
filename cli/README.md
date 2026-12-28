@@ -27,7 +27,7 @@ MCP server from a shell, for an agent with no MCP client; a tool's name alone do
 ## The plugin for Claude
 
 ```sh
-# After the engine is built, as above. The result is in dist/plugin.
+# It builds the engine itself, with the Rust of ci.yml. The result is in dist/plugin.
 npm run plugin
 ```
 
@@ -36,6 +36,10 @@ privacy text. It needs Node.js 18 or later, no install and no network. It has no
 no canvas, so pictures are SVG, and a sketch is kept in the circuit as text for the app to compile. It is built from this checkout
 and never committed. `claude --plugin-dir dist/plugin` loads it for one session of Claude Code.
 The sources of its own texts are in `plugin/files/`.
+
+Nothing in the folder says who built it. The engine is built by `web/scripts/wasm.mjs`, which
+rewrites the paths Rust leaves in a binary, and the build then reads every file for a home folder,
+your login name and email addresses. When it finds one, it deletes the folder and fails.
 
 ## Connect an agent
 
