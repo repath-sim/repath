@@ -15,12 +15,12 @@ import { OLED_GLASS, OLED_KIND } from '../../../schematic/oled';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schematic/servo';
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
 import { BOARD_COLOURS } from '../../colours';
-import { DHT_CASE_AT, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, type Cable } from '../../modules';
+import { DHT_CASE_AT, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace } from '../../modules';
 import { slab, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP } from '../space';
 import { HAND_STANDING } from './hands';
 import { generator, meter, supply } from './instruments';
-import type { Standing } from './soldered';
+import { cable, type Standing } from './soldered';
 
 type Rectangle = { x: number; y: number; w: number; h: number };
 
@@ -51,32 +51,6 @@ const shaft = { x: servoFace.x + SERVO_SHAFT.x * servoFace.scale, y: servoFace.y
 const SERVO_BLUE = '#2f5fa8';
 /** The case stands on the table, not on a circuit board. */
 const TABLE = -PCB_TOP;
-
-/** Points along one of a module's wires. */
-const CABLE_STEPS = 16;
-
-/**
- * A module's own wire: round and in its plastic, over the way the flat view
- * draws it, at one height where it leaves and another where it arrives. In
- * between it hangs down towards `sag`.
- */
-function cable(name: string, way: Cable, from: number, to: number, sag: number, radius: number, colour: string): Standing {
-	const path = Array.from({ length: CABLE_STEPS + 1 }, (_, i): [number, number, number] => {
-		const t = i / CABLE_STEPS;
-		const mix = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
-		const [x, z] = [0, 1].map((k) => way.reduce((sum, point, j) => sum + point[k] * mix[j], 0));
-		const along = from + (to - from) * t;
-		return [x, along + (Math.min(sag, along) - along) * 4 * t * (1 - t), z];
-	});
-	const [xs, heights, zs] = [0, 1, 2].map((k) => path.map((p) => p[k]));
-	return {
-		name,
-		box: [Math.min(...xs) - radius, Math.min(...zs) - radius, Math.max(...xs) + radius, Math.max(...zs) + radius],
-		from: Math.min(...heights) - radius,
-		to: Math.max(...heights) + radius,
-		pieces: [{ shape: 'tube', geometry: { path, radius, sides: 8 }, at: { position: [0, 0, 0] }, material: 'plastic', colour }]
-	};
-}
 
 /** An SG90's three, brown, red and orange; a small motor's two, red and black. */
 const SERVO_WIRES = ['#7a4a2a', '#c8342b', '#e8861f'];

@@ -74,8 +74,8 @@ export function markLabel(mark: string): PieceTexture | null {
 
 /** The names that are printed on a package, by the chip's id, and their sheet: so many side by side. */
 export const PACKAGED: ReadonlyMap<string, string> = new Map(CHIPS.filter((chip) => !chip.board).map((chip) => [chip.id, chipName(chip)] as const));
-/** What else is printed in the same letters: what is on a TO-220 or a SOT-223 and its pins, and a transformer's two windings. */
-const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'AMS1117', '3.3', 'IRF520', 'IRLZ44N', 'IN', 'GND', 'OUT', 'ADJ', 'G', 'D', 'S', 'P'];
+/** What else is printed in the same letters: what is on a TO-220 or a SOT-223 and its pins, a transformer's two windings, and a DIP switch's positions. */
+const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'AMS1117', '3.3', 'IRF520', 'IRLZ44N', 'IN', 'GND', 'OUT', 'ADJ', 'G', 'D', 'S', 'P', 'ON', '1', '2', '3', '4', '5', '6', '7', '8'];
 /** Everything on that sheet, in its order. */
 export const PRINTED: readonly string[] = [...PACKAGED.values(), ...WORDS];
 const NAME_COLUMNS = 4;
