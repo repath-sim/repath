@@ -15,6 +15,8 @@ export interface Snapshot {
 	/** The data space: r0 to r31, the I/O registers, RAM. */
 	data: ArrayLike<number>;
 	stopped: boolean;
+	/** The word address of the instruction that changed a watched value. */
+	changed_by?: number | null;
 }
 
 /** A function that is running, or waiting for the one it called. */
