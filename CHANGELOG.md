@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A bus joined in the middle of a transfer
+
+**The decoder reads no error off a transfer it joins half way.** An I²C bus that
+began to be drawn during a transfer, as when the window is brought down to 10 ms,
+could show dozens of errors: the jump of its lines was read as a start.
+
 ### 28 December 2026 — A trace replays what was done
 
 **A trace reads text back as text.** An I²C address of 0x26 replayed as the
