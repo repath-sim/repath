@@ -26,6 +26,12 @@ sketch, shows how far it has got, and your browser keeps it for the next visit.
 
 ([#241](https://github.com/repath-sim/repath/pull/241))
 
+### 28 December 2026 — A circuit of thousands of parts no longer holds up an agent
+
+**The command line and the plugin read a large file in a moment.** One of 4,000
+parts took 22 seconds to check, and a server for agents answered nothing else
+meanwhile. It now takes less than one. ([#243](https://github.com/repath-sim/repath/pull/243))
+
 ### 28 December 2026 — A DS18B20 digital thermometer, and the libraries that read it
 
 **The DS18B20 answers on its 1-Wire bus bit by bit**, so a sketch reads it as it
