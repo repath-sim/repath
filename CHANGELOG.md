@@ -31,7 +31,7 @@ so that nobody copies a long link by hand.
 search can be paged, and finds some of your words when nothing has all of them.
 A field given in the wrong place is told where it goes. A logic toggle on a
 breadboard is noted as something you cannot buy. A tool's name works without
-`call`.
+`call`. ([#232](https://github.com/repath-sim/repath/pull/232))
 
 ### 28 December 2026 — Make a breadboard refuses less
 
