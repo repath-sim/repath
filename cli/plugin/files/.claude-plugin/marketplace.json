@@ -1,0 +1,12 @@
+{
+	"name": "repath",
+	"owner": { "name": "repath contributors" },
+	"description": "The repath circuit simulator for Claude.",
+	"plugins": [
+		{
+			"name": "repath",
+			"source": "./",
+			"description": "Make, check and simulate electronic circuits, on a schematic or a breadboard. Get a share link or an SVG."
+		}
+	]
+}

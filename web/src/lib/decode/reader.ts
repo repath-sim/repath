@@ -114,7 +114,7 @@ export class Reader {
 			row.frames.splice(0, gone);
 			mark.count -= gone;
 		}
-		return { row, mark, lines: read.lines };
+		return { row, mark, lines: read.lines, from: read.from };
 	}
 
 	private i2c(run: Run, capture: Edges | null, nets: Array<{ role: Role; net: number }>) {
@@ -126,8 +126,17 @@ export class Reader {
 
 	private spi(run: Run, capture: Edges | null, nets: Array<{ role: Role; net: number }>) {
 		if (!nets.some((n) => n.role === 'sck') || !nets.some((n) => n.role === 'mosi' || n.role === 'miso')) return;
-		const { row, mark, lines } = this.next(0, 'SPI', run, capture, nets);
-		decodeSpi({ sck: lines.sck!, mosi: lines.mosi, miso: lines.miso, cs: lines.cs }, this.settings, row.frames, mark);
+		const { row, mark, lines, from } = this.next(0, 'SPI', run, capture, nets);
+		// Older edges are gone and CS is low: the clocks that are left of that
+		// transfer cannot be cut into bytes. A CS that is never high frames none.
+		const select = nets.find((n) => n.role === 'cs')?.net;
+		const lost =
+			select !== undefined &&
+			from > 0 &&
+			mark.at <= from &&
+			lines.cs!.opening === 'low' &&
+			(capture?.openingState(select) === 'high' || run.digital[select].some(({ state }) => state !== 'low'));
+		decodeSpi({ sck: lines.sck!, mosi: lines.mosi, miso: lines.miso, cs: lines.cs }, this.settings, row.frames, mark, lost);
 	}
 
 	private uart(run: Run, capture: Edges | null, nets: Array<{ role: Role; net: number }>, to: number) {
@@ -142,7 +151,7 @@ export class Reader {
 		}
 		nets.forEach(({ role, net }, index) => {
 			const read = this.next(index, role === 'tx' ? 'TX' : 'RX', run, capture, [{ role, net }]);
-			decodeUart(read.lines[role]!, this.settings, baud, { from: this.from, to }, read.row.frames, read.mark);
+			decodeUart(read.lines[role]!, this.settings, baud, { from: read.from, to }, read.row.frames, read.mark);
 		});
 	}
 

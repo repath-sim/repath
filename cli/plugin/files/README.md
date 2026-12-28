@@ -4,6 +4,15 @@
 
 The link or page opens repath-lake.vercel.app, so it needs the internet. Nothing runs until you press Run. While it runs, click a switch to flip it, and press and hold a push-button to work it.
 
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add https://github.com/repath-sim/repath-plugin.git
+/plugin install repath@repath
+```
+
 ## Try
 
 - "Design a low-pass filter with its corner at 1 kHz, simulate it and give me the link."
