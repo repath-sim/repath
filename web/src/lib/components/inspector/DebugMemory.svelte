@@ -74,14 +74,14 @@
 						<span class={fresh ? 'font-semibold text-accent' : 'text-fg'}>0x{hex(value, register.wide ? 4 : 2)} ({value})</span>
 					</div>
 					{#if register.bits.length > 0}
-						<div class="grid grid-cols-8 gap-px overflow-hidden rounded-control border border-border bg-border">
+						<div class="grid grid-cols-4 gap-px overflow-hidden rounded-control border border-border bg-border">
 							{#each register.bits as bit, k (k)}
 								{@const on = (value >> (7 - k)) & 1}
 								<span
 									class="flex min-w-0 flex-col items-center px-px {on ? 'bg-accent/20 text-fg' : 'bg-panel text-muted'}"
 									title={bit ? `${bit} = ${on}` : undefined}
 								>
-									<span class="max-w-full overflow-hidden text-[0.5625rem] leading-tight whitespace-nowrap">{bit || '–'}</span>
+									<span class="max-w-full overflow-hidden leading-tight whitespace-nowrap">{bit || '–'}</span>
 									<span>{on}</span>
 								</span>
 							{/each}
