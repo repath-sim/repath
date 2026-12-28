@@ -200,7 +200,8 @@ are 0.3 in, the 28-pin ATmega328P included. The body sizes are by leg count.
   the schematic warns with; the board says the same by pin number and what each
   goes to, once, in place of the compile's warning.
 - **An open input counts only for an output in use** (`needed.ts`): the spare
-  gates of a 7400 are nobody's mistake.
+  gates of a 7400 are nobody's mistake. With no output wired yet, every input
+  counts. A pin that goes both ways, as on a 74245, is never asked for.
 - **Flat, jumpers are drawn over chips and the Nano** (`liesUnder`), and picked
   before them. They were drawn under every part, which hid the middle of each
   jumper from one side of a chip to the other.

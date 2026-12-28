@@ -178,7 +178,9 @@ function example(footprint: Footprint, hole: string | undefined): string {
 	if (hole === undefined) return FREE;
 	const { legs, shape } = footprint;
 	const steps = shape.kind === 'rigid' ? shape.at : [];
-	let rest = legs.slice(1).map((leg, i) => ({ leg: leg.name, hole: stepFrom(hole, steps[i + 1]) }));
+	// A long part may go there the other way round only.
+	const way = isLong(footprint) ? waysToSit(footprint, { [legs[0].name]: hole })[0] : undefined;
+	let rest = legs.slice(1).map((leg, i) => ({ leg: leg.name, hole: way ? way.holes[leg.name] : stepFrom(hole, steps[i + 1]) }));
 	if (rest.some((other) => !other.hole)) return FREE;
 	// Two rows: their ends say it.
 	const row = legs.length / 2;

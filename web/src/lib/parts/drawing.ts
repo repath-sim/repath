@@ -53,7 +53,7 @@ export function allParts(app: App): PartEntry[] {
 /** What a list of parts says of a search that found none: on a breadboard, the part it is that has no shape for one. */
 export function noMatch(app: App, query: string): string {
 	const text = query.trim();
-	const beside = app.onBoard ? searchParts(BUILT_IN, text).slice(0, 3) : [];
+	const beside = app.onBoard ? searchParts(BUILT_IN, text).filter((part) => !onBoard(part.kind)).slice(0, 3) : [];
 	if (beside.length > 0) return t('Not on a breadboard: {parts}.', { parts: listed(beside.map(partName)) });
 	return t('No match for “{query}”.', { query: text });
 }
