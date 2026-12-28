@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A serial or SPI line read from the middle of a run
+
+On a long run the oldest edges are let go, and a decoder starts where they end.
+That could be the middle of a byte, and it showed a wrong one.
+
+- SPI reads nothing until CS has been high.
+- A serial line reads from the first idle of one whole frame and marks what is
+  before as **not read**. A line that never idles is read at once, with **may be
+  out of step**.
+
 ### 28 December 2026 — A part you have not wired yet no longer stops the run
 
 **Set a part down beside a circuit and the circuit runs as before.** A capacitor

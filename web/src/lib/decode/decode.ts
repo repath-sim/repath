@@ -22,8 +22,12 @@ export type FrameError = 'nack' | 'framing' | 'parity' | 'partial';
 export interface Frame {
 	from: number;
 	to: number;
-	/** `restart` is a repeated start; `partial` a word the bus gave up on. */
-	kind: 'start' | 'restart' | 'stop' | 'address' | 'data' | 'word' | 'break' | 'partial';
+	/**
+	 * `restart` is a repeated start; `partial` a word the bus gave up on. Of a
+	 * UART joined in mid-run, `unread` is a stretch no start bit can be told in,
+	 * and `unsure` says that what follows may be out of step.
+	 */
+	kind: 'start' | 'restart' | 'stop' | 'address' | 'data' | 'word' | 'break' | 'partial' | 'unread' | 'unsure';
 	/** The address, the byte or the character; of SPI, what was on MOSI. */
 	value?: number;
 	/** Of SPI, what was on MISO. */
@@ -166,7 +170,9 @@ export function decodeSpi(
 	lines: { sck: Line; mosi?: Line; miso?: Line; cs?: Line },
 	{ mode, order }: Pick<DecodeSettings, 'mode' | 'order'>,
 	frames: Frame[] = [],
-	mark = noMark()
+	mark = noMark(),
+	/** The lines begin inside a transfer, so that nothing is read until CS has been high. */
+	lost = false
 ): Frame[] {
 	// CPOL and CPHA alike sample on the rising edge: modes 0 and 3.
 	const onRise = mode === 0 || mode === 3;
@@ -187,6 +193,11 @@ export function decodeSpi(
 		if (taken.length === 0 && previous > mark.at) Object.assign(mark, { at: previous, count: frames.length });
 	};
 	for (const { time, before, after } of instants([lines.sck, lines.mosi, lines.miso, lines.cs])) {
+		// Inside a transfer whose start is gone.
+		if (lost) {
+			if (after[3] !== 1) continue;
+			lost = false;
+		}
 		keep();
 		previous = time;
 		if (lines.cs && before[3] !== after[3]) {
@@ -313,6 +324,22 @@ export function detectBaud(lines: ReadonlyArray<Line | undefined>): number | nul
 	return baudOf(lines.flatMap((line) => (line ? levelLengths(line) : [])));
 }
 
+/** With no idle of one frame in so many frames' time, a line is taken not to have one. */
+const PATIENCE = 64;
+
+/** Since when the line has first been idle for as long as `length`; null where it has not. */
+function firstIdle({ events, opening }: Line, from: number, to: number, length: number): number | null {
+	let high = level(opening) === 1 ? from : null;
+	for (const { time, state } of events) {
+		if (level(state) === 1) high ??= time;
+		else {
+			if (high !== null && time - high >= length) return high;
+			high = null;
+		}
+	}
+	return high !== null && to - high >= length ? high : null;
+}
+
 export function decodeUart(
 	line: Line,
 	{ bits, parity, stop }: Pick<DecodeSettings, 'bits' | 'parity' | 'stop'>,
@@ -332,6 +359,23 @@ export function decodeUart(
 	const checked = parity === 'none' ? 0 : 1;
 	const length = 1 + bits + checked + stop;
 	let k = 0;
+	// Older edges are gone, so what is kept may begin in the middle of a
+	// character. A start bit can be told again after an idle of a whole frame.
+	if (span.from > 0 && mark.at <= span.from) {
+		const idle = firstIdle(line, span.from, span.to, length * bit);
+		if (idle === null) {
+			// It may be still to come: nothing is marked, to be looked at again.
+			if (span.to - span.from < PATIENCE * length * bit) {
+				frames.push({ from: span.from, to: span.to, kind: 'unread' });
+				return frames;
+			}
+			frames.push({ from: span.from, to: span.from, kind: 'unsure' });
+		} else if (idle > span.from) {
+			frames.push({ from: span.from, to: idle, kind: 'unread' });
+			keep(idle);
+			k = firstAfter(events, idle);
+		}
+	}
 	while (k < events.length) {
 		const start = events[k].time;
 		const was = level(k === 0 ? opening : events[k - 1].state);
@@ -362,8 +406,7 @@ export function decodeUart(
 			value,
 			...(framing ? { error: 'framing' as const } : wrong ? { error: 'parity' as const } : {})
 		};
-		// What the memory begins in the middle of reads as a fault and is none.
-		if (!(framing && frames.length === 0 && start - span.from < length * bit)) frames.push(frame);
+		frames.push(frame);
 		keep(stops);
 		k = firstAfter(events, stops);
 	}
