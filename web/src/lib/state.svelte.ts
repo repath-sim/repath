@@ -151,7 +151,7 @@ import {
 	paramValue
 } from './schematic/model';
 import { elbow, rerouteMoved, routeWire, type RouteBetween } from './schematic/route';
-import { compileSchematic, railWarningsBeyond, withoutInitialConditions, type CompileResult } from './schematic/netlist';
+import { compileSchematic, levelSignal, railWarningsBeyond, withoutInitialConditions, type CompileResult } from './schematic/netlist';
 import {
 	compileBreadboard,
 	holeKey,
@@ -1453,7 +1453,7 @@ class AppState {
 				key,
 				netIndex,
 				analog: names?.analog,
-				digital: names?.digital,
+				digital: levelSignal(names),
 				// What someone called it, or failing that what it joins — anything but
 				// the name the compiler happened to give it.
 				label: named.get(key) ?? (net ? netLabel(net, signal) : signal),
@@ -1479,7 +1479,7 @@ class AppState {
 				terms,
 				netIndex: net ?? -1,
 				analog: names?.analog,
-				digital: names?.digital,
+				digital: levelSignal(names),
 				label: currentLabel(leads, this.schematic.instances),
 				colour: TRACE_COLOURS[(this.activeProbes.length + out.length) % TRACE_COLOURS.length]
 			});
@@ -6324,7 +6324,7 @@ class AppState {
 	/** The digital signal of the net a probe handle names, if it has one. */
 	signalOfProbe(key: string): string | undefined {
 		const net = this.netForProbe(key);
-		return net === undefined ? undefined : this.compiled.names.get(net)?.digital;
+		return net === undefined ? undefined : levelSignal(this.compiled.names.get(net));
 	}
 
 	/** Put the nets of these probe handles on the scope, those that are not on it, as one step. */
