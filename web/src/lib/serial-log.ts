@@ -3,7 +3,7 @@
  * millis() ten times a second fills it in a few minutes, and nobody scrolls
  * back further than that in a monitor.
  */
-const SERIAL_KEPT = 8_000;
+export const SERIAL_KEPT = 8_000;
 
 /**
  * Bytes as a serial monitor shows them: printable ASCII as itself, a newline
