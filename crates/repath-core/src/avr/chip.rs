@@ -284,7 +284,6 @@ impl Chip for Atmega328p {
 }
 
 /// An ATtiny85. Port B: PB0 to PB4, PB5 being RESET.
-#[cfg_attr(not(test), allow(dead_code))] // No part is wired to it yet.
 #[derive(Debug, Clone, Copy)]
 pub struct Attiny85;
 
@@ -471,10 +470,11 @@ impl Chip for Atmega2560 {
 pub enum Model {
     Atmega328p,
     Atmega2560,
+    Attiny85,
 }
 
 impl Model {
-    pub const ALL: [Model; 2] = [Model::Atmega328p, Model::Atmega2560];
+    pub const ALL: [Model; 3] = [Model::Atmega328p, Model::Atmega2560, Model::Attiny85];
 
     pub fn parse(name: &str) -> Option<Model> {
         Self::ALL.into_iter().find(|m| m.name().eq_ignore_ascii_case(name))
@@ -484,6 +484,7 @@ impl Model {
         match self {
             Model::Atmega328p => Atmega328p::NAME,
             Model::Atmega2560 => Atmega2560::NAME,
+            Model::Attiny85 => Attiny85::NAME,
         }
     }
 
@@ -491,6 +492,7 @@ impl Model {
         2 * match self {
             Model::Atmega328p => Atmega328p::FLASH_WORDS,
             Model::Atmega2560 => Atmega2560::FLASH_WORDS,
+            Model::Attiny85 => Attiny85::FLASH_WORDS,
         }
     }
 
@@ -500,11 +502,14 @@ impl Model {
         let letters: &[u8] = match self {
             Model::Atmega328p => b"BCD",
             Model::Atmega2560 => b"ABCDEFGHJKL",
+            Model::Attiny85 => b"B",
         };
         (letters, move |p| match self {
             // PC6 is a bit of its register and not a pin: it is RESET.
             Model::Atmega328p => Atmega328p::PORTS.byte(p) & if p == 1 { 0x3F } else { 0xFF },
             Model::Atmega2560 => Atmega2560::PORTS.byte(p),
+            // PB5 is RESET, and not a pin either.
+            Model::Attiny85 => Attiny85::PORTS.byte(p),
         })
     }
 
@@ -533,6 +538,10 @@ impl Model {
             }
         }
         let pin = usize::from(self.pin(name)?.0);
+        if self == Model::Attiny85 {
+            // ADC1 to ADC3; ADC0 is on RESET.
+            return [None, None, Some(1), Some(3), Some(2)].get(pin).copied().flatten();
+        }
         match (self, pin / 8) {
             (Model::Atmega328p, 1) | (Model::Atmega2560, 5) => Some(pin % 8),
             (Model::Atmega2560, 9) => Some(8 + pin % 8),
@@ -545,15 +554,17 @@ impl Model {
         let (sda, scl) = match self {
             Model::Atmega328p => (Atmega328p::SDA, Atmega328p::SCL),
             Model::Atmega2560 => (Atmega2560::SDA, Atmega2560::SCL),
+            Model::Attiny85 => (Attiny85::SDA, Attiny85::SCL),
         };
         [Pin(sda as u8), Pin(scl as u8)]
     }
 
-    /// The bootloader its board has, as a netlist names it.
-    pub fn bootloader(self) -> &'static str {
+    /// The bootloader its board has, as a netlist names it, if one is simulated.
+    pub fn bootloader(self) -> Option<&'static str> {
         match self {
-            Model::Atmega328p => "optiboot",
-            Model::Atmega2560 => "stk500v2",
+            Model::Atmega328p => Some("optiboot"),
+            Model::Atmega2560 => Some("stk500v2"),
+            Model::Attiny85 => None,
         }
     }
 
@@ -564,6 +575,7 @@ impl Model {
                 "PB0-PB7, PC0-PC5 and PD0-PD7, and its analog inputs ADC6 and ADC7"
             }
             Model::Atmega2560 => "PA0-PF7, PG0-PG5, PH0-PH7 and PJ0-PL7",
+            Model::Attiny85 => "PB0-PB4; PB5 is its RESET",
         }
     }
 
@@ -572,6 +584,7 @@ impl Model {
         match self {
             Model::Atmega328p => "PC0-PC5 are",
             Model::Atmega2560 => "PF0-PF7 and PK0-PK7 are",
+            Model::Attiny85 => "PB2, PB3 and PB4 are",
         }
     }
 }

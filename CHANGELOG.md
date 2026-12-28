@@ -33,6 +33,19 @@ another voltage by hand.
 type and what to set on it.
 ([#252](https://github.com/repath-sim/repath/pull/252))
 
+### 28 December 2026 — The ATtiny85
+
+The **ATtiny85**, the 8-pin chip a finished sketch often ends up on, is a part:
+place it on the schematic or a breadboard and load the `.hex` another tool
+builds, for example the Arduino IDE with ATTinyCore. The inspector does not
+compile for it yet, and there is no serial monitor, the chip having no USART.
+
+Its pins, interrupts, both timers with the PLL, the converter with its
+differential pairs, the EEPROM, the watchdog, sleep and the USI are simulated,
+and the LCD and OLED modules answer on PB0 and PB2 whether the USI or the
+program moves them. What a program uses that is not simulated is said.
+([#258](https://github.com/repath-sim/repath/pull/258))
+
 ### 28 December 2026 — A serial plotter
 
 **Plot**, beside a board's serial monitor, draws the numbers the sketch prints as

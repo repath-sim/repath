@@ -22,7 +22,7 @@ import {
 	type BoardShape,
 	type ChipDef
 } from './chip-kinds';
-import { DEFAULT_CLOCK } from './chips-mcu';
+import { mcuFacts } from './chips-mcu';
 import { BUZZER_KIND, PIEZO_CAPACITANCE } from './buzzer';
 import {
 	GENERATOR_KIND,
@@ -3651,7 +3651,7 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 							key: 'frequency',
 							label: 'Clock',
 							unit: 'Hz',
-							default: DEFAULT_CLOCK,
+							default: mcuFacts(chip).clock,
 							min: 1,
 							advanced: true,
 							description: '16 MHz on an Uno. 8 MHz on the internal oscillator.'

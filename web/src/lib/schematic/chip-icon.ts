@@ -88,7 +88,7 @@ const MARKS: ReadonlyMap<string, ChipMark> = new Map([
 	...drawn('timer', ['NE555']),
 	...words('RAM', ['6116', '62256']),
 	...words('ROM', ['28C16', '28C256']),
-	...words('MCU', ['ATmega328P']),
+	...words('MCU', ['ATmega328P', 'ATtiny85']),
 	...drawn('opamp', ['LM358', 'LM324', 'TL072', 'TL074', 'LM741']),
 	...drawn('comparator', ['LM393', 'LM339']),
 	...drawn('switch', ['4066']),
