@@ -45,12 +45,13 @@ pub struct Eeprom<C: Chip> {
     busy_until: Option<u64>,
     /// The two programming times, in CPU cycles.
     times: [u64; 2],
+    /// The CPU's clock, which they are counted in.
+    frequency: f64,
 }
 
 impl<C: Chip> Eeprom<C> {
     /// Erased, for a chip clocked at `frequency`.
     pub fn new(frequency: f64) -> Self {
-        let cycles = |seconds: f64| (seconds * frequency).ceil() as u64;
         Self {
             cells: C::Eeprom::build(|_| 0xFF),
             address: 0,
@@ -59,8 +60,24 @@ impl<C: Chip> Eeprom<C> {
             interrupt: false,
             armed_at: None,
             busy_until: None,
-            times: [cycles(ERASE_AND_WRITE), cycles(ERASE_OR_WRITE)],
+            times: Self::times(frequency),
+            frequency,
         }
+    }
+
+    fn times(frequency: f64) -> [u64; 2] {
+        [ERASE_AND_WRITE, ERASE_OR_WRITE].map(|seconds| (seconds * frequency).ceil() as u64)
+    }
+
+    /// The CPU runs at `frequency` from `cycle` on. A write is timed by the
+    /// EEPROM's own oscillator: what is left of one takes as long as it did.
+    pub fn set_clock(&mut self, frequency: f64, cycle: u64) {
+        if let Some(until) = self.busy_until {
+            let left = until.saturating_sub(cycle) as f64 * frequency / self.frequency;
+            self.busy_until = Some(cycle + left.ceil() as u64);
+        }
+        self.frequency = frequency;
+        self.times = Self::times(frequency);
     }
 
     fn busy(&self) -> bool {
@@ -235,6 +252,18 @@ mod tests {
         assert_eq!(read(&mut e, 60_000), 42);
         at(&mut e, 6);
         assert_eq!(read(&mut e, 60_010), 0xFF, "its neighbour is untouched");
+    }
+
+    /// The EEPROM times a write by itself, not in cycles of the CPU's clock.
+    #[test]
+    fn a_divided_cpu_clock_does_not_stretch_a_write() {
+        let mut e = eeprom();
+        program(&mut e, 0x00, 42, 100);
+        e.set_clock(2e6, 103 + 27_200);
+        assert_eq!(e.next_event(), 103 + 27_200 + 3_400);
+        e.event();
+        program(&mut e, 0x00, 43, 40_000);
+        assert_eq!(e.next_event(), 40_003 + 6_800);
     }
 
     #[test]
