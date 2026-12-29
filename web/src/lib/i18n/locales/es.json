@@ -196,6 +196,7 @@
 		"Period": "Período",
 		"Reads the frequency or the period of a signal, as a bench counter does": "Lee la frecuencia o el período de una señal, como un frecuencímetro de banco",
 		"Reads the power a load takes, with volts, amperes and power factor": "Lee la potencia que consume una carga, con voltios, amperios y factor de potencia",
+		"SCL stays low. The I²C master waits for it, and the program can stop there.": "SCL sigue en nivel bajo. El maestro I²C espera, y el programa puede quedarse detenido ahí.",
 		"The I²C master of a Pico does not reach this board: no address from it is answered.": "El maestro I²C de una Pico no llega a esta placa: no responde a ninguna dirección que envíe.",
 		"Touch": "Toque",
 		"Touch sensor (TTP223)": "Sensor táctil (TTP223)",
