@@ -40,6 +40,7 @@ const TABLES = {
 	'lib/schematic/boards.ts': { say: ['description', 'caveat'] },
 	'lib/schematic/board-nano.ts': { say: ['description', 'caveat'] },
 	'lib/schematic/board-mega.ts': { say: ['description', 'caveat'] },
+	'lib/schematic/pico-chip.ts': { say: ['description', 'caveat'] },
 	'lib/schematic/instruments.ts': { say: ['label'], beside: ['value'] },
 	'lib/schematic/led.ts': { say: ['label'], beside: ['value'] },
 	'lib/schematic/oled.ts': { say: ['label'], beside: ['value'] },

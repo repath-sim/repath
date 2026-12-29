@@ -40,9 +40,11 @@ function master(part: Netlisting): void {
 		const block = chip && mcuBlock(chip);
 		if (!chip || !block || !String(other.params.firmware ?? '').trim()) return false;
 		const facts = mcuFacts(chip);
-		const [data, clock] = [mcuLeg(chip, block, facts.sda), mcuLeg(chip, block, facts.scl)];
 		const [sda, scl] = [netOf(instance.id, 'SDA'), netOf(instance.id, 'SCL')];
-		return sda !== undefined && !!data && !!clock && netOf(other.id, data) === sda && netOf(other.id, clock) === scl;
+		return (facts.i2c ?? [[facts.sda, facts.scl]]).some((ports) => {
+			const [data, clock] = ports.map((port) => mcuLeg(chip, block, port));
+			return sda !== undefined && !!data && !!clock && netOf(other.id, data) === sda && netOf(other.id, clock) === scl;
+		});
 	});
 	if (board) {
 		warnings.push(

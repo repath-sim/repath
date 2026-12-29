@@ -8,6 +8,7 @@ import { shareUrl } from '$lib/share';
 import { describe, readCircuit, writeCircuit, type Check } from './core/circuit';
 import { Refusal, sentence } from './core/faults';
 import { Description, readAs } from './core/language';
+import { loadUf2 } from './core/program';
 import { QuestionSchema } from './core/question';
 import { runsAs, simulate, type Answer } from './core/simulate';
 import { loadEngine } from './host/engine';
@@ -26,6 +27,7 @@ const USAGE = `repath <command>
   build <description> <file>   Make a circuit from a description (- reads it from the input)
   run <file>                   Simulate a circuit and measure it
   draw <file> <picture>        ${canDraw() ? 'Draw a circuit as a PNG, or as an SVG where the name ends in .svg' : 'Draw a circuit as an SVG: end the name in .svg. No PNG without a canvas'}
+  load <file> <uf2> [part]     Put the program of a UF2 file in the Raspberry Pi Pico of a circuit
   link <file> [page.html]      Print the link that opens a circuit, or write a page that opens it
   guide                        Say how to describe a circuit
   tools [name]                 List the tools of the MCP server, or describe one
@@ -52,7 +54,7 @@ Options for run
 const EXIT = { fine: 0, wrong: 1, usage: 2 } as const;
 
 /** The commands that do something with a circuit and are not tools. */
-const PLAIN = ['check', 'show', 'build', 'run', 'draw', 'link', 'guide'];
+const PLAIN = ['check', 'show', 'build', 'run', 'draw', 'load', 'link', 'guide'];
 const usageOf = (command: string) => USAGE.split('\n').find((line) => line.startsWith(`  ${command} `))!.trim();
 
 class UsageError extends Error {}
@@ -129,6 +131,14 @@ async function main(args: string[]): Promise<number> {
 			const answer = await simulate(circuit, asked);
 			console.log(values.json ? JSON.stringify(answer, null, 2) : table(answer));
 			return answer.limits?.passed === false ? EXIT.wrong : EXIT.fine;
+		}
+		case 'load': {
+			const to = file(0, 'file');
+			const uf2 = readFileSync(file(1, 'UF2 file'));
+			const { text, name, bytes } = loadUf2(readCircuit(readFileSync(to, 'utf8')), uf2, rest[2]);
+			writeFileSync(to, text);
+			console.log(`${name} holds ${bytes.toLocaleString('en')} bytes of program.`);
+			return EXIT.fine;
 		}
 		case 'link': {
 			const from = file(0, 'file');

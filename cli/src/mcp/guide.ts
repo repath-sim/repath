@@ -59,6 +59,7 @@ A circuit is named parts, and what each of their pins is on.
 ## Programs
 
 - An Arduino does nothing until program_chip gives it a sketch. The circuit is written first, and the sketch after.
+- An \`ic:RaspberryPiPico\` runs a UF2 file, which the person opens in the app, or \`repath load\` puts in. Its pins take 3.3 V, and what it prints on UART0 is under \`chips\`.
 - The program stays through edits. Writing the whole circuit again removes it.
 - A run is 1 s when there is an Arduino, unless \`stop\` says otherwise. Make the times in a sketch short: \`delay(50)\` shows ten blinks in that second.
 - What the sketch prints with \`Serial\` is in the answer of simulate, under \`chips\`. A Mega's \`Serial1\` to \`Serial3\` are there too, in \`other_serial\`.

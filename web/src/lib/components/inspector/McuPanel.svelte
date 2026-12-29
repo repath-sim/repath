@@ -22,12 +22,14 @@
 
 <script lang="ts">
 	import { Bug, ChartLine, FileUp, SendHorizontal, X } from '@lucide/svelte';
+	import { loadPicoEngine } from '$lib/engine';
 	import { t, tr } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { Button, Select, TextArea, TextInput } from '$lib/ui';
 	import { isUnsimulated, mcuFacts, mcuModel, mcuPin, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 	import type { Model } from '$lib/debugger/chips';
 	import { readFirmware } from '$lib/schematic/firmware';
+	import { readPicoProgram, readUf2, toBase64 } from '$lib/schematic/uf2';
 	import { chipOf, type Instance } from '$lib/schematic/model';
 	import {
 		BAUD_RATES,
@@ -48,7 +50,8 @@
 	 *
 	 * The program is the .hex file a toolchain writes, kept as text on the part
 	 * the way an EEPROM keeps its contents, so it is saved and shared with the
-	 * drawing.
+	 * drawing. A Pico's is opened from a UF2 file, and kept as base64 of what
+	 * that writes to the flash.
 	 */
 	let { instance }: { instance: Instance } = $props();
 
@@ -56,7 +59,8 @@
 	const facts = $derived(mcuFacts(chip));
 	const text = $derived(String(instance.params.firmware ?? ''));
 	const loaded = $derived(text.trim() !== '');
-	const summary = $derived(loaded ? readFirmware(text, facts.flash) : null);
+	const pico = $derived(mcuModel(chip) === 'rp2040');
+	const summary = $derived(loaded ? (pico ? readPicoProgram(text) : readFirmware(text, facts.flash)) : null);
 	const log = $derived(app.mcuLogs[instance.name]);
 	/** A run is going or has been, so there is a log to show, empty or not. */
 	const ran = $derived(app.capture !== null);
@@ -65,8 +69,9 @@
 	const circuit = $derived((log?.notices ?? []).filter((n) => !isUnsimulated(n.peripheral)));
 
 	// The debugger of a program without its source comes with the first use of it.
+	// It reads AVR instructions, so a Pico has none.
 	const model = $derived(mcuModel(chip) as Model);
-	const readable = $derived(loaded && !summary?.problem);
+	const readable = $derived(loaded && !pico && !summary?.problem);
 	let listing = $state.raw<typeof import('./McuListing.svelte') | null>(null);
 	const disassembling = $derived(readable && (listing?.isOpen(instance.id) ?? false));
 	/** One compiled here is debugged from the sketch, by its lines. */
@@ -97,8 +102,20 @@
 	async function load(file: File | undefined) {
 		if (!file) return;
 		unreadable = null;
+		const id = instance.id;
 		try {
-			app.setParam(instance.id, 'firmware', await file.text());
+			if (!pico) {
+				app.setParam(id, 'firmware', await file.text());
+				return;
+			}
+			const read = readUf2(new Uint8Array(await file.arrayBuffer()));
+			if (read.problem !== undefined) {
+				unreadable = t('{file} could not be read: {reason}', { file: file.name, reason: tr(read.problem) });
+				return;
+			}
+			// Fetched now, so that a run already going can start again with it.
+			await loadPicoEngine();
+			app.setParam(id, 'firmware', toBase64(read.image));
 		} catch (cause) {
 			unreadable = t('{file} could not be read: {reason}', {
 				file: file.name,
@@ -173,7 +190,7 @@
 <section class="flex flex-col gap-1.5">
 	<h3 class={sectionTitle}>{t('Program')}</h3>
 	{#if !loaded}
-		<p class={hint}>{t('No program. All pins are high-Z.')}</p>
+		<p class={hint}>{pico ? t('No program. The pins are inputs. Open a UF2 file.') : t('No program. All pins are high-Z.')}</p>
 	{:else if summary?.problem}
 		<p class={problem} role="alert">{t('Not a valid program: {reason}.', { reason: summary.problem })}</p>
 	{:else if summary}
@@ -187,11 +204,13 @@
 	{#if unstarted}<p class={problem} role="alert">{t('Cannot load this view. Reload the page.')}</p>{/if}
 	<div class="flex gap-1.5">
 		<Button size="sm" onclick={() => picker?.click()}>
-			<FileUp /> {t('Load .hex')}
+			<FileUp /> {pico ? t('Open UF2') : t('Load .hex')}
 		</Button>
-		<Button size="sm" variant="ghost" active={pasting} onclick={() => (pasting = !pasting)}>
-			{t('Paste')}
-		</Button>
+		{#if !pico}
+			<Button size="sm" variant="ghost" active={pasting} onclick={() => (pasting = !pasting)}>
+				{t('Paste')}
+			</Button>
+		{/if}
 		{#if readable && !compiled && !disassembling}
 			<Button size="sm" variant="ghost" onclick={disassemble} title={t('Stop at addresses and see the instructions')}>
 				<Bug /> {t('Debug .hex')}
@@ -211,7 +230,7 @@
 	<input
 		bind:this={picker}
 		type="file"
-		accept=".hex,.ihex,.ihx,text/plain"
+		accept={pico ? '.uf2' : '.hex,.ihex,.ihx,text/plain'}
 		class="hidden"
 		aria-label={t('Program file')}
 		onchange={(e) => {
@@ -240,7 +259,11 @@
 		/>
 	{/if}
 	<p class={hint}>
-		{#if facts.compiles && model !== 'attiny85'}
+		{#if pico}
+			<Message text={'The {extension} file that the Pico SDK builds. USB is not simulated: print to UART0.'}>
+				{#snippet extension()}<code>.uf2</code>{/snippet}
+			</Message>
+		{:else if facts.compiles && model !== 'attiny85'}
 			<Message
 				text={'Or compile the sketch above. Intel HEX, no bootloader. Arduino IDE: Sketch → Export Compiled Binary, the {extension} without “with_bootloader”.'}
 			>
@@ -252,9 +275,12 @@
 			</Message>
 		{/if}
 	</p>
-	<p class={hint}>
-		{#each PORT_PINS[mcuModel(chip)] as pins, i (pins)}{i > 0 ? ' · ' : ''}<span class="whitespace-nowrap">{pins}</span>{/each}
-	</p>
+	<!-- A Pico's pins carry the names the program uses. -->
+	{#if !pico}
+		<p class={hint}>
+			{#each PORT_PINS[mcuModel(chip)] as pins, i (pins)}{i > 0 ? ' · ' : ''}<span class="whitespace-nowrap">{pins}</span>{/each}
+		</p>
+	{/if}
 </section>
 
 {#if ran && loaded && circuit.length > 0}
@@ -377,7 +403,7 @@
 				})}
 			</p>
 		{:else if log && listening === null}
-			<p class={hint}>{t('Receiver off: input is ignored. {port}.begin() turns it on.', { port: serialPortName(port) })}</p>
+			<p class={hint}>{pico ? t('Receiver off: input is ignored until the program turns UART0 on.') : t('Receiver off: input is ignored. {port}.begin() turns it on.', { port: serialPortName(port) })}</p>
 		{/if}
 		<p class={hint}>{t("Output: TX ({tx}), at the program's baud. Input: RX ({rx}), at the baud set here.", {
 				tx: mcuPin(chip, facts.serial[port].tx),

@@ -15,6 +15,7 @@ import init, {
 	runNoise as noise,
 	version
 } from './wasm/repath.js';
+import { later } from './i18n';
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
 import type { DhtFrame } from './schematic/dht22';
@@ -131,17 +132,63 @@ export interface OperatingPointRun {
 	iterations: number;
 }
 
+/** What a run calls of an engine: the one with the Pico answers to the same. */
+type Engine = Pick<typeof import('./wasm/repath.js'), 'Simulation' | 'lastFailure' | 'runDcSweep' | 'runFrequencySweep' | 'runNoise'>;
+
+const STANDARD: Engine = { Simulation, lastFailure, runDcSweep: dcSweep, runFrequencySweep: sweep, runNoise: noise };
+
 let booted: Promise<void> | null = null;
+/** The engine with the Raspberry Pi Pico, which only a circuit with one fetches. */
+let pico: Engine | null = null;
+let picoLoading: Promise<void> | null = null;
+let picoAtHand: (() => Engine) | null = null;
+
+/** Whether a netlist has a part only the second engine knows. */
+export function needsPico(netlist: unknown): boolean {
+	const devices = (netlist as { devices?: Array<{ type: string }> } | null | undefined)?.devices;
+	return devices?.some((device) => device.type === 'pico') ?? false;
+}
+
+/** For a host that has the engine with the Pico in a file beside it, and can load it on the spot. */
+export function providePicoEngine(load: () => Engine): void {
+	picoAtHand = load;
+}
+
+/** Fetch the engine with the Pico. A failure is not cached, as with the other. */
+export function loadPicoEngine(): Promise<void> {
+	if (pico) return Promise.resolve();
+	picoLoading ??= import('./wasm-pico/repath.js').then(
+		async (module) => {
+			await module.default();
+			pico = module;
+		}
+	).catch((cause) => {
+		picoLoading = null;
+		throw cause;
+	});
+	return picoLoading;
+}
+
+/** The engine a netlist runs on. */
+function engineFor(netlist: unknown): Engine {
+	if (!needsPico(netlist)) return STANDARD;
+	pico ??= picoAtHand?.() ?? null;
+	if (pico) return pico;
+	// A run that starts without waiting cannot wait here either: fetch it for the next.
+	void loadPicoEngine().catch(() => {});
+	throw new EngineError(later('The engine for the Pico is not loaded yet. Run again.'));
+}
 
 /**
- * Load the wasm module. Safe to call repeatedly; the work happens once.
+ * Load the wasm module, and for a netlist with a Pico the one that has it. Safe
+ * to call repeatedly; the work happens once.
  *
  * A failure is not cached. Holding on to the rejected promise meant one bad
  * fetch — a flaky network, a proxy in the way — left the engine permanently
  * unavailable for the life of the page, with Run reporting the same error
  * forever and reloading the only way out.
  */
-export function ensureEngine(): Promise<void> {
+export function ensureEngine(netlist?: unknown): Promise<void> {
 	booted ??= init().then(
 		() => undefined,
 		(cause) => {
@@ -149,7 +196,7 @@ export function ensureEngine(): Promise<void> {
 			throw cause;
 		}
 	);
-	return booted;
+	return needsPico(netlist) && !picoAtHand ? Promise.all([booted, loadPicoEngine()]).then(() => undefined) : booted;
 }
 
 export function engineVersion(): string {
@@ -194,14 +241,18 @@ export function toEngineError(cause: unknown): EngineError {
  * last failed solve had left and highlighted its parts on the drawing.
  */
 function readFailure(message: string): SolveFailure | null {
-	try {
-		const raw = lastFailure();
-		if (!raw) return null;
-		const { message: raisedWith, ...failure } = JSON.parse(raw) as SolveFailure & { message?: string };
-		return raisedWith === message ? failure : null;
-	} catch {
-		return null;
+	// Each engine keeps its own.
+	for (const engine of pico ? [STANDARD, pico] : [STANDARD]) {
+		try {
+			const raw = engine.lastFailure();
+			if (!raw) continue;
+			const { message: raisedWith, ...failure } = JSON.parse(raw) as SolveFailure & { message?: string };
+			if (raisedWith === message) return failure;
+		} catch {
+			continue;
+		}
 	}
+	return null;
 }
 
 /**
@@ -218,11 +269,11 @@ export async function runTransient(
 	maxStep: number,
 	watched: string[] = []
 ): Promise<TransientRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let simulation: Simulation;
 	try {
-		simulation = new Simulation(JSON.stringify(netlist));
+		simulation = new (engineFor(netlist).Simulation)(JSON.stringify(netlist));
 	} catch (cause) {
 		throw toEngineError(cause);
 	}
@@ -366,7 +417,7 @@ export class LiveRun {
 
 	constructor(netlist: unknown, maxStep: number) {
 		try {
-			this.simulation = new Simulation(JSON.stringify(netlist));
+			this.simulation = new (engineFor(netlist).Simulation)(JSON.stringify(netlist));
 		} catch (cause) {
 			throw toEngineError(cause);
 		}
@@ -703,13 +754,13 @@ export async function runFrequencySweep(
 	pointsPerDecade = 20,
 	taps: readonly AcTap[] = []
 ): Promise<FrequencyRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let run;
 	try {
 		const started = performance.now();
 		const asked = taps.length > 0 ? JSON.stringify(taps) : undefined;
-		run = sweep(JSON.stringify(netlist), startHz, stopHz, pointsPerDecade, asked);
+		run = engineFor(netlist).runFrequencySweep(JSON.stringify(netlist), startHz, stopHz, pointsPerDecade, asked);
 		const elapsedMs = performance.now() - started;
 
 		const meta = JSON.parse(run.meta()) as {
@@ -749,12 +800,12 @@ export async function runNoise(
 	/** Measured against this node rather than ground. */
 	outputMinus?: string
 ): Promise<NoiseRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let run;
 	try {
 		const json = JSON.stringify(netlist);
-		run = noise(json, startHz, stopHz, pointsPerDecade, output, outputMinus, input);
+		run = engineFor(netlist).runNoise(json, startHz, stopHz, pointsPerDecade, output, outputMinus, input);
 		const meta = JSON.parse(run.meta()) as {
 			total: number;
 			input_total: number | null;
@@ -796,12 +847,12 @@ export async function runDcSweep(
 	source: string,
 	values: ArrayLike<number>
 ): Promise<DcSweepRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let run;
 	try {
 		const started = performance.now();
-		run = dcSweep(JSON.stringify(netlist), source, Float64Array.from(values));
+		run = engineFor(netlist).runDcSweep(JSON.stringify(netlist), source, Float64Array.from(values));
 		const elapsedMs = performance.now() - started;
 
 		const meta = JSON.parse(run.meta()) as {
@@ -829,11 +880,11 @@ export async function runDcSweep(
 }
 
 export async function runOperatingPoint(netlist: unknown): Promise<OperatingPointRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let simulation: Simulation;
 	try {
-		simulation = new Simulation(JSON.stringify(netlist));
+		simulation = new (engineFor(netlist).Simulation)(JSON.stringify(netlist));
 	} catch (cause) {
 		throw toEngineError(cause);
 	}
