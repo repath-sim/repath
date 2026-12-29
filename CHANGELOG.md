@@ -37,6 +37,16 @@ list is a box with a short word.
 more, and the page stops for a shorter time while it works.
 ([#343](https://github.com/repath-sim/repath/pull/343))
 
+### 29 December 2026 — A frequency sweep and noise read the logic's inputs
+
+**Logic fed from the rails now counts in a frequency sweep and in noise.** An
+input that comes from volts, as a leg wired to a supply or to ground, was not
+read there, so a gate or a decoder drove nothing and whatever it switches was
+solved as if it were not there. The inputs are read as at the start of a run,
+in the app, the CLI and MCP. Logic with no resting state, as an oscillator's,
+stays unread, and the sweep says so. A DC sweep still does not read them.
+([#340](https://github.com/repath-sim/repath/pull/340))
+
 ### 29 December 2026 — A sweep says when a sample did not run
 
 **The band no longer hides what it left out.** A tolerance sweep dropped each
