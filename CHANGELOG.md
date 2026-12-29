@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A sweep says when a sample did not run
+
+**The band no longer hides what it left out.** A tolerance sweep dropped each
+sample that failed and said nothing, so a band of 25 samples could hold none:
+a large circuit lost every one to a full memory. Samples now run a piece at a
+time, and the sweep says how many ran and why the first did not. It draws no
+band from one sample. The worst case does the same with its runs.
+([#336](https://github.com/repath-sim/repath/pull/336))
+
 ### 29 December 2026 — Logic has its levels from the first instant
 
 **No more glitch as a run starts.** A gate, a flip-flop or a memory had no
