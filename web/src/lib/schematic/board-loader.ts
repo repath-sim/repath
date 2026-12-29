@@ -17,6 +17,7 @@ const BOARDS = {
 export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 	ds18b20: () => import('./families/sensors'),
 	relaymodule: () => import('./families/kit'),
+	ledmatrix: () => import('./families/kit'),
 	i2c_master: () => import('./families/adapters'),
 	spi_master: () => import('./families/adapters'),
 	counter: () => import('./families/analyzers'),

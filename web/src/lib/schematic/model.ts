@@ -83,6 +83,7 @@ import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_
 import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { LEDMATRIX_KIND } from './led-matrix';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { ELECTROLYTIC_KIND } from './electrolytic';
 import { BRIDGE_KIND, FLAT_BRIDGE } from './bridge';
@@ -2953,6 +2954,19 @@ export const CATALOG: ComponentDef[] = [
 				description: 'Per bar.'
 			}
 		]
+	},
+	{
+		/** Sixty-four LEDs on their rows and columns: see `led-matrix.ts`. */
+		kind: LEDMATRIX_KIND,
+		box: { x: -90, y: -90, w: 180, h: 180 },
+		label: '8×8 LED matrix (1088AS)',
+		group: 'modules',
+		prefix: 'DS',
+		pins: [
+			...Array.from({ length: 8 }, (_, i) => analog(`R${i + 1}`, -90, -70 + 20 * i)),
+			...Array.from({ length: 8 }, (_, i) => analog(`C${i + 1}`, -70 + 20 * i, -90))
+		],
+		params: [{ key: 'imax', label: 'Rated current', unit: 'A', default: RATED, min: 0, nonZero: true, description: 'Per LED.' }]
 	},
 	// The character LCDs of nearly every Arduino tutorial, 16×2 and 20×4. A
 	// module rather than a chip: the HD44780 controller and, on a backpack, the

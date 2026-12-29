@@ -7,7 +7,8 @@
  */
 
 import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
-import { dht11Standing, lcdStanding, relayStanding } from './kits';
+import { dht11Standing, lcdStanding, matrix1088Standing, relayStanding } from './kits';
+import { LEDMATRIX_KIND } from '../../../schematic/led-matrix';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../../../schematic/adapter';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
 import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, SUPPLY_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
@@ -186,6 +187,7 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[DHT_KIND]: dht(),
 	[`${DHT_KIND}-DHT11`]: dht11Standing(),
 	[RELAY_MODULE_KIND]: relayStanding(),
+	[LEDMATRIX_KIND]: matrix1088Standing(),
 	[ULTRASONIC_KIND]: [can('T', -102), can('R', 102)],
 	// The can lies on the table, 15 mm high, with the shaft out of the middle of its end.
 	[MOTOR_KIND]: [

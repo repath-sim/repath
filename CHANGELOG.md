@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A bare 8×8 LED matrix
+
+The 1088AS of the kits: eight rows and eight columns of red LEDs with no driver,
+for you to scan from an Arduino. Each LED lights by its own current, and burns
+out on its own with no resistor. On a breadboard it is a board with two headers.
+PRLINK
+
 ### 29 December 2026 — A two-colour LED
 
 Two legs and two colours: red with the current one way, green with it the

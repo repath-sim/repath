@@ -85,6 +85,7 @@ import { onScreen } from './screen';
 import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, WATTMETER_KIND, WATTMETER_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN } from './instruments';
 import { RGB_ROWS } from './symbols';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
+import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
 import { drawHandFace } from './hand-face';
@@ -257,6 +258,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 		else if (instance.kind === 'display7x4') drawDigits(painter, view, instance);
 		else if (instance.kind === 'fuse' || instance.kind === 'electrolytic') drawFuse(painter, view, instance);
 		else if (instance.kind === 'bargraph') drawBars(painter, view, instance);
+		else if (instance.kind === LEDMATRIX_KIND) drawMatrixLeds(painter, view, instance);
 		else if (instance.kind === 'lamp') drawLamp(painter, view, instance);
 		else if (instance.kind === BUZZER_KIND) drawBuzzer(painter, view, instance);
 		else if (instance.kind === MOTOR_KIND) drawMotor(painter, view, instance);
@@ -928,6 +930,21 @@ function drawBars(painter: Painter, view: DynamicView, instance: Instance): void
 				width: 5,
 				alpha: Math.min(0.5 + lit * 0.5, 1)
 			});
+		}
+	});
+}
+
+/** A matrix: each LED where its row and column meet, lit by its own current. */
+function drawMatrixLeds(painter: Painter, view: DynamicView, instance: Instance): void {
+	const { rgb } = ledColour('red');
+	painter.placed(instance, () => {
+		for (const { key } of MATRIX_LEDS) {
+			const middle = { x: -90 + 20 * Number(key[1]), y: -90 + 20 * Number(key[0]) };
+			if (drawBurntBar(painter, view, `${instance.id}:${key}`, { x: middle.x - 5, y: middle.y }, { x: middle.x + 5, y: middle.y }, 8)) continue;
+			if (!view.showLight) continue;
+			const lit = brightness(view.frame.segmentCurrent.get(`${instance.id}:${key}`) ?? 0);
+			if (lit < 0.05) continue;
+			painter.circle(middle, 6, { color: whiteHot(rgb, Math.max(lit - 0.7, 0) * 0.6), alpha: Math.min(0.5 + lit * 0.5, 1) });
 		}
 	});
 }

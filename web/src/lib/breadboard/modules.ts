@@ -67,7 +67,8 @@ import { RELAY_MODULE_KIND } from '../schematic/relay-module';
 import { DIP_KIND, dipCount } from '../schematic/dip-switch';
 import { PITCH } from './board';
 import { gateLook } from './carriers';
-import { LCD_SIZES, dht11Module, lcdModule, relayModule } from './kits';
+import { LCD_SIZES, dht11Module, lcdModule, matrix1088Module, relayModule } from './kits';
+import { LEDMATRIX_KIND } from '../schematic/led-matrix';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -857,6 +858,7 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
 	[RELAY_MODULE_KIND]: relayModule(['VCC', 'GND', 'IN'], ['NO', 'COM', 'NC']),
+	[LEDMATRIX_KIND]: matrix1088Module(),
 	[ULTRASONIC_KIND]: ULTRASONIC,
 	[DHT_KIND]: DHT,
 	[KEYPAD_KIND]: KEYPAD,

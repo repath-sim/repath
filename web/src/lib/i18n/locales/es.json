@@ -1954,6 +1954,8 @@
 		"Eight Darlington drivers, open collector, with flyback diodes": "Ocho drivers Darlington, colector abierto, con diodos de rueda libre",
 		"Infrared": "Infrarrojo",
 		"Two-colour LED": "LED bicolor",
+		"8×8 LED matrix (1088AS)": "Matriz LED 8×8 (1088AS)",
+		"Bare 8×8 red LED matrix: eight rows, eight columns, no driver": "Matriz LED roja 8×8 sin driver: ocho filas, ocho columnas",
 		"Red with the current one way, green with it the other; burns out above its rating": "Rojo con la corriente en un sentido, verde en el otro; se quema por encima de su corriente nominal"
 	},
 	"search": {
@@ -1991,6 +1993,7 @@
 		"Bridge rectifier": "rectificador, puente de diodos, graetz, onda completa, fuente",
 		"Darlington NPN": "transistor de potencia, alta ganancia, tip121",
 		"Darlington PNP": "transistor de potencia, alta ganancia, lado alto",
-		"Two-colour LED": "diodo bicolor, dos colores"
+		"Two-colour LED": "diodo bicolor, dos colores",
+		"8×8 LED matrix (1088AS)": "matriz de puntos, filas, columnas, multiplexado"
 	}
 }

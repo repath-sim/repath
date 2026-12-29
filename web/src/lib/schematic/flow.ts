@@ -38,6 +38,7 @@ import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './le
 import { CURRENT_FLOOR } from './animate';
 import { HAND_FLOW, WORKED_KINDS } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { LEDMATRIX_KIND, MATRIX_LEDS, matrixElement } from './led-matrix';
 import { BRIDGE_DIODES } from './bridge';
 import { MOTOR_KIND, isSpeed } from './motor';
 import { LineIndex, type Connectivity } from './nets';
@@ -131,6 +132,14 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		['COM', -1, ':nc'],
 		['NC', 1, ':nc']
 	],
+	// Each LED is a path of its own, from its column to its row.
+	[LEDMATRIX_KIND]: MATRIX_LEDS.flatMap(({ key, row, column }) => {
+		const element = key === '11' ? undefined : `:${key}`;
+		return [
+			[column, -1, element],
+			[row, 1, element]
+		] as Array<[pin: string, sign: number, series?: string]>;
+	}),
 	battery: [['plus', -1], ['minus', 1]],
 	bargraph: BARS.flatMap((bar, index) => {
 		const element = index === 0 ? undefined : `:${bar}`;
@@ -282,6 +291,7 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	// segment's current as though it were the digit's.
 	display7: [],
 	display7x4: [],
+	[LEDMATRIX_KIND]: [],
 	[RGB_KIND]: [],
 	...Object.fromEntries([...WORKED_KINDS].map((kind) => [kind, []]))
 };
@@ -474,6 +484,12 @@ export function prepareFlow(
 			for (const [i, bar] of BARS.entries()) {
 				const at = elementByName.get(i === 0 ? instance.name : `${instance.name}:${bar}`);
 				if (at !== undefined) segmentElement.set(`${instance.id}:${bar}`, at);
+			}
+		}
+		if (instance.kind === LEDMATRIX_KIND) {
+			for (const { key } of MATRIX_LEDS) {
+				const at = elementByName.get(matrixElement(instance.name, key));
+				if (at !== undefined) segmentElement.set(`${instance.id}:${key}`, at);
 			}
 		}
 		if (instance.kind === RGB_KIND) {

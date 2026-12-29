@@ -3,6 +3,8 @@
  * its kind in `../board-loader.ts`.
  */
 
+import { ledModelAt, ledRating } from '../led';
+import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement } from '../led-matrix';
 import { changeover, type Netlisting } from '../netlist';
 import { registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
@@ -43,4 +45,11 @@ function relayModule(part: Netlisting): void {
 	);
 }
 
+function ledMatrix({ instance, name, components, analogOf }: Netlisting): void {
+	const model = ledModelAt(LEDMATRIX_VF, ledRating(instance));
+	for (const { key, row, column } of MATRIX_LEDS)
+		components.push({ type: 'diode', name: matrixElement(name, key), anode: analogOf(instance, column), cathode: analogOf(instance, row), model });
+}
+
 registerNetlist(RELAY_MODULE_KIND, relayModule);
+registerNetlist(LEDMATRIX_KIND, ledMatrix);

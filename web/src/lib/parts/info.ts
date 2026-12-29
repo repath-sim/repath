@@ -89,6 +89,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'One relay with its driver: a high on IN pulls it in',
 		keywords: ['relay', 'module', 'ky-019', 'srd-05vdc', 'switch', 'driver']
 	},
+	ledmatrix: {
+		description: 'Bare 8×8 red LED matrix: eight rows, eight columns, no driver',
+		keywords: ['1088as', 'led matrix', 'matrix', '8x8', 'dot matrix', 'rows', 'columns', 'multiplex', 'display']
+	},
 	lamp: {
 		description: 'Filament bulb rated in volts and watts',
 		keywords: ['bulb', 'light', 'incandescent', 'filament', 'indicator', 'torch']

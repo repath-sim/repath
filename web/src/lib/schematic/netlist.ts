@@ -84,6 +84,7 @@ import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
 import { ELECTROLYTIC_KIND, FAULT_CURRENT, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { LEDMATRIX_KIND } from './led-matrix';
 import type { Readout } from './readout';
 import { CODE } from './board-loader';
 import {
@@ -941,6 +942,11 @@ function compileFresh(
 			if (instance.kind === 'bargraph') {
 				const other = `${pin.name[0] === 'a' ? 'k' : 'a'}${pin.name.slice(1)}`;
 				if (lone(connectivity, instance, other)) continue;
+			}
+			// Or a row or a column of a matrix that nothing drives: a dark line of it.
+			if (instance.kind === LEDMATRIX_KIND) {
+				const wired = (first: string) => Array.from({ length: 8 }, (_, i) => `${first}${i + 1}`).some((other) => !lone(connectivity, instance, other));
+				if (wired('R') && wired('C')) continue;
 			}
 			// Or a channel of a supply with neither of its terminals wired.
 			if (instance.kind === SUPPLY_KIND) {

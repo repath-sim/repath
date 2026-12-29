@@ -24,6 +24,7 @@
  * backwards and die of that too; here they simply block.
  */
 
+import { LEDMATRIX_KIND } from './led-matrix';
 import type { TransientRun } from '$lib/engine';
 import { ELECTROLYTIC_KIND } from './electrolytic';
 import { chipOf, type Instance, type Schematic } from './model';
@@ -368,7 +369,8 @@ const PACKAGES: Readonly<Record<string, { first: string; describe: (key: string)
 		first: `${DIGITS[0]}${SEGMENTS[0]}`,
 		describe: (key) => `digit ${key[0]}, segment ${key.slice(1)}`
 	},
-	bargraph: { first: String(BARS[0]), describe: (key) => `bar ${key}` }
+	bargraph: { first: String(BARS[0]), describe: (key) => `bar ${key}` },
+	[LEDMATRIX_KIND]: { first: '11', describe: (key) => `row ${key[0]}, column ${key[1]}` }
 };
 
 /**

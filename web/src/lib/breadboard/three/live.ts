@@ -20,6 +20,7 @@ import { HAND_KINDS } from '../../schematic/hands';
 import { DIP_KIND, dipRest } from '../../schematic/dip-switch';
 import { ELECTROLYTIC_KIND } from '../../schematic/electrolytic';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../../schematic/relay-module';
+import { LEDMATRIX_KIND } from '../../schematic/led-matrix';
 import { moduleOf } from '../modules';
 import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
@@ -408,6 +409,20 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 					flat: true
 				});
 			}
+			continue;
+		}
+
+		if (item.kind === 'holder' && instance.kind === LEDMATRIX_KIND) {
+			const { rgb } = ledColour('red');
+			item.pieces.forEach((piece, i) => {
+				if (piece.light === undefined) return;
+				const key = `${instance.id}:${piece.light}`;
+				const burnt = live.time >= (live.burnouts.get(key)?.time ?? Infinity);
+				const lit = !burnt && live.showLight ? lightLevel(live.segmentCurrent.get(key) ?? 0) : 0;
+				look.lit.set(`${instance.name}.${piece.light}`, lit);
+				if (burnt) change(item.id, i, { ...piece, colour: BOARD_COLOURS.burntLamp });
+				else if (lit > 0) change(item.id, i, { ...piece, colour: lampInk(rgb, lit), material: 'mark' });
+			});
 			continue;
 		}
 

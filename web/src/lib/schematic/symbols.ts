@@ -104,6 +104,7 @@ import {
 } from './ultrasonic';
 import { OLED_BOARD, OLED_DOTS, OLED_GLASS, OLED_KIND, OLED_LEG_Y, OLED_LEGS, oledLegX } from './oled';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
 import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
@@ -721,6 +722,23 @@ const STATIC: Record<string, SymbolGeometry> = {
 					{ kind: 'rect' as const, x: -12, y: y - 3, w: 24, h: 6, fill: true },
 					path(`M-28 ${y} H-20 M20 ${y} H28`)
 				])
+			],
+			labels: []
+		}
+	},
+
+	// Its LEDs where row and column meet, unlit: the live layer lights them.
+	[LEDMATRIX_KIND]: {
+		shapes: [
+			{ kind: 'rect', x: -80, y: -80, w: 160, h: 160 },
+			...Array.from({ length: 8 }, (_, i) => path(`M-90 ${-70 + 20 * i} H-80 M${-70 + 20 * i} -90 V-80`)),
+			...MATRIX_LEDS.map(({ row, column }) => ({ kind: 'circle' as const, cx: -90 + 20 * Number(column.slice(1)), cy: -90 + 20 * Number(row.slice(1)), r: 6 }))
+		],
+		labels: [],
+		icon: {
+			shapes: [
+				{ kind: 'rect', x: -32, y: -32, w: 64, h: 64 },
+				...[-20, 0, 20].flatMap((y) => [-20, 0, 20].map((x) => ({ kind: 'circle' as const, cx: x, cy: y, r: 6 })))
 			],
 			labels: []
 		}
