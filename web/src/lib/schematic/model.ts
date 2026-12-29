@@ -2686,6 +2686,8 @@ export const CATALOG: ComponentDef[] = [
 	listed({ kind: ENCODER_KIND, label: 'Rotary encoder (KY-040)', group: 'modules', prefix: 'EN', toCome: 'ENC' }),
 	listed({ kind: MOTION_KIND, label: 'Motion sensor (HC-SR501)', group: 'modules', prefix: 'U', toCome: 'PIR' }),
 	listed({ kind: ULTRASONIC_KIND, label: 'Distance sensor (HC-SR04)', group: 'modules', prefix: 'U', toCome: 'SR04' }),
+	listed({ kind: 'mb102', label: 'Breadboard supply (MB102)', group: 'modules', prefix: 'PS', toCome: 'MB102' }),
+	listed({ kind: 'l298n', label: 'Motor driver (L298N)', group: 'modules', prefix: 'U', toCome: 'L298N' }),
 	listed({ kind: SERVO_KIND, label: 'Servo motor', group: 'modules', prefix: 'SV', toCome: 'SERVO' }),
 	listed({ kind: SERVO360_KIND, label: 'Continuous rotation servo', group: 'modules', prefix: 'SV', toCome: 'SERVO' }),
 	listed({ kind: MOTOR_KIND, label: 'DC motor', group: 'modules', prefix: 'MT', toCome: 'M' }),

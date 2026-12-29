@@ -7,7 +7,7 @@
  */
 
 import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
-import { dht11Standing, lcdStanding, matrix1088Standing, relayStanding, remoteStanding, stepperShaft, stepperShaftStanding, stepperStanding, tm1637Standing } from './kits';
+import { dht11Standing, l298nStanding, lcdStanding, matrix1088Standing, mb102Standing, relayStanding, remoteStanding, stepperShaft, stepperShaftStanding, stepperStanding, tm1637Standing } from './kits';
 import { LEDMATRIX_KIND } from '../../../schematic/led-matrix';
 import { COMPARATOR_SENSORS } from '../../../schematic/comparator-sensors';
 import { gasStanding, reedPieces, sensorStanding, touchMarks, touchStanding, waterStanding, wetPieces } from './sensors';
@@ -204,6 +204,8 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = la
 	[DHT_KIND]: () => dht(),
 	[`${DHT_KIND}-DHT11`]: () => dht11Standing(),
 	[RELAY_MODULE_KIND]: () => relayStanding(),
+	l298n: () => l298nStanding(),
+	mb102: () => mb102Standing(),
 	[LEDMATRIX_KIND]: () => matrix1088Standing(),
 	[TM1637_KIND]: () => tm1637Standing(),
 	[STEPPER_KIND]: () => [...stepperStanding(), stepperShaftStanding()],

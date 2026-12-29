@@ -1239,6 +1239,7 @@ const NO_DC_PATH = new Set([
 	'counter',
 	'servo',
 	'servo360',
+	'l298n',
 	'temperature',
 	'ultrasonic',
 	'ws2812',

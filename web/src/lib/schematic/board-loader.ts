@@ -67,6 +67,8 @@ export const CODE: Readonly<Record<string, (priority?: RequestPriority) => Promi
 	motion: kit,
 	servo: kit,
 	servo360: kit,
+	l298n: kit,
+	mb102: kit,
 	motor: kit,
 	tm1637: kit,
 	stepper: kit,

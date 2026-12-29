@@ -17,6 +17,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A motor driver, a continuous rotation servo and a breadboard supply
+
+Three more parts of the kits. **Motor driver (L298N)** is the red board of the
+kits: two H-bridges for two DC motors or a stepper, with the drop a real L298
+has, enable jumpers that a wire to ENA or ENB takes the place of, and a 5 V
+output from the motor supply. **Continuous rotation servo** turns without end:
+`servo.write(90)` stops it, and the further from 90 the faster it goes, one
+way or the other. **Breadboard supply (MB102)** gives each side 5 V, 3.3 V or
+nothing, up to 700 mA. All three go on a breadboard.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — Save the signals as CSV or VCD
 
 The scope saves what it plots: "export", then CSV for a spreadsheet or VCD for
