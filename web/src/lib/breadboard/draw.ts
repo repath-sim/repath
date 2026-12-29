@@ -18,7 +18,7 @@ import type { HandState } from '../schematic/hands';
 import { BUZZER_KIND, toneAt, type BuzzerTrack } from '../schematic/buzzer';
 import { MOTOR_KIND } from '../schematic/motor';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../schematic/relay-module';
-import { paintMatrix1088, paintReed, paintRelayArm, paintTouch, paintWet } from './kit-faces';
+import { paintMatrix1088, paintRelayArm } from './kit-faces';
 import { matrix1088Lamps } from './kits';
 import type { LcdFrame } from '../schematic/lcd';
 import { boltAcross } from '../schematic/burnout';
@@ -42,8 +42,6 @@ import { stripKey, type BoardMistake } from './mistakes';
 import type { InstrumentReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
 import { LEDMATRIX_KIND } from '../schematic/led-matrix';
-import { CONTACT_AT, comparatorSensor } from '../schematic/comparator-sensors';
-import { TOUCH_KIND, WATER_KIND } from '../schematic/pad-sensors';
 import { BICOLOUR_KIND, BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, flatLensInk, lampInk, lensColour, lensLight } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
@@ -421,7 +419,8 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 			if (lit > 0) painter.circle({ x: at.x + light.x, y: at.y + light.y }, 0.9 * MM, { color: lampInk(ledColour(light.colour).rgb, lit) });
 		}
 		if (instance.kind === LEDMATRIX_KIND) painter.transformed(at, 0, () => drawMatrixModule(painter, live, id));
-		painter.transformed(at, 0, () => drawSensed(painter, instance, live !== null, view.theme.symbol));
+		const { sensed } = module;
+		if (sensed) painter.transformed(at, 0, () => sensed(painter, instance.params, live !== null, view.theme.symbol));
 		if (instance.kind === RELAY_MODULE_KIND) {
 			const closed = (live?.segmentCurrent.get(`${id}:IN`) ?? 0) > RELAY_LED_ON;
 			painter.transformed(at, 0, () => paintRelayArm(painter, closed, BOARD_COLOURS.silk));
@@ -440,17 +439,6 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 			drawFace(painter, { ...facesOf(live, view.theme.symbol), times: face.scale }, uprightOf(instance))
 		);
 	}
-}
-
-/** What shows on a sensor of what it senses: water on a plate or on the traces, a reed's blades, a touched pad. */
-function drawSensed(painter: Painter, { kind, params }: Instance, running: boolean, ring: string): void {
-	const sensor = comparatorSensor(kind);
-	// Nothing is sensed with no run.
-	const value = (key: string) => (running ? Number(params[key] ?? 0) : 0);
-	if (sensor?.head === 'soil' || sensor?.head === 'rain') paintWet(painter, sensor.head, value(sensor.key), sensor.legs.length);
-	if (sensor?.head === 'reed') paintReed(painter, value(sensor.key) >= CONTACT_AT, sensor.legs.length, BOARD_COLOURS.silk);
-	if (kind === WATER_KIND) paintWet(painter, 'water', value('wetness'));
-	if (kind === TOUCH_KIND && value('touched') >= CONTACT_AT) paintTouch(painter, ring);
 }
 
 /** How large a pin's name is in large print: two of them are a pitch apart. */

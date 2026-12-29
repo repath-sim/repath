@@ -5,7 +5,7 @@ import { toasts } from '$lib/ui/toast/toasts.svelte';
 import { embedCode } from '$lib/embed';
 import { layout } from '$lib/layout.svelte';
 import { linkWarning, shareUrl } from '$lib/share';
-import { loadBoards, loadChips } from '$lib/schematic/board-loader';
+import { loadBoards, loadEverything } from '$lib/schematic/board-loader';
 import { toSVG } from '$lib/schematic/svg';
 
 /**
@@ -226,8 +226,8 @@ export async function makeBreadboardAndReport(app: App): Promise<void> {
 	const asked = app.arrivals;
 	let placer: typeof import('$lib/breadboard/from-schematic');
 	try {
-		// The placing imports the chips' table: see `examples-loader.svelte.ts`.
-		await loadChips();
+		// The placing imports every chip and part: see `loadEverything`.
+		await loadEverything();
 		placer = await import('$lib/breadboard/from-schematic');
 	} catch (cause) {
 		app.notice = t('Could not load the breadboard code. Reload the page. {reason}', {

@@ -9,43 +9,17 @@
  * Fetched when a drawing has one: it registers itself in `part-code.ts`.
  */
 
+import '$lib/breadboard/shapes/adapters';
 import type { Painter } from '$lib/canvas';
 import { later, t } from '$lib/i18n';
 import { formatWithUnit } from '$lib/units';
 import { PATTERN_KIND, PATTERN_LEGS, PATTERN_SCREEN } from '../instruments';
-import { logicFamily } from '../logic';
-import type { Instance } from '../model';
+import { LOGIC_FAMILIES, logicFamily } from '../logic';
+import { analog, digitalIn, digitalOut, registerPart, type Instance } from '../model';
 import { lone, type Netlisting } from '../netlist';
 import { registerNetlist, registerScreen } from '../part-code';
-
-/** The lines that carry the data, bit 0 first. */
-export const DATA_LEGS = PATTERN_LEGS.slice(0, 8);
-
-/** The most steps a pattern holds: a longer one would not fit in a share link. */
-export const MOST_STEPS = 1024;
-
-export interface Steps {
-	/** A byte for each step, bit 0 for D0. */
-	steps: number[];
-	/** The first word that is no byte, where the pattern stops, or null. */
-	bad: string | null;
-	/** More was written than is played. */
-	over: boolean;
-}
-
-/** Bytes written in hex, apart by spaces or commas. */
-export function parseSteps(text: string): Steps {
-	const steps: number[] = [];
-	for (const word of text.split(/[\s,;]+/)) {
-		if (word === '') continue;
-		if (!/^[0-9a-f]{1,2}$/i.test(word)) return { steps, bad: word, over: false };
-		if (steps.length === MOST_STEPS) return { steps, bad: null, over: true };
-		steps.push(parseInt(word, 16));
-	}
-	return { steps, bad: null, over: false };
-}
-
-export const formatSteps = (steps: readonly number[]): string => steps.map((step) => step.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+import { DATA_LEGS, MOST_STEPS, parseSteps } from '../pattern-steps';
+import { path, rectShape, registerSymbol, type SymbolGeometry } from '../symbols';
 
 function pattern(part: Netlisting): void {
 	const { instance, name, connectivity, devices, drives, warnings, analogOf, digitalOf } = part;
@@ -114,3 +88,67 @@ registerScreen(PATTERN_KIND, (painter: Painter, instance: Instance) => {
 });
 
 registerNetlist(PATTERN_KIND, pattern);
+
+/** The pattern generator: a case with its glass, the lines and the clock down one side and the trigger on the other. */
+function patternSymbol(): SymbolGeometry {
+	const rows = PATTERN_LEGS.slice(0, 9).map((leg, i) => ({ leg, y: -80 + 20 * i }));
+	return {
+		shapes: [
+			rectShape({ x: -50, y: -90, w: 100, h: 180 }),
+			rectShape(PATTERN_SCREEN),
+			...rows.map(({ y }) => path(`M50 ${y} H60`)),
+			path('M-60 60 H-50'),
+			path('M-60 80 H-50')
+		],
+		labels: [
+			...rows.map(({ leg, y }) => ({ x: 46, y, text: leg as string, size: 7, anchor: 'end' as const, fine: true })),
+			{ x: -46, y: 60, text: 'TRG', size: 7, anchor: 'start' as const, fine: true },
+			{ x: -46, y: 80, text: 'GND', size: 7, anchor: 'start' as const, fine: true }
+		]
+	};
+}
+
+registerPart({
+	kind: PATTERN_KIND,
+	box: { x: -60, y: -90, w: 120, h: 180 },
+	pins: [
+		...PATTERN_LEGS.slice(0, 9).map((leg, i) => digitalOut(leg, 60, -80 + 20 * i)),
+		digitalIn('TRG', -60, 60),
+		analog('GND', -60, 80)
+	],
+	params: [
+		{ key: 'rate', label: 'Step rate', unit: 'Hz', default: 1e3, min: 1e-3, max: 125e6 },
+		{
+			key: 'mode',
+			label: 'Play',
+			unit: '',
+			default: 'loop',
+			choices: [
+				{ value: 'loop', label: 'Loop' },
+				{ value: 'once', label: 'Once' }
+			]
+		},
+		{
+			key: 'trigger',
+			label: 'Trigger',
+			unit: '',
+			default: 'none',
+			choices: [
+				{ value: 'none', label: 'None' },
+				{ value: 'rising', label: 'Rising edge on TRG' },
+				{ value: 'falling', label: 'Falling edge on TRG' }
+			]
+		},
+		{
+			key: 'levels',
+			label: 'Levels',
+			unit: '',
+			default: 'drawing',
+			choices: [{ value: 'drawing', label: 'As the drawing' }, ...LOGIC_FAMILIES.map(({ value, label }) => ({ value, label }))]
+		},
+		// A byte for each step, in hex: the pattern has an editor of its own.
+		{ key: 'pattern', label: 'Pattern', unit: '', default: '00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F', own: true }
+	]
+});
+
+registerSymbol(PATTERN_KIND, patternSymbol);

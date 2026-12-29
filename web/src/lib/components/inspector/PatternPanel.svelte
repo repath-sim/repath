@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { say, t } from '$lib/i18n';
 	import type { Instance } from '$lib/schematic/model';
-	import { DATA_LEGS, MOST_STEPS, formatSteps, parseSteps } from '$lib/schematic/families/patterns';
+	import { DATA_LEGS, MOST_STEPS, formatSteps, parseSteps } from '$lib/schematic/pattern-steps';
 	import { app, LOCKED_NOTE } from '$lib/state.svelte';
 	import { Button, Pressable, TextArea, TextInput } from '$lib/ui';
 	import { fieldLabel, hint, problem, sectionTitle } from './styles';

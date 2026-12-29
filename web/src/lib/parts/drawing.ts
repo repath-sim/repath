@@ -1,4 +1,6 @@
-import { BLOCK_PREFIX, CHIP_PREFIX, chipOf, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
+import { BLOCK_PREFIX, CHIP_PREFIX, chipOf, SUBCIRCUIT_PREFIX, toComeWord } from '$lib/schematic/model';
+import { loadParts } from '$lib/schematic/board-loader';
+import { partsIn } from '$lib/part-loader.svelte';
 import { blockPorts } from '$lib/schematic/blocks';
 import { listed, t } from '$lib/i18n';
 import type { App } from '$lib/state.svelte';
@@ -7,10 +9,19 @@ import { onBoard } from '$lib/breadboard/edit';
 import { chipsIn, needChips } from './chips-in.svelte';
 import { BUILT_IN, partName, searchParts, type PartEntry } from './library';
 
-/** A chip whose table has not come: listed, and no more known yet. */
-const toCome = (kind: string): boolean => kind.startsWith(CHIP_PREFIX) && !chipOf(kind);
+/** A part whose code has not come, or a chip whose table has not: listed, and no more known yet. */
+const toCome = (kind: string): boolean => (kind.startsWith(CHIP_PREFIX) ? !chipOf(kind) : toComeWord(kind) !== undefined);
 
-/** Whether a part goes on a breadboard: every chip in the list is a DIP, which does. */
+/** Fetch what such a part needs. */
+const fetchFor = (kind: string): Promise<unknown> => (kind.startsWith(CHIP_PREFIX) ? needChips() : loadParts([kind]));
+
+/** Ask for a part as soon as it looks like being picked: under the pointer, or the row a search is on. */
+export function wantPart(kind: string): void {
+	// A failure is said if the part is picked.
+	if (toCome(kind)) fetchFor(kind).catch(() => {});
+}
+
+/** Whether a part goes on a breadboard: every chip in the list is a DIP, which does, and every part to come has a shape there. */
 const plugsIn = (kind: string): boolean => onBoard(kind) || toCome(kind);
 
 /**
@@ -55,8 +66,9 @@ export function drawingParts(app: App): PartEntry[] {
  * block has none: it is a piece of a drawing.
  */
 export function allParts(app: App): PartEntry[] {
-	// Made again when the chips' table comes, which has more to say of each.
+	// Made again when the chips' table or a part's code comes, which have more to say of each.
 	chipsIn();
+	partsIn();
 	if (app.onBoard) return [...BUILT_IN, ...drawingParts(app)].filter((part) => plugsIn(part.kind));
 	return [...BUILT_IN, ...drawingParts(app)];
 }
@@ -93,15 +105,16 @@ export function pickPart(app: App, kind: string, part?: string): void {
 		return;
 	}
 	const held = app.tool;
-	needChips().then(
+	fetchFor(kind).then(
 		() => {
-			// Unless something else was picked up while the table was on its way.
+			// Unless something else was picked up while it was on its way.
 			if (mine === picks && app.tool === held) arm();
 		},
 		(cause) => {
-			app.notice = t('Could not load the chips. Pick the part again. {reason}', {
-				reason: cause instanceof Error ? cause.message : String(cause)
-			});
+			const reason = cause instanceof Error ? cause.message : String(cause);
+			app.notice = kind.startsWith(CHIP_PREFIX)
+				? t('Could not load the chips. Pick the part again. {reason}', { reason })
+				: t('Could not load the part. Pick it again. {reason}', { reason });
 		}
 	);
 }

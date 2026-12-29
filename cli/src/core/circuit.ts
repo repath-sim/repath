@@ -17,9 +17,8 @@ import { LOGIC_FAMILIES } from '$lib/schematic/logic';
 import { thousandOrOne } from '$lib/units';
 import '$lib/schematic/every-board';
 import '$lib/schematic/chip-levels';
-// The counter's, the wattmeter's and the pattern generator's code, which the editor loads only for a drawing that has one.
+// The counter's and the wattmeter's code, which the editor loads only for a drawing that has one.
 import '$lib/schematic/families/analyzers';
-import '$lib/schematic/families/patterns';
 import { chipOf, definitionFor, definitionOf, netNameOf, partChoice, presetOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND, PATTERN_KIND } from '$lib/schematic/instruments';
 import { placeSchematic } from '$lib/schematic/place';
