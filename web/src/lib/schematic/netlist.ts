@@ -9,24 +9,13 @@
  * converter symbol to remember to place.
  */
 
-import { METER_ELEMENTS, type MeterSpec, type SupplySpec } from '../meter';
+import type { MeterSpec, SupplySpec } from '../meter';
 import {
 	GENERATOR_KIND,
-	GENERATOR_OHMS,
-	METER_INPUT,
 	METER_KIND,
 	SUPPLY_KIND,
 	SUPPLY_LEGS,
 	supplySettings,
-	METER_OPEN,
-	METER_SHUNT,
-	METER_TEST_OHMS,
-	METER_TEST_VOLTS,
-	generatorEmf,
-	generatorSettings,
-	generatorWaveform,
-	meterJack,
-	meterMode,
 	spareJack
 } from './instruments';
 import { powered } from './powered';
@@ -34,23 +23,15 @@ import { later, tr } from '../i18n';
 import { contactControl, restingContact } from './contacts';
 import { BARS, DIGITS, ledDiodeModel, ledModelAt, ledRating, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS, spareColour } from './led';
 import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, notNumbers, PMOS_KP, pointKey, ZENERS, type ParamDef } from './model';
-import { LCD_BACKLIGHT_SERIES, LCD_BIAS, LCD_KIND, LCD2004_KIND, LCD_LEGS, LCD_PARALLEL_KIND, LCD_PARALLEL_LEGS, LCD2004_PARALLEL_KIND, LCD_PULL_UP, LCDS, lcdAddress, type GlassSpec } from './lcd';
-import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
-import { LCD_PARALLEL_SUPPLY_CURRENT, LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
+import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, type GlassSpec } from './lcd';
+import { MATRIX_KIND } from './max7219';
+import { quiescentCurrent } from './supply';
 import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE, buzzerDevice, isActiveBuzzer, piezoResistance } from './buzzer';
-import { SERVO_KIND, SERVO_LOAD_OHMS, servoDeviceName } from './servo';
-import {
-	TEMPERATURE_BANDWIDTH,
-	TEMPERATURE_JUNCTION,
-	TEMPERATURE_KIND,
-	TEMPERATURE_SLEW,
-	sensorOf,
-	sensorVoltage
-} from './temperature';
+import { SERVO_KIND } from './servo';
+import { TEMPERATURE_KIND } from './temperature';
 import { BPW34, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, TEPT5600, GL5528, ldrResistance, luxOf, photodiodeIn, phototransistorBase } from './photo';
 import { THERMISTOR_KIND, thermistorCelsius, thermistorOf, thermistorResistance } from './thermistor';
-import { ENCODER_KIND, HAND_KINDS, handComponents, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
-import { MOTOR_KIND, motorComponents } from './motor';
+import { HAND_KINDS, handComponents } from './hands';
 import {
 	PIXEL_HIGH,
 	PIXEL_LOW,
@@ -776,6 +757,11 @@ export interface Netlisting {
 	family: string;
 	components: unknown[];
 	devices: unknown[];
+	/** The LCDs whose backlight and contrast are the circuit's: see `CompiledSchematic`. */
+	glasses: GlassSpec[];
+	/** The multimeters and the bench supplies, for what reads them. */
+	meters: MeterSpec[];
+	benches: SupplySpec[];
 	/** Crossings between the analog side and the digital one that the part makes itself. */
 	bridges: unknown[];
 	/** The instruments that work out their own reading of a run. */
@@ -787,6 +773,8 @@ export interface Netlisting {
 	digitalOf: (instance: Instance, pin: string) => string;
 	/** The same, or null where the leg is on no digital net. */
 	logicNet: (instance: Instance, pin: string) => string | null;
+	/** The node a leg is on, where that net is solved anyway. */
+	solvedNode: (instance: Instance, pin: string) => string | undefined;
 	/** Says why a display is on no I²C bus, if it is on none. */
 	warnOffBus: (instance: Instance) => void;
 	/** The voltage a net is held at with nothing running, where that is known. */
@@ -1727,6 +1715,11 @@ function compileFresh(
 		return (index !== undefined && names.get(index)?.digital) || null;
 	};
 
+	const solvedNode = (instance: Instance, leg: string): string | undefined => {
+		const index = connectivity.netOfPin.get(pinKey(instance.id, leg));
+		return index === undefined ? undefined : names.get(index)?.analog;
+	};
+
 	/** Says why a display is on no I²C bus, if it is on none. The engine works out which one from the nets. */
 	const warnOffBus = (instance: Instance): void => {
 		const { name } = instance;
@@ -2363,91 +2356,6 @@ function compileFresh(
 					ac_phase: 0
 				});
 				break;
-			// As a battery: the source reports the current, and its 50 Ω are
-			// between it and the output. `carry` says that a change to it keeps
-			// its phase, so the run goes on (see retune.ts). A frequency sweep
-			// is what a generator is put on a filter for, so it drives one.
-			case GENERATOR_KIND: {
-				const emf = `${name}__emf`;
-				if (generatorEmf(generatorSettings(instance.params)).limited) {
-					warnings.push(later('{name}: the output is limited to ±10 V.', { name: instance.name }));
-				}
-				components.push({
-					type: 'voltage_source',
-					name,
-					plus: emf,
-					minus: analogOf(instance, 'GND'),
-					waveform: generatorWaveform(instance.params),
-					carry: true,
-					ac_magnitude: 1,
-					ac_phase: 0
-				});
-				components.push({
-					type: 'resistor',
-					name: `${name}:r`,
-					a: emf,
-					b: analogOf(instance, 'OUT'),
-					resistance: GENERATOR_OHMS
-				});
-				break;
-			}
-			// One element a channel, which holds its own limit: see the engine's.
-			case SUPPLY_KIND: {
-				const channels = supplySettings(instance.params).map((settings, i) => {
-					const element = i === 0 ? name : `${name}:2`;
-					const [plus, minus] = SUPPLY_LEGS[i].map((leg) => analogOf(instance, leg));
-					const { voltage, limit, on } = settings;
-					components.push({ type: 'bench_supply', name: element, plus, minus, voltage, limit, on });
-					return { element, plus, minus, voltage, limit, on };
-				});
-				benches.push({ id: instance.id, name, channels });
-				break;
-			}
-			// Every function is the same three elements with other values, so
-			// turning the dial is a retune and not a new run.
-			case METER_KIND: {
-				const mode = meterMode(instance.params.mode);
-				const jack = meterJack(instance.params.input);
-				const ohms = mode === 'ohm' || mode === 'cont';
-				const volts = mode === 'vdc' || mode === 'vac';
-				const emf = METER_ELEMENTS.emf(name);
-				const com = analogOf(instance, 'COM');
-				components.push({
-					type: 'resistor',
-					name: METER_ELEMENTS.input(name),
-					a: analogOf(instance, 'V'),
-					b: emf,
-					resistance: ohms ? METER_TEST_OHMS : volts ? METER_INPUT : METER_OPEN
-				});
-				components.push({
-					type: 'voltage_source',
-					name: emf,
-					plus: emf,
-					minus: com,
-					waveform: { type: 'dc', value: ohms ? METER_TEST_VOLTS : 0 },
-					ac_magnitude: 0,
-					ac_phase: 0
-				});
-				// The current jack's shunt is across it whatever the dial says.
-				components.push({
-					type: 'resistor',
-					name: METER_ELEMENTS.shunt(name),
-					a: analogOf(instance, 'A'),
-					b: com,
-					resistance: METER_SHUNT[jack]
-				});
-				meters.push({
-					id: instance.id,
-					name,
-					mode,
-					jack,
-					v: analogOf(instance, 'V'),
-					com,
-					a: analogOf(instance, 'A'),
-					powered: powered(unfolded.schematic, connectivity, instance)
-				});
-				break;
-			}
 			// The source reports the current, as a supply's does; the resistance
 			// is inside it, between the EMF and the terminal anyone can touch.
 			case 'battery': {
@@ -2630,242 +2538,9 @@ function compileFresh(
 				}
 				break;
 			}
-			// The engine's `i2c_lcd`, built into the microcontroller whose TWI it is
-			// on. Which one that is the engine works out from the nets, so all this
-			// passes on is where SDA and SCL go; the drawing is what can say why a
-			// module is on no bus, so that is said here.
-			case LCD_KIND:
-			case LCD2004_KIND: {
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(
-						later('{name} is not powered: {reason} The screen stays dark and it does not answer on the bus.', { name, reason: unpowered })
-					);
-					break;
-				}
-				const lcdDevice = devices.length;
-				const before = components.length;
-				// The backpack's pull-ups, where a line is solved anyway. On a net with
-				// logic alone there is nothing to solve: the engine holds it high itself.
-				for (const line of ['SDA', 'SCL']) {
-					const index = connectivity.netOfPin.get(pinKey(instance.id, line));
-					const node = index === undefined ? undefined : names.get(index)?.analog;
-					if (node) {
-						components.push({ type: 'resistor', name: `${name}:${line}`, a: analogOf(instance, 'VCC'), b: node, resistance: LCD_PULL_UP });
-					}
-				}
-				devices.push({
-					type: 'i2c_lcd',
-					name,
-					columns: LCDS[instance.kind].columns,
-					lines: LCDS[instance.kind].lines,
-					address: lcdAddress(instance.params.address),
-					sda: logicNet(instance, 'SDA'),
-					scl: logicNet(instance, 'SCL')
-				});
-				closeSupply(
-					instance,
-					LCD_LEGS,
-					'VCC',
-					'GND',
-					LCD_SUPPLY_CURRENT,
-					before,
-					lcdDevice
-				);
-				warnOffBus(instance);
-				break;
-			}
-			// The engine's `char_lcd`, on the nets of its own bus. The rest of the
-			// module is in the circuit: the ladder that biases the glass, from VDD
-			// down to VO, and the backlight's LEDs between A and K.
-			case LCD_PARALLEL_KIND:
-			case LCD2004_PARALLEL_KIND: {
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(later('{name} is not powered: {reason} The screen stays dark.', { name, reason: unpowered }));
-					break;
-				}
-				// The two mistakes a blank screen is made of.
-				if (lone(connectivity, instance, 'VO')) warnings.push(later('{name}: VO is open, so nothing shows. Connect VO to a potentiometer between VDD and VSS.', { name }));
-				if (lone(connectivity, instance, 'RW')) warnings.push(later('{name}: RW is open and reads high, so nothing is written. Connect RW to VSS.', { name }));
-				const lcdDevice = devices.length;
-				const before = components.length;
-				const inside = `${name}.backlight`;
-				components.push(
-					{ type: 'resistor', name: `${name}:bias`, a: analogOf(instance, 'VDD'), b: analogOf(instance, 'VO'), resistance: LCD_BIAS },
-					{ type: 'diode', name: `${name}:backlight`, anode: analogOf(instance, 'A'), cathode: inside, model: ledDiodeModel('white', Number.MAX_VALUE) },
-					{ type: 'resistor', name: `${name}:series`, a: inside, b: analogOf(instance, 'K'), resistance: LCD_BACKLIGHT_SERIES }
-				);
-				glasses.push({ name, vdd: analogOf(instance, 'VDD'), vo: analogOf(instance, 'VO') });
-				devices.push({
-					type: 'char_lcd',
-					name,
-					columns: LCDS[instance.kind].columns,
-					lines: LCDS[instance.kind].lines,
-					rs: digitalOf(instance, 'RS'),
-					rw: digitalOf(instance, 'RW'),
-					e: digitalOf(instance, 'E'),
-					data: Array.from({ length: 8 }, (_, bit) => digitalOf(instance, `D${bit}`))
-				});
-				closeSupply(instance, LCD_PARALLEL_LEGS, 'VDD', 'VSS', LCD_PARALLEL_SUPPLY_CURRENT, before, lcdDevice);
-				break;
-			}
-			// The engine's `max7219`: an ordinary device on its three nets, so
-			// whatever drives them — the SPI, or shiftOut() on any pins — reaches it.
-			case MATRIX_KIND: {
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(later('{name} is not powered: {reason} Its LEDs stay dark.', { name, reason: unpowered }));
-					break;
-				}
-				const matrixDevice = devices.length;
-				devices.push({
-					type: 'max7219',
-					name,
-					din: digitalOf(instance, 'DIN'),
-					clk: digitalOf(instance, 'CLK'),
-					load: digitalOf(instance, 'CS'),
-					dout: digitalOf(instance, 'DOUT')
-				});
-				closeSupply(
-					instance,
-					MATRIX_LEGS,
-					'VCC',
-					'GND',
-					MATRIX_SUPPLY_CURRENT,
-					components.length,
-					matrixDevice
-				);
-				break;
-			}
-			// The engine's `servo`, reading the pulses on SIG, and its load on the
-			// supply as a resistor under the part's own name, so the current it
-			// draws reads off it like any part's. One with no supply never moves,
-			// and draws nothing worth a resistor.
-			case SERVO_KIND: {
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(later('{name} is not powered: {reason} The horn does not move.', { name, reason: unpowered }));
-					break;
-				}
-				components.push({
-					type: 'resistor',
-					name,
-					a: analogOf(instance, 'VCC'),
-					b: analogOf(instance, 'GND'),
-					resistance: SERVO_LOAD_OHMS
-				});
-				devices.push({
-					type: 'servo',
-					name: servoDeviceName(name),
-					signal: digitalOf(instance, 'SIG')
-				});
-				break;
-			}
-			// The engine's `ultrasonic` on TRIG and ECHO, its load on the supply under
-			// the part's own name, and what is in front as a source's level, which a
-			// hand can move during a run.
-			case MOTOR_KIND: {
-				const positive = (key: string, fallback: number) => Math.max(num(instance, key, fallback), 1e-9);
-				const rating = {
-					voltage: positive('voltage', 6),
-					speed: positive('speed', 9100),
-					current: positive('current', 0.07),
-					stall: positive('stall', 0.5),
-					inductance: positive('inductance', 5e-3),
-					spinUp: positive('spin_up', 0.06)
-				};
-				const load = Math.max(num(instance, 'load', 0), 0);
-				components.push(...motorComponents(name, analogOf(instance, 'plus'), analogOf(instance, 'minus'), rating, load));
-				break;
-			}
-			case MOTION_KIND: {
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(later('{name} is not powered: {reason} It sees no motion.', { name, reason: unpowered }));
-					break;
-				}
-				components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
-				break;
-			}
 			case DIP_KIND:
-			case KEYPAD_KIND:
-			case JOYSTICK_KIND:
-			case ENCODER_KIND:
 				components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
 				break;
-			// An amplifier holding OUT at the voltage of the temperature, within what
-			// the supply allows. It pushes through an element that saturates at the
-			// datasheet's short-circuit current, inside the loop: a light load is
-			// held exactly, and one too heavy pulls the reading down as it does on
-			// the bench. That element has the part's own name, so the current shown
-			// for the part is the one OUT gives.
-			//
-			// All of it is fed through a junction from VCC, which is the headroom,
-			// and which leaves OUT at 0 V rather than under it when VCC is off.
-			case TEMPERATURE_KIND: {
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(later('{name} is not powered: {reason} It gives no reading.', { name, reason: unpowered }));
-					break;
-				}
-				const sensor = sensorOf(instance.params.part);
-				const vcc = analogOf(instance, 'VCC');
-				const gnd = analogOf(instance, 'GND');
-				const wired = connectivity.netOfPin.has(pinKey(instance.id, 'OUT'));
-				const out = wired ? analogOf(instance, 'OUT') : `${name}__out`;
-				const reading = `${name}__t`;
-				const drive = `${name}__drive`;
-				const rail = `${name}__rail`;
-				components.push(
-					{ type: 'supply_current', name, plus: drive, minus: out, current: sensor.limit },
-					{
-						type: 'voltage_source',
-						name: `${name}:t`,
-						plus: reading,
-						minus: gnd,
-						waveform: { type: 'dc', value: sensorVoltage(sensor, num(instance, 'celsius', 25)) },
-						ac_magnitude: 0,
-						ac_phase: 0
-					},
-					{
-						type: 'op_amp',
-						name: `${name}:amp`,
-						output: drive,
-						input_plus: reading,
-						input_minus: out,
-						gain: 1e5,
-						v_max: 5,
-						v_min: 0,
-						gbw: TEMPERATURE_BANDWIDTH,
-						slew: TEMPERATURE_SLEW,
-						r_out: 1,
-						v_os: 0,
-						i_bias: 0,
-						v_noise: 0,
-						supply_plus: rail,
-						supply_minus: gnd,
-						headroom_high: 0,
-						// Clear of the readings: the limit bends, and what is asked for never goes below 0 V.
-						headroom_low: -0.05
-					},
-					{
-						type: 'diode',
-						name: `${name}:rail`,
-						anode: vcc,
-						cathode: rail,
-						model: { is: TEMPERATURE_JUNCTION, n: sensor.junctions, rs: 0, cj0: 0, tt: 0, bv: null, temp: 300.15 }
-					},
-					{ type: 'supply_current', name: `${name}:icc`, plus: rail, minus: gnd, current: sensor.quiescent }
-				);
-				break;
-			}
 			case 'display7': {
 				const model = ledDiodeModel(
 					instance.params.colour,
@@ -3225,7 +2900,7 @@ function compileFresh(
 				if (build) {
 					const leftDead = () => unpoweredChips++;
 					const at = { instance, name, schematic, connectivity, family, components, devices, warnings, leftDead };
-					build({ ...at, bridges: chipBridges, readouts, analogOf, digitalOf, restingVolts, closeSupply, logicNet, warnOffBus });
+					build({ ...at, bridges: chipBridges, readouts, glasses, meters, benches, analogOf, digitalOf, restingVolts, closeSupply, logicNet, solvedNode, warnOffBus });
 					break;
 				}
 				if (Object.hasOwn(CODE, instance.kind)) {

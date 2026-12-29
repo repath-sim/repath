@@ -6,14 +6,16 @@
 import '$lib/breadboard/shapes/kit';
 import { ledModelAt, ledRating } from '../led';
 import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement, LEDMATRIX_RATED } from '../led-matrix';
-import { changeover, lone, type Netlisting } from '../netlist';
+import { later } from '$lib/i18n';
+import { changeover, chipUnpowered, lone, num, type Netlisting } from '../netlist';
+import { pinKey } from '../nets';
 import { registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
-import { COLDEST, HOTTEST, TEMPERATURE_KIND } from '../temperature';
-import { ENCODER_DETENTS, ENCODER_KIND, HAND_SHAPES, JOYSTICK_KIND, KEYPAD_KEYS, KEYPAD_KIND, KEY_SIDE, MOTION_KIND, MOTION_LENS, STICK, TURN_KNOB, handLegX, keyMiddle, stickAt } from '../hands';
+import { COLDEST, HOTTEST, TEMPERATURE_BANDWIDTH, TEMPERATURE_JUNCTION, TEMPERATURE_KIND, TEMPERATURE_SLEW, sensorOf, sensorVoltage } from '../temperature';
+import { ENCODER_DETENTS, ENCODER_KIND, HAND_SHAPES, handComponents, JOYSTICK_KIND, KEYPAD_KEYS, KEYPAD_KIND, KEY_SIDE, MOTION_KIND, MOTION_LENS, STICK, TURN_KNOB, handLegX, keyMiddle, stickAt } from '../hands';
 import { type Instance, type ParamDef, type Part, TEMPERATURE_PARTS, analog, digitalIn, registerPart } from '../model';
-import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from '../motor';
-import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY } from '../servo';
+import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS, motorComponents } from '../motor';
+import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_LOAD_OHMS, servoDeviceName, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY } from '../servo';
 import { type Shape, type SymbolGeometry, type SymbolLabel, path, rectShape, registerSymbol, staggered, thermometer } from '../symbols';
 import { registerFlow } from '../flow';
 
@@ -62,8 +64,142 @@ function ledMatrix({ instance, name, components, analogOf, connectivity }: Netli
 		components.push({ type: 'diode', name: matrixElement(name, key), anode: analogOf(instance, column), cathode: analogOf(instance, row), model });
 }
 
+// The engine's `servo`, reading the pulses on SIG, and its load on the
+// supply as a resistor under the part's own name, so the current it
+// draws reads off it like any part's. One with no supply never moves,
+// and draws nothing worth a resistor.
+function servoHorn(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, devices, warnings, analogOf, digitalOf } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} The horn does not move.', { name, reason: unpowered }));
+		return;
+	}
+	components.push({
+		type: 'resistor',
+		name,
+		a: analogOf(instance, 'VCC'),
+		b: analogOf(instance, 'GND'),
+		resistance: SERVO_LOAD_OHMS
+	});
+	devices.push({
+		type: 'servo',
+		name: servoDeviceName(name),
+		signal: digitalOf(instance, 'SIG')
+	});
+}
+
+/** A small DC motor, under what load it is given: see `../motor.ts`. */
+function dcMotor(part: Netlisting): void {
+	const { instance, name, components, analogOf } = part;
+	const positive = (key: string, fallback: number) => Math.max(num(instance, key, fallback), 1e-9);
+	const rating = {
+		voltage: positive('voltage', 6),
+		speed: positive('speed', 9100),
+		current: positive('current', 0.07),
+		stall: positive('stall', 0.5),
+		inductance: positive('inductance', 5e-3),
+		spinUp: positive('spin_up', 0.06)
+	};
+	const load = Math.max(num(instance, 'load', 0), 0);
+	components.push(...motorComponents(name, analogOf(instance, 'plus'), analogOf(instance, 'minus'), rating, load));
+}
+
+/** What a PIR module takes and gives: see `../hands.ts`. */
+function motionSensor(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, warnings, analogOf } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} It sees no motion.', { name, reason: unpowered }));
+		return;
+	}
+	components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
+}
+
+// An amplifier holding OUT at the voltage of the temperature, within what
+// the supply allows. It pushes through an element that saturates at the
+// datasheet's short-circuit current, inside the loop: a light load is
+// held exactly, and one too heavy pulls the reading down as it does on
+// the bench. That element has the part's own name, so the current shown
+// for the part is the one OUT gives.
+//
+// All of it is fed through a junction from VCC, which is the headroom,
+// and which leaves OUT at 0 V rather than under it when VCC is off.
+function temperatureSensor(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, warnings, analogOf } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} It gives no reading.', { name, reason: unpowered }));
+		return;
+	}
+	const sensor = sensorOf(instance.params.part);
+	const vcc = analogOf(instance, 'VCC');
+	const gnd = analogOf(instance, 'GND');
+	const wired = connectivity.netOfPin.has(pinKey(instance.id, 'OUT'));
+	const out = wired ? analogOf(instance, 'OUT') : `${name}__out`;
+	const reading = `${name}__t`;
+	const drive = `${name}__drive`;
+	const rail = `${name}__rail`;
+	components.push(
+		{ type: 'supply_current', name, plus: drive, minus: out, current: sensor.limit },
+		{
+			type: 'voltage_source',
+			name: `${name}:t`,
+			plus: reading,
+			minus: gnd,
+			waveform: { type: 'dc', value: sensorVoltage(sensor, num(instance, 'celsius', 25)) },
+			ac_magnitude: 0,
+			ac_phase: 0
+		},
+		{
+			type: 'op_amp',
+			name: `${name}:amp`,
+			output: drive,
+			input_plus: reading,
+			input_minus: out,
+			gain: 1e5,
+			v_max: 5,
+			v_min: 0,
+			gbw: TEMPERATURE_BANDWIDTH,
+			slew: TEMPERATURE_SLEW,
+			r_out: 1,
+			v_os: 0,
+			i_bias: 0,
+			v_noise: 0,
+			supply_plus: rail,
+			supply_minus: gnd,
+			headroom_high: 0,
+			// Clear of the readings: the limit bends, and what is asked for never goes below 0 V.
+			headroom_low: -0.05
+		},
+		{
+			type: 'diode',
+			name: `${name}:rail`,
+			anode: vcc,
+			cathode: rail,
+			model: { is: TEMPERATURE_JUNCTION, n: sensor.junctions, rs: 0, cj0: 0, tt: 0, bv: null, temp: 300.15 }
+		},
+		{ type: 'supply_current', name: `${name}:icc`, plus: rail, minus: gnd, current: sensor.quiescent }
+	);
+}
+
+/** The contacts of a keypad, a stick or a knob, which a hand works during a run. */
+function handWorked({ instance, components, analogOf }: Netlisting): void {
+	components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
+}
+
 registerNetlist(RELAY_MODULE_KIND, relayModule);
 registerNetlist(LEDMATRIX_KIND, ledMatrix);
+registerNetlist(SERVO_KIND, servoHorn);
+registerNetlist(MOTOR_KIND, dcMotor);
+registerNetlist(MOTION_KIND, motionSensor);
+registerNetlist(TEMPERATURE_KIND, temperatureSensor);
+registerNetlist(KEYPAD_KIND, handWorked);
+registerNetlist(JOYSTICK_KIND, handWorked);
+registerNetlist(ENCODER_KIND, handWorked);
 
 /** The bounce of a contact worked by hand, which has none unless it is asked for. */
 const BOUNCE: ParamDef = {

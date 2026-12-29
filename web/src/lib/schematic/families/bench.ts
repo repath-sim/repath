@@ -1,10 +1,14 @@
 /**
- * The bench's own instruments: see `../part-code.ts`. Their netlists are in
- * `../netlist.ts`; here is what each is, looks like and lets its current through.
+ * The bench's own instruments: see `../part-code.ts`.
  */
 
 import '$lib/breadboard/shapes/instruments';
-import { GENERATOR_KIND, GENERATOR_LEGS, GENERATOR_SCREEN, GENERATOR_WAVES, METER_KIND, METER_LEGS, METER_MODES, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels, SUPPLY_AMPS, SUPPLY_VOLTS } from '../instruments';
+import { GENERATOR_KIND, GENERATOR_LEGS, GENERATOR_OHMS, GENERATOR_SCREEN, GENERATOR_WAVES, METER_INPUT, METER_KIND, METER_LEGS, METER_MODES, METER_OPEN, METER_SCREEN, METER_SHUNT, METER_TEST_OHMS, METER_TEST_VOLTS, SUPPLY_KIND, SUPPLY_LEGS, SUPPLY_SCREEN, supplyChannels, SUPPLY_AMPS, SUPPLY_VOLTS, generatorEmf, generatorSettings, generatorWaveform, meterJack, meterMode, supplySettings } from '../instruments';
+import { later } from '$lib/i18n';
+import { METER_ELEMENTS } from '../meter';
+import type { Netlisting } from '../netlist';
+import { registerNetlist } from '../part-code';
+import { powered } from '../powered';
 import { type ParamDef, analog, registerPart, supplyPins } from '../model';
 import { type Shape, type SymbolGeometry, path, rectShape, registerSymbol } from '../symbols';
 import { registerFlow } from '../flow';
@@ -188,3 +192,95 @@ registerFlow('multimeter', [['A', -1, ':a'], ['COM', 1, ':a'], ['V', -1, ':v'], 
 registerFlow('generator', [['OUT', -1], ['GND', 1]], [['OUT', 'GND', 'OUT']]);
 // Each channel is its own element and its own path.
 registerFlow('psu', [['plus', -1], ['minus', 1], ['plus2', -1, ':2'], ['minus2', 1, ':2']], [['plus', 'minus', 'plus'], ['plus2', 'minus2', 'plus2']]);
+
+// As a battery: the source reports the current, and its 50 Ω are
+// between it and the output. `carry` says that a change to it keeps
+// its phase, so the run goes on (see retune.ts). A frequency sweep
+// is what a generator is put on a filter for, so it drives one.
+function signalGenerator(part: Netlisting): void {
+	const { instance, name, components, warnings, analogOf } = part;
+	const emf = `${name}__emf`;
+	if (generatorEmf(generatorSettings(instance.params)).limited) {
+		warnings.push(later('{name}: the output is limited to ±10 V.', { name: instance.name }));
+	}
+	components.push({
+		type: 'voltage_source',
+		name,
+		plus: emf,
+		minus: analogOf(instance, 'GND'),
+		waveform: generatorWaveform(instance.params),
+		carry: true,
+		ac_magnitude: 1,
+		ac_phase: 0
+	});
+	components.push({
+		type: 'resistor',
+		name: `${name}:r`,
+		a: emf,
+		b: analogOf(instance, 'OUT'),
+		resistance: GENERATOR_OHMS
+	});
+}
+
+// One element a channel, which holds its own limit: see the engine's.
+function benchSupply(part: Netlisting): void {
+	const { instance, name, components, benches, analogOf } = part;
+	const channels = supplySettings(instance.params).map((settings, i) => {
+		const element = i === 0 ? name : `${name}:2`;
+		const [plus, minus] = SUPPLY_LEGS[i].map((leg) => analogOf(instance, leg));
+		const { voltage, limit, on } = settings;
+		components.push({ type: 'bench_supply', name: element, plus, minus, voltage, limit, on });
+		return { element, plus, minus, voltage, limit, on };
+	});
+	benches.push({ id: instance.id, name, channels });
+}
+
+// Every function is the same three elements with other values, so
+// turning the dial is a retune and not a new run.
+function multimeter(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, meters, analogOf } = part;
+	const mode = meterMode(instance.params.mode);
+	const jack = meterJack(instance.params.input);
+	const ohms = mode === 'ohm' || mode === 'cont';
+	const volts = mode === 'vdc' || mode === 'vac';
+	const emf = METER_ELEMENTS.emf(name);
+	const com = analogOf(instance, 'COM');
+	components.push({
+		type: 'resistor',
+		name: METER_ELEMENTS.input(name),
+		a: analogOf(instance, 'V'),
+		b: emf,
+		resistance: ohms ? METER_TEST_OHMS : volts ? METER_INPUT : METER_OPEN
+	});
+	components.push({
+		type: 'voltage_source',
+		name: emf,
+		plus: emf,
+		minus: com,
+		waveform: { type: 'dc', value: ohms ? METER_TEST_VOLTS : 0 },
+		ac_magnitude: 0,
+		ac_phase: 0
+	});
+	// The current jack's shunt is across it whatever the dial says.
+	components.push({
+		type: 'resistor',
+		name: METER_ELEMENTS.shunt(name),
+		a: analogOf(instance, 'A'),
+		b: com,
+		resistance: METER_SHUNT[jack]
+	});
+	meters.push({
+		id: instance.id,
+		name,
+		mode,
+		jack,
+		v: analogOf(instance, 'V'),
+		com,
+		a: analogOf(instance, 'A'),
+		powered: powered(schematic, connectivity, instance)
+	});
+}
+
+registerNetlist(GENERATOR_KIND, signalGenerator);
+registerNetlist(SUPPLY_KIND, benchSupply);
+registerNetlist(METER_KIND, multimeter);
