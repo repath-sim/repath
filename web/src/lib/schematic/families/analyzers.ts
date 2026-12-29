@@ -19,6 +19,7 @@ import { COUNTER_KIND, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_SCREEN } from '
 import { logicFamily } from '../logic';
 import type { Instance } from '../model';
 import type { Netlisting } from '../netlist';
+import { pinKey } from '../nets';
 import { registerNetlist, registerScreen } from '../part-code';
 import type { RunNames, Tally } from '../readout';
 
@@ -129,8 +130,14 @@ function counter(part: Netlisting): void {
 	const ground = analogOf(instance, 'gnd');
 	const inside = `fc_${instance.id}`;
 	const net = `cnt_${instance.id}`;
+	// Not on a node a logic output drives: 35 pF on its few tens of ohms is a
+	// couple of nanoseconds, which shows nowhere and has the engine follow every
+	// edge, several times slower.
+	const leg = part.connectivity.netOfPin.get(pinKey(instance.id, 'in'));
+	if (leg === undefined || !part.connectivity.nets[leg].hasDigitalOutput) {
+		components.push({ type: 'capacitor', name: `${name}:cin`, a: input, b: ground, capacitance: COUNTER_FARADS });
+	}
 	components.push(
-		{ type: 'capacitor', name: `${name}:cin`, a: input, b: ground, capacitance: COUNTER_FARADS },
 		{ type: 'capacitor', name: `${name}:ac`, a: input, b: inside, capacitance: COUPLING_FARADS },
 		{ type: 'resistor', name, a: inside, b: ground, resistance: COUNTER_OHMS }
 	);
