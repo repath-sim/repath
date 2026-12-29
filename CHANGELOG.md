@@ -39,6 +39,12 @@ uses it and the digits and the colon light on the drawing and on the
 breadboard, at the brightness the program sets.
 ([#331](https://github.com/repath-sim/repath/pull/331))
 
+### 29 December 2026 — The speed of a run counts slow frames
+
+The percentage of a run that falls behind now counts the time that a page too
+slow to draw lets go, below 20 frames a second. It showed 100% there.
+([#351](https://github.com/repath-sim/repath/pull/351))
+
 ### 29 December 2026 — Making a breadboard can be cancelled
 
 "Make a breadboard" now shows how many parts it has placed. Cancel or Escape
