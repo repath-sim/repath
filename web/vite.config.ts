@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -73,6 +74,27 @@ function fetchedFirstFiles(): Plugin {
 	};
 }
 
+/** Temporary probe: the code of every module, by the chunk it went to. */
+function dumpModules(): Plugin {
+	return {
+		name: 'dump-modules',
+		apply: 'build',
+		generateBundle: {
+			order: 'post',
+			handler(_, bundle) {
+				if (this.environment.name !== 'client') return;
+				const chunks = Object.values(bundle).filter((item) => item.type === 'chunk').map((chunk) => ({
+					file: chunk.fileName,
+					imports: chunk.imports,
+					code: chunk.code.includes('data-embed') ? 'data-embed' : '',
+					modules: Object.fromEntries(Object.entries(chunk.modules).map(([id, m]) => [id, (m as { code: string | null }).code]))
+				}));
+				writeFileSync('build-modules.json', JSON.stringify({ chunks }));
+			}
+		}
+	};
+}
+
 export default defineConfig({
 	define: { __APP_VERSION__: JSON.stringify(version), __APP_COMMIT__: JSON.stringify(commit()) },
 	server: { host },
@@ -88,6 +110,7 @@ export default defineConfig({
 	},
 	plugins: [
 		fetchedFirstFiles(),
+		dumpModules(),
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {
