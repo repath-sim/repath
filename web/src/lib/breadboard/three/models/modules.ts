@@ -7,11 +7,11 @@
  */
 
 import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
-import { dht11Standing, relayStanding } from './kits';
+import { dht11Standing, lcdStanding, relayStanding } from './kits';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../../../schematic/adapter';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
 import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, SUPPLY_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
-import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';
+import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, LCDS } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
 import { OLED_GLASS, OLED_KIND } from '../../../schematic/oled';
@@ -166,9 +166,12 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[COUNTER_KIND]: bench(COUNTER_KIND, COUNTER_SCREEN),
 	[WATTMETER_KIND]: bench(WATTMETER_KIND, WATTMETER_SCREEN),
 	[LCD_KIND]: [
-		block('bezel', onFace(lcdFace, LCD_BEZEL), 0, 7 * MM, BOARD_COLOURS.chip),
-		screen('glass', onFace(lcdFace, LCD_GLASS), 7 * MM, 7.2 * MM, '#22408f', 'gloss')
+		block('bezel', onFace(lcdFace, LCDS[LCD_KIND].bezel), 0, 7 * MM, BOARD_COLOURS.chip),
+		screen('glass', onFace(lcdFace, LCDS[LCD_KIND].glass), 7 * MM, 7.2 * MM, '#22408f', 'gloss')
 	],
+	[LCD2004_KIND]: lcdStanding('2004'),
+	[LCD_PARALLEL_KIND]: lcdStanding('1602'),
+	[LCD2004_PARALLEL_KIND]: lcdStanding('2004'),
 	[MATRIX_KIND]: [
 		screen('matrix', onFace(matrixFace, MATRIX_FACE), 0, 12 * MM, BOARD_COLOURS.chip, 'gloss'),
 		block('driver', { x: -116, y: 104, w: 232, h: 44 }, 0, 4 * MM, BOARD_COLOURS.chip)

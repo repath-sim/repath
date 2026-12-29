@@ -31,6 +31,7 @@ pub mod adapter;
 pub mod avr;
 pub mod bridge;
 pub mod buzzer;
+pub mod char_lcd;
 pub mod circuit;
 pub mod complex;
 pub mod dht22;

@@ -11,7 +11,7 @@ const MEMORY: Readonly<Record<string, { flash: number; ram: number }>> = {
 };
 
 /** The libraries a sketch can include, for the message when it names another. */
-export const LIBRARIES = ['Adafruit_GFX', 'Adafruit_NeoPixel', 'Adafruit_SSD1306', 'Adafruit_Sensor', 'DHT', 'DallasTemperature', 'EEPROM', 'LiquidCrystal_I2C', 'OneWire', 'SPI', 'Servo', 'SoftwareSerial', 'Wire'];
+export const LIBRARIES = ['Adafruit_GFX', 'Adafruit_NeoPixel', 'Adafruit_SSD1306', 'Adafruit_Sensor', 'DHT', 'DallasTemperature', 'EEPROM', 'LiquidCrystal', 'LiquidCrystal_I2C', 'OneWire', 'SPI', 'Servo', 'SoftwareSerial', 'Wire'];
 
 /** The compiler's messages, with a missing library said plainly first. */
 export function explain(error: string, includes: string[]): string {
