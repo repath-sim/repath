@@ -14,7 +14,7 @@ import {
 	runDcSweep,
 	runFrequencySweep,
 	runNoise,
-	runTransient,
+	runInSlices,
 	I2C_DRAWN_STEP,
 	type DcSweepRun,
 	type FrequencyRun,
@@ -23,7 +23,8 @@ import {
 	type TransientRun
 } from './engine';
 import { familiesLoaded, loadFamilies } from './family-loader.svelte';
-import { locateFailure, type LocatedFailure } from './schematic/culprits';
+import { failureReason, locateFailure, type LocatedFailure } from './schematic/culprits';
+import { Spread } from './spread';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
 import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
@@ -34,7 +35,6 @@ import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, ty
 import { drivesSweep, INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
 import { fetchParts, partsLoaded } from './part-loader.svelte';
 import { liveChanges, type RetuneAt } from './retune';
-import { valueAt } from './measure';
 import { acTap, currentHandle, currentLabel, leadsOf, probeTerms, sumTerms, type Lead, type Term } from './current';
 import { nameRefusal } from './entry';
 import type { Capture } from './capture';
@@ -757,6 +757,14 @@ class AppState {
 	 * the answer can move, not which draw moved it.
 	 */
 	envelope = $state<Envelope | null>(null);
+	/** Set when not every sample of the last sweep ran: how many did, and why the first did not. */
+	sweepShort = $state.raw<{ ran: number; of: number; reason: string } | null>(null);
+
+	private dropBand(): void {
+		this.envelope = null;
+		this.sweepShort = null;
+	}
+
 	/** Which example is on screen, or empty for a drawing that is nobody's but yours. */
 	exampleId = $state('');
 	/**
@@ -5644,7 +5652,7 @@ class AppState {
 	 */
 	private applySettings(settings: CircuitSettings = {}): void {
 		Object.assign(this, readSettings(settings));
-		this.envelope = null;
+		this.dropBand();
 		// Its traces are of the circuit that is going.
 		this.reference = null;
 	}
@@ -5857,7 +5865,7 @@ class AppState {
 		this.acResult = null;
 		this.dcResult = null;
 		this.noiseResult = null;
-		this.envelope = null;
+		this.dropBand();
 		this.error = null;
 		this.notice = null;
 		this.live = false;
@@ -5914,7 +5922,7 @@ class AppState {
 		if (next === 0) {
 			// And a sweep still going stops, rather than drawing its band later.
 			this.runGeneration++;
-			this.envelope = null;
+			this.dropBand();
 		}
 	}
 
@@ -6371,61 +6379,74 @@ class AppState {
 	private async sweepTolerances(): Promise<void> {
 		const nominal = this.result;
 		if (!nominal || this.sweepCount <= 0) {
-			this.envelope = null;
+			this.dropBand();
 			return;
 		}
 		// Which run this sweep belongs to. Anything that throws the run away
 		// moves it on, and a sweep that finds it moved stops: its band would be
 		// drawn around a circuit that is no longer the one on screen.
 		const generation = this.runGeneration;
+		const stale = () => generation !== this.runGeneration;
 		// The samples draw what the nominal run drew, or an I²C transfer would
 		// widen the band from its lows to samples that left the lines high.
 		const watched = this.stopTime / 200 <= I2C_DRAWN_STEP * 1.001 ? this.watchedSignals() : [];
 
-		const time = nominal.time;
-		const low = new Map<string, Float64Array>();
-		const high = new Map<string, Float64Array>();
 		const probed = this.currentProbes;
-		const currentsOf = (run: TransientRun) =>
-			probed.map(
-				({ key, terms }) => [key, sumTerms(terms, run.elementNames, run.currents, run.time.length)] as const
-			);
-		for (const [label, samples] of [...nominal.signals, ...currentsOf(nominal)]) {
-			low.set(label, Float64Array.from(samples));
-			high.set(label, Float64Array.from(samples));
-		}
+		const currentsOf = (elements: readonly string[], currents: readonly Float64Array[], length: number) =>
+			probed.map(({ key, terms }) => [key, sumTerms(terms, elements, currents, length)] as const);
+		const spread = new Spread(nominal.time, [
+			...nominal.signals,
+			...currentsOf(nominal.elementNames, nominal.currents, nominal.time.length)
+		]);
+		const of = this.sweepCount;
+		let reason = '';
 
-		for (let seed = 1; seed <= this.sweepCount; seed++) {
+		for (let seed = 1; seed <= of; seed++) {
 			// A turn of the event loop between samples. The engine call is
 			// synchronous underneath, and its promise resolves as a microtask, so
 			// two hundred of them in a row froze the page — no paint, no input, no
 			// way to stop it — until the last one was done.
 			await new Promise((resolve) => setTimeout(resolve, 0));
-			if (generation !== this.runGeneration) return;
+			if (stale()) return;
 			const compiled = this.compileCircuit(this.schematic, seed);
-			if (!compiled.netlist) continue;
-			let run;
-			try {
-				run = await runTransient(compiled.netlist, this.stopTime, this.stopTime / 400, watched);
-			} catch {
-				// A draw that will not solve is worth knowing about, but it is not
-				// worth losing the samples that did: a corner of the tolerance box
-				// that oscillates is exactly what someone is looking for here.
+			// A draw that will not solve is counted and said, not waited on: the
+			// others still have their band.
+			if (!compiled.netlist) {
+				reason ||= sentences(compiled.errors);
 				continue;
 			}
-			for (const [label, samples] of [...run.signals, ...currentsOf(run)]) {
-				const lo = low.get(label);
-				const hi = high.get(label);
-				if (!lo || !hi) continue;
-				for (let i = 0; i < time.length; i++) {
-					const v = valueAt(run.time, samples, time[i]);
-					if (v < lo[i]) lo[i] = v;
-					if (v > hi[i]) hi[i] = v;
-				}
+			spread.begin();
+			try {
+				const ran = await runInSlices(
+					compiled.netlist,
+					this.stopTime,
+					this.stopTime / 400,
+					watched,
+					(chunk, run) => {
+						const series = new Map<string, Float64Array>(
+							run.unknownNames.map((name, i) => [name, chunk.signalsByIndex[i]])
+						);
+						for (const [key, samples] of currentsOf(run.elementNames, chunk.currents, chunk.time.length)) {
+							series.set(key, samples);
+						}
+						spread.read(
+							chunk.time,
+							spread.labels.map((label) => series.get(label))
+						);
+					},
+					stale
+				);
+				if (!ran) return;
+				spread.keep();
+			} catch (cause) {
+				reason ||= failureReason(cause, compiled, this.schematic);
 			}
 		}
-		if (generation !== this.runGeneration) return;
-		this.envelope = { time, low, high };
+		if (stale()) return;
+		// One sample shows no spread, unless one is all that was asked for.
+		const { time, low, high } = spread;
+		this.envelope = spread.count >= Math.min(2, of) ? { time, low, high } : null;
+		this.sweepShort = spread.count < of ? { ran: spread.count, of, reason } : null;
 	}
 
 	/** The nodes and nets under a probe, by name. */
@@ -6972,7 +6993,7 @@ class AppState {
 		this.metersReadAt = 0;
 		this.dials = [];
 		this.held = null;
-		this.envelope = null;
+		this.dropBand();
 		this.playing = false;
 		this.playbackTime = 0;
 	}
