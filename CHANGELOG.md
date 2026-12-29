@@ -24,6 +24,57 @@ one can write to the other and read from it, and the one addressed holds the
 clock until its program answers. With another board on the lines, the master
 takes every acknowledge and byte off the wires, and waits while the clock is
 held.
+([#312](https://github.com/repath-sim/repath/pull/312))
+
+### 29 December 2026 — Logic has its levels from the first instant
+
+**No more glitch as a run starts.** A gate, a flip-flop or a memory had no
+level for its first nanoseconds, and then could be half the supply for a
+moment. That was enough to count a clock, fire a one-shot or short the output
+of a 555. The logic now starts settled. A ring of inverters, or a latch that
+nothing has set, starts as before. A capacitor on an output that is high from
+the start now begins charged, as one on a supply does.
+([#323](https://github.com/repath-sim/repath/pull/323))
+
+### 29 December 2026 — Nothing is drawn under a drawing on its way
+
+While a saved drawing, a link or a file is still loading its parts, the sheet
+waits and says so: what you drew in that time was replaced. If the parts do not
+come, **Try again** asks for them, and your saved work stays as it was.
+([#330](https://github.com/repath-sim/repath/pull/330))
+
+### 29 December 2026 — The last change before a reload is kept
+
+A change made just before a reload, or before the tab was closed, could be lost.
+([#326](https://github.com/repath-sim/repath/pull/326))
+
+### 29 December 2026 — A burnt LED in a tangle no longer stops the run
+
+An LED that burned next to wires joined only by other LEDs, as in a matrix with
+rows left open, could end the run with "time step became too small". The run now
+goes on.
+
+### 29 December 2026 — Monostables
+
+**The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor
+you wire to them. The 4047 also runs as an oscillator.
+([#317](https://github.com/repath-sim/repath/pull/317))
+
+### 29 December 2026 — Twenty more chips
+
+**An ALU, a small RAM and the rest of the second shelf.** The 74181 and the
+74189, which homemade CPUs are built around; the 7442, 74147 and 74155
+decoders and encoder; the 7492, 74160, 74162, 74190, 4022 and 4033 counters;
+the 74173 and 4035 registers; the 4043 and 4044 latches; the 74241 and 4503
+buffers; the 4008 adder, the 4063 comparator and the 4078 gate.
+([#316](https://github.com/repath-sim/repath/pull/316))
+
+### 29 December 2026 — A lighter first visit
+
+The editor no longer waits for the tables of the chips before it works, only for
+their names, so more chips do not make the page slower to open. The tables come
+once it has started, or with a circuit that has a chip.
+([#306](https://github.com/repath-sim/repath/pull/306))
 
 ### 29 December 2026 — The starter kit's LCD, and a 20×4
 

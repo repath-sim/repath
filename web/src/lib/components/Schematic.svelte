@@ -39,7 +39,8 @@
 	import { closedByHand, LIVE_HANDS } from '$lib/schematic/hands';
 	import { RELAY_MODULE_KIND } from '$lib/schematic/relay-module';
 	import { SERVO_KIND } from '$lib/schematic/servo';
-	import { CONTACTS, entryKey, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
+	import { loadChips } from '$lib/schematic/board-loader';
+	import { CHIP_PREFIX, CONTACTS, entryKey, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
 	import { groupLabelBox, groupLabelSize, placeGroups } from '$lib/schematic/groups';
 	import { routeWire } from '$lib/schematic/route';
 	import { Pressable, TextInput } from '$lib/ui';
@@ -455,6 +456,8 @@
 				 * this editor rather than a slightly different one.
 				 */
 				replay: async (text: string) => {
+					// A trace names a chip in the words of a step, not as a document does.
+					if (text.includes(CHIP_PREFIX)) await loadChips();
 					const { boardFromSchematic } = await import('$lib/breadboard/from-schematic');
 					return app.replay(
 						parseTrace(text),
@@ -912,7 +915,7 @@
 			<Pressable onclick={() => app.leaveBlock()}>{t('Leave block')}</Pressable>
 		</div>
 	{/if}
-	{#if app.locked && !app.playerOnly}
+	{#if app.locked && !app.playerOnly && !app.opening}
 		<p class="run-note" role="status" data-nudged={nudged ? '' : undefined}>{t('Running. Stop to edit.')}</p>
 	{/if}
 	{#if labelBox}
