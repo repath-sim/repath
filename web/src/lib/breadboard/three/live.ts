@@ -416,15 +416,17 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 
 		if (item.kind === 'holder' && instance.kind === LEDMATRIX_KIND) {
 			const { rgb } = ledColour('red');
-			item.pieces.forEach((piece, i) => {
-				if (piece.light === undefined) return;
+			for (const piece of item.pieces) {
+				if (piece.light === undefined || piece.shape !== 'extrude') continue;
 				const key = `${instance.id}:${piece.light}`;
 				const burnt = live.time >= (live.burnouts.get(key)?.time ?? Infinity);
 				const lit = !burnt && live.showLight ? lightLevel(live.segmentCurrent.get(key) ?? 0) : 0;
 				look.lit.set(`${instance.name}.${piece.light}`, lit);
-				if (burnt) change(item.id, i, { ...piece, colour: BOARD_COLOURS.burntLamp });
-				else if (lit > 0) change(item.id, i, { ...piece, colour: lampInk(rgb, lit), material: 'mark' });
-			});
+				// As a display's bars: over the shape that is there, which is part of the board and is not made again.
+				if (burnt || lit > 0) {
+					look.extras.push({ ...piece, geometry: { ...piece.geometry, depth: 2 * piece.geometry.depth }, material: 'mark', colour: burnt ? BOARD_COLOURS.burntLamp : lampInk(rgb, lit) });
+				}
+			}
 			continue;
 		}
 
