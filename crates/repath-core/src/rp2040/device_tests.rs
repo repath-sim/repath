@@ -146,3 +146,31 @@ fn the_adc_reads_the_voltage_on_its_pin() {
         assert_eq!(led.last().map(|e| e.1), Some(Logic::from_bool(high)), "{top}: {led:?}");
     }
 }
+
+#[test]
+fn the_pwm_drives_its_net_at_the_frequency_and_duty_set() {
+    // GP25 to the PWM, which it is output B of slice 4: 1 MHz of counts, 1000
+    // of them a period, high for 250.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(3, 2, 4),
+        str_imm(4, 2, 0x10),
+        str_imm(5, 2, 0x0C),
+        movs(6, 1),
+        str_imm(6, 2, 0),
+        wfi(),
+        b(-2),
+    ];
+    let slice = 0x4005_0000 + 4 * 0x14;
+    let image = image(&[ctrl(25), 4, slice, 125 << 4, 999, 250 << 16], &body, &[]);
+    let [out] = edges(&netlist(&image, r#""GP25":{"output":"led"}"#, ""), 3.5e-3, ["led"]);
+    let rises: Vec<f64> = out.iter().filter(|e| e.1 == Logic::High).map(|e| e.0).collect();
+    assert_eq!(rises.len(), 4, "{out:?}");
+    for pair in rises.windows(2) {
+        assert!((pair[1] - pair[0] - 1e-3).abs() < 2e-8, "{rises:?}");
+    }
+    for &rise in &rises {
+        let fall = out.iter().find(|e| e.0 > rise).unwrap();
+        assert!((fall.0 - rise - 250e-6).abs() < 2e-8, "{out:?}");
+    }
+}

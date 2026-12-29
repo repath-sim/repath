@@ -127,9 +127,17 @@ impl Machine {
         loop {
             if self.chip.touched {
                 self.chip.touched = false;
-                self.chip.settle();
+                let at = self.chip.changed_at.take();
+                // An edge of the PWM has put its own levels on the pins, and
+                // settling here would skip the ones between it and now.
+                if at.is_none() {
+                    self.chip.settle();
+                }
                 if watched(self.pins(), watch) != before {
-                    return Stop::Changed(self.chip.cycle);
+                    return Stop::Changed(at.unwrap_or(self.chip.cycle));
+                }
+                if at.is_some() {
+                    continue;
                 }
             }
             if let Some((at, input)) = self.chip.adc.wanted() {
@@ -137,8 +145,9 @@ impl Machine {
             }
             if self.chip.cycle >= self.chip.next_event() {
                 self.chip.advance();
-                // A conversion may have finished and the next one begun.
-                if self.chip.adc.wanted().is_some() {
+                // An edge to report, or a conversion that finished and the next
+                // one begun.
+                if self.chip.touched || self.chip.adc.wanted().is_some() {
                     continue;
                 }
             }
