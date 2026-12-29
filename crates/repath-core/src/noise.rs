@@ -276,7 +276,7 @@ impl Simulator {
         circuit.reset();
         self.bring_up_digital(circuit)?;
         let mut stats = Stats::default();
-        self.solve_operating_point(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
+        self.solve_bias(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
 
         let names = circuit.unknown_names();
         let mut pick = vec![C64::ZERO; n];

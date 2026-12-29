@@ -49,7 +49,7 @@
 //! analog side is read back into the digital one is every edge still solved:
 //! an oscillator built round an RC does not get to be averaged into silence.
 
-use crate::bridge::LogicFamily;
+use crate::bridge::{AdcBridge, LogicFamily};
 use crate::circuit::Circuit;
 use crate::complex::{C64, ComplexSystem};
 use crate::digital::{DriverId, Halt, Logic, NetId, Transition};
@@ -1087,6 +1087,11 @@ const CORNER_DAMPING: usize = 8;
 /// still flowing, and hand the error on with its sign changed.
 const RUN_OUT_DAMPING: usize = CORNER_DAMPING;
 
+/// How many times the operating point is solved again for the logic's inputs
+/// before those still changing are taken to be in a loop with no resting state,
+/// as an oscillator is. Far past the stages of any chain that has one.
+const BIAS_ROUNDS: usize = 8;
+
 /// The loop of logic that failed to settle, if one has, as the error it is.
 fn unsettled(circuit: &mut Circuit) -> Result<(), SimError> {
     match circuit.digital.take_unsettled() {
@@ -1165,6 +1170,17 @@ impl Default for Simulator {
     fn default() -> Self {
         Self::new(SolverConfig::default())
     }
+}
+
+/// The voltage an input reads in the solution `x`: a share of its supply, when
+/// its thresholds are one. A supply that has collapsed reads everything as low
+/// rather than dividing by nothing.
+fn reading(adc: &AdcBridge, x: &[f64]) -> f64 {
+    let at = |n| crate::element::node_index(n).map_or(0.0, |i| x[i]);
+    let v = at(adc.node);
+    let Some((plus, minus)) = adc.reference else { return v };
+    let span = at(plus) - at(minus);
+    if span > 1e-3 { (v - at(minus)) / span } else { 0.0 }
 }
 
 impl Simulator {
@@ -1549,13 +1565,74 @@ impl Simulator {
         circuit.reset();
         self.bring_up_digital(circuit)?;
         let mut stats = Stats::default();
-        self.solve_operating_point(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
+        self.solve_bias(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
         Ok(OperatingPoint {
             unknown_names: circuit.unknown_names(),
             node_count: circuit.node_count().saturating_sub(1),
             solution: self.x.clone(),
             iterations: stats.newton_iterations,
         })
+    }
+
+    /// The operating point of the DC view, and the one the small-signal analyses
+    /// linearise at: solved, read by the inputs of the logic, and solved again
+    /// around what the logic comes to for them, until no input changes. A run
+    /// does the same at its start, by its events.
+    ///
+    /// Inputs that will not settle are left unread, and the point is found again
+    /// from the start: an oscillator has no level to show, and whatever stands
+    /// beside it still has.
+    pub(crate) fn solve_bias(
+        &mut self,
+        circuit: &mut Circuit,
+        stats: &mut Stats,
+    ) -> Result<(), SimError> {
+        let mut unread = vec![false; circuit.adcs().len()];
+        loop {
+            self.solve_operating_point(circuit, stats)?;
+            for round in 0.. {
+                let changed = self.read_inputs(circuit, &unread);
+                if changed.is_empty() {
+                    return Ok(());
+                }
+                if round == BIAS_ROUNDS {
+                    for index in changed {
+                        unread[index] = true;
+                    }
+                    break;
+                }
+                circuit.digital.settle(0.0);
+                if circuit.digital.drive_start_levels() {
+                    circuit.digital.settle(0.0);
+                }
+                unsettled(circuit)?;
+                circuit.digital.take_log();
+                self.force_dac_levels(circuit, 0.0);
+                self.solve_operating_point(circuit, stats)?;
+            }
+            circuit.reset();
+            self.bring_up_digital(circuit)?;
+        }
+    }
+
+    /// Put each input's net at the level its voltage in the solution reads as,
+    /// with no delay: there is no time here. The inputs that changed.
+    fn read_inputs(&self, circuit: &mut Circuit, unread: &[bool]) -> Vec<usize> {
+        let mut changed = Vec::new();
+        let mut levels = Vec::new();
+        for (index, adc) in circuit.adcs_mut().iter_mut().enumerate() {
+            if unread[index] {
+                continue;
+            }
+            if let Some((_, state)) = adc.sample(0.0, reading(adc, &self.x)) {
+                changed.push(index);
+                levels.push((adc.driver(), adc.net, state));
+            }
+        }
+        for (driver, net, state) in levels {
+            circuit.digital.schedule(0.0, driver, net, state);
+        }
+        changed
     }
 
     /// The operating point a run starts from.
@@ -1916,7 +1993,7 @@ impl Simulator {
         self.bring_up_digital(circuit)?;
 
         let mut stats = Stats::default();
-        self.solve_operating_point(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
+        self.solve_bias(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
 
         let frequencies = cfg.frequencies();
         let unknown_names = circuit.unknown_names();
@@ -2756,16 +2833,7 @@ impl Simulator {
         {
             let x = &self.x;
             for adc in circuit.adcs_mut() {
-                let at = |n| crate::element::node_index(n).map_or(0.0, |i| x[i]);
-                let mut v = at(adc.node);
-                // Read as a share of the supply, when the thresholds are one. A
-                // supply that has collapsed reads everything as low rather than
-                // dividing by nothing.
-                if let Some((plus, minus)) = adc.reference {
-                    let span = at(plus) - at(minus);
-                    v = if span > 1e-3 { (v - at(minus)) / span } else { 0.0 };
-                }
-                if let Some((when, state)) = adc.sample(t, v) {
+                if let Some((when, state)) = adc.sample(t, reading(adc, x)) {
                     // At the instant the bridge worked out, not at the end of the
                     // step. Rounding it up to `t` was the whole interpolation
                     // undone: a crossing is always somewhere inside the step that

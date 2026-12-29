@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The DC view reads the logic's inputs
+
+**A gate or memory answers in the DC view.** An input that comes from volts, as
+a leg wired to a supply or to ground, was not read there, nor by the frequency
+and noise analyses, so its outputs had no level. They are read as at the start
+of a run. A DC sweep still does not read them.
+([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+
 ### 29 December 2026 — Gas, water and touch sensors
 
 The MQ-2 gas board, the water level board and the TTP223 touch key. Set the
