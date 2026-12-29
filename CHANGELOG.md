@@ -60,6 +60,12 @@ did not have yet. It now says "repath has a new version. Reload the page.", not
 the address of a file and "404".
 ([#346](https://github.com/repath-sim/repath/pull/346))
 
+### 29 December 2026 — Part names are not cut
+
+The list of parts and the box that finds them show each name in full. A long one
+takes more lines, in place of "…".
+([#347](https://github.com/repath-sim/repath/pull/347))
+
 ### 29 December 2026 — A smaller first visit
 
 The kit modules, the sensor boards and the bench instruments now come when you

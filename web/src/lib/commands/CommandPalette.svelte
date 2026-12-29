@@ -206,7 +206,7 @@
 				{#if row.type === 'part'}
 					<PartIcon kind={row.part.kind} class="h-[22px] w-[30px]" />
 					<div class="flex min-w-0 flex-1 flex-col">
-						<span class="truncate text-ui">{t('Place {part}', { part: partName(row.part) })}</span>
+						<span class="break-words text-ui leading-tight">{t('Place {part}', { part: partName(row.part) })}</span>
 						<span class="truncate text-3xs text-muted">
 							{tr(sectionLabel(row.part.section))}{row.part.description ? ` · ${tr(row.part.description)}` : ''}
 						</span>
