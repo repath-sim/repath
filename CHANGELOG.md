@@ -40,6 +40,23 @@ After a first visit, "Make a breadboard" no longer needs the network. If its
 code does not come, you can ask again without a reload.
 ([#352](https://github.com/repath-sim/repath/pull/352))
 
+### 29 December 2026 — A curve tracer
+
+**See what a transistor does.** Put the curve tracer's C, B and E on a
+transistor, a FET or a diode. It draws the family of curves, one for each base
+current or gate voltage, and reads hFE, with the collector current and voltage it
+was read at. It sweeps up to 12 V through 700 Ω, as a pocket analyzer does.
+([#319](https://github.com/repath-sim/repath/pull/319))
+
+### 29 December 2026 — A digital pattern generator
+
+**Feed a chip the inputs you choose.** The pattern generator has eight data
+lines and a clock. Tap the steps to draw a pattern, or type it as bytes in hex.
+It plays once or in a loop, at the rate you set, and can wait for an edge on
+TRG. Its lines take the levels of the drawing or of a logic family you choose.
+Data changes as CLK falls, so read it as CLK rises.
+([#301](https://github.com/repath-sim/repath/pull/301))
+
 ### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
 
 A sketch from a kit's tutorial for the keypad, the stepper motor or the

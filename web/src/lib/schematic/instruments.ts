@@ -1,7 +1,7 @@
 /**
  * The instruments that are parts of a circuit: a handheld multimeter, a bench
- * signal generator, a bench power supply, a frequency counter and a wattmeter
- * (the last two read in `families/analyzers.ts`). A voltmeter loads what it
+ * signal generator, a bench power supply, a frequency counter, a wattmeter, a pattern generator
+ * and a curve tracer (the counter and the wattmeter read in `families/analyzers.ts`). A voltmeter loads what it
  * measures, a generator has an output resistance and a supply a current limit,
  * so all are in the netlist like anything else.
  *
@@ -17,7 +17,27 @@ export const GENERATOR_KIND = 'generator';
 export const SUPPLY_KIND = 'psu';
 export const COUNTER_KIND = 'counter';
 export const WATTMETER_KIND = 'wattmeter';
-export const INSTRUMENT_KINDS: ReadonlySet<string> = new Set([METER_KIND, GENERATOR_KIND, SUPPLY_KIND, COUNTER_KIND, WATTMETER_KIND]);
+/** The digital pattern generator: eight lines and their clock, stepping through bytes set on it. */
+export const PATTERN_KIND = 'pattern';
+/** Its pins: the data, bit 0 first, the clock it gives, the trigger it takes and its ground lead. */
+export const PATTERN_LEGS = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'CLK', 'TRG', 'GND'] as const;
+export const PATTERN_SCREEN: Rect = { x: -42, y: -64, w: 64, h: 56 };
+/** The curve tracer: three leads, and the family of curves of what is on them. */
+export const TRACER_KIND = 'tracer';
+export const TRACER_LEGS = ['C', 'B', 'E'] as const;
+export const TRACER_SCREEN: Rect = { x: -34, y: -42, w: 68, h: 52 };
+/** The most it sweeps the collector to, steps the base by and draws at once: see `tracer.ts`. */
+export const TRACER_VOLTS = 12;
+export const TRACER_BASE_AMPS = 1.5e-3;
+export const TRACER_CURVES = 8;
+/** The leads of the instruments that drive a circuit that are its 0 V where nothing else is, the first first. */
+export const REFERENCE_LEADS = [
+	[GENERATOR_KIND, 'GND'],
+	[PATTERN_KIND, 'GND'],
+	[TRACER_KIND, 'E']
+] as const;
+
+export const INSTRUMENT_KINDS: ReadonlySet<string> = new Set([METER_KIND, GENERATOR_KIND, SUPPLY_KIND, COUNTER_KIND, WATTMETER_KIND, PATTERN_KIND, TRACER_KIND]);
 
 /** The three jacks, left to right. */
 export const METER_LEGS = ['A', 'COM', 'V'] as const;

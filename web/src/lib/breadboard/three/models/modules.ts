@@ -17,7 +17,7 @@ import { STEPPER_KIND } from '../../../schematic/stepper-motor';
 import { IR_REMOTE_KIND } from '../../../schematic/infrared';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../../../schematic/adapter';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
-import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, SUPPLY_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
+import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, PATTERN_KIND, SUPPLY_KIND, TRACER_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
 import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, LCDS } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
@@ -114,8 +114,8 @@ function can(name: string, x: number): Standing {
 }
 
 /** A bus master's case, as high as the header that is sunk in its near end, with a USB socket out of the other. */
-function master(kind: string): Standing[] {
-	const { middle, body, round, header, height, usb } = SHAPES.MASTER_CASE;
+function master(kind: string, shape = SHAPES.MASTER_CASE): Standing[] {
+	const { middle, body, round, header, height, usb } = shape;
 	const xs = Object.values(moduleOf(kind)!.pins).map(({ x }) => x);
 	const slot = { from: Math.min(...xs) - PITCH / 2 - SKIN, to: Math.max(...xs) + PITCH / 2 + SKIN, back: header - PITCH / 2 - SKIN };
 	const near = body.y + body.h;
@@ -193,6 +193,8 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = la
 	],
 	[I2C_MASTER_KIND]: () => master(I2C_MASTER_KIND),
 	[SPI_MASTER_KIND]: () => master(SPI_MASTER_KIND),
+	[PATTERN_KIND]: () => master(PATTERN_KIND, SHAPES.PATTERN_CASE),
+	[TRACER_KIND]: () => master(TRACER_KIND, SHAPES.TRACER_CASE),
 	[OLED_KIND]: () => [
 		block('panel', SHAPES.OLED_PANEL, 0, 1.45 * MM, '#0d1014', 'gloss'),
 		screen('dots', onFace(faceOf(OLED_KIND), OLED_GLASS), 1.45 * MM, 1.5 * MM, '#07090c', 'gloss')

@@ -17,7 +17,7 @@ import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { TM1637_KIND } from './tm1637';
 import { STEPPER_KIND } from './stepper-motor';
 import { IR_RECEIVER_KIND } from './infrared';
-import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from './instruments';
+import { GENERATOR_KIND, METER_KIND, REFERENCE_LEADS, SUPPLY_KIND } from './instruments';
 import {
 	SINGLE_CONTACTS,
 	chipOf,
@@ -474,7 +474,12 @@ export function buildConnectivity(
 	if (![...byRoot.values()].some((net) => net.isGround) && !pins.some((ref) => ref.instance.kind === 'supply')) {
 		const at = (kind: string, pin: string) => pins.findIndex((ref) => ref.instance.kind === kind && ref.pin.name === pin);
 		let found = at(SUPPLY_KIND, 'minus');
-		if (found < 0) found = at(GENERATOR_KIND, 'GND');
+		for (const [kind, pin] of REFERENCE_LEADS) {
+			if (found >= 0) break;
+			const lead = at(kind, pin);
+			// The generator's always. The others only where they are on something: a circuit of logic alone asks for none.
+			if (lead >= 0 && (kind === 'generator' || ensure(pinPoint[lead]).pins.length > 1)) found = lead;
+		}
 		if (found < 0) found = at(METER_KIND, 'COM');
 		if (found >= 0) ensure(pinPoint[found]).isGround = true;
 	}
