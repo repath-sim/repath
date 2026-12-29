@@ -4940,6 +4940,8 @@ export const EXAMPLES: Example[] = [
 				[]
 			),
 		breadboard: (schematic) =>
+			// The display's wires go along the near half of the board and then up to it: one
+			// straight from the Uno would arch across the keys and the digits.
 			plugged(schematic, {}, [
 				// Every other wire first: the ones between go over them, and no wire over more than that.
 				...[9, 7, 5, 3, 8, 6, 4, 2].map(
@@ -4949,11 +4951,14 @@ export const EXAMPLES: Example[] = [
 				['U1.GND', 'bottom-6', 'black', UNDER_GND],
 				['bottom+49', 'top+49', 'red'],
 				['bottom-50', 'top-50', 'black'],
-				['DS1.VCC', 'top+43', 'red'],
-				['DS1.GND', 'top-44', 'black'],
-				// Over the keypad's lanes, to the display beyond it.
-				['U1.D10', 'DS1.CLK', 'green', [{ x: -380, y: -96 }, { x: 680, y: -96 }]],
-				['U1.D11', 'DS1.DIO', 'white', [{ x: -400, y: -104 }, { x: 700, y: -104 }]]
+				['U1.D10', 'e2', 'green'],
+				['U1.D11', 'e3', 'white'],
+				['b2', 'b36', 'green'],
+				['a3', 'a37', 'white'],
+				['d36', 'DS1.CLK', 'green'],
+				['d37', 'DS1.DIO', 'white'],
+				['top+31', 'DS1.VCC', 'red'],
+				['top-32', 'DS1.GND', 'black']
 			])
 	},
 	{
