@@ -740,7 +740,8 @@ const LIT = new Set([
 	GENERATOR_KIND,
 	SUPPLY_KIND,
 	COUNTER_KIND,
-	WATTMETER_KIND
+	WATTMETER_KIND,
+	TRACER_KIND
 ]);
 
 /** The colours of addressable LEDs at the playback instant, or null for a part the run has not reached. */
