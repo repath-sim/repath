@@ -23,7 +23,7 @@ A share link and a saved file lost the math channels and the XY display on the
 way: they name the signals by part, and a part gets a new name each time it is
 opened. Both now open as they were left. A link made before this still opens,
 without them.
-(PRNUMBER)
+([#373](https://github.com/repath-sim/repath/pull/373))
 
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
