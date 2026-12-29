@@ -144,7 +144,7 @@ export function quiescentCurrent(chip: ChipDef, family: string, clock?: number):
 	const known = BY_PART[chip.id];
 	if (known !== undefined) return known;
 	// It scales with the clock: the core is static CMOS, so its current is charge per cycle.
-	if (mcuBlock(chip)) return (mcuFacts(chip).active / 8e6) * (clock ?? 16e6);
+	if (mcuBlock(chip)) return (mcuFacts(chip).active / 8e6) * (clock ?? mcuFacts(chip).clock);
 	// Memories draw milliamps while selected and microamps while not; that is
 	// a current that follows the chip select, not a figure.
 	if (chip.contents || chip.blocks.some((block) => block.kind === 'memory')) return null;

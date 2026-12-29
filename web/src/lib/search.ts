@@ -41,7 +41,7 @@ export function fold(text: string): string {
 }
 
 /** Without spacing or dashes too: "Op-amp" and "opamp" are one word. */
-const squash = (text: string) => fold(text).replace(/[\s\-_.]/g, '');
+export const squash = (text: string) => fold(text).replace(/[\s\-_.]/g, '');
 
 interface Indexed {
 	label: string;

@@ -17,6 +17,21 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Analog multiplexers
+
+**Four of them.** The CD4051, CD4052 and CD4053, and the 74HC4067 with its
+sixteen channels, pass a signal either way through a switch with the data
+sheet's on-resistance, on the schematic and on a breadboard. A frequency sweep
+and a DC sweep follow the address as a run does.
+
+**A signal beyond the supplies is named.** After a run, repath says which leg of
+an analog switch, the CD4066 included, went below or above what the chip can
+pass, and to what voltage. The command line and MCP say it too.
+
+**One analog pin, eight potentiometers.** A new example reads them through a
+CD4051 and prints the eight readings on one line.
+([#262](https://github.com/repath-sim/repath/pull/262))
+
 ### 28 December 2026 — Digits, one of sixteen, and an oscillator
 
 **Four more logic chips: 7448, CD4026, 74HC154 and CD4060.** The 7448 and the
@@ -32,6 +47,66 @@ package. The 4060 runs from a resistor and a capacitor and divides that by up to
 maker's function table, on a schematic and on a breadboard, and answers after
 about the delay on its data sheet rather than after a nanosecond.
 ([#257](https://github.com/repath-sim/repath/pull/257))
+
+## 0.8.0 — 28 December 2026
+
+### 28 December 2026 — Type a number, get that part
+
+**The search gives you the part.** Type BC547, 1N5408, AMS1117 or LM35 in the
+parts list or in Ctrl+K, and the first answer is that part: place it and it has
+its figures, and on a breadboard its own order of legs. There is nothing to set
+up afterwards. PN2222, LM7805 and other names of the same part find it too.
+
+**The drawing says which part it is.** A diode, a transistor, a regulator or a
+thermistor shows its number beside its symbol, as a resistor shows its value. A
+generic transistor shows none, and nor does a zener or a regulator set to
+another voltage by hand.
+
+**Agents find numbers too.** The command line's and MCP's part search gives the
+type and what to set on it.
+([#252](https://github.com/repath-sim/repath/pull/252))
+
+### 28 December 2026 — Two ATtiny85 circuits to start from
+
+Two breadboard examples: a LED on PB0 that gets brighter and darker with PWM,
+and a potentiometer on PB2 that switches a LED on PB1 from half of the supply
+up. Their programs are a few lines of assembly, checked against the GNU
+assembler.
+([#261](https://github.com/repath-sim/repath/pull/261))
+
+### 28 December 2026 — The ATtiny85
+
+The **ATtiny85**, the 8-pin chip a finished sketch often ends up on, is a part:
+place it on the schematic or a breadboard and load the `.hex` another tool
+builds, for example the Arduino IDE with ATTinyCore. The inspector does not
+compile for it yet, and there is no serial monitor, the chip having no USART.
+
+Its pins, interrupts, both timers with the PLL, the converter with its
+differential pairs, the EEPROM, the watchdog, sleep and the USI are simulated,
+and the LCD and OLED modules answer on PB0 and PB2 whether the USI or the
+program moves them. What a program uses that is not simulated is said.
+([#258](https://github.com/repath-sim/repath/pull/258))
+
+### 28 December 2026 — A condition on a busy line no longer stalls the run
+
+A breakpoint condition such as `i == 100`, `count > limit` or `D2`, on a line
+that runs thousands of times a second, is now checked by the engine itself, and
+the run goes on at speed until it holds. It made the run some 600 times slower.
+A condition with a sum or `&&`, on a local variable, or with a hit number is
+still checked stop by stop, and the panel says when that slows the run.
+
+### 28 December 2026 — The currents at a node add up on fast edges
+
+**The current of a capacitor, a diode or a transistor is the current at that
+instant**, no longer its average over the step before it. On a fast edge the two
+could be far apart: in the *CMOS inverter* example the two drains, which are one
+wire, read up to 13 mA apart on a peak of 21 mA, and in the RC filters the
+capacitor lagged its resistor by 12 %. Now they agree.
+
+Voltages are the same as before, and so is what burns and when. On a few edges,
+zoomed to nanoseconds, a current can look fuzzy: that is the step size of the
+simulation, which the average used to hide.
+([#263](https://github.com/repath-sim/repath/pull/263))
 
 ### 28 December 2026 — A serial plotter
 

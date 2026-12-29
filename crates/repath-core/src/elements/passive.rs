@@ -186,8 +186,6 @@ pub struct Capacitor {
     discharged: bool,
     v_prev: f64,
     i_prev: f64,
-    /// Mean current over the step just accepted — what the branch carried.
-    i_mean: f64,
     ring: RingDetector,
     charge: Trace,
 }
@@ -209,7 +207,6 @@ impl Capacitor {
             discharged: false,
             v_prev: 0.0,
             i_prev: 0.0,
-            i_mean: 0.0,
             ring: RingDetector::default(),
             charge: Trace::default(),
         }
@@ -305,11 +302,6 @@ impl Element for Capacitor {
                 Integration::Trapezoidal => geq * self.v_prev + self.i_prev,
             };
             self.i_prev = geq * v - ieq;
-            // What actually crossed the capacitance over the step, which is the
-            // honest thing to report and cannot ring by construction. The
-            // companion value above is the same number the stamp uses, and with a
-            // settled voltage the trapezoidal form of it is simply `-i_prev`.
-            self.i_mean = self.c * (v - self.v_prev) / ctx.dt;
             self.ring.push(self.v_prev, v, ctx.scale());
         }
         self.v_prev = v;
@@ -319,7 +311,6 @@ impl Element for Capacitor {
     fn reset(&mut self) {
         self.v_prev = self.ic.unwrap_or(0.0);
         self.i_prev = 0.0;
-        self.i_mean = 0.0;
         self.ring.reset();
         self.charge = Trace::default();
     }
@@ -358,7 +349,9 @@ impl Element for Capacitor {
     }
 
     fn current(&self, _x: &[f64]) -> Option<f64> {
-        Some(self.i_mean)
+        // The stamped current, as `ChargeBranch::current` reports and for the
+        // same reason.
+        Some(self.i_prev)
     }
 }
 
@@ -377,8 +370,9 @@ pub struct Inductor {
     branch: usize,
     i_prev: f64,
     v_prev: f64,
-    /// Mean voltage across the step just accepted — the dual of a capacitance's
-    /// mean current, and the quantity that alternates when this branch rings.
+    /// Mean voltage across the step just accepted — the dual of the charge a
+    /// capacitance moves over it, and the quantity that alternates when this
+    /// branch rings.
     v_mean: f64,
     ring: RingDetector,
     flux: Trace,
@@ -490,7 +484,7 @@ impl Element for Inductor {
         let i = ctx.unknown(self.branch);
         if ctx.mode == Mode::Transient && ctx.dt > 0.0 {
             // What the branch actually had across it over the step, which cannot
-            // ring by construction — the mirror of the capacitor's mean current.
+            // ring by construction.
             self.v_mean = self.l * (i - self.i_prev) / ctx.dt;
             self.ring.push(self.i_prev, i, ctx.scale());
         }

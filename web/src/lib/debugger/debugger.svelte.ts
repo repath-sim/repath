@@ -9,7 +9,7 @@ import { layout, type Layout, type Usage, usage } from './memory';
 import { type Copy, type Frame, Program, type StepKind, type Target } from './program';
 import type { Snapshot } from './unwind';
 import { type Variable, Values } from './values';
-import { holds, look, type Names, target } from './watch';
+import { holds, look, type Names, simple, target } from './watch';
 
 /** A sketch as compiled, with what the compiler said about the program. */
 export interface Compiled {
@@ -82,6 +82,8 @@ class Debugger implements DebugListener {
 	/** A line gone through so often, to check its condition or count, that the run is slow for it. */
 	slow = $state.raw<{ id: string; line: number } | null>(null);
 	private gone = 0;
+	/** The checks the engine has been given, by chip and by the word each is at. */
+	private taught = new Map<string, Map<number, number[]>>();
 	private run: Acquisition | null = app.acquiring;
 	/** Set while a step starts the run: it has somewhere to go. */
 	private stepping = false;
@@ -170,6 +172,7 @@ class Debugger implements DebugListener {
 		else options.delete(line);
 		this.counts.delete(`${id}:${line}`);
 		if (this.failed?.id === id && this.failed.line === line) this.failed = null;
+		this.forget(id);
 		this.slow = null;
 		this.gone = 0;
 		this.chips = new Map([...this.chips, [id, { ...chip, options }]]);
@@ -219,6 +222,7 @@ class Debugger implements DebugListener {
 		if (!name) return;
 		const stops = chip.breakpoints.flatMap((line) => chip.program.stopsOn(line));
 		run.setBreakpoints(name, Uint32Array.from(new Set(stops.map((stop) => stop.address / 2))));
+		this.taught.delete(chip.id);
 		const names = chip.watches.some((w) => w.stop) ? this.atStart(chip) : null;
 		const watched = chip.watches.flatMap((w) => {
 			if (!w.stop) return [];
@@ -259,7 +263,8 @@ class Debugger implements DebugListener {
 			const pc = snapshot.pc * 2;
 			if (this.step?.id === chip.id && this.step.targets.some((t) => t.address === pc && snapshot.sp >= t.floor)) return false;
 			const lines = chip.breakpoints.filter((line) => chip.program.stopsOn(line).some((s) => s.address === pc));
-			if (!lines.length || lines.map((line) => this.wants(chip, line, snapshot)).some(Boolean)) return false;
+			// With two lines at one place, one condition alone could not speak for both.
+			if (!lines.length || lines.map((line) => this.wants(chip, line, snapshot, lines.length === 1)).some(Boolean)) return false;
 			const step = this.step && this.chips.get(this.step.id);
 			const stepping = step && this.nameOf(step);
 			if (stepping) run.setStep(stepping, targetWords(this.step!.targets), this.step!.interrupts);
@@ -271,7 +276,7 @@ class Debugger implements DebugListener {
 	}
 
 	/** Whether a breakpoint come to is one to stop at, counting it. */
-	private wants(chip: Chip, line: number, snapshot: Snapshot): boolean {
+	private wants(chip: Chip, line: number, snapshot: Snapshot, alone: boolean): boolean {
 		const option = chip.options.get(line);
 		if (!option) return true;
 		if (option.condition.trim()) {
@@ -279,7 +284,11 @@ class Debugger implements DebugListener {
 			const frames = chip.program.stack(snapshot, chip.program.shown(snapshot.pc * 2, stops.map((s) => s.copy)));
 			try {
 				const used = namesIn(parse(option.condition));
-				if (!holds(option.condition, this.names(chip, snapshot, frames, frames[0], used))) return false;
+				const names = this.names(chip, snapshot, frames, frames[0], used);
+				if (!holds(option.condition, names)) {
+					if (alone) this.teach(chip, snapshot.pc, option.condition, names);
+					return false;
+				}
 			} catch (cause) {
 				this.failed = { id: chip.id, line, said: said(cause) };
 				return true;
@@ -289,6 +298,23 @@ class Debugger implements DebugListener {
 		const count = (this.counts.get(key) ?? 0) + 1;
 		this.counts.set(key, count);
 		return count >= option.from;
+	}
+
+	/** Hands a condition to the engine where it can look at it itself, to stop only when true. */
+	private teach(chip: Chip, word: number, condition: string, names: Names): void {
+		const made = simple(condition, names);
+		const name = this.nameOf(chip);
+		if (!made || !name) return;
+		const checks = this.taught.get(chip.id) ?? new Map<number, number[]>();
+		this.taught.set(chip.id, checks.set(word, [word, ...made]));
+		this.run!.setChecks(name, Float64Array.from([...checks.values()].flat()));
+	}
+
+	/** Takes back a chip's checks, for conditions that have changed. */
+	private forget(id: string): void {
+		const chip = this.chips.get(id);
+		const name = chip && this.nameOf(chip);
+		if (this.taught.delete(id) && name) this.run?.setChecks(name, new Float64Array());
 	}
 
 	private names(chip: Chip, snapshot: Snapshot, frames: Frame[], frame: Frame | undefined, only?: ReadonlySet<string>): Names {

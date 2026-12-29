@@ -311,6 +311,11 @@ export class Acquisition {
 		this.run.setBreakpoints(name, words);
 	}
 
+	/** Stop the sweep at a breakpoint only where its check holds; see `LiveRun.setChecks`. */
+	setChecks(name: string, checks: Float64Array): void {
+		this.run.setChecks(name, checks);
+	}
+
 	/** Stop the sweep after a microcontroller changes one of these; see `LiveRun.setWatches`. */
 	setWatches(name: string, watches: Uint32Array): void {
 		this.run.setWatches(name, watches);
