@@ -105,8 +105,8 @@ export function comparatorFlow({ output, lit, legs, heater }: ComparatorSensor):
 		// The first two are the way through it.
 		['VCC', -1, ':PWR'],
 		['GND', 1, ':PWR'],
-		['VCC', -1],
-		[output, 1],
+		['VCC', -1, ':pull'],
+		[output, 1, ':pull'],
 		[output, -1, ':q'],
 		['GND', 1, ':q'],
 		['VCC', -1, ':over'],

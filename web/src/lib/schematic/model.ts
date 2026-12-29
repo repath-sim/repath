@@ -4761,10 +4761,10 @@ export const partChoice = (kind: string): ParamDef | undefined =>
 	BY_KIND.get(kind)?.params.find((param) => param.choices?.some((choice) => choice.number));
 
 /** What a choice fills in besides itself, as picking a 1N5819 does. */
-export function presetOf(kind: string, params: Readonly<Record<string, number | string>>): Record<string, number> {
+export function presetOf(kind: string, params: Readonly<Record<string, number | string>>, was?: number | string): Record<string, number> {
 	if (kind === 'diode') return DIODE_PRESETS[String(params.model)] ?? {};
 	// An infrared one takes over three times an indicator's current; leaving it gives that back.
-	if (kind === 'led') return params.colour === INFRARED_LED.value ? { imax: INFRARED_RATED } : Number(params.imax) === INFRARED_RATED ? { imax: RATED } : {};
+	if (kind === 'led') return params.colour === INFRARED_LED.value ? { imax: INFRARED_RATED } : (was === undefined || was === INFRARED_LED.value) && Number(params.imax) === INFRARED_RATED ? { imax: RATED } : {};
 	if (kind === 'regulator') return REGULATOR_PRESETS[String(params.part)] ?? {};
 	if (Object.hasOwn(TRANSISTORS, kind)) return transistorPreset(kind, String(params.part));
 	return {};

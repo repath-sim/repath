@@ -91,6 +91,9 @@ function ds18b20(part: Netlisting): void {
 registerNetlist(DS18B20_KIND, ds18b20);
 
 // The ten boards with an LM393: see `../comparator-sensors.ts`.
+/** A source of 0 V between a module's VCC pin and the rest of it: its current is the module's. */
+const supplyMeter = (name: string, plus: string, minus: string) => ({ type: 'voltage_source', name, plus, minus, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 });
+
 function comparatorModule(part: Netlisting): void {
 	const { instance, name, schematic, connectivity, components, warnings, analogOf } = part;
 	const sensor = COMPARATOR_SENSORS[instance.kind];
@@ -100,7 +103,9 @@ function comparatorModule(part: Netlisting): void {
 		warnings.push(later('{name} is not powered: {reason} Its output is not driven.', { name, reason: unpowered }));
 		return;
 	}
-	const [vcc, gnd, out] = ['VCC', 'GND', sensor.output].map((pin) => analogOf(instance, pin));
+	const [supply, gnd, out] = ['VCC', 'GND', sensor.output].map((pin) => analogOf(instance, pin));
+	// Behind a source of 0 V, which reads all the board takes from its supply.
+	const vcc = `${name}__vcc`;
 	const [sensed, trim] = [sensor.legs.includes('AO') ? analogOf(instance, 'AO') : `${name}__sensed`, `${name}__trim`];
 	const value = num(instance, sensor.key, 0);
 	const contact = sensor.input === 'closes' || sensor.input === 'opens';
@@ -113,7 +118,8 @@ function comparatorModule(part: Netlisting): void {
 	// The transistor is on while the first of these is over the second.
 	const [plus, minus] = sensor.released === 'above' ? [trim, sensed] : [sensed, trim];
 	components.push(
-		{ type: 'resistor', name, a: vcc, b: out, resistance: COMPARATOR.pull },
+		supplyMeter(name, supply, vcc),
+		{ type: 'resistor', name: `${name}:pull`, a: vcc, b: out, resistance: COMPARATOR.pull },
 		{ type: 'switch', name: `${name}:q`, a: out, b: gnd, control_plus: plus, control_minus: minus, model: { v_on: hysteresis, v_off: -hysteresis, r_on, r_off, latch: true } },
 		{ type: 'resistor', name: `${name}:over`, a: vcc, b: sensed, resistance: over },
 		{ type: 'resistor', name: `${name}:under`, a: sensed, b: gnd, resistance: under },
@@ -153,13 +159,15 @@ function waterSensor(part: Netlisting): void {
 	const { instance, name, components, analogOf } = part;
 	const supply = supplied(part);
 	if (!supply) return;
-	const [vcc, gnd] = supply;
+	const [pin, gnd] = supply;
+	const vcc = `${name}__vcc`;
 	const out = analogOf(instance, 'S');
 	const share = WATER_SENSOR.full * Math.min(Math.max(num(instance, 'wetness', 0), 0), 1);
 	// Over the resistor to ground, one that leaves that share on S.
 	const over = share > 0 ? (WATER_SENSOR.low * (1 - share)) / share : 1e9;
 	components.push(
-		{ type: 'resistor', name, a: vcc, b: out, resistance: over },
+		supplyMeter(name, pin, vcc),
+		{ type: 'resistor', name: `${name}:over`, a: vcc, b: out, resistance: over },
 		{ type: 'resistor', name: `${name}:low`, a: out, b: gnd, resistance: WATER_SENSOR.low },
 		{ type: 'resistor', name: `${name}:PWR`, a: vcc, b: gnd, resistance: PAD_LED }
 	);
@@ -169,12 +177,14 @@ function touchSensor(part: Netlisting): void {
 	const { instance, name, components, analogOf } = part;
 	const supply = supplied(part);
 	if (!supply) return;
-	const [vcc, gnd] = supply;
+	const [pin, gnd] = supply;
+	const vcc = `${name}__vcc`;
 	const out = analogOf(instance, 'IO');
 	const touched = num(instance, 'touched', 0) >= CONTACT_AT;
 	const { on, off } = TOUCH_SENSOR;
 	components.push(
-		{ type: 'resistor', name, a: vcc, b: out, resistance: touched ? on : off },
+		supplyMeter(name, pin, vcc),
+		{ type: 'resistor', name: `${name}:high`, a: vcc, b: out, resistance: touched ? on : off },
 		{ type: 'resistor', name: `${name}:low`, a: out, b: gnd, resistance: touched ? off : on },
 		{ type: 'resistor', name: `${name}:OUT`, a: out, b: gnd, resistance: PAD_LED }
 	);

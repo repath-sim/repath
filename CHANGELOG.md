@@ -93,6 +93,21 @@ round, or over its rating, with little to hold the current back, and it opens at
 the top and says which of the two it was.
 ([#305](https://github.com/repath-sim/repath/pull/305))
 
+### 29 December 2026 — Nothing is drawn under a drawing on its way
+
+While a saved drawing, a link or a file is still loading its parts, the sheet
+waits and says so: what you drew in that time was replaced. If the parts do not
+come, **Try again** asks for them, and your saved work stays as it was.
+([#330](https://github.com/repath-sim/repath/pull/330))
+
+### 29 December 2026 — A quick second press is not lost
+
+On the project's page, a press of S1 that came as the last one was let go was
+shown as pressed and not counted, and a click on the 3D board that was over at
+once did nothing. A switch worked before the run had moved, in the app or by that
+page for a reader who asked for no motion, was left the wrong way round.
+([#327](https://github.com/repath-sim/repath/pull/327))
+
 ### 29 December 2026 — The last change before a reload is kept
 
 A change made just before a reload, or before the tab was closed, could be lost.

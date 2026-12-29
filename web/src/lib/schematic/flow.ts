@@ -66,7 +66,8 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	...HAND_FLOW,
 	resistor: [['a', -1], ['b', 1]],
 	capacitor: [['a', -1], ['b', 1]],
-	electrolytic: [['plus', -1], ['minus', 1]],
+	// The capacitor, and the two diodes that stand for its faults: backwards, and over its rating.
+	electrolytic: [['plus', -1], ['minus', 1], ['minus', -1, ':reverse'], ['plus', 1, ':reverse'], ['plus', -1, ':surge'], ['minus', 1, ':surge']],
 	bicolour: [['a', -1], ['b', 1]],
 	// Each diode drains its anode and feeds its cathode.
 	bridge: BRIDGE_DIODES.flatMap(([element, anode, cathode]): Array<[pin: string, sign: number, series?: string]> => [
@@ -178,29 +179,22 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	pmos: [['drain', -1], ['source', -1, ':s'], ['gate', -1, ':g']],
 	npn: [['collector', -1], ['emitter', -1, ':e'], ['base', -1, ':b']],
 	pnp: [['collector', -1], ['emitter', -1, ':e'], ['base', -1, ':b']],
-	// Its two transistors, the resistors and the diode, seen from the three legs.
+	// Its two transistors, the resistors and the diode, seen from the three legs. What the collector
+	// takes in all is read by a source of 0 V under the plain name, and the way through it goes first.
 	darlington: [
-		['collector', -1, ':q1'],
-		['collector', -1, ':q2'],
+		['collector', -1],
+		['emitter', -1, ':q2:e'],
 		['base', -1, ':q1:b'],
 		['base', -1, ':r1'],
-		['emitter', -1, ':q2:e'],
 		['emitter', 1, ':r2'],
-		['emitter', -1, ':d'],
-		['collector', 1, ':d'],
-		['collector', -1, ':dp'],
-		['emitter', 1, ':dp']
+		['emitter', -1, ':d']
 	],
 	darlingtonp: [
-		['collector', -1, ':q1'],
-		['collector', -1, ':q2'],
+		['collector', -1],
+		['emitter', -1, ':q2:e'],
 		['base', -1, ':q1:b'],
 		['base', -1, ':r1'],
-		['emitter', -1, ':q2:e'],
 		['emitter', 1, ':r2'],
-		['emitter', -1, ':d'],
-		['collector', 1, ':d'],
-		['collector', -1, ':dp'],
 		['emitter', 1, ':dp']
 	],
 	opamp: [['out', -1]],

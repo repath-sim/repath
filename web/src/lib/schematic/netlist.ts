@@ -84,7 +84,7 @@ import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
 import { ELECTROLYTIC_KIND, FAULT_CURRENT, FAULT_HEATING, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
-import { comparatorSensor } from './comparator-sensors';
+import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND } from './led-matrix';
 import type { Readout } from './readout';
@@ -660,6 +660,10 @@ const NO_DC_PATH = new Set([
 	OLED_KIND,
 	...HAND_KINDS,
 	DIP_KIND,
+	// The sensor boards are a load across their supply too.
+	...Object.keys(COMPARATOR_SENSORS),
+	WATER_KIND,
+	TOUCH_KIND,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
@@ -2551,16 +2555,21 @@ function compileFresh(
 				}
 				break;
 			}
-			case BRIDGE_KIND:
+			case BRIDGE_KIND: {
+				// What it gives at plus is read by a source of 0 V behind that leg.
+				const inner = `${name}__plus`;
+				const node = (pin: string) => (pin === 'plus' ? inner : analogOf(instance, pin));
 				for (const [element, anode, cathode] of BRIDGE_DIODES)
 					components.push({
 						type: 'diode',
 						name: `${name}:${element}`,
-						anode: analogOf(instance, anode),
-						cathode: analogOf(instance, cathode),
+						anode: node(anode),
+						cathode: node(cathode),
 						model: { ...DIODE_PRESETS.rectifier, bv: null, temp: 300.15 }
 					});
+				components.push({ type: 'voltage_source', name, plus: inner, minus: analogOf(instance, 'plus'), waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 });
 				break;
+			}
 			case 'diode':
 				components.push({
 					type: 'diode',
@@ -3213,15 +3222,18 @@ function compileFresh(
 				const pnp = instance.kind === 'darlingtonp';
 				const [base, collector, emitter] = ['base', 'collector', 'emitter'].map((pin) => analogOf(instance, pin));
 				const middle = `${name}__mid`;
+				// Behind a source of 0 V, which reads what the collector leg carries, the diode's share too.
+				const inner = `${name}__c`;
 				const stage = (n: number, from: string, to: string, bf: number, is: number) => ({
 					type: 'bjt',
 					name: `${name}:q${n}`,
-					collector,
+					collector: inner,
 					base: from,
 					emitter: to,
 					model: { polarity: pnp ? 'pnp' : 'npn', is, bf, br: 4, vaf: 100, cje: 1e-10, cjc: 1e-10, tf: 5e-8, temp: 300.15 }
 				});
 				components.push(
+					{ type: 'voltage_source', name, plus: collector, minus: inner, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
 					stage(1, base, middle, 50, 1e-13),
 					stage(2, middle, emitter, 60, 1e-12),
 					{ type: 'resistor', name: `${name}:r1`, a: base, b: middle, resistance: 8e3 },
@@ -3230,8 +3242,8 @@ function compileFresh(
 					{
 						type: 'diode',
 						name: `${name}:${pnp ? 'dp' : 'd'}`,
-						anode: pnp ? collector : emitter,
-						cathode: pnp ? emitter : collector,
+						anode: pnp ? inner : emitter,
+						cathode: pnp ? emitter : inner,
 						model: { ...DIODE_PRESETS.rectifier, bv: null, temp: 300.15 }
 					}
 				);

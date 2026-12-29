@@ -51,6 +51,7 @@ function insideOf(chip: ChipDef): Inside {
 		if (list) list.push(to);
 		else decides.set(from, [to]);
 	};
+	const required = new Set<string>();
 	const driven = new Set<string>();
 	for (const block of chip.blocks) {
 		if (block.kind === 'mcu') continue;
@@ -95,6 +96,8 @@ function insideOf(chip: ChipDef): Inside {
 			case 'coupler':
 				for (const input of [block.anode, block.cathode]) {
 					takes.add(input);
+					// The sheet's resistor across the two sides is no path for the LED.
+					required.add(input);
 					link(input, block.collector);
 					link(input, block.emitter);
 				}
@@ -109,7 +112,7 @@ function insideOf(chip: ChipDef): Inside {
 				for (const end of analogTerminals(block)) held.add(end);
 		}
 	}
-	for (const name of [...driven, ...held]) takes.delete(name);
+	for (const name of [...driven, ...held]) if (!required.has(name)) takes.delete(name);
 	const made = { decides, takes };
 	inside.set(chip, made);
 	return made;

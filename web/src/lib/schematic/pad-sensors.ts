@@ -38,15 +38,15 @@ export const PAD_FLOWS: Readonly<Record<string, Array<[pin: string, sign: number
 	[WATER_KIND]: [
 		['VCC', -1, ':PWR'],
 		['GND', 1, ':PWR'],
-		['VCC', -1],
-		['S', 1],
+		['VCC', -1, ':over'],
+		['S', 1, ':over'],
 		['S', -1, ':low'],
 		['GND', 1, ':low']
 	],
 	[TOUCH_KIND]: [
-		['VCC', -1],
+		['VCC', -1, ':high'],
 		['GND', 1, ':low'],
-		['IO', 1],
+		['IO', 1, ':high'],
 		['IO', -1, ':low'],
 		['IO', -1, ':OUT'],
 		['GND', 1, ':OUT']
