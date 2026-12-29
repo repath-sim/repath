@@ -31,13 +31,15 @@ export interface Remote {
 	keys: ReadonlyArray<readonly [key: string, print: string, command: number]>;
 	body: Rect;
 	keyRadius: number;
+	/** How large a key is drawn on the drawing: over its size, for its name. */
+	ring: number;
 	keyAt: (index: number) => Vec2;
 	/** How a receiver's output transistor goes over a run: 0 off and 1 on. */
 	points: (presses: readonly Press[]) => Array<[number, number]>;
 }
 
 /** No keys and nothing sent, until the kit's code is in: a drawing with a remote on it has loaded it. */
-export let remote: Remote = { keys: [], body: { x: 0, y: 0, w: 0, h: 0 }, keyRadius: 0, keyAt: () => ({ x: 0, y: 0 }), points: () => [[0, 0]] };
+export let remote: Remote = { keys: [], body: { x: 0, y: 0, w: 0, h: 0 }, keyRadius: 0, ring: 0, keyAt: () => ({ x: 0, y: 0 }), points: () => [[0, 0]] };
 export const registerRemote = (code: Remote): void => void (remote = code);
 
 /** What a typed text comes to: the names of keys, with spaces or commas between. */

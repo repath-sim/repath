@@ -52,7 +52,9 @@ export function drawHandFace(painter: Painter, view: HandView, instance: Instanc
 				painter.rect({ x: x - KEY_SIDE / 2, y: y - KEY_SIDE / 2, w: KEY_SIDE, h: KEY_SIDE }, { color: touch, alpha: 0.5 }, line(touch, 2));
 			}
 		} else if (instance.kind === IR_REMOTE_KIND) {
-			for (const [i, [key]] of remote.keys.entries()) if (down(key)) painter.circle(remote.keyAt(i), remote.keyRadius, { color: touch, alpha: 0.5 }, line(touch, 2));
+			// On a board the keys are at their size, and `times` is given.
+			const radius = view.times === undefined ? remote.ring : remote.keyRadius;
+			for (const [i, [key]] of remote.keys.entries()) if (down(key)) painter.circle(remote.keyAt(i), radius, { color: touch, alpha: 0.5 }, line(touch, 2));
 		} else if (instance.kind === JOYSTICK_KIND) {
 			const at = stickAt(instance);
 			painter.circle(at, STICK.cap, down('sw') ? { color: touch, alpha: 0.5 } : undefined, line(ink, 1.5));
