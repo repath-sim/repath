@@ -30,6 +30,8 @@ export const BAUD_RATES: readonly number[] = [
 ];
 
 export const DEFAULT_BAUD = 9600;
+/** What the Pico SDK sets its UART stdio to. */
+export const PICO_BAUD = 115_200;
 
 /** The resistor between the converter's TX and D0 on an Uno. */
 export const USB_SERIAL_OHMS = 1e3;

@@ -94,8 +94,10 @@ function pico(part: Netlisting): void {
 	}
 
 	checkVolts(part);
+	// On a breadboard every pin is on a strip, so a net alone does not say a pin is used.
 	for (const leg of block.unmodelled ?? []) {
-		if (netsOf(leg)) warnings.push(later('{name}: {pin} does nothing here: it is not simulated.', { name, pin: leg }));
+		const on = part.connectivity.nets[part.connectivity.netOfPin.get(pinKey(instance.id, leg)) ?? -1];
+		if (on && on.pins.length > 1) warnings.push(later('{name}: {pin} does nothing here: it is not simulated.', { name, pin: leg }));
 	}
 	if (!program) {
 		warnings.push(noUf2(name));

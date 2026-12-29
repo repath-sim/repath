@@ -33,6 +33,7 @@
 	import {
 		BAUD_RATES,
 		DEFAULT_BAUD,
+		PICO_BAUD,
 		DEFAULT_LINE_ENDING,
 		LINE_ENDINGS,
 		baudMismatch,
@@ -151,7 +152,7 @@
 		port = to;
 		ports.set(instance.name, to);
 		const remembered = monitors.get(usbSerialName(instance.name, to));
-		baud = remembered?.baud ?? DEFAULT_BAUD;
+		baud = remembered?.baud ?? (pico ? PICO_BAUD : DEFAULT_BAUD);
 		ending = remembered?.ending ?? DEFAULT_LINE_ENDING;
 	}
 	function choose(next: { baud?: number; ending?: LineEnding }) {
