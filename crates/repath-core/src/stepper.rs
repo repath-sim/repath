@@ -138,7 +138,7 @@ mod tests {
                     level = next;
                     flipped.then_some((i + 1) as f64 * 1e-3)
                 })
-                .collect();
+                .collect::<Vec<_>>();
             let source = LogicSource::new(format!("S{coil}"), net, Logic::High).operated_at(flips);
             domain.add_device(Box::new(source));
         }
