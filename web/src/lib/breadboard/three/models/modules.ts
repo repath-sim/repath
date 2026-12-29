@@ -7,11 +7,14 @@
  */
 
 import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
-import { dht11Standing, lcdStanding, matrix1088Standing, relayStanding } from './kits';
+import { dht11Standing, lcdStanding, matrix1088Standing, relayStanding, remoteStanding, stepperShaft, stepperShaftStanding, stepperStanding, tm1637Standing } from './kits';
 import { LEDMATRIX_KIND } from '../../../schematic/led-matrix';
 import { COMPARATOR_SENSORS } from '../../../schematic/comparator-sensors';
 import { gasStanding, reedPieces, sensorStanding, touchMarks, touchStanding, waterStanding, wetPieces } from './sensors';
 import { TOUCH_KIND, WATER_KIND } from '../../../schematic/pad-sensors';
+import { TM1637_KIND } from '../../../schematic/tm1637';
+import { STEPPER_KIND } from '../../../schematic/stepper-motor';
+import { IR_REMOTE_KIND } from '../../../schematic/infrared';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../../../schematic/adapter';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
 import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, SUPPLY_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
@@ -165,6 +168,9 @@ function bladed(standing: Standing[], count: number): Standing[] {
 	return count === 0 ? standing : standing.map((thing) => (thing.name === 'reed' ? { ...thing, pieces: [...thing.pieces, ...reedPieces(false, count)] } : thing));
 }
 
+/** The shaft of a stepper motor turned so far, in the order its pieces stand. */
+export const stepperTurned = (degrees: number): Piece[] => stepperShaft(degrees);
+
 /** What stands on each kind of module. */
 export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = lazily<readonly Standing[]>({
 	...HAND_STANDING,
@@ -196,6 +202,9 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = la
 	[`${DHT_KIND}-DHT11`]: () => dht11Standing(),
 	[RELAY_MODULE_KIND]: () => relayStanding(),
 	[LEDMATRIX_KIND]: () => matrix1088Standing(),
+	[TM1637_KIND]: () => tm1637Standing(),
+	[STEPPER_KIND]: () => [...stepperStanding(), stepperShaftStanding()],
+	[IR_REMOTE_KIND]: () => remoteStanding(),
 	...Object.fromEntries(
 		Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, () => (head === 'gas' ? gasStanding(legs.length) : bladed(sensorStanding(head, legs.length), head === 'reed' ? legs.length : 0))])
 	),
