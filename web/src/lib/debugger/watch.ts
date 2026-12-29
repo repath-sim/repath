@@ -62,7 +62,8 @@ function scope({ mega, data, locals, globals }: Names): Scope<Thing> {
 				const { chars, parts, address } = of.variable;
 				if (chars && at >= 0 && at < chars.length) {
 					const byte = { name: '', type: 'char', state: 'value', text: String((chars[at] << 24) >> 24), parts: [] } as const;
-					return { variable: { ...byte, parts: [], number: (chars[at] << 24) >> 24, address: address === undefined ? undefined : address + at, size: 1 } };
+					const place = { address: address === undefined ? undefined : address + at, size: 1, fixed: of.variable.fixed };
+					return { variable: { ...byte, parts: [], number: (chars[at] << 24) >> 24, signed: true, ...place } };
 				}
 				const part = parts.find((p) => p.name === `[${at}]`);
 				if (part) return { variable: part };
@@ -106,6 +107,53 @@ export function look(text: string, names: Names): Variable {
 
 /** Whether a condition is true. Throws when it cannot be worked out. */
 export const holds = (text: string, names: Names): boolean => evaluate(parse(text), scope(names)).n !== 0;
+
+/** In the order of the engine's `Compare`. */
+const COMPARISONS = ['==', '!=', '<', '<=', '>', '>='];
+
+/** Whether what an expression names is at one place all through the run: no index is worked out. */
+const staysPut = (e: Expression): boolean =>
+	e.kind === 'name' || (e.kind === 'member' && staysPut(e.of)) || (e.kind === 'index' && e.at.kind === 'number' && staysPut(e.of));
+
+/** One side of a comparison as the engine takes it: a kind and two numbers. */
+function operand(e: Expression, known: Scope<Thing>, mega: boolean): number[] | null {
+	if (e.kind === 'number') return [0, e.value.n, 0];
+	if (e.kind === 'unary' && e.op === '-' && e.of.kind === 'number') return [0, -e.of.value.n, 0];
+	if (!staysPut(e)) return null;
+	const thing = thingOf(e, known);
+	if ('variable' in thing) {
+		const { state, number, float, signed, fixed, address, size } = thing.variable;
+		if (state !== 'value' || number === undefined || !fixed || address === undefined || !size || size > 4) return null;
+		return [float ? 3 : signed ? 2 : 1, address, size];
+	}
+	// The number of a bit, by its name.
+	if (!thing.at) return [0, thing.number, 0];
+	const [{ address, mask }, ...more] = thing.at;
+	if (more.length || !registers(mega).some((r) => r.address === address && /^(PIN|DDR|PORT)[A-L]$/.test(r.name))) return null;
+	return mask === 0xff ? [1, address, 1] : [4, address, Math.log2(mask)];
+}
+
+/**
+ * A condition the engine can look at itself, as the numbers it takes: a comparison,
+ * or one thing that is to be true or false, of numbers, pins, port registers and
+ * variables that stay where they are. Null for any other.
+ */
+export function simple(text: string, names: Names): number[] | null {
+	const e = parse(text);
+	const known = scope(names);
+	let sides: [Expression, Expression];
+	let compare = COMPARISONS.indexOf('!=');
+	const zero: Expression = { kind: 'number', value: { n: 0, float: false } };
+	if (e.kind === 'binary' && COMPARISONS.includes(e.op)) {
+		sides = [e.left, e.right];
+		compare = COMPARISONS.indexOf(e.op);
+	} else if (e.kind === 'unary' && e.op === '!') {
+		sides = [e.of, zero];
+		compare = COMPARISONS.indexOf('==');
+	} else sides = [e, zero];
+	const [left, right] = sides.map((side) => operand(side, known, names.mega));
+	return left && right ? [compare, ...left, ...right] : null;
+}
 
 /** The bytes to stop on for a watch. Throws for what the run cannot stop on. */
 export function target(text: string, names: Names): Watched[] {

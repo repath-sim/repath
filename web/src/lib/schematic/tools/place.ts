@@ -11,7 +11,7 @@ import { snapPoint, type Painter, type Tool, type ToolContext, type Vec2 } from 
 import { recentParts } from '$lib/parts/recent.svelte';
 import { app } from '$lib/state.svelte';
 import { currentTheme, symbolPaths } from '../draw';
-import { definitionOf, rotatePoint, type Rotation } from '../model';
+import { definitionOf, entryKey, newParams, rotatePoint, type Rotation } from '../model';
 
 /**
  * Orientation carried between placements.
@@ -23,12 +23,12 @@ import { definitionOf, rotatePoint, type Rotation } from '../model';
  */
 let stickyRotation: Rotation = 0;
 
-export function createPlaceTool(kind: string): Tool {
+export function createPlaceTool(kind: string, part?: string): Tool {
 	let at: Vec2 | null = null;
 	let rotation: Rotation = stickyRotation;
 
 	return {
-		name: `place:${kind}`,
+		name: `place:${entryKey({ kind, part })}`,
 		cursor: 'crosshair',
 
 		activate() {
@@ -55,8 +55,8 @@ export function createPlaceTool(kind: string): Tool {
 			}
 			if (pointer.button !== 0) return;
 			const where = snapPoint(pointer.world, ctx.gridSize);
-			app.place(kind, where.x, where.y, rotation);
-			recentParts.remember(kind);
+			app.place(kind, where.x, where.y, rotation, part);
+			recentParts.remember(entryKey({ kind, part }));
 			at = where;
 			// Back to the cursor, because one part is what was asked for. Staying
 			// armed meant dismissing the tool after every single component, which is
@@ -89,7 +89,8 @@ export function createPlaceTool(kind: string): Tool {
 		drawOverlay(painter: Painter) {
 			if (!at) return;
 			const theme = currentTheme();
-			const paths = symbolPaths(kind, {}, rotation);
+			// A zener or a Schottky is drawn as one, in the hand as on the drawing.
+			const paths = symbolPaths(kind, part === undefined ? {} : newParams(kind, part), rotation);
 
 			painter.transformed(at, rotation, () => {
 				painter.strokePath(paths.stroke, { color: theme.accent, width: 2, alpha: 0.75 });

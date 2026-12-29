@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::avr::{Mcu, Snapshot, Step, Watchpoint};
+use crate::avr::{Check, Mcu, Snapshot, Step, Watchpoint};
 use crate::bridge::{AdcBridge, DacBridge, LogicFamily};
 use crate::complex::{C64, ComplexSystem};
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
@@ -643,6 +643,12 @@ impl Circuit {
     /// ones it had. Returns whether there is such a microcontroller.
     pub fn set_breakpoints(&mut self, name: &str, words: Vec<u32>) -> bool {
         self.debug(name, |mcu, ctx| mcu.set_breakpoints(ctx, words))
+    }
+
+    /// Have a microcontroller stop at a breakpoint with a check only where it
+    /// holds. Returns whether there is such a microcontroller.
+    pub fn set_checks(&mut self, name: &str, checks: Vec<Check>) -> bool {
+        self.debug(name, |mcu, ctx| mcu.set_checks(ctx, checks))
     }
 
     /// Stop a microcontroller after an instruction that changes one of

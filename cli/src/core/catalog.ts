@@ -5,16 +5,14 @@
 import { entryRefusal } from '$lib/entry';
 import { searchParts, BUILT_IN } from '$lib/parts/library';
 import {
-	DIODE_PRESETS,
-	TRANSISTORS,
-	transistorPreset,
-	REGULATOR_PRESETS,
 	chipOf,
 	defaultParams,
 	definitionFor,
 	definitionOf,
 	isAdvanced,
 	isKnownKind,
+	partChoice,
+	presetOf,
 	validateParam,
 	type ParamDef
 } from '$lib/schematic/model';
@@ -42,14 +40,22 @@ export interface PartSummary {
 	description: string;
 }
 
+/** What a part found by its number is written as, over its type: `{"part":"BC547"}`. */
+const written = (entry: (typeof PARTS)[number]): string => JSON.stringify({ [partChoice(entry.kind)!.key]: entry.part });
+
+// In the description, not a field of its own: the tool list every agent pays for has no room for one.
+const summary = (entry: (typeof PARTS)[number]): PartSummary => ({
+	type: entry.kind,
+	name: entry.label,
+	description: entry.part ? `${entry.description}. Set params ${written(entry)}.` : entry.description
+});
+
 /** Part types that fit a query, best first, from `offset` on, and how many there are in all. */
 export function searchTypes(query: string, limit: number, offset = 0): { parts: PartSummary[]; total: number; loose?: true } {
 	const all = searchParts(PARTS, query);
 	const found = all.length > 0 ? all : anyOf(query);
 	return {
-		parts: found
-			.slice(offset, offset + limit)
-			.map((entry) => ({ type: entry.kind, name: entry.label, description: entry.description })),
+		parts: found.slice(offset, offset + limit).map(summary),
 		total: found.length,
 		...(all.length === 0 && found.length > 0 ? { loose: true as const } : {})
 	};
@@ -93,7 +99,19 @@ export function resolveType(text: string, at: string, faults: Fault[]): string |
 	// A block or an imported part of the circuit at hand.
 	if (isKnownKind(text) && !BUILT_IN.some((entry) => entry.kind === text)) return text;
 
-	const similar = searchParts(PARTS, text).slice(0, 5).map((entry) => entry.kind);
+	const hits = searchParts(PARTS, text);
+	// A part's number is not a type: say which type it is, and how to make it that part.
+	const numbered = hits.find((entry) => entry.part && [entry.label, ...(entry.aliases ?? [])].some((name) => name.toLowerCase() === folded));
+	if (numbered) {
+		faults.push({
+			code: 'unknown_type',
+			at,
+			message: `There is no part type ${quoted(text)}. Use type ${numbered.kind} with params ${written(numbered)}.`,
+			did_you_mean: numbered.kind
+		});
+		return null;
+	}
+	const similar = [...new Set(hits.map((entry) => entry.kind))].slice(0, 5);
 	// What the words find says more than how they are spelt: a transistor is not a resistor.
 	const near =
 		similar.length === 1
@@ -120,14 +138,6 @@ export function unitOf(kind: string, param: ParamDef): string {
 
 /** The parameters of a type somebody can set by hand. */
 export const settable = (kind: string): ParamDef[] => definitionOf(kind).params.filter((param) => !param.hidden);
-
-/** What a choice fills in besides itself, as picking a 1N5819 does in the inspector. */
-export function presetOf(kind: string, params: Params): Params {
-	if (kind === 'diode') return DIODE_PRESETS[String(params.model)] ?? {};
-	if (kind === 'regulator') return REGULATOR_PRESETS[String(params.part)] ?? {};
-	if (Object.hasOwn(TRANSISTORS, kind)) return transistorPreset(kind, String(params.part));
-	return {};
-}
 
 /** What a type's parameters are until they are set, given the choices already made. */
 export function startingParams(kind: string, given: Params = {}): Params {

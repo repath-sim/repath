@@ -34,9 +34,9 @@ export class BoardRun {
 			const run = app.result;
 			const breadboard = app.breadboard;
 			if (!run || !board || !breadboard) return null;
-			const { connectivity, names, portFlow, netlist } = board.compiled;
+			const { connectivity, names, portFlow } = board.compiled;
 			const paths = boardPaths(layTable(app.schematic, breadboard), app.schematic, breadboard, board.compiled, run.elementNames);
-			const context = prepareFlow(board.lowered.schematic, connectivity, names, run, family, portFlow, netlist);
+			const context = prepareFlow(board.lowered.schematic, connectivity, names, run, family, portFlow);
 			// The dots go along the board's own jumpers and legs, not along a drawing's wires.
 			return { paths, context: { ...context, runs: paths.runs } };
 		});

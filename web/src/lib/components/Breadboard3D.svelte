@@ -37,7 +37,7 @@
 	import { pieceTriangles, SKIN, type Piece } from '$lib/breadboard/three/pieces';
 	import { boardScene, sceneTriangles } from '$lib/breadboard/three/scene';
 	import { BOARD_TOP, socketTop, surfaceHeight, toScene, toTable } from '$lib/breadboard/three/space';
-	import type { Point } from '$lib/schematic/model';
+	import { entryKey, type Point } from '$lib/schematic/model';
 	import { Stage } from '$lib/breadboard/three/stage';
 	import { DRAWER_QUERY } from '$lib/drawers';
 	import { readTheme, type Theme } from '$lib/schematic/draw';
@@ -207,9 +207,10 @@
 	const boardTool = createBoardTool(source);
 	// Built once per kind and kept, as on the flat board: a tool holds the turn it was given.
 	const placeTools = new Map<string, BoardTool>();
-	function placeTool(kind: string): BoardTool {
-		let tool = placeTools.get(kind);
-		if (!tool) placeTools.set(kind, (tool = createBoardPlaceTool(kind, source)));
+	function placeTool(kind: string, part?: string): BoardTool {
+		const key = entryKey({ kind, part });
+		let tool = placeTools.get(key);
+		if (!tool) placeTools.set(key, (tool = createBoardPlaceTool(kind, source, part)));
 		return tool;
 	}
 
@@ -253,7 +254,7 @@
 			untrack(() => (app.tool = { mode: 'select' }));
 			return;
 		}
-		untrack(() => active.setTool(tool.mode === 'place' ? placeTool(tool.kind) : boardTool));
+		untrack(() => active.setTool(tool.mode === 'place' ? placeTool(tool.kind, tool.part) : boardTool));
 	});
 
 	// Another circuit, by undo or anything else, has other nets: the hovered one is of the old.
