@@ -417,6 +417,12 @@ because each step is what makes the next one worth having:
       and the can of the SW-420 is measured off a picture. The TCRT5000 of the line
       sensor is under its board and looks down: it is drawn on top, to be seen.
       What is under the board of the gas sensor is not drawn.
+- [ ] The Raspberry Pi Pico is drawn, flat and in 3D (`board-pico.ts`,
+      `models/pico.ts`), and is in no list until its chip is. Its sizes are from
+      figures 2 to 4 of Raspberry Pi's datasheet; the heights of what is on it are
+      those such packages have, for the figure gives none. It is 1.6 mm thick, as
+      every board here, and not 1 mm. The half holes at its edge are not cut. Its
+      pin names are on top, to be read: the real board has them underneath.
 - [ ] The names of the pins of the other modules are too small to read in the
       flat view until it is zoomed in. The sensors have theirs larger
       (`largeNames` in `modules.ts`): give it to the others where there is room.

@@ -22,12 +22,13 @@ import { JACK_DEPTH, MM, PCB_TOP, SOCKET_TOP } from '../space';
 import { SHADOW_MARGIN } from './board';
 import { MEGA_STANDING } from './mega';
 import { NANO_STANDING } from './nano';
+import { PICO_STANDING } from './pico';
 import type { LegPoint } from './legs';
 import type { Standing } from './soldered';
 import { UNO_STANDING } from './uno';
 
 /** What stands on each kind of board, by the chip's id. */
-const STANDING: Readonly<Record<string, readonly Standing[]>> = { ArduinoUno: UNO_STANDING, ArduinoNano: NANO_STANDING, ArduinoMega: MEGA_STANDING };
+const STANDING: Readonly<Record<string, readonly Standing[]>> = { ArduinoUno: UNO_STANDING, ArduinoNano: NANO_STANDING, ArduinoMega: MEGA_STANDING, RaspberryPiPico: PICO_STANDING };
 
 /** What stands on a board of this kind, besides its headers. */
 export function standingOn(kind: string): readonly Standing[] {
@@ -283,7 +284,7 @@ function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 			},
 			at: { position: [0, 0, 0] },
 			material: 'print',
-			colour: module?.colour ?? BOARD_COLOURS.pcb
+			colour: module?.colour ?? shape.colour ?? BOARD_COLOURS.pcb
 		});
 	}
 	for (const thing of standingOn(lookOf(instance))) for (const piece of thing.pieces) pieces.push(moved(piece, [0, PCB_TOP, 0]));
