@@ -29,9 +29,10 @@ import { CONTACT_AT, comparatorSensor } from '../../schematic/comparator-sensors
 import { TOUCH_KIND, WATER_KIND } from '../../schematic/pad-sensors';
 import { moduleOf } from '../modules';
 import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
-import { chipOf, type Schematic } from '../../schematic/model';
+import { PATTERN_KIND, TRACER_KIND } from '../../schematic/instruments';
+import { chipOf, type Instance, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
-import { WAVES, WAVE_SWEEP, facesOf, uprightOf, type LiveBoard } from '../draw';
+import { WAVES, WAVE_SWEEP, facesOf, uprightOf, type BreadboardView, type LiveBoard } from '../draw';
 import { SLIDES, TILT, atRest } from '../cases';
 import { BICOLOUR_KIND, BOARD_COLOURS, lampInk, lensLight } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
@@ -230,6 +231,39 @@ function soundWaves(pieces: readonly Piece[]): Piece[] {
 			colour: SOUND
 		}))
 	);
+}
+
+/** What is painted on the glass of a display or an instrument, or null with nothing to show. */
+function screenOn(item: SceneItem, instance: Instance, faces: ReturnType<typeof facesOf>): Screen | null {
+	const key = screenKey(faces, instance);
+	const glass = item.pieces.find((piece) => piece.role === 'screen');
+	if (key === null || glass?.shape !== 'box') return null;
+	const [width, height, depth] = glass.geometry.size;
+	const [x, y, z] = glass.at.position;
+	return {
+		id: instance.id,
+		at: [x, y + height / 2 + SKIN, z],
+		width,
+		depth,
+		over: SCREENS[instance.kind],
+		key: `${key}/${instance.params.colour ?? ''}`,
+		paint: (painter) => drawFace(painter, faces, uprightOf(instance))
+	};
+}
+
+/** The instruments whose glass is worth reading with no run: a pattern as it is edited, and curves, which take none. */
+const READ_AT_REST: ReadonlySet<string> = new Set([PATTERN_KIND, TRACER_KIND]);
+
+/** What a board shows while nothing runs, or null with nothing to show. */
+export function restLook({ schematic, scene }: Pick<LiveSource, 'schematic' | 'scene'>, curves?: BreadboardView['curves']): LiveLook | null {
+	const kinds = new Map(schematic.instances.filter(({ kind }) => READ_AT_REST.has(kind)).map((i) => [i.id, i] as const));
+	if (kinds.size === 0) return null;
+	const faces = facesOf(null, '', curves);
+	const screens = scene.items.flatMap((item) => {
+		const instance = item.kind === 'holder' ? kinds.get(item.id) : undefined;
+		return (instance && screenOn(item, instance, faces)) ?? [];
+	});
+	return { pieces: new Map(), holes: new Map(), glows: [], screens, extras: [], lit: new Map() };
 }
 
 /** The run at one instant, as what the 3D board changes to show it. */
@@ -486,21 +520,8 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 
 		if (item.kind === 'holder' && Object.hasOwn(SCREENS, instance.kind)) {
 			// Not gated on `showLight` either.
-			const faces = facesOf(live, '');
-			const key = screenKey(faces, instance);
-			const glass = item.pieces.find((piece) => piece.role === 'screen');
-			if (key === null || glass?.shape !== 'box') continue;
-			const [width, height, depth] = glass.geometry.size;
-			const [x, y, z] = glass.at.position;
-			look.screens.push({
-				id: instance.id,
-				at: [x, y + height / 2 + SKIN, z],
-				width,
-				depth,
-				over: SCREENS[instance.kind],
-				key: `${key}/${instance.params.colour ?? ''}`,
-				paint: (painter) => drawFace(painter, faces, uprightOf(instance))
-			});
+			const screen = screenOn(item, instance, facesOf(live, ''));
+			if (screen) look.screens.push(screen);
 			continue;
 		}
 

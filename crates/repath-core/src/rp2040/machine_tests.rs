@@ -2,7 +2,7 @@
 //! manual: pins, interrupts, SysTick, the waits, and a copy going its own way.
 
 use super::asm::*;
-use super::memory::{Bus, FLASH_BASE, SRAM_BASE, SRAM_SIZE};
+use super::memory::{Bus, BusFault, FLASH_BASE, SRAM_BASE, SRAM_SIZE};
 use super::{Machine, Pins, Stop};
 
 const CODE: u32 = FLASH_BASE + 0x200;
@@ -416,4 +416,38 @@ fn a_pin_nothing_drives_reads_as_its_pad_pulls_it() {
         machine.set_floating_inputs(0, 1 << 2);
         assert_eq!(level(&mut machine), high);
     }
+}
+
+/// What TinyUSB's `rp2040_usb_init` does, with no computer on the port.
+#[test]
+fn a_program_that_sets_up_usb_carries_on_with_no_computer_on_the_port() {
+    const REGISTERS: u32 = 0x5011_0000;
+    const PACKETS: u32 = 0x5010_0000;
+    const SET: u32 = 0x2000;
+    let mut machine = boot(&[b(-2)], &[]);
+    for at in (0..0x9C).step_by(4) {
+        write(&mut machine, REGISTERS + at, 0);
+    }
+    for at in (0..0x1000).step_by(4) {
+        write(&mut machine, PACKETS + at, 0);
+    }
+    machine.chip.write8(PACKETS + 0x101, 7).unwrap();
+    assert_eq!(machine.chip.read16(PACKETS + 0x100), Ok(0x0700));
+    assert_eq!(machine.chip.write8(PACKETS + 0x1000, 0), Err(BusFault));
+    // A copy taken before a write keeps what it had.
+    let before = machine.clone();
+    write(&mut machine, PACKETS + 0x100, 1);
+    assert_eq!(read(&mut before.clone(), PACKETS + 0x100), 0x0700);
+
+    // Powering the port down is not using it.
+    write(&mut machine, REGISTERS + 0x4C, 1 << 18);
+    write(&mut machine, REGISTERS + SET + 0x4C, 1 << 16);
+    assert_eq!(read(&mut machine, REGISTERS + 0x4C), 1 << 18 | 1 << 16);
+    assert_eq!(machine.usb_since(), None);
+    write(&mut machine, REGISTERS + 0x40, 1);
+    assert_eq!(machine.usb_since(), Some(machine.cycle()));
+    // Nothing is connected: no status and no interrupt.
+    write(&mut machine, REGISTERS + 0x50, u32::MAX);
+    assert_eq!(read(&mut machine, REGISTERS + 0x50), 0);
+    assert_eq!(read(&mut machine, REGISTERS + 0x98), 0);
 }

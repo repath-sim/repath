@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::adapter::{BusAdapter, Request};
-use crate::avr::{Check, Mcu, Snapshot, Step, Watchpoint};
+use crate::avr::{Check, LoosePins, Mcu, Snapshot, Step, Watchpoint};
 use crate::bridge::{AdcBridge, DacBridge, LogicFamily};
 use crate::complex::{C64, ComplexSystem};
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
@@ -725,6 +725,11 @@ impl Circuit {
         for name in names {
             self.set_step(&name, None);
         }
+    }
+
+    /// See [`Mcu::take_loose_pins`]; `None` if there is no such microcontroller.
+    pub fn take_loose_pins(&mut self, name: &str) -> Option<LoosePins> {
+        self.digital.device_mut::<Mcu>(name).map(Mcu::take_loose_pins)
     }
 
     fn debug(&mut self, name: &str, act: impl FnOnce(&mut Mcu, &mut EvalCtx)) -> bool {

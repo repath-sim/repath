@@ -30,8 +30,9 @@ import { sampleIndexAt } from './schematic/flow';
 import { tm1637Part } from './schematic/tm1637';
 import { STEPPER_STARTS_AT, STEPPER_TURNS_AT, stepperPart, type StepperFrame } from './schematic/stepper-motor';
 import { IR_RECEIVER_KIND, IR_REMOTE_KIND } from './schematic/infrared';
-import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
-import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, infraredPoints, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
+import { contactControlFrom, inRun, isClosedAt, isHighAt, keptOperations } from './schematic/contacts';
+import { looseWarning, portKey } from './schematic/loose-pins';
+import { closedByHand, contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, infraredPoints, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
 import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading, type ShownCurves } from './meter';
@@ -122,6 +123,7 @@ import {
 	BLOCK_PORT_WIDTH,
 	BLOCK_PREFIX,
 	blockOf,
+	chipOf,
 	GRID,
 	entryKey,
 	keyParts,
@@ -141,6 +143,7 @@ import {
 	pointKey,
 	portFlow,
 	READS_ITS_FACE,
+	SINGLE_CONTACTS,
 	registerKind,
 	registerSubcircuits,
 	simplifyPath,
@@ -388,6 +391,8 @@ interface HistoryEntry {
 	 * costs nothing more.
 	 */
 	levels?: Array<string | undefined>;
+	/** The window before a step that widened it, by putting the first board on the drawing. */
+	window?: number;
 }
 
 /** What goes with a drawing besides its parts: what is watched and how it is run. */
@@ -450,6 +455,9 @@ const CLEAR_OUTSIDE = later('Clear that place outside the block first.');
  * starts with.
  */
 const DEFAULT_STOP_TIME = 5e-3;
+/** The window a board's program is watched in, as the examples have it: it plays at real time. */
+const BOARD_STOP_TIME = 4;
+const isBoard = (kind: string) => chipOf(kind)?.role === 'microcontrollers';
 
 /**
  * What a part nobody has operated answers with: one list, not a new one per
@@ -709,7 +717,7 @@ class AppState {
 	set decoder(next: DecodeSettings | null) {
 		this.decoding = next;
 		const tx = next?.protocol === 'uart' ? next.lines.tx : undefined;
-		if (tx?.startsWith('pin:') && !this.heard.has(tx.slice(4))) this.heard = new Set(this.heard).add(tx.slice(4));
+		if (tx?.startsWith('pin:')) this.listen(tx.slice(4));
 		// A run that has stopped is told now, with no frame to do it: its folded edges are put back.
 		if (next?.protocol && this.acquiring) {
 			this.acquiring.follow();
@@ -724,7 +732,30 @@ class AppState {
 	 * else on them. Kept when it closes, or closing it would start the run over.
 	 */
 	private heard = $state.raw<ReadonlySet<string>>(new Set());
+	/** Those that are to be heard from the next run on. */
+	private toHear = $state.raw<ReadonlySet<string>>(new Set());
+
+	private listen(pin: string): void {
+		if (this.heard.has(pin)) return;
+		// A run that has stopped is of the circuit as it was compiled: a pin
+		// driven now would make it another circuit, and put the run away.
+		if (this.acquiring && !this.acquiring.sweeping) this.toHear = new Set(this.toHear).add(pin);
+		else this.heard = new Set(this.heard).add(pin);
+	}
+
+	/** The pin a decoder takes that the run did not record, by name; else null. */
+	unrecorded(key: string | undefined): string | null {
+		if (!this.result || !key?.startsWith('pin:') || !this.toHear.has(key.slice(4))) return null;
+		// The drawing names a signal for every net; the run has only those something drives.
+		const signal = this.signalOfProbe(key);
+		if (signal !== undefined && this.result.netNames.includes(signal)) return null;
+		const cut = key.lastIndexOf(':');
+		const part = this.schematic.instances.find((instance) => instance.id === key.slice(4, cut));
+		return part ? `${part.name}.${key.slice(cut + 1)}` : null;
+	}
 	stopTime = $state(DEFAULT_STOP_TIME);
+	/** Whether the window is one the person chose, which nothing else then changes. */
+	private windowChosen = false;
 	/**
 	 * What the whole circuit is sitting at, in degrees Celsius.
 	 *
@@ -1558,6 +1589,20 @@ class AppState {
 		return beyondSupplies(connectivity, names, (node) => run.signals.get(`v(${node})`)).map(beyondWarning);
 	});
 
+	/**
+	 * The port pins that are inputs with no pull-up as the run has them, by
+	 * `pinKey`: with these, a chip's pin holds nothing, and its net may float.
+	 */
+	loosePins = $state.raw<ReadonlySet<string>>(new Set());
+	/** The nets such a pin is on that float at the instant the run has reached: the scope says so. */
+	looseNets = $state.raw<ReadonlySet<number>>(new Set());
+	/** What has been said of a floating pin a program reads, once a pin in a run. */
+	private looseReads = $state.raw<ReadonlyMap<string, string>>(new Map());
+	/** What the run under way was compiled from and to. */
+	private ran: { schematic: Schematic; compiled: CompileResult } | null = null;
+	/** The pins and contacts `looseNets` was last worked out from. */
+	private looseSeen = '';
+
 	/** The stepper motors a run stepped too fast, by name, with the rate of the first such step. */
 	private stalls = $state.raw<Readonly<Record<string, number>>>({});
 
@@ -1581,7 +1626,7 @@ class AppState {
 	warnings = $derived.by((): string[] => {
 		const own = this.compiled.warnings;
 		const all = this.depth > 0 ? [...own, ...railWarningsBeyond(own, this.circuit.warnings)] : own;
-		return [...unreplaced(all, this.boardMistakes), ...this.beyondWarnings, ...this.stallWarnings];
+		return [...unreplaced(all, this.boardMistakes), ...this.looseReads.values(), ...this.beyondWarnings, ...this.stallWarnings];
 	});
 
 	/** The board mistake whose entry is under the pointer, by its id: lit on the board. */
@@ -1953,6 +1998,7 @@ class AppState {
 		const now = this.snapshot(previous.around !== undefined);
 		const boards = this.boardPlaces();
 		if (previous.levels) now.levels = this.swapLevels(previous.levels);
+		this.swapWindow(previous, now);
 		this.future.push(now);
 		this.historyChanged();
 		this.schematic = adopt(JSON.parse(previous.document) as Schematic);
@@ -1974,6 +2020,7 @@ class AppState {
 		const now = this.snapshot(next.around !== undefined);
 		const boards = this.boardPlaces();
 		if (next.levels) now.levels = this.swapLevels(next.levels);
+		this.swapWindow(next, now);
 		this.past.push(now);
 		this.historyChanged();
 		this.historyBytes += entryBytes(now);
@@ -1983,6 +2030,29 @@ class AppState {
 		if (next.around) this.restoreAround(next.around);
 		this.takeInBoards(boards);
 		this.selection = this.stillPresent(next.selection);
+	}
+
+	private swapWindow(step: HistoryEntry, now: HistoryEntry): void {
+		if (step.window === undefined || this.windowChosen) return;
+		now.window = this.stopTime;
+		this.stopTime = step.window;
+	}
+
+	/** Whether parts of these kinds are the first boards this drawing gets. */
+	private firstBoards(kinds: readonly string[]): boolean {
+		return kinds.some(isBoard) && !this.whole.instances.some((part) => isBoard(part.kind));
+	}
+
+	/**
+	 * A board blinks and talks in seconds: in a window of milliseconds, which
+	 * plays hundreds of times slower than that, it looks dead. Written on the step
+	 * just taken, so that one undo takes both back.
+	 */
+	private widenForBoard(): void {
+		const step = this.past[this.past.length - 1];
+		if (!step || this.windowChosen || this.stopTime >= BOARD_STOP_TIME) return;
+		step.window = this.stopTime;
+		this.stopTime = BOARD_STOP_TIME;
 	}
 
 	// -- editing ----------------------------------------------------------
@@ -2002,6 +2072,7 @@ class AppState {
 		// this port.
 		const was = kind === 'port' && this.outside.length > 0 ? this.snapshot() : null;
 		const landedBefore = was ? this.landedNames() : null;
+		const board = this.firstBoards([kind]);
 		this.checkpoint();
 		const instance: Instance = {
 			id: freshId(),
@@ -2030,6 +2101,7 @@ class AppState {
 		}
 		// Written down once placed: a replay stops at a step that is refused.
 		this.trace.record({ op: 'place', kind: entryKey({ kind, part }), x, y, rotation });
+		if (board) this.widenForBoard();
 		this.selection = [instance.id];
 		return instance;
 	}
@@ -3431,7 +3503,9 @@ class AppState {
 			if (refused) return refused;
 		}
 		this.trace.record({ op: 'add', kind: entryKey({ kind, part }), ends: placement ? this.legTokens(look, placement) : [], rotation });
+		const board = this.firstBoards([kind]);
 		this.checkpoint();
+		if (board) this.widenForBoard();
 		this.schematic.instances.push(instance);
 		if (placement) breadboard.placements.push($state.snapshot(placement) as Placement);
 		this.selection = [instance.id];
@@ -5196,6 +5270,7 @@ class AppState {
 		const landedBefore = ports ? this.landedNames() : null;
 
 		const was = this.snapshot();
+		const board = this.firstBoards(instances.map((i) => i.kind));
 		this.checkpoint();
 		let joined: [string, string] | null = null;
 		let landed: LandedPin | null = null;
@@ -5209,6 +5284,7 @@ class AppState {
 				(docNamed && bridgedByPaste(docNamed, flatConnectivity(this.whole)));
 			landed = !joined && landedBefore ? this.newlyLanded(landedBefore) : null;
 			if (!joined && !landed) {
+				if (board) this.widenForBoard();
 				this.recordPaste(at);
 				return;
 			}
@@ -5267,7 +5343,9 @@ class AppState {
 			this.sayOnBoard(later('No free place for the copy. Add a board.'));
 			return;
 		}
+		const board = this.firstBoards(clipboard.instances.map((i) => i.kind));
 		this.checkpoint();
+		if (board) this.widenForBoard();
 		const reached = reachedDefinitions(
 			clipboard.instances.map((i) => i.kind),
 			{ instances: [], wires: [], blocks: [...(this.whole.blocks ?? []), ...(clipboard.blocks ?? [])] }
@@ -5599,6 +5677,7 @@ class AppState {
 			this.breadboard = example.breadboard?.(schematic) ?? null;
 			this.tidyWires();
 			this.stopTime = example.stopTime;
+			this.windowChosen = false;
 			this.exampleId = example.id;
 			// Each example arrives in whichever analysis actually shows it off — a
 			// resonant filter has nothing to say in the time domain.
@@ -5639,6 +5718,7 @@ class AppState {
 			// with the editor put back, rather than on every read from then on.
 			this.mustHoldTogether();
 			this.stopTime = circuit.stopTime;
+			this.windowChosen = false;
 			this.exampleId = '';
 			this.applySettings(circuit.settings);
 			this.selection = [];
@@ -5688,7 +5768,8 @@ class AppState {
 			install();
 			// Its lines are the pins of the circuit that is going.
 			this.decoder = null;
-		this.heard = new Set();
+			this.heard = new Set();
+			this.toHear = new Set();
 		} catch (cause) {
 			this.past = before.past;
 			this.future = before.future;
@@ -5850,8 +5931,9 @@ class AppState {
 		this.schematic = opened.schematic;
 		this.breadboard = opened.breadboard;
 		this.stopTime = opened.stopTime;
+		this.windowChosen = false;
 		this.exampleId = '';
-		this.applySettings(parsed.settings);
+		this.applySettings(opened.settings);
 		this.acResult = null;
 		this.dcResult = null;
 		this.noiseResult = null;
@@ -5953,6 +6035,7 @@ class AppState {
 		this.probes = doc.probes;
 		this.exampleId = editor?.exampleId ?? '';
 		this.stopTime = doc.stopTime;
+		this.windowChosen = false;
 		this.applySettings(doc.settings);
 		this.channels = editor?.channels ?? {};
 		this.selection = [];
@@ -6068,6 +6151,7 @@ class AppState {
 		if (!(seconds > 0) || seconds === this.stopTime) return;
 		this.trace.record({ op: 'stop', seconds });
 		this.stopTime = seconds;
+		this.windowChosen = true;
 		// The timebase is the one setting a run can follow without starting over:
 		// the sweep keeps going and the step ceiling tracks the screen from here.
 		// Restarting for it, as a netlist change does, made zooming the screen
@@ -6622,6 +6706,10 @@ class AppState {
 			await Promise.all([ensureEngine(), loadFamilies(), fetchParts(this.compiled.pending)]);
 			// A drawing with a Pico runs on an engine of its own.
 			await ensureEngine(this.compiled.netlist);
+			if (this.toHear.size > 0) {
+				this.heard = new Set([...this.heard, ...this.toHear]);
+				this.toHear = new Set();
+			}
 			const compiled = this.compiled;
 			if (!compiled.netlist) throw new Error(sentences(compiled.errors));
 			if (this.analysis === 'frequency') {
@@ -6697,6 +6785,7 @@ class AppState {
 				this.forgotten = new Map();
 				this.retunes = [];
 				this.liveNetlist = compiled.netlist;
+				this.ran = { schematic: this.depth === 0 ? this.schematic : this.wholeDrawing().level.schematic, compiled };
 				this.capture.average(compiled.meters, compiled.supplies);
 				const names = acquiring.capture;
 				this.capture.tallies = new Map(compiled.readouts.map((readout) => [readout.name, readout.start(names)]));
@@ -6784,6 +6873,7 @@ class AppState {
 		capture.tap(this.currentProbes.map(({ key, terms }) => ({ key, terms })));
 		this.result = capture.run();
 		this.readMcus(acquiring);
+		this.readLoose(acquiring);
 		this.readBuses(acquiring);
 		this.readDisplays(acquiring);
 		this.readBuzzers(acquiring);
@@ -6838,6 +6928,55 @@ class AppState {
 			const log = acquiring.transfers(name, this.busLogs[name]?.version ?? 0);
 			if (log) this.busLogs = { ...this.busLogs, [name]: log };
 		}
+	}
+
+	/**
+	 * Take each chip's pins that only the circuit holds, and say which of the
+	 * ones its program has read since the last frame nothing does.
+	 */
+	private readLoose(acquiring: Acquisition): void {
+		if (!this.ran?.compiled.mcus?.size) return;
+		const { schematic, compiled } = this.ran;
+		const loose = new Set<string>();
+		const reads: { key: string; device: string; port: string; analog: boolean }[] = [];
+		for (const device of this.ran.compiled.mcus.keys()) {
+			const pins = acquiring.loosePins(device);
+			if (!pins) continue;
+			for (const port of pins.loose) {
+				const key = portKey(compiled, device, port);
+				if (key !== null) loose.add(key);
+			}
+			for (const [ports, analog] of [[pins.read, false], [pins.converted, true]] as const) {
+				for (const port of ports) {
+					const key = portKey(compiled, device, port);
+					if (key !== null) reads.push({ key, device, port, analog });
+				}
+			}
+		}
+		const unsaid = reads.filter(({ key }) => !this.looseReads.has(key));
+		const changed = loose.size !== this.loosePins.size || [...loose].some((key) => !this.loosePins.has(key));
+		if (changed) this.loosePins = loose;
+
+		const time = this.result?.time.at(-1) ?? 0;
+		const closed = new Set(closedByHand(this.handsAt(time)));
+		for (const instance of schematic.instances) {
+			if (SINGLE_CONTACTS.has(instance.kind) && isClosedAt(instance, time, this.operationsOf(instance.id))) {
+				closed.add(instance.id);
+			}
+		}
+		for (const { key, device, port, analog } of unsaid) {
+			const warning = looseWarning(schematic, compiled, device, port, analog, closed, loose);
+			if (warning !== null && !this.looseReads.has(key)) {
+				this.looseReads = new Map(this.looseReads).set(key, warning);
+			}
+		}
+
+		const seen = `${[...loose].sort().join(',')}|${[...closed].sort().join(',')}`;
+		if (seen === this.looseSeen) return;
+		this.looseSeen = seen;
+		const floating = compiled.floatingAt(closed, loose);
+		const nets = [...loose].map((key) => compiled.connectivity.netOfPin.get(key));
+		this.looseNets = new Set(nets.filter((net): net is number => net !== undefined && floating.has(net)));
 	}
 
 	/**
@@ -7098,6 +7237,11 @@ class AppState {
 		this.liveNetlist = null;
 		this.mcuLogs = {};
 		this.mcuNames = [];
+		this.ran = null;
+		this.loosePins = new Set();
+		this.looseNets = new Set();
+		this.looseReads = new Map();
+		this.looseSeen = '';
 		this.busLogs = {};
 		this.busNames = [];
 		this.lcdNames = [];

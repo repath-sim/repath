@@ -1611,6 +1611,12 @@ impl DigitalDomain {
         self.devices.iter().find(|d| d.name() == name).map(|d| d.as_ref())
     }
 
+    /// The device called `name`, to ask it something that changes nothing it drives.
+    pub fn device_mut<T: DigitalDevice>(&mut self, name: &str) -> Option<&mut T> {
+        let device = self.devices.iter_mut().find(|d| d.name() == name)?;
+        device.as_mut().as_any_mut().downcast_mut::<T>()
+    }
+
     /// Every device, in the order they were added.
     pub fn devices(&self) -> impl Iterator<Item = &dyn DigitalDevice> {
         self.devices.iter().map(|d| d.as_ref())

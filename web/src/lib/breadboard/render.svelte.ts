@@ -10,6 +10,7 @@
 import { later } from '../i18n';
 import type { Component } from 'svelte';
 import { fetchFirst } from '../fetch-first';
+import { whenIdle } from '../when-idle';
 import { app } from '../state.svelte';
 import { FAMILIES, loadFamilies, missingFamilies } from './three/families';
 import { probeNote, webglProbe, type Probe } from './probe';
@@ -56,6 +57,19 @@ class Board3D {
 	/** Why 3D is not offered, or what to know before choosing it. */
 	get note(): string | null {
 		return probeNote(this.probe);
+	}
+
+	/**
+	 * For who chose 3D before: fetch it once the page is idle, so that a board
+	 * opens without waiting for it. Not on a connection that asks to save data.
+	 * Gives what cancels it.
+	 */
+	prepare(): () => void {
+		if (app.boardRender !== '3d') return () => {};
+		return whenIdle(() => {
+			if (this.probe === 'none') return;
+			Promise.all([fetchView('low'), loadFamilies(FAMILIES, 'low')]).catch(() => {});
+		});
 	}
 
 	/** Ask for the chunk, once, and for the models of the parts that are on the board. If it does not come, the board is shown flat, and says so; choosing 3D asks again. */

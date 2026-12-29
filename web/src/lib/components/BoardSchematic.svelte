@@ -270,7 +270,7 @@
 					servos: app.servoHistory,
 					meters: app.readings,
 					ink: theme!.symbol,
-					floating: new Set([...app.compiled.floatingAt(closed), ...flow.netUndriven]),
+					floating: new Set([...app.compiled.floatingAt(closed, app.loosePins), ...flow.netUndriven]),
 					selection: selectionSet,
 					selectionColour: theme!.selection
 				};

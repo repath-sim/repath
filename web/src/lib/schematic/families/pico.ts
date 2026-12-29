@@ -22,6 +22,8 @@ import { PICO_ID, PICO_LED, RASPBERRY_PI_PICO } from '../pico-chip';
 import { readPicoProgram, readUf2, toBase64 } from '../uf2';
 
 const PULL_OHMS = 65e3;
+/** What a pin puts in the way of what it drives. */
+const OUTPUT_OHMS = 50;
 /** A junction with next to no leakage: at 1 mA it drops 0.7 V, and reverse it passes a femtoamp. */
 const CLAMP = { is: 1e-15, n: 1, rs: 1, cj0: 0, tt: 0, bv: null, temp: 300.15 };
 /** The most and the least a pin takes, in volts. */
@@ -83,7 +85,19 @@ function pico(part: Netlisting): void {
 			const pin = program ? { input: line, output: line } : null;
 			if (pin) {
 				pins[port] = pin;
-				bridges.push({ direction: 'to_analog', name: `${name}:${port}_drive`, net: line, node, family: logic });
+				// Driven from the 3V3 leg through a switch, not by a bridge from 0 V: the
+				// LED's current is then drawn where the chip draws it.
+				const control = `${instance.id}_an_${port}_drive`;
+				bridges.push({ direction: 'to_analog', name: `${name}:${port}_drive`, net: line, node: control, family: logic });
+				components.push({
+					type: 'switch',
+					name: `${name}:${port}_on`,
+					a: supply,
+					b: node,
+					control_plus: control,
+					control_minus: 'gnd',
+					model: { v_on: 2.4, v_off: 1, r_on: OUTPUT_OHMS, r_off: 1e12 }
+				});
 			}
 			pad(port, node, pin);
 			continue;

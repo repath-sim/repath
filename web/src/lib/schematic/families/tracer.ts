@@ -23,11 +23,13 @@ registerScreen(TRACER_KIND, (painter: Painter, instance: Instance, reading) => {
 	const { x, y, w, h } = TRACER_SCREEN;
 	painter.rect(TRACER_SCREEN, { color: GLASS });
 	const plot = { x: x + 3, y: y + 3, w: w - 6, h: h - 12 };
+	// A stroke is told its width in pixels: as much wider as the glass is larger, and never finer than on the sheet.
+	const larger = Math.max(1, painter.viewport.scale);
 	for (let k = 0; k <= 4; k++) {
 		const at = plot.x + (k * plot.w) / 4;
 		const up = plot.y + (k * plot.h) / 4;
-		painter.line({ x: at, y: plot.y }, { x: at, y: plot.y + plot.h }, { color: GRID, width: 0.4 });
-		painter.line({ x: plot.x, y: up }, { x: plot.x + plot.w, y: up }, { color: GRID, width: 0.4 });
+		painter.line({ x: at, y: plot.y }, { x: at, y: plot.y + plot.h }, { color: GRID, width: 0.4 * larger });
+		painter.line({ x: plot.x, y: up }, { x: plot.x + plot.w, y: up }, { color: GRID, width: 0.4 * larger });
 	}
 	const line = { size: 5, color: GREEN, family: 'ui-monospace, Consolas, monospace', weight: '600', align: 'left' as const };
 	const foot = y + h - 4;
@@ -37,7 +39,7 @@ registerScreen(TRACER_KIND, (painter: Painter, instance: Instance, reading) => {
 		return;
 	}
 	const { lines, volts, amps } = curvePlot(family, plot);
-	for (const points of lines) painter.polyline(points, { color: GREEN, width: 0.7 });
+	for (const points of lines) painter.polyline(points, { color: GREEN, width: 0.7 * larger });
 	painter.print(formatWithUnit(amps, 'A'), { x: x + 3, y: foot }, line, w / 2 - 3);
 	painter.print(formatWithUnit(volts, 'V'), { x: x + w - 3, y: foot }, { ...line, align: 'right' }, w / 2 - 3);
 });
