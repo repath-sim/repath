@@ -554,8 +554,10 @@ impl Simulation {
     #[wasm_bindgen(js_name = takeLoosePins)]
     pub fn take_loose_pins(&mut self, name: &str) -> Result<String, JsError> {
         let pins = self.circuit.take_loose_pins(name);
-        serde_json::to_string(&pins.map(|p| serde_json::json!({ "loose": p.loose, "read": p.read, "converted": p.converted })))
-            .map_err(to_js_error)
+        serde_json::to_string(&pins.map(
+            |p| serde_json::json!({ "loose": p.loose, "read": p.read, "converted": p.converted }),
+        ))
+        .map_err(to_js_error)
     }
 
     /// Stop the run before each of these instructions of a microcontroller, given

@@ -641,7 +641,8 @@ impl<C: Chip> Device<C> {
         };
         let mut measured = Vec::new();
         for channel in (0..16).filter(|n| converted >> n & 1 != 0) {
-            let on = model.pins().find(|&pin| model.adc_channel(&model.pin_name(pin)) == Some(channel));
+            let on =
+                model.pins().find(|&pin| model.adc_channel(&model.pin_name(pin)) == Some(channel));
             match on.map(|pin| (pin, model.pin_name(pin))) {
                 Some((pin, name)) => {
                     if has(loose, pin) {
@@ -651,7 +652,11 @@ impl<C: Chip> Device<C> {
                 None => measured.push(format!("ADC{channel}")),
             }
         }
-        LoosePins { loose: among(loose).collect(), read: among(read).collect(), converted: measured }
+        LoosePins {
+            loose: among(loose).collect(),
+            read: among(read).collect(),
+            converted: measured,
+        }
     }
 
     /// Take over what the committed machine sent, what it used that is not
