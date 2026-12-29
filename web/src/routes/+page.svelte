@@ -209,11 +209,11 @@
 
 	/** Open what was left, with the sheet held until it has landed or will not: `release` lets go of it. */
 	async function start(store: DraftStore | null, families: Promise<unknown>, release: () => void) {
+		// A link followed while the rest is on its way is what gets opened.
+		const mine = ++asked;
 		const records: DraftRecord[] = store ? await store.all().catch(() => []) : [];
 		const hash = location.hash.length > 2 ? location.hash : '';
 		const choice = chooseStart(records, tabDraft(), hash);
-		// A link followed while the rest is on its way is what gets opened.
-		const mine = ++asked;
 		// An empty sheet has nothing on its way: it is drawn on at once.
 		if (choice.kind === 'empty') release();
 		// A circuit is opened with the logic families in; a run says so if they cannot be had.
