@@ -30,6 +30,12 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | BJT | A numbered transistor has no high-current roll-off (`IKF`), low-current leakage (`ISE`) or series resistances (`RB`, `RC`, `RE`) | Its gain is nearly flat from microamperes to amperes and its saturation voltage is under a data sheet's typical one, most of all at high current. The capacitances of the S8050 and S8550 are estimates: their sheets give none |
 | Electrolytic capacitor | How long it bears a voltage past its surge rating, or more than 1.5 V the wrong way, is chosen: it heats as one mass of 10 ms. No maker gives a figure | A real one may last far longer, or go sooner |
 | Sensor boards | What is sensed is a setting from 0 to 1, not light, sound or water with units of their own, and a sound is a level and not a wave. Sellers differ on which way the sound, Hall and reed boards switch: here they go high | A real board's threshold and polarity can be other |
+| Two-colour LED | It burns as one part: when one die goes, the whole LED is drawn burnt. A real one keeps the colour that did not burn | The other colour does not light after the burn |
+| TM1637 display | The current is steady and not scanned digit by digit, the keys are not read, and the least times of CLK and DIO are not checked. No maker's drawing was found for the board | A program that drives the two wires faster than the chip takes still works here |
+| Stepper motor | A step is taken at once if it is not too soon: up to 600 a second from a standstill and 1000 once turning, the sheet's idle in- and out-traction frequencies. Between the two, each step may come in no less than half the time of the one before, a rule the sheet does not give. The sheet says the motor does more than those figures, so a real one can manage more. No load holds it back. The gearbox is taken as 64 to 1, as the sheet says; the real one is 63.68 to 1. The coils have resistance and no inductance. A channel of the board's ULN2003 is a switch that drops 0.9 V at the coil's current, not two transistors: it drops as much at any current, switches at once, and has no clamp diode. Clockwise is as the maker's table gives it, which some tutorials state the other way round. No maker's drawing was found for where things are on the board | A sketch at the edge of those rates can turn a real motor and not this one. A loaded motor that would stall still turns here |
+| Infrared remote | Every receiver hears every remote: light, distance, aim and interference are not modelled, nor the receiver's delay. The remote sends NEC only, one address, and its codes are those of the "car MP3" remote. A key held for more than 10 s stops repeating | A sketch that depends on a weak or noisy signal works here |
+| 1088AS matrix | On its header, the columns and the rows R1 to R3 are where the data sheet has them (waveshare.com/w/upload/5/59/MATRIX.pdf, page 2). R4 to R8 (pins 12, 1, 7, 2 and 5) are from memory of the pinout in common use. No maker's drawing was found for the board | A real module may carry R4 to R8 on other pins |
+| Part drawings | The sensor boards have the size SunFounder gives and their parts placed by its pictures. The soil fork (60 by 20 mm) and the rain plate (54 by 40 mm) are the sizes shops list, and the can of the SW-420 is measured off a picture. The TCRT5000 is drawn on top, though it looks down from under the real board, and the underside of the gas board is not drawn. The distance between the legs of a capacitor 20 mm across or more is from memory | These drawings are not a mechanical reference |
 | MQ-2, water and touch | The MQ-2 does not warm up: it reads at once. Gas is a setting and not a concentration. The water board's S goes in a straight line with the level. The TTP223 answers at once, where a real one takes 60 to 220 ms | A sketch that waits for these still works; one that does not is not caught |
 | Numbered parts | No rating of a numbered transistor, MOSFET or regulator is checked: collector or drain current and voltage, package power, second breakdown, or the heat of a regulator. One pinout for each number: the P2N2222A, C-B-E, is not offered | A 2N3904 carries 5 A and nothing says so. An AMS1117 from 12 V at 800 mA runs for ever |
 | MOSFET | The IRF520 and IRLZ44N are fitted to typical curves at 25 °C with the level 1 law, and their output capacitance is the same 20 pF as a 2N7000's | Above threshold they are within about 20 %, and an IRLZ44N near 2.5 V carries more than its curve. A fast switching node rings higher and sooner than with the real 150 to 400 pF |
@@ -403,32 +409,6 @@ because each step is what makes the next one worth having:
       the multiplexers are still read off the supply once; the regulator has no thermal shutdown.
 - [x] Schmitt-trigger inputs (7414, 74132, 40106, 4093), as inputs read against
       two thresholds by the bridge rather than hysteresis in the gate.
-- [ ] The rest of an Arduino kit: stepper with its
-      ULN2003 board, infrared receiver and remote, TM1637. Their bodies are
-      drawn, flat and in 3D, at the size of their data sheets. *What is left:* the parts
-      themselves, which give each body its pins and its state. No maker's drawing
-      was found for the TM1637 board, nor for where things are on the ULN2003 one.
-- [ ] Optocouplers (4N35, PC817), TIP120, polarised electrolytic capacitors,
-      bridge rectifiers, the 1088AS matrix, the two-colour and the infrared LED,
-      ULN2803. What each needs to be seen is drawn, flat and in 3D, at the size
-      of its data sheet. *What is left:* the parts themselves. No maker's drawing
-      was found for the board that brings out the pins of the 1088AS, and the
-      distance between the legs of a capacitor 20 mm across or more is from
-      memory. Of the pins of the 1088AS, the columns C1 to C8 and the rows R1 to
-      R3 were read from its drawing (waveshare.com/w/upload/5/59/MATRIX.pdf, page
-      2). The rows R4 to R8 (pins 12, 1, 7, 2 and 5) are from memory of the pinout
-      in common use, and no drawing of them was read: check them before the part
-      is made.
-- [ ] The sensor modules of a kit: soil, rain, water level, flame, sound, Hall,
-      reed, line, obstacle, vibration, touch and gas. Their bodies are drawn, flat
-      and in 3D, with water, the blades of the reed switch, a touched pad and each
-      light as a run may set them (`sensors.ts`). *What is left:* the parts
-      themselves. The boards are the size SunFounder gives; where things are on
-      them is by its pictures, as no maker's drawing was found. The fork for soil
-      (60 by 20 mm) and the plate for rain (54 by 40 mm) are the size shops list,
-      and the can of the SW-420 is measured off a picture. The TCRT5000 of the line
-      sensor is under its board and looks down: it is drawn on top, to be seen.
-      What is under the board of the gas sensor is not drawn.
 - [ ] The names of the pins of the other modules are too small to read in the
       flat view until it is zoomed in. The sensors have theirs larger
       (`largeNames` in `modules.ts`): give it to the others where there is room.

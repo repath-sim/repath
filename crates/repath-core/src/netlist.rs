@@ -30,6 +30,8 @@ use crate::elements::{
 use crate::i2c::{self, LcdModule, Ssd1306, Target};
 use crate::servo::Servo;
 use crate::spi::Max7219;
+use crate::stepper::Stepper;
+use crate::tm1637::Tm1637;
 use crate::ultrasonic::Ultrasonic;
 use crate::ws2812::{self, Ws2812};
 
@@ -725,6 +727,20 @@ pub enum Device {
         #[serde(default)]
         dout: Option<String>,
     },
+    /// A TM1637 display driver on CLK and DIO. See `tm1637::Tm1637`: the
+    /// pull-ups of its module are among the components.
+    Tm1637 {
+        name: String,
+        clk: String,
+        /// DIO as the chip reads it, and as it pulls it low.
+        sense: String,
+        data: String,
+        /// The supply current among the components that is what it draws.
+        draws: String,
+    },
+    /// The rotor of a stepper motor on the four outputs that sink its coils.
+    /// See `stepper::Stepper`.
+    Stepper { name: String, coils: [String; 4], wake: String },
     /// A passive piezo buzzer's ear: the tones on the logic nets driving its
     /// legs. See `buzzer::Buzzer`; the disc's load is among the components.
     Buzzer {
@@ -896,6 +912,8 @@ impl Device {
             | Device::CharLcd { name, .. }
             | Device::I2cOled { name, .. }
             | Device::Max7219 { name, .. }
+            | Device::Tm1637 { name, .. }
+            | Device::Stepper { name, .. }
             | Device::Buzzer { name, .. }
             | Device::Servo { name, .. }
             | Device::Ultrasonic { name, .. }
@@ -1829,6 +1847,16 @@ impl Netlist {
                 let (din, clk, load) = (c.net(din), c.net(clk), c.net(load));
                 let dout = dout.as_ref().map(|n| c.net(n));
                 c.add_device(Box::new(Max7219::new(name, din, clk, load, dout)));
+            }
+            Device::Tm1637 { name, clk, sense, data, draws } => {
+                let (clk, sense, data) = (c.net(clk), c.net(sense), c.net(data));
+                let device = c.add_device(Box::new(Tm1637::new(name, clk, sense, data)));
+                drawn_by(c, name, (device, 0), draws)?;
+            }
+            Device::Stepper { name, coils, wake } => {
+                let coils = coils.each_ref().map(|net| c.net(net));
+                let wake = c.net(wake);
+                c.add_device(Box::new(Stepper::new(name, coils, wake)));
             }
             Device::Buzzer { name, plus, minus, oscillator } => {
                 let plus = plus.as_ref().map(|n| c.net(n));

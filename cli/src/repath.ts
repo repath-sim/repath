@@ -237,6 +237,7 @@ function table(answer: Answer): string {
 			if (of) lines.push(`  and ${of - transfers.length} more`);
 		}
 		for (const burned of answer.burned_out ?? []) line(`${burned.part} burned out`, { ...burned, part: undefined });
+		for (const motor of answer.missed_steps ?? []) line(`${motor.part} missed steps`, { ...motor, part: undefined });
 		if (answer.partial) lines.push(`Stopped at ${answer.simulated_s} s of ${answer.partial.wanted_s} s. ${answer.partial.reason}`);
 	}
 	for (const { signal, measure, passed, worst_case: worst, ...rest } of answer.limits?.results ?? []) {

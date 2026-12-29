@@ -9,6 +9,7 @@
 import { app } from '../../state.svelte';
 import { controlAt, ENCODER_KIND, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from '../hands';
 import { DIP_KIND, dipControlAt } from '../dip-switch';
+import { IR_REMOTE_KIND } from '../infrared';
 import type { Instance, Point } from '../model';
 
 /** Screen pixels from a stick's middle to its end. */
@@ -46,7 +47,8 @@ export function grasp(part: Instance, control: string | null, from: Point): Gras
 		app.pressButton(part.id, 'sw');
 		app.releaseButton();
 	};
-	if (part.kind === KEYPAD_KIND) {
+	// A key is down for as long as it is held: a keypad's, or a remote's.
+	if (part.kind === KEYPAD_KIND || part.kind === IR_REMOTE_KIND) {
 		app.pressButton(part.id, control);
 		return { move() {}, drop: () => app.releaseButton(), cancel: () => app.releaseButton(), cursor: 'pointer' };
 	}
