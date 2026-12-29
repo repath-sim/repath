@@ -64,6 +64,8 @@ export interface ShownCurves {
 	/** Another number for each trace. */
 	stamp: number;
 	traced: Traced;
+	/** What it was traced of: the netlist, and the tracer's own settings. */
+	of: { netlist: unknown; settings: string };
 }
 
 export type InstrumentReading = MeterReading | SupplyReading | ShownReadout | ShownCurves;
