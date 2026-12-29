@@ -1,6 +1,6 @@
 /** Programs in the microcontrollers of a circuit: a sketch, and the HEX file made from it. */
 
-import { DEFAULT_CLOCK, mcuFacts } from '$lib/schematic/chips-mcu';
+import { mcuFacts } from '$lib/schematic/chips-mcu';
 import { readFirmware } from '$lib/schematic/firmware';
 import { mcuBlock, type SketchTarget } from '$lib/schematic/chips';
 import { chipOf, type Instance } from '$lib/schematic/model';
@@ -33,7 +33,7 @@ export function chipToProgram({ parts }: Circuit, name?: string): { name: string
 	const chips = parts.filter(isProgrammable);
 	const names = chips.map((chip) => chip.name);
 	if (chips.length === 0) {
-		refuse({ code: 'no_chip', at: 'part', message: 'Nothing here runs a program. Add an ic:ArduinoUno, an ic:ArduinoNano, an ic:ArduinoMega or an ic:ATmega328P first.' });
+		refuse({ code: 'no_chip', at: 'part', message: 'Nothing here runs a program. Add an ic:ArduinoUno, an ic:ArduinoNano, an ic:ArduinoMega, an ic:ATmega328P or an ic:ATtiny85 first.' });
 	}
 	const chip = name === undefined && chips.length === 1 ? chips[0] : chips.find((other) => other.name === name);
 	if (!chip) {
@@ -46,7 +46,7 @@ export function chipToProgram({ parts }: Circuit, name?: string): { name: string
 		});
 	}
 	const def = chipOf(chip!.kind);
-	return { name: chip!.name, clock: Number(chip!.params.frequency ?? DEFAULT_CLOCK), target: def && mcuBlock(def)?.target };
+	return { name: chip!.name, clock: Number(chip!.params.frequency ?? mcuFacts(def).clock), target: def && mcuBlock(def)?.target };
 }
 
 /** Put a sketch in a chip as text only, for the app to compile. A program of an earlier one goes: it is not this. */

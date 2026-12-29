@@ -70,7 +70,7 @@
 	let listing = $state.raw<typeof import('./McuListing.svelte') | null>(null);
 	const disassembling = $derived(readable && (listing?.isOpen(instance.id) ?? false));
 	/** One compiled here is debugged from the sketch, by its lines. */
-	const compiled = $derived(facts.compiles && compiledHere(instance.id, text));
+	const compiled = $derived(facts.compiles && model !== 'attiny85' && compiledHere(instance.id, text));
 	let unstarted = $state(false);
 	$effect.pre(() => {
 		// One opened before, on this chip or another, is there when the panel comes back.
@@ -240,7 +240,7 @@
 		/>
 	{/if}
 	<p class={hint}>
-		{#if facts.compiles}
+		{#if facts.compiles && model !== 'attiny85'}
 			<Message
 				text={'Or compile the sketch above. Intel HEX, no bootloader. Arduino IDE: Sketch → Export Compiled Binary, the {extension} without “with_bootloader”.'}
 			>

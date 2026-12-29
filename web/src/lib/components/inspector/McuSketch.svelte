@@ -11,16 +11,17 @@
 		return !!known?.elf && sameHex(known.firmware) === sameHex(firmware);
 	}
 
-	const blink = `// Blink: turns the LED on pin 13 on and off every second.
+	/** The sketch an empty chip starts with: an Uno's LED, or the first pin of an ATtiny85. */
+	const blink = (pin: number, at: string) => `// Blink: turns the LED on ${at} on and off every second.
 
 void setup() {
-  pinMode(13, OUTPUT);     // runs once at start
+  pinMode(${pin}, OUTPUT);     // runs once at start
 }
 
 void loop() {
-  digitalWrite(13, HIGH);  // LED on
+  digitalWrite(${pin}, HIGH);  // LED on
   delay(1000);
-  digitalWrite(13, LOW);   // LED off
+  digitalWrite(${pin}, LOW);   // LED off
   delay(1000);
 }`;
 </script>
@@ -32,7 +33,7 @@ void loop() {
 	import { say, t } from '$lib/i18n';
 	import { Button, TextArea } from '$lib/ui';
 	import { mcuBlock } from '$lib/schematic/chip-kinds';
-	import { mcuFacts } from '$lib/schematic/chips-mcu';
+	import { mcuFacts, mcuModel } from '$lib/schematic/chips-mcu';
 	import { readFirmware } from '$lib/schematic/firmware';
 	import { chipOf, type Instance } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
@@ -45,7 +46,8 @@ void loop() {
 	// An empty sketch starts as the Blink example: real text to edit, not a hint. Not when
 	// the chip already has a program, though (an example's, or a loaded .hex): Blink would
 	// pass for that program's source, and compiling it would replace the program.
-	const sketch = $derived(draft ?? (saved || (firmware.trim() ? '' : blink)));
+	const tiny = $derived(mcuModel(chipOf(instance.kind)) === 'attiny85');
+	const sketch = $derived(draft ?? (saved || (firmware.trim() ? '' : tiny ? blink(0, 'pin 0, which is PB0,') : blink(13, 'pin 13'))));
 	const clock = $derived(Number(instance.params.frequency ?? mcuFacts(chipOf(instance.kind)).clock));
 
 	let available = $state<boolean | null>(null);
@@ -183,6 +185,7 @@ void loop() {
 
 	// The debugger comes with the first use of it. It works on the program as compiled
 	// here: nothing else says which line an instruction is from.
+	// The debugger by lines does not know the ATtiny85 yet: its program is debugged by its instructions.
 	const debuggable = $derived(lastCompiled?.elf !== undefined && sameHex(firmware) === sameHex(lastCompiled.firmware));
 	let loadedDebugger = $state.raw<typeof import('./McuDebug.svelte') | null>(null);
 	let opening = $state(false);
@@ -363,14 +366,16 @@ void loop() {
 							: t('Compiling… {percent}%', { percent })
 						: t('Compile')}
 			</Button>
-			<Button
-				size="sm"
-				onclick={debug}
-				disabled={!debuggable || compiling || opening}
-				title={debuggable ? t('Stop at lines and see variables') : t('Compile the sketch to debug it')}
-			>
-				<Bug /> {t('Debug')}
-			</Button>
+			{#if !tiny}
+				<Button
+					size="sm"
+					onclick={debug}
+					disabled={!debuggable || compiling || opening}
+					title={debuggable ? t('Stop at lines and see variables') : t('Compile the sketch to debug it')}
+				>
+					<Bug /> {t('Debug')}
+				</Button>
+			{/if}
 		</div>
 		{#if app.locked}
 			<p class={hint}>{t('Stop the run to compile.')}</p>
