@@ -269,6 +269,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 			return `vsource:${String(params.waveform ?? 'dc')}`;
 		case 'switch':
 			return `switch:${String(params.action ?? 'manual')}:${String(params.start ?? 'open')}`;
+		case 'tilt':
+			return `tilt:${String(params.start ?? 'closed')}`;
 		case 'pushbutton':
 			return `pushbutton:${String(params.start ?? 'open')}`;
 		case 'relay':
@@ -988,6 +990,12 @@ function potentiometer(step: number, standard: SymbolStandard): SymbolGeometry {
 	};
 }
 
+/** A switch with the ball that works it. */
+function tiltSymbol(start: string): SymbolGeometry {
+	const symbol = switchSymbol('manual', start);
+	return { ...symbol, shapes: [...symbol.shapes, { kind: 'circle', cx: 0, cy: -16, r: 4 }] };
+}
+
 function switchSymbol(action: string, start: string): SymbolGeometry {
 	const closed = start === 'closed';
 	const shapes: Shape[] = [
@@ -1273,6 +1281,7 @@ export function symbolGeometry(
 	else if (kind === 'switch') {
 		geometry = switchSymbol(String(params.action ?? 'manual'), String(params.start ?? 'open'));
 	}
+	else if (kind === 'tilt') geometry = tiltSymbol(String(params.start ?? 'closed'));
 	else if (kind === 'pushbutton') geometry = switchSymbol('momentary', String(params.start ?? 'open'));
 	else if (kind === 'relay') geometry = relaySymbol(String(params.start ?? 'open'));
 	else if (kind === 'spdt') geometry = changeoverSymbol(String(params.start ?? 'open'));

@@ -2,7 +2,8 @@
 // which copy of which function, and from that where to stop for a breakpoint and
 // where a step ends. How and why is in docs/design/debugger.md.
 
-import { AT, TAG, type Debug, type Die, type Row, numberOf, origin, rangesOf, readDebug, sections, textOf } from './elf';
+import { debugged, type Model } from './chips';
+import { architecture, AT, TAG, type Debug, type Die, type Row, numberOf, origin, rangesOf, readDebug, sections, textOf } from './elf';
 import { type Instruction, decode, shape } from './flash';
 import { type Assignment, Source } from './source';
 import { type Activation, type Snapshot, Unwinder } from './unwind';
@@ -94,6 +95,8 @@ function usart(n: number): string[] {
 }
 
 export class Program {
+	/** The chip it is built for. */
+	readonly model: Model;
 	readonly debug: Debug;
 	readonly source: Source;
 	/** The program, from byte address 0. */
@@ -109,7 +112,9 @@ export class Program {
 		this.debug = readDebug(elf);
 		this.source = new Source(sketch);
 		this.flash = sections(elf).get('.text')?.bytes ?? new Uint8Array();
-		this.unwinder = new Unwinder(this.debug.section('.debug_frame'), this.flash);
+		const family = architecture(elf);
+		this.model = family === 25 ? 'attiny85' : family === 6 ? 'atmega2560' : 'atmega328p';
+		this.unwinder = new Unwinder(this.debug.section('.debug_frame'), this.flash, debugged(this.model).ram);
 		const dies = [...this.debug.dies.values()];
 		for (const die of dies) {
 			if (die.tag !== TAG.subprogram || origin(this.debug, die) !== die || !this.inSketch(die, AT.declFile)) continue;
@@ -465,7 +470,7 @@ export class Program {
 
 	/** The names of the chip's interrupts. */
 	private get vectors(): readonly string[] {
-		return this.unwinder.link === 3 ? MEGA_VECTORS : VECTORS;
+		return debugged(this.model).vectors;
 	}
 
 	/** Whether an address is in an interrupt's function. */

@@ -82,6 +82,9 @@ export function parse(text: string): Expression {
 	};
 	const expect = (op: string) => take(op) || fail(later('“{text}” is missing.', { text: op }));
 
+	/** `1 << PB0` is by the bit's number, as avr-libc has it, though a pin of an ATtiny85 goes by that name. */
+	const bitNumber = (e: Expression): Expression =>
+		e.kind === 'name' && /^P[A-L][0-7]$/.test(e.name) ? { kind: 'number', value: { n: Number(e.name[2]), float: false } } : e;
 	function binary(level: number): Expression {
 		if (level === LEVELS.length) return unary();
 		let left = binary(level + 1);
@@ -89,7 +92,8 @@ export function parse(text: string): Expression {
 			const op = (LEVELS[level] as readonly string[]).find((o) => o === next()) as Operator | undefined;
 			if (!op) return left;
 			at++;
-			left = { kind: 'binary', op, left, right: binary(level + 1) };
+			const right = binary(level + 1);
+			left = { kind: 'binary', op, left, right: op === '<<' ? bitNumber(right) : right };
 		}
 	}
 	function unary(): Expression {

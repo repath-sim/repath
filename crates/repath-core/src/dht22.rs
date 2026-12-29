@@ -1,5 +1,6 @@
-//! A humidity and temperature sensor on one data wire, the DHT22, also sold as
-//! the AM2302.
+//! A humidity and temperature sensor on one data wire: the DHT22, also sold as
+//! the AM2302, and the DHT11, which speaks the same way with other times and
+//! other bytes (see [`Model::Dht11`]).
 //!
 //! Figures from the maker's AM2302 manual, V1.1 (Aosong), at their typical
 //! values, and from its earlier DHT22 sheet where that is said:
@@ -35,8 +36,20 @@
 //! The humidity and the temperature are voltages on nodes nothing else is on, so
 //! that a hand can move them during a run. They reach the sensor at once: the
 //! 5 s and 10 s it takes to follow the air are not modelled, nor is its error.
+//!
+//! The DHT11's figures are from Aosong's DHT11 sheet, V1.3, at their typical
+//! values:
+//!
+//! - A start is at least 18 ms low. It answers 13 µs later: low for 83 µs, high
+//!   for 87 µs. Each bit is 54 µs low and a high of 24 µs or 71 µs.
+//! - The bytes are whole percent and 0, then whole degrees and tenths, with the
+//!   first bit of the tenths for the sign, and the sum.
+//! - 5 to 95 %, -20 to 60 °C. 60 µA at rest, 1 mA at work.
+//! - The sheet gives no average current: it measures for as long as a DHT22.
 
 use std::collections::VecDeque;
+
+use serde::{Deserialize, Serialize};
 
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
 
@@ -81,6 +94,64 @@ const NO_START: f64 = 5e-6;
 /// Edge times are cycle counts over a frequency: a pulse of exactly a limit is within it.
 const ROUNDING: f64 = 1e-12;
 
+/// Which of the two sensors it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Model {
+    #[default]
+    Dht22,
+    Dht11,
+}
+
+/// What differs from one to the other: seconds, amps, and tenths.
+#[derive(Debug, Clone, Copy)]
+pub struct Figures {
+    pub min_start: f64,
+    pub answer_delay: f64,
+    pub answer_low: f64,
+    pub answer_high: f64,
+    pub bit_low: f64,
+    pub zero_high: f64,
+    pub one_high: f64,
+    pub standby: f64,
+    pub working: f64,
+    pub humidity: (i32, i32),
+    pub temperature: (i32, i32),
+}
+
+impl Model {
+    pub const fn figures(self) -> Figures {
+        match self {
+            Model::Dht22 => Figures {
+                min_start: MIN_START,
+                answer_delay: ANSWER_DELAY,
+                answer_low: ANSWER_LOW,
+                answer_high: ANSWER_HIGH,
+                bit_low: BIT_LOW,
+                zero_high: ZERO_HIGH,
+                one_high: ONE_HIGH,
+                standby: STANDBY,
+                working: WORKING,
+                humidity: HUMIDITY,
+                temperature: TEMPERATURE,
+            },
+            Model::Dht11 => Figures {
+                min_start: 18e-3,
+                answer_delay: 13e-6,
+                answer_low: 83e-6,
+                answer_high: 87e-6,
+                bit_low: 54e-6,
+                zero_high: 24e-6,
+                one_high: 71e-6,
+                standby: 60e-6,
+                working: 1e-3,
+                humidity: (50, 950),
+                temperature: (-200, 600),
+            },
+        }
+    }
+}
+
 /// Humidity and temperature, in tenths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reading {
@@ -89,11 +160,21 @@ pub struct Reading {
 }
 
 impl Reading {
-    /// The five bytes on the wire.
-    pub fn bytes(self) -> [u8; 5] {
-        let [h1, h0] = (self.humidity as u16).to_be_bytes();
-        let sign = if self.temperature < 0 { 0x8000 } else { 0 };
-        let [t1, t0] = (self.temperature.unsigned_abs() as u16 | sign).to_be_bytes();
+    /// The five bytes on the wire, as this sensor writes them.
+    pub fn bytes(self, model: Model) -> [u8; 5] {
+        let degrees = self.temperature.unsigned_abs();
+        let (h1, h0, t1, t0) = match model {
+            Model::Dht22 => {
+                let [h1, h0] = (self.humidity as u16).to_be_bytes();
+                let sign = if self.temperature < 0 { 0x8000 } else { 0 };
+                let [t1, t0] = (degrees as u16 | sign).to_be_bytes();
+                (h1, h0, t1, t0)
+            }
+            Model::Dht11 => {
+                let sign = if self.temperature < 0 { 0x80 } else { 0 };
+                ((self.humidity / 10) as u8, 0, (degrees / 10) as u8, (degrees % 10) as u8 | sign)
+            }
+        };
         let sum = [h1, h0, t1, t0].iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte));
         [h1, h0, t1, t0, sum]
     }
@@ -126,6 +207,7 @@ pub struct Wiring {
 #[derive(Debug, Clone)]
 pub struct Dht22 {
     pub name: String,
+    model: Model,
     /// DATA as it is read, and the wake.
     inputs: [NetId; 2],
     /// DATA as it is driven, and the wake.
@@ -158,10 +240,11 @@ pub struct Dht22 {
 }
 
 impl Dht22 {
-    pub fn new(name: impl Into<String>, wiring: Wiring) -> Self {
+    pub fn new(name: impl Into<String>, model: Model, wiring: Wiring) -> Self {
         let Wiring { sense, data, wake, supply: [plus, minus], humidity, temperature } = wiring;
         Self {
             name: name.into(),
+            model,
             inputs: [sense, wake],
             outputs: [data, wake],
             nodes: [plus, minus, humidity, temperature],
@@ -179,7 +262,7 @@ impl Dht22 {
             asked: Asked::default(),
             version: 0,
             changed_at: 0.0,
-            drawn: STANDBY,
+            drawn: model.figures().standby,
             draws: Vec::new(),
         }
     }
@@ -226,7 +309,7 @@ impl Dht22 {
         if self.powered.is_none() || low < NO_START {
             return;
         }
-        if low < MIN_START - ROUNDING {
+        if low < self.model.figures().min_start - ROUNDING {
             self.asked.short += 1;
             return self.changed(now);
         }
@@ -241,23 +324,27 @@ impl Dht22 {
         self.changed(now);
         self.answer(ctx, reading);
         self.measuring = Some(self.until + MEASURE);
-        self.draw_from(now, WORKING);
+        self.draw_from(now, self.model.figures().working);
     }
 
     /// Everything the sensor will do to DATA for one read.
     fn answer(&mut self, ctx: &mut EvalCtx, reading: Reading) {
-        let mut at = ctx.now + ANSWER_DELAY;
+        let figures = self.model.figures();
+        let mut at = ctx.now + figures.answer_delay;
         let mut pulse = |low: f64, high: f64| {
             self.edges.extend([(at, Logic::Low), (at + low, Logic::HighZ)]);
             at += low + high;
         };
-        pulse(ANSWER_LOW, ANSWER_HIGH);
-        for byte in reading.bytes() {
+        pulse(figures.answer_low, figures.answer_high);
+        for byte in reading.bytes(self.model) {
             for bit in (0..8).rev() {
-                pulse(BIT_LOW, if byte >> bit & 1 == 1 { ONE_HIGH } else { ZERO_HIGH });
+                pulse(
+                    figures.bit_low,
+                    if byte >> bit & 1 == 1 { figures.one_high } else { figures.zero_high },
+                );
             }
         }
-        pulse(BIT_LOW, 0.0);
+        pulse(figures.bit_low, 0.0);
         self.until = at;
         self.wake_for_next(ctx);
     }
@@ -340,7 +427,7 @@ impl DigitalDevice for Dht22 {
         let [plus, minus, humidity, temperature] = self.nodes;
         let ([sense, wake], [data, _]) = (self.inputs, self.outputs);
         let wiring = Wiring { sense, data, wake, supply: [plus, minus], humidity, temperature };
-        *self = Self::new(std::mem::take(&mut self.name), wiring);
+        *self = Self::new(std::mem::take(&mut self.name), self.model, wiring);
     }
 
     fn analog_nodes(&self) -> &[usize] {
@@ -355,11 +442,17 @@ impl DigitalDevice for Dht22 {
         let &[plus, minus, humidity, temperature] = voltages else { return };
         if let Some(done) = self.measuring.filter(|done| *done <= self.next_check) {
             self.measuring = None;
+            let figures = self.model.figures();
+            let humidity = tenths(humidity, figures.humidity);
             self.measured = Some(Reading {
-                humidity: tenths(humidity, HUMIDITY),
-                temperature: tenths(temperature, TEMPERATURE),
+                // A DHT11 gives whole percent.
+                humidity: match self.model {
+                    Model::Dht22 => humidity,
+                    Model::Dht11 => (humidity + 5) / 10 * 10,
+                },
+                temperature: tenths(temperature, figures.temperature),
             });
-            self.draw_from(done, STANDBY);
+            self.draw_from(done, figures.standby);
             return;
         }
         let now = self.next_check;
@@ -376,7 +469,8 @@ impl DigitalDevice for Dht22 {
         self.sent = None;
         self.last = None;
         self.changed(now);
-        self.draw_from(now, if powered { WORKING } else { STANDBY });
+        let figures = self.model.figures();
+        self.draw_from(now, if powered { figures.working } else { figures.standby });
     }
 
     fn draw(&self) -> Option<f64> {
@@ -405,12 +499,22 @@ mod tests {
         volts: impl Fn(f64) -> f64,
         air: Air,
     ) -> DigitalDomain {
+        asked_of(Model::Dht22, lows, until, volts, air)
+    }
+
+    fn asked_of(
+        model: Model,
+        lows: &[(f64, f64)],
+        until: f64,
+        volts: impl Fn(f64) -> f64,
+        air: Air,
+    ) -> DigitalDomain {
         let mut domain = DigitalDomain::new();
         let [sense, data, wake] = ["sense", "data", "wake"].map(|net| domain.add_net(net));
         let flips = lows.iter().flat_map(|&(at, long)| [at, at + long]);
         domain.add_device(Box::new(LogicSource::new("SRC", sense, Logic::High).operated_at(flips)));
         let wiring = Wiring { sense, data, wake, supply: [1, 0], humidity: 2, temperature: 3 };
-        domain.add_device(Box::new(Dht22::new("U1", wiring)));
+        domain.add_device(Box::new(Dht22::new("U1", model, wiring)));
         domain.initialize();
         let node = |at: f64, node: usize| match node {
             1 => volts(at),
@@ -462,7 +566,7 @@ mod tests {
 
     #[test]
     fn the_bytes_are_the_ones_in_the_makers_examples() {
-        let bytes = |humidity, temperature| Reading { humidity, temperature }.bytes();
+        let bytes = |humidity, temperature| Reading { humidity, temperature }.bytes(Model::Dht22);
         // The earlier sheet, and the manual's V1.1.
         assert_eq!(bytes(652, 351), [0b10, 0b1000_1100, 0b1, 0b0101_1111, 0b1110_1110]);
         assert_eq!(bytes(658, 269), [0b10, 0b1001_0010, 0b1, 0b0000_1101, 0b1010_0010]);
@@ -590,6 +694,51 @@ mod tests {
     }
 
     #[test]
+    fn a_dht11_writes_whole_percent_and_degrees_with_tenths() {
+        let bytes = |humidity, temperature| Reading { humidity, temperature }.bytes(Model::Dht11);
+        // 53 % and 24.4 °C, then the sum of the four.
+        assert_eq!(bytes(530, 244), [53, 0, 24, 4, 81]);
+        // Below zero the first bit of the tenths is set.
+        assert_eq!(bytes(200, -101), [20, 0, 10, 0x81, 20 + 10 + 0x81]);
+    }
+
+    #[test]
+    fn a_dht11_wants_18_ms_of_low_and_answers_in_its_own_times() {
+        for (low, answered) in [(1.1e-3, false), (10e-3, false), (18e-3, true), (25e-3, true)] {
+            let mut domain = asked_of(Model::Dht11, &[(1.5, low)], 1.6, |_| 5.0, |_| (53.4, 24.4));
+            assert_eq!(pulls(&mut domain).is_empty(), !answered, "{low}");
+        }
+        let mut domain = asked_of(Model::Dht11, &[(1.5, 18e-3)], 1.6, |_| 5.0, |_| (53.4, 24.4));
+        let pulls = pulls(&mut domain);
+        assert_eq!(decode(&pulls), [53, 0, 24, 4, 81]);
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} {b}");
+        near(pulls[0].0, 1.5 + 18e-3 + 13e-6);
+        near(pulls[0].1 - pulls[0].0, 83e-6);
+        near(pulls[1].0 - pulls[0].1, 87e-6);
+        for (k, pair) in pulls[1..].windows(2).enumerate() {
+            near(pair[0].1 - pair[0].0, 54e-6);
+            let high = pair[1].0 - pair[0].1;
+            assert!((23e-6..=27e-6).contains(&high) || (68e-6..=74e-6).contains(&high), "bit {k}");
+        }
+    }
+
+    #[test]
+    fn a_dht11_reads_within_its_range_and_draws_its_own_current() {
+        let sent = |air: Air| {
+            let domain = asked_of(Model::Dht11, &[(1.5, 20e-3)], 1.6, |_| 5.0, air);
+            find(&domain, "U1").unwrap().sent().unwrap()
+        };
+        let reading = |humidity, temperature| Reading { humidity, temperature };
+        assert_eq!(sent(|_| (100.0, 80.0)), reading(950, 600));
+        assert_eq!(sent(|_| (0.0, -40.0)), reading(50, -200));
+        assert_eq!(sent(|_| (44.6, 21.3)), reading(450, 213));
+        let mut domain = asked_of(Model::Dht11, &[], 2.0, |_| 5.0, |_| (50.0, 20.0));
+        assert_eq!(find(&domain, "U1").unwrap().draw(), Some(60e-6));
+        domain.reset();
+        assert_eq!(find(&domain, "U1").unwrap().draw(), Some(60e-6));
+    }
+
+    #[test]
     fn a_reset_forgets_the_run() {
         let mut domain = asked(&[(1.5, START)], 1.6, |_| 5.0, |_| (50.0, 20.0));
         domain.reset();
@@ -636,7 +785,7 @@ mod tests {
             .map(|k| run.time[k])
             .collect();
         let pulls: Vec<(f64, f64)> = edges.chunks(2).map(|pair| (pair[0], pair[1])).collect();
-        assert_eq!(decode(&pulls), Reading { humidity: 652, temperature: 351 }.bytes());
+        assert_eq!(decode(&pulls), Reading { humidity: 652, temperature: 351 }.bytes(Model::Dht22));
         assert!((edges[1] - edges[0] - ANSWER_LOW).abs() < 10e-9);
         assert!((amps[at(1.4)] - STANDBY).abs() < 1e-9);
         assert!((amps[at(1.51)] - WORKING).abs() < 1e-9);

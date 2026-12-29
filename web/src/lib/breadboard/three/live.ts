@@ -21,7 +21,7 @@ import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
 import { WAVES, WAVE_SWEEP, facesOf, uprightOf, type LiveBoard } from '../draw';
-import { SLIDES, atRest } from '../cases';
+import { SLIDES, TILT, atRest } from '../cases';
 import { BOARD_COLOURS, lampInk, lensLight } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
 import { moduleOf } from '../modules';
@@ -164,6 +164,18 @@ function move(item: SceneItem, change: (item: string, index: number, piece: Piec
 	});
 }
 
+/** A tilt switch put over or stood up again: its can turns about where its legs go in. */
+function tip(item: SceneItem, change: (item: string, index: number, piece: Piece) => void, tilted: boolean): void {
+	const half = (TILT.lean * Math.PI) / 360;
+	const [lx, lw] = [tilted ? -Math.sin(half) : Math.sin(half), Math.cos(half)];
+	item.pieces.forEach((piece, i) => {
+		if (piece.role !== 'cap' || piece.shape === 'tube') return;
+		const [x, y, z, w] = piece.at.quaternion ?? [0, 0, 0, 1];
+		const quaternion = [w * lx + x * lw, y * lw + z * lx, z * lw - y * lx, w * lw - x * lx] as const;
+		change(item.id, i, { ...piece, at: { ...piece.at, quaternion } });
+	});
+}
+
 /** The waves off both sides of a buzzer that sounds, the symbol's own, level with its top. */
 function soundWaves(pieces: readonly Piece[]): Piece[] {
 	const can = pieces.find((piece) => piece.shape === 'lathe');
@@ -220,7 +232,8 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 		if (item.kind === 'part' && SLIDES.has(instance.kind)) {
 			// The board has the knob where a run starts: it is moved where a hand has put it since.
 			if (live.pressed.has(instance.id) === atRest(instance).thrown) continue;
-			move(item, change);
+			if (instance.kind === 'tilt') tip(item, change, !live.pressed.has(instance.id));
+			else move(item, change);
 			continue;
 		}
 
