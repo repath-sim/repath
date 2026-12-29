@@ -6,7 +6,7 @@ import { Viewport } from '$lib/canvas/viewport';
 import { rectFromBounds, type Rect } from '$lib/canvas/geometry';
 import { drawSchematic, readTheme, type Theme } from '$lib/schematic/draw';
 import { drawDynamic } from '$lib/schematic/dynamic';
-import type { Schematic } from '$lib/schematic/model';
+import { narrowLabels, type Schematic } from '$lib/schematic/model';
 import { junctionDots } from '$lib/schematic/nets';
 import { compileSchematic } from '$lib/schematic/netlist';
 import { instanceBounds, wireBounds } from '$lib/schematic/scene';
@@ -170,7 +170,8 @@ const SHUT: ReadonlyMap<string, boolean> = new Map();
 
 /** All of a drawing, and the room it needs. */
 export function around(schematic: Schematic): Rect {
-	const boxes = [...schematic.instances.map(instanceBounds), ...schematic.wires.map(wireBounds)];
+	const narrow = narrowLabels(schematic.instances);
+	const boxes = [...schematic.instances.map((i) => instanceBounds(i, narrow)), ...schematic.wires.map(wireBounds)];
 	return rectFromBounds(
 		Math.min(...boxes.map((b) => b.x)) - MARGIN,
 		Math.min(...boxes.map((b) => b.y)) - MARGIN,
