@@ -23,24 +23,8 @@ then. Each group's date is the day its last entry reached `main`.
 other part: it wants its own 18 ms start, and answers in whole percent. The
 buzzer can now be an active one, which sounds on plain DC, so a `digitalWrite`
 is enough. The tilt switch stands closed on the board and opens when a click
-tips it over ([#000](https://github.com/repath-sim/repath/pull/000)).
-
-### 28 December 2026 — The parts of an Arduino kit, drawn
-
-**The rest of an Arduino kit has its drawings, flat and in 3D**, at the size of
-the makers' data sheets where there is one: DHT11, LCD 1602 and 2004, relay
-module, active buzzer, tilt switch, DIP switch, 28BYJ-48 stepper with its board,
-infrared receiver and remote, and TM1637 display. The parts themselves are not in
-the list yet.
-([#265](https://github.com/repath-sim/repath/pull/265))
-
-### 28 December 2026 — Case sizes come from the makers' drawings
-
-**Small diodes and the AMS1117 are nearer to the real ones on a breadboard.** A
-glass diode is shorter and thinner, a 1N4007 has thicker leads, and the board of
-an AMS1117 is narrower and taller. The other cases were already in the makers'
-limits. Each size in the code now names its source.
-([#259](https://github.com/repath-sim/repath/pull/259))
+tips it over.
+([#268](https://github.com/repath-sim/repath/pull/268))
 
 ## 0.8.0 — 28 December 2026
 
@@ -59,6 +43,23 @@ another voltage by hand.
 **Agents find numbers too.** The command line's and MCP's part search gives the
 type and what to set on it.
 ([#252](https://github.com/repath-sim/repath/pull/252))
+
+### 28 December 2026 — The parts of an Arduino kit, drawn
+
+**The rest of an Arduino kit has its drawings, flat and in 3D**, at the size of
+the makers' data sheets where there is one: DHT11, LCD 1602 and 2004, relay
+module, active buzzer, tilt switch, DIP switch, 28BYJ-48 stepper with its board,
+infrared receiver and remote, and TM1637 display. The parts themselves are not in
+the list yet.
+([#265](https://github.com/repath-sim/repath/pull/265))
+
+### 28 December 2026 — Case sizes come from the makers' drawings
+
+**Small diodes and the AMS1117 are nearer to the real ones on a breadboard.** A
+glass diode is shorter and thinner, a 1N4007 has thicker leads, and the board of
+an AMS1117 is narrower and taller. The other cases were already in the makers'
+limits. Each size in the code now names its source.
+([#259](https://github.com/repath-sim/repath/pull/259))
 
 ### 28 December 2026 — Two ATtiny85 circuits to start from
 
