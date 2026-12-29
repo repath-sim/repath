@@ -1249,4 +1249,6 @@ A new board, its shadows and its first frame took 15 to 23 ms before and takes
 15 to 30 ms, on the same card. The lenses' materials are kept from one board to
 the next: made again they cost 20 to 40 ms more, for their shaders.
 
-What the 3D board adds to a visit is 190.0 kB gzipped, of a budget of 200 kB.
+What the 3D board adds to a visit is 187.1 kB gzipped, of a budget of 200 kB, and
+the two scripts of models add 4.5 kB each, after the board is on the screen or
+with it.
