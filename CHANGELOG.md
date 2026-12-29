@@ -23,6 +23,15 @@ The name printed on a chip, a regulator or a bridge rectifier had its top edge
 cut off, and a thin line of another name under it. It is whole again.
 ([#339](https://github.com/repath-sim/repath/pull/339))
 
+### 29 December 2026 — Modules and big parts laid out clear of each other
+
+"Make a breadboard" keeps the jumpers of several modules between the modules and
+the board: before, those of the first one went over its own face. A relay module
+stands far enough off for its lower edge to be seen. A large capacitor no longer
+lies on a resistor beside it when there are free holes. In 3D the LEDs of the
+1088AS matrix light; before, only the flat view showed them.
+([#338](https://github.com/repath-sim/repath/pull/338))
+
 ### 29 December 2026 — Gas, water and touch sensors
 
 The MQ-2 gas board, the water level board and the TTP223 touch key. Set the

@@ -222,16 +222,16 @@ export function covers(body: Body, hole: Point): boolean {
 	);
 }
 
-/** Whether two bodies are in the same place, past what their legs give. */
-export function clash(a: Body, b: Body): boolean {
+/** Whether two bodies are in the same place, past what their legs give, or with a `give` of 0 at all. */
+export function clash(a: Body, b: Body, give = GIVE): boolean {
 	if (Math.min(a.to, b.to) - Math.max(a.from, b.from) <= GIVE) return false;
-	return a.outlines.some((one) => b.outlines.some((other) => !apart(one, other, GIVE) && crossing(one, other)));
+	return a.outlines.some((one) => b.outlines.some((other) => !apart(one, other, give) && crossing(one, other, give)));
 }
 
 /** Whether two outlines go into each other past what legs give, along every side of both. */
-function crossing(a: readonly Vec2[], b: readonly Vec2[]): boolean {
+function crossing(a: readonly Vec2[], b: readonly Vec2[], give: number): boolean {
 	return [...edges(a), ...edges(b)].every(({ x, y }) => {
 		const [p, q] = [a, b].map((outline) => outline.map((v) => v.x * x + v.y * y));
-		return Math.min(Math.max(...p), Math.max(...q)) - Math.max(Math.min(...p), Math.min(...q)) > GIVE;
+		return Math.min(Math.max(...p), Math.max(...q)) - Math.max(Math.min(...p), Math.min(...q)) > give;
 	});
 }
