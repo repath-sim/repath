@@ -74,7 +74,8 @@ export function sensorPlaces(head: SensorHead, count: number): SensorPlaces {
 		board: about(middle, 0, w, h),
 		trimmer: narrow ? about(middle, y + 1.4, 6.6, 7) : about(middle + 3.1, y, 6.6, 7),
 		chip: narrow ? about(middle, y - 6, 4.9, 6) : about(middle - 3.7, y, 4.9, 6),
-		small: (narrow ? [-2.6, 0, 2.6] : [-4.8, -1.6, 1.6, 4.8]).map((x) => ({ x: (middle + x) * MM, y: (narrow ? y - 11.4 : y - 5.4) * MM }))
+		// A microphone is between the outer two.
+		small: (narrow ? [-2.6, 0, 2.6] : head === 'sound' ? [-5.4, 5.4] : [-4.8, -1.6, 1.6, 4.8]).map((x) => ({ x: (middle + x) * MM, y: (narrow ? y - 11.4 : y - 5.4) * MM }))
 	};
 }
 
@@ -94,17 +95,17 @@ export const SO8_HEIGHT = 1.6 * MM;
  */
 export const HEADS = {
 	led: { rim: 2.9, radius: 2.5, length: 8.6, axis: 1, apart: 6.2 },
-	can: { radius: 4.85, height: 4.5, y: 2.8 },
+	can: { radius: 4.85, height: 4.5, y: 5.1 },
 	hall: { w: 4.1, h: 3, thick: 1.5, legs: 1.27, out: 2 },
-	reed: { length: 12.7, radius: 0.9, axis: 2.2, y: 3, overlap: 0.7, gap: 0.5 },
+	reed: { length: 12.7, radius: 0.9, axis: 2.2, y: 3, overlap: 1.2, gap: 0.55 },
 	eye: { w: 10.2, h: 5.8, body: 4.6, height: 7, apart: 4.6, dome: 1.75, y: 4.4 },
-	shaken: { length: 13, radius: 2.75, y: 1.6 }
+	shaken: { length: 13, radius: 2.75, y: 3.4 }
 } as const;
 
 /** The two blades of a reed switch, from the middle of the tube, in millimetres: apart until a magnet closes them. */
 export function reedBlades(closed: boolean): Array<{ from: Vec2; to: Vec2 }> {
 	const { length, overlap, gap } = HEADS.reed;
-	return [-1, 1].map((side) => ({ from: { x: (side * length) / 2, y: 0 }, to: { x: -side * overlap, y: closed ? side * 0.2 : (side * (gap + 0.4)) / 2 } }));
+	return [-1, 1].map((side) => ({ from: { x: (side * length) / 2, y: 0 }, to: { x: -side * overlap, y: side * (closed ? 0.15 : gap) } }));
 }
 
 /**
@@ -112,10 +113,12 @@ export function reedBlades(closed: boolean): Array<{ from: Vec2; to: Vec2 }> {
  * plate for rain 54 by 40 mm, as shops list them.
  */
 export const PLATES = {
-	soil: { w: 20, h: 60, y: -4, thick: 1.6, bodyColour: '#23262c', track: '#c9ccd2' },
-	rain: { w: 40, h: 54, y: -4, thick: 1.6, bodyColour: '#1b1d21', track: '#d9a07c' }
+	soil: { w: 20, h: 60, y: -4, thick: 1.6, bodyColour: '#363b45', track: '#c9ccd2' },
+	rain: { w: 40, h: 54, y: -4, thick: 1.6, bodyColour: '#2b2f37', track: '#d9a07c' }
 } as const;
 export type Plated = keyof typeof PLATES;
+/** The plug on each end of its wires. */
+export const PLUG = [5.4, 2.6] as const;
 
 /** The middle of a plate across, from the middle of the module: the board first, then 6 mm for the wires. */
 const plateX = (head: Plated, middle: number) => middle + 7 + 6 + PLATES[head].w / 2;
@@ -156,7 +159,8 @@ export function platePlaces(head: Plated, count: number): { outline: Vec2[]; bou
 /** The two wires from a board to its plate, over the end of each. */
 export function plateWires(head: Plated, count: number): Array<{ way: Cable; colour: string }> {
 	const { middle, top } = sensorPlaces(head, count);
-	return platePlaces(head, count).pins.map((pin, i) => {
+	// One wire bends inside the other, so the left end of one is the right end of the plate's.
+	return platePlaces(head, count).pins.reverse().map((pin, i) => {
 		const x = (middle + (i ? 1.27 : -1.27)) * MM;
 		// The outer one of the bend is the one that starts on the left.
 		const over = (i ? 4 : 8) * MM;
@@ -165,7 +169,7 @@ export function plateWires(head: Plated, count: number): Array<{ way: Cable; col
 			way: [
 				[x, (top + 1.8) * MM],
 				[x, Math.min(pin.y, (top + 1.8) * MM) - over],
-				[pin.x - (i ? 5 : 9) * MM, pin.y - over * 0.4],
+				[pin.x - (i ? 5 : 7) * MM, pin.y - over * 0.5],
 				[pin.x, pin.y]
 			]
 		};
@@ -176,17 +180,19 @@ export function plateWires(head: Plated, count: number): Array<{ way: Cable; col
 export function sensorModule(head: SensorHead, legs: readonly string[], [power, output]: readonly [string, string] = ['PWR', 'DO']): Module {
 	const places = sensorPlaces(head, legs.length);
 	const { middle, top, bottom, board, trimmer, chip, small } = places;
-	const lit = bottom - 7.4;
 	const narrow = board.w < 14 * MM;
-	const out = narrow ? 3.4 : 4.7;
-	const strokes = [box(board), box(trimmer), ring((trimmer.x + trimmer.w / 2) / MM, (trimmer.y + trimmer.h / 2) / MM, 2.2), box(chip), ...small.map(({ x, y }) => box({ x: x - 5, y: y - 8, w: 10, h: 16 })), hole(middle, lit, narrow ? 1.2 : 1.5)];
+	const screw = bottom - 7.4;
+	// Far enough from the pins to be seen over what is plugged on them. A name is printed to the right of its light.
+	const lit = bottom - (narrow ? 10.6 : 11.2);
+	const [left, right] = narrow ? [-3.8, 0.6] : [-5, 2.6];
+	const strokes = [box(board), box(trimmer), ring((trimmer.x + trimmer.w / 2) / MM, (trimmer.y + trimmer.h / 2) / MM, 2.2), box(chip), ...small.map(({ x, y }) => box({ x: x - 5, y: y - 8, w: 10, h: 16 })), hole(middle, screw, narrow ? 1.2 : 1.5)];
 	const plate = head === 'soil' || head === 'rain' ? platePlaces(head, legs.length) : null;
 	let body: Rect = board;
 	/** How far over the end of the board its head reaches. */
 	const reach = (by: number, half = board.w / 2 / MM) => (body = about(middle, (top - by + bottom) / 2, Math.max(2 * half, board.w / MM), bottom - top + by));
 
 	if (plate) {
-		strokes.push(outlined(plate.outline), ...plate.tracks.map(box), ...plateWires(head as Plated, legs.length).map(({ way: [a, b, c, d] }) => `M${a} C${b} ${c} ${d}`));
+		strokes.push(outlined(plate.outline), box(about(middle, top + 1.8, ...PLUG)), box(about((plate.pins[0].x + plate.pins[1].x) / 2 / MM, plate.pins[0].y / MM, ...PLUG)), ...plate.tracks.map(box), ...plateWires(head as Plated, legs.length).map(({ way: [a, b, c, d] }) => `M${a} C${b} ${c} ${d}`));
 		const y = Math.min(plate.bounds.y, board.y) - 5 * MM;
 		body = { x: board.x, y, w: plate.bounds.x + plate.bounds.w - board.x, h: Math.max(plate.bounds.y + plate.bounds.h, board.y + board.h) - y };
 	} else if (head === 'flame' || head === 'obstacle') {
@@ -199,7 +205,6 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 	} else if (head === 'sound') {
 		const { radius, y } = HEADS.can;
 		strokes.push(ring(middle, top + y, radius), ring(middle, top + y, radius - 0.9));
-		reach(radius - y);
 	} else if (head === 'hall') {
 		const { w, h, legs: step, out: far } = HEADS.hall;
 		strokes.push(box(about(middle, top - far - h / 2, w, h)), ...[-1, 0, 1].map((i) => line([middle + i * step, top - far], [middle + i * step, top + 2.6])));
@@ -213,7 +218,6 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 	} else {
 		const { length, radius, y } = HEADS.shaken;
 		strokes.push(box(about(middle, top + y, length, 2 * radius)));
-		reach(radius - y);
 	}
 	return {
 		pins: row(legs, bottom - 2),
@@ -225,8 +229,8 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 		body,
 		...(plate && { covers: [board, plate.bounds] }),
 		lights: [
-			{ name: power, x: (middle + out) * MM, y: lit * MM, colour: 'red' },
-			{ name: output, x: (middle - out) * MM, y: lit * MM, colour: 'green' }
+			{ name: power, x: (middle + right) * MM, y: lit * MM, colour: 'red' },
+			{ name: output, x: (middle + left) * MM, y: lit * MM, colour: 'green' }
 		],
 		colour: BLUE,
 		tints: [{ path: box({ ...chip, y: chip.y + 8, h: chip.h - 16 }), colour: BOARD_COLOURS.chip }],
@@ -235,8 +239,6 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 			strokes,
 			fills: [],
 			print: [
-				{ x: (middle + out) * MM, y: (lit - 1.7) * MM, text: power, size: 6 },
-				{ x: (middle - out) * MM, y: (lit - 1.7) * MM, text: output, size: 6 },
 				{ x: chip.x + chip.w / 2, y: chip.y + chip.h / 2, text: 'LM393', size: 7 }
 			]
 		}
@@ -273,8 +275,6 @@ export function gasModule(legs: readonly string[], [power, output]: readonly [st
 			fills: [],
 			print: [
 				{ x: middle * MM, y: 7.4 * MM, text: 'MQ-2', size: 10 },
-				{ x: (middle + 6.4) * MM, y: 9.6 * MM, text: power, size: 6 },
-				{ x: (middle - 6.4) * MM, y: 9.6 * MM, text: output, size: 6 }
 			]
 		}
 	};
@@ -307,7 +307,6 @@ export function waterModule(legs: readonly string[], power = 'PWR'): Module {
 			fills: [],
 			print: [
 				{ x: 0, y: 11.6 * MM, text: 'WATER LEVEL', size: 9 },
-				{ x: 6 * MM, y: 20.2 * MM, text: power, size: 6 }
 			]
 		}
 	};
@@ -355,7 +354,7 @@ export function wetOn(sensor: Plated | 'water', amount: number, count = 4): Wet 
 	}
 	const { bounds, tracks } = platePlaces(sensor, count);
 	if (sensor === 'soil')
-		return { rects: tracks.map(({ x, y, w, h }) => ({ x: x - 1 * MM, y: y + h * (1 - level), w: w + 2 * MM, h: h * level })), drops: [] };
+		return { rects: tracks.map(({ x, y, w, h }) => ({ x: x - 1 * MM, y: y + h * (1 - level), w: w + 2 * MM, h: h * level + 0.6 * MM })), drops: [] };
 	// Each drop is where the one before it is not: a step round by the golden angle.
 	return {
 		rects: [],

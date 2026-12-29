@@ -6,7 +6,7 @@
 
 import type { Rect, Vec2 } from '../../../canvas/geometry';
 import { BOARD_COLOURS } from '../../colours';
-import { GAS, HEADS, PLATES, SO8_HEIGHT, TOUCH, TRIMMER_HEIGHT, WATER, platePlaces, plateWires, reedBlades, sensorPlaces, waterTracks, wetOn, type Plated, type SensorHead } from '../../sensors';
+import { GAS, HEADS, PLATES, PLUG, SO8_HEIGHT, TOUCH, TRIMMER_HEIGHT, WATER, platePlaces, plateWires, reedBlades, sensorPlaces, waterTracks, wetOn, type Plated, type SensorHead } from '../../sensors';
 import { INKS } from '../inks';
 import { SKIN, turnTo, type Piece, type PieceMaterial, type Quat } from '../pieces';
 import { MM, PCB_TOP } from '../space';
@@ -68,7 +68,7 @@ function lyingLed(name: string, x: number, top: number, colour: string, clear: b
 	const base = top - 0.4;
 	const dome = [0.4, 0.8, 1.2, 1.57].map((a) => [r * Math.cos(a), length - r + r * Math.sin(a)] as const);
 	return standing(name, [(x - rim) * MM, (base - length) * MM, (x + rim) * MM, (top + 3.2) * MM], (axis - rim) * MM, (axis + rim) * MM, [
-		{ ...lathe([x, axis, base], [[0, 0], [rim, 0], [rim, 1], [r, 1], [r, length - r], ...dome.slice(0, -1), [0, length]], colour, clear ? 'lens' : 'gloss', OUTWARD), ...(clear && { clear: true }) },
+		{ ...lathe([x, axis, base], [[0, 0], [rim, 0], [rim, 1], [r, 1], [r, length - r], ...dome.slice(0, -1), [0, length]], colour, clear ? 'lens' : 'gloss', OUTWARD), ...(clear && { role: 'lens', clear: true } as const) },
 		...[-1.27, 1.27].map((dx) => leg([x + dx, axis, base + 0.2], [x + dx, axis, top + 1.6], [x + dx, axis * 0.6, top + 2.3], [x + dx, 0, top + 2.9]))
 	]);
 }
@@ -77,7 +77,7 @@ function heads(head: SensorHead, middle: number, top: number): Standing[] {
 	if (head === 'flame') return [lyingLed('receiver', middle, top, '#17181b', false)];
 	if (head === 'obstacle') {
 		const half = HEADS.led.apart / 2;
-		return [lyingLed('receiver', middle - half, top, '#17181b', false), lyingLed('emitter', middle + half, top, '#dfe6ee', true)];
+		return [lyingLed('receiver', middle - half, top, '#17181b', false), lyingLed('emitter', middle + half, top, '#8b96a3', true)];
 	}
 	if (head === 'sound') {
 		const { radius: r, height, y } = HEADS.can;
@@ -107,7 +107,7 @@ function heads(head: SensorHead, middle: number, top: number): Standing[] {
 		const bend = half + 0.2;
 		return [
 			standing('reed', [(middle - 6.9) * MM, (z - r) * MM, (middle + 6.9) * MM, (z + r) * MM], 0, (axis + r) * MM, [
-				{ ...lathe([middle - half, axis, z], [[0, 0], [0.5, 0], [r, 0.8], [r, length - 0.8], [0.5, length], [0, length]], '#d3e8df', 'lens', ACROSS, 20), clear: true },
+				{ ...lathe([middle - half, axis, z], [[0, 0], [0.5, 0], [r, 0.8], [r, length - 0.8], [0.5, length], [0, length]], '#74857d', 'lens', ACROSS, 20), role: 'lens', clear: true },
 				...[-1, 1].map((side) => leg([middle + side * (half - 0.3), axis, z], [middle + side * bend, axis, z], [middle + side * (bend + 0.1), axis - 0.3, z], [middle + side * (bend + 0.1), 0, z]))
 			])
 		];
@@ -146,7 +146,7 @@ function plated(head: Plated, count: number): Standing[] {
 	const { thick, bodyColour, track } = PLATES[head];
 	const face = TABLE + thick * MM;
 	const plug = (name: string, x: number, y: number, from: number) => {
-		const rect = about(x, y, 5.4, 2.6);
+		const rect = about(x, y, ...PLUG);
 		return standing(name, boxOf(rect), from, from + 3 * MM, [slabOf(rect, from, from + 3 * MM, BOARD_COLOURS.header, 'plastic', 0.25 * MM)]);
 	};
 	return [
@@ -156,7 +156,7 @@ function plated(head: Plated, count: number): Standing[] {
 		]),
 		plug('plug', middle, top + 1.8, 0),
 		plug('plate-plug', (pins[0].x + pins[1].x) / 2 / MM, pins[0].y / MM, face),
-		...plateWires(head, count).map(({ way, colour }, i) => cable(`wire-${i}`, way, 1.6 * MM, face + 1.6 * MM, TABLE + 0.8 * MM, 0.6 * MM, colour))
+		...plateWires(head, count).map(({ way, colour }, i) => cable(`wire-${i}`, way, 1.6 * MM, face + 1.6 * MM, face + 1 * MM, 0.6 * MM, colour))
 	];
 }
 
@@ -180,11 +180,12 @@ export function reedPieces(closed: boolean, count: number): Piece[] {
 		const half = -Math.atan2(dz, dx) / 2;
 		return {
 			shape: 'box',
-			geometry: { size: [Math.hypot(dx, dz) * MM, 0.7 * MM, 0.25 * MM] },
+			geometry: { size: [Math.hypot(dx, dz) * MM, 0.3 * MM, 0.3 * MM] },
 			at: { position: [(middle + (from.x + to.x) / 2) * MM, axis * MM, (top + y + (from.y + to.y) / 2) * MM], quaternion: [0, Math.sin(half), 0, Math.cos(half)] },
-			material: 'metal',
+			material: 'plastic',
 			role: 'cap',
-			colour: BOARD_COLOURS.leg
+			// Light, to be seen through the glass.
+			colour: '#f4f6f9'
 		};
 	});
 }
@@ -218,7 +219,7 @@ export function waterStanding(): Standing[] {
 }
 
 export function touchStanding(): Standing[] {
-	return [legChip('chip', boxOf(TOUCH.chip), 3), chipPart('small-0', -7.4 * MM, 9.4 * MM, INKS.ceramic), chipPart('small-1', 7.4 * MM, 8.8 * MM, INKS.black)];
+	return [legChip('chip', boxOf(TOUCH.chip), 3), chipPart('small-0', -6 * MM, 9 * MM, INKS.ceramic), chipPart('small-1', 6 * MM, 9 * MM, INKS.black)];
 }
 
 /** A ring round a pad that is touched, as a held key has. */
@@ -231,13 +232,15 @@ export function touchMarks(touched: boolean, colour: string): Piece[] {
 export function wetPieces(sensor: Plated | 'water', amount: number, count = 4): Piece[] {
 	const { rects, drops } = wetOn(sensor, amount, count);
 	const face = sensor === 'water' ? 0 : TABLE + PLATES[sensor].thick * MM;
-	const colour = BOARD_COLOURS.water;
+	const colour = BOARD_COLOURS.waterLens;
 	const drop = ({ x, y, r }: Vec2 & { r: number }): Piece => ({
 		shape: 'sphere',
 		geometry: { radius: r, dome: true, squash: [1, 0.5, 1], coarse: true },
 		at: { position: [x, face + 0.06 * MM, y] },
-		material: 'gloss',
+		material: 'lens',
+		role: 'lens',
+		clear: true,
 		colour
 	});
-	return [...rects.map((rect): Piece => ({ ...slabOf(rect, face + 0.08 * MM, face + 0.7 * MM, colour, 'lens', 0.2 * MM), clear: true })), ...drops.map(drop)];
+	return [...rects.map((rect): Piece => ({ ...slabOf(rect, face + 0.08 * MM, face + 0.7 * MM, colour, 'lens', 0.2 * MM), role: 'lens', clear: true })), ...drops.map(drop)];
 }

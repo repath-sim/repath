@@ -92,7 +92,9 @@ export const BOARD_COLOURS = {
 	iron: '#8c9199',
 	tape: '#d8b548',
 	/** Water on a sensor. */
-	water: '#5aa9e6'
+	water: '#5aa9e6',
+	/** The same water as a solid thing, seen through. */
+	waterLens: '#1c4560'
 } as const;
 
 export const JUMPER_INK: Readonly<Record<JumperColour, string>> = {
