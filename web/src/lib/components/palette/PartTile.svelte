@@ -15,6 +15,8 @@
 		title: string;
 		active: boolean;
 		onclick: () => void;
+		/** Under the pointer or focused: likely to be picked. */
+		onwant?: () => void;
 		oncontextmenu?: (event: MouseEvent) => void;
 		icon: Snippet;
 		dim?: boolean;
@@ -22,13 +24,15 @@
 		disabled?: boolean;
 	};
 
-	let { label, title, active, onclick, oncontextmenu, icon, dim = false, disabled = false }: Props = $props();
+	let { label, title, active, onclick, onwant, oncontextmenu, icon, dim = false, disabled = false }: Props = $props();
 </script>
 
 <Pressable
 	type="button"
 	{title}
 	{onclick}
+	onpointerenter={onwant}
+	onfocus={onwant}
 	{disabled}
 	{oncontextmenu}
 	aria-pressed={active}

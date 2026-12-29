@@ -1,14 +1,20 @@
 /**
- * Imported by what needs every chip, board and part's code there is from the
- * start: the examples, the command line. The editor fetches the chips and some
- * modules' netlists as they are wanted, and an embed the rest too: see
- * `board-loader.ts`.
+ * Imported by what needs every chip, board and part there is from the start:
+ * the examples, the command line. The editor and an embed fetch them as they
+ * are wanted: see `board-loader.ts`.
  */
 
 import { CHIPS } from './chips';
 import { registerChip } from './model';
 import './editor-parts';
+import './families/adapters';
+import './families/analyzers';
+import './families/bench';
 import './families/breakouts';
+import './families/kit';
+import './families/patterns';
+import './families/sensors';
+import './families/tracer';
 
 export { MORE_BOARDS } from './editor-parts';
 

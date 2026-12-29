@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { t, tr } from '$lib/i18n';
-	import { curvePlot } from '$lib/schematic/families/tracer';
+	import { curvePlot } from '$lib/curve-plot';
 	import type { Instance } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
 	import { TRACER_OHMS } from '$lib/tracer';

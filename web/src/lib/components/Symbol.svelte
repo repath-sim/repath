@@ -8,6 +8,7 @@
 	 * few parts too dense for an icon carry a second drawing beside the first.
 	 */
 	import { shapeToPathData, symbolIcon } from '$lib/schematic/symbols';
+	import { partsIn } from '$lib/part-loader.svelte';
 	import { app } from '$lib/state.svelte';
 
 	interface Props {
@@ -21,6 +22,7 @@
 	// itself takes it from the module, like the canvas does.
 	const icon = $derived.by(() => {
 		void app.symbolStandard;
+		partsIn();
 		return symbolIcon(kind, params);
 	});
 </script>
