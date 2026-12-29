@@ -10,6 +10,13 @@
 import type { Vec2 } from '$lib/canvas';
 
 export const SERVO_KIND = 'servo';
+/**
+ * One made for continuous rotation, an FS90R or an SG90 360°: the same case and
+ * wires, and pulses that are a speed and a way round (`speed_for` in the engine).
+ */
+export const SERVO360_KIND = 'servo360';
+
+export const isServo = (kind: string) => kind === SERVO_KIND || kind === SERVO360_KIND;
 
 /**
  * What the servo draws from its supply, as a resistor from VCC to GND: 10 mA
@@ -61,6 +68,21 @@ export function servoDirection(angle: number): Vec2 {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
+/** An arrow with a head at each end over the shaft: it turns either way, without end. */
+export const SERVO360_ARROW = ((r: number) => {
+	const at = (angle: number, out = 0) => {
+		const u = servoDirection(angle);
+		return `${round(SERVO_SHAFT.x + u.x * (r + out))} ${round(SERVO_SHAFT.y + u.y * (r + out))}`;
+	};
+	return [
+		`M${at(30)} A${r} ${r} 0 0 0 ${at(150)}`,
+		...[
+			[30, 45],
+			[150, 135]
+		].map(([end, back]) => `M${at(back, 3.5)} L${at(end)} L${at(back, -3.5)}`)
+	].join(' ');
+})(SERVO_SCALE.inner);
+
 /**
  * The horn at `angle`, as an SVG path to fill: a tapered arm with round ends,
  * from a little behind the shaft out to its tip.
@@ -102,6 +124,8 @@ export interface ServoFrame {
 	angle: number;
 	/** Where the last pulse taken sent it. */
 	target: number;
+	/** Degrees a second, counterclockwise positive, of a continuous one; null of any other. */
+	speed: number | null;
 	version: number;
 	pulse: ServoPulse | null;
 }
@@ -117,6 +141,7 @@ export function sameServo(a: ServoFrame, b: ServoFrame): boolean {
 	return (
 		Math.abs(a.angle - b.angle) < 1e-3 &&
 		a.target === b.target &&
+		a.speed === b.speed &&
 		a.pulse?.taken === b.pulse?.taken &&
 		Math.abs((a.pulse?.width ?? 0) - (b.pulse?.width ?? 0)) < 0.5e-6
 	);

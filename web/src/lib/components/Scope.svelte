@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotLoaded from '$lib/components/NotLoaded.svelte';
 	import { t, tc, tn } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { measureBurst, measureLogic } from '$lib/measure';
@@ -1538,7 +1539,7 @@
 				<plots.SweepPlot />
 			{/if}
 		{:else if analysisPlots.failed}
-			<p class="problem" role="alert">{t('Cannot load this view. Reload the page.')}</p>
+			<p class="problem" role="alert"><NotLoaded view={analysisPlots} said={t('Cannot load this view. Reload the page.')} /></p>
 		{/if}
 	{:else}
 	<div class="stack" class:split={(app.spectrum.on || app.xy) && !bare} class:xy={app.xy && !bare} class:decoding={app.decoder && !bare}>
@@ -1638,7 +1639,7 @@
 				sources={sourceItems}
 			/>
 		{:else if analysisPlots.failed}
-			<p class="problem" role="alert">{t('Cannot load this view. Reload the page.')}</p>
+			<p class="problem" role="alert"><NotLoaded view={analysisPlots} said={t('Cannot load this view. Reload the page.')} /></p>
 		{/if}
 	{/if}
 	{#if app.xy && !bare}

@@ -38,7 +38,7 @@
 	import { burnoutsById } from '$lib/schematic/led';
 	import { closedByHand, LIVE_HANDS } from '$lib/schematic/hands';
 	import { RELAY_MODULE_KIND } from '$lib/schematic/relay-module';
-	import { SERVO_KIND } from '$lib/schematic/servo';
+	import { isServo } from '$lib/schematic/servo';
 	import { loadPlacer } from '$lib/breadboard/placer';
 	import { CONTACTS, entryKey, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
 	import { groupLabelBox, groupLabelSize, placeGroups } from '$lib/schematic/groups';
@@ -376,7 +376,7 @@
 			}
 			// A servo's horn turns with the run, so it is drawn on the live layer
 			// while there is one, and the symbol here goes without it.
-			if (instance.kind === SERVO_KIND || LIVE_HANDS.has(instance.kind)) {
+			if (isServo(instance.kind) || LIVE_HANDS.has(instance.kind)) {
 				if (time === null) continue;
 				seen.add(instance.id);
 				if (switchStates.get(instance.id) !== true) {

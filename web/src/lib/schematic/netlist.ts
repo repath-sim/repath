@@ -29,7 +29,7 @@ import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, type 
 import { MATRIX_KIND } from './max7219';
 import { quiescentCurrent } from './supply';
 import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE, buzzerDevice, isActiveBuzzer, piezoResistance } from './buzzer';
-import { SERVO_KIND } from './servo';
+import { SERVO360_KIND, SERVO_KIND } from './servo';
 import { TEMPERATURE_KIND } from './temperature';
 import { BPW34, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, TEPT5600, GL5528, ldrResistance, luxOf, photodiodeIn, phototransistorBase } from './photo';
 import { THERMISTOR_KIND, thermistorCelsius, thermistorOf, thermistorResistance } from './thermistor';
@@ -48,6 +48,8 @@ import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
 import { ELECTROLYTIC_KIND, FAULT_CURRENT, FAULT_HEATING, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { L298N_KIND } from './l298n';
+import { MB102_KIND } from './mb102';
 import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND } from './led-matrix';
@@ -578,7 +580,7 @@ function dcGraph(schematic: Schematic, connectivity: Connectivity) {
 			}
 			continue;
 		}
-		if (instance.kind === 'supply' || instance.kind === 'vsource' || instance.kind === 'battery' || instance.kind === GENERATOR_KIND) {
+		if (instance.kind === 'supply' || instance.kind === 'vsource' || instance.kind === 'battery' || instance.kind === GENERATOR_KIND || instance.kind === MB102_KIND) {
 			for (const index of on) sourced.add(index);
 		}
 		for (let i = 1; i < on.length; i++) {
@@ -613,6 +615,7 @@ const NO_DC_PATH = new Set([
 	LCD2004_PARALLEL_KIND,
 	MATRIX_KIND,
 	SERVO_KIND,
+	SERVO360_KIND,
 	TEMPERATURE_KIND,
 	ULTRASONIC_KIND,
 	PIXELS_KIND,
@@ -934,6 +937,11 @@ function compileFresh(
 			if (instance.kind === PATTERN_KIND && (pin.name === 'TRG' || pin.name === 'GND')) continue;
 			// Nor is an SPI master's MISO: many a part is only written to.
 			if (instance.kind === SPI_MASTER_KIND && pin.name === 'MISO') continue;
+			// A motor driver with one motor on it leaves the other half open, its enables
+			// under their jumpers, and its 5 V terminal unused.
+			if (instance.kind === L298N_KIND && /^(ENA|ENB|5V|IN\d|OUT\d)$/.test(pin.name)) continue;
+			// Nor a side of a breadboard supply that nothing is on.
+			if (instance.kind === MB102_KIND) continue;
 			// Nor is the contact of a relay that a circuit has no use for.
 			if ((instance.kind === 'relay' && (pin.name === 'no' || pin.name === 'nc')) || (instance.kind === RELAY_MODULE_KIND && (pin.name === 'NO' || pin.name === 'NC'))) continue;
 			if (instance.kind === LCD_PARALLEL_KIND || instance.kind === LCD2004_PARALLEL_KIND) {

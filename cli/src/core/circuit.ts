@@ -835,7 +835,7 @@ const WATCHED = 4;
 const WATCHED_AT_MOST = 8;
 
 /** Parts whose pins show what a circuit does. Of a relay, the coil: its contacts switch something else. */
-const LOADS: ReadonlySet<string> = new Set(['led', RGB_KIND, 'bargraph', 'lamp', 'buzzer', 'motor', 'servo', 'display7', 'display7x4', 'relay']);
+const LOADS: ReadonlySet<string> = new Set(['led', RGB_KIND, 'bargraph', 'lamp', 'buzzer', 'motor', 'servo', 'servo360', 'display7', 'display7x4', 'relay']);
 /** Parts somebody, or a clock, puts a signal in with. */
 const GIVERS: ReadonlySet<string> = new Set(['toggle', 'clock', 'generator', 'switch', 'spdt', 'pushbutton']);
 const RAILS = /^(5V|3V3|3\.3V|VIN)$/;
