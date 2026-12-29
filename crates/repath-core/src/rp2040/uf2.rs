@@ -25,7 +25,7 @@ pub fn unpack(file: &[u8]) -> Result<Vec<u8>, String> {
         return Err("a UF2 file is blocks of 512 bytes; this one may be cut short".into());
     }
     let mut image = Vec::new();
-    for (number, block) in file.chunks_exact(BLOCK).enumerate() {
+    for (number, block) in file.as_chunks::<BLOCK>().0.iter().enumerate() {
         let word = |at: usize| u32::from_le_bytes(std::array::from_fn(|i| block[at + i]));
         if [word(0), word(4)] != START || word(BLOCK - 4) != END {
             return Err(format!("block {number} is not a UF2 block"));
@@ -61,8 +61,8 @@ mod tests {
     fn block(flags: u32, address: u32, family: u32, data: &[u8]) -> Vec<u8> {
         let mut block = vec![0; BLOCK];
         let header = [START[0], START[1], flags, address, data.len() as u32, 0, 1, family];
-        for (word, bytes) in header.iter().zip(block.chunks_exact_mut(4)) {
-            bytes.copy_from_slice(&word.to_le_bytes());
+        for (word, bytes) in header.iter().zip(block.as_chunks_mut::<4>().0) {
+            *bytes = word.to_le_bytes();
         }
         block[32..32 + data.len()].copy_from_slice(data);
         block[BLOCK - 4..].copy_from_slice(&END.to_le_bytes());
