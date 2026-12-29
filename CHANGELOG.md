@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Run first, decode after
+
+The decoder now reads what the run went past before you opened it. At a window
+of seconds a line with fast edges is drawn as a band, and a DHT22 or a WS2812
+read "Nothing decoded" after Stop. The engine now keeps the newest 60,000 of
+those edges for each line, and opening the decoder puts them back.
+(PRNUM)
+
 ### 29 December 2026 — Making a breadboard can be cancelled
 
 "Make a breadboard" now shows how many parts it has placed. Cancel or Escape
