@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Two more kit examples
+
+Two breadboard examples with their sketches: a keypad that types numbers onto
+a TM1637 display, and a stepper motor that turns a quarter turn and back. They
+use the Keypad, TM1637Display and Stepper libraries.
+([#0](https://github.com/repath-sim/repath/pull/0))
+
 ### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
 
 A sketch from a kit's tutorial for the keypad, the stepper motor or the
