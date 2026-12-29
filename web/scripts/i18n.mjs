@@ -39,6 +39,7 @@ const TABLES = {
 	'lib/schematic/families/breakouts.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/kit.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/patterns.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
+	'lib/schematic/families/pico.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/sensors.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/tracer.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/chip-list.ts': { say: ['description'] },
