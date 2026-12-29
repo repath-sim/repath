@@ -9,7 +9,7 @@ import { readBand } from './band';
 import { choices, refuse, Refusal, type Fault } from './faults';
 import { held, type Held } from './limits';
 import { readWanted, type Asked } from './question';
-import { failed, mustCompile, readSignals, round } from './signals';
+import { failed, LOGIC_UNREAD, mustCompile, readSignals, round } from './signals';
 
 /** Parts listed for each signal, the largest first. */
 const PARTS = 8;
@@ -33,6 +33,8 @@ export interface NoiseAnswer {
 	input?: string;
 	input_unit?: 'V' | 'A';
 	signals: Record<string, NoiseReading>;
+	/** Set when some logic has no resting state: what that leaves out. */
+	unread?: string;
 }
 
 /** Work out the noise of a circuit over a band. */
@@ -57,6 +59,7 @@ export async function simulateNoise(circuit: Circuit, asked: Asked): Promise<Hel
 
 	const netlist = withoutInitialConditions(circuit.compiled.netlist);
 	const readings: Record<string, NoiseReading> = {};
+	let unread = false;
 	for (const signal of signals) {
 		if (signal.kind !== 'voltage') {
 			return refuse({
@@ -68,6 +71,7 @@ export async function simulateNoise(circuit: Circuit, asked: Asked): Promise<Hel
 		const run = await runNoise(netlist, start, stop, signal.plus, input?.name, undefined, signal.minus ?? undefined).catch(
 			(cause) => failed(circuit, cause)
 		);
+		unread ||= run.logicUnread;
 		readings[signal.text] = read(run, wanted.at);
 	}
 	return held<NoiseAnswer>(
@@ -76,7 +80,8 @@ export async function simulateNoise(circuit: Circuit, asked: Asked): Promise<Hel
 			from_hz: start,
 			to_hz: stop,
 			...(input ? { input: input.name, input_unit: input.unit } : {}),
-			signals: readings
+			signals: readings,
+			...(unread ? { unread: LOGIC_UNREAD } : {})
 		},
 		wanted.limits
 	);

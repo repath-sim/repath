@@ -29,6 +29,8 @@ export interface NoiseRun {
 	inputTotal: number | null;
 	/** Largest first; they add up to `total`. */
 	contributions: NoiseContribution[];
+	/** As a frequency run's. */
+	logicUnread: boolean;
 }
 
 /** What noise can be referred back to: what a DC sweep turns, and a signal generator. */

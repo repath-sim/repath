@@ -135,6 +135,9 @@ function currentCalled(
 	return { candidates: parts.map((one) => one.name) };
 }
 
+/** Said of a sweep or a noise analysis around a point with some of the logic unread. */
+export const LOGIC_UNREAD = 'Some logic has no resting state, as an oscillator has none: its inputs were not read.';
+
 /** A circuit that cannot be compiled is not run. */
 export function mustCompile(circuit: Circuit): void {
 	const errors = circuit.checks.filter((check) => check.level === 'error');

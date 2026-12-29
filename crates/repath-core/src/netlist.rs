@@ -2474,6 +2474,129 @@ mod tests {
         assert!(volts_at(&point, "y") > 4.0, "{}", volts_at(&point, "y"));
     }
 
+    /// `V1` at `volts`, read into a chain of inverters that is loaded at `y`.
+    fn read_from_volts(volts: f64, rest: &str) -> String {
+        format!(
+            r#"{{"components":[{{"type":"voltage_source","name":"V1","plus":"in","minus":"0",
+                    "waveform":{{"type":"dc","value":{volts}}}}},
+                    {{"type":"resistor","name":"RL","a":"y","b":"0","resistance":1e6}}{rest}}}"#
+        )
+    }
+
+    #[test]
+    fn the_operating_point_reads_logic_inputs_from_volts() {
+        // Two inverters with a resistor between, so that the second reads what
+        // the first one's output comes to: one solve and then another.
+        let chain = |volts| {
+            let point = resting(&read_from_volts(
+                volts,
+                r#",{"type":"resistor","name":"R1","a":"m","b":"n","resistance":1e3},
+                    {"type":"resistor","name":"R2","a":"n","b":"0","resistance":1e6}],
+                "devices":[{"type":"gate","name":"N1","kind":"not","inputs":["a"],"output":"b"},
+                           {"type":"gate","name":"N2","kind":"not","inputs":["c"],"output":"d"}],
+                "bridges":[{"direction":"to_digital","name":"A1","node":"in","net":"a"},
+                           {"direction":"to_analog","name":"D1","net":"b","node":"m"},
+                           {"direction":"to_digital","name":"A2","node":"n","net":"c"},
+                           {"direction":"to_analog","name":"D2","net":"d","node":"y"}]"#,
+            ));
+            volts_at(&point, "y")
+        };
+        assert!(chain(5.0) > 4.9, "{}", chain(5.0));
+        assert!(chain(0.0) < 0.1, "{}", chain(0.0));
+    }
+
+    #[test]
+    fn a_chain_longer_than_the_least_rounds_is_read_to_its_end() {
+        // A dozen inverters with volts between each: a solve for every one.
+        const STAGES: usize = 12;
+        let mut parts = String::new();
+        let (mut gates, mut bridges) = (Vec::new(), Vec::new());
+        for i in 0..STAGES {
+            let from = if i == 0 { "in".to_string() } else { format!("n{i}") };
+            let to = if i == STAGES - 1 { "y".to_string() } else { format!("n{}", i + 1) };
+            if i > 0 {
+                parts += &format!(
+                    r#",{{"type":"resistor","name":"R{i}","a":"{from}","b":"0","resistance":1e5}}"#
+                );
+            }
+            gates.push(format!(
+                r#"{{"type":"gate","name":"N{i}","kind":"not","inputs":["a{i}"],"output":"b{i}"}}"#
+            ));
+            bridges.push(format!(
+                r#"{{"direction":"to_digital","name":"A{i}","node":"{from}","net":"a{i}"}}"#
+            ));
+            bridges.push(format!(
+                r#"{{"direction":"to_analog","name":"D{i}","net":"b{i}","node":"{to}"}}"#
+            ));
+        }
+        let chain = |volts| {
+            let rest = format!(
+                r#"{parts}],"devices":[{}],"bridges":[{}]"#,
+                gates.join(","),
+                bridges.join(",")
+            );
+            resting(&read_from_volts(volts, &rest))
+        };
+        let (high, low) = (chain(5.0), chain(0.0));
+        assert!(volts_at(&high, "y") > 4.9 && !high.logic_unread, "{}", volts_at(&high, "y"));
+        assert!(volts_at(&low, "y") < 0.1 && !low.logic_unread, "{}", volts_at(&low, "y"));
+    }
+
+    #[test]
+    fn an_inverter_fed_its_own_output_is_left_unread_and_the_rest_is_read() {
+        // TTL thresholds read half the supply as high, so it has no resting state.
+        let point = resting(&read_from_volts(
+            0.0,
+            r#",{"type":"resistor","name":"R1","a":"y","b":"x","resistance":1e3},
+                {"type":"resistor","name":"R2","a":"z","b":"0","resistance":1e6},
+                {"type":"voltage_source","name":"V2","plus":"h","minus":"0","waveform":{"type":"dc","value":2.5}},
+                {"type":"resistor","name":"R3","a":"h","b":"y","resistance":1e3}],
+            "devices":[{"type":"gate","name":"N","kind":"not","inputs":["a"],"output":"b"},
+                       {"type":"gate","name":"M","kind":"not","inputs":["c"],"output":"d"}],
+            "bridges":[{"direction":"to_digital","name":"B","node":"in","net":"c"},
+                       {"direction":"to_analog","name":"E","net":"d","node":"z"},
+                       {"direction":"to_digital","name":"A","node":"x","net":"a",
+                        "family":{"v_low":0,"v_high":5,"v_il":0.8,"v_ih":2,"r_out":50,"rise":2e-9,"fall":2e-9}},
+                       {"direction":"to_analog","name":"D","net":"b","node":"y"}]"#,
+        ));
+        let (y, z) = (volts_at(&point, "y"), volts_at(&point, "z"));
+        // Neither of the gate's levels: its output is released, as if never read.
+        assert!((y - 2.5).abs() < 0.1, "{y}");
+        assert!(z > 4.9, "{z}");
+        assert!(point.logic_unread);
+    }
+
+    #[test]
+    fn a_frequency_sweep_and_noise_are_taken_around_the_levels_read() {
+        // The inverter's input is low, so its output is high and the diode on: it
+        // takes the signal at `s` down, and the noise of R1 there with it.
+        let netlist: Netlist = serde_json::from_str(&read_from_volts(
+            0.0,
+            r#",{"type":"voltage_source","name":"V2","plus":"ac","minus":"0",
+                    "waveform":{"type":"dc","value":0},"ac_magnitude":1},
+                {"type":"resistor","name":"R1","a":"ac","b":"s","resistance":1e4},
+                {"type":"capacitor","name":"C1","a":"s","b":"d","capacitance":1e-3},
+                {"type":"resistor","name":"R2","a":"y","b":"d","resistance":1e6},
+                {"type":"diode","name":"D1","anode":"d","cathode":"0"}],
+            "devices":[{"type":"gate","name":"N","kind":"not","inputs":["a"],"output":"b"}],
+            "bridges":[{"direction":"to_digital","name":"A","node":"in","net":"a"},
+                       {"direction":"to_analog","name":"D","net":"b","node":"y"}]"#,
+        ))
+        .unwrap();
+        let band = crate::solver::AcConfig { start_hz: 1e3, stop_hz: 1e3, points_per_decade: 1 };
+
+        let mut circuit = netlist.compile().unwrap();
+        let sweep = crate::solver::Simulator::default().ac_sweep(&mut circuit, band).unwrap();
+        let s = sweep.unknown_names.iter().position(|n| n == "v(s)").unwrap();
+        assert!(sweep.magnitude[s][0] < 0.7, "{}", sweep.magnitude[s][0]);
+
+        let cfg = crate::noise::NoiseConfig { band, output: ("s".into(), None), input: None };
+        let mut circuit = netlist.compile().unwrap();
+        let noise = crate::solver::Simulator::default().noise_sweep(&mut circuit, &cfg).unwrap();
+        // With the diode off it is 4kT of nearly 10 kΩ: 1.6e-16.
+        assert!(noise.output[0] < 1.2e-16, "{}", noise.output[0]);
+    }
+
     fn word_at(run: &crate::solver::TransientResult, t: f64) -> Option<u32> {
         (0..4).try_fold(0u32, |word, bit| {
             let net = run.net_names.iter().position(|n| *n == format!("q{bit}"))?;
