@@ -5,7 +5,7 @@
 import '$lib/breadboard/shapes/instruments';
 import { GENERATOR_KIND, GENERATOR_LEGS, GENERATOR_OHMS, GENERATOR_SCREEN, GENERATOR_WAVES, METER_INPUT, METER_KIND, METER_LEGS, METER_MODES, METER_OPEN, METER_SCREEN, METER_SHUNT, METER_TEST_OHMS, METER_TEST_VOLTS, SUPPLY_KIND, SUPPLY_LEGS, SUPPLY_SCREEN, supplyChannels, SUPPLY_AMPS, SUPPLY_VOLTS, generatorEmf, generatorSettings, generatorWaveform, meterJack, meterMode, supplySettings } from '../instruments';
 import { later } from '$lib/i18n';
-import { METER_ELEMENTS } from '../meter';
+import { METER_ELEMENTS } from '../../meter';
 import type { Netlisting } from '../netlist';
 import { registerNetlist } from '../part-code';
 import { powered } from '../powered';

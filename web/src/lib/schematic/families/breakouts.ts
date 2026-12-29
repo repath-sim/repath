@@ -307,8 +307,8 @@ function backpackLcd(part: Netlisting): void {
 	devices.push({
 		type: 'i2c_lcd',
 		name,
-		columns: LCDS[instance.kind as LcdModel].columns,
-		lines: LCDS[instance.kind as LcdModel].lines,
+		columns: LCDS[instance.kind].columns,
+		lines: LCDS[instance.kind].lines,
 		address: lcdAddress(instance.params.address),
 		sda: logicNet(instance, 'SDA'),
 		scl: logicNet(instance, 'SCL')
@@ -351,8 +351,8 @@ function parallelLcd(part: Netlisting): void {
 	devices.push({
 		type: 'char_lcd',
 		name,
-		columns: LCDS[instance.kind as LcdModel].columns,
-		lines: LCDS[instance.kind as LcdModel].lines,
+		columns: LCDS[instance.kind].columns,
+		lines: LCDS[instance.kind].lines,
 		rs: digitalOf(instance, 'RS'),
 		rw: digitalOf(instance, 'RW'),
 		e: digitalOf(instance, 'E'),
