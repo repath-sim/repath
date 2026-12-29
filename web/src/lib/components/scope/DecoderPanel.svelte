@@ -327,7 +327,7 @@
 	{#if !protocol}
 		{#if suggestions.length > 0}
 			<p class="m-0 text-muted">{t('Buses in this circuit')}</p>
-			{#each suggestions as s (s.protocol + s.pins)}
+			{#each suggestions as s (s.protocol + Object.values(s.lines).join())}
 				<Button size="sm" class="h-auto justify-start gap-2 py-1 text-start" onclick={() => take(s)}>
 					<strong>{names[s.protocol]}</strong>
 					<span class="font-mono text-3xs text-muted">{s.pins}</span>

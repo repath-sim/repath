@@ -31,6 +31,46 @@ want one, or just after the page opens. Until a part is in, its icon in the
 list is a box with a short word.
 ([#337](https://github.com/repath-sim/repath/pull/337))
 
+### 29 December 2026 — Large drawings go to a breadboard sooner
+
+"Make a breadboard" takes about half as long for most drawings of 60 parts or
+more, and the page stops for a shorter time while it works.
+([#343](https://github.com/repath-sim/repath/pull/343))
+
+### 29 December 2026 — A sweep says when a sample did not run
+
+**The band no longer hides what it left out.** A tolerance sweep dropped each
+sample that failed and said nothing, so a band of 25 samples could hold none:
+a large circuit lost every one to a full memory. Samples now run a piece at a
+time, and the sweep says how many ran and why the first did not. It draws no
+band from one sample. The worst case does the same with its runs.
+([#336](https://github.com/repath-sim/repath/pull/336))
+
+### 29 December 2026 — Two boards talk over I²C
+
+**`Wire.begin(address)` now answers.** Wire two boards SDA to SDA and SCL to SCL:
+one can write to the other and read from it, and the one addressed holds the
+clock until its program answers. With another board on the lines, the master
+takes every acknowledge and byte off the wires, and waits while the clock is
+held.
+With two boards, **decode** says which board each bus is on; before, it did not open.
+([#312](https://github.com/repath-sim/repath/pull/312))
+
+### 29 December 2026 — Modules and big parts laid out clear of each other
+
+"Make a breadboard" keeps the jumpers of several modules between the modules and
+the board: before, those of the first one went over its own face. A relay module
+stands far enough off for its lower edge to be seen. A large capacitor no longer
+lies on a resistor beside it when there are free holes. In 3D the LEDs of the
+1088AS matrix light; before, only the flat view showed them.
+([#338](https://github.com/repath-sim/repath/pull/338))
+
+### 29 December 2026 — Whole names on the packages in 3D
+
+The name printed on a chip, a regulator or a bridge rectifier had its top edge
+cut off, and a thin line of another name under it. It is whole again.
+([#339](https://github.com/repath-sim/repath/pull/339))
+
 ### 29 December 2026 — Gas, water and touch sensors
 
 The MQ-2 gas board, the water level board and the TTP223 touch key. Set the

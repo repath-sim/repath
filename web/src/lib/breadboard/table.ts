@@ -102,9 +102,11 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 		const shape = holderShape(lookOf(instance));
 		if (!shape) continue;
 		let at: Point;
-		if (moduleOf(lookOf(instance))) {
+		const module = moduleOf(lookOf(instance));
+		if (module) {
 			// In a row over the highest board, from the left, the sockets towards it.
-			at = lattice(west + BOARD_BODY.x + across - shape.body.x, above - (shape.body.y + shape.body.h));
+			// One with sockets at its sides sits further up: its jumpers go down past it and run along under it, four or five deep.
+			at = lattice(west + BOARD_BODY.x + across - shape.body.x, above - (module.faces === 'x' ? 2 * PITCH : 0) - (shape.body.y + shape.body.h));
 			across += shape.body.w + GAP;
 		} else {
 			// Its right edge a gap from the board, centred on it, one under another.
@@ -112,7 +114,7 @@ export function layTable(schematic: Schematic, breadboard: Breadboard): Table {
 			stacked += shape.body.h + GAP;
 		}
 		holders.set(instance.id, at);
-		const casing = moduleOf(lookOf(instance))?.casing;
+		const casing = module?.casing;
 		if (casing) jacks.set(instance.id, { top: casing.sockets, radius: JACK.radius });
 		for (const socket of socketsOf(instance)) {
 			const offset = socketOffset(instance, socket)!;
