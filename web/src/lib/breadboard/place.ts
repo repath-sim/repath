@@ -189,6 +189,8 @@ interface State {
 	frontier: number[];
 	/** Parts of each net not yet placed. */
 	remaining: Map<string, number>;
+	/** How much has been looked at: a wire or a body for each jumper tried and each place tried. */
+	work: number;
 }
 
 interface Box {
@@ -300,6 +302,15 @@ const OVER = 60;
 const OVER_HANDLED = 240;
 /** A jumper or a lead over or under a body, or two bodies that touch. */
 const OVER_BODY = 40;
+/** What trying a jumper takes, and what trying a place takes. */
+const JUMPER_WORK = 4;
+const PLACE_WORK = 6;
+/**
+ * How much work may go into the places past the first few: a share of what the usual ones have taken, and some for a
+ * small board. It is counted and not timed, so that a drawing makes the same board on any computer.
+ */
+export const FARTHER_SHARE = 0.2;
+export const FARTHER_FREE = 100_000;
 /** And passing closer to a handled one than this, which no jumper has to. */
 const CLOSE = PITCH * 0.9;
 const NEAR_HANDLED = 40;
@@ -309,9 +320,15 @@ const SPARE = 12;
 /** The room a spread layout asks between two bodies side by side. */
 const SPACE = 3 * PITCH;
 
-/** What a jumper along this path costs: its length, and what it goes over. */
-function wireCost(state: State, path: readonly Point[]): number {
+/** What a jumper along this path costs: its length, and what it goes over. From `limit` on it is added up no further, as no more can bring it down. */
+function wireCost(state: State, path: readonly Point[], limit = Infinity): number {
 	let cost = 6 + lengthOf(path);
+	// A slanted run reads worse than a straight one, the more so the more it goes both ways.
+	for (let i = 1; i < path.length; i++) {
+		const [dx, dy] = [Math.abs(path[i].x - path[i - 1].x), Math.abs(path[i].y - path[i - 1].y)];
+		if (dx > 0 && dy > 0) cost += 3 + Math.min(dx, dy) / PITCH;
+	}
+	if (cost >= limit) return cost;
 	const around = boxAround(path);
 	const near = { left: around.left - CLOSE, right: around.right + CLOSE, top: around.top - CLOSE, bottom: around.bottom + CLOSE };
 	for (const { body, box, handled } of state.bodies) {
@@ -319,22 +336,20 @@ function wireCost(state: State, path: readonly Point[]): number {
 		if (pathOver(path, body)) cost += handled ? OVER_HANDLED : OVER;
 		// An arch leans into the view of what it passes close by.
 		else if (handled && pathOver(path, body, -CLOSE)) cost += NEAR_HANDLED;
+		if (cost >= limit) return cost;
 	}
 	cost += 2 * pathMeetings(path, state.wires);
-	// A slanted run reads worse than a straight one, the more so the more it goes both ways.
-	for (let i = 1; i < path.length; i++) {
-		const [dx, dy] = [Math.abs(path[i].x - path[i - 1].x), Math.abs(path[i].y - path[i - 1].y)];
-		if (dx > 0 && dy > 0) cost += 3 + Math.min(dx, dy) / PITCH;
-	}
 	return cost;
 }
 
 /** The lines a jumper's corners may run along, to go round what is in the way. */
 const LANES = [2, 3, 8.5, 14, 15];
 
-/** The best way from one hole to another: straight, round a corner, or round by a line. */
-function route(state: State, a: Point, b: Point): { bends: Point[]; cost: number } {
-	const straight = { bends: [] as Point[], cost: wireCost(state, [a, b]) };
+/** The best way from one hole to another: straight, round a corner, or round by a line. One that costs `limit` or more is not wanted, and its cost may be short. */
+function route(state: State, a: Point, b: Point, limit = Infinity): { bends: Point[]; cost: number } {
+	state.work += JUMPER_WORK * (1 + state.bodies.length + state.wires.length);
+	// Under 60 the straight one is taken as it is, so up to there its cost has to be right.
+	const straight = { bends: [] as Point[], cost: wireCost(state, [a, b], Math.max(limit, 60)) };
 	const slanted = a.x !== b.x && a.y !== b.y && lengthOf([a, b]) > 3;
 	if (straight.cost < 60 && !slanted) return straight;
 	let best = straight;
@@ -359,8 +374,8 @@ function route(state: State, a: Point, b: Point): { bends: Point[]; cost: number
 	}
 	for (const bends of ways) {
 		// What a way costs for its length alone, before what it goes over.
-		if (6 + lengthOf([a, ...bends, b]) + 2 * bends.length >= best.cost) continue;
-		const cost = wireCost(state, [a, ...bends, b]) + 2 * bends.length;
+		if (6 + lengthOf([a, ...bends, b]) + 2 * bends.length >= Math.min(best.cost, limit)) continue;
+		const cost = wireCost(state, [a, ...bends, b], Math.min(best.cost, limit) - 2 * bends.length) + 2 * bends.length;
 		if (cost < best.cost) best = { bends, cost };
 	}
 	return best;
@@ -397,7 +412,7 @@ function bestLink(state: State, from: readonly Spot[], to: readonly string[], ta
 	let best: Link | null = null;
 	for (const { a, b, length } of pairs) {
 		if (best && length + 6 >= best.cost) break;
-		const { bends, cost } = route(state, point(a), point(b));
+		const { bends, cost } = route(state, point(a), point(b), best?.cost);
 		if (!best || cost < best.cost) best = { from: a, to: b, bends, cost };
 	}
 	return best;
@@ -408,6 +423,9 @@ function bestLink(state: State, from: readonly Spot[], to: readonly string[], ta
 export interface Placing {
 	done: number;
 	total: number;
+	/** What it has looked at in the usual places and past them, in the pass it is on. */
+	usual: number;
+	farther: number;
 }
 
 /** Run a task that yields between its steps to its end, at once. */
@@ -512,6 +530,10 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 	const socketsOn = new Map<string, number>();
 	for (const s of wanted) socketsOn.set(s.net, (socketsOn.get(s.net) ?? 0) + 1);
 
+	/** The work of the first few places of each part, and of those past them. */
+	let usual = 0;
+	let farther = 0;
+	const mayLookFarther = () => farther < FARTHER_FREE + FARTHER_SHARE * usual;
 	const state: State = {
 		lattice,
 		used: new Set(),
@@ -523,7 +545,8 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		legs: [],
 		wires: [],
 		frontier: boards.map(() => start - 1),
-		remaining: new Map()
+		remaining: new Map(),
+		work: 0
 	};
 	for (const { groups } of plugged) {
 		for (const g of groups) state.remaining.set(g.net, (state.remaining.get(g.net) ?? 0) + 1);
@@ -653,7 +676,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 	const moduleNets = new Set(wanted.filter((s) => moduleOf(lookOf(s.holder))).map((s) => s.net));
 
 	for (const [i, item] of queue.entries()) {
-		yield { done: i, total: queue.length };
+		yield { done: i, total: queue.length, usual, farther };
 		const put = bestPlace(item, false) ?? bestPlace(item, true);
 		if (!put) return { unplaced: queue.length - i };
 		commit(item, put);
@@ -855,6 +878,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 
 	/** The whole cost of a way, or null when it cannot be: its body in another's place, or a net left with no hole. */
 	function fullCost(item: Plugged, spots: readonly Spot[], rough: number): number | null {
+		state.work += PLACE_WORK * (1 + state.bodies.length + state.wires.length);
 		const body = bodyOn(item.part, spots.map(point));
 		const legs = new Set(spots.map((s) => s.key));
 		const hidden = new Set<string>();
@@ -950,11 +974,15 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		let crowded = false;
 		for (const [i, choice] of kept.entries()) {
 			// What is still to add only raises the cost.
-			if (best && (choice.cost >= best.cost || (i >= FIRST && !crowded))) break;
+			if (best && (choice.cost >= best.cost || (i >= FIRST && !(crowded && mayLookFarther())))) break;
+			const before = state.work;
 			const cost = fullCost(item, choice.spots, choice.cost);
-			if (cost === null || (best && cost >= best.cost)) continue;
-			const total = cost + wiresFor(item, choice.spots);
-			if (best && total >= best.cost) continue;
+			// Past the first few, only a place clear of the rest is worth trying its jumpers, which is most of the work.
+			const worthIt: boolean = cost !== null && !(best && (cost >= best.cost || (i >= FIRST && cost - choice.cost >= OVER_BODY)));
+			const total: number = cost !== null && worthIt ? cost + wiresFor(item, choice.spots) : Infinity;
+			if (i < FIRST) usual += state.work - before;
+			else farther += state.work - before;
+			if (cost === null || !worthIt || (best && total >= best.cost)) continue;
 			best = { ...choice, cost: total };
 			crowded = cost - choice.cost >= OVER_BODY;
 		}
