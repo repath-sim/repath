@@ -32,9 +32,10 @@ const metal = (x: number, z: number, w: number, d: number, bottom: number, top: 
 	material: 'metal'
 });
 
-/** The top half's outline, the notch cut into its left end. */
-function notched(length: number, width: number): Vec2[] {
+/** The top half's outline, the notch cut into its left end if it has one. */
+function notched(length: number, width: number, cut: boolean): Vec2[] {
 	const [x, y] = [length / 2, width / 2];
+	if (!cut) return [{ x: -x, y: -y }, { x, y: -y }, { x, y }, { x: -x, y }];
 	const notch = Array.from({ length: TOP.notch + 1 }, (_, i) => {
 		const angle = Math.PI / 2 - (i * Math.PI) / TOP.notch;
 		return { x: -x + DIP.notch * Math.cos(angle), y: DIP.notch * Math.sin(angle) };
@@ -75,7 +76,7 @@ export function chipPieces(instance: Instance, legs: readonly LegPoint[]): Piece
 		slab(-length / 2, -width / 2, length, width, DIP.clear, FRAME, BOARD_COLOURS.chip),
 		{
 			shape: 'extrude',
-			geometry: { outline: notched(length, width), depth: top - FRAME, bevel: TOP.bevel },
+			geometry: { outline: notched(length, width, dip.notch), depth: top - FRAME, bevel: TOP.bevel },
 			at: { position: [0, FRAME, 0] },
 			material: 'plastic',
 			colour: BOARD_COLOURS.chip
@@ -91,7 +92,7 @@ export function chipPieces(instance: Instance, legs: readonly LegPoint[]): Piece
 	const name = chipNameLabel(chipOf(instance.kind)!.id);
 	if (name) {
 		// Clear of the notch at one end, and as far from the other.
-		const depth = Math.min(NAME.em * name.ems, (length - 2 * NAME.ends) / name.aspect);
+		const depth = Math.min(NAME.em * name.ems, (length - 2 * (dip.notch ? NAME.ends : TOP.bevel)) / name.aspect);
 		pieces.push({
 			shape: 'quad',
 			geometry: { width: depth * name.aspect, depth, texture: name.texture },

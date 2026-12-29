@@ -45,6 +45,11 @@ wasm-pack build crates/repath-wasm --release --target web \
 cd web && npm install && npm run dev
 ```
 
+`npm run dev` does not fetch what compiling for an ATtiny85 needs. `npm run avr`
+does, once: it downloads Arduino's 37.6 MB avr-gcc and keeps the few files. So
+does `npm run build`. If the Arduino IDE has that avr-gcc already, set
+`REPATH_AVR_GCC` to its folder (`7.3.0-atmel3.6.1-arduino7`) instead.
+
 ## Before you open a pull request
 
 If a user would notice the change, give it an entry at the top of the newest version in
@@ -157,11 +162,15 @@ A new part keeps out of it like this:
   not in the switch in `netlist.ts`. Import the module in `every-board.ts` and
   name the kind in `board-loader.ts`. The DS18B20 in `families/sensors.ts` is
   the one to copy.
+- **What it looks like on a board** is fetched when a board is opened. How large
+  it is goes in `cases.ts`, which the rules and the converter read, and what is
+  drawn on it from above in `case-marks.ts`. Only the board's own drawing may
+  import that, `draw.ts` or `tools.ts`.
 - **An example** goes in `examples.ts`, which the editor fetches once it has
   started. Nothing a page starts from may import it.
 
-The suite checks that the chip table, the examples and the families stay out
-(`tests/web/first-load.test.ts`), and that an embed can fetch every family the
+The suite checks that the chip table, the examples, the families and the
+board's drawing stay out (`tests/web/first-load.test.ts`), and that an embed can fetch every family the
 editor has.
 
 ## Text on the screen

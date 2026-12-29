@@ -2,7 +2,6 @@
 	import Inspector from '$lib/components/inspector/Inspector.svelte';
 	import Sidebar from '$lib/components/palette/Sidebar.svelte';
 	import Playback from '$lib/components/Playback.svelte';
-	import Breadboard from '$lib/components/Breadboard.svelte';
 	import BoardSchematic from '$lib/components/BoardSchematic.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import SelectionBar from '$lib/components/SelectionBar.svelte';
@@ -507,7 +506,12 @@
 					{@const Board3D = board3d.view}
 					<Board3D bind:this={stage3d} onLost={() => board3d.fallBack()} />
 				{:else}
-					<Breadboard bind:this={schematic} />
+					<!-- Fetched when a board is opened: who draws a schematic never needs it. -->
+					{#await import('$lib/components/Breadboard.svelte') then { default: Breadboard }}
+						<Breadboard bind:this={schematic} />
+					{:catch}
+						<p class="converting" role="alert">{t('Cannot load the board. Reload the page.')}</p>
+					{/await}
 				{/if}
 				<div class="views">
 				<div class="flex" role="group" aria-label={t('View')}>

@@ -38,11 +38,12 @@ import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } fr
 import { stripKey, type BoardMistake } from './mistakes';
 import type { InstrumentReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
-import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, lampInk, lensColour } from './colours';
+import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, flatLensInk, lampInk, lensColour, lensLight } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
-import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, caseThrown, onCase } from './cases';
+import { caseMarks } from './case-marks';
+import { BUZZER, atRest, caseOf, caseOutlines, casePlace, caseThrown, onCase } from './cases';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
 import { CURRENT_DOT, DOT_SPACING } from '../schematic/animate';
@@ -99,6 +100,8 @@ export interface LiveBoard {
 	buzzers?: ReadonlyMap<string, BuzzerTrack>;
 	/** Push buttons held down at this instant, and switches that are thrown. */
 	pressed: ReadonlySet<string>;
+	/** The bus masters that send at this instant, by id. */
+	sending?: ReadonlySet<string>;
 	showVoltage: boolean;
 	showLight: boolean;
 	/** The current's dots, or none with the Current switch off. */
@@ -594,16 +597,18 @@ function drawDip(painter: Painter, instance: Instance, dip: Dip, legs: readonly 
 		});
 		const [x, y] = [length / 2, width / 2];
 		const notch = DIP.notch;
-		const body = new Path2D(`M${-x} ${-y} H${x} V${y} H${-x} V${notch} A${notch} ${notch} 0 0 0 ${-x} ${-notch} Z`);
+		const body = new Path2D(`M${-x} ${-y} H${x} V${y} H${-x} ${dip.notch ? `V${notch} A${notch} ${notch} 0 0 0 ${-x} ${-notch} ` : ''}Z`);
 		painter.fillPath(body, { color: BOARD_COLOURS.chip });
 		painter.strokePath(body, { color: fault ?? '#0f1013', width: fault ? 1.5 : 1 });
 		painter.circle({ x: -x + 9, y: y - 9 }, 2.5, { color: BOARD_COLOURS.cap });
 	});
 	// Clear of the notch and the dot, which are at one end.
-	const middle = { x: at.x + (rotation === 180 ? -1 : 1) * 4, y: at.y };
-	const chip = chipOf(instance.kind)!;
-	painter.text(chipName(chip, String(instance.params.family ?? '')), { x: middle.x, y: middle.y - 7 }, {
-		size: Math.min(12 * painter.viewport.scale, 15),
+	const middle = { x: at.x + (dip.notch ? (rotation === 180 ? -4 : 4) : 0), y: at.y };
+	const name = chipName(chipOf(instance.kind)!, String(instance.params.family ?? ''));
+	// Smaller on one so short that its name is as long as it is.
+	const size = Math.min(12, (length - 6) / (0.62 * name.length));
+	painter.text(name, { x: middle.x, y: middle.y - 7 }, {
+		size: Math.min(size * painter.viewport.scale, 15),
 		color: BOARD_COLOURS.mark,
 		baseline: 'middle',
 		minSize: 5,
@@ -803,7 +808,7 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 		reach = LED.radius;
 		painter.transformed(mid, angle, () => {
 			// The flat side of the rim is by the second leg: the cathode, or the collector.
-			drawLens(painter, ledInk(lensColour(instance)), 1, fault);
+			drawLens(painter, flatLensInk(lensColour(instance)), 1, fault);
 			if (instance.kind === 'phototransistor') painter.rect({ x: -0.6 * MM, y: -0.6 * MM, w: 1.2 * MM, h: 1.2 * MM }, { color: BOARD_COLOURS.die });
 		});
 	} else {
@@ -1253,8 +1258,10 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 			continue;
 		}
 		if (!live.showLight) continue;
-		const lit = lightLevel(live.instanceCurrent.get(instance.id) ?? 0);
-		if (lit > 0) drawLight(painter, at, ledColour(instance.params.colour).rgb, lit);
+		const { rgb: colour, lit, halo } = lensLight(instance, live.instanceCurrent.get(instance.id) ?? 0);
+		if (lit === 0) continue;
+		if (halo) drawLight(painter, at, colour, lit);
+		else painter.circle(at, 0.45 * LED.radius, { color: `rgb(${colour.join(', ')})`, alpha: Math.min(0.3 + 0.6 * lit, 0.9) });
 	}
 
 	if (!live.showLight) return;
@@ -1263,7 +1270,11 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		const lights = instance && chipOf(instance.kind)?.board?.lights;
 		if (instance && lights) drawBoardLights(painter, live.segmentCurrent, { ...instance, ...at, rotation, mirrored: false }, lights);
 	};
-	for (const [id, at] of view.table.holders) lightBoard(id, at, 0);
+	for (const [id, at] of view.table.holders) {
+		lightBoard(id, at, 0);
+		const instance = live.sending?.has(id) && instances.get(id);
+		for (const { x, y, colour } of (instance && moduleOf(instance.kind)?.lights) || []) drawLight(painter, { x: at.x + x, y: at.y + y }, ledColour(colour).rgb, 1, [8, 22], [1.8, 2.5]);
+	}
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);
 		const legs = instance && circuitBoard(instance.kind) && legPoints(view.table, placement, instance);

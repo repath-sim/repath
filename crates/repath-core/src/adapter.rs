@@ -66,6 +66,9 @@ pub struct Transfer {
     pub ack: Vec<bool>,
     pub read: Vec<u8>,
     pub done: bool,
+    /// The module that was still starting up, and that it was held back for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waited: Option<String>,
 }
 
 /// The adapter's wires. Every one it has, connected or not.
@@ -123,8 +126,10 @@ pub struct BusAdapter {
     log: VecDeque<Transfer>,
     /// Counts up as the log changes, so that one who has it need not ask again.
     version: u64,
-    /// When the step under way ends.
+    /// When the step under way ends, or the module waited for is ready.
     next: Option<f64>,
+    /// The module the first of the queue is waiting to have started up.
+    waiting: Option<String>,
     wake_high: bool,
     sck_seen: Logic,
     shift: u8,
@@ -150,6 +155,7 @@ impl BusAdapter {
             log: VecDeque::new(),
             version: 0,
             next: None,
+            waiting: None,
             wake_high: false,
             sck_seen: Logic::Unknown,
             shift: 0,
@@ -191,6 +197,16 @@ impl BusAdapter {
 
     fn begin(&mut self, ctx: &mut EvalCtx) {
         let Some(mut request) = self.queue.pop_front() else { return };
+        // A module that is still starting up would lose it, as an LCD does for
+        // its first 10 ms: it is held until the module is ready.
+        if self.protocol == Protocol::I2c
+            && let Some((ready, name)) = self.bus.starting(request.address, ctx.now)
+        {
+            self.waiting = Some(name.to_string());
+            self.queue.push_front(request);
+            self.wake(ctx, ready - ctx.now);
+            return;
+        }
         let (low, high) = match self.protocol {
             Protocol::I2c => I2C_CLOCKS,
             Protocol::Spi => SPI_CLOCKS,
@@ -238,6 +254,7 @@ impl BusAdapter {
             ack: Vec::new(),
             read: Vec::new(),
             done: false,
+            waited: self.waiting.take(),
         });
         self.under_way = Some(request);
         self.version += 1;
@@ -335,9 +352,14 @@ impl BusAdapter {
                 8.0 * period + period / 4.0
             }
         };
-        self.next = Some(ctx.now + lasts);
+        self.wake(ctx, lasts);
+    }
+
+    /// Ask to be evaluated `after` seconds from now.
+    fn wake(&mut self, ctx: &mut EvalCtx, after: f64) {
+        self.next = Some(ctx.now + after);
         self.wake_high = !self.wake_high;
-        ctx.drive(WAKE, self.wires.wake, Logic::from_bool(self.wake_high), lasts);
+        ctx.drive(WAKE, self.wires.wake, Logic::from_bool(self.wake_high), after);
     }
 
     /// What a step that has been drawn came to.
@@ -456,6 +478,9 @@ impl DigitalDevice for BusAdapter {
             if self.under_way.is_some() {
                 self.end(ctx);
                 self.step(ctx);
+            } else if self.waiting.is_some() {
+                self.next = None;
+                self.begin(ctx);
             } else {
                 self.next = None;
                 if let Some((_, request)) = self.planned.clone() {
@@ -471,6 +496,7 @@ impl DigitalDevice for BusAdapter {
         self.log.clear();
         self.under_way = None;
         self.next = None;
+        self.waiting = None;
         self.wake_high = false;
         self.sck_seen = Logic::Unknown;
     }
@@ -567,6 +593,22 @@ mod tests {
         let transfer = bench.transfer();
         assert_eq!(transfer.ack, [true, true, true]);
         assert_eq!(transfer.read, [0xA5, 0xA5]);
+    }
+
+    #[test]
+    fn a_module_still_starting_up_is_waited_for() {
+        // The HD44780 does its own reset for 10 ms after power comes, and takes
+        // nothing: a transfer to it at 1 ms goes out when that is over.
+        let mut bench = Bench::new(Protocol::I2c, lcd(), false, i2c(0x27, &[0x08], 0));
+        bench.run();
+        let transfer = bench.transfer();
+        assert!((transfer.time - 10e-3).abs() < 1e-12, "{}", transfer.time);
+        assert_eq!(transfer.waited.as_deref(), Some("LCD"));
+        // An address nobody answers to has nothing to wait for.
+        let mut bench = Bench::new(Protocol::I2c, lcd(), false, i2c(0x26, &[0x08], 0));
+        bench.run();
+        let transfer = bench.transfer();
+        assert_eq!((transfer.time, transfer.waited), (1e-3, None));
     }
 
     #[test]
@@ -675,10 +717,11 @@ mod tests {
             (adapter.version(), adapter.transfers().cloned().collect::<Vec<_>>())
         };
         let request = |byte| i2c(0x27, &[byte], 0);
-        assert!(circuit.send_bus("A", request(0x08), 1e-3));
-        assert!(circuit.send_bus("A", request(0x00), 1e-3));
-        assert!(!circuit.send_bus("B", request(0x00), 1e-3));
-        circuit.digital.settle(1.05e-3);
+        // After the LCD's first 10 ms, when it takes what it is sent.
+        assert!(circuit.send_bus("A", request(0x08), 11e-3));
+        assert!(circuit.send_bus("A", request(0x00), 11e-3));
+        assert!(!circuit.send_bus("B", request(0x00), 11e-3));
+        circuit.digital.settle(11.05e-3);
         // Half way: the first under way, the second not begun.
         let (version, so_far) = log(&circuit);
         assert_eq!(so_far.len(), 1);

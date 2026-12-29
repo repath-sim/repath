@@ -19,16 +19,20 @@ export const SPI_CLOCK = { least: 125e3, usual: 1e6, most: 8e6 } as const;
 /** The most bytes one transfer reads. */
 export const MOST_READ = 1024;
 
-/** When the transfer the settings give is sent, in seconds into the run. */
+/** When the transfer the settings give is sent, in seconds into the run: later, if the module it is for is still starting up. */
 export const SEND_AT = 1e-3;
 
 export const I2C_MASTER_LEGS = ['SDA', 'SCL'] as const;
 export const SPI_MASTER_LEGS = ['SCK', 'MOSI', 'MISO', 'CS'] as const;
+/** What its light is called: it is on while a transfer is sent. */
+export const MASTER_LIGHT = 'ACT';
 /** Where the legs end, right of the box, and twenty apart, centred. */
 export const MASTER_LEG_X = 50;
 export const masterLegY = (legs: readonly string[], index: number) => index * 20 - (legs.length - 1) * 10;
 export const MASTER_BODY = { x: -40, y: -40, w: 70, h: 80 };
-export const MASTER_BOX = { x: -40, y: -40, w: 90, h: 80 };
+/** Its USB socket, out of the end away from the legs. */
+export const MASTER_USB = { x: -46, y: -10, w: 6, h: 20 };
+export const MASTER_BOX = { x: -46, y: -40, w: 96, h: 80 };
 
 /**
  * Bytes written as hexadecimal, `01 5A`, `0x01, 0x5A` or `015A`, or null for a
@@ -70,6 +74,8 @@ export interface BusTransfer {
 	ack?: boolean[];
 	read: number[];
 	done: boolean;
+	/** The module that was still starting up, and that it was held back for. */
+	waited?: string;
 }
 
 /** What a bus log holds, and the count the engine gives each state of it. */
@@ -77,6 +83,16 @@ export interface BusLog {
 	version: number;
 	transfers: BusTransfer[];
 }
+
+/** How long a transfer takes on the wires, in seconds: nine clocks a byte of I²C with its START and STOP, eight of SPI. */
+function lasts({ protocol, write, ack, read }: BusTransfer, clock: number): number {
+	const bytes = protocol === 'spi' ? write.length : Math.max(ack?.length ?? 0, 1) + (read.length ? read.length + 1 : 0);
+	return (protocol === 'spi' ? 8 * bytes : 9 * bytes + 2) / clock;
+}
+
+/** Whether a master sends at an instant, or did up to `hold` seconds before it: a transfer is over too soon to be seen. */
+export const sendsAt = (log: BusLog | undefined, clock: number, time: number, hold: number): boolean =>
+	log?.transfers.some((transfer) => time >= transfer.time && (!transfer.done || time <= transfer.time + lasts(transfer, clock) + hold)) ?? false;
 
 /** Bytes as they are written here: two hexadecimal digits each. */
 export const hex = (bytes: readonly number[]) => bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, '0')).join(' ');

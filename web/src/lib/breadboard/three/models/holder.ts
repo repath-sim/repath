@@ -304,8 +304,11 @@ function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 	const modules = family('modules');
 	pieces.push(...[...(modules?.dialPieces(instance) ?? []), ...(modules?.capPieces(instance) ?? [])].map((piece) => moved(piece, [0, PCB_TOP, 0])));
 	for (const light of shape.lights) {
+		// On the circuit board, or on the case that is over it there.
+		const over = module?.tops?.find(({ rect: { x, y, w, h } }) => light.x > x && light.x < x + w && light.y > y && light.y < y + h);
+		const from = PCB_TOP + (over?.height ?? 0);
 		pieces.push({
-			...slab(light.x - LIGHT.w / 2, light.y - LIGHT.d / 2, LIGHT.w, LIGHT.d, PCB_TOP, PCB_TOP + LIGHT.height, lensInk(light.colour), 0.12 * MM),
+			...slab(light.x - LIGHT.w / 2, light.y - LIGHT.d / 2, LIGHT.w, LIGHT.d, from, from + LIGHT.height, lensInk(light.colour), 0.12 * MM),
 			material: 'lens',
 			role: 'lens',
 			light: light.name

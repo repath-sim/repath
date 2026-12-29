@@ -98,7 +98,7 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Microcontroller | Timer details not modelled: clocking from the T0/T1 pins (counts as stopped), the 16-bit timers' input capture (ICRn works only as TOP), Timer2's asynchronous mode, and the prescaler reset in GTCCR. In the phase-correct modes a flag the datasheet sets on reaching TOP is set on leaving it, one timer clock later | Frequency counting with Timer1 and a 32 kHz watch crystal on Timer2 do not work; PWM periods and duty cycles are exact |
 | Microcontroller | A pin is a logic level, with no drive strength, no current limit and no input synchroniser. An input that changes is seen by the first instruction starting in or after the cycle it changed in; a floating input reads the chip's own pull-up or 0, and an unknown one reads 0 | Shorting an output to ground does nothing to it; input latency is a cycle or two shorter than on the silicon, whose synchroniser delays a pin by half a cycle to a cycle and a half |
 | Microcontroller | A timer edge that falls inside an instruction which also writes a pin is published after that write, up to four cycles late | A PWM edge that coincides with a pin write is up to four cycles late, and can come out after an edge it preceded; edges that do not coincide are on their cycle |
-| Microcontroller | An external or pin-change interrupt flag is raised only while that interrupt is enabled, and an unknown opcode (erased flash included) stops the CPU with a fault instead of doing what the silicon does | A sketch polling EIFR or PCIFR with the interrupt off sees nothing; one that runs off the end of its program stops and says where, instead of wandering |
+| Microcontroller | An unknown opcode (erased flash included) stops the CPU with a fault instead of doing what the silicon does | A sketch that runs off the end of its program stops and says where, instead of wandering |
 | Microcontroller | An input that comes from the analog side by a crossing nobody scheduled — an RC charging past the threshold, a comparator's input drifting — can reach the chip up to one analog step late. The digital side is run ahead to where the next step could end before that step is solved (never past a corner, so a switch, a button or a pulse is heard on time), and the chip cannot take back cycles it has already run when the step turns up the change | A sketch timing how long an RC takes to charge measures it up to a step ceiling long; buttons, switches and logic driven from the digital side are on their cycle |
 | Microcontroller | The pull-ups are fixed resistors: 35 kΩ on a port pin, 45 kΩ on RESET, the middle of the datasheet's ranges. AVCC, AREF and the second ground are measured by the converter and draw no current, and the clock is a value in the inspector rather than a crystal on PB6 and PB7 | A sketch leaning on the pull-up works as on any real chip; one that times how fast it recovers through a capacitor is off by however far that part's resistor is from 35 kΩ. Leaving AVCC unwired is warned about, and `analogRead()` then returns 1023 for anything above ground, where a real chip with no AVCC would not convert at all |
 | Microcontroller | A port pin is never called a floating input, since whether it drives, pulls up or does neither is up to the program at run time | An input with its pull-up off and nothing else on the net reads 0 with no warning, where the silicon would read whatever the pin picked up |
@@ -394,6 +394,17 @@ because each step is what makes the next one worth having:
       and in 3D, at the size of their data sheets. *What is left:* the parts
       themselves, which give each body its pins and its state. No maker's drawing
       was found for the TM1637 board, nor for where things are on the ULN2003 one.
+- [ ] Optocouplers (4N35, PC817), TIP120, polarised electrolytic capacitors,
+      bridge rectifiers, the 1088AS matrix, the two-colour and the infrared LED,
+      ULN2803. What each needs to be seen is drawn, flat and in 3D, at the size
+      of its data sheet. *What is left:* the parts themselves. No maker's drawing
+      was found for the board that brings out the pins of the 1088AS, and the
+      distance between the legs of a capacitor 20 mm across or more is from
+      memory. Of the pins of the 1088AS, the columns C1 to C8 and the rows R1 to
+      R3 were read from its drawing (waveshare.com/w/upload/5/59/MATRIX.pdf, page
+      2). The rows R4 to R8 (pins 12, 1, 7, 2 and 5) are from memory of the pinout
+      in common use, and no drawing of them was read: check them before the part
+      is made.
 - [ ] Ideal transmission line.
 
 ### Editor

@@ -9,7 +9,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { constants, realpathSync, statSync } from 'node:fs';
-import { lstat, open, readdir, realpath, rename, rm } from 'node:fs/promises';
+import { lstat, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { nearest, refuse, type Fault } from '../core/faults';
 
@@ -18,6 +18,8 @@ export const FILE_LIMIT = 8 * 1024 * 1024;
 const NAME_LIMIT = 200;
 const LISTED = 200;
 const DEPTH = 5;
+/** A lock this old was left by a process that died: swapping a file takes milliseconds. */
+const STALE_MS = 10_000;
 
 /** Names Windows gives to devices, whatever the extension. */
 const DEVICE = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i;
@@ -129,9 +131,11 @@ export class Workspace {
 			} finally {
 				await file.close();
 			}
-			// Somebody may have saved it from the app in the meantime.
-			check(name, await this.peek(path), revision);
-			await replaceFile(draft, path);
+			await alone(path, async () => {
+				// Somebody may have saved it in the meantime: the app, or another repath.
+				check(name, await this.peek(path), revision);
+				await replaceFile(draft, path);
+			});
 		} catch (cause) {
 			await rm(draft, { force: true });
 			throw cause;
@@ -225,6 +229,36 @@ const tooLarge = (name: string): Fault => ({
 	at: 'file',
 	message: `${name} is larger than ${FILE_LIMIT / 1024 / 1024} MB.`
 });
+
+/**
+ * One at a time of all the processes that write in this folder. Between the
+ * last look at a file and the rename over it, no other may do the same, or both
+ * are told they wrote and one change is gone.
+ */
+async function alone(path: string, work: () => Promise<void>): Promise<void> {
+	const lock = `${path}.lock`;
+	const until = Date.now() + 2 * STALE_MS;
+	for (let wait = 2; ; wait = Math.min(wait * 2, 50)) {
+		try {
+			await (await open(lock, 'wx')).close();
+			break;
+		} catch (cause) {
+			// Windows says EPERM of a file that is just being removed.
+			if (!['EEXIST', 'EPERM', 'EACCES'].includes(codeOf(cause) ?? '') || Date.now() > until) throw cause;
+			const made = await stat(lock).then(
+				({ mtimeMs }) => mtimeMs,
+				() => null
+			);
+			if (made !== null && Date.now() - made > STALE_MS) await rm(lock, { force: true });
+			else await new Promise((resolve) => setTimeout(resolve, wait));
+		}
+	}
+	try {
+		await work();
+	} finally {
+		await rm(lock, { force: true, maxRetries: 5 });
+	}
+}
 
 /** Rename over a file. Windows refuses while a virus scanner or an indexer has it open, for an instant. */
 async function replaceFile(from: string, to: string): Promise<void> {

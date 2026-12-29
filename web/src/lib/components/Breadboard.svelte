@@ -463,7 +463,7 @@
 <svelte:window onkeydown={onKeyDown} />
 
 <div class="stage">
-	<div class="host" bind:this={host} role="application" aria-label={t('Breadboard')}></div>
+	<div class="host" bind:this={host} role="application" aria-label={t('Breadboard')} data-render="flat"></div>
 	{#if editor}<BoardClips {project} {unproject} {revision} />{/if}
 	{#if app.locked && !app.playerOnly && !(note && noteFirst)}
 		<p class="note" role="status" data-nudged={nudged ? '' : undefined}>{t('Running. Stop to edit.')}</p>

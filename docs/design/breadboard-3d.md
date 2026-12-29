@@ -254,9 +254,11 @@ board, where refusals are already said:
   choice goes back to Flat for the session. A context that is restored
   rebuilds the scene from the model, which is all it was ever made from.
 
-While the chunk is on its way the flat board is shown, since it is already
-in the main bundle and draws at once, and it is swapped for the 3D one when
-that is ready, unless a gesture is in flight.
+While the chunk is on its way the flat board is shown, since it is an eighth of
+the size and is there first, and it is swapped for the 3D one when that is
+ready, unless a gesture is in flight. The flat board is itself fetched when a
+board is opened: a visit that draws a schematic never has it. If it does not
+come, the canvas says so.
 
 ## What becomes of the flat view
 
@@ -354,6 +356,10 @@ recording painter gives the flat one: something a test in Node can read.
 | **Keypad, joystick, encoder, motion sensor** | Modules at their real size, but for the motion sensor: 32 mm square, not 24 mm by 32 mm, with its pins in front. The keypad is a flat sheet with a ribbon down to its plug. The cap of the stick, the knob and a pressed key are apart from the module, so a run moves them and nothing else. A click is found on the cap where it is, not on the table under it. | `capPieces`, `handMarks`; `models/hands.ts`; `covers` in `modules.ts` for the shadow |
 | **DHT11, character LCD, relay module, TM1637, stepper with its driver, remote** | Modules at the size of their data sheets, written beside each in `kits.ts`. Of an LCD the glass is a screen of its own under its frame, painted a dot at a time by the code of the flat view. The arm printed on the relay, the lit segments of the TM1637, the flag on the shaft of the motor and a ring round a held key are apart from the module, so a run moves them and nothing else. The screw terminal of the relay is made as high as a header: a jumper goes in from above. What a module prints on top of a part of it (`tops`), such as the diagram on the relay, is a second quad with the same texture. | `kits.ts`; `kit-faces.ts`; `models/kits.ts` |
 | **Active buzzer, tilt switch, infrared receiver, DIP switch** | Cases that plug in. The tilt switch leans away from the reader about the ends of its legs when it is open. Each slider of a DIP switch is a piece of its own with a `travel`. | `cases.ts`; `tiltPieces`, `dipSliders` in `models/cases.ts` |
+| **Electrolytic capacitor, bridge rectifiers** | A capacitor has the case it is sold in for its value and its voltage, from a maker's table (`electrolyticCase`). Its value and voltage are set round the side to the reader, a glyph at a time. The top is scored where it has a vent, and is a piece apart, so a run can bulge and open it. A round bridge stands across the channel, its leads bent out to the holes. A flat one has its corner cut by the plus. | `cases.ts`; `canTop` in `models/cases.ts` |
+| **8x8 matrix** | The 1088AS would cover every hole of a breadboard, and its rows are not a number of holes apart. So it is a module: the block on a board, with its pins brought out to two headers. Each light is a piece with a key, as those of the TM1637. | `kits.ts`; `kit-faces.ts`; `models/kits.ts` |
+| **Two-colour and infrared LED** | The first has a milky lens, not seen through, lit red or green by the way of the current. The second has a blue-grey lens with a dim violet in it when it is on, as a camera shows it, and lights nothing near. | `lensLight` in `colours.ts`, for both views |
+| **I²C and SPI master** | A closed USB adapter, 25 mm by 39 mm, no maker's design: a light case round a dark plate, as the signal generator, with the header sunk in one end and a USB-C socket at the other. Its one light is on while it sends, and 0.12 s of the reader's time more, as a transfer is over too soon to be seen. | `MASTER_CASE` in `modules.ts`; `sendsAt` in `adapter.ts`; `models/modules.ts` |
 | **Banana plug** | A jumper's end in a jack: a shroud in the wire's colour, 5 mm down the jack, and a dark relief round the wire. | `table.jacks`; `plugPieces` |
 
 Decisions inside that table:

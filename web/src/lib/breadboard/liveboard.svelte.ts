@@ -8,6 +8,7 @@
  */
 
 import { untrack } from 'svelte';
+import { MASTER_KINDS, busRequest, sendsAt } from '../schematic/adapter';
 import { isActuatedAt, isClosedAt, isHighAt } from '../schematic/contacts';
 import { advance } from '../schematic/animate';
 import { prepareFlow } from '../schematic/flow';
@@ -20,6 +21,9 @@ import { app } from '../state.svelte';
 import type { LiveBoard } from './draw';
 import { boardPaths } from './flow';
 import { layTable } from './table';
+
+/** How long the light of a bus master stays on for a transfer that is over sooner, in seconds of the person who looks. */
+const SEEN = 0.12;
 
 export class BoardRun {
 	/** The dots' clock, as the schematic has one. */
@@ -81,6 +85,10 @@ export class BoardRun {
 			const over = instance.kind === 'toggle' ? isHighAt(instance, time, flips) : CONTACTS.has(instance.kind) && isActuatedAt(instance, time, flips);
 			if (over) pressed.add(instance.id);
 		}
+		const sending = new Set<string>();
+		for (const { id, name, kind, params } of app.schematic.instances) {
+			if (MASTER_KINDS.has(kind) && sendsAt(app.busLogs[name], busRequest(kind, params).request.clock, time, SEEN * app.playbackRate)) sending.add(id);
+		}
 		const key = [...closed].sort().join(',');
 		if (this.floating?.compiled !== board.compiled || this.floating.closed !== key) {
 			this.floating = { compiled: board.compiled, closed: key, nets: board.compiled.floatingAt(closed) };
@@ -102,6 +110,7 @@ export class BoardRun {
 			buzzers: app.buzzerTracks,
 			meters: app.meterReadings,
 			pressed,
+			sending,
 			hands,
 			showVoltage: app.showVoltage,
 			showLight: app.showLight
