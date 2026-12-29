@@ -87,10 +87,10 @@ function nodeOf(connectivity: Connectivity, names: Names, instance: Instance, le
 }
 
 /** A finding in words. */
-export const beyondWarning = ({ name, pin, volts, pico }: Beyond) =>
-	later(
-		pico
-			? '{name}: {pin} goes to {volts} V. A Pico pin takes 0 V to 3.3 V: past 3.8 V, or under -0.5 V, a real one is damaged.'
-			: '{name}: {pin} goes to {volts} V, beyond the chip’s supplies. The real part conducts there, and this one passes the signal on.',
-		{ name, pin, volts: volts.toFixed(1) }
-	);
+export function beyondWarning({ name, pin, volts, pico }: Beyond): string {
+	const values = { name, pin, volts: volts.toFixed(1) };
+	// Each text on its own: the checker of the translations reads them where they are written.
+	return pico
+		? later('{name}: {pin} goes to {volts} V. A Pico pin takes 0 V to 3.3 V: past 3.8 V, or under -0.5 V, a real one is damaged.', values)
+		: later('{name}: {pin} goes to {volts} V, beyond the chip’s supplies. The real part conducts there, and this one passes the signal on.', values);
+}

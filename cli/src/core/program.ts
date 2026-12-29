@@ -1,7 +1,8 @@
 /** Programs in the microcontrollers of a circuit: a sketch, and the HEX file made from it, or a Pico's UF2. */
 
 import { mcuFacts, mcuModel } from '$lib/schematic/chips-mcu';
-import { readFirmware, readPicoProgram } from '$lib/schematic/firmware';
+import { readFirmware } from '$lib/schematic/firmware';
+import { readPicoProgram } from '$lib/schematic/uf2';
 import { mcuBlock, type SketchTarget } from '$lib/schematic/chips';
 import { chipOf, type Instance } from '$lib/schematic/model';
 import { readUf2, toBase64 } from '$lib/schematic/uf2';

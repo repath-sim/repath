@@ -19,7 +19,7 @@
 		"The engine for the Pico is not loaded yet. Run again.": "El motor del Pico todavía no está cargado. Ejecute de nuevo.",
 		"No program. The pins are inputs. Open a UF2 file.": "Sin programa. Los pines son entradas. Abra un archivo UF2.",
 		"Open UF2": "Abrir UF2",
-		"The {extension} file that the Pico SDK builds. USB is not simulated: print to UART0.": "El archivo {extension} que genera el SDK del Pico. USB no se simula: imprima en UART0.",
+		"The .uf2 file that the Pico SDK builds. USB is not simulated: print to UART0.": "El archivo .uf2 que genera el SDK del Pico. USB no se simula: imprima en UART0.",
 		"Receiver off: input is ignored until the program turns UART0 on.": "Receptor apagado: la entrada se ignora hasta que el programa active UART0.",
 		"0.1 s": "0,1 s",
 		"0: CPOL 0, CPHA 0": "0: CPOL 0, CPHA 0",

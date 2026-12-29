@@ -10,14 +10,16 @@
  * that takes no more than 0.5 V past its 3.3 V supply.
  */
 
+import { loadPicoEngine } from '$lib/engine-pico';
 import { later } from '$lib/i18n';
 import { positiveSupply } from '../chip-kinds';
 import { logicFamily } from '../logic';
 import { chipOf, CHIP_PREFIX, registerChip } from '../model';
 import { mcuPortOf, type Netlisting } from '../netlist';
 import { pinKey, type PinRef } from '../nets';
-import { registerNetlist } from '../part-code';
+import { registerNetlist, registerProgramFormat } from '../part-code';
 import { PICO_ID, PICO_LED, RASPBERRY_PI_PICO } from '../pico-chip';
+import { readPicoProgram, readUf2, toBase64 } from '../uf2';
 
 const PULL_OHMS = 65e3;
 /** A junction with next to no leakage: at 1 mA it drops 0.7 V, and reverse it passes a femtoamp. */
@@ -169,3 +171,20 @@ function checkVolts(part: Netlisting): void {
 // The part comes with its code: the list has only its name.
 registerChip(RASPBERRY_PI_PICO);
 registerNetlist(CHIP_PREFIX + PICO_ID, pico);
+registerProgramFormat(CHIP_PREFIX + PICO_ID, {
+	accept: '.uf2',
+	open: later('Open UF2'),
+	empty: later('No program. The pins are inputs. Open a UF2 file.'),
+	note: later('The .uf2 file that the Pico SDK builds. USB is not simulated: print to UART0.'),
+	receiverOff: later('Receiver off: input is ignored until the program turns UART0 on.'),
+	// What the Pico SDK sets its UART stdio to.
+	baud: 115_200,
+	summary: readPicoProgram,
+	async read(file) {
+		const read = readUf2(file);
+		if (read.problem !== undefined) return { problem: read.problem };
+		// Fetched now, so that a run already going can start again with it.
+		await loadPicoEngine();
+		return { text: toBase64(read.image) };
+	}
+});

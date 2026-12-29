@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { providePicoEngine } from '$lib/engine';
+import { providePicoEngine } from '$lib/engine-pico';
 import { initSync } from '$lib/wasm/repath.js';
 import * as picoEngine from '$lib/wasm-pico/repath.js';
 

@@ -133,64 +133,48 @@ export interface OperatingPointRun {
 	iterations: number;
 }
 
-/** What a run calls of an engine: the one with the Pico answers to the same. */
-type Engine = Pick<typeof import('./wasm/repath.js'), 'Simulation' | 'lastFailure' | 'runDcSweep' | 'runFrequencySweep' | 'runNoise'>;
+/** What a run calls of an engine: every engine answers to the same. */
+export type Engine = Pick<typeof import('./wasm/repath.js'), 'Simulation' | 'lastFailure' | 'runDcSweep' | 'runFrequencySweep' | 'runNoise'>;
+
+/**
+ * An engine besides the standard one, for a netlist with what only it knows.
+ * The part that needs it registers it (`engine-pico.ts`), so that no page
+ * without one pays for it.
+ */
+export interface OtherEngine {
+	needed(netlist: unknown): boolean;
+	/** The engine, where it has been fetched. */
+	loaded(): Engine | null;
+	/** The same, for a host that can load it on the spot. */
+	now(): Engine | null;
+	load(): Promise<void>;
+	/** What is said of a run that cannot wait for it. */
+	waiting(): string;
+}
+
+let other: OtherEngine | null = null;
+
+export function registerEngine(engine: OtherEngine): void {
+	other = engine;
+}
 
 const STANDARD: Engine = { Simulation, lastFailure, runDcSweep: dcSweep, runFrequencySweep: sweep, runNoise: noise };
 
 let booted: Promise<void> | null = null;
-/** The engine with the Raspberry Pi Pico, which only a circuit with one fetches. */
-let pico: Engine | null = null;
-let picoLoading: Promise<void> | null = null;
-let picoAtHand: (() => Engine) | null = null;
-
-declare const __PICO_ENGINE_FILES__: readonly string[] | undefined;
-
-/** The script of the second engine, asked for as other code that comes late is: see `fetch-first.ts`. */
-const picoScript = fetchFirst(
-	() => (typeof __PICO_ENGINE_FILES__ === 'undefined' ? [] : __PICO_ENGINE_FILES__.map((file) => new URL(file, import.meta.url))),
-	() => import('./wasm-pico/repath.js')
-);
-
-/** Whether a netlist has a part only the second engine knows. */
-export function needsPico(netlist: unknown): boolean {
-	const devices = (netlist as { devices?: Array<{ type: string }> } | null | undefined)?.devices;
-	return devices?.some((device) => device.type === 'pico') ?? false;
-}
-
-/** For a host that has the engine with the Pico in a file beside it, and can load it on the spot. */
-export function providePicoEngine(load: () => Engine): void {
-	picoAtHand = load;
-}
-
-/** Fetch the engine with the Pico. A failure is not cached, as with the other. */
-export function loadPicoEngine(): Promise<void> {
-	if (pico) return Promise.resolve();
-	picoLoading ??= picoScript()
-		.then(async (module) => {
-			await module.default();
-			pico = module;
-		})
-		.catch((cause) => {
-			picoLoading = null;
-			throw cause;
-		});
-	return picoLoading;
-}
 
 /** The engine a netlist runs on. */
 function engineFor(netlist: unknown): Engine {
-	if (!needsPico(netlist)) return STANDARD;
-	pico ??= picoAtHand?.() ?? null;
-	if (pico) return pico;
+	if (!other?.needed(netlist)) return STANDARD;
+	const engine = other.now();
+	if (engine) return engine;
 	// A run that starts without waiting cannot wait here either: fetch it for the next.
-	void loadPicoEngine().catch(() => {});
-	throw new EngineError(later('The engine for the Pico is not loaded yet. Run again.'));
+	void other.load().catch(() => {});
+	throw new EngineError(other.waiting());
 }
 
 /**
- * Load the wasm module, and for a netlist with a Pico the one that has it. Safe
- * to call repeatedly; the work happens once.
+ * Load the wasm module, and the other engine where the netlist needs it. Safe to
+ * call repeatedly; the work happens once.
  *
  * A failure is not cached. Holding on to the rejected promise meant one bad
  * fetch — a flaky network, a proxy in the way — left the engine permanently
@@ -205,7 +189,7 @@ export function ensureEngine(netlist?: unknown): Promise<void> {
 			throw cause;
 		}
 	);
-	return needsPico(netlist) && !picoAtHand ? Promise.all([booted, loadPicoEngine()]).then(() => undefined) : booted;
+	return other?.needed(netlist) ? Promise.all([booted, other.load()]).then(() => undefined) : booted;
 }
 
 export function engineVersion(): string {
@@ -251,7 +235,8 @@ export function toEngineError(cause: unknown): EngineError {
  */
 function readFailure(message: string): SolveFailure | null {
 	// Each engine keeps its own.
-	for (const engine of pico ? [STANDARD, pico] : [STANDARD]) {
+	const second = other?.loaded();
+	for (const engine of second ? [STANDARD, second] : [STANDARD]) {
 		try {
 			const raw = engine.lastFailure();
 			if (!raw) continue;

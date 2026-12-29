@@ -13,6 +13,7 @@ import type { blockDelay, drives, planFamilies, readingWith } from './chip-level
 import type { Painter } from '$lib/canvas';
 import type { ShownReadout } from '$lib/meter';
 import type { Instance } from './model';
+import type { FirmwareSummary } from './firmware';
 import type { Netlisting } from './netlist';
 
 /** Adds one part to the netlist being built. */
@@ -25,6 +26,34 @@ export function registerNetlist(kind: string, build: PartNetlist): void {
 }
 
 export const netlistOf = (kind: string): PartNetlist | undefined => NETLISTS.get(kind);
+
+/**
+ * The program of a chip that takes something other than an AVR's Intel HEX:
+ * what the inspector says of it, and how its file is read. The texts are keys
+ * to translate.
+ */
+export interface ProgramFormat {
+	/** Its file's extension, with the dot. */
+	accept: string;
+	open: string;
+	empty: string;
+	note: string;
+	receiverOff: string;
+	/** The serial monitor's speed until one is chosen. */
+	baud: number;
+	/** What the text the part keeps holds. */
+	summary(text: string): FirmwareSummary;
+	/** The text the part keeps of a file, or why the file cannot be read. */
+	read(file: Uint8Array): Promise<{ text: string; problem?: never } | { problem: string; text?: never }>;
+}
+
+const PROGRAMS = new Map<string, ProgramFormat>();
+
+export function registerProgramFormat(kind: string, format: ProgramFormat): void {
+	PROGRAMS.set(kind, format);
+}
+
+export const programFormatOf = (kind: string): ProgramFormat | undefined => PROGRAMS.get(kind);
 
 /** Paints an instrument's glass, in its symbol's frame: with what it reads, or null before it does. */
 export type PartScreen = (painter: Painter, instance: Instance, reading: ShownReadout | null) => void;
