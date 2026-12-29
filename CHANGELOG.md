@@ -25,7 +25,7 @@ Wire one as the tutorials do and `LiquidCrystal`, which the editor now compiles
 with, writes to it. The voltage on VO sets how well it shows, so a screen left
 with VO open is as blank as on your desk, and the backlight is the LEDs between
 A and K. The editor says when VO or RW is left open.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#302](https://github.com/repath-sim/repath/pull/302))
 
 ### 29 December 2026 — Two more modes that said nothing
 
