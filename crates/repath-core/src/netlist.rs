@@ -2417,6 +2417,43 @@ mod tests {
     }
 
     #[test]
+    fn a_chain_longer_than_the_least_rounds_is_read_to_its_end() {
+        // A dozen inverters with volts between each: a solve for every one.
+        const STAGES: usize = 12;
+        let mut parts = String::new();
+        let (mut gates, mut bridges) = (Vec::new(), Vec::new());
+        for i in 0..STAGES {
+            let from = if i == 0 { "in".to_string() } else { format!("n{i}") };
+            let to = if i == STAGES - 1 { "y".to_string() } else { format!("n{}", i + 1) };
+            if i > 0 {
+                parts += &format!(
+                    r#",{{"type":"resistor","name":"R{i}","a":"{from}","b":"0","resistance":1e5}}"#
+                );
+            }
+            gates.push(format!(
+                r#"{{"type":"gate","name":"N{i}","kind":"not","inputs":["a{i}"],"output":"b{i}"}}"#
+            ));
+            bridges.push(format!(
+                r#"{{"direction":"to_digital","name":"A{i}","node":"{from}","net":"a{i}"}}"#
+            ));
+            bridges.push(format!(
+                r#"{{"direction":"to_analog","name":"D{i}","net":"b{i}","node":"{to}"}}"#
+            ));
+        }
+        let chain = |volts| {
+            let rest = format!(
+                r#"{parts}],"devices":[{}],"bridges":[{}]"#,
+                gates.join(","),
+                bridges.join(",")
+            );
+            resting(&read_from_volts(volts, &rest))
+        };
+        let (high, low) = (chain(5.0), chain(0.0));
+        assert!(volts_at(&high, "y") > 4.9 && !high.logic_unread, "{}", volts_at(&high, "y"));
+        assert!(volts_at(&low, "y") < 0.1 && !low.logic_unread, "{}", volts_at(&low, "y"));
+    }
+
+    #[test]
     fn an_inverter_fed_its_own_output_is_left_unread_and_the_rest_is_read() {
         // TTL thresholds read half the supply as high, so it has no resting state.
         let point = resting(&read_from_volts(
@@ -2437,6 +2474,7 @@ mod tests {
         // Neither of the gate's levels: its output is released, as if never read.
         assert!((y - 2.5).abs() < 0.1, "{y}");
         assert!(z > 4.9, "{z}");
+        assert!(point.logic_unread);
     }
 
     #[test]

@@ -17,12 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
-### 29 December 2026 — The DC view reads the logic's inputs
+### 29 December 2026 — A frequency sweep and noise read the logic's inputs
 
-**A gate or memory answers in the DC view.** An input that comes from volts, as
-a leg wired to a supply or to ground, was not read there, nor by the frequency
-and noise analyses, so its outputs had no level. They are read as at the start
-of a run. A DC sweep still does not read them.
+**Logic fed from the rails now counts in a frequency sweep and in noise.** An
+input that comes from volts, as a leg wired to a supply or to ground, was not
+read there, so a gate or a decoder drove nothing and whatever it switches was
+solved as if it were not there. The inputs are read as at the start of a run,
+in the app, the CLI and MCP. Logic with no resting state, as an oscillator's,
+stays unread, and the sweep says so. A DC sweep still does not read them.
 ([#340](https://github.com/repath-sim/repath/pull/340))
 
 ### 29 December 2026 — Modules and big parts laid out clear of each other

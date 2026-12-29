@@ -789,6 +789,8 @@ pub struct OperatingPoint {
     pub node_count: usize,
     pub solution: Vec<f64>,
     pub iterations: usize,
+    /// Some inputs of the logic have no resting state and were not read.
+    pub logic_unread: bool,
 }
 
 /// A logarithmic frequency sweep.
@@ -936,6 +938,8 @@ pub struct AcResult {
     pub phase: Vec<Vec<f64>>,
     /// One per tap asked for, in order; `None` for one the circuit does not have.
     pub currents: Vec<Option<AcCurrent>>,
+    /// As [`OperatingPoint::logic_unread`], of the point the sweep is around.
+    pub logic_unread: bool,
 }
 
 impl AcResult {
@@ -1087,9 +1091,10 @@ const CORNER_DAMPING: usize = 8;
 /// still flowing, and hand the error on with its sign changed.
 const RUN_OUT_DAMPING: usize = CORNER_DAMPING;
 
-/// How many times the operating point is solved again for the logic's inputs
-/// before those still changing are taken to be in a loop with no resting state,
-/// as an oscillator is. Far past the stages of any chain that has one.
+/// The least number of times the operating point is solved again for the logic's
+/// inputs before those still changing are taken to be in a loop with no resting
+/// state, as an oscillator is. A chain that has a rest settles in as many rounds
+/// as it has inputs at most, so a circuit with more inputs is given that many.
 const BIAS_ROUNDS: usize = 8;
 
 /// The loop of logic that failed to settle, if one has, as the error it is.
@@ -1565,8 +1570,10 @@ impl Simulator {
         circuit.reset();
         self.bring_up_digital(circuit)?;
         let mut stats = Stats::default();
-        self.solve_bias(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
+        let logic_unread =
+            self.solve_bias(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
         Ok(OperatingPoint {
+            logic_unread,
             unknown_names: circuit.unknown_names(),
             node_count: circuit.node_count().saturating_sub(1),
             solution: self.x.clone(),
@@ -1574,28 +1581,29 @@ impl Simulator {
         })
     }
 
-    /// The operating point of the DC view, and the one the small-signal analyses
+    /// The operating point asked for on its own, and the one the small-signal analyses
     /// linearise at: solved, read by the inputs of the logic, and solved again
     /// around what the logic comes to for them, until no input changes. A run
     /// does the same at its start, by its events.
     ///
     /// Inputs that will not settle are left unread, and the point is found again
     /// from the start: an oscillator has no level to show, and whatever stands
-    /// beside it still has.
+    /// beside it still has. True when any were.
     pub(crate) fn solve_bias(
         &mut self,
         circuit: &mut Circuit,
         stats: &mut Stats,
-    ) -> Result<(), SimError> {
+    ) -> Result<bool, SimError> {
         let mut unread = vec![false; circuit.adcs().len()];
+        let limit = BIAS_ROUNDS.max(unread.len());
         loop {
             self.solve_operating_point(circuit, stats)?;
             for round in 0.. {
                 let changed = self.read_inputs(circuit, &unread);
                 if changed.is_empty() {
-                    return Ok(());
+                    return Ok(unread.contains(&true));
                 }
-                if round == BIAS_ROUNDS {
+                if round == limit {
                     for index in changed {
                         unread[index] = true;
                     }
@@ -1993,7 +2001,8 @@ impl Simulator {
         self.bring_up_digital(circuit)?;
 
         let mut stats = Stats::default();
-        self.solve_bias(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
+        let logic_unread =
+            self.solve_bias(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
 
         let frequencies = cfg.frequencies();
         let unknown_names = circuit.unknown_names();
@@ -2062,6 +2071,7 @@ impl Simulator {
             magnitude,
             phase,
             currents,
+            logic_unread,
         })
     }
 

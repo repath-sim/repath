@@ -11,7 +11,7 @@ import type { Circuit } from './circuit';
 import { refuse, Refusal, type Fault } from './faults';
 import { held, type Held } from './limits';
 import { readWanted, type Asked } from './question';
-import { failed, mustCompile, readSignals, round, type Signal } from './signals';
+import { LOGIC_UNREAD, failed, mustCompile, readSignals, round, type Signal } from './signals';
 
 /** Points to a decade: enough for a corner to be read to a fraction of a percent. */
 const PER_DECADE = 100;
@@ -30,6 +30,8 @@ export interface AcAnswer {
 	from_hz: number;
 	to_hz: number;
 	signals: Record<string, AcReading>;
+	/** Set when some logic has no resting state: what that leaves out. */
+	unread?: string;
 }
 
 /** Sweep the circuit in frequency. */
@@ -103,7 +105,8 @@ export async function simulateAc(circuit: Circuit, asked: Asked): Promise<Held<A
 				: {})
 		};
 	}
-	return held<AcAnswer>({ analysis: 'ac', from_hz: start, to_hz: stop, signals: readings }, wanted.limits);
+	const unread = run.logicUnread ? { unread: LOGIC_UNREAD } : {};
+	return held<AcAnswer>({ analysis: 'ac', from_hz: start, to_hz: stop, signals: readings, ...unread }, wanted.limits);
 }
 
 interface Phasor {
