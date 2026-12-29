@@ -24,7 +24,9 @@ built, and press Run: its pins drive and read the circuit, with their pulls, the
 ADC, PWM, both UARTs, SPI and I²C, and UART0 is in the serial monitor. Its pins
 are 3.3 V, and the editor says so before a run when the drawing puts 5 V on one,
 which on the bench damages the chip. USB, the second core, PIO and DMA are not
-simulated yet. The engine for it is a second one, which only a circuit with a
+simulated yet: a program that starts USB runs on, with no computer on the port,
+and the panel says so. **Raspberry Pi Pico: blink** in the examples tries the
+part with no toolchain. The engine for it is a second one, which only a circuit with a
 Pico downloads.
 ([#355](https://github.com/repath-sim/repath/pull/355))
 
