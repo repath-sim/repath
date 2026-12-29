@@ -50,8 +50,8 @@ export const LABEL_BOX = {
 	largeChip: [848, 832, 168, 168]
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
-const region = (x: number, y: number, w: number, h: number): PieceTexture['region'] =>
-	[x / LABEL_SHEET, y / LABEL_SHEET, (x + w) / LABEL_SHEET, (y + h) / LABEL_SHEET];
+const region = (x: number, y: number, w: number, h: number, high = LABEL_SHEET): PieceTexture['region'] =>
+	[x / LABEL_SHEET, y / high, (x + w) / LABEL_SHEET, (y + h) / high];
 
 export function label(name: keyof typeof LABEL_BOX): PieceTexture {
 	const [x, y, w, h] = LABEL_BOX[name];
@@ -82,6 +82,8 @@ export const PRINTED: readonly string[] = [...PACKAGED.values(), ...WORDS];
 /** The size its letters are set in, in pixels, and the room one takes at the most. */
 export const NAME_EM = 40;
 const LETTER = 0.72;
+/** A row of the sheet, in pixels: the letters whole, and clear of the row below. */
+const NAME_ROW = 1.3 * NAME_EM;
 
 /** The names one after another in rows, each with the room its letters take. */
 const NAME_ROOM = (() => {
@@ -92,14 +94,15 @@ const NAME_ROOM = (() => {
 		x += w;
 		return { x: x - w / 2, row, w: w - 4 };
 	});
-	return { cells, high: LABEL_SHEET / (row + 1) };
+	return { cells, high: (row + 1) * NAME_ROW };
 })();
+/** How high the sheet of names is, in pixels: as many rows as there are. It is as wide as the other. */
+export const NAME_SHEET_HEIGHT = NAME_ROOM.high;
 
 /** The middle of a name on its sheet, and how much of the sheet it has. */
 export function nameCell(index: number): { x: number; y: number; w: number; h: number } {
-	const { cells, high } = NAME_ROOM;
-	const { x, row, w } = cells[index];
-	return { x, y: (row + 0.5) * high, w, h: Math.min(high, 1.3 * NAME_EM) - 2 };
+	const { x, row, w } = NAME_ROOM.cells[index];
+	return { x, y: (row + 0.5) * NAME_ROW, w, h: NAME_ROW - 2 };
 }
 
 /** A piece of print, how wide it is for its height, and its height in ems. */
@@ -114,7 +117,7 @@ export function nameLabel(text: string): NameLabel | null {
 	const index = PRINTED.indexOf(text);
 	if (index < 0) return null;
 	const { x, y, w, h } = nameCell(index);
-	return { texture: { name: CHIP_NAMES, region: region(x - w / 2, y - h / 2, w, h) }, aspect: w / h, ems: h / NAME_EM };
+	return { texture: { name: CHIP_NAMES, region: region(x - w / 2, y - h / 2, w, h, NAME_SHEET_HEIGHT) }, aspect: w / h, ems: h / NAME_EM };
 }
 
 /** A chip's name; null for one that has none printed. */

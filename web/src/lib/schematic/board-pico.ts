@@ -72,7 +72,9 @@ export const PICO_SHAPE: BoardShape = {
 	lead: EDGE - ROW,
 	faces: 'y',
 	plugs: true,
-	inset: 12,
+	// Between the pads and the rings of the screw holes, and with a gap between two names of four letters.
+	inset: 10.5,
+	printSize: 6,
 	silkscreen: SILKSCREEN,
 	colour: '#1d6b3f',
 	art: {
