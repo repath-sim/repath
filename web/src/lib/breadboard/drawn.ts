@@ -18,7 +18,7 @@ import { app } from '../state.svelte';
 import { dragTo, knobRange, wheelTo, type KnobRange } from '../ui/knob/knob';
 import { knobOf, pointKey, wireStart, type Instance } from '../schematic/model';
 import { instancePins, onPart, type SchematicItem } from '../schematic/scene';
-import { HAND_KINDS } from '../schematic/hands';
+import { WORKED_KINDS } from '../schematic/hands';
 import { graspAt, rollOver, type Grasp } from '../schematic/tools/grasp';
 import { SLIDES } from './cases';
 import type { BoardDrawing } from './schematic';
@@ -98,7 +98,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 			ctx.invalidate('schematic');
 			if (!part || !app.locked) return;
 			const drawn = drawnPart(pointer.world, ctx);
-			const hand = drawn && HAND_KINDS.has(part.kind) ? graspAt(part, onPart(drawn, pointer.world), pointer.screen) : null;
+			const hand = drawn && WORKED_KINDS.has(part.kind) ? graspAt(part, onPart(drawn, pointer.world), pointer.screen) : null;
 			if (hand) {
 				gesture = { mode: 'hold', hand };
 				return;

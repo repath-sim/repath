@@ -40,6 +40,7 @@ import { instanceBounds } from '../schematic/scene';
 import { netNameOf, pointKey } from '../schematic/model';
 import { stripOf } from './board';
 import { dipOf } from './dip';
+import { DIP_KIND } from '../schematic/dip-switch';
 import { lowerBreadboard, type Breadboard, type LegEnd } from './lower';
 import { displayOf } from './displays';
 import { moduleOf } from './modules';
@@ -603,7 +604,7 @@ export function arrangeSchematic(
 	const facing = (part: Instance, pin: PinDef): Direction => {
 		// A chip's legs are at its sides, the ones at its corners too. So are a display's, but for those along its bottom.
 		const { box } = definitionFor(part);
-		const atSide = dipOf(part.kind) || (displayOf(part.kind) && (pin.x === box.x || pin.x === box.x + box.w));
+		const atSide = dipOf(part.kind) || part.kind === DIP_KIND || (displayOf(part.kind) && (pin.x === box.x || pin.x === box.x + box.w));
 		const out = atSide ? { x: pin.x, y: 0 } : displayOf(part.kind) ? { x: 0, y: pin.y } : pinFacing(pin);
 		const p = transformPoint(out.x, out.y, part.rotation, part.mirrored);
 		if (Math.abs(p.x) >= Math.abs(p.y)) return p.x < 0 ? 'left' : 'right';

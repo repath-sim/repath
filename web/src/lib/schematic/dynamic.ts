@@ -86,7 +86,7 @@ import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
 import { drawHandFace } from './hand-face';
-import { HAND_KINDS, type HandState } from './hands';
+import { WORKED_KINDS, type HandState } from './hands';
 import { SERVO_KIND, SERVO_START_ANGLE, hornPath, servoAt, type ServoFrame } from './servo';
 
 export interface DynamicView {
@@ -275,7 +275,7 @@ export function drawFace(painter: Painter, view: FaceView, instance: Instance): 
 	else if (instance.kind === OLED_KIND) drawOled(painter, view, instance);
 	else if (instance.kind === PIXELS_KIND) drawPixels(painter, view, instance);
 	else if (instance.kind === SERVO_KIND) drawServo(painter, view, instance);
-	else if (HAND_KINDS.has(instance.kind)) drawHandFace(painter, { hands: view.hands, ink: view.selection.has(instance.id) ? view.selectionColour : view.ink, touch: SOUND, times: view.times }, instance);
+	else if (WORKED_KINDS.has(instance.kind)) drawHandFace(painter, { hands: view.hands, ink: view.selection.has(instance.id) ? view.selectionColour : view.ink, touch: SOUND, times: view.times }, instance);
 	else if (INSTRUMENT_KINDS.has(instance.kind)) drawInstrumentScreen(painter, instance, view.meters?.get(instance.name));
 }
 

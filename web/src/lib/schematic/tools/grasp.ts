@@ -8,6 +8,7 @@
 
 import { app } from '../../state.svelte';
 import { controlAt, ENCODER_KIND, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from '../hands';
+import { DIP_KIND, dipControlAt } from '../dip-switch';
 import type { Instance, Point } from '../model';
 
 /** Screen pixels from a stick's middle to its end. */
@@ -33,6 +34,11 @@ const unit = (value: number) => Math.round(Math.min(Math.max(value, 0), 1) * 100
 
 /** Take hold of a control, or null for one that is not there or a run that is not going. */
 export function grasp(part: Instance, control: string | null, from: Point): Grasp | null {
+	// A DIP switch is put over at the press, with a run going or not.
+	if (control && part.kind === DIP_KIND) {
+		app.flipPosition(part.id, control);
+		return { move() {}, drop() {}, cancel() {}, cursor: 'pointer' };
+	}
 	if (!control || !app.operating) return null;
 	const still = (at: Point) => Math.hypot(at.x - from.x, at.y - from.y) < STILL;
 	/** A click on what is also dragged: pressed and let go at once, which the app makes long enough. */
@@ -92,7 +98,7 @@ export function grasp(part: Instance, control: string | null, from: Point): Gras
 }
 
 /** What a hand takes hold of at a point of the part's own symbol. */
-export const graspAt = (part: Instance, local: Point, screen: Point, reach = 0): Grasp | null => grasp(part, controlAt(part.kind, local, reach), screen);
+export const graspAt = (part: Instance, local: Point, screen: Point, reach = 0): Grasp | null => grasp(part, part.kind === DIP_KIND ? dipControlAt(part, local) : controlAt(part.kind, local, reach), screen);
 
 let rolled = 0;
 /** A wheel over a part: a notch is a detent of an encoder, away from the reader clockwise. Whether it was for it. */

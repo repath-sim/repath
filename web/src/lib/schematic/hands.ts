@@ -19,6 +19,7 @@
 
 import type { Vec2 } from '$lib/canvas';
 import { contactControl, isActuatedAt, keptOperations } from './contacts';
+import { DIP_KIND, DIP_OFF, DIP_ON, dipCount, dipKeys, dipRest } from './dip-switch';
 import type { Instance } from './model';
 
 export const KEYPAD_KIND = 'keypad';
@@ -27,6 +28,8 @@ export const ENCODER_KIND = 'encoder';
 export const MOTION_KIND = 'motion';
 
 export const HAND_KINDS: ReadonlySet<string> = new Set([KEYPAD_KIND, JOYSTICK_KIND, ENCODER_KIND, MOTION_KIND]);
+/** Every kind with contacts a hand works: the modules, and a DIP switch. */
+export const WORKED_KINDS: ReadonlySet<string> = new Set([...HAND_KINDS, DIP_KIND]);
 
 /** The hand's operations of one control, soonest first. */
 export type Worked = (key: string) => readonly number[];
@@ -148,8 +151,11 @@ function moves(instance: Instance, key: string, worked: Worked): readonly number
 	return [...typed.flatMap((k, i) => (k === key ? [from + 2 * i * hold, from + (2 * i + 1) * hold] : [])), ...byHand].sort((a, b) => a - b);
 }
 
-/** The instance a contact's control is worked out from: only its bounce is its own, and it rests open. */
-const contactOf = (instance: Instance): Instance => ({ ...instance, params: { bounce: instance.kind === MOTION_KIND ? 0 : (instance.params.bounce ?? 0) } });
+/** The instance a contact's control is worked out from: only its bounce is its own, and it rests open, but for a position of a DIP switch that is set closed. */
+const contactOf = (instance: Instance, key: string): Instance => ({
+	...instance,
+	params: { bounce: instance.kind === MOTION_KIND ? 0 : (instance.params.bounce ?? 0), ...(instance.kind === DIP_KIND && dipRest(instance).has(key) && { start: 'closed' }) }
+});
 
 /** The contacts of a part by key, or the one output of a motion sensor. */
 export function contactKeys(kind: string): readonly string[] {
@@ -162,6 +168,8 @@ export function contactKeys(kind: string): readonly string[] {
 			return ['clk', 'dt', 'sw'];
 		case MOTION_KIND:
 			return ['out'];
+		case DIP_KIND:
+			return dipKeys();
 		default:
 			return [];
 	}
@@ -172,7 +180,7 @@ export const contactElement = (name: string, key: string): string => `${name}:${
 
 /** How a contact goes over a run: 0 open and 1 closed, or a motion sensor's level. */
 export const contactPoints = (instance: Instance, key: string, worked: Worked = NOT_WORKED): Array<[number, number]> =>
-	contactControl(contactOf(instance), moves(instance, key, worked));
+	contactControl(contactOf(instance, key), moves(instance, key, worked));
 
 /** The contacts that working a control moves. */
 export const movedBy = (kind: string, control: string): readonly string[] =>
@@ -184,7 +192,7 @@ export function keptWork(instance: Instance, control: string, times: readonly nu
 	if (instance.kind === MOTION_KIND) return [...times];
 	// A detent is over at once, unless a long queue is before it.
 	if (instance.kind === ENCODER_KIND && control !== 'sw') return times.filter((at) => at > earliest - 2);
-	return keptOperations(contactOf(instance), times, earliest);
+	return keptOperations(contactOf(instance, control), times, earliest);
 }
 
 /** What a part shows of the hand on it. */
@@ -201,7 +209,7 @@ export interface HandState {
 export function handAt(instance: Instance, time: number, worked: Worked = NOT_WORKED, gone: (key: string) => number = () => 0): HandState {
 	const down = new Set<string>();
 	let detent = 0;
-	const held = (key: string) => isActuatedAt(contactOf(instance), time, moves(instance, key, worked));
+	const held = (key: string) => isActuatedAt(contactOf(instance, key), time, moves(instance, key, worked));
 	if (instance.kind === ENCODER_KIND) {
 		detent = gone('cw') - gone('ccw');
 		for (const { at, way } of detents(instance, worked)) if (at <= time) detent += way;
@@ -234,6 +242,8 @@ export function insideOf(kind: string): Array<{ from: string; to: string; via?: 
 			];
 		case MOTION_KIND:
 			return [{ from: 'VCC', to: 'OUT', oneWay: true }];
+		case DIP_KIND:
+			return dipKeys().map((key) => ({ from: `A${key}`, to: `B${key}`, via: key }));
 		default:
 			return [];
 	}
@@ -241,6 +251,10 @@ export function insideOf(kind: string): Array<{ from: string; to: string; via?: 
 
 /** The current of each leg, as `flow.ts` has it: the leg, which way, and the element it is read off. */
 export const HAND_FLOW: Readonly<Record<string, Array<[pin: string, sign: number, series?: string]>>> = {
+	[DIP_KIND]: dipKeys().flatMap((key): Array<[string, number, string]> => [
+		[`A${key}`, -1, `:${key}`],
+		[`B${key}`, 1, `:${key}`]
+	]),
 	[KEYPAD_KIND]: KEYPAD_KEYS.flatMap((key): Array<[string, number, string]> => [
 		[keyLegs(key).column, -1, `:${key}`],
 		[keyLegs(key).row, 1, `:${key}`]
@@ -295,6 +309,8 @@ export function handComponents(instance: Instance, node: (leg: string) => string
 	});
 	const resistor = (series: string, a: string, b: string, resistance: number) => ({ type: 'resistor', name: `${name}${series}`, a: node(a), b: node(b), resistance });
 	switch (kind) {
+		case DIP_KIND:
+			return dipKeys(dipCount(instance)).map((key) => contact(key, `A${key}`, `B${key}`, DIP_ON, DIP_OFF));
 		case KEYPAD_KIND: {
 			const r_on = Math.max(num(instance, 'r_on', 100), 1e-3);
 			return KEYPAD_KEYS.map((key) => contact(key, keyLegs(key).column, keyLegs(key).row, r_on, KEYPAD_APART));
@@ -399,7 +415,7 @@ export function closedByHand(hands: ReadonlyMap<string, HandState>): string[] {
 }
 
 /** The modules whose moving part is drawn by the live layer while there is a run, and so not by the symbol. */
-export const LIVE_HANDS: ReadonlySet<string> = new Set([JOYSTICK_KIND, ENCODER_KIND]);
+export const LIVE_HANDS: ReadonlySet<string> = new Set([JOYSTICK_KIND, ENCODER_KIND, DIP_KIND]);
 
 /** An encoder's knob. */
 export const TURN_KNOB = { x: 0, y: -24, r: 32 };

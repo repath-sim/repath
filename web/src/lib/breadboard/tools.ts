@@ -22,8 +22,10 @@ import { controlAt, HAND_KINDS } from '../schematic/hands';
 import { grasp, rollOver, type Grasp } from '../schematic/tools/grasp';
 import { entryKey, knobOf, newParams, nextName, type Instance, type Point, type Rotation } from '../schematic/model';
 import { PITCH } from './board';
-import { SLIDES } from './cases';
-import { buttonAt, partBody, type BreadboardView } from './draw';
+import { DIP_KIND } from '../schematic/dip-switch';
+import { SLIDES, dipControlOn } from './cases';
+import { buttonAt, legPoints, partBody, type BreadboardView } from './draw';
+import { caseKind } from './footprints';
 import {
 	bendIndex,
 	bentPlacement,
@@ -237,10 +239,18 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		return null;
 	}
 
-	/** The module a hand can work under a point, and which of its controls. */
-	function handUnder(board: { table: Table }, at: PointAt, reach: number): { part: Instance; control: string } | null {
+	/** The module or DIP switch a hand can work under a point, and which of its controls. */
+	function handUnder(board: { table: Table; breadboard: Breadboard }, at: PointAt, reach: number): { part: Instance; control: string } | null {
 		const seen = source.front ? source.front(at) : null;
 		if (source.front && !seen) return null;
+		// A DIP switch is not beside the board but in its holes.
+		for (const placement of board.breadboard.placements) {
+			const part = instanceOf(placement.part);
+			if (part?.kind !== DIP_KIND || (seen && seen.part !== part.id)) continue;
+			const legs = legPoints(board.table, placement, part);
+			const control = legs && dipControlOn(caseKind(part), legs, seen?.at ?? at.world);
+			if (control) return { part, control };
+		}
 		for (const [id, middle] of board.table.holders) {
 			if (seen && seen.part !== id) continue;
 			const part = instanceOf(id);

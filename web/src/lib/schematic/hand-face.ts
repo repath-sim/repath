@@ -19,6 +19,7 @@ import {
 	TURN_KNOB,
 	type HandState
 } from './hands';
+import { DIP_KIND, dipCount, dipKeys, dipKnob } from './dip-switch';
 import type { Instance } from './model';
 
 export interface HandView {
@@ -41,7 +42,10 @@ export function drawHandFace(painter: Painter, view: HandView, instance: Instanc
 	const line = (color: string, width: number) => ({ color, width: width / times });
 	const down = (key: string) => state?.down.has(key) ?? false;
 	painter.placed(instance, () => {
-		if (instance.kind === KEYPAD_KIND) {
+		if (instance.kind === DIP_KIND) {
+			const count = dipCount(instance);
+			for (const [i, key] of dipKeys(count).entries()) painter.rect(dipKnob(i, count, down(key)), down(key) ? { color: touch } : undefined, line(down(key) ? touch : ink, 1.5));
+		} else if (instance.kind === KEYPAD_KIND) {
 			for (const key of state?.down ?? []) {
 				const { x, y } = keyMiddle(key);
 				painter.rect({ x: x - KEY_SIDE / 2, y: y - KEY_SIDE / 2, w: KEY_SIDE, h: KEY_SIDE }, { color: touch, alpha: 0.5 }, line(touch, 2));

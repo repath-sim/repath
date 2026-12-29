@@ -109,9 +109,12 @@ export function readCircuit(text: string): Circuit {
 	let serial = 0;
 	try {
 		document = parseDocument(text);
+		mustBeShaped(document.schematic);
 		opened = openCircuit(document, () => `r${++serial}`);
 	} catch (cause) {
-		return refuse({ code: 'unreadable', message: (cause as Error).message });
+		// What fails on a value of the wrong kind says so in the words of the program.
+		const message = cause instanceof TypeError ? `${DAMAGED}.` : (cause as Error).message;
+		return refuse({ code: 'unreadable', message });
 	}
 	const settings = readSettings(document.settings);
 	const kelvin = settings.temperature + 273.15;
@@ -130,6 +133,7 @@ export function readCircuit(text: string): Circuit {
 	// What is said of each, made once: a circuit can have as many warnings as parts.
 	const alone = new Set(schematic.instances.flatMap((it) => (it.kind === 'label' ? [onlyPoint(it.name, netNameOf(it) ?? '')] : [])));
 	const idles = new Map(parts.map((part) => [noProgram(part.name), part]));
+	const said = new Set(compiled.unread?.map((one) => one.said));
 	return {
 		document,
 		opened,
@@ -139,6 +143,12 @@ export function readCircuit(text: string): Circuit {
 		parts,
 		nets,
 		checks: [
+			// Refused here, where the app only warns: nobody is looking at a drawing
+			// to see what the answer was worked out with.
+			...(compiled.unread ?? []).map(({ name, param, value }): Check => ({
+				level: 'error',
+				message: `${name}: ${param.key} is ${JSON.stringify(value)} in the file. It takes a number${param.unit ? ` in ${param.unit}` : ''}, such as ${param.default}. Set it again.`
+			})),
 			...compiled.errors.map((message): Check => ({
 				level: 'error',
 				message: message === NO_GROUND ? `Nothing is on ${GROUND}, which is 0 V. Put a pin on it.` : message
@@ -146,7 +156,7 @@ export function readCircuit(text: string): Circuit {
 			...mistakes.map(({ message }): Check => ({ level: 'warning', message })),
 			...unreplaced(compiled.warnings, mistakes).flatMap((message): Check[] => {
 				// Said by the pin below: nobody here knows the label by its name.
-				if (alone.has(message)) return [];
+				if (alone.has(message) || said.has(message)) return [];
 				const idle = idles.get(message);
 				return [{ level: 'warning', message: idle ? `${idle.name} has no program, so it does nothing.` : message }];
 			}),
@@ -155,6 +165,28 @@ export function readCircuit(text: string): Circuit {
 			...(board ? [] : shorted(nets, parts))
 		]
 	};
+}
+
+const DAMAGED = 'That file is damaged: something in it is not in the shape repath writes';
+
+/**
+ * Refuse a drawing whose parts have no place, name or parameters to read. It
+ * would crash later, or open with the part cut off from its wires.
+ */
+function mustBeShaped(schematic: Schematic): void {
+	const sheets = [schematic, ...(Array.isArray(schematic.blocks) ? schematic.blocks : [])];
+	for (const sheet of sheets) {
+		for (const [i, part] of (sheet?.instances ?? []).entries()) {
+			const sound =
+				typeof part?.kind === 'string' &&
+				typeof part.name === 'string' &&
+				Number.isFinite(part.x) &&
+				Number.isFinite(part.y) &&
+				(part.params === undefined || (typeof part.params === 'object' && part.params !== null));
+			if (!sound) throw new Error(`${DAMAGED}: part ${i + 1}${typeof part?.name === 'string' ? `, ${part.name}` : ''}.`);
+			part.params ??= {};
+		}
+	}
 }
 
 /** Parts with both of their pins on one net: no current that means anything, or all there is. */

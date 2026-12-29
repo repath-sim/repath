@@ -9,7 +9,7 @@
 
 import { later } from '../i18n';
 import { mcuBlock, positiveSupply } from './chip-kinds';
-import { controlId, HAND_KINDS, insideOf } from './hands';
+import { controlId, insideOf, WORKED_KINDS } from './hands';
 import { I2C_MASTER_KIND } from './adapter';
 import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from './instruments';
 import {
@@ -1222,7 +1222,7 @@ const NO_DC_PATH = new Set([
 	'dht22',
 	'ds18b20',
 	'ssd1306',
-	...HAND_KINDS
+	...WORKED_KINDS
 ]);
 
 /**

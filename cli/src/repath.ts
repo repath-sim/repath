@@ -106,6 +106,7 @@ async function main(args: string[]): Promise<number> {
 		}
 		case 'draw': {
 			const picture = file(1, 'picture to write');
+			if (/\.repath$/i.test(picture)) throw new UsageError('A picture would replace the circuit of that name. End it in .png or .svg.');
 			const circuit = readCircuit(readFileSync(file(0, 'file'), 'utf8'));
 			const size = { width: 1600, height: 1600 };
 			writeFileSync(picture, picture.toLowerCase().endsWith('.svg') ? drawSvg(circuit, size) : (await draw(circuit, size)).png);
