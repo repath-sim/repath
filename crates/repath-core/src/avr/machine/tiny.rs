@@ -297,7 +297,7 @@ impl<C: Chip> Machine<C> {
             // ISC01 and ISC00, INT0's edge, are its low bits.
             MCUCR => {
                 self.data[usize::from(MCUCR)] = v;
-                self.eicr = u16::from(v & 3);
+                self.set_sense(u16::from(v & 3));
             }
             MCUSR => {
                 self.mcusr &= v;

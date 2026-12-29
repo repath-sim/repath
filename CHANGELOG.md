@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Interrupt flags as the chip keeps them
+
+**A sketch that polled `EIFR` or `PCIFR` saw nothing.** A change on a pin raised
+its flag only while the interrupt was enabled. It now raises it either way, as on
+a real chip, so an edge that came before `attachInterrupt` runs the handler as
+soon as it is attached. On an ATtiny85, `sbi` or `cbi` on `ADCSRA` no longer
+clears a conversion flag that was waiting.
+
 ### 28 December 2026 — Debug an ATtiny85 sketch by its lines
 
 A sketch compiled for the **ATtiny85** now has the debugger of the other boards:

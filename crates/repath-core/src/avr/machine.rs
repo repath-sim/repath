@@ -993,6 +993,17 @@ impl<C: Chip> Machine<C> {
         }
     }
 
+    /// What each external interrupt senses, as EICRA and EICRB have it. A
+    /// flag "is always cleared when INTn is configured as a level interrupt".
+    pub(super) fn set_sense(&mut self, eicr: u16) {
+        self.eicr = eicr;
+        for n in 0..C::EXTERNAL.len() {
+            if (eicr >> (2 * n)) & 3 == 0 {
+                self.eifr &= !(1 << n);
+            }
+        }
+    }
+
     /// Whether SS going low would stop the SPI's master: it is one, and SS
     /// is an input.
     fn ss_listening(&self) -> bool {
@@ -1390,9 +1401,9 @@ impl<C: Chip> Machine<C> {
             PCICR => self.pcicr = v & 7,
             EICRA => {
                 let bits = if C::EXTENDED { 0xFF } else { 0x0F };
-                self.eicr = (self.eicr & 0xFF00) | u16::from(v & bits);
+                self.set_sense((self.eicr & 0xFF00) | u16::from(v & bits));
             }
-            EICRB if C::EXTENDED => self.eicr = (self.eicr & 0x00FF) | u16::from(v) << 8,
+            EICRB if C::EXTENDED => self.set_sense((self.eicr & 0x00FF) | u16::from(v) << 8),
             PCMSK0..=PCMSK2 => self.pcmsk[usize::from(a - PCMSK0)] = v,
             TIMSK0..=TIMSK2 => self.timers[usize::from(a - TIMSK0)].set_mask(v),
             0x71..=TIMSK5 if C::EXTENDED => self.timers[usize::from(a - TIMSK0)].set_mask(v),
@@ -2368,6 +2379,12 @@ pub(super) mod tests {
         assert_eq!(m.pending_interrupt(), None);
         m.write(0x3D, 0x01); // EIMSK: INT0
         assert_eq!(m.pending_interrupt(), Some(Source::External(0)));
+
+        // As a level interrupt it has no flag, the old one included.
+        m.set_inputs(levels(1 << PD2), 0);
+        m.write(u16::from(EICRA), 0x00);
+        assert_eq!(m.eifr, 0);
+        assert_eq!(m.pending_interrupt(), None);
     }
 
     #[test]
