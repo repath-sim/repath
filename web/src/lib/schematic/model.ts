@@ -267,8 +267,6 @@ export function readWritten(instance: Instance): Instance {
 	for (const param of definitionFor(instance).params) {
 		const value: unknown = instance.params[param.key];
 		if (typeof param.default !== 'number' || typeof value !== 'string') continue;
-		// `1,000` is a thousand to one person and one to another.
-		if (/,\d{3}(?!\d)/.test(value)) continue;
 		const read = parseWritten(value, unitOf(instance.kind, param));
 		if (read !== null) (params ??= { ...instance.params })[param.key] = read;
 	}

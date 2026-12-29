@@ -64,6 +64,8 @@ const SPCR: u8 = 0x4C;
 const SPSR: u8 = 0x4D;
 const SPDR: u8 = 0x4E;
 const ACSR: u8 = 0x50;
+const CLKPR: u8 = 0x61;
+const ASSR: u8 = 0xB6;
 const MCUSR: u8 = 0x54;
 /// MCUSR's reset flags: power-on, external, watchdog.
 const PORF: u8 = 1 << 0;
@@ -246,11 +248,16 @@ pub enum Peripheral {
     Comparator,
     /// The USI clocked by Timer0's compare match: nothing is shifted.
     UsiClock,
-    /// An ATtiny85's CLKPR set to divide: the clock stays as it was.
+    /// CLKPR set to divide: the clock stays as it was.
     ClockPrescaler,
     /// An edge on an external interrupt woke the chip from a sleep the data
     /// sheet only promises a low level wakes it from.
     SleepEdge,
+    /// Timer2 set to count a watch crystal (ASSR's AS2): it goes on counting
+    /// the CPU's clock.
+    Timer2Crystal,
+    /// A 16-bit timer's input capture interrupt enabled: nothing is captured.
+    InputCapture,
 }
 
 /// What of the chip a sleep mode stops.
@@ -275,6 +282,8 @@ impl Peripheral {
             Self::UsiClock => "usi-clock",
             Self::ClockPrescaler => "clock-prescaler",
             Self::SleepEdge => "sleep-edge",
+            Self::Timer2Crystal => "timer2-crystal",
+            Self::InputCapture => "input-capture",
         }
     }
 }
@@ -589,7 +598,7 @@ pub struct Machine<C: Chip> {
     pub(super) serial: Vec<(u64, u8, u8)>,
     /// Peripherals noticed so far, one bit each: a program converting in a
     /// loop is noticed once, not on every conversion.
-    noticed: u8,
+    noticed: u16,
     /// Peripherals first used, with the cycle of the instruction that did it.
     /// Taken away like `serial`, so a notice leaves the chip once.
     pub(super) notices: Vec<(u64, Peripheral)>,
@@ -1405,8 +1414,22 @@ impl<C: Chip> Machine<C> {
             }
             EICRB if C::EXTENDED => self.set_sense((self.eicr & 0x00FF) | u16::from(v) << 8),
             PCMSK0..=PCMSK2 => self.pcmsk[usize::from(a - PCMSK0)] = v,
-            TIMSK0..=TIMSK2 => self.timers[usize::from(a - TIMSK0)].set_mask(v),
-            0x71..=TIMSK5 if C::EXTENDED => self.timers[usize::from(a - TIMSK0)].set_mask(v),
+            TIMSK0..=TIMSK2 => self.write_timer_mask(usize::from(a - TIMSK0), v),
+            0x71..=TIMSK5 if C::EXTENDED => self.write_timer_mask(usize::from(a - TIMSK0), v),
+            CLKPR => {
+                // CLKPCE, bit 7, only unlocks: the divisor comes without it.
+                if v & 0x80 == 0 && v & 0x0F != 0 {
+                    self.note(Peripheral::ClockPrescaler);
+                }
+                self.data[usize::from(a)] = v & 0x0F;
+            }
+            ASSR => {
+                if v & 0x20 != 0 {
+                    self.note(Peripheral::Timer2Crystal);
+                }
+                // The rest are the busy flags, which read 0: nothing is slow.
+                self.data[usize::from(a)] = v & 0x60;
+            }
             // Extended I/O, like UDRn: the write lands as the store ends, and
             // the converter's clock edges are counted from there.
             adc::ADCSRA => {
@@ -1451,6 +1474,14 @@ impl<C: Chip> Machine<C> {
             TWCR => self.twi.write_control(v, self.cycle + 2),
             _ => self.data[usize::from(a)] = v,
         }
+    }
+
+    /// TIMSKn. Timers 0 and 2 have no ICIEn, bit 5.
+    fn write_timer_mask(&mut self, t: usize, v: u8) {
+        if matches!(t, 1 | 3..) && v & 0x20 != 0 {
+            self.note(Peripheral::InputCapture);
+        }
+        self.timers[t].set_mask(v);
     }
 
     /// The I/O above 0xFF, on a chip that has any.
@@ -2242,6 +2273,31 @@ pub(super) mod tests {
             assert!(m.fault.is_none(), "{m:?}");
         }
         m.cycle
+    }
+
+    #[test]
+    fn what_is_not_simulated_of_the_clocks_and_the_capture_is_said() {
+        const TIMSK1: u8 = TIMSK0 + 1;
+        let said = |writes: &[(u8, u8)]| {
+            let mut m = machine(&[0xCFFF]);
+            for &(register, v) in writes {
+                m.write(u16::from(register), v);
+            }
+            m.notices.iter().map(|n| n.1).collect::<Vec<_>>()
+        };
+        // What a sketch's set-up writes: no division, no crystal, other interrupts.
+        let ordinary = [
+            (CLKPR, 0x80),
+            (CLKPR, 0x00),
+            (ASSR, 0x00),
+            (TIMSK0, 0x27),
+            (TIMSK1, 0x07),
+            (TIMSK2, 0x27),
+        ];
+        assert_eq!(said(&ordinary), []);
+        assert_eq!(said(&[(CLKPR, 0x80), (CLKPR, 0x03)]), [Peripheral::ClockPrescaler]);
+        assert_eq!(said(&[(ASSR, 0x20)]), [Peripheral::Timer2Crystal]);
+        assert_eq!(said(&[(TIMSK1, 0x20)]), [Peripheral::InputCapture]);
     }
 
     #[test]

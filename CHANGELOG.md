@@ -31,6 +31,22 @@ the board already. The DIP switch has four positions or eight; set which are
 closed, or click one during a run.
 ([#282](https://github.com/repath-sim/repath/pull/282))
 
+### 29 December 2026 — Three clocks that ran wrong without a word
+
+**An ATmega sketch is now told when it asks for a part of the chip that is not
+simulated.** CLKPR set to divide the clock ran at full speed, Timer2 set to
+count a watch crystal (AS2) counted the CPU clock, and an input capture
+interrupt never ran; the ATmega328P and 2560 said nothing about any of them.
+([#292](https://github.com/repath-sim/repath/pull/292))
+
+### 29 December 2026 — “1,000” is not taken as one
+
+**The command line and the MCP server refuse a number such as `"1,000"`.** An
+agent that wrote it for a thousand ohms got one ohm, with nothing said. The
+answer names the field and says to write 1000 for a thousand or 1.000 for one.
+The inspector is as before: the value it took is on the screen.
+([#292](https://github.com/repath-sim/repath/pull/292))
+
 ### 29 December 2026 — 4k7 in a file is 4.7 kΩ
 
 **A value written by hand in a file is read as the inspector reads it.**

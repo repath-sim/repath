@@ -274,7 +274,7 @@ export interface SerialByte {
 
 /**
  * A part of the chip the program used that is not simulated, and when it
- * first did: `temperature`, `adc-trigger`, `spi`, `i2c`, `comparator` or `sleep-edge`.
+ * first did: an id of the engine's, such as `i2c` or `comparator`.
  */
 export interface McuNotice {
 	peripheral: string;
