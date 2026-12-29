@@ -20,6 +20,7 @@ import {
 	chipOf,
 	definitionFor,
 	definitionOf,
+	narrowLabels,
 	pinPosition,
 	rotatePoint,
 	transformPoint,
@@ -41,9 +42,9 @@ export const Z_INSTANCE = 10;
 
 const INVERSE: Record<Rotation, Rotation> = { 0: 0, 90: 270, 180: 180, 270: 90 };
 
-/** World-space bounds of a placed component, accounting for its rotation. */
-export function instanceBounds(instance: Instance): Rect {
-	const { box } = definitionFor(instance);
+/** World-space bounds of a placed component, accounting for its rotation. `narrow` is `narrowLabels` of its drawing. */
+export function instanceBounds(instance: Instance, narrow?: ReadonlySet<string>): Rect {
+	const { box } = definitionFor(instance, narrow);
 	const corners: Vec2[] = [
 		{ x: box.x, y: box.y },
 		{ x: box.x + box.w, y: box.y },
@@ -64,6 +65,9 @@ export function instanceBounds(instance: Instance): Rect {
 	return rectFromBounds(instance.x + minX, instance.y + minY, instance.x + maxX, instance.y + maxY);
 }
 
+/** How far beside a narrow label a press still means it: to halfway to the next, on pins 20 apart. */
+const BESIDE_NARROW = 2;
+
 /**
  * Is `point` (world space) on this component's own, unrotated body?
  *
@@ -72,15 +76,17 @@ export function instanceBounds(instance: Instance): Rect {
  * strip, and while the whole box answered here the package took every click
  * meant for the wire — it sits in front, so there was no way to pick it.
  */
-export function hitInstance(instance: Instance, point: Vec2, tolerance: number): boolean {
-	const def = definitionFor(instance);
+export function hitInstance(instance: Instance, point: Vec2, tolerance: number, narrow?: ReadonlySet<string>): boolean {
+	const def = definitionFor(instance, narrow);
 	const box = def.body ?? def.box;
 	const local = onPart(instance, point);
+	// A finger reaches over several of a row of them, and would always get the last.
+	const beside = narrow?.has(instance.id) ? Math.min(tolerance, BESIDE_NARROW) : tolerance;
 	return (
 		local.x >= box.x - tolerance &&
 		local.x <= box.x + box.w + tolerance &&
-		local.y >= box.y - tolerance &&
-		local.y <= box.y + box.h + tolerance
+		local.y >= box.y - beside &&
+		local.y <= box.y + box.h + beside
 	);
 }
 
@@ -114,7 +120,7 @@ export function distanceToWire(wire: Wire, point: Vec2): number {
 	return best;
 }
 
-export function buildSceneItems(schematic: Schematic): SceneItem<SchematicItem>[] {
+export function buildSceneItems(schematic: Schematic, narrow = narrowLabels(schematic.instances)): SceneItem<SchematicItem>[] {
 	const items: SceneItem<SchematicItem>[] = [];
 
 	for (const wire of schematic.wires) {
@@ -135,10 +141,10 @@ export function buildSceneItems(schematic: Schematic): SceneItem<SchematicItem>[
 		items.push({
 			id: instance.id,
 			kind: 'instance',
-			bounds: instanceBounds(instance),
+			bounds: instanceBounds(instance, narrow),
 			z: Z_INSTANCE,
 			data: { type: 'instance', instance },
-			hit: (point, tolerance) => hitInstance(instance, point, tolerance)
+			hit: (point, tolerance) => hitInstance(instance, point, tolerance, narrow)
 		});
 	}
 
