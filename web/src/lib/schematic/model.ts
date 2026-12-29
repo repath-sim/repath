@@ -3492,24 +3492,6 @@ export const CATALOG: ComponentDef[] = [
 		]
 	},
 	{
-		kind: 'darlington',
-		box: { x: -30, y: -30, w: 42, h: 60 },
-		label: 'Darlington NPN',
-		group: 'semiconductor',
-		prefix: 'Q',
-		pins: [analog('base', -30, 0), analog('collector', 10, -30), analog('emitter', 10, 30)],
-		params: [darlingtonNumber('darlington')]
-	},
-	{
-		kind: 'darlingtonp',
-		box: { x: -30, y: -30, w: 42, h: 60 },
-		label: 'Darlington PNP',
-		group: 'semiconductor',
-		prefix: 'Q',
-		pins: [analog('base', -30, 0), analog('collector', 10, 30), analog('emitter', 10, -30)],
-		params: [darlingtonNumber('darlingtonp')]
-	},
-	{
 		kind: 'pnp',
 		box: { x: -30, y: -30, w: 42, h: 60 },
 		label: 'PNP',
@@ -3539,6 +3521,24 @@ export const CATALOG: ComponentDef[] = [
 			...FLICKER,
 			...SPICE_CARD
 		]
+	},
+	{
+		kind: 'darlington',
+		box: { x: -30, y: -30, w: 42, h: 60 },
+		label: 'Darlington NPN',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('base', -30, 0), analog('collector', 10, -30), analog('emitter', 10, 30)],
+		params: [darlingtonNumber('darlington')]
+	},
+	{
+		kind: 'darlingtonp',
+		box: { x: -30, y: -30, w: 42, h: 60 },
+		label: 'Darlington PNP',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('base', -30, 0), analog('collector', 10, 30), analog('emitter', 10, -30)],
+		params: [darlingtonNumber('darlingtonp')]
 	},
 	{
 		/**
