@@ -45,6 +45,12 @@ lies on a resistor beside it when there are free holes. In 3D the LEDs of the
 1088AS matrix light; before, only the flat view showed them.
 ([#338](https://github.com/repath-sim/repath/pull/338))
 
+### 29 December 2026 — Whole names on the packages in 3D
+
+The name printed on a chip, a regulator or a bridge rectifier had its top edge
+cut off, and a thin line of another name under it. It is whole again.
+([#339](https://github.com/repath-sim/repath/pull/339))
+
 ### 29 December 2026 — Gas, water and touch sensors
 
 The MQ-2 gas board, the water level board and the TTP223 touch key. Set the
