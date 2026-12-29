@@ -4,7 +4,7 @@
 	"version": "0.8.0",
 	"type": "module",
 	"scripts": {
-		"wasm": "node scripts/wasm.mjs",
+		"wasm": "node scripts/wasm.mjs && node scripts/wasm.mjs --pico",
 		"avr": "node scripts/copy-avr.mjs",
 		"predev": "npm run avr -- development",
 		"dev": "vite dev",

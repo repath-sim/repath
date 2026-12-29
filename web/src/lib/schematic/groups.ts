@@ -9,7 +9,7 @@
  */
 
 import type { Rect, Vec2 } from '$lib/canvas';
-import type { Instance, PartGroup, Schematic } from './model';
+import { narrowLabels, type Instance, type PartGroup, type Schematic } from './model';
 import { instanceBounds } from './scene';
 
 /** How far a group's frame stands off the parts inside it, in schematic units. */
@@ -32,7 +32,7 @@ export function groupLabelSize(scale: number): number {
 }
 
 /** The frame around a group's parts, or null when none of them exist. */
-export function groupFrame(group: PartGroup, byId: ReadonlyMap<string, Instance>): Rect | null {
+export function groupFrame(group: PartGroup, byId: ReadonlyMap<string, Instance>, narrow?: ReadonlySet<string>): Rect | null {
 	let minX = Infinity;
 	let minY = Infinity;
 	let maxX = -Infinity;
@@ -40,7 +40,7 @@ export function groupFrame(group: PartGroup, byId: ReadonlyMap<string, Instance>
 	for (const id of group.members) {
 		const instance = byId.get(id);
 		if (!instance) continue;
-		const b = instanceBounds(instance);
+		const b = instanceBounds(instance, narrow);
 		minX = Math.min(minX, b.x);
 		minY = Math.min(minY, b.y);
 		maxX = Math.max(maxX, b.x + b.w);
@@ -77,13 +77,14 @@ export interface GroupPlacement {
 }
 
 /** Every group that has parts on the drawing, with its frame. */
-export function placeGroups(schematic: Schematic): GroupPlacement[] {
+export function placeGroups(schematic: Schematic, narrow?: ReadonlySet<string>): GroupPlacement[] {
 	const groups = schematic.groups;
 	if (!groups?.length) return [];
+	const close = narrow ?? narrowLabels(schematic.instances);
 	const byId = new Map(schematic.instances.map((i) => [i.id, i]));
 	const out: GroupPlacement[] = [];
 	for (const group of groups) {
-		const frame = groupFrame(group, byId);
+		const frame = groupFrame(group, byId, close);
 		if (frame) out.push({ group, frame });
 	}
 	return out;

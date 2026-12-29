@@ -1,12 +1,13 @@
 /**
- * Signals an analog switch was given beyond its supplies, read off a run.
+ * Signals given to a chip beyond its supplies, read off a run.
  *
- * The real part has a diode from each signal leg to each supply and conducts
- * through it; the switches here do not, so the run looks fine and the bench
- * would not. Said by the app and by the command line alike.
+ * A real analog switch has a diode from each signal leg to each supply and
+ * conducts through it; the switches here do not, so the run looks fine and the
+ * bench would not. A Pico's pins are not meant to conduct at all: past the
+ * supply a real one is damaged. Said by the app and by the command line alike.
  */
 
-import { groundLeg, positiveSupply, type ChipDef } from './chip-kinds';
+import { groundLeg, mcuBlock, positiveSupply, type ChipDef } from './chip-kinds';
 import { later } from '../i18n';
 import { chipOf, type Instance } from './model';
 import { pinKey, type Connectivity } from './nets';
@@ -24,6 +25,8 @@ export interface Beyond {
 	pin: string;
 	/** What that leg reached, in volts. */
 	volts: number;
+	/** The leg is a Pico's, which this damages. */
+	pico?: true;
 }
 
 /** The nodes a run has to keep for `beyondSupplies` to read. */
@@ -61,11 +64,12 @@ export function beyondSupplies(connectivity: Connectivity, names: Names, samples
 				if (past > MARGIN && past > (worst?.past ?? 0)) worst = { name: instance.name, pin, volts: value, past };
 			}
 		}
-		return worst ? [{ name: worst.name, pin: worst.pin, volts: worst.volts }] : [];
+		const pico = mcuBlock(chip)?.model === 'rp2040' ? { pico: true as const } : {};
+		return worst ? [{ name: worst.name, pin: worst.pin, volts: worst.volts, ...pico }] : [];
 	});
 }
 
-/** The parts of a drawing that are analog switches, those inside blocks included. */
+/** The parts of a drawing whose signal legs are checked, those inside blocks included. */
 function analogSwitches(connectivity: Connectivity): Array<{ instance: Instance; chip: ChipDef }> {
 	const parts = new Map(connectivity.nets.flatMap((net) => net.pins.map(({ instance }) => [instance.id, instance])));
 	return [...parts.values()].flatMap((instance) => {
@@ -83,9 +87,10 @@ function nodeOf(connectivity: Connectivity, names: Names, instance: Instance, le
 }
 
 /** A finding in words. */
-export const beyondWarning = ({ name, pin, volts }: Beyond) =>
-	later('{name}: {pin} goes to {volts} V, beyond the chip’s supplies. The real part conducts there, and this one passes the signal on.', {
-		name,
-		pin,
-		volts: volts.toFixed(1)
-	});
+export function beyondWarning({ name, pin, volts, pico }: Beyond): string {
+	const values = { name, pin, volts: volts.toFixed(1) };
+	// Each text on its own: the checker of the translations reads them where they are written.
+	return pico
+		? later('{name}: {pin} goes to {volts} V. A Pico pin takes 0 V to 3.3 V: past 3.8 V, or under -0.5 V, a real one is damaged.', values)
+		: later('{name}: {pin} goes to {volts} V, beyond the chip’s supplies. The real part conducts there, and this one passes the signal on.', values);
+}

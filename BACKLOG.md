@@ -180,6 +180,7 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Animation | Speed is scaled to the 90th percentile of what is on screen, not the peak | A spike ten times everything else is drawn at full speed rather than flattening the rest of the circuit to a standstill |
 | Canvas | Layer-level invalidation, no dirty rectangles | A full-screen repaint per interaction on the affected layer |
 | Canvas | Labels are placed per part, with no collision avoidance between them | Two parts a symbol's width apart can have a name and a reading land on each other |
+| Editor | Net labels that lie level across the pins of a header, on a drawing made before labels turned by themselves, are still over one another. So are two labels that face each other on one line with less than 50 between their pins | Select one and press R, or move a part |
 | Editor | Deleting heals a gap only for a two-pin part wired on both sides | Anything with three pins leaves stubs, since no pairing is obviously right |
 | Editor | History still stores whole-document snapshots | Bounded now (100 entries or 8 MB, whichever comes first) but not a delta log |
 | Breadboard | The rail holes sit on the same 0.1 in lattice as the columns, where many real boards set them half a pitch over; the rails run unbroken end to end, and there is only the 830-hole board | Nothing electrical changes, since nothing is plugged across a rail and a column. A board whose rails stop halfway, the classic "my rail is dead past the middle", cannot be built yet |
@@ -413,6 +414,10 @@ because each step is what makes the next one worth having:
       the multiplexers are still read off the supply once; the regulator has no thermal shutdown.
 - [x] Schmitt-trigger inputs (7414, 74132, 40106, 4093), as inputs read against
       two thresholds by the bridge rather than hysteresis in the gate.
+- [ ] The Raspberry Pi Pico runs a UF2. *What is left:* USB (so MicroPython), the
+      second core, PIO and DMA; a UF2 built by the Pico SDK has not been run, and
+      nothing is compared with a board. The half holes at its edge are not cut, and
+      its pin names are on top, to be read: the real board has them underneath.
 - [ ] The names of the pins of the other modules are too small to read in the
       flat view until it is zoomed in. The sensors have theirs larger
       (`largeNames` in `modules.ts`): give it to the others where there is room.
