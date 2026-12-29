@@ -30,6 +30,7 @@ function commit(): string {
 const FETCHED_FIRST = {
 	__FLAT_BOARD_FILES__: '/components/Breadboard.svelte',
 	__CHIP_FILES__: '/schematic/chips.ts',
+	__BREAKOUT_FILES__: '/schematic/families/breakouts.ts',
 	__BOARD_3D_FILES__: '/components/Breadboard3D.svelte',
 	__CASES_FILES__: '/three/models/cases.ts',
 	__MODULES_FILES__: '/three/models/modules.ts'
