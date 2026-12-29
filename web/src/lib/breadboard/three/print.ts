@@ -10,6 +10,7 @@ import { DEFAULT_FAMILY, Painter } from '../../canvas/painter';
 import { Viewport } from '../../canvas/viewport';
 import { labelPlacement } from '../../schematic/draw';
 import type { Instance } from '../../schematic/model';
+import { SOUND } from '../../schematic/dynamic';
 import { boardSymbol, symbolGeometry } from '../../schematic/symbols';
 import { BOARD_COLOURS } from '../colours';
 import { PITCH } from '../board';
@@ -62,17 +63,18 @@ export function boardPrintCanvas(limit = TEXTURE_LIMIT): HTMLCanvasElement {
  * The top of a circuit board of a kind, over the box around its outline: the
  * art the flat view draws and what is printed by each socket, in the colour
  * of silkscreen on the board's own colour. Below it, a strip for each row of
- * sockets with its pins' names, for the outside of the headers.
+ * sockets with its pins' names, for the outside of the headers. Lit: with its
+ * keys in the colour of what a hand is on.
  */
-export function holderPrintCanvas(kind: string, limit = moduleOf(kind)?.casing ? FACE_LIMIT : TEXTURE_LIMIT): HTMLCanvasElement {
+export function holderPrintCanvas(kind: string, limit = moduleOf(kind)?.casing ? FACE_LIMIT : TEXTURE_LIMIT, lit = false): HTMLCanvasElement {
 	const { top, rows, columns, height } = holderSheet(kind);
 	const { canvas, painter } = sheet({ ...top, h: height }, limit);
 	const module = moduleOf(kind);
 	painter.rect(top, { color: module?.colour ?? BOARD_COLOURS.pcb });
 	const board = circuitBoard(kind);
 	if (!board) return canvas;
-	for (const { path, colour } of module?.tints ?? []) painter.fillPath(new Path2D(path), { color: colour });
-	const ink = { color: module?.ink ?? BOARD_COLOURS.silk };
+	for (const { path, colour } of module?.tints ?? []) painter.fillPath(new Path2D(path), { color: lit ? SOUND : colour });
+	const ink = { color: lit ? INKS.black : (module?.ink ?? BOARD_COLOURS.silk) };
 	const scale = painter.viewport.scale;
 	// The middle of a ring of LEDs is a cut-out and no screw's: wider than one, and with no copper round it.
 	for (const { x, y, radius } of mountingHoles(kind)) if (radius < PITCH) painter.circle({ x, y }, radius + 4, { color: INKS.gold });

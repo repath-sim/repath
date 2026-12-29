@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The keys of the infrared remote
+
+The names of the remote's keys can be read with the whole breadboard in view,
+flat and in 3D. In 3D the keys stand out of the case, and the one that is held
+goes down and lights up: before, nothing changed on it. The receiver's lens is
+told from its body.
+([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+
 ### 29 December 2026 — The infrared remote
 
 An IR receiver and the 21-key remote of the kits. Press a key during a run and
