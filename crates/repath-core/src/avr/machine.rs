@@ -560,7 +560,7 @@ pub struct Machine<C: Chip> {
     clkpce_at: Option<u64>,
     /// The divider the instruction under way asked for, taken as it ends.
     reclock: Option<u16>,
-    /// A reset took the division off, under a run that has to end for it.
+    /// A reset changed the clock, under a run that has to end for it.
     reclocked: bool,
     /// Cycles the CPU is halted for after the instruction under way, as an
     /// EEPROM access halts it.
@@ -659,7 +659,10 @@ impl<C: Chip> Machine<C> {
     /// know. Its EEPROM is erased: a reset that is not a power-on keeps the
     /// old one's.
     pub fn new(flash: Arc<[u16]>, cycle: u64, frequency: f64) -> Self {
-        Self {
+        // A part set to 1 MHz is taken for a chip as bought: its 8 MHz
+        // oscillator behind the CKDIV8 fuse, which CLKPR starts from.
+        let select = if frequency == 1e6 { 3 } else { 0 };
+        let mut machine = Self {
             flash,
             data: C::Data::build(|_| 0),
             pc: 0,
@@ -687,7 +690,7 @@ impl<C: Chip> Machine<C> {
             // Power-on reset is the reason for the last reset.
             mcusr: PORF,
             bootloader: false,
-            clock: Clock::new(frequency),
+            clock: Clock::new(frequency * f64::from(1 << select), 1 << select),
             clkpce_at: None,
             reclock: None,
             reclocked: false,
@@ -719,7 +722,10 @@ impl<C: Chip> Machine<C> {
             released: None,
             interrupted_at: None,
             watched: Watched::default(),
-        }
+        };
+        let clkpr = if C::TINY { tiny::CLKPR } else { CLKPR };
+        machine.data.as_mut()[usize::from(clkpr)] = select;
+        machine
     }
 
     pub fn fault(&self) -> Option<Fault> {
@@ -735,10 +741,10 @@ impl<C: Chip> Machine<C> {
     /// or the program clears. What was sent and noticed before is kept for
     /// whoever takes it, and so is what a speculation has seen of the inputs.
     pub fn reset(&mut self, cycle: u64, cause: u8) {
-        let mut fresh = Self::new(self.flash.clone(), cycle, self.clock.source());
-        // CLKPR reads 0 again: nothing divides the clock.
+        let mut fresh = Self::new(self.flash.clone(), cycle, self.clock.reset_hz());
+        // CLKPR is back to what the fuse gives it.
         fresh.clock = self.clock;
-        fresh.clock.divide(1, cycle);
+        fresh.clock.reset(cycle);
         fresh.reclocked = fresh.clock.hz() != self.clock.hz();
         for kept in [0..0x20, usize::from(C::RAMSTART)..usize::from(C::RAMEND) + 1] {
             fresh.data.as_mut()[kept.clone()].copy_from_slice(&self.data.as_ref()[kept]);
@@ -1052,6 +1058,13 @@ impl<C: Chip> Machine<C> {
         }
     }
 
+    /// Whether a write to `address` can move a capture pin from inside: it is
+    /// a register of that pin's port. No timer or serial port drives one.
+    fn moves_a_capture_pin(&self, address: u16) -> bool {
+        Self::port_register(address)
+            .is_some_and(|(port, _)| (self.capturing() & C::Pins::port(port, 0xFF)).any())
+    }
+
     /// The capture pins that are connected. An edge on one moves ICRn and ICFn
     /// whether or not the program has asked for anything, so a run ahead
     /// cannot be kept past it.
@@ -1167,7 +1180,7 @@ impl<C: Chip> Machine<C> {
                 // that moves that output is an edge on it like any other.
                 // Pins on a net see the change when the net answers.
                 let watching = self.pin_irqs_armed()
-                    || (self.ddr & self.capturing()).any()
+                    || self.moves_a_capture_pin(address)
                     || C::TINY && self.wired(address);
                 let before = if watching { self.pin_bits() } else { C::Pins::default() };
                 if C::TINY {
@@ -2607,6 +2620,25 @@ pub(super) mod tests {
         }
         assert_eq!(stop, Stop::Changed(m.cycle));
         assert_eq!(m.clock.hz(), 16e6);
+    }
+
+    /// At 1 MHz CLKPR starts at 8 on 8 MHz: writing 8 again changes nothing,
+    /// writing 1 gives the oscillator's 8 MHz, and a reset the 1 MHz back.
+    #[test]
+    fn a_chip_at_1_mhz_has_ckdiv8_programmed() {
+        for (select, hz) in [(3, 1e6), (0, 8e6)] {
+            let mut program = vec![ldi(16, 0x80), ldi(17, select)];
+            program.extend(sts(0x61, 16));
+            program.extend(sts(0x61, 17));
+            program.push(idle());
+            let image: Vec<u8> = program.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let mut m = Machine::new(flash_words::<Atmega328p>(&image), 0, 1e6);
+            assert_eq!((m.clock.hz(), m.read(0x61)), (1e6, 3));
+            run_until(&mut m, 100);
+            assert_eq!(m.clock.hz(), hz, "{select}");
+            m.reset(m.cycle, EXTRF);
+            assert_eq!((m.clock.hz(), m.read(0x61)), (1e6, 3));
+        }
     }
 
     #[test]

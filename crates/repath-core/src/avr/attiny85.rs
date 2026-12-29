@@ -755,6 +755,18 @@ fn clkpr_divides_the_clock() {
     assert_eq!(register(&mut m, CLKPR), 0x03);
 }
 
+/// Set to 1 MHz, the chip is one with CKDIV8: CLKPR reads 8, on 8 MHz.
+#[test]
+fn a_tiny_at_1_mhz_starts_with_clkpr_at_eight() {
+    const CLKPR: u16 = 0x26;
+    let words: Vec<u16> = [set(CLKPR, 0x80), set(CLKPR, 0x00)].concat();
+    let image: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let mut m = Tiny::new(flash_words::<Attiny85>(&image), 0, 1e6);
+    assert_eq!((m.clock.hz(), register(&mut m, CLKPR)), (1e6, 3));
+    run(&mut m, 4);
+    assert_eq!(m.clock.hz(), 8e6);
+}
+
 /// Timer1 on the PLL counts at the PLL's rate whatever divides the CPU's clock.
 #[test]
 fn timer1_on_the_pll_keeps_its_pace_when_the_clock_is_divided() {
