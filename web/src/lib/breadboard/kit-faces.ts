@@ -9,7 +9,7 @@ import type { Painter } from '../canvas/painter';
 import { shownCells, type LcdFrame } from '../schematic/lcd';
 import { PITCH } from './board';
 import type { Lamp } from './displays';
-import { LCD_SIZES, RELAY_ARM, REMOTE, STEPPER, lcdView, matrix1088Lamps, remoteKey, stepperFlag, tm1637Lamps, tm1637Level, type Tm1637Shown } from './kits';
+import { LCD_SIZES, RELAY_ARM, STEPPER, lcdView, matrix1088Lamps, stepperFlag, tm1637Lamps, tm1637Level, type Tm1637Shown } from './kits';
 
 const MM = PITCH / 2.54;
 const GAP = 0.05;
@@ -76,8 +76,3 @@ export const paintTm1637 = (painter: Painter, shown: Tm1637Shown, ink: (level: n
 
 /** The flag on the shaft of a stepper motor, turned so far clockwise from straight up. */
 export const paintStepperFlag = (painter: Painter, degrees: number, colour: string): void => line(painter, STEPPER.shaft, stepperFlag(degrees), colour, STEPPER.flag[1]);
-
-/** A ring round each key of the remote that is held. */
-export function paintRemoteKeys(painter: Painter, held: readonly number[], colour: string): void {
-	for (const key of held) painter.circle(remoteKey(key), REMOTE.key + 0.4 * MM, undefined, { color: colour, width: 0.8 * MM * painter.viewport.scale });
-}

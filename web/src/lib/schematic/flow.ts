@@ -477,7 +477,7 @@ export function prepareFlow(
 			}
 		}
 		// The two LEDs of a relay module, named as they are printed, and of a sensor's board.
-		const lights = instance.kind === RELAY_MODULE_KIND ? ['PWR', 'IN'] : comparatorSensor(instance.kind) ? ['PWR', 'DO'] : PAD_LIGHTS[instance.kind] ? [PAD_LIGHTS[instance.kind]] : [];
+		const lights = instance.kind === RELAY_MODULE_KIND ? ['PWR', 'IN'] : comparatorSensor(instance.kind) ? ['PWR', 'DO'] : instance.kind === 'stepper' ? ['A', 'B', 'C', 'D'] : PAD_LIGHTS[instance.kind] ? [PAD_LIGHTS[instance.kind]] : [];
 		if (lights.length) {
 			for (const light of lights) {
 				const at = elementByName.get(`${instance.name}:${light}`);

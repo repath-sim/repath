@@ -53,6 +53,9 @@ import { RELAY_MODULE_KIND } from './relay-module';
 import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND } from './led-matrix';
+import { TM1637_KIND } from './tm1637';
+import { STEPPER_KIND } from './stepper-motor';
+import { IR_RECEIVER_KIND } from './infrared';
 import type { Readout } from './readout';
 import { CODE } from './board-loader';
 import {
@@ -623,6 +626,9 @@ const NO_DC_PATH = new Set([
 	...Object.keys(COMPARATOR_SENSORS),
 	WATER_KIND,
 	TOUCH_KIND,
+	TM1637_KIND,
+	STEPPER_KIND,
+	IR_RECEIVER_KIND,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
@@ -3022,9 +3028,9 @@ function compileFresh(
 		for (const ref of net.pins) {
 			// A chip with a family of its own reads by a bridge of its own.
 			if (levels.has(ref.instance.id)) continue;
-			// A DHT22 and a DS18B20 have a bridge of their own to read by, an OLED's bus is not simulated bit by
+			// A DHT22, a DS18B20 and a TM1637 have a bridge of their own to read by, an OLED's bus is not simulated bit by
 			// bit, and an I²C master only looks at its lines before it starts.
-			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND || ref.instance.kind === I2C_MASTER_KIND) continue;
+			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND || ref.instance.kind === TM1637_KIND || ref.instance.kind === I2C_MASTER_KIND) continue;
 			const chip = chipOf(ref.instance.kind);
 			const block = chip && mcuBlock(chip);
 			const isPort =

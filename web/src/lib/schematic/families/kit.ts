@@ -3,21 +3,31 @@
  * its kind in `../board-loader.ts`.
  */
 
-import '$lib/breadboard/shapes/kit';
-import { ledModelAt, ledRating } from '../led';
-import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement, LEDMATRIX_RATED } from '../led-matrix';
 import { later } from '$lib/i18n';
-import { changeover, chipUnpowered, lone, num, type Netlisting } from '../netlist';
-import { pinKey } from '../nets';
-import { registerNetlist } from '../part-code';
+import type { Painter } from '$lib/canvas';
+import '$lib/breadboard/shapes/kit';
+import { remoteModule, stepperModule, tm1637Module } from '$lib/breadboard/kits';
+import { registerModule } from '$lib/breadboard/modules';
+import { DIGITS, digitSegment, ledModelAt, ledRating, SEGMENTS } from '../led';
+import { logicFamily } from '../logic';
+import type { MatrixFrame } from '../max7219';
+import { onScreen } from '../screen';
+import { TM1637_BOARD, TM1637_FACE, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, TM1637_PULL_UP, TM1637_RAISE, tm1637Device, tm1637LegX } from '../tm1637';
+import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement, LEDMATRIX_RATED } from '../led-matrix';
+import { IR_LEGS, IR_RECEIVER, IR_RECEIVER_BODY, IR_RECEIVER_KIND, IR_REMOTE_KIND, remote } from '../infrared';
+import { changeover, chipUnpowered, lone, type Netlisting, num } from '../netlist';
+import { registerFace, registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
-import { COLDEST, HOTTEST, TEMPERATURE_BANDWIDTH, TEMPERATURE_JUNCTION, TEMPERATURE_KIND, TEMPERATURE_SLEW, sensorOf, sensorVoltage } from '../temperature';
-import { ENCODER_DETENTS, ENCODER_KIND, HAND_SHAPES, handComponents, JOYSTICK_KIND, KEYPAD_KEYS, KEYPAD_KIND, KEY_SIDE, MOTION_KIND, MOTION_LENS, STICK, TURN_KNOB, handLegX, keyMiddle, stickAt } from '../hands';
-import { type Instance, type ParamDef, type Part, TEMPERATURE_PARTS, analog, digitalIn, registerPart } from '../model';
+import { COLDEST, HOTTEST, TEMPERATURE_KIND, TEMPERATURE_BANDWIDTH, TEMPERATURE_JUNCTION, TEMPERATURE_SLEW, sensorOf, sensorVoltage } from '../temperature';
+import { ENCODER_DETENTS, ENCODER_KIND, HAND_SHAPES, JOYSTICK_KIND, KEYPAD_KEYS, KEYPAD_KIND, KEY_SIDE, MOTION_KIND, MOTION_LENS, STICK, TURN_KNOB, handLegX, infraredPoints, keyMiddle, stickAt, handComponents } from '../hands';
+import { type Instance, type ParamDef, type Part, TEMPERATURE_PARTS, analog, digitalBoth, digitalIn, registerPart } from '../model';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS, motorComponents } from '../motor';
-import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_LOAD_OHMS, servoDeviceName, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY } from '../servo';
+import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY, SERVO_LOAD_OHMS, servoDeviceName } from '../servo';
+import { pinKey } from '../nets';
+import '../infrared-remote';
 import { type Shape, type SymbolGeometry, type SymbolLabel, path, rectShape, registerSymbol, staggered, thermometer } from '../symbols';
 import { registerFlow } from '../flow';
+import { STEPPER_BOARD, STEPPER_FACE, STEPPER_KIND, STEPPER_LEG_X, STEPPER_LEGS, STEPPER_LIGHTS, STEPPER_PARTS, STEPPER_SHAFT, stepperDegrees, stepperDevice, stepperLegY } from '../stepper-motor';
 
 /**
  * The junction of a small signal diode, for a flyback diode and a transistor's base.
@@ -63,6 +73,133 @@ function ledMatrix({ instance, name, components, analogOf, connectivity }: Netli
 	for (const { key, row, column } of MATRIX_LEDS.filter((led) => !open(led.row) && !open(led.column)))
 		components.push({ type: 'diode', name: matrixElement(name, key), anode: analogOf(instance, column), cathode: analogOf(instance, row), model });
 }
+
+/** The engine's `tm1637` on CLK and DIO, which pulls DIO low to acknowledge, and the module's pull-ups. */
+function fourDigits(part: Netlisting): void {
+	const { instance, name, components, devices, warnings, schematic, connectivity, family } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} Its LEDs stay dark.', { name, reason: unpowered }));
+		return;
+	}
+	const [firstComponent, firstDevice] = [components.length, devices.length];
+	const [clk, dio, plus, minus] = TM1637_LEGS.map((leg) => part.analogOf(instance, leg));
+	// The current is the engine's to set, by what is lit.
+	components.push(
+		{ type: 'supply_current', name, plus, minus, current: 0 },
+		{ type: 'resistor', name: `${name}:clk`, a: plus, b: clk, resistance: TM1637_PULL_UP },
+		{ type: 'resistor', name: `${name}:dio`, a: plus, b: dio, resistance: TM1637_PULL_UP }
+	);
+	const sense = `sense_${instance.id}`;
+	part.bridges.push({
+		direction: 'to_digital',
+		name: `${name}:sense`,
+		node: dio,
+		net: sense,
+		delay: 0,
+		family: { ...logicFamily(family), v_ih: 0.7, v_il: 0.3 },
+		reference: [plus, minus]
+	});
+	devices.push({ type: 'tm1637', name: tm1637Device(name), clk: part.digitalOf(instance, 'CLK'), sense, data: part.digitalOf(instance, 'DIO'), draws: name });
+	part.closeSupply(instance, TM1637_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
+}
+
+/** The four digits and the colon on the drawing. */
+function fourDigitsFace(painter: Painter, instance: Instance, { lit, duty }: MatrixFrame): void {
+	const ink = (on: boolean) => ({ color: on ? '#ff3a2e' : '#3d1716', alpha: on ? 0.55 + 0.45 * Math.sqrt(duty) : 1 });
+	onScreen(painter, instance, TM1637_FACE, instance.rotation, () => {
+		painter.rect(TM1637_FACE, { color: '#161616' });
+		for (const digit of DIGITS) {
+			for (const [bit, segment] of SEGMENTS.slice(0, 7).entries()) {
+				const [x1, y1, x2, y2] = digitSegment(digit, segment);
+				painter.line({ x: x1, y: y1 + TM1637_RAISE }, { x: x2, y: y2 + TM1637_RAISE }, { ...ink(((lit[digit - 1] >> bit) & 1) === 1), width: 4 * painter.viewport.scale });
+			}
+		}
+		for (const side of [-10, 10]) painter.circle({ x: 0, y: side + TM1637_RAISE }, 2.5, ink((lit[1] & 0x80) !== 0));
+	});
+}
+
+registerNetlist(TM1637_KIND, fourDigits);
+registerFace(TM1637_KIND, fourDigitsFace);
+registerModule(TM1637_KIND, tm1637Module(TM1637_LEGS));
+/** A 28BYJ-48 and its ULN2003 board: see `../stepper-motor.ts`. */
+function stepperMotor(part: Netlisting): void {
+	const { instance, name, components, devices, warnings, schematic, connectivity, family, analogOf } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} It does not turn.', { name, reason: unpowered }));
+		return;
+	}
+	const [supply, gnd] = ['VCC', 'GND'].map((pin) => analogOf(instance, pin));
+	// Behind a source of 0 V, which reads all the board takes from its supply.
+	const vcc = `${name}__vcc`;
+	components.push({ type: 'voltage_source', name, plus: supply, minus: vcc, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 });
+	const { coil, input, on, led } = STEPPER_PARTS;
+	const [v_on, v_off] = STEPPER_PARTS.threshold;
+	const coils = STEPPER_LIGHTS.map((light, i) => {
+		const n = i + 1;
+		const [drive, out, sense] = [analogOf(instance, `IN${n}`), `${name}__out${n}`, `sense${n}_${instance.id}`];
+		components.push(
+			// A channel of the ULN2003 is a switch here: as two transistors, a run of steps was solved slower than real time.
+			{ type: 'resistor', name: `${name}:in${n}`, a: drive, b: gnd, resistance: input },
+			{ type: 'switch', name: `${name}:q${n}`, a: out, b: gnd, control_plus: drive, control_minus: gnd, model: { v_on, v_off, r_on: on, r_off: 1e7, latch: true } },
+			{ type: 'resistor', name: `${name}:coil${n}`, a: vcc, b: out, resistance: coil },
+			{ type: 'resistor', name: `${name}:${light}`, a: vcc, b: out, resistance: led }
+		);
+		// The coil is on while its output is pulled well under the supply.
+		part.bridges.push({
+			direction: 'to_digital',
+			name: `${name}:sense${n}`,
+			node: out,
+			net: sense,
+			delay: 0,
+			family: { ...logicFamily(family), v_ih: 0.6, v_il: 0.4 },
+			reference: [vcc, gnd]
+		});
+		return sense;
+	});
+	devices.push({ type: 'stepper', name: stepperDevice(name), coils, wake: `wake_${instance.id}` });
+}
+
+/** The motor's shaft seen from above, with a flag on it and its angle under it. */
+function stepperFace(painter: Painter, instance: Instance, frame: MatrixFrame): void {
+	const degrees = stepperDegrees(frame);
+	const angle = (degrees * Math.PI) / 180;
+	const { x, y, radius } = STEPPER_SHAFT;
+	const tip = { x: x + (radius - 3) * Math.sin(angle), y: y - (radius - 3) * Math.cos(angle) };
+	onScreen(painter, instance, STEPPER_FACE, instance.rotation, () => {
+		painter.line({ x, y }, tip, { color: '#d8b24a', width: 3 * painter.viewport.scale });
+		painter.circle({ x, y }, 4, { color: '#d8b24a' });
+	});
+}
+
+/** A receiver: its output transistor follows what the remotes send. See `../infrared.ts`. */
+function irReceiver(part: Netlisting): void {
+	const { instance, name, components, warnings, schematic, connectivity, analogOf } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} It receives nothing.', { name, reason: unpowered }));
+		return;
+	}
+	const [out, gnd, vcc] = IR_LEGS.map((pin) => analogOf(instance, pin));
+	const points = infraredPoints(schematic.instances);
+	components.push(
+		{ type: 'supply_current', name, plus: vcc, minus: gnd, current: IR_RECEIVER.current },
+		{ type: 'resistor', name: `${name}:pull`, a: vcc, b: out, resistance: IR_RECEIVER.pullUp },
+		{ type: 'contact', name: `${name}:rx`, a: out, b: gnd, waveform: points.length > 1 ? { type: 'pwl', points } : { type: 'dc', value: 0 }, r_on: IR_RECEIVER.on, r_off: 1e9 }
+	);
+}
+
+registerNetlist(IR_RECEIVER_KIND, irReceiver);
+// A remote has no wires, and so nothing to add.
+registerNetlist(IR_REMOTE_KIND, () => {});
+registerModule(IR_REMOTE_KIND, remoteModule(remote.keys.map(([, print]) => print)));
+registerNetlist(STEPPER_KIND, stepperMotor);
+registerFace(STEPPER_KIND, stepperFace);
+registerModule(STEPPER_KIND, stepperModule(STEPPER_LEGS));
 
 // The engine's `servo`, reading the pulses on SIG, and its load on the
 // supply as a resistor under the part's own name, so the current it
@@ -259,6 +396,12 @@ function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeomet
 			const { x, y } = keyMiddle(key);
 			shapes.push(rectShape({ x: x - KEY_SIDE / 2, y: y - KEY_SIDE / 2, w: KEY_SIDE, h: KEY_SIDE }));
 			labels.push({ x, y: y + 0.5, text: key, size: 13, anchor: 'middle', fine: true });
+		}
+	} else if (kind === IR_REMOTE_KIND) {
+		for (const [i, [, print]] of remote.keys.entries()) {
+			const { x, y } = remote.keyAt(i);
+			shapes.push(ring(x, y, remote.keyRadius));
+			labels.push({ x, y: y + 0.5, text: print, size: print.length > 3 ? 4.5 : print.length > 1 ? 6 : 9, anchor: 'middle', fine: true });
 		}
 	} else if (kind === JOYSTICK_KIND) {
 		shapes.push(ring(STICK.x, STICK.y, STICK.well));
@@ -523,7 +666,7 @@ registerSymbol('motor', () => ({
 	labels: [{ x: 0, y: 0.5, text: 'M', size: 14, anchor: 'middle' }]
 }));
 registerSymbol(RELAY_MODULE_KIND, (params) => relayModuleSymbol(String(params.start ?? 'open')));
-for (const kind of [KEYPAD_KIND, JOYSTICK_KIND, ENCODER_KIND, MOTION_KIND]) registerSymbol(kind, (params) => handSymbol(kind, params));
+for (const kind of [KEYPAD_KIND, JOYSTICK_KIND, ENCODER_KIND, MOTION_KIND, IR_REMOTE_KIND]) registerSymbol(kind, (params) => handSymbol(kind, params));
 registerSymbol(SERVO_KIND, (params) => servoSymbol(params.horn !== 'live'));
 
 // The coil, its two LEDs and the flyback diode off VCC, and all of it back out at GND.
@@ -557,3 +700,122 @@ registerFlow('temperature', [
 // Its load on the supply, a resistor from VCC to GND under its own name.
 registerFlow('servo', [['VCC', -1], ['GND', 1]]);
 registerFlow('motor', [['plus', -1], ['minus', 1]]);
+
+registerPart({
+	/** The display module on a TM1637 (`tm1637.ts`): CLK and DIO have the board's pull-ups. */
+	kind: TM1637_KIND,
+	box: { x: TM1637_BOARD.x, y: TM1637_BOARD.y, w: TM1637_BOARD.w, h: TM1637_LEG_Y - TM1637_BOARD.y },
+	body: TM1637_BOARD,
+	pins: TM1637_LEGS.map((leg, i) => {
+		const [x, y] = [tm1637LegX(i), TM1637_LEG_Y];
+		if (leg === 'CLK') return { ...digitalIn(leg, x, y), node: true };
+		return leg === 'DIO' ? { ...digitalBoth(leg, x, y), node: true } : analog(leg, x, y);
+	}),
+	params: []
+});
+
+// The display module from the front: the board, the face of its digits and
+// the header under it. The digits are painted on the live layer.
+registerSymbol(TM1637_KIND, () => ({
+	shapes: [
+		rectShape(TM1637_BOARD),
+		rectShape(TM1637_FACE),
+		...TM1637_LEGS.map((_, i) => path(`M${tm1637LegX(i)} ${TM1637_LEG_Y} V${TM1637_BOARD.y + TM1637_BOARD.h}`))
+	],
+	labels: TM1637_LEGS.map((leg, i) => ({ x: tm1637LegX(i), y: TM1637_BOARD.y + TM1637_BOARD.h - 8, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
+}));
+
+// The chip's own draw, and the board's two pull-ups.
+registerFlow(TM1637_KIND, [
+	['VCC', -1],
+	['GND', 1],
+	['VCC', -1, ':clk'],
+	['CLK', 1, ':clk'],
+	['VCC', -1, ':dio'],
+	['DIO', 1, ':dio']
+]);
+
+registerPart({
+	/** A 28BYJ-48 on its ULN2003 board (`stepper-motor.ts`). */
+	kind: STEPPER_KIND,
+	box: { x: STEPPER_LEG_X, y: STEPPER_BOARD.y, w: STEPPER_BOARD.x + STEPPER_BOARD.w - STEPPER_LEG_X, h: STEPPER_BOARD.h },
+	body: STEPPER_BOARD,
+	pins: STEPPER_LEGS.map((leg, i) => analog(leg, STEPPER_LEG_X, stepperLegY(i))),
+	params: []
+});
+
+// A stepper motor and its board as one box: the motor's shaft from above,
+// with its flag painted on the live layer, and the board's header at the side.
+registerSymbol(STEPPER_KIND, () => ({
+	shapes: [
+		rectShape(STEPPER_BOARD),
+		{ kind: 'circle', cx: STEPPER_SHAFT.x, cy: STEPPER_SHAFT.y, r: STEPPER_SHAFT.radius },
+		{ kind: 'circle', cx: STEPPER_SHAFT.x, cy: STEPPER_SHAFT.y, r: 4 },
+		...STEPPER_LEGS.map((_, i) => path(`M${STEPPER_LEG_X} ${stepperLegY(i)} H${STEPPER_BOARD.x}`))
+	],
+	labels: [
+		...STEPPER_LEGS.map((leg, i) => ({ x: STEPPER_BOARD.x + 3, y: stepperLegY(i) + 0.5, text: leg, size: 6.5, anchor: 'start' as const, fine: true })),
+		{ x: STEPPER_SHAFT.x, y: STEPPER_BOARD.y + 20, text: '28BYJ-48', size: 6, anchor: 'middle' as const, fine: true }
+	]
+}));
+
+// All it takes from VCC, then what each channel returns to GND and takes at its input.
+registerFlow(STEPPER_KIND, [
+	['VCC', -1],
+	...[1, 2, 3, 4].flatMap((n): Array<[pin: string, sign: number, series?: string]> => [
+		['GND', 1, `:be${n}`],
+		['GND', 1, `:mid${n}`],
+		['GND', -1, `:qb${n}:e`],
+		[`IN${n}`, -1, `:in${n}`]
+	])
+]);
+
+registerPart({
+	/** A 38 kHz receiver of a remote's frames (`infrared.ts`). */
+	kind: IR_RECEIVER_KIND,
+	box: { x: IR_RECEIVER_BODY.x, y: IR_RECEIVER_BODY.y, w: IR_RECEIVER_BODY.w + 10, h: IR_RECEIVER_BODY.h },
+	body: IR_RECEIVER_BODY,
+	pins: [analog('VCC', 30, -20), analog('OUT', 30, 0), analog('GND', 30, 20)],
+	params: []
+});
+
+registerPart({
+	/** The remote of the kits, which every receiver hears. See `hands.ts`. */
+	...handDef(IR_REMOTE_KIND),
+	box: remote.body,
+	params: [
+		{
+			key: 'typed',
+			label: 'Keys pressed in a run',
+			unit: '',
+			default: '',
+			description: 'Names with spaces between: 1 2 VOL+ PLAY. Empty: only by hand.'
+		},
+		{ key: 'at', label: 'First key at', unit: 's', default: 0.1, min: 0, advanced: true },
+		{ key: 'hold', label: 'Held for', unit: 's', default: 0.1, min: 1e-3, advanced: true, description: 'And as long between two keys.' }
+	]
+});
+
+// A receiver from the front: its lens, and its three legs at the side.
+registerSymbol(IR_RECEIVER_KIND, () => ({
+	shapes: [
+		rectShape(IR_RECEIVER_BODY),
+		{ kind: 'circle', cx: -7, cy: 0, r: 9 },
+		...[-20, 0, 20].map((y) => path(`M20 ${y} H30`))
+	],
+	labels: [
+		{ x: 18, y: -19.5, text: 'VCC', size: 6.5, anchor: 'end', fine: true },
+		{ x: 18, y: 0.5, text: 'OUT', size: 6.5, anchor: 'end', fine: true },
+		{ x: 18, y: 20.5, text: 'GND', size: 6.5, anchor: 'end', fine: true },
+		{ x: -7, y: 20.5, text: 'IR', size: 7, anchor: 'middle', fine: true }
+	]
+}));
+
+registerFlow(IR_RECEIVER_KIND, [
+	['VCC', -1],
+	['GND', 1],
+	['VCC', -1, ':pull'],
+	['OUT', 1, ':pull'],
+	['OUT', -1, ':rx'],
+	['GND', 1, ':rx']
+]);
