@@ -65,6 +65,25 @@ fn bytes_reach_the_device_and_one_is_read_back() {
 }
 
 #[test]
+fn a_transfer_not_drawn_is_noted_until_its_stop() {
+    let mut machine = sleeping();
+    let from = machine.cycle();
+    write(&mut machine, DATA_CMD, 0x08 | STOP);
+    machine.run(from + 10 * PERIOD, 0);
+    assert_eq!(machine.i2c_unseen(0), (&[][..], Some(from)));
+    machine.run(from + 25 * PERIOD, 0);
+    let (ended, under_way) = machine.i2c_unseen(0);
+    assert_eq!(under_way, None);
+    assert!(matches!(ended, [(begun, end)] if *begun == from && end - from >= 20 * PERIOD - 1));
+
+    machine.take_i2c_unseen(0);
+    machine.draw_i2c(true);
+    write(&mut machine, DATA_CMD, 0x08 | STOP);
+    machine.run(machine.cycle() + 25 * PERIOD, 0);
+    assert_eq!(machine.i2c_unseen(0), (&[][..], None));
+}
+
+#[test]
 fn an_address_nobody_has_aborts_and_takes_nothing_more_until_cleared() {
     let mut machine = sleeping();
     write(&mut machine, TAR, 0x50);

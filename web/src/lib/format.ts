@@ -14,7 +14,7 @@
  * build happens to understand it.
  */
 
-import { migrateInstance, readWritten, type Instance, type Schematic } from './schematic/model';
+import { filled, migrateInstance, readWritten, type Instance, type Schematic } from './schematic/model';
 import type { Breadboard } from './breadboard/lower';
 import { readBreadboard } from './breadboard/stored';
 import { documentMustFit } from './schematic/size';
@@ -248,7 +248,7 @@ export function versionOf(raw: Raw): number {
 /** The drawing with every part, those of its blocks too, brought up from the format it was written in. */
 function upgradeParts(schematic: Schematic, written: number): Schematic {
 	const parts = (instances: Instance[]) =>
-		instances.map((part) => (isObject(part) && isObject(part.params) ? migrateInstance(readWritten(part), written) : part));
+		instances.map((part) => (isObject(part) && isObject(part.params) ? filled(migrateInstance(readWritten(part), written)) : part));
 	const { blocks } = schematic;
 	return {
 		...schematic,

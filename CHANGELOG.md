@@ -17,6 +17,18 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The decoder on a phone, and files that say what they do not know
+
+On a phone, the decoder no longer squeezes the plot to nothing: the plot, what
+was decoded and the signals are one under the other, each the width of the
+screen. A CSV or VCD file marks an I²C line x over the transfers that a long
+window does not draw, instead of saying that it stayed high, and says so. A
+file written during a run no longer takes old frames from a decoder opened
+later. A curve tracer's glass shows its curves out of a run, the labels of the
+curves no longer print over each other, and a link or a file that leaves a
+value out opens with the value a new part has.
+(PRNUMBER)
+
 ### 29 December 2026 — Save the signals as CSV or VCD
 
 The scope saves what it plots: "export", then CSV for a spreadsheet or VCD for

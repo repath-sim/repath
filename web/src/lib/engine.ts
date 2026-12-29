@@ -729,9 +729,14 @@ export class LiveRun {
 		this.simulation.setEdgesAside(depth);
 	}
 
-	/** A net's edges set aside since the last call: each its time, then its state as a number. */
-	takeAside(signal: string): Float64Array {
-		return this.freed ? new Float64Array(0) : this.simulation.takeAside(signal);
+	/** The stretches of I²C transfers not drawn on a net: each its start, then its end. */
+	unseen(signal: string): Float64Array {
+		return this.freed ? new Float64Array(0) : this.simulation.unseen(signal);
+	}
+
+	/** A net's edges set aside: each its time, then its state as a number. They stay set aside. */
+	readAside(signal: string): Float64Array {
+		return this.freed ? new Float64Array(0) : this.simulation.readAside(signal);
 	}
 
 	/** Change the step ceiling from here on: the resolution of what comes next. */

@@ -219,6 +219,7 @@
 			probes: probeLabels,
 			currentMarks: marks,
 			switchStates,
+			curves: app.freshTraces,
 			wrecks: player.animation.burns.wrecks,
 			junctions,
 			renamingGroup: app.renamingGroup,
@@ -522,7 +523,7 @@
 	// drawing between them changes, and the paths are rebuilt on their own
 	// because the standard is part of their cache key.
 	$effect(() => {
-		void [selectionSet, probeColours, marks, app.hoverNet, app.symbolStandard, faultNets, faultParts];
+		void [selectionSet, probeColours, marks, app.hoverNet, app.symbolStandard, faultNets, faultParts, app.freshTraces];
 		// A value or a name set on a part in place, from the inspector: the
 		// drawing is the same object, so nothing above changed for it.
 		void drawnText(app.schematic);
