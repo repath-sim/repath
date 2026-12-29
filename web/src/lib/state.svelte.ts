@@ -690,6 +690,13 @@ class AppState {
 	reference = $state.raw<ReferenceTrace[] | null>(null);
 
 	/** The logic analyzer: null while it is shut. Of this session, and in no link. */
+	/** Read edge by edge what the lanes show of these nets as bands, as far as it was set aside. */
+	unfoldLines(nets: readonly number[]): void {
+		if (!this.acquiring) return;
+		this.acquiring.unfold(nets.map((net) => this.result!.netNames[net]));
+		this.result = this.capture!.run();
+	}
+
 	get decoder(): DecodeSettings | null {
 		return this.decoding;
 	}

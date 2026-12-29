@@ -212,6 +212,8 @@
 	/** The plotted signals as a file: what is on the screen, or all that is kept of the run. */
 	async function exportWaves(format: 'csv' | 'vcd', whole: boolean) {
 		const { csvText, vcdText, keptStretch, saveWaves } = await import('$lib/waves');
+		// A file takes every edge there is, not the bands of the lanes.
+		app.unfoldLines(digitalTraces.map((trace) => trace.index));
 		// Read once the code is in: a run that goes on has moved.
 		const run = app.result;
 		if (!run || run.time.length === 0) return;

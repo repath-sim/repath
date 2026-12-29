@@ -161,7 +161,9 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 			]);
 		}
 		const { readouts } = circuit.compiled;
-		run.keepEdges([...decodedNets(buses), ...readouts.flatMap((readout) => readout.nets)]);
+		// A file takes every edge of the lines in it, where an answer can do with bands.
+		const filed = keep ? signals.flatMap((s) => (s.kind === 'logic' ? [s.net] : [])) : [];
+		run.keepEdges([...decodedNets(buses), ...filed, ...readouts.flatMap((readout) => readout.nets)]);
 		if (!works.every((work) => work(run))) throw new Error('The engine refused an action.');
 		const { meters, supplies } = circuit.compiled;
 		const { connectivity, names } = circuit.compiled;
