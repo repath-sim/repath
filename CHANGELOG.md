@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — No stray wires on a converted breadboard
+
+**Make a breadboard** from a bench supply, or another supply, and modules such as
+an LCD or a servo ran jumpers to rails that had nothing on them, and then
+reported them as mistakes. Those jumpers are gone.
+([#275](https://github.com/repath-sim/repath/pull/275))
+
 ### 28 December 2026 — I²C and SPI masters
 
 Try a module before writing a sketch for it. Wire an **I²C master** or an
