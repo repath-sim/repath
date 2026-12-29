@@ -1,6 +1,7 @@
 /**
- * The DHT22 humidity and temperature sensor, on the little board it is mostly
- * sold on: how it is drawn, and what a run reports about it.
+ * The DHT22 and DHT11 humidity and temperature sensors, on the little board
+ * they are mostly sold on: how it is drawn, and what a run reports about it.
+ * Both are the kind `dht22`, told apart by the part.
  *
  * The engine (`dht22` in repath-core) times the start on DATA and answers. The
  * humidity and the temperature are set by hand, and reach the engine as the
@@ -17,9 +18,19 @@ export const DHT_KIND = 'dht22';
 export const dhtDevice = (name: string) => `${name}:sensor`;
 export const dhtPart = (device: string) => device.replace(/:sensor$/, '');
 
-/** The supply it works from, in volts, and what it draws at rest, in amps. */
+/** The supply both work from, in volts. */
 export const DHT_SUPPLY = { least: 3.3, most: 5.5 };
-export const DHT_STANDBY = 15e-6;
+
+/**
+ * What differs: the current at rest in amps, the shortest start in ms, and the
+ * engine's name for it. DHT11 figures from Aosong's DHT11 sheet, V1.3.
+ */
+export const DHT_MODELS = {
+	DHT22: { standby: 15e-6, start: 0.8, model: 'dht22' },
+	DHT11: { standby: 60e-6, start: 18, model: 'dht11' }
+} as const;
+
+export const dhtModel = (params: Record<string, unknown>) => DHT_MODELS[params.part === 'DHT11' ? 'DHT11' : 'DHT22'];
 /** How far under the least the engine still takes, as a 3.3 V supply sags a little. */
 export const DHT_SUPPLY_SLACK = 0.1;
 /** What it takes for a high and a low on DATA, as shares of its supply. */
