@@ -89,6 +89,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'One relay with its driver: a high on IN pulls it in',
 		keywords: ['relay', 'module', 'ky-019', 'srd-05vdc', 'switch', 'driver']
 	},
+	mb102: {
+		description: 'Breadboard power supply: each side 5 V, 3.3 V or off, 700 mA at most',
+		keywords: ['mb102', 'power', 'supply', 'breadboard', 'psu', '5v', '3.3v', 'regulator', 'ywrobot']
+	},
+	l298n: {
+		description: 'Dual H-bridge on a board: two DC motors or one stepper, up to 2 A each, with a 5 V regulator',
+		keywords: ['l298n', 'l298', 'h-bridge', 'motor driver', 'motor', 'driver', 'robot', 'stepper', 'pwm']
+	},
 	gassensor: {
 		description: 'MQ-2 gas sensor on an LM393 board: DO goes low with gas, AO rises. Its heater takes 170 mA',
 		keywords: ['gas', 'smoke', 'mq-2', 'mq2', 'lpg', 'methane', 'butane', 'air', 'lm393']
@@ -323,6 +331,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	servo: {
 		description: 'Hobby servo (SG90): 544–2400 µs pulses on SIG set 0–180°',
 		keywords: ['servo', 'sg90', 'mg90', 'motor', 'rc servo', 'hobby servo', 'pwm', 'angle', 'horn', 'actuator']
+	},
+	servo360: {
+		description: 'Continuous rotation servo (FS90R): a 1.5 ms pulse on SIG stops it, longer turns counterclockwise, shorter clockwise',
+		keywords: ['servo', 'continuous servo', 'continuous rotation', '360', 'fs90r', 'sg90', 'wheel', 'robot', 'drive', 'motor', 'pwm']
 	},
 	motor: {
 		description: 'Brushed DC motor, from the rated voltage, no-load speed and currents of its datasheet',

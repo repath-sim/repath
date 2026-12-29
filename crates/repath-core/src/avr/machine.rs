@@ -26,7 +26,7 @@ use super::receiver::{self, Format, Receiver};
 use super::spi::Spi;
 use super::timer::{ICF, OCFA, TOV, Timer};
 use super::timer1::{OCF1A, OCF1B, TOV1, Timer1};
-use super::twi::Twi;
+use super::twi::{Trouble, Twi};
 use super::usi::Usi;
 use super::watchdog::{Timeout, Watchdog};
 use crate::i2c::Bus;
@@ -257,6 +257,9 @@ pub enum Peripheral {
     /// Timer2 set to count a watch crystal (ASSR's AS2): it goes on counting
     /// the CPU's clock.
     Timer2Crystal,
+    /// The TWI's master has waited a long time for SCL, which somebody else
+    /// holds low: about the circuit, not something left out.
+    I2cStuck,
     /// The TWI given an address of its own with a Pico's controller on its
     /// lines, which does not hear it.
     I2cPico,
@@ -287,6 +290,7 @@ impl Peripheral {
             Self::UsiClock => "usi-clock",
             Self::SleepEdge => "sleep-edge",
             Self::Timer2Crystal => "timer2-crystal",
+            Self::I2cStuck => "i2c-stuck",
             Self::I2cPico => "i2c-pico",
             Self::UsartClocked => "usart-clocked",
         }
@@ -761,6 +765,7 @@ impl<C: Chip> Machine<C> {
         fresh.watched = self.watched.clone();
         fresh.twi.bus = std::mem::take(&mut self.twi.bus);
         fresh.twi.draw(self.twi.drawn(), cycle);
+        fresh.twi.keep_unseen(&mut self.twi, cycle);
         fresh.inputs = self.inputs;
         fresh.mcusr = self.mcusr | cause;
         // While WDRF is set WDE is too: a watchdog reset leaves the watchdog
@@ -843,6 +848,15 @@ impl<C: Chip> Machine<C> {
     }
 
     /// Show what the TWI does on SDA and SCL, or stop showing it.
+    /// The transfers its TWI did not draw: see [`Twi::unseen`].
+    pub fn unseen(&self) -> (&[(u64, u64)], Option<u64>) {
+        (self.twi.unseen(), self.twi.unseen_since())
+    }
+
+    pub fn take_unseen(&mut self) -> std::vec::Drain<'_, (u64, u64)> {
+        self.twi.take_unseen()
+    }
+
     pub fn draw_i2c(&mut self, on: bool) {
         self.twi.draw(on, self.cycle);
         self.refresh_next_event();
@@ -1803,8 +1817,10 @@ impl<C: Chip> Machine<C> {
                 self.twi.bus.set_floating(floating);
                 self.twi.bus.set_held(self.twi_held.any());
             }
-            if self.twi.event(self.clock.time_of(at)) {
-                self.note_at(at, Peripheral::I2c);
+            match self.twi.event(self.clock.time_of(at)) {
+                Some(Trouble::Unanswered) => self.note_at(at, Peripheral::I2c),
+                Some(Trouble::Stuck) => self.note_at(at, Peripheral::I2cStuck),
+                None => {}
             }
         }
         if self.spi.next_event() <= at {

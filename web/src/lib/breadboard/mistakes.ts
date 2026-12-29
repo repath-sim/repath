@@ -26,6 +26,8 @@ import { NO_PIN, footprintFor, legLabel, socketPrint, turnOf } from './footprint
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 import { circuitBoard, lookOf, moduleOf } from './modules';
 import { GENERATOR_KIND, SUPPLY_KIND, PATTERN_KIND, TRACER_KIND } from '../schematic/instruments';
+import { L298N_KIND } from '../schematic/l298n';
+import { MB102_KIND } from '../schematic/mb102';
 import { needed, unlit } from './needed';
 import { bodiesOn, placeOf } from './room';
 
@@ -363,7 +365,9 @@ function boardSources(kind: string): ReadonlySet<string> {
 
 /** Can this pin power a rail: a battery's, a supply's, the reference, or a board's that drives? */
 function powers(instance: Instance, pin: string): boolean {
-	if (instance.kind === 'battery' || instance.kind === SUPPLY_KIND || instance.kind === 'supply' || instance.kind === 'ground') return true;
+	if (instance.kind === 'battery' || instance.kind === SUPPLY_KIND || instance.kind === 'supply' || instance.kind === 'ground' || instance.kind === MB102_KIND) return true;
+	// An L298N's 78M05 feeds what its 5 V terminal is wired to, and its ground is one.
+	if (instance.kind === L298N_KIND) return pin === 'GND' || (pin === '5V' && String(instance.params.regulator ?? 'fitted') === 'fitted');
 	// The pattern generator's ground lead makes the rail it is on 0 V.
 	if (instance.kind === PATTERN_KIND) return pin === 'GND';
 	// So does a curve tracer's E.

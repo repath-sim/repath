@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotLoaded from '$lib/components/NotLoaded.svelte';
 	import Inspector from '$lib/components/inspector/Inspector.svelte';
 	import Sidebar from '$lib/components/palette/Sidebar.svelte';
 	import Playback from '$lib/components/Playback.svelte';
@@ -628,7 +629,7 @@
 						{@const Breadboard = flatBoard.view}
 						<Breadboard bind:this={schematic} />
 					{:else if flatBoard.failed}
-						<p class="converting" role="alert">{t('Cannot load the board. Reload the page.')}</p>
+						<p class="converting" role="alert"><NotLoaded view={flatBoard} said={t('Cannot load the board. Reload the page.')} /></p>
 					{/if}
 				{/if}
 				<div class="views">
@@ -1088,6 +1089,13 @@
 
 		.app.scope-folded {
 			grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+		}
+	}
+
+	/* The plot and what was decoded are one under the other: see `Scope.svelte`. */
+	@media (max-width: 700px) {
+		.scope-host:has(:global(.scope.decoding)) {
+			height: min(420px, 50dvh);
 		}
 	}
 </style>

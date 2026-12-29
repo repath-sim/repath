@@ -38,7 +38,7 @@
 	import { burnoutsById } from '$lib/schematic/led';
 	import { closedByHand, LIVE_HANDS } from '$lib/schematic/hands';
 	import { RELAY_MODULE_KIND } from '$lib/schematic/relay-module';
-	import { SERVO_KIND } from '$lib/schematic/servo';
+	import { isServo } from '$lib/schematic/servo';
 	import { loadPlacer } from '$lib/breadboard/placer';
 	import { CONTACTS, entryKey, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
 	import { groupLabelBox, groupLabelSize, placeGroups } from '$lib/schematic/groups';
@@ -219,6 +219,7 @@
 			probes: probeLabels,
 			currentMarks: marks,
 			switchStates,
+			curves: app.freshTraces,
 			wrecks: player.animation.burns.wrecks,
 			junctions,
 			narrow: app.narrow,
@@ -375,7 +376,7 @@
 			}
 			// A servo's horn turns with the run, so it is drawn on the live layer
 			// while there is one, and the symbol here goes without it.
-			if (instance.kind === SERVO_KIND || LIVE_HANDS.has(instance.kind)) {
+			if (isServo(instance.kind) || LIVE_HANDS.has(instance.kind)) {
 				if (time === null) continue;
 				seen.add(instance.id);
 				if (switchStates.get(instance.id) !== true) {
@@ -523,7 +524,7 @@
 	// drawing between them changes, and the paths are rebuilt on their own
 	// because the standard is part of their cache key.
 	$effect(() => {
-		void [selectionSet, probeColours, marks, app.hoverNet, app.symbolStandard, faultNets, faultParts];
+		void [selectionSet, probeColours, marks, app.hoverNet, app.symbolStandard, faultNets, faultParts, app.freshTraces];
 		// A value or a name set on a part in place, from the inspector: the
 		// drawing is the same object, so nothing above changed for it.
 		void drawnText(app.schematic);

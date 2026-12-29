@@ -436,40 +436,48 @@ export class Capture {
 		this.kept = new Set(names.map((name) => this.netNames.indexOf(name)));
 	}
 
-	/**
-	 * Put back the edges the engine folded into bursts and set aside: what was
-	 * one band is a line that can be read. `aside` is as the engine gives it.
-	 */
+	/** Put back the edges the engine folded and set aside: what was one band is a line that can be read. */
 	unfold(net: number, aside: Float64Array): void {
-		if (net < 0) return;
+		const made = this.unfolded(net, aside);
+		if (!made) return;
+		// In place: the run that was handed out holds these arrays.
+		this.digital[net].length = 0;
+		for (const event of made.events) this.digital[net].push(event);
+		this.bursts[net].length = 0;
+		for (const span of made.bursts) this.bursts[net].push(span);
+		this.cached = null;
+	}
+
+	/**
+	 * A net with those edges put back, the record left as it is: null where there
+	 * is nothing to put back. `aside` is as the engine gives it.
+	 */
+	unfolded(net: number, aside: Float64Array): { events: DigitalTransition[]; bursts: Burst[] } | null {
+		if (net < 0) return null;
 		// Older than what the record has let go of, the edges between these are gone.
 		let k = 0;
 		while (k < aside.length && aside[k] <= this.completeSince(net)) k += 2;
-		if (k === aside.length) return;
+		if (k === aside.length) return null;
 		const start = aside[k];
 		// What is told edge by edge from there on is no burst any more.
-		const spans = this.bursts[net];
-		while (spans.length > 0 && spans[spans.length - 1].from >= start) spans.pop();
-		const last = spans.at(-1);
-		if (last && last.to > start) last.to = start;
+		const spans = this.bursts[net].filter((span) => span.from < start).map((span) => ({ ...span, to: Math.min(span.to, start) }));
 		// Full, it has let edges go itself: nothing is read from before it.
-		if (aside.length === 2 * DECODED_DEPTH && !(last && last.to === start)) spans.push({ from: start, to: start, edges: 0, high: 0 });
+		if (aside.length === 2 * DECODED_DEPTH && spans.at(-1)?.to !== start) spans.push({ from: start, to: start, edges: 0, high: 0 });
 
-		const events = this.digital[net];
-		const merged: DigitalTransition[] = [];
+		const events: DigitalTransition[] = [];
 		let state = this.opening[net];
 		const add = (time: number, next: LogicState) => {
 			// Where a burst ended, the record says the level the net was left at again.
-			if (next !== state) merged.push({ time, state: (state = next) });
+			if (next !== state) events.push({ time, state: (state = next) });
 		};
-		for (const event of events) {
-			for (; k < aside.length && aside[k] <= event.time; k += 2) add(aside[k], ASIDE_STATES[aside[k + 1]]);
+		for (const event of this.digital[net]) {
+			for (; k < aside.length && aside[k] < event.time; k += 2) add(aside[k], ASIDE_STATES[aside[k + 1]]);
+			// The record says that instant already.
+			while (k < aside.length && aside[k] === event.time) k += 2;
 			add(event.time, event.state);
 		}
 		for (; k < aside.length; k += 2) add(aside[k], ASIDE_STATES[aside[k + 1]]);
-		events.length = 0;
-		for (const event of merged) events.push(event);
-		this.cached = null;
+		return { events, bursts: spans };
 	}
 
 	/** Whether more of a net's edges are kept, reaching back past the samples. */

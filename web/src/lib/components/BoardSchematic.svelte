@@ -87,6 +87,7 @@
 			probeColours,
 			currentMarks: marks,
 			switchStates,
+			curves: app.freshTraces,
 			wrecks: player.animation.burns.wrecks,
 			junctions,
 			faultNets,
@@ -190,7 +191,7 @@
 	});
 
 	$effect(() => {
-		void [selectionSet, probeColours, marks, app.hoverNet, app.symbolStandard, faultNets, faultParts];
+		void [selectionSet, probeColours, marks, app.hoverNet, app.symbolStandard, faultNets, faultParts, app.freshTraces];
 		void drawnText(app.schematic);
 		editor?.invalidate('schematic');
 	});
