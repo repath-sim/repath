@@ -38,6 +38,7 @@ import {
 	type Schematic,
 	type Wire
 } from './model';
+import { MASTER_KINDS } from './adapter';
 import { GROUP_LABEL_GAP, groupLabelSize, placeGroups } from './groups';
 import { instanceBounds, instancePins } from './scene';
 import type { CurrentMark } from '../current';
@@ -587,7 +588,8 @@ export function partLabels(instance: Instance): PartLabel[] {
 	// which is exactly where the live reading for that net is drawn, and two
 	// "5 V" on top of each other read as a rendering fault rather than as a
 	// setting and a measurement agreeing.
-	const sideways = instance.kind === 'supply' || flanked || leadAxis(def, instance.rotation) === 'x';
+	// A bus master's lines all leave one side, where their nets' tags stand.
+	const sideways = instance.kind === 'supply' || MASTER_KINDS.has(instance.kind) || flanked || leadAxis(def, instance.rotation) === 'x';
 	const clear = (sideways ? reach.y : reach.x) + LABEL_GAP;
 	const tx = sideways ? instance.x : instance.x + clear;
 	const align: PartLabel['align'] = sideways ? 'center' : 'left';

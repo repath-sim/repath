@@ -42,6 +42,15 @@ import {
 	lcdLegY
 } from './lcd';
 import {
+	I2C_MASTER_KIND,
+	I2C_MASTER_LEGS,
+	MASTER_BODY,
+	MASTER_LEG_X,
+	masterLegY,
+	SPI_MASTER_KIND,
+	SPI_MASTER_LEGS
+} from './adapter';
+import {
 	DOT_RADIUS,
 	MATRIX_BOARD,
 	MATRIX_FACE,
@@ -174,6 +183,23 @@ const rectShape = (r: { x: number; y: number; w: number; h: number }): Shape => 
  */
 const staggered = (labels: SymbolLabel[], deeper: number): SymbolLabel[] =>
 	labels.map((label, i) => ({ ...label, onSide: { x: label.x + (i % 2) * deeper, y: label.y } }));
+
+/** A master of a bus: a box with its lines named where they leave it. */
+const masterSymbol = (name: string, legs: readonly string[]) => {
+	const edge = MASTER_BODY.x + MASTER_BODY.w;
+	return {
+		shapes: [rectShape(MASTER_BODY), ...legs.map((_, i) => path(`M${edge} ${masterLegY(legs, i)} H${MASTER_LEG_X}`))],
+		// A smaller box for the palette: the names of the lines are too small to read there.
+		icon: {
+			shapes: [rectShape({ x: -34, y: -26, w: 56, h: 52 }), ...legs.map((_, i) => path(`M22 ${(i - (legs.length - 1) / 2) * 12} H34`))],
+			labels: [{ x: -6, y: 0.5, text: name, size: 22, anchor: 'middle' as const }]
+		},
+		labels: [
+			...legs.map((leg, i) => ({ x: edge - 3, y: masterLegY(legs, i) + 0.5, text: leg, size: 6, anchor: 'end' as const, fine: true })),
+			{ x: MASTER_BODY.x + 14, y: 0.5, text: name, size: 9, anchor: 'middle' as const }
+		]
+	};
+};
 
 /** The gates drawn from their input count rather than from a fixed shape. */
 const GATES = new Set(['and', 'nand', 'or', 'nor', 'xor', 'xnor']);
@@ -534,6 +560,9 @@ const STATIC: Record<string, SymbolGeometry> = {
 			labels: []
 		}
 	},
+
+	[I2C_MASTER_KIND]: masterSymbol('I²C', I2C_MASTER_LEGS),
+	[SPI_MASTER_KIND]: masterSymbol('SPI', SPI_MASTER_LEGS),
 
 	// The matrix module from the front: the board, the black face of the
 	// 1088AS with its sixty-four LEDs, the input header on the left and DOUT

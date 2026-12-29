@@ -13,6 +13,7 @@
  * be measured.
  */
 
+import type { BusLog, BusRequest } from './schematic/adapter';
 import { Capture } from './capture';
 import {
 	EngineError,
@@ -290,6 +291,16 @@ export class Acquisition {
 	/** Type bytes into a serial monitor now. */
 	sendSerial(converter: string, bytes: Uint8Array, baud: number): boolean {
 		return this.run.sendSerial(converter, bytes, baud, this.run.time);
+	}
+
+	/** Have a bus adapter do a transfer now. */
+	sendBus(name: string, request: BusRequest): boolean {
+		return this.run.sendBus(name, request, this.run.time);
+	}
+
+	/** A bus adapter's transfers, if they have changed since the log `seen`. */
+	transfers(name: string, seen: number): BusLog | null {
+		return this.run.transfers(name, seen);
 	}
 
 	/** What a microcontroller has sent from its `from`-th byte on, and whether it stopped. */

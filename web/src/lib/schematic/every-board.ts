@@ -8,6 +8,7 @@ import { CHIPS } from './chips';
 import { ARDUINO_MEGA } from './board-mega';
 import { ARDUINO_NANO } from './board-nano';
 import { registerChip } from './model';
+import './families/adapters';
 import './families/kit';
 import './families/sensors';
 

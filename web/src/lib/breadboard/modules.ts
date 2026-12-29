@@ -49,6 +49,7 @@ import {
 	MOTION_LENS
 } from '../schematic/hands';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
+import { I2C_MASTER_KIND, I2C_MASTER_LEGS, SPI_MASTER_KIND, SPI_MASTER_LEGS } from '../schematic/adapter';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
 import { OLED_GLASS, OLED_KIND, OLED_LEGS } from '../schematic/oled';
@@ -58,7 +59,7 @@ import { PIXELS_KIND, pixelCount, pixelShape, ringSpots, type PixelShape } from 
 import { RELAY_MODULE_KIND } from '../schematic/relay-module';
 import { PITCH } from './board';
 import { gateLook } from './carriers';
-import { relayModule } from './kits';
+import { dht11Module, relayModule } from './kits';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -131,6 +132,17 @@ const LCD: Module = {
 		print: []
 	}
 };
+
+/** The I²C and SPI masters: a board with its lines on a header. */
+const master = (name: string, legs: readonly string[]): Module => ({
+	pins: row(legs, 60),
+	lead: 0,
+	silkscreen: Object.fromEntries(legs.map((leg) => [leg, leg])),
+	body: { x: -100, y: -80, w: 200, h: 160 },
+	lights: [],
+	colour: '#2b3a67',
+	art: { strokes: [box(-100, -80, 200, 160)], fills: [], print: [{ x: 0, y: -20, text: name, size: 22 }] }
+});
 
 /** The MAX7219 module, 32 mm by 50 mm: the matrix over the chip, the way in at the bottom and the way out at the top. */
 const MATRIX_FACE_AT = { x: 0, y: -30, scale: 2.9 };
@@ -256,8 +268,6 @@ const DHT: Module = {
 		print: [{ x: 0, y: 76, text: 'DHT22', size: 11 }]
 	}
 };
-/** The same board with the other sensor on it. */
-const DHT11: Module = { ...DHT, art: { ...DHT.art!, print: [{ x: 0, y: 76, text: 'DHT11', size: 11 }] } };
 
 /**
  * A membrane keypad, 69 mm by 76 mm, the way Parallax's 27899 is, with its
@@ -752,6 +762,8 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[ENCODER_KIND]: ENCODER,
 	[MOTION_KIND]: MOTION,
 	[LCD_KIND]: LCD,
+	[I2C_MASTER_KIND]: master('I2C MASTER', I2C_MASTER_LEGS),
+	[SPI_MASTER_KIND]: master('SPI MASTER', SPI_MASTER_LEGS),
 	[MATRIX_KIND]: MATRIX,
 	[OLED_KIND]: OLED,
 	[SERVO_KIND]: SERVO,
@@ -776,9 +788,12 @@ export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): str
 }
 
 /** How a module of this look is, beside a breadboard, or undefined for a part that is not one. A kind alone is as it is new. */
+let dht11: Module | undefined;
+
 export function moduleOf(kind: string): Module | undefined {
 	if (kind === `${SUPPLY_KIND}-2`) return TWO_CHANNELS;
-	if (kind === `${DHT_KIND}-DHT11`) return DHT11;
+	// The other sensor comes on a board of its own.
+	if (kind === `${DHT_KIND}-DHT11`) return (dht11 ??= dht11Module(DHT_LEGS));
 	const known = pixelModules.get(kind);
 	if (known) return known;
 	const [, shape, count] = /^ws2812-(strip|ring)-(\d+)$/.exec(kind) ?? [];

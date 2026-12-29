@@ -228,6 +228,7 @@ function table(answer: Answer): string {
 			line(name, said);
 			if (serial) lines.push(serial);
 		}
+		for (const [name, sent] of Object.entries(answer.transfers ?? {})) lines.push(name, ...sent.map((one) => `  ${one}`));
 		for (const { protocol, lines: pins, transfers, of, ...rest } of answer.decoded ?? []) {
 			line(protocol, { ...pins, ...rest });
 			for (const { time_s, text } of transfers) lines.push(`  ${time_s} s  ${text}`);

@@ -8,13 +8,14 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
+use crate::adapter::{BusAdapter, MOST_READ, Protocol, Request, Wires};
 use crate::avr::{self, AnalogPins, Mcu, Model, Pin, PinNets, UsbSerial};
 use crate::bridge::{LogicFamily, SupplyTap};
 use crate::buzzer::Buzzer;
 use crate::circuit::Circuit;
 use crate::dht22::{self, Dht22};
 use crate::digital::{
-    AsyncInputs, Clock, DFlipFlop, Gate, GateKind, Logic, LogicSource, Memory, Programming,
+    AsyncInputs, Clock, DFlipFlop, Gate, GateKind, Logic, LogicSource, Memory, NetId, Programming,
     TriStateBuffer,
 };
 use crate::ds18b20::{self, Ds18b20};
@@ -584,6 +585,44 @@ pub enum Device {
     /// The serial monitor's end of a serial line: bytes typed into it go out
     /// on `output` as UART frames. See `avr::UsbSerial`.
     UsbSerial { name: String, output: String },
+    /// A master of an I²C or SPI bus that is told what to send. See
+    /// `adapter::BusAdapter`.
+    ///
+    /// As an I²C master it takes the modules on its SDA and SCL, unless a
+    /// microcontroller's TWI is on them: then they are that board's.
+    BusAdapter {
+        name: String,
+        protocol: Protocol,
+        #[serde(default)]
+        sda: Option<String>,
+        #[serde(default)]
+        scl: Option<String>,
+        #[serde(default)]
+        mosi: Option<String>,
+        #[serde(default)]
+        miso: Option<String>,
+        #[serde(default)]
+        sck: Option<String>,
+        #[serde(default)]
+        cs: Option<String>,
+        /// A net of its own, for the device to wake itself with.
+        wake: String,
+        /// The transfer it does `send_at` seconds into the run, if one is given:
+        /// the I²C address, the bytes to send and how many to read after them.
+        #[serde(default)]
+        send_at: Option<f64>,
+        #[serde(default)]
+        address: u8,
+        #[serde(default)]
+        write: Vec<u8>,
+        #[serde(default)]
+        read: usize,
+        /// Hertz.
+        clock: f64,
+        /// The SPI mode, 0 to 3.
+        #[serde(default)]
+        mode: u8,
+    },
     /// A 16×2 character LCD on an I2C backpack. See `i2c::LcdModule`.
     ///
     /// It is on a microcontroller's bus when its SDA net is on that chip's SDA pin,
@@ -727,6 +766,10 @@ pub enum Device {
 }
 
 /// Has a part of a device, for `name`, decide the supply current named `draws`.
+/// A module of a bus with its supply in the circuit: where it is on the bus, the
+/// nets of its supply and the name of the current it draws.
+type Supplied<'a> = (usize, NetId, NetId, &'a str);
+
 fn drawn_by(
     c: &mut Circuit,
     name: &str,
@@ -765,6 +808,7 @@ impl Device {
             | Device::LogicSource { name, .. }
             | Device::Mcu { name, .. }
             | Device::UsbSerial { name, .. }
+            | Device::BusAdapter { name, .. }
             | Device::I2cLcd { name, .. }
             | Device::I2cOled { name, .. }
             | Device::Max7219 { name, .. }
@@ -935,10 +979,25 @@ impl Netlist {
     }
 
     /// The microcontroller whose TWI an I2C device with these SDA and SCL nets
-    /// is on: the first whose PC4 reaches `sda` and PC5 `scl`. A bus with two
-    /// masters is not simulated, so a second is not one of its masters.
+    /// is on: the first whose PC4 reaches `sda` and PC5 `scl`. With none, an
+    /// adapter wired to both. A bus with two masters is not simulated, so a
+    /// second is not one of its masters.
     fn i2c_master(&self, sda: Option<&String>, scl: Option<&String>) -> Option<&str> {
-        self.devices.iter().find_map(|device| match device {
+        let adapter = || {
+            self.devices.iter().find_map(|device| match device {
+                Device::BusAdapter {
+                    name, protocol: Protocol::I2c, sda: data, scl: clock, ..
+                } if sda.is_some()
+                    && scl.is_some()
+                    && data.as_ref() == sda
+                    && clock.as_ref() == scl =>
+                {
+                    Some(name.as_str())
+                }
+                _ => None,
+            })
+        };
+        let board = self.devices.iter().find_map(|device| match device {
             Device::Mcu { name, model, pins, .. } => {
                 let model = Model::parse(model)?;
                 let [data, clock] = model.i2c_pins();
@@ -946,7 +1005,8 @@ impl Netlist {
                     .then_some(name.as_str())
             }
             _ => None,
-        })
+        });
+        board.or_else(adapter)
     }
 
     /// The I2C devices on the bus of the microcontroller called `master`.
@@ -969,6 +1029,23 @@ impl Netlist {
             })
             .collect();
         i2c::Bus::new(targets)
+    }
+
+    /// For each module of a bus whose supply is in the circuit: where it is on
+    /// the bus, the nets that say what its supply is, and what it draws from it.
+    fn i2c_supplies<'a>(&'a self, c: &mut Circuit, bus: &i2c::Bus) -> Vec<Supplied<'a>> {
+        bus.targets
+            .iter()
+            .enumerate()
+            .filter_map(|(target, on)| {
+                self.devices.iter().find_map(|device| match device {
+                    Device::I2cOled { name, enough, over, draws, .. } if name == on.name() => {
+                        Some((target, c.net(enough), c.net(over), draws.as_str()))
+                    }
+                    _ => None,
+                })
+            })
+            .collect()
     }
 
     /// Refuse a current-controlled source whose controller is not a voltage
@@ -1372,17 +1449,7 @@ impl Netlist {
                 let reset = reset.as_ref().map(|n| c.net(n));
                 let wake = c.net(wake);
                 let bus = self.i2c_bus(name);
-                let mut supplies = Vec::new();
-                for (target, on) in bus.targets.iter().enumerate() {
-                    let oled = self.devices.iter().find_map(|device| match device {
-                        Device::I2cOled { name, enough, over, draws, .. } if name == on.name() => {
-                            Some((c.net(enough), c.net(over), draws))
-                        }
-                        _ => None,
-                    });
-                    supplies
-                        .extend(oled.map(|(enough, over, draws)| (target, enough, over, draws)));
-                }
+                let supplies = self.i2c_supplies(c, &bus);
                 let mut mcu = Mcu::new(model, name, &image, *frequency, &connected, reset, wake)
                     .with_analog(analog)
                     .with_i2c(bus);
@@ -1400,6 +1467,75 @@ impl Netlist {
             Device::UsbSerial { name, output } => {
                 let out = c.net(output);
                 c.add_device(Box::new(UsbSerial::new(name, out)));
+            }
+            Device::BusAdapter {
+                name,
+                protocol,
+                sda,
+                scl,
+                mosi,
+                miso,
+                sck,
+                cs,
+                wake,
+                send_at,
+                address,
+                write,
+                read,
+                clock,
+                mode,
+            } => {
+                let reason = if *address > 0x7F {
+                    Some(format!("an I2C address is seven bits, not {address:#x}"))
+                } else if *mode > 3 {
+                    Some(format!("an SPI mode is 0 to 3, not {mode}"))
+                } else if !(clock.is_finite() && *clock > 0.0) {
+                    Some(format!("a clock is a positive number of hertz, not {clock}"))
+                } else {
+                    None
+                };
+                if let Some(reason) = reason {
+                    return Err(NetlistError::BadValue { component: name.clone(), reason });
+                }
+                // A wire left open is a net of the adapter's own.
+                let mut net = |to: &Option<String>, pin: &str| match to {
+                    Some(to) => c.net(to),
+                    None => c.net(&format!("{name}.{pin}")),
+                };
+                let wires = Wires {
+                    sda: net(sda, "sda"),
+                    scl: net(scl, "scl"),
+                    mosi: net(mosi, "mosi"),
+                    miso: net(miso, "miso"),
+                    sck: net(sck, "sck"),
+                    cs: net(cs, "cs"),
+                    wake: c.net(wake),
+                };
+                let mine = self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(name);
+                let bus = if mine && *protocol == Protocol::I2c {
+                    self.i2c_bus(name)
+                } else {
+                    i2c::Bus::default()
+                };
+                let supplies = self.i2c_supplies(c, &bus);
+                let mut adapter = BusAdapter::new(name, *protocol, wires, bus);
+                for &(target, enough, over, _) in &supplies {
+                    adapter = adapter.with_supply(target, enough, over);
+                }
+                if let Some(at) = *send_at {
+                    let request = Request {
+                        address: *address,
+                        write: write.clone(),
+                        read: (*read).min(MOST_READ),
+                        clock: *clock,
+                        mode: *mode,
+                    };
+                    adapter = adapter.with_transfer(at.max(0.0), request);
+                }
+                let device = c.add_device(Box::new(adapter));
+                for (part, (.., draws)) in supplies.iter().enumerate() {
+                    drawn_by(c, name, (device, part), draws)?;
+                }
             }
             Device::I2cLcd { name, address, sda, scl } => {
                 if *address > 0x7F {
@@ -2037,6 +2173,34 @@ mod tests {
             assert!(device.as_any().downcast_ref::<i2c::Unattached>().is_some(), "{alone}");
         }
         assert!(c.digital.device("ON").is_none(), "built into its master, not beside it");
+    }
+
+    /// An adapter is the master of the modules on its two lines, and stands aside
+    /// for a board's.
+    #[test]
+    fn an_i2c_device_is_an_adapters_only_where_no_board_is_the_master() {
+        let parts = r#",{"type":"bus_adapter","name":"A","protocol":"i2c","sda":"sda","scl":"scl",
+                         "wake":"a_wake","clock":100000},
+                       {"type":"bus_adapter","name":"B","protocol":"i2c","sda":"b_sda","scl":"b_scl",
+                         "wake":"b_wake","clock":100000},
+                       {"type":"i2c_lcd","name":"SHARED","address":39,"sda":"sda","scl":"scl"},
+                       {"type":"i2c_lcd","name":"ALONE","address":39,"sda":"b_sda","scl":"b_scl"}"#;
+        let pins = r#"{"PC4":{"output":"sda"},"PC5":{"output":"scl"}}"#;
+        let json = mcu_json(&hex_of(&[0xCFFF]), pins)
+            .replace(r#""wake":"u1_wake"}"#, &format!(r#""wake":"u1_wake"}}{parts}"#));
+        let netlist: Netlist = serde_json::from_str(&json).unwrap();
+        let c = netlist.compile().unwrap();
+        let of = |name: &str| {
+            let device = c.digital.device(name).unwrap().as_any();
+            let bus = match device.downcast_ref::<Mcu>() {
+                Some(mcu) => mcu.i2c(),
+                None => device.downcast_ref::<BusAdapter>().unwrap().bus(),
+            };
+            bus.targets.iter().map(|t| t.name().to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(of("U1"), ["SHARED"]);
+        assert_eq!(of("A"), Vec::<String>::new());
+        assert_eq!(of("B"), ["ALONE"]);
     }
 
     #[test]

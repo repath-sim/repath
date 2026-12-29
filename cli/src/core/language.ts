@@ -27,15 +27,15 @@ const Part = z.strictObject({
 	params: z
 		.record(z.string(), Value)
 		.optional()
-		.describe('Values, with or without units. Example: {"resistance": "4k7"}. The rest keep their defaults'),
+		.describe('With or without units, e.g. {"resistance": "4k7"}. Others keep their defaults'),
 	pins: z
 		.record(z.string(), z.string().nullable())
 		.optional()
-		.describe('What each pin is on: a net name ("out", "GND") or another pin ("U1.D13"). null leaves it open'),
+		.describe('A net name ("out", "GND") or another pin ("U1.D13") per pin. null leaves it open'),
 	holes: z
 		.record(z.string(), z.string())
 		.optional()
-		.describe('Breadboard only. Hole of each leg. Example: {"anode": "c16"}. The rest are chosen')
+		.describe('Breadboard only: hole of each leg, e.g. {"anode": "c16"}; others are chosen')
 });
 
 /** The colours the app has for a jumper. */
@@ -67,7 +67,7 @@ export const Description = z.strictObject({
 	view: z.enum(['schematic', 'breadboard']).optional().describe('schematic unless said'),
 	parts: z.record(z.string(), Part).describe('The parts, by name. Example: R1, C1, U1'),
 	jumpers: Jumpers.optional().describe(
-		'Breadboard only. Leave out to have them chosen. If given, the board has exactly these, and every leg needs its hole'
+		'Breadboard only. Chosen if left out. If given, exactly these, and every leg needs its hole'
 	),
 	probes: z.array(z.string()).max(8).optional().describe('Nets or pins the app plots. The named nets unless said'),
 	run: Run.optional()
@@ -94,7 +94,7 @@ export const Patch = z.strictObject({
 				.nullable()
 		)
 		.optional()
-		.describe('Parts to add or change, by name. null removes one. A pin at null is left open. Holes at null are chosen again'),
+		.describe('Add or change parts by name. null removes one; a null pin is open, null holes are chosen again'),
 	jumpers: brief(Jumpers, 'All of them, or null to have them chosen again'),
 	probes: z.array(z.string()).max(8).nullable().optional(),
 	run: brief(

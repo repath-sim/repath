@@ -26,6 +26,44 @@ is enough. The tilt switch stands closed on the board and opens when a click
 tips it over.
 ([#268](https://github.com/repath-sim/repath/pull/268))
 
+### 28 December 2026 — PWM to 255 and back without a lag
+
+**A phase-correct PWM set to 255 stayed low for one more period.** And brought
+down from 255, it stayed high too long. A sketch that writes `OCR0A` and its
+like now sees the pin change at the next TOP, as the data sheet draws it, on the
+Uno, Nano, Mega and ATtiny85. `analogWrite` was not affected: for 0 and 255 it
+does not use the timer.
+([#270](https://github.com/repath-sim/repath/pull/270))
+
+### 28 December 2026 — I²C and SPI masters
+
+Try a module before writing a sketch for it. Wire an **I²C master** or an
+**SPI master** to it, type the bytes in hexadecimal and press **Send** during a
+run; the panel lists each transfer with what came back and where it was not
+acknowledged. What the part's settings give is also sent as a run starts, so a
+shared link or an agent gets an answer with no button. That goes out 1 ms into
+the run: a module still starting then, as an LCD is for its first 10 ms, does
+not take it, so press **Send** again.
+([#272](https://github.com/repath-sim/repath/pull/272))
+
+### 28 December 2026 — Compile a sketch for the ATtiny85
+
+The inspector now compiles for the **ATtiny85**, as it does for the Uno: write
+`setup()` and `loop()`, number PB0 to PB4 as 0 to 4, and press **Compile**.
+`millis`, `delay`, `analogRead` (A1 to A3), `tone()` and `analogWrite` work at
+the chip's clock. `analogWrite` gives PWM on pins 0 and 1; on pin 4 too it only
+switches the pin. There is no `Serial` on this chip. Nothing more is downloaded
+for the other boards.
+([#271](https://github.com/repath-sim/repath/pull/271))
+
+### 28 December 2026 — A board in 3D fetches the models it has
+
+**The first 3D board is a smaller download**: the models of modules, and of parts
+with a case of their own, come only for a circuit that has them, and the rest
+after the board is on the screen. New parts no longer make it larger for
+everyone. If 3D does not load, the board says so during a run too.
+([#269](https://github.com/repath-sim/repath/pull/269))
+
 ### 28 December 2026 — Analog multiplexers
 
 **Four of them.** The CD4051, CD4052 and CD4053, and the 74HC4067 with its

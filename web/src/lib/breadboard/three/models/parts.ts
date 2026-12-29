@@ -25,8 +25,8 @@ import { INKS } from '../inks';
 import { MARK_ASPECT, MARK_INK, capacitorCode, digitLabel, label, markLabel, probePrintName, voltageGlyphs } from '../labels';
 import { SKIN, shadow, slab, turnTo, upright, wire, type Piece } from '../pieces';
 import { MM, type Vec3 } from '../space';
+import { family } from '../families';
 import { SHADOW_MARGIN } from './board';
-import { casePieces } from './cases';
 import { chipPieces } from './dip';
 import { carrierPieces } from './carrier';
 import { displayPieces } from './display';
@@ -871,7 +871,7 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'battery':
 			return battery(instance, legs, site);
 	}
-	if (caseOf(cased)) return casePieces(instance, legs);
+	if (caseOf(cased)) return family('cases')?.casePieces(instance, legs) ?? [];
 	if (displayOf(instance.kind)) return displayPieces(instance, legs);
 	if (isCarried(instance.kind)) return carrierPieces(instance, legs);
 	return dipOf(instance.kind) ? chipPieces(instance, legs) : pluggedPieces(instance, legs);

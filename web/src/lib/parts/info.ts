@@ -183,6 +183,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'display', 'screen', 'text', 'pixel'
 		]
 	},
+	i2c_master: {
+		description: 'Sends the I²C transfer you type and shows what comes back, with no program',
+		keywords: ['i2c', 'iic', 'twi', 'master', 'bus', 'debugger', 'aardvark', 'bus pirate', 'sda', 'scl', 'instrument']
+	},
+	spi_master: {
+		description: 'Sends the SPI bytes you type and shows what comes back, with no program',
+		keywords: ['spi', 'master', 'bus', 'debugger', 'aardvark', 'bus pirate', 'mosi', 'miso', 'sck', 'instrument']
+	},
 	max7219: {
 		description: '8×8 red LEDs over SPI: VCC, GND, DIN, CS, CLK. DOUT chains the next.',
 		keywords: [
