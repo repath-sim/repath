@@ -2561,7 +2561,7 @@ pub(super) mod tests {
     /// CLKPCE written to CLKPR, then `select` `between` instructions later:
     /// the CPU's clock after that.
     fn clock_after(first: u8, between: &[u16], select: u8) -> f64 {
-        let mut program = vec![ldi(16, u16::from(first)), ldi(17, u16::from(select))];
+        let mut program = vec![ldi(16, first), ldi(17, select)];
         program.extend(sts(0x61, 16));
         program.extend_from_slice(between);
         program.extend(sts(0x61, 17));
