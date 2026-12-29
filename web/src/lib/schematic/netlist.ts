@@ -103,6 +103,7 @@ import {
 	type ChipVolts
 } from './chip-kinds';
 import { MCU_FALLING, MCU_RISING, mcuFacts, mcuPin, PORT_PULL_UP_OHMS } from './chips-mcu';
+import { I2C_MASTER_KIND, SPI_MASTER_KIND } from './adapter';
 import { USB_SERIAL_OHMS, usbSerialName } from './serial';
 import { unfoldBlocks, type Tie } from './blocks';
 import { pinLabel } from './nets';
@@ -860,6 +861,8 @@ function compileFresh(
 			// Nor is a matrix module's DOUT: it is there to chain the next
 			// module on, and the last one in a chain, or the only one, has it open.
 			if (instance.kind === MATRIX_KIND && pin.name === 'DOUT') continue;
+			// Nor is an SPI master's MISO: many a part is only written to.
+			if (instance.kind === SPI_MASTER_KIND && pin.name === 'MISO') continue;
 			// Nor is the contact of a relay that a circuit has no use for.
 			if (instance.kind === 'relay' && (pin.name === 'no' || pin.name === 'nc')) continue;
 			// Nor is a logic output nothing reads: a flip-flop's Q̅, the spare half
@@ -1634,6 +1637,7 @@ function compileFresh(
 		// ports come out on: on an Uno that is A4 and A5, which the board
 		// joins to its SDA and SCL pins, so either pair is one net.
 		const masters = schematic.instances.flatMap((part) => {
+			if (part.kind === I2C_MASTER_KIND) return [{ part, data: 'SDA', clock: 'SCL', ports: ['SDA', 'SCL'] }];
 			const chip = chipOf(part.kind);
 			const block = chip && mcuBlock(chip);
 			if (!chip || !block) return [];
@@ -1648,6 +1652,8 @@ function compileFresh(
 			netOf(master.part, master.data) === a &&
 			netOf(master.part, master.clock) === b;
 		if (masters.length === 0 || masters.some((master) => wired(master, sda, scl))) return;
+		// A board is the one to point at, where there is one.
+		masters.sort((a, b) => Number(a.part.kind === I2C_MASTER_KIND) - Number(b.part.kind === I2C_MASTER_KIND));
 		const swapped = masters.find((master) => wired(master, scl, sda));
 		const { part, ports } = swapped ?? masters[0];
 		warnings.push(
@@ -3333,8 +3339,9 @@ function compileFresh(
 	const mcuThresholds = (net: Net): Record<string, unknown> => {
 		let mcu: { instance: Instance; chip: ChipDef } | null = null;
 		for (const ref of net.pins) {
-			// A DHT22 and a DS18B20 have a bridge of their own to read by, and an OLED's bus is not simulated bit by bit.
-			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND) continue;
+			// A DHT22 and a DS18B20 have a bridge of their own to read by, an OLED's bus is not simulated bit by
+			// bit, and an I²C master only looks at its lines before it starts.
+			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND || ref.instance.kind === I2C_MASTER_KIND) continue;
 			const chip = chipOf(ref.instance.kind);
 			const block = chip && mcuBlock(chip);
 			const isPort =

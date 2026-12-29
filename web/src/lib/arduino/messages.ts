@@ -6,7 +6,8 @@ import type { SketchTarget } from '../schematic/chips';
 /** What a sketch has to fit in, in bytes, by the compiler's name for the chip. */
 const MEMORY: Readonly<Record<string, { flash: number; ram: number }>> = {
 	atmega328p: { flash: 32_768, ram: 2_048 },
-	atmega2560: { flash: 262_144, ram: 8_192 }
+	atmega2560: { flash: 262_144, ram: 8_192 },
+	attiny85: { flash: 8_192, ram: 512 }
 };
 
 /** The libraries a sketch can include, for the message when it names another. */

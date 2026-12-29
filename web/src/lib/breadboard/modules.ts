@@ -49,6 +49,7 @@ import {
 	MOTION_LENS
 } from '../schematic/hands';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
+import { I2C_MASTER_KIND, I2C_MASTER_LEGS, SPI_MASTER_KIND, SPI_MASTER_LEGS } from '../schematic/adapter';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
 import { OLED_GLASS, OLED_KIND, OLED_LEGS } from '../schematic/oled';
@@ -130,6 +131,17 @@ const LCD: Module = {
 		print: []
 	}
 };
+
+/** The I²C and SPI masters: a board with its lines on a header. */
+const master = (name: string, legs: readonly string[]): Module => ({
+	pins: row(legs, 60),
+	lead: 0,
+	silkscreen: Object.fromEntries(legs.map((leg) => [leg, leg])),
+	body: { x: -100, y: -80, w: 200, h: 160 },
+	lights: [],
+	colour: '#2b3a67',
+	art: { strokes: [box(-100, -80, 200, 160)], fills: [], print: [{ x: 0, y: -20, text: name, size: 22 }] }
+});
 
 /** The MAX7219 module, 32 mm by 50 mm: the matrix over the chip, the way in at the bottom and the way out at the top. */
 const MATRIX_FACE_AT = { x: 0, y: -30, scale: 2.9 };
@@ -748,6 +760,8 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[ENCODER_KIND]: ENCODER,
 	[MOTION_KIND]: MOTION,
 	[LCD_KIND]: LCD,
+	[I2C_MASTER_KIND]: master('I2C MASTER', I2C_MASTER_LEGS),
+	[SPI_MASTER_KIND]: master('SPI MASTER', SPI_MASTER_LEGS),
 	[MATRIX_KIND]: MATRIX,
 	[OLED_KIND]: OLED,
 	[SERVO_KIND]: SERVO,

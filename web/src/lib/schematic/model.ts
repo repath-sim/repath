@@ -38,6 +38,19 @@ import {
 	METER_MODES
 } from './instruments';
 import {
+	I2C_CLOCK,
+	I2C_MASTER_KIND,
+	I2C_MASTER_LEGS,
+	MASTER_BODY,
+	MASTER_BOX,
+	MASTER_LEG_X,
+	masterLegY,
+	MOST_READ,
+	SPI_CLOCK,
+	SPI_MASTER_KIND,
+	SPI_MASTER_LEGS
+} from './adapter';
+import {
 	DEFAULT_LCD_ADDRESS,
 	LCD_ADDRESSES,
 	LCD_BOARD,
@@ -339,7 +352,9 @@ export const READS_ITS_FACE: ReadonlySet<string> = new Set([
 	'ssd1306',
 	'multimeter',
 	'generator',
-	'psu'
+	'psu',
+	'i2c_master',
+	'spi_master'
 ]);
 
 export interface Point {
@@ -2140,6 +2155,72 @@ export const CATALOG: ComponentDef[] = [
 		prefix: 'DMM',
 		pins: METER_LEGS.map((leg, i) => analog(leg, (i - 1) * 20, 50)),
 		params: METER_PARAMS
+	},
+	{
+		/**
+		 * The master of an I²C bus, to talk to a module with no program: see
+		 * `adapter.ts`. Its pull-ups are on the two lines it drives.
+		 */
+		kind: I2C_MASTER_KIND,
+		box: MASTER_BOX,
+		body: MASTER_BODY,
+		label: 'I²C master',
+		group: 'measure',
+		prefix: 'I2C',
+		pins: I2C_MASTER_LEGS.map((leg, i) => digitalBoth(leg, MASTER_LEG_X, masterLegY(I2C_MASTER_LEGS, i))),
+		params: [
+			{
+				key: 'address',
+				label: 'I²C address',
+				unit: '',
+				default: '0x27',
+				description: 'The device, in hexadecimal, 00 to 7F.'
+			},
+			{
+				key: 'write',
+				label: 'Bytes to send',
+				unit: '',
+				default: '',
+				description: 'In hexadecimal, such as 01 5A.'
+			},
+			{ key: 'read', label: 'Bytes to read', unit: '', default: 0, plain: true, min: 0, max: MOST_READ },
+			{ key: 'clock', label: 'Clock', unit: 'Hz', default: I2C_CLOCK.usual, min: I2C_CLOCK.least, max: I2C_CLOCK.most }
+		]
+	},
+	{
+		/** The master of an SPI bus: see `adapter.ts`. */
+		kind: SPI_MASTER_KIND,
+		box: MASTER_BOX,
+		body: MASTER_BODY,
+		label: 'SPI master',
+		group: 'measure',
+		prefix: 'SPI',
+		pins: SPI_MASTER_LEGS.map((leg, i) => {
+			const pin = leg === 'MISO' ? digitalIn : digitalOut;
+			return pin(leg, MASTER_LEG_X, masterLegY(SPI_MASTER_LEGS, i));
+		}),
+		params: [
+			{
+				key: 'write',
+				label: 'Bytes to send',
+				unit: '',
+				default: '',
+				description: 'In hexadecimal, such as 01 5A.'
+			},
+			{ key: 'clock', label: 'Clock', unit: 'Hz', default: SPI_CLOCK.usual, min: SPI_CLOCK.least, max: SPI_CLOCK.most },
+			{
+				key: 'mode',
+				label: 'SPI mode',
+				unit: '',
+				default: '0',
+				choices: [
+					{ value: '0', label: '0: CPOL 0, CPHA 0' },
+					{ value: '1', label: '1: CPOL 0, CPHA 1' },
+					{ value: '2', label: '2: CPOL 1, CPHA 0' },
+					{ value: '3', label: '3: CPOL 1, CPHA 1' }
+				]
+			}
+		]
 	},
 	{
 		kind: 'isource',
