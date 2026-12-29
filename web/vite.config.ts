@@ -29,6 +29,8 @@ function commit(): string {
 /** What the page fetches as plain files before it imports it, by the name the asking code has for its list. */
 const FETCHED_FIRST = {
 	__FLAT_BOARD_FILES__: '/components/Breadboard.svelte',
+	__MCU_PANEL_FILES__: '/components/inspector/McuPanel.svelte',
+	__PLOT_FILES__: '/components/scope/analysis-plots.ts',
 	__CHIP_FILES__: '/schematic/chips.ts',
 	__SENSOR_FILES__: '/schematic/families/sensors.ts',
 	__KIT_FILES__: '/schematic/families/kit.ts',

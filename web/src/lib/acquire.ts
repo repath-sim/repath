@@ -27,6 +27,7 @@ import {
 } from './engine';
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
+import type { StepperFrame } from './schematic/stepper-motor';
 import type { DhtFrame } from './schematic/dht22';
 import type { DsFrame } from './schematic/ds18b20';
 import type { OledFrame } from './schematic/oled';
@@ -347,6 +348,14 @@ export class Acquisition {
 	}
 
 	/** What a MAX7219 matrix lights right now. */
+	stepperState(name: string): StepperFrame | null {
+		return this.run.stepperState(name);
+	}
+
+	tm1637State(name: string): MatrixFrame | null {
+		return this.run.tm1637State(name);
+	}
+
 	max7219State(name: string): MatrixFrame | null {
 		return this.run.max7219State(name);
 	}

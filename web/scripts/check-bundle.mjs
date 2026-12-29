@@ -130,7 +130,7 @@ if (flats.some((file) => first.has(file)) || flat.some((file) => marked.includes
 	console.error('the flat board is loaded on a first visit, or brings three.js');
 	failed = true;
 }
-if ([...sources.values()].some((source) => /__(FLAT_BOARD|CHIP|SENSOR|KIT|BREAKOUT|ADAPTER|ANALYZER|BENCH|BOARD_3D|CASES|MODULES)_FILES__/.test(source))) {
+if ([...sources.values()].some((source) => /__(FLAT_BOARD|MCU_PANEL|PLOT|CHIP|SENSOR|KIT|BREAKOUT|ADAPTER|ANALYZER|BENCH|BOARD_3D|CASES|MODULES)_FILES__/.test(source))) {
 	console.error('nothing wrote the files of the board into the page that fetches them: see vite.config.ts');
 	failed = true;
 }

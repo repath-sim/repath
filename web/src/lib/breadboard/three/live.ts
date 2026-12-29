@@ -21,6 +21,10 @@ import { DIP_KIND, dipRest } from '../../schematic/dip-switch';
 import { ELECTROLYTIC_KIND } from '../../schematic/electrolytic';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../../schematic/relay-module';
 import { LEDMATRIX_KIND } from '../../schematic/led-matrix';
+import { TM1637_KIND, tm1637Shown } from '../../schematic/tm1637';
+import { STEPPER_KIND, stepperDegrees } from '../../schematic/stepper-motor';
+import { frameAt } from '../../schematic/lcd';
+import { tm1637Level } from '../kits';
 import { CONTACT_AT, comparatorSensor } from '../../schematic/comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from '../../schematic/pad-sensors';
 import { moduleOf } from '../modules';
@@ -426,6 +430,32 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 				if (burnt || lit > 0) {
 					look.extras.push({ ...piece, geometry: { ...piece.geometry, depth: 2 * piece.geometry.depth }, material: 'mark', colour: burnt ? BOARD_COLOURS.burntLamp : lampInk(rgb, lit) });
 				}
+			}
+			continue;
+		}
+
+		// Its shaft turns, and it has no glass either.
+		if (modules && item.kind === 'holder' && instance.kind === STEPPER_KIND) {
+			const frame = frameAt(live.matrices?.get(instance.name) ?? [], live.time);
+			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
+			const shaft = modules.stepperTurned(frame ? stepperDegrees(frame) : 0);
+			item.pieces.forEach((piece, i) => {
+				const turn = piece.role === 'cap' && shaft.shift();
+				if (turn) change(item.id, i, moved(turn, [x, PCB_TOP, z]));
+			});
+			// Its board's lights are lit further down, with every module's.
+		}
+
+		// Before the screens: it has no glass, but a light for each segment.
+		if (item.kind === 'holder' && instance.kind === TM1637_KIND) {
+			const { rgb } = ledColour('red');
+			const frame = frameAt(live.matrices?.get(instance.name) ?? [], live.time);
+			for (const piece of item.pieces) {
+				if (piece.light === undefined || piece.shape !== 'extrude') continue;
+				const lit = frame ? tm1637Level(tm1637Shown(frame), piece.light) : 0;
+				look.lit.set(`${instance.name}.${piece.light}`, lit);
+				// Over the shape that is there: only a lens or a cap can be changed where it is.
+				if (lit > 0) look.extras.push({ ...piece, geometry: { ...piece.geometry, depth: 2 * piece.geometry.depth }, material: 'mark', colour: lampInk(rgb, lit) });
 			}
 			continue;
 		}
