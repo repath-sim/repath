@@ -23,7 +23,6 @@ After a first visit, "Make a breadboard" no longer needs the network. If its
 code does not come, you can ask again without a reload.
 ([#352](https://github.com/repath-sim/repath/pull/352))
 
-
 ### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
 
 A sketch from a kit's tutorial for the keypad, the stepper motor or the
