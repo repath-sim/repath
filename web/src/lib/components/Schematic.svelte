@@ -37,6 +37,7 @@
 	import { logicFamily } from '$lib/schematic/logic';
 	import { burnoutsById } from '$lib/schematic/led';
 	import { closedByHand, LIVE_HANDS } from '$lib/schematic/hands';
+	import { RELAY_MODULE_KIND } from '$lib/schematic/relay-module';
 	import { SERVO_KIND } from '$lib/schematic/servo';
 	import { CONTACTS, entryKey, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
 	import { groupLabelBox, groupLabelSize, placeGroups } from '$lib/schematic/groups';
@@ -357,7 +358,8 @@
 		for (const instance of app.schematic.instances) {
 			// A relay is worked by its coil, so where its blade is drawn comes from
 			// the run's own numbers rather than from anything done by hand.
-			if (instance.kind === 'relay') {
+			// The relay module's coil has the figures a relay starts with.
+			if (instance.kind === 'relay' || instance.kind === RELAY_MODULE_KIND) {
 				if (time === null || !live) continue;
 				const track = relayPulledIn(instance, live.run, live.index, relayTracks.get(instance.id));
 				if (!track) continue;

@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Knobs stay on the schematic during a run
+
+A joystick, a rotary encoder and a DIP switch lost their knobs on the schematic
+while a circuit ran. They are drawn now, where your hand has them.
+([#282](https://github.com/repath-sim/repath/pull/282))
+
 ### 28 December 2026 — A relay module and a DIP switch
 
 **Two more parts from the starter kit.** The relay module takes 5 V and a pin of

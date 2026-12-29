@@ -243,7 +243,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 	// scope trace that steps at the moment it failed.
 	for (const instance of schematic.instances) {
 		const lights = chipOf(instance.kind)?.board?.lights;
-		if (!LIT.has(instance.kind) && !lights && instance.kind !== SERVO_KIND) continue;
+		if (!LIT.has(instance.kind) && !lights && instance.kind !== SERVO_KIND && !WORKED_KINDS.has(instance.kind)) continue;
 		if (!instanceVisible(instance, region, 0)) continue;
 		if (lights) {
 			if (view.showLight) drawBoardLights(painter, view.frame.segmentCurrent, instance, lights);
