@@ -24,6 +24,7 @@ one can write to the other and read from it, and the one addressed holds the
 clock until its program answers. With another board on the lines, the master
 takes every acknowledge and byte off the wires, and waits while the clock is
 held.
+With two boards, **decode** says which board each bus is on; before, it did not open.
 ([#312](https://github.com/repath-sim/repath/pull/312))
 
 ### 29 December 2026 — Logic has its levels from the first instant
