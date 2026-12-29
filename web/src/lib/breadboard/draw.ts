@@ -99,6 +99,8 @@ export interface LiveBoard {
 	buzzers?: ReadonlyMap<string, BuzzerTrack>;
 	/** Push buttons held down at this instant, and switches that are thrown. */
 	pressed: ReadonlySet<string>;
+	/** The bus masters that send at this instant, by id. */
+	sending?: ReadonlySet<string>;
 	showVoltage: boolean;
 	showLight: boolean;
 	/** The current's dots, or none with the Current switch off. */
@@ -1266,7 +1268,11 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 		const lights = instance && chipOf(instance.kind)?.board?.lights;
 		if (instance && lights) drawBoardLights(painter, live.segmentCurrent, { ...instance, ...at, rotation, mirrored: false }, lights);
 	};
-	for (const [id, at] of view.table.holders) lightBoard(id, at, 0);
+	for (const [id, at] of view.table.holders) {
+		lightBoard(id, at, 0);
+		const instance = live.sending?.has(id) && instances.get(id);
+		for (const { x, y, colour } of (instance && moduleOf(instance.kind)?.lights) || []) drawLight(painter, { x: at.x + x, y: at.y + y }, ledColour(colour).rgb, 1, [8, 22], [1.8, 2.5]);
+	}
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);
 		const legs = instance && circuitBoard(instance.kind) && legPoints(view.table, placement, instance);
