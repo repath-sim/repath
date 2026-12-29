@@ -85,7 +85,7 @@ export const SO8_HEIGHT = 1.6 * MM;
 /**
  * The heads, in millimetres:
  *
- * - `led`: a 5 mm LED on its side: its rim is 5.8 mm across, and it is 8.6 mm long.
+ * - `led`: a 5 mm LED on its side, clear of the table: its rim is 5.8 mm across, and it is 8.6 mm long.
  * - `can`: an electret microphone, 9.7 mm across and 4.5 mm high (CUI, CMA-4544PF-W).
  * - `hall`: 4.1 by 3 mm and 1.5 mm thick on three legs 1.27 mm apart (Allegro, A3144 in its UA package).
  * - `reed`: a glass tube 12.7 mm long and 1.8 mm across, its leads 0.5 mm (Littelfuse, MDSR-7).
@@ -94,7 +94,7 @@ export const SO8_HEIGHT = 1.6 * MM;
  * - `shaken`: an SW-420, 5.5 mm across and 13 mm long, measured off the picture in umsk, Vibration Sensor Module.
  */
 export const HEADS = {
-	led: { rim: 2.9, radius: 2.5, length: 8.6, axis: 1, apart: 6.2 },
+	led: { rim: 2.9, radius: 2.5, length: 8.6, axis: 1.4, apart: 6.2 },
 	can: { radius: 4.85, height: 4.5, y: 5.1 },
 	hall: { w: 4.1, h: 3, thick: 1.5, legs: 1.27, out: 2 },
 	reed: { length: 12.7, radius: 0.9, axis: 2.2, y: 3, overlap: 1.2, gap: 0.55 },
@@ -163,7 +163,7 @@ export function plateWires(head: Plated, count: number): Array<{ way: Cable; col
 	return platePlaces(head, count).pins.reverse().map((pin, i) => {
 		const x = (middle + (i ? 1.27 : -1.27)) * MM;
 		// The outer one of the bend is the one that starts on the left.
-		const over = (i ? 4 : 8) * MM;
+		const over = (i ? 3.5 : 8.5) * MM;
 		return {
 			colour: i ? '#2b2e35' : '#c8342b',
 			way: [
@@ -181,9 +181,10 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 	const places = sensorPlaces(head, legs.length);
 	const { middle, top, bottom, board, trimmer, chip, small } = places;
 	const narrow = board.w < 14 * MM;
-	const screw = bottom - 7.4;
+	// Over the names of the pins.
+	const screw = bottom - (narrow ? 8.2 : 8.8);
 	// Far enough from the pins to be seen over what is plugged on them. A name is printed to the right of its light.
-	const lit = bottom - (narrow ? 10.6 : 11.2);
+	const lit = bottom - (narrow ? 10.9 : 11.4);
 	const [left, right] = narrow ? [-3.8, 0.6] : [-5, 2.6];
 	const strokes = [box(board), box(trimmer), ring((trimmer.x + trimmer.w / 2) / MM, (trimmer.y + trimmer.h / 2) / MM, 2.2), box(chip), ...small.map(({ x, y }) => box({ x: x - 5, y: y - 8, w: 10, h: 16 })), hole(middle, screw, narrow ? 1.2 : 1.5)];
 	const plate = head === 'soil' || head === 'rain' ? platePlaces(head, legs.length) : null;
@@ -224,6 +225,7 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 		lead: 0,
 		faces: 'y',
 		silkscreen: printed(legs),
+		turned: true,
 		inset: 11,
 		printSize: 6,
 		body,
@@ -262,6 +264,7 @@ export function gasModule(legs: readonly string[], [power, output]: readonly [st
 		lead: 0,
 		faces: 'y',
 		silkscreen: printed(legs),
+		turned: true,
 		inset: 11,
 		printSize: 6,
 		body: board,
@@ -297,6 +300,7 @@ export function waterModule(legs: readonly string[], power = 'PWR'): Module {
 		lead: 0,
 		faces: 'y',
 		silkscreen: printed(legs),
+		turned: true,
 		inset: 11,
 		printSize: 8,
 		body: board,
@@ -325,6 +329,7 @@ export function touchModule(legs: readonly string[], output = 'OUT'): Module {
 		lead: 0,
 		faces: 'y',
 		silkscreen: printed(legs),
+		turned: true,
 		inset: 11,
 		printSize: 7,
 		body: board,

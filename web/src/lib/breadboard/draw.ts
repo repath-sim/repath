@@ -436,6 +436,9 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 	}
 }
 
+/** How large a pin's name is where it is turned: two of them are a pitch apart. */
+const TURNED_NAME = 17;
+
 /** A part that holds sockets: an Uno's board art as the schematic draws it, unturned, or a module's own. */
 function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, at: Point): void {
 	const { theme } = view;
@@ -450,7 +453,7 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 		painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
 		if (paths.hasFill) painter.fillPath(paths.fill, { color: colour });
 	});
-	const { labels } = boardSymbol(shape);
+	const { labels } = boardSymbol(module?.turned ? { ...shape, silkscreen: {} } : shape);
 	for (const label of labels) {
 		const place = labelPosition(label, 0);
 		painter.text(
@@ -458,6 +461,16 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 			{ x: at.x + place.x, y: at.y + place.y },
 			{ size: Math.min((label.size ?? 11) * scale, 15), color: colour, ...labelPlacement(label.anchor, 0), minSize: 7 }
 		);
+	}
+	if (module?.turned && TURNED_NAME * scale >= 5) {
+		for (const [name, { x, y }] of Object.entries(module.pins)) {
+			const text = module.silkscreen[name] ?? '';
+			// A minus on its side is a bar.
+			const upright = text.length === 1;
+			painter.transformed({ x: at.x + x, y: at.y + y - (upright ? 14 : 6) }, upright ? 0 : -90, () =>
+				painter.print(text, { x: 0, y: 0 }, { size: TURNED_NAME, color: colour, align: upright ? 'center' : 'left', baseline: 'middle' })
+			);
+		}
 	}
 	if (module) drawName(painter, instance.name, { x: at.x, y: at.y + module.body.y - 0.6 * PITCH }, colour);
 	for (const [key, socket] of view.table.holes) {
@@ -1291,11 +1304,8 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 	};
 	for (const [id, at] of view.table.holders) {
 		lightBoard(id, at, 0);
-		const instance = instances.get(id);
-		for (const { name, x, y, colour } of (instance && moduleOf(instance.kind)?.lights) || []) {
-			const lit = live.sending?.has(id) ? 1 : lightLevel(live.segmentCurrent.get(`${id}:${name}`) ?? 0);
-			if (lit > 0) drawLight(painter, { x: at.x + x, y: at.y + y }, ledColour(colour).rgb, lit, [8, 22], [1.8, 2.5]);
-		}
+		const instance = live.sending?.has(id) && instances.get(id);
+		for (const { x, y, colour } of (instance && moduleOf(instance.kind)?.lights) || []) drawLight(painter, { x: at.x + x, y: at.y + y }, ledColour(colour).rgb, 1, [8, 22], [1.8, 2.5]);
 	}
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);

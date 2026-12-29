@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A breadboard opens at once, and offline
+
+What draws a breadboard is now fetched while the page has nothing to do, so the
+first one opens at once, in a tab that has gone offline too. It is not fetched
+ahead when your browser asks to save data. If it does not come, the next time you
+open a board asks for it again; before, only a reload did.
+([#286](https://github.com/repath-sim/repath/pull/286))
+
 ### 28 December 2026 — A relay module and a DIP switch
 
 **Two more parts from the starter kit.** The relay module takes 5 V and a pin of

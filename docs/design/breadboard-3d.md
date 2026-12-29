@@ -256,9 +256,12 @@ board, where refusals are already said:
 
 While the chunk is on its way the flat board is shown, since it is an eighth of
 the size and is there first, and it is swapped for the 3D one when that is
-ready, unless a gesture is in flight. The flat board is itself fetched when a
-board is opened: a visit that draws a schematic never has it. If it does not
-come, the canvas says so.
+ready, unless a gesture is in flight. The flat board is itself not in
+the first load: it is fetched once the page is idle, at low priority and not on
+a connection that asks to save data, or when a board is opened before that. Its
+files are fetched, and only then imported, because a browser that could not
+fetch a module repeats the failure at each later `import()` of it. If they do
+not come, the canvas says so, and the next board opened asks again.
 
 ## What becomes of the flat view
 

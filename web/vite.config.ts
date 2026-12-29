@@ -2,7 +2,8 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { execFileSync } from 'node:child_process';
-import { defineConfig } from 'vite';
+import { posix } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import { version } from './package.json';
 
 /** Served to this machine only. A dev server that others can reach has run their code before. */
@@ -25,6 +26,43 @@ function commit(): string {
 	}
 }
 
+/**
+ * Tells the page which files only the flat board needs, so that it can fetch
+ * them before it imports them: see `flat-board.svelte.ts`. Written once the
+ * files have their names.
+ */
+function flatBoardFiles(): Plugin {
+	const NAME = '__FLAT_BOARD_FILES__';
+	return {
+		name: 'flat-board-files',
+		apply: 'build',
+		generateBundle: {
+			order: 'post',
+			handler(_, bundle) {
+				if (this.environment.name !== 'client') return;
+				const reached = (file: string, seen = new Set<string>()): Set<string> => {
+					const chunk = bundle[file];
+					if (chunk?.type !== 'chunk' || seen.has(file)) return seen;
+					seen.add(file);
+					for (const next of chunk.imports) reached(next, seen);
+					return seen;
+				};
+				const chunks = Object.values(bundle).filter((item) => item.type === 'chunk');
+				const board = chunks.find((chunk) => chunk.facadeModuleId?.endsWith('/components/Breadboard.svelte'));
+				const asking = chunks.filter((chunk) => chunk.code.includes(NAME));
+				if (!board || asking.length === 0) this.error('the flat board has no chunk of its own, or nothing asks for its files');
+				for (const chunk of asking) {
+					const had = reached(chunk.fileName);
+					const files = [...reached(board.fileName)].filter((file) => !had.has(file));
+					const styles = files.flatMap((file) => [...((bundle[file] as typeof chunk).viteMetadata?.importedCss ?? [])]);
+					const from = posix.dirname(chunk.fileName);
+					chunk.code = chunk.code.replaceAll(NAME, JSON.stringify([...files, ...new Set(styles)].map((file) => posix.relative(from, file))));
+				}
+			}
+		}
+	};
+}
+
 export default defineConfig({
 	define: { __APP_VERSION__: JSON.stringify(version), __APP_COMMIT__: JSON.stringify(commit()) },
 	server: { host },
@@ -39,6 +77,7 @@ export default defineConfig({
 		}
 	},
 	plugins: [
+		flatBoardFiles(),
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {
