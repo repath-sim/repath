@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A lighter first visit
+
+The editor no longer waits for the tables of the chips before it works, only for
+their names, so more chips do not make the page slower to open. The tables come
+once it has started, or with a circuit that has a chip.
+([#306](https://github.com/repath-sim/repath/pull/306))
+
 ### 29 December 2026 — The starter kit's LCD, and a 20×4
 
 **Three more character displays.** The 1602 the kits come with, on its own
