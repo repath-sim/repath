@@ -12,6 +12,7 @@
  * module and down the screen, as in `kits.ts`.
  */
 
+import { SHAPES } from './modules';
 import type { Rect, Vec2 } from '../canvas/geometry';
 import { PITCH } from './board';
 import { BOARD_COLOURS } from './colours';
@@ -369,3 +370,20 @@ export function wetOn(sensor: Plated | 'water', amount: number, count = 4): Wet 
 		})
 	};
 }
+
+Object.assign(SHAPES, {
+	GAS,
+	HEADS,
+	PLATES,
+	PLUG,
+	SO8_HEIGHT,
+	TOUCH,
+	TRIMMER_HEIGHT,
+	WATER,
+	platePlaces,
+	plateWires,
+	reedBlades,
+	sensorPlaces,
+	waterTracks,
+	wetOn
+});

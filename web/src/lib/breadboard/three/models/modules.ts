@@ -23,16 +23,13 @@ import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schema
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
 import { PITCH } from '../../board';
 import { BOARD_COLOURS } from '../../colours';
-import { moduleOf, onFace, roundRect } from '../../modules';
-import { DHT_CASE_AT, OLED_PANEL } from '../../shapes/screens';
-import { MASTER_CASE } from '../../shapes/adapters';
-import { MOTOR_CASE, MOTOR_LEADS, SERVO_CABLE } from '../../shapes/kit';
+import { moduleOf, onFace, roundRect, SHAPES } from '../../modules';
 import { SKIN, moved, slab, turned, type Piece, type PieceMaterial } from '../pieces';
 import { INKS } from '../inks';
 import { MM, PCB_TOP } from '../space';
 import { HAND_STANDING } from './hands';
 import { bench, generator, meter, supply } from './instruments';
-import { cable, usbSocket, type Standing } from './soldered';
+import { cable, lazily, usbSocket, type Standing } from './soldered';
 
 export { capPieces, handMarks } from './hands';
 export { dialPieces } from './instruments';
@@ -58,14 +55,9 @@ function screen(...of: Parameters<typeof block>): Standing {
 	return { ...made, pieces: made.pieces.map((piece) => ({ ...piece, role: 'screen' as const })) };
 }
 
-// Registered as the shape files are imported, above.
-const lcdFace = moduleOf(LCD_KIND)!.face!;
-const matrixFace = moduleOf(MATRIX_KIND)!.face!;
-const oledFace = moduleOf(OLED_KIND)!.face!;
-const servoFace = moduleOf(SERVO_KIND)!.face!;
+/** Where the symbol is on a module: what stands on it is over what the symbol draws. */
+const faceOf = (kind: string) => moduleOf(kind)!.face!;
 
-const servoCase = onFace(servoFace, SERVO_BODY);
-const shaft = { x: servoFace.x + SERVO_SHAFT.x * servoFace.scale, y: servoFace.y };
 const SERVO_BLUE = '#2f5fa8';
 /** The case stands on the table, not on a circuit board. */
 const TABLE = -PCB_TOP;
@@ -75,7 +67,10 @@ const SERVO_WIRES = ['#7a4a2a', '#c8342b', '#e8861f'];
 const MOTOR_WIRES = ['#c8342b', '#26282c'];
 
 function servo(): Standing[] {
-	const boss = SERVO_BOSS * servoFace.scale;
+	const face = faceOf(SERVO_KIND);
+	const servoCase = onFace(face, SERVO_BODY);
+	const shaft = { x: face.x + SERVO_SHAFT.x * face.scale, y: face.y };
+	const boss = SERVO_BOSS * face.scale;
 	const top = 22.5 * MM;
 	const round: Piece = {
 		shape: 'cylinder',
@@ -92,7 +87,7 @@ function servo(): Standing[] {
 		{ name: 'boss', box: [shaft.x - boss, shaft.y - boss, shaft.x + boss, shaft.y + boss], from: TABLE + top, to: TABLE + top + 4 * MM, pieces: [round] },
 		block('horn', horn, TABLE + top + 4 * MM, TABLE + top + 6 * MM, '#e8eaee'),
 		// Flat cable, a millimetre a wire: out of the plug on its board, and into the case low on its side.
-		...SERVO_CABLE.map((way, i) => cable(`cable-${i}`, way, 0.6 * MM, TABLE + 5 * MM, TABLE + 0.6 * MM, 0.55 * MM, SERVO_WIRES[i]))
+		...SHAPES.SERVO_CABLE.map((way, i) => cable(`cable-${i}`, way, 0.6 * MM, TABLE + 5 * MM, TABLE + 0.6 * MM, 0.55 * MM, SERVO_WIRES[i]))
 	];
 }
 
@@ -117,7 +112,7 @@ function can(name: string, x: number): Standing {
 
 /** A bus master's case, as high as the header that is sunk in its near end, with a USB socket out of the other. */
 function master(kind: string): Standing[] {
-	const { middle, body, round, header, height, usb } = MASTER_CASE;
+	const { middle, body, round, header, height, usb } = SHAPES.MASTER_CASE;
 	const xs = Object.values(moduleOf(kind)!.pins).map(({ x }) => x);
 	const slot = { from: Math.min(...xs) - PITCH / 2 - SKIN, to: Math.max(...xs) + PITCH / 2 + SKIN, back: header - PITCH / 2 - SKIN };
 	const near = body.y + body.h;
@@ -157,8 +152,8 @@ function master(kind: string): Standing[] {
 /** A DHT22's white case, 7.7 mm high, with the dark of its slots in the top. */
 function dht(): Standing[] {
 	const top = 7.7 * MM;
-	const case_ = block('case', DHT_CASE_AT, 0, top, '#e8eaee');
-	const slots = dhtSlots(DHT_CASE_AT).map((r) => ({
+	const case_ = block('case', SHAPES.DHT_CASE_AT, 0, top, '#e8eaee');
+	const slots = dhtSlots(SHAPES.DHT_CASE_AT).map((r) => ({
 		...slab(r.x, r.y, r.w, r.h, top, top + 0.1 * MM, BOARD_COLOURS.chip, 0),
 		material: 'plastic' as const
 	}));
@@ -171,48 +166,48 @@ function bladed(standing: Standing[], count: number): Standing[] {
 }
 
 /** What stands on each kind of module. */
-export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
+export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = lazily<readonly Standing[]>({
 	...HAND_STANDING,
-	[METER_KIND]: meter(),
-	[GENERATOR_KIND]: generator(),
-	[SUPPLY_KIND]: supply(1),
-	[`${SUPPLY_KIND}-2`]: supply(2),
-	[COUNTER_KIND]: bench(COUNTER_KIND, COUNTER_SCREEN),
-	[WATTMETER_KIND]: bench(WATTMETER_KIND, WATTMETER_SCREEN),
-	[LCD_KIND]: [
-		block('bezel', onFace(lcdFace, LCDS[LCD_KIND].bezel), 0, 7 * MM, BOARD_COLOURS.chip),
-		screen('glass', onFace(lcdFace, LCDS[LCD_KIND].glass), 7 * MM, 7.2 * MM, '#22408f', 'gloss')
+	[METER_KIND]: () => meter(),
+	[GENERATOR_KIND]: () => generator(),
+	[SUPPLY_KIND]: () => supply(1),
+	[`${SUPPLY_KIND}-2`]: () => supply(2),
+	[COUNTER_KIND]: () => bench(COUNTER_KIND, COUNTER_SCREEN),
+	[WATTMETER_KIND]: () => bench(WATTMETER_KIND, WATTMETER_SCREEN),
+	[LCD_KIND]: () => [
+		block('bezel', onFace(faceOf(LCD_KIND), LCDS[LCD_KIND].bezel), 0, 7 * MM, BOARD_COLOURS.chip),
+		screen('glass', onFace(faceOf(LCD_KIND), LCDS[LCD_KIND].glass), 7 * MM, 7.2 * MM, '#22408f', 'gloss')
 	],
-	[LCD2004_KIND]: lcdStanding('2004'),
-	[LCD_PARALLEL_KIND]: lcdStanding('1602'),
-	[LCD2004_PARALLEL_KIND]: lcdStanding('2004'),
-	[MATRIX_KIND]: [
-		screen('matrix', onFace(matrixFace, MATRIX_FACE), 0, 12 * MM, BOARD_COLOURS.chip, 'gloss'),
+	[LCD2004_KIND]: () => lcdStanding('2004'),
+	[LCD_PARALLEL_KIND]: () => lcdStanding('1602'),
+	[LCD2004_PARALLEL_KIND]: () => lcdStanding('2004'),
+	[MATRIX_KIND]: () => [
+		screen('matrix', onFace(faceOf(MATRIX_KIND), MATRIX_FACE), 0, 12 * MM, BOARD_COLOURS.chip, 'gloss'),
 		block('driver', { x: -116, y: 104, w: 232, h: 44 }, 0, 4 * MM, BOARD_COLOURS.chip)
 	],
-	[I2C_MASTER_KIND]: master(I2C_MASTER_KIND),
-	[SPI_MASTER_KIND]: master(SPI_MASTER_KIND),
-	[OLED_KIND]: [
-		block('panel', OLED_PANEL, 0, 1.45 * MM, '#0d1014', 'gloss'),
-		screen('dots', onFace(oledFace, OLED_GLASS), 1.45 * MM, 1.5 * MM, '#07090c', 'gloss')
+	[I2C_MASTER_KIND]: () => master(I2C_MASTER_KIND),
+	[SPI_MASTER_KIND]: () => master(SPI_MASTER_KIND),
+	[OLED_KIND]: () => [
+		block('panel', SHAPES.OLED_PANEL, 0, 1.45 * MM, '#0d1014', 'gloss'),
+		screen('dots', onFace(faceOf(OLED_KIND), OLED_GLASS), 1.45 * MM, 1.5 * MM, '#07090c', 'gloss')
 	],
-	[SERVO_KIND]: servo(),
-	[DHT_KIND]: dht(),
-	[`${DHT_KIND}-DHT11`]: dht11Standing(),
-	[RELAY_MODULE_KIND]: relayStanding(),
-	[LEDMATRIX_KIND]: matrix1088Standing(),
+	[SERVO_KIND]: () => servo(),
+	[DHT_KIND]: () => dht(),
+	[`${DHT_KIND}-DHT11`]: () => dht11Standing(),
+	[RELAY_MODULE_KIND]: () => relayStanding(),
+	[LEDMATRIX_KIND]: () => matrix1088Standing(),
 	...Object.fromEntries(
-		Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, head === 'gas' ? gasStanding(legs.length) : bladed(sensorStanding(head, legs.length), head === 'reed' ? legs.length : 0)])
+		Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, () => (head === 'gas' ? gasStanding(legs.length) : bladed(sensorStanding(head, legs.length), head === 'reed' ? legs.length : 0))])
 	),
-	[WATER_KIND]: waterStanding(),
-	[TOUCH_KIND]: touchStanding(),
-	[ULTRASONIC_KIND]: [can('T', -102), can('R', 102)],
+	[WATER_KIND]: () => waterStanding(),
+	[TOUCH_KIND]: () => touchStanding(),
+	[ULTRASONIC_KIND]: () => [can('T', -102), can('R', 102)],
 	// The can lies on the table, 15 mm high, with the shaft out of the middle of its end.
-	[MOTOR_KIND]: [
-		block('case', { ...MOTOR_CASE, w: 200 }, TABLE, TABLE + 15 * MM, BOARD_COLOURS.shell, 'metal'),
-		block('shaft', { x: MOTOR_CASE.x - 63, y: MOTOR_CASE.y + 57, w: 63, h: 16 }, TABLE + 6.5 * MM, TABLE + 8.5 * MM, BOARD_COLOURS.shell, 'metal'),
-		...MOTOR_LEADS.map((way, i) => cable(`lead-${i}`, way, 0.6 * MM, TABLE + 6 * MM, TABLE + 0.7 * MM, 0.65 * MM, MOTOR_WIRES[i]))
+	[MOTOR_KIND]: () => [
+		block('case', { ...SHAPES.MOTOR_CASE, w: 200 }, TABLE, TABLE + 15 * MM, BOARD_COLOURS.shell, 'metal'),
+		block('shaft', { x: SHAPES.MOTOR_CASE.x - 63, y: SHAPES.MOTOR_CASE.y + 57, w: 63, h: 16 }, TABLE + 6.5 * MM, TABLE + 8.5 * MM, BOARD_COLOURS.shell, 'metal'),
+		...SHAPES.MOTOR_LEADS.map((way, i) => cable(`lead-${i}`, way, 0.6 * MM, TABLE + 6 * MM, TABLE + 0.7 * MM, 0.65 * MM, MOTOR_WIRES[i]))
 	],
 	// Short of the names by the sockets.
-	relay: [block('case', { x: -75, y: -98, w: 150, h: 120 }, 0, 15.5 * MM, '#2459a8')]
-};
+	relay: () => [block('case', { x: -75, y: -98, w: 150, h: 120 }, 0, 15.5 * MM, '#2459a8')]
+});
