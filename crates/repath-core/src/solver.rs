@@ -1543,37 +1543,6 @@ impl Simulator {
         culprits
     }
 
-    /// Solve one transient point, through `decades` of extra gmin first: each
-    /// solve a decade below the last and starting where it ended.
-    fn solve_timepoint(
-        &mut self,
-        circuit: &mut Circuit,
-        integration: Integration,
-        time: f64,
-        dt: f64,
-        decades: usize,
-        stats: &mut Stats,
-    ) -> Result<usize, SimError> {
-        let cfg = self.config;
-        let mut solve = |gmin| {
-            self.newton(
-                circuit,
-                Mode::Transient,
-                integration,
-                time,
-                dt,
-                gmin,
-                1.0,
-                cfg.transient_max_iterations,
-                stats,
-            )
-        };
-        for decade in (1..=decades).rev() {
-            solve(cfg.gmin * 10f64.powi(decade as i32))?;
-        }
-        solve(cfg.gmin)
-    }
-
     /// Solve the DC operating point, escalating through the convergence aids.
     pub fn operating_point(&mut self, circuit: &mut Circuit) -> Result<OperatingPoint, SimError> {
         self.prepare(circuit)?;
@@ -2426,9 +2395,9 @@ impl Simulator {
             let mut attempt = step;
             let mut integration = integration;
             // Set once no step was short enough, with what that failure is to be
-            // reported as. The steps are then tried again by way of gmin: nodes
-            // that only junctions hold store nothing, so a jump in what is around
-            // them is as far at any step.
+            // reported as. Newton is then held to short moves and the steps tried
+            // again: nodes that only junctions hold store nothing, so a jump in
+            // what is around them is as far at any step.
             let mut collapsed: Option<(f64, Culprits)> = None;
             loop {
                 // Every attempt starts from the last accepted timepoint and from
@@ -2441,15 +2410,23 @@ impl Simulator {
                     element.rewind();
                 }
                 self.hold_averages(circuit, &run.ledger.pacing, t, attempt);
-                let decades = if collapsed.is_some() { self.config.gmin_decades } else { 0 };
-                match self.solve_timepoint(
+                if collapsed.is_some() {
+                    self.damping = Some(DAMPED_STEP);
+                    self.last_step.clear();
+                }
+                let solved = self.newton(
                     circuit,
+                    Mode::Transient,
                     integration,
                     t + attempt,
                     attempt,
-                    decades,
+                    self.config.gmin,
+                    1.0,
+                    self.config.transient_max_iterations,
                     &mut stats,
-                ) {
+                );
+                self.damping = None;
+                match solved {
                     Ok(_) => {
                         // Solved is not yet accepted. The step was sized from the
                         // history before it, which cannot see an onset that starts
