@@ -69,4 +69,5 @@ jobs:
         run: |
           PROBE_RECORD=1 npx vitest run schematic/ --reporter=dot > vitest-circuits.log 2>&1 || echo "circuit run failed"
           grep -E "Test Files|Tests  " vitest-circuits.log || true
-          sort probe-circuits.txt
+          grep -c "^R " probe-circuits.txt
+          grep -v "early=0 late=0$" probe-circuits.txt
