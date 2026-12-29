@@ -244,7 +244,8 @@ impl DigitalDevice for Servo {
     }
 
     fn reset(&mut self) {
-        *self = Servo::new(std::mem::take(&mut self.name), self.signal).with_continuous(self.continuous);
+        *self = Servo::new(std::mem::take(&mut self.name), self.signal)
+            .with_continuous(self.continuous);
     }
 }
 
@@ -350,14 +351,19 @@ mod tests {
         let first = 0.02 + 1700e-6;
         domain.settle(first + 0.8);
         let s = servo(&domain);
-        assert!((s.angle(first + 0.8) - (90.0 + 630.0 * 0.8)).abs() < 1e-6, "{}", s.angle(first + 0.8));
+        assert!(
+            (s.angle(first + 0.8) - (90.0 + 630.0 * 0.8)).abs() < 1e-6,
+            "{}",
+            s.angle(first + 0.8)
+        );
         assert_eq!(s.speed(first + 0.8), Some(630.0));
         // Fifty frames each way, the last driven 25 ms: back past the start by
         // what the two ends differ by.
         domain.settle(3.0);
         let s = servo(&domain);
         let turn_at = 51.0 * 0.02 + 1300e-6;
-        let expected = 90.0 + 630.0 * (turn_at - first) - 630.0 * (2.0 + 1300e-6 + DRIVE_HOLD - turn_at);
+        let expected =
+            90.0 + 630.0 * (turn_at - first) - 630.0 * (2.0 + 1300e-6 + DRIVE_HOLD - turn_at);
         assert!((s.angle(3.0) - expected).abs() < 1e-6, "{} {expected}", s.angle(3.0));
         assert_eq!(s.speed(3.0), Some(0.0));
     }
