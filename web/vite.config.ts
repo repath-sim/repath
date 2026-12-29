@@ -29,7 +29,10 @@ function commit(): string {
 /** What the page fetches as plain files before it imports it, by the name the asking code has for its list. */
 const FETCHED_FIRST = {
 	__FLAT_BOARD_FILES__: '/components/Breadboard.svelte',
-	__CHIP_FILES__: '/schematic/chips.ts'
+	__CHIP_FILES__: '/schematic/chips.ts',
+	__BOARD_3D_FILES__: '/components/Breadboard3D.svelte',
+	__CASES_FILES__: '/three/models/cases.ts',
+	__MODULES_FILES__: '/three/models/modules.ts'
 };
 
 /**
