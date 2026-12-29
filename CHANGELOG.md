@@ -23,7 +23,7 @@ What draws a breadboard is now fetched while the page has nothing to do, so the
 first one opens at once, in a tab that has gone offline too. It is not fetched
 ahead when your browser asks to save data. If it does not come, the next time you
 open a board asks for it again; before, only a reload did.
-([#289](https://github.com/repath-sim/repath/pull/289))
+([#293](https://github.com/repath-sim/repath/pull/293))
 
 ### 29 December 2026 — Knobs stay on the schematic during a run
 
