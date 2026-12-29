@@ -87,6 +87,11 @@ round, or over its rating, with little to hold the current back, and it opens at
 the top and says which of the two it was.
 ([#305](https://github.com/repath-sim/repath/pull/305))
 
+### 29 December 2026 — The last change before a reload is kept
+
+A change made just before a reload, or before the tab was closed, could be lost.
+([#326](https://github.com/repath-sim/repath/pull/326))
+
 ### 29 December 2026 — A burnt LED in a tangle no longer stops the run
 
 An LED that burned next to wires joined only by other LEDs, as in a matrix with
