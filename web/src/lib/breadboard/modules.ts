@@ -14,6 +14,7 @@
 import type { Vec2 } from '../canvas/geometry';
 import type { BoardShape } from '../schematic/chips';
 import { chipOf, numberedTransistor, type Instance } from '../schematic/model';
+import { BRIDGE_KIND, FLAT_BRIDGE } from '../schematic/bridge';
 import { BUZZER_KIND, isActiveBuzzer } from '../schematic/buzzer';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
 import {
@@ -885,6 +886,7 @@ const pixelModules = new Map<string, Module>();
  */
 export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string {
 	if (kind === 'regulator' || numberedTransistor({ kind, params })) return `${kind}-${params.part}`;
+	if (kind === BRIDGE_KIND && params.part === FLAT_BRIDGE) return `${kind}-${params.part}`;
 	if (kind === SUPPLY_KIND && supplyChannels(params) === 2) return `${kind}-2`;
 	if (kind === DHT_KIND && params.part === 'DHT11') return `${kind}-DHT11`;
 	if (kind === DIP_KIND && dipCount({ params }) === 4) return `${kind}-4`;

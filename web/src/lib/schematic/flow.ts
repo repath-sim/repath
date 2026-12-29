@@ -38,6 +38,7 @@ import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './le
 import { CURRENT_FLOOR } from './animate';
 import { HAND_FLOW, WORKED_KINDS } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { BRIDGE_DIODES } from './bridge';
 import { MOTOR_KIND, isSpeed } from './motor';
 import { LineIndex, type Connectivity } from './nets';
 import type { NetNames } from './netlist';
@@ -63,6 +64,11 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	resistor: [['a', -1], ['b', 1]],
 	capacitor: [['a', -1], ['b', 1]],
 	electrolytic: [['plus', -1], ['minus', 1]],
+	// Each diode drains its anode and feeds its cathode.
+	bridge: BRIDGE_DIODES.flatMap(([element, anode, cathode]): Array<[pin: string, sign: number, series?: string]> => [
+		[anode, -1, `:${element}`],
+		[cathode, 1, `:${element}`]
+	]),
 	inductor: [['a', -1], ['b', 1]],
 	varcap: [['a', -1], ['b', 1]],
 	ldr: [['a', -1], ['b', 1]],

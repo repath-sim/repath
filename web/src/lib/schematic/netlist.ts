@@ -80,6 +80,7 @@ import {
 	dsSerial
 } from './ds18b20';
 import { DIP_KIND } from './dip-switch';
+import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
 import { ELECTROLYTIC_KIND, FAULT_CURRENT, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
@@ -115,7 +116,7 @@ import { pinLabel } from './nets';
 import { parseContents } from './memory';
 import { DEFAULT_FAMILY, logicFamily } from './logic';
 import type { FamilyPlan } from './chip-levels';
-import { definitionFor, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
+import { definitionFor, DIODE_PRESETS, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
 import {
 	buildConnectivity,
 	floatingLogicInputs,
@@ -2515,6 +2516,16 @@ function compileFresh(
 				}
 				break;
 			}
+			case BRIDGE_KIND:
+				for (const [element, anode, cathode] of BRIDGE_DIODES)
+					components.push({
+						type: 'diode',
+						name: `${name}:${element}`,
+						anode: analogOf(instance, anode),
+						cathode: analogOf(instance, cathode),
+						model: { ...DIODE_PRESETS.rectifier, bv: null, temp: 300.15 }
+					});
+				break;
 			case 'diode':
 				components.push({
 					type: 'diode',

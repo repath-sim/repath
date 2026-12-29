@@ -21,6 +21,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Stores charge; blocks DC, passes AC',
 		keywords: ['c', 'cap', 'farad', 'filter', 'decoupling', 'bypass', 'timing']
 	},
+	bridge: {
+		description: 'Four diodes in one case: AC in at the two ~, DC out at plus and minus',
+		keywords: ['rectifier', 'diode bridge', 'graetz', 'full wave', 'ac to dc', 'power supply']
+	},
 	electrolytic: {
 		description: 'Polarised capacitor. It fails reversed or above its voltage rating',
 		keywords: ['c', 'cap', 'polarised capacitor', 'polarized capacitor', 'radial', 'can', 'filter', 'smoothing', 'reservoir']

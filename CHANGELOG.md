@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The bridge rectifier in one piece
+
+A W04M or a KBP206 where there were four diodes: AC in, DC out, and on the
+breadboard the round or the flat case with its legs marked.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — A capacitor with a plus and a minus
 
 **The electrolytic capacitor is a part of its own.** It goes on the breadboard

@@ -85,6 +85,7 @@ import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_
 import { RELAY_MODULE_KIND } from './relay-module';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { ELECTROLYTIC_KIND } from './electrolytic';
+import { BRIDGE_KIND, FLAT_BRIDGE } from './bridge';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -2562,6 +2563,27 @@ export const CATALOG: ComponentDef[] = [
 				min: 0,
 				nonZero: true,
 				description: 'About 1.5 Ω for a 9 V, 0.1 Ω for an AA.'
+			}
+		]
+	},
+	{
+		/** See `bridge.ts`. */
+		kind: BRIDGE_KIND,
+		box: { x: -40, y: -40, w: 80, h: 80 },
+		label: 'Bridge rectifier',
+		group: 'semiconductor',
+		prefix: 'BR',
+		pins: [analog('ac1', -40, 0), analog('ac2', 40, 0), analog('plus', 0, -40), analog('minus', 0, 40)],
+		params: [
+			{
+				key: 'part',
+				label: 'Part',
+				unit: '',
+				default: 'W04M',
+				choices: [
+					{ value: 'W04M', label: 'W04M (round, 1.5 A)', number: 'W04M' },
+					{ value: FLAT_BRIDGE, label: 'KBP206 (flat, 2 A)', number: FLAT_BRIDGE }
+				]
 			}
 		]
 	},

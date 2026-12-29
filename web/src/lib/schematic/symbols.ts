@@ -443,6 +443,22 @@ const STATIC: Record<string, SymbolGeometry> = {
 		labels: []
 	},
 
+	// Four diodes round a square, all pointing to the plus at the top.
+	bridge: {
+		shapes: [
+			path('M-40 0 H-24 M24 0 H40 M0 -40 V-24 M0 24 V40 M-24 0 L0 -24 L24 0 L0 24 Z'),
+			path('M-9.2 -14.8 L-11.3 -5.6 L-18.4 -12.7 Z M9.2 -14.8 L11.3 -5.6 L18.4 -12.7 Z', true),
+			path('M-14.8 9.2 L-5.6 11.3 L-12.7 18.4 Z M14.8 9.2 L5.6 11.3 L12.7 18.4 Z', true),
+			path('M-5.6 -11.3 L-12.7 -18.4 M5.6 -11.3 L12.7 -18.4 M-11.3 5.6 L-18.4 12.7 M11.3 5.6 L18.4 12.7'),
+			sign(10, -34, true),
+			sign(10, 34, false)
+		],
+		labels: [
+			{ x: -33, y: -5, text: '~', anchor: 'middle', size: 9 },
+			{ x: 33, y: -5, text: '~', anchor: 'middle', size: 9 }
+		]
+	},
+
 	// The plus by the plate it belongs to; the other plate is curved in ANSI.
 	electrolytic: {
 		shapes: [path('M-30 0 H-5 M-5 -12 V12 M5 -12 V12 M5 0 H30 M-17 -10 H-9 M-13 -14 V-6')],

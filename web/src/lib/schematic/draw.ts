@@ -411,6 +411,7 @@ function valueLabel(instance: Instance): string | null {
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
+		case 'bridge':
 			return partNumberOf(instance);
 		case 'resistor':
 			return formatWithUnit(Number(p.resistance), 'Ω');

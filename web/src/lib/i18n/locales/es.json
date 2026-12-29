@@ -1940,7 +1940,11 @@
 		"Over its surge voltage. Failed at {time}.": "Superó su sobretensión. Falló a los {time}.",
 		"Connect its plus to the higher voltage.": "Conecta su positivo al voltaje más alto.",
 		"Fit a higher voltage rating.": "Usa uno de mayor voltaje nominal.",
-		"The run keeps it as a capacitor.": "La simulación lo mantiene como capacitor."
+		"The run keeps it as a capacitor.": "La simulación lo mantiene como capacitor.",
+		"Bridge rectifier": "Puente rectificador",
+		"Four diodes in one case: AC in at the two ~, DC out at plus and minus": "Cuatro diodos en un encapsulado: entra alterna por los dos ~ y sale continua por positivo y negativo",
+		"W04M (round, 1.5 A)": "W04M (redondo, 1,5 A)",
+		"KBP206 (flat, 2 A)": "KBP206 (plano, 2 A)"
 	},
 	"search": {
 		"128×64 OLED (SSD1306)": "pantalla, gráfica, display",
@@ -1973,6 +1977,7 @@
 		"Thermistor (NTC)": "sensor de temperatura, termómetro",
 		"Tilt switch (SW-520D)": "inclinación, bola, vibración, sensor, ángulo",
 		"Voltage source": "tensión, generador",
-		"Electrolytic capacitor": "condensador, electrolítico, polarizado, filtro, fuente"
+		"Electrolytic capacitor": "condensador, electrolítico, polarizado, filtro, fuente",
+		"Bridge rectifier": "rectificador, puente de diodos, graetz, onda completa, fuente"
 	}
 }
