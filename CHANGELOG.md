@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Less to download before the first circuit
+
+The panel of a microcontroller, the plots of the frequency, noise and DC sweep
+analyses and the spectrum now come when you want one, or just after the page
+opens.
+([#344](https://github.com/repath-sim/repath/pull/344))
+
 ### 29 December 2026 — A smaller first visit
 
 The kit modules, the sensor boards and the bench instruments now come when you
