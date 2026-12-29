@@ -26,6 +26,7 @@ and the examples, run as before.
 **Pick a family for one chip.** HC, HCT or LS on a 74 chip, or search for
 74HCT04 or 74LS00. repath warns of a supply outside the family's range, and of
 an output that is more than the next chip's input takes.
+([#275](https://github.com/repath-sim/repath/pull/275))
 
 ### 28 December 2026 — A board in 3D fetches the models it has
 
