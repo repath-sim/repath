@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Two boards talk over I²C
+
+**`Wire.begin(address)` now answers.** Wire two boards SDA to SDA and SCL to SCL:
+one can write to the other and read from it, and the one addressed holds the
+clock until its program answers. With another board on the lines, the master
+takes every acknowledge and byte off the wires, and waits while the clock is
+held.
+
 ### 29 December 2026 — Input capture and CLKPR
 
 **An ATmega sketch can time pulses with input capture, and any sketch can

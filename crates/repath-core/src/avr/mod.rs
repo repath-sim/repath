@@ -74,6 +74,7 @@ mod spi;
 mod timer;
 mod timer1;
 mod twi;
+mod twi_slave;
 mod usb_serial;
 mod usi;
 mod watchdog;

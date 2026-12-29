@@ -1027,16 +1027,51 @@ impl Netlist {
                 _ => None,
             })
         };
-        let board = self.devices.iter().find_map(|device| match device {
-            Device::Mcu { name, model, pins, .. } => {
-                let model = Model::parse(model)?;
-                let [data, clock] = model.i2c_pins();
-                (reaches(model, pins, data, sda) && reaches(model, pins, clock, scl))
-                    .then_some(name.as_str())
-            }
-            _ => None,
+        // Among several, one with a TWI: on a shared bus its chip is the one
+        // the modules listen from.
+        let chips = self.i2c_chips(sda, scl);
+        let twi = chips.iter().find(|(_, model)| *model != Model::Attiny85);
+        twi.or(chips.first()).map(|(name, _)| *name).or_else(adapter)
+    }
+
+    /// The microcontrollers whose own SDA and SCL are on these nets.
+    fn i2c_chips(&self, sda: Option<&String>, scl: Option<&String>) -> Vec<(&str, Model)> {
+        self.devices
+            .iter()
+            .filter_map(|device| match device {
+                Device::Mcu { name, model, pins, .. } => {
+                    let model = Model::parse(model)?;
+                    let [data, clock] = model.i2c_pins();
+                    (reaches(model, pins, data, sda) && reaches(model, pins, clock, scl))
+                        .then_some((name.as_str(), model))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether another chip has pins on both the SDA and the SCL of the
+    /// microcontroller called `of`, whatever they are to it: a second board's
+    /// TWI, or two pins it works in software.
+    fn i2c_shared(&self, of: &str) -> bool {
+        let chips = || {
+            self.devices.iter().filter_map(|device| match device {
+                Device::Mcu { name, model, pins, .. } => Some((name, Model::parse(model)?, pins)),
+                _ => None,
+            })
+        };
+        let Some((_, model, own)) = chips().find(|(name, ..)| *name == of) else { return false };
+        let nets = model.i2c_pins().map(|pin| {
+            let wired = own.iter().find(|(name, _)| model.pin(name) == Some(pin));
+            wired.and_then(|(_, spec)| spec.output.as_ref().or(spec.input.as_ref()))
         });
-        board.or_else(adapter)
+        chips().filter(|(name, ..)| *name != of).any(|(_, _, pins)| {
+            nets.iter().all(|net| {
+                let on =
+                    |spec: &McuPinSpec| spec.input.as_ref() == *net || spec.output.as_ref() == *net;
+                net.is_some() && pins.values().any(on)
+            })
+        })
     }
 
     /// The I2C devices on the bus of the microcontroller called `master`.
@@ -1478,7 +1513,8 @@ impl Netlist {
                 }
                 let reset = reset.as_ref().map(|n| c.net(n));
                 let wake = c.net(wake);
-                let bus = self.i2c_bus(name);
+                let mut bus = self.i2c_bus(name);
+                bus.set_shared(self.i2c_shared(name));
                 let supplies = self.i2c_supplies(c, &bus);
                 let mut mcu = Mcu::new(model, name, &image, *frequency, &connected, reset, wake)
                     .with_analog(analog)
@@ -2364,6 +2400,109 @@ mod tests {
         assert_eq!(of("U1"), ["SHARED"]);
         assert_eq!(of("A"), Vec::<String>::new());
         assert_eq!(of("B"), ["ALONE"]);
+    }
+
+    /// Two boards, A4 to A4 and A5 to A5: one writes a byte to the other and
+    /// reads one back, and each sends what its TWI says out of its UART. The
+    /// one addressed is slow to answer, so the clock has to wait for it.
+    #[test]
+    fn two_boards_talk_over_i2c() {
+        use crate::avr::asm::*;
+        const TWSR: u16 = 0xB9;
+        const TWBR: u16 = 0xB8;
+        const TWAR: u16 = 0xBA;
+        const TWDR: u16 = 0xBB;
+        const TWCR: u16 = 0xBC;
+        const UCSR0B: u16 = 0xC1;
+        const UDR0: u16 = 0xC6;
+        // TWINT with TWEN, and with TWSTA, TWSTO or TWEA.
+        const GO: u8 = 0x84;
+        // PC4 and PC5 pulled up, as Wire has them, and the UART sending.
+        let setup = |words: &mut Vec<u16>| {
+            words.extend([ldi(16, 0x30), out(0x08, 16), ldi(16, 0x08)]);
+            words.extend(sts(UCSR0B, 16));
+        };
+        let put = |words: &mut Vec<u16>, register: u16, value: u8| {
+            words.push(ldi(16, value));
+            words.extend(sts(register, 16));
+        };
+        let wait = |words: &mut Vec<u16>| {
+            words.extend(lds(17, TWCR));
+            words.extend([sbrs(17, 7), rjmp(-4)]);
+        };
+        let say = |words: &mut Vec<u16>, register: u16| {
+            words.extend(lds(18, register));
+            words.extend(sts(UDR0, 18));
+        };
+        // 768 cycles: several bits at 100 kHz.
+        let pause = [ldi(24, 0), dec(24), brne(-2)];
+
+        let mut master = Vec::new();
+        setup(&mut master);
+        put(&mut master, TWBR, 72);
+        master.extend(pause);
+        let act = |words: &mut Vec<u16>, control: u8, report: &[u16]| {
+            put(words, TWCR, control);
+            wait(words);
+            report.iter().for_each(|&register| say(words, register));
+        };
+        act(&mut master, GO | 0x20, &[]);
+        put(&mut master, TWDR, 8 << 1);
+        act(&mut master, GO, &[TWSR]);
+        put(&mut master, TWDR, 0x5A);
+        act(&mut master, GO, &[TWSR]);
+        // STOP, and as `Wire` does, wait for TWSTO to clear: it is out then.
+        put(&mut master, TWCR, GO | 0x10);
+        master.extend(lds(17, TWCR));
+        master.extend([sbrc(17, 4), rjmp(-4)]);
+        act(&mut master, GO | 0x20, &[]);
+        put(&mut master, TWDR, 8 << 1 | 1);
+        act(&mut master, GO, &[TWSR]);
+        act(&mut master, GO, &[TWDR]);
+        put(&mut master, TWCR, GO | 0x10);
+        master.push(rjmp(-1));
+
+        let mut slave = Vec::new();
+        setup(&mut slave);
+        put(&mut slave, TWAR, 8 << 1);
+        put(&mut slave, TWCR, 0x44);
+        let top = slave.len();
+        wait(&mut slave);
+        say(&mut slave, TWSR);
+        say(&mut slave, TWDR);
+        slave.extend(pause);
+        put(&mut slave, TWDR, 0xC3);
+        put(&mut slave, TWCR, GO | 0x40);
+        slave.push(rjmp(top as i16 - slave.len() as i16 - 1));
+
+        let board = |name: &str, words: &[u16]| {
+            format!(
+                r#"{{"type":"mcu","name":"{name}","firmware":{},"wake":"{name}_wake",
+                    "pins":{{"PC4":{{"input":"sda","output":"sda"}},
+                            "PC5":{{"input":"scl","output":"scl"}}}}}}"#,
+                serde_json::to_string(&hex_of(words)).unwrap()
+            )
+        };
+        let json = format!(
+            r#"{{"components":[],"devices":[{},{}]}}"#,
+            board("U1", &master),
+            board("U2", &slave)
+        );
+        let netlist: Netlist = serde_json::from_str(&json).unwrap();
+        let mut circuit = netlist.compile().unwrap();
+        crate::solver::Simulator::default()
+            .transient(&mut circuit, crate::solver::TransientConfig::new(3e-3))
+            .unwrap();
+        let said = |name: &str| {
+            let device = circuit.digital.device(name).unwrap().as_any();
+            let mcu = device.downcast_ref::<Mcu>().unwrap();
+            mcu.serial().iter().map(|sent| sent.byte).collect::<Vec<_>>()
+        };
+        // Acknowledged: the address, the byte, the address again; then what was read.
+        assert_eq!(said("U1"), [0x18, 0x28, 0x40, 0xC3]);
+        // Each status with what TWDR held: addressed to be written, the byte,
+        // the STOP, addressed to be read, and the master not acknowledging.
+        assert_eq!(said("U2"), [0x60, 0x10, 0x80, 0x5A, 0xA0, 0xC3, 0xA8, 0x11, 0xC0, 0xC3]);
     }
 
     #[test]
