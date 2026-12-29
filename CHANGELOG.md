@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
+
+A sketch from a kit's tutorial for the keypad, the stepper motor or the
+four-digit display now compiles: `#include <Keypad.h>`, `<Stepper.h>` and
+`<TM1637Display.h>` work. They are repath's own libraries with the same names,
+and they cover what those tutorials use.
+([#0](https://github.com/repath-sim/repath/pull/0))
+
 ### 29 December 2026 — The infrared remote
 
 An IR receiver and the 21-key remote of the kits. Press a key during a run and
