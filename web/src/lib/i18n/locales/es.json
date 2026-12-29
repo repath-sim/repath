@@ -49,6 +49,7 @@
 		"Quad NAND set-reset latch, 3-state (CMOS)": "Cuatro latches set-reset NAND, tres estados (CMOS)",
 		"Quad NOR set-reset latch, 3-state (CMOS)": "Cuatro latches set-reset NOR, tres estados (CMOS)",
 		"Relay module (KY-019)": "Módulo de relé (KY-019)",
+		"Some logic has no rest state. Its inputs are not read.": "Parte de la lógica no tiene estado de reposo. Sus entradas no se leen.",
 		"\"{text}\" is not a value in {unit}. Examples: 330, 4k7, 4.7 k{unit}.": "\"{text}\" no es un valor en {unit}. Ejemplos: 330, 4k7, 4.7 k{unit}.",
 		"0: only by hand.": "0: solo a mano.",
 		"10 bits (0.25 °C, 188 ms)": "10 bits (0,25 °C, 188 ms)",
