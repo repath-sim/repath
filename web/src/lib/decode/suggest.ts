@@ -14,7 +14,7 @@ import type { DecodeSettings, Protocol, Role } from './settings';
 export interface Suggestion {
 	protocol: Protocol;
 	lines: Partial<Record<Role, string>>;
-	/** The pins, as they are printed: `SDA A4, SCL A5`. */
+	/** The pins, as they are printed: `SDA A4, SCL A5`, after the chip's name where there are several. */
 	pins: string;
 	/** Whether anything is wired to them. */
 	wired: boolean;
@@ -40,6 +40,11 @@ interface Found {
 export function suggest(instances: readonly Instance[], connectivity: Connectivity): Suggestion[] {
 	const out: Suggestion[] = [];
 	const seen = new Set<string>();
+	// Two boards print the same pins: which one is then part of the name.
+	const chips = instances.filter((instance) => {
+		const chip = chipOf(instance.kind);
+		return chip && mcuBlock(chip);
+	}).length;
 
 	const find = (instance: Instance, leg: string | undefined, role: Role, name: string): Found | null => {
 		if (leg === undefined) return null;
@@ -50,7 +55,7 @@ export function suggest(instances: readonly Instance[], connectivity: Connectivi
 		const wired = connectivity.nets[net].pins.some((ref) => ref.instance.id !== instance.id);
 		return { role, name, net, wired };
 	};
-	const add = (protocol: Protocol, found: Array<Found | null>, instance: Instance, legs: Array<string | undefined>) => {
+	const add = (protocol: Protocol, found: Array<Found | null>, instance: Instance, legs: Array<string | undefined>, board = '') => {
 		const lines: Suggestion['lines'] = {};
 		const names: string[] = [];
 		found.forEach((line, k) => {
@@ -61,7 +66,7 @@ export function suggest(instances: readonly Instance[], connectivity: Connectivi
 		const key = `${protocol}:${found.slice(0, 2).map((line) => line?.net ?? '').join()}`;
 		if (names.length === 0 || seen.has(key)) return;
 		seen.add(key);
-		out.push({ protocol, lines, pins: names.join(', '), wired: found.some((line) => line?.wired) });
+		out.push({ protocol, lines, pins: `${board}${names.join(', ')}`, wired: found.some((line) => line?.wired) });
 	};
 
 	for (const instance of instances) {
@@ -69,6 +74,7 @@ export function suggest(instances: readonly Instance[], connectivity: Connectivi
 		const block = chip && mcuBlock(chip);
 		if (chip && block) {
 			const facts = mcuFacts(chip);
+			const board = chips > 1 ? `${instance.name} ` : '';
 			const spi = SPI[mcuModel(chip)];
 			const leg = (port: string) => mcuLeg(chip, block, port);
 			const line = (port: string, role: Role) => find(instance, leg(port), role, mcuPin(chip, port));
@@ -78,19 +84,19 @@ export function suggest(instances: readonly Instance[], connectivity: Connectivi
 			};
 
 			const i2c = [line(facts.sda, 'sda'), line(facts.scl, 'scl')];
-			if (i2c.every((l) => l?.wired)) add('i2c', i2c, instance, [leg(facts.sda), leg(facts.scl)]);
+			if (i2c.every((l) => l?.wired)) add('i2c', i2c, instance, [leg(facts.sda), leg(facts.scl)], board);
 
 			if (spi) {
 				const bus = [line(spi.sck, 'sck'), line(spi.mosi, 'mosi'), wiredOnly(spi.miso, 'miso'), facts.ss ? wiredOnly(facts.ss, 'cs') : null];
 				// A clock and data out: one of them wired is a LED on pin 13.
 				if (bus[0]?.wired && bus[1]?.wired) {
-					add('spi', bus, instance, [leg(spi.sck), leg(spi.mosi), leg(spi.miso), facts.ss ? leg(facts.ss) : undefined]);
+					add('spi', bus, instance, [leg(spi.sck), leg(spi.mosi), leg(spi.miso), facts.ss ? leg(facts.ss) : undefined], board);
 				}
 			}
 
 			const port = facts.serial[0];
 			// TX always: a sketch prints to it with nothing wired there.
-			if (port) add('uart', [line(port.tx, 'tx'), wiredOnly(port.rx, 'rx')], instance, [leg(port.tx), leg(port.rx)]);
+			if (port) add('uart', [line(port.tx, 'tx'), wiredOnly(port.rx, 'rx')], instance, [leg(port.tx), leg(port.rx)], board);
 		} else if (instance.kind === MATRIX_KIND) {
 			// A module's own names: a sketch may clock it from any pins at all.
 			const bus = [

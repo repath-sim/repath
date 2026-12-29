@@ -31,11 +31,21 @@
 //! - STOP: SDA is pulled low, SCL let go at a quarter and SDA at three
 //!   quarters.
 //!
-//! Not modelled: the slave modes (nothing could address this chip),
-//! arbitration, clock stretching (no device here stretches) and how long the
-//! lines take to rise.
+//! With another chip on the lines (`Bus::is_shared`) nothing is handed over
+//! whole. The master lets SDA go for the acknowledge and for the bits it reads
+//! and takes them off the line, and waits while SCL is held low; the modules on
+//! the bus and this unit as a slave (`twi_slave`) hear the edges and answer on
+//! the lines, [`ANSWERS_AFTER`] cycles behind them.
+//!
+//! Not modelled: arbitration and how long the lines take to rise.
 
+use super::twi_slave::{Raise, Set, Slave};
 use crate::i2c::Bus;
+use crate::i2c::wire::Listener;
+
+/// Cycles from an edge on the lines to the answer to it: the input's
+/// synchroniser and spike filter.
+pub const ANSWERS_AFTER: u64 = 4;
 
 /// TWCR's bits.
 pub const TWINT: u8 = 1 << 7;
@@ -125,6 +135,20 @@ pub struct Twi {
     /// The address that acknowledged the last SLA, until the next START or
     /// STOP lets it go.
     selected: Option<u8>,
+    /// SDA and SCL as last seen high or not, on a shared bus.
+    lines: (bool, bool),
+    /// SDA over the nine clocks of the byte under way, as sampled.
+    heard: u16,
+    /// Waiting for SCL, which somebody else holds low.
+    stalled: bool,
+    slave: Slave,
+    /// The modules of a shared bus, listening to it.
+    modules: Listener,
+    /// What the slave and the modules pull low, and the cycle a change of it
+    /// is due at, with what TWINT goes up for then.
+    answer: Lines,
+    answer_due: u64,
+    raise: Option<Raise>,
 }
 
 impl Twi {
@@ -144,6 +168,80 @@ impl Twi {
             low: Lines::default(),
             bus: Bus::default(),
             selected: None,
+            lines: (true, true),
+            heard: 0,
+            stalled: false,
+            slave: Slave::default(),
+            modules: Listener::default(),
+            answer: Lines::default(),
+            answer_due: u64::MAX,
+            raise: None,
+        }
+    }
+
+    /// Whether the edges on a shared bus matter to it.
+    pub fn hears(&self) -> bool {
+        self.bus.is_shared() && (self.enabled() || !self.bus.targets.is_empty())
+    }
+
+    /// Whether what TWINT is up for came from another chip's master.
+    pub fn addressed_interrupt(&self) -> bool {
+        self.interrupt() && (0x60..=0xC8).contains(&self.status)
+    }
+
+    /// SDA and SCL of a shared bus are high or not from cycle `at`, `time`
+    /// seconds into the run. `address` and `mask` are TWAR and TWAMR.
+    pub fn see(&mut self, sda: bool, scl: bool, address: u8, mask: u8, at: u64, time: f64) {
+        if !self.bus.is_shared() {
+            return;
+        }
+        self.lines = (sda, scl);
+        if self.stalled && scl {
+            self.go_on(at);
+        }
+        if !self.bus.targets.is_empty() {
+            // What goes unanswered is the master's to notice.
+            self.modules.lines(scl, sda, &mut self.bus, time);
+        }
+        // Its own master's edges are not heard as another's.
+        if !self.enabled() || self.phase != Phase::Idle || self.action.is_some() {
+            self.slave.overhear(sda, scl);
+        } else {
+            let acknowledge = self.control & TWEA != 0;
+            let set = Set { address, mask, acknowledge };
+            self.raise = self.slave.lines(sda, scl, set).or(self.raise);
+        }
+        if self.answering() != self.answer || self.raise.is_some() {
+            self.answer_due = self.answer_due.min(at + ANSWERS_AFTER);
+        }
+    }
+
+    /// What the slave and the modules want pulled.
+    fn answering(&self) -> Lines {
+        pulled(self.slave.pulls_sda || self.modules.pulls(), self.slave.pulls_scl)
+    }
+
+    fn answer_now(&mut self) {
+        self.answer = self.answering();
+        self.answer_due = u64::MAX;
+        if let Some(raise) = self.raise.take() {
+            self.status = raise.status;
+            if let Some(data) = raise.data {
+                self.data = data;
+            }
+            self.control |= TWINT;
+        }
+    }
+
+    /// SCL was let go of at last, at `now`: the action goes on a quarter of a
+    /// period later, everything after that much behind.
+    fn go_on(&mut self, now: u64) {
+        self.stalled = false;
+        let Some((next, _)) = self.next_change() else { return };
+        let late = (now + self.period / 4).saturating_sub(next);
+        self.began += late;
+        if let Some((_, done)) = self.action.as_mut() {
+            *done += late;
         }
     }
 
@@ -167,23 +265,33 @@ impl Twi {
     }
 
     pub fn next_event(&self) -> u64 {
-        let Some((_, done)) = self.action else { return u64::MAX };
-        self.next_change().map_or(done, |(at, _)| at.min(done))
+        let master = match self.action {
+            Some((_, done)) if !self.stalled => {
+                self.next_change().map_or(done, |(at, _)| at.min(done))
+            }
+            _ => u64::MAX,
+        };
+        master.min(self.answer_due)
     }
 
     pub fn enabled(&self) -> bool {
         self.control & TWEN != 0
     }
 
-    /// Whether SDA and SCL show the transfers.
+    /// Whether SDA and SCL show the transfers: a shared bus has nothing else.
     pub fn drawn(&self) -> bool {
-        self.drawn
+        self.drawn || self.bus.is_shared()
     }
 
     /// Show the transfers on SDA and SCL from cycle `now` on, or stop. Nothing
     /// else changes: what the program sees and what the devices get is the same.
     pub fn draw(&mut self, on: bool, now: u64) {
+        let was = self.drawn();
         self.drawn = on;
+        // On a shared bus they were on the lines already, and still are.
+        if was && self.bus.is_shared() {
+            return;
+        }
         let Some((action, _)) = self.action else { return };
         self.change = 0;
         while let Some((at, low)) = self.change_of(action, self.change)
@@ -194,13 +302,14 @@ impl Twi {
         }
     }
 
-    /// What the bus pulls low right now; nothing while it is not drawn.
+    /// What the chip pulls low right now, for its master only while drawn.
     pub fn low(&self) -> Lines {
-        if self.drawn { self.low } else { Lines::default() }
+        let master = if self.drawn() { self.low } else { Lines::default() };
+        pulled(master.sda || self.answer.sda, master.scl || self.answer.scl)
     }
 
     fn next_change(&self) -> Option<(u64, Lines)> {
-        let (action, _) = self.action.filter(|_| self.drawn)?;
+        let (action, _) = self.action.filter(|_| self.drawn())?;
         let (at, low) = self.change_of(action, self.change)?;
         Some((self.began + at, low))
     }
@@ -208,8 +317,11 @@ impl Twi {
     /// Whether SDA is low in bit `k` of a byte, the ninth being its acknowledge.
     fn sda_low(&self, k: u64) -> bool {
         let zero = |byte: u8| byte >> (7 - k) & 1 == 0;
+        // On a shared bus whoever answers does it itself.
+        let shared = self.bus.is_shared();
         match (self.phase, k) {
             (Phase::Receive, 8) => self.control & TWEA != 0,
+            (Phase::Receive, _) | (_, 8) if shared => false,
             // Reading a device changes nothing and takes no time.
             (Phase::Receive, _) => zero(self.selected.map_or(0xFF, |a| self.bus.read(a, 0.0))),
             (Phase::Address, 8) => self.bus.answers(self.data >> 1),
@@ -289,6 +401,11 @@ impl Twi {
         self.control = (v & !(TWINT | TWWC | 0x02)) | flags;
         if v & TWEN == 0 {
             // Switched off: whatever was going on is abandoned, bus and all.
+            self.slave.reset();
+            self.raise = None;
+            self.answer = pulled(self.modules.pulls(), false);
+            self.answer_due = u64::MAX;
+            self.stalled = false;
             self.control &= !TWSTO;
             self.phase = Phase::Idle;
             self.action = None;
@@ -298,6 +415,15 @@ impl Twi {
         }
         if v & TWINT == 0 {
             return;
+        }
+        if self.slave.holds() || self.slave.addressed() {
+            // TWSTO is how a slave gets itself off a bus gone wrong.
+            if v & TWSTO != 0 {
+                self.slave.reset();
+            } else {
+                self.slave.resume(self.data, v & TWEA != 0);
+            }
+            self.answer = self.answering();
         }
         let held = self.phase != Phase::Idle;
         if !held {
@@ -327,6 +453,8 @@ impl Twi {
         self.action = Some((action, at + bits * self.period));
         self.began = at;
         self.change = 0;
+        self.heard = 0;
+        self.stalled = false;
     }
 
     /// Now is [`Self::next_event`], `time` seconds into the run: a change on
@@ -334,10 +462,26 @@ impl Twi {
     /// nobody answered.
     pub fn event(&mut self, time: f64) -> bool {
         let now = self.next_event();
+        if self.answer_due <= now {
+            self.answer_now();
+            return false;
+        }
         let Some((action, done)) = self.action else { return false };
         if let Some((at, low)) = self.next_change()
             && at <= now
         {
+            // Every change made with SCL let go needs it to be high.
+            if self.bus.is_shared() && !self.low.scl {
+                let (sda, scl) = self.lines;
+                if !scl {
+                    self.stalled = true;
+                    return false;
+                }
+                // The end of a clock pulse is where its bit is taken.
+                if action == Action::Byte && self.change % 3 == 2 {
+                    self.heard = self.heard << 1 | u16::from(sda);
+                }
+            }
             self.low = low;
             self.change += 1;
         }
@@ -352,6 +496,9 @@ impl Twi {
             Action::Stop => pulled(false, false),
         };
         let mut unanswered = false;
+        let shared = self.bus.is_shared();
+        // On a shared bus, what the nine clocks read.
+        let (byte, acknowledged) = ((self.heard >> 1) as u8, self.heard & 1 == 0);
         self.status = match action {
             Action::Start { repeated, .. } => {
                 self.control &= !TWSTO;
@@ -373,9 +520,9 @@ impl Twi {
                 Phase::Address => {
                     let address = self.data >> 1;
                     let read = self.data & 1 != 0;
-                    let ack = self.bus.answers(address);
+                    let ack = if shared { acknowledged } else { self.bus.answers(address) };
                     self.selected = ack.then_some(address);
-                    if ack {
+                    if ack && !shared {
                         self.bus.start(address);
                     }
                     unanswered = !ack;
@@ -387,6 +534,13 @@ impl Twi {
                         (true, false) => SLA_R_NACK,
                     }
                 }
+                Phase::Transmit if shared => {
+                    if acknowledged {
+                        DATA_ACK
+                    } else {
+                        DATA_NACK
+                    }
+                }
                 Phase::Transmit => match self.selected {
                     Some(address) if self.bus.write(address, self.data, time) => DATA_ACK,
                     _ => DATA_NACK,
@@ -395,6 +549,7 @@ impl Twi {
                 // make every bit a one.
                 Phase::Receive => {
                     self.data = match self.selected {
+                        _ if shared => byte,
                         Some(address) => self.bus.read(address, time),
                         None => 0xFF,
                     };
