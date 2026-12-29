@@ -1546,7 +1546,7 @@
 		"The sketch changed since the last compile.": "El sketch cambió desde la última compilación.",
 		"The solver did not converge at {where}. Look for a part value far out of range, or feedback with no resistance.": "El cálculo no converge en {where}. Busque un valor muy fuera de rango o una realimentación sin resistencia.",
 		"The solver did not converge. Look for a part value far out of range, or feedback with no resistance.": "El cálculo no converge. Busque un valor muy fuera de rango o una realimentación sin resistencia.",
-		"The solver is slower than the selected speed": "El cálculo es más lento que la velocidad elegida",
+		"The run is slower than the selected speed": "La simulación va más lenta que la velocidad elegida",
 		"The step cannot be zero.": "El paso no puede ser cero.",
 		"The sweep also has {names} as a source. The plot shows the sum.": "El barrido también tiene {names} como fuente. El gráfico muestra la suma.",
 		"The time step became too small at {where}: the solver did not converge.": "El paso de tiempo llegó a ser demasiado pequeño en {where}: el cálculo no converge.",

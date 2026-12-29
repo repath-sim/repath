@@ -17,6 +17,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — An LED dimmed by PWM looks dimmed
+
+An LED on an `analogWrite` pin showed fully lit or dark, by the instant at which
+a frame ended. A dimmer did not dim, and on a slow device the LED could stay dark
+for many seconds. It now shows its mean over the frame.
+
+### 29 December 2026 — The last drawing you open is the one that stays
+
+A link followed while a file waits for its parts is no longer replaced by the
+file. An embed that cannot get the code of a part now has a "Try again" button.
+
 ### 29 December 2026 — Changes while a breadboard is made
 
 A signal that you plot while "Make a breadboard" runs now stays on the board.
@@ -49,7 +60,8 @@ breadboard, at the brightness the program sets.
 ### 29 December 2026 — The speed of a run counts slow frames
 
 The percentage of a run that falls behind now counts the time that a page too
-slow to draw lets go, below 20 frames a second. It showed 100% there.
+slow to draw lets go, below 20 frames a second. It showed 100% there. The
+percentage now shows on a phone too, under the clock.
 ([#351](https://github.com/repath-sim/repath/pull/351))
 
 ### 29 December 2026 — Making a breadboard can be cancelled

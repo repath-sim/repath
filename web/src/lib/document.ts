@@ -92,10 +92,14 @@ export function openFromFile(app: App): void {
 
 /** Open a saved circuit's text, with the sheet held while the code of its parts comes. */
 async function openText(app: App, text: string): Promise<void> {
+	const latest = app.ask();
 	const release = app.hold();
 	try {
 		await loadBoards(text);
+		// A link followed meanwhile is what the person wants now.
+		if (!latest()) return;
 	} catch (cause) {
+		if (!latest()) return;
 		const notice = t('Could not open the file. {reason}', {
 			reason: cause instanceof Error ? cause.message : String(cause)
 		});

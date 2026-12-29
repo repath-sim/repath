@@ -1060,6 +1060,16 @@ class AppState {
 		return this.playing && this.acquiring !== null && this.analysis === 'transient';
 	}
 
+	#asked = 0;
+	/**
+	 * For a drawing that takes a while to come, a file's or a link's: what this
+	 * returns says whether nothing was asked for since, and it may still land.
+	 */
+	ask(): () => boolean {
+		const mine = ++this.#asked;
+		return () => mine === this.#asked;
+	}
+
 	/** How many drawings are on their way to the sheet. */
 	#arriving = $state(0);
 	/** Whether one is: what is drawn until it lands would be replaced by it, so nothing is. */
