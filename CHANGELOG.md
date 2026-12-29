@@ -20,10 +20,10 @@ then. Each group's date is the day its last entry reached `main`.
 ### 29 December 2026 — The keys of the infrared remote
 
 The names of the remote's keys can be read with the whole breadboard in view,
-flat and in 3D. In 3D the keys stand out of the case, and the one that is held
-goes down and lights up: before, nothing changed on it. The receiver's lens is
-told from its body, and a breadboard made from a schematic keeps the jumpers off
-it.
+flat and in 3D, and the schematic names all 21: nine had no name until one
+zoomed in. In 3D the keys stand out of the case, and the one that is held goes
+down and lights up: before, nothing changed on it. The receiver's lens is told
+from its body, and a breadboard made from a schematic keeps the jumpers off it.
 ([#354](https://github.com/repath-sim/repath/pull/354))
 
 ### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
