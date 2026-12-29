@@ -24,6 +24,7 @@ then. Each group's date is the day its last entry reached `main`.
 and the MCP server, and are saved as 4700. `"1,000"` is left as written and
 warned about, since it can mean a thousand or one. Also: Space with a part
 still on the pointer no longer starts a run under the move.
+([#288](https://github.com/repath-sim/repath/pull/288))
 
 ### 28 December 2026 — A damaged file says so
 
