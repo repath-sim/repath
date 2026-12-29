@@ -2858,15 +2858,20 @@ export const EXAMPLES: Example[] = [
 			build(
 				[
 					{ kind: 'ic:RaspberryPiPico', name: 'U1', x: 500, y: 320, params: { firmware: PICO_BLINK } },
-					{ kind: 'resistor', name: 'R1', x: 690, y: 480, rotation: 90, params: { resistance: 330 } },
-					{ kind: 'led', name: 'D1', x: 690, y: 540, rotation: 90, params: { colour: 'red' } },
-					{ kind: 'probe', name: 'GP15', x: 690, y: 450 }
+					{ kind: 'resistor', name: 'R1', x: 790, y: 480, params: { resistance: 330 } },
+					{ kind: 'led', name: 'D1', x: 880, y: 480, params: { colour: 'red' } },
+					{ kind: 'probe', name: 'GP15', x: 730, y: 480 }
 				],
 				[
 					// GP15, pin 20, through a resistor and an LED to GND, pin 18.
-					[690, 420, 690, 450],
-					[690, 570, 650, 570],
-					[650, 570, 650, 420]
+					[690, 420, 690, 480],
+					[690, 480, 730, 480],
+					[730, 480, 760, 480],
+					[820, 480, 850, 480],
+					[910, 480, 940, 480],
+					[940, 480, 940, 540],
+					[940, 540, 650, 540],
+					[650, 540, 650, 420]
 				]
 			)
 	},
