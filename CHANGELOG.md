@@ -23,7 +23,14 @@ Opening repath, or a page with a circuit embedded in it, now fetches about 20 kB
 less: what draws a breadboard comes when you open one. On a breadboard, the
 **I²C master** and the **SPI master** are now the USB adapters they stand for, with
 a light that is on while they send.
-([#277](https://github.com/repath-sim/repath/pull/277))
+([#280](https://github.com/repath-sim/repath/pull/280))
+
+### 28 December 2026 — No stray wires on a converted breadboard
+
+**Make a breadboard** from a bench supply, or another supply, and modules such as
+an LCD or a servo ran jumpers to rails that had nothing on them, and then
+reported them as mistakes. Those jumpers are gone.
+([#276](https://github.com/repath-sim/repath/pull/276))
 
 ### 28 December 2026 — Debug an ATtiny85 sketch by its lines
 
