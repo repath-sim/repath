@@ -26,7 +26,7 @@ gives the humidity, the temperature and the checksum. WS2812 pixels give each
 colour with its number, and the reset. A servo gives each pulse's width and
 angle. A time outside the data sheet is an error that says what was measured.
 The command line and the MCP server give the same text.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#342](https://github.com/repath-sim/repath/pull/342))
 
 ### 29 December 2026 — Two boards talk over I²C
 
