@@ -45,17 +45,10 @@ export function isScheduled(instance: Instance): boolean {
 }
 
 /**
- * When a press by hand lands: now, or `least` after a release that is still to
- * come or has only just been, so the contacts are open between the two.
+ * When an operation by hand lands. A run that has not moved yet is at zero, and
+ * an operation there is none at all: the run starts as the part is drawn.
  */
-export const pressAt = (now: number, released: number | undefined, least: number): number =>
-	Math.max(now, (released ?? -Infinity) + least);
-
-/**
- * When a release by hand lands: not before the button has been down for `least`.
- * A click can be over inside one frame, which is one instant of the run.
- */
-export const releaseAt = (now: number, pressed: number, least: number): number => Math.max(now, pressed + least);
+export const inRun = (at: number): number => Math.max(at, 1e-9);
 
 /**
  * Every instant the contacts change position, soonest first.
@@ -69,8 +62,7 @@ export const releaseAt = (now: number, pressed: number, least: number): number =
  * answer, so none of them can disagree about a switch that was both.
  */
 function operations(instance: Instance, flips: readonly number[] = []): number[] {
-	// A hand can be there before the run has moved: a press at zero is a press.
-	const times = flips.filter((t) => Number.isFinite(t) && t >= 0);
+	const times = flips.filter((t) => Number.isFinite(t) && t > 0);
 	if (isScheduled(instance)) {
 		const at = Math.max(num(instance, 'at', 1e-3), 0);
 		times.push(at);
@@ -219,8 +211,7 @@ function control(instance: Instance, moments: readonly number[]): Array<[number,
 	let level: number = rest;
 	const move = (t: number, to: number) => {
 		if (to === level) return;
-		const from = Math.max(t - edge, 0);
-		if (from > points[points.length - 1][0]) points.push([from, level]);
+		points.push([Math.max(t - edge, 0), level]);
 		points.push([Math.max(t, edge), to]);
 		level = to;
 	};

@@ -1,6 +1,6 @@
 /** A hand on the 3D board's push-button: each press and release handed to the run as it comes. */
 
-import { contactControlFrom, keptOperations, pressAt, releaseAt } from '$lib/schematic/contacts';
+import { contactControlFrom, inRun, keptOperations } from '$lib/schematic/contacts';
 import type { Instance } from '$lib/schematic/model';
 
 interface Run {
@@ -19,8 +19,8 @@ export function handOn(button: Instance, run: Run, least: number) {
 		},
 		move(down: boolean): void {
 			if ((flips.length % 2 === 1) === down) return;
-			const last = flips[flips.length - 1];
-			const at = down ? pressAt(run.time, last, least) : releaseAt(run.time, last, least);
+			// A click can be over inside one frame, which is one instant of the run.
+			const at = inRun(Math.max(run.time, (flips[flips.length - 1] ?? -Infinity) + least));
 			flips = keptOperations(button, [...flips, at], run.capture.earliest);
 			run.setWaveform(`${button.name}__actuator`, { type: 'pwl', points: contactControlFrom(button, flips, run.time) });
 		}

@@ -207,7 +207,10 @@ export class PageRun {
 			this.wanted = acquisition.time;
 			this.again = acquisition.time + PAUSE;
 		} else if (this.again === null) {
-			this.close();
+			// Let go only just now, C1 is still charged: closed again at once, the gate would see nothing.
+			const up = this.presses[this.presses.length - 1]?.up ?? -Infinity;
+			if (acquisition.time < up + PAUSE) this.again = up + PAUSE;
+			else this.close();
 		}
 		this.stir();
 		this.onChange();
