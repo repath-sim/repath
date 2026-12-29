@@ -218,6 +218,17 @@ export function registerModule(kind: string, module: Module): void {
 	MODULES[kind] = module;
 }
 
+/**
+ * The sizes a shape's file shares with its model in 3D, which must not import
+ * it: the models are one download, and would bring every shape with them. A
+ * file adds its own as it comes, so read them only for a part that is in.
+ */
+export const SHAPES = {} as typeof import('./sensors') &
+	typeof import('./shapes/adapters') &
+	typeof import('./shapes/instruments') &
+	typeof import('./shapes/kit') &
+	typeof import('./shapes/screens');
+
 /** Looks that are no kind of their own, as a DHT11 or a supply with two channels, and the pixel shapes made so far. */
 const looks = new Map<string, Module>();
 
