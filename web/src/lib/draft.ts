@@ -35,6 +35,7 @@ export interface DraftRecord {
 
 export interface DraftStore {
 	all(): Promise<DraftRecord[]>;
+	/** Writes land in the order they are asked for. */
 	put(record: DraftRecord): Promise<void>;
 	remove(id: string): Promise<void>;
 }
@@ -89,6 +90,9 @@ export async function openDraftStore(): Promise<DraftStore | null> {
 		async put(record) {
 			const tx = db.transaction(STORE, 'readwrite', { durability: 'strict' });
 			tx.objectStore(STORE).put(record);
+			// Committed now, not when the put is heard to have succeeded: a page that
+			// is closing or reloading does not live to hear it, and the write is lost.
+			tx.commit?.();
 			await done(tx);
 		},
 		async remove(id) {
@@ -294,14 +298,15 @@ export class Autosaver {
 			doc: text
 		};
 		this.current.edited = record.edited;
-		// One write at a time, in order, so an older state can never land last.
-		this.writing = this.writing.then(() =>
-			this.store.put(record).catch((cause) => {
-				if (this.failed) return;
-				this.failed = true;
-				this.options.onError?.(cause);
-			})
-		);
+		// Asked for now, not after the write before it: a page that is leaving has
+		// no after. The store keeps writes in the order they are asked for, so an
+		// older state never lands last.
+		const put = this.store.put(record).catch((cause) => {
+			if (this.failed) return;
+			this.failed = true;
+			this.options.onError?.(cause);
+		});
+		this.writing = Promise.all([this.writing, put]).then(() => {});
 		return this.writing;
 	}
 
