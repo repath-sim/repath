@@ -33,6 +33,7 @@ const TABLES = {
 	'lib/parts/library.ts': { say: ['label'] },
 	'lib/parts/info.ts': { say: ['description'] },
 	'lib/schematic/model.ts': { say: ['label', 'description'], beside: ['group', 'key', 'value'] },
+	'lib/schematic/chip-list.ts': { say: ['description'] },
 	'lib/schematic/chips.ts': { say: ['label', 'description', 'caveat'] },
 	'lib/schematic/chips-analog.ts': { say: ['label', 'description', 'caveat'] },
 	'lib/schematic/chips-mcu.ts': { say: ['label', 'description', 'caveat'] },

@@ -439,6 +439,14 @@ pub struct DiodeModel {
     /// parts out of action in circuits that never asked for the behaviour.
     #[serde(default)]
     pub rated: Option<f64>,
+    /// Seconds of heat a rated part holds, as one thermal mass: under a load far
+    /// over its rating it lasts about this long divided by the load.
+    ///
+    /// `None` heats it as an LED (`LED_HEATING`), whose die goes within
+    /// microseconds of a large current. That is wrong for a part that is not a
+    /// die, such as a capacitor's fault, which rides out a spike.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heating_time: Option<f64>,
     /// Activation energy of the saturation current, eV. SPICE's `EG`.
     ///
     /// Silicon's bandgap for a silicon diode. What it sets is how the forward
@@ -472,6 +480,7 @@ impl Default for DiodeModel {
             temp: TNOM,
             tnom: TNOM,
             rated: None,
+            heating_time: None,
             eg: BANDGAP,
             kf: 0.0,
             af: 1.0,
@@ -622,6 +631,14 @@ impl DiodeModel {
     /// A zener with the given breakdown voltage.
     pub fn zener(bv: f64) -> Self {
         Self { bv: Some(bv.abs()), ..Self::default() }
+    }
+
+    /// How it heats against its rating.
+    fn heating(&self) -> ThermalModel {
+        match self.heating_time {
+            Some(time) if time > 0.0 => ThermalModel { share: 1.0, fast: time, slow: time },
+            _ => LED_HEATING,
+        }
     }
 
     fn with_rating(mut self, rated: f64) -> Self {
@@ -1029,7 +1046,7 @@ impl Element for Diode {
             // The forward voltage hardly moves, so the power is the current: the
             // load is the mean current over the step against the rated one.
             let load = (self.i_accepted.max(0.0) + current.max(0.0)) / 2.0 / rated;
-            self.heat.advance(&LED_HEATING, load, ctx.dt);
+            self.heat.advance(&self.model.heating(), load, ctx.dt);
             if self.heat.level() >= 1.0 {
                 self.blown_at = Some(ctx.time);
             }
@@ -1085,7 +1102,7 @@ impl Element for Diode {
         let failing = match (self.blown_at, self.model.rated) {
             (Some(at), _) if ctx.time <= at => FAILURE_STEP,
             (None, Some(rated)) if rated > 0.0 => {
-                self.heat.max_step(&LED_HEATING, self.i_accepted.max(0.0) / rated)
+                self.heat.max_step(&self.model.heating(), self.i_accepted.max(0.0) / rated)
             }
             _ => f64::INFINITY,
         };

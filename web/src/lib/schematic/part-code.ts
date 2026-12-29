@@ -4,7 +4,7 @@
  * Every kind added to the compiler's own switch is more for every embed to
  * fetch, whether or not its circuit has one. A new part keeps that code in a
  * module of its family under `families/`, which registers it here: the editor
- * and the command line import them all (`every-board.ts`), an embed only those
+ * and the command line import them all (`editor-parts.ts`), an embed only those
  * its circuit names (`board-loader.ts`). Its definition stays in `model.ts`,
  * which the palette, the search, the links and the undo read.
  */
