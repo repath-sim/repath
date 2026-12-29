@@ -18,6 +18,12 @@
 	 */
 	const SHOWN = 6;
 	const warnings = $derived(app.warnings);
+	/** A frequency sweep or a noise analysis taken with some of the logic unread. */
+	const logicUnread = $derived(
+		app.analysis === 'frequency'
+			? !!app.acResult?.logicUnread
+			: app.analysis === 'noise' && !!app.noiseResult?.traces.some((trace) => trace.run.logicUnread)
+	);
 	/**
 	 * What is wrong on the breadboard, in its strips and holes. Each is marked
 	 * on the board; hovering one here marks it in the accent, as hovering a
@@ -186,6 +192,13 @@
 				<li class="text-muted">{t('+{count} more', { count: mistakes.length - SHOWN })}</li>
 			{/if}
 		</ul>
+	</section>
+{/if}
+
+{#if logicUnread}
+	<section class="flex gap-1.5 rounded-md border border-warn/30 bg-warn/5 p-2 text-2xs leading-snug text-strong">
+		<Info class="size-3.5 shrink-0 text-warn" />
+		<p class="m-0">{t('Some logic has no rest state. Its inputs are not read.')}</p>
 	</section>
 {/if}
 
