@@ -42,7 +42,7 @@ export const LimitShape = z.strictObject({
 		.enum(Object.keys(MEASURES) as [Measure, ...Measure[]])
 		.optional()
 		.describe('Left out: the level at time at, else over the run. duty, overshoot, on_fraction are parts of 1. corner_hz: one corner from min to max is enough'),
-	at: Value.optional().describe('One time, frequency or source value, for a level, gain_db, phase_deg or density'),
+	at: Value.optional().describe('For a level, gain_db, phase_deg or density'),
 	min: Value.optional(),
 	max: Value.optional(),
 	is: z.enum(['low', 'high']).optional().describe('For a logic signal')
