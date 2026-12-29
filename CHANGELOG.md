@@ -23,6 +23,7 @@ A board as an I²C slave stopped answering when SDA and SCL had resistors to 5 V
 the ones on an OLED module included: the master read 255 and the slave got
 nothing. It now moves its data bit before it lets the clock go, as the chip does.
 A master that waits for a clock that stays low now says so.
+([#364](https://github.com/repath-sim/repath/pull/364))
 
 ### 29 December 2026 — The Raspberry Pi Pico
 
