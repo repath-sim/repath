@@ -17,6 +17,21 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The 3D board on a phone
+
+**The 3D board no longer flashes.** When the view changed size, one frame was
+shown with nothing in it. On a phone that was each time the note about the
+speed of a run came or went, and each time the browser's bar slid in or out.
+Now the board is drawn in the same frame, and the note leaves the view its
+size.
+([#366](https://github.com/repath-sim/repath/pull/366))
+
+**A probe's flag goes through nothing.** In 3D the flag with a probe's name
+could stand inside an LED or across a jumper. It now stands to the left or the
+right, further up, or in front of the wires, where it touches nothing and its
+name can be read: ten probes on ten pins side by side too.
+([#366](https://github.com/repath-sim/repath/pull/366))
+
 ### 29 December 2026 — The Raspberry Pi Pico
 
 **A Pico runs your own UF2.** Put one in a circuit, open the file the Pico SDK

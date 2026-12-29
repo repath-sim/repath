@@ -118,8 +118,9 @@
 		</Button>
 
 		<!-- Running, the clock is the one number on the panel that is moving. -->
-		<!-- On a phone the speed goes under the clock, and wraps to its width, so it moves no button. -->
-		<span class="flex items-center gap-1.5 narrow:flex-col narrow:items-end narrow:gap-0.5 narrow:leading-none">
+		<!-- On a phone the speed goes under the clock, and wraps to its width, so it moves no button.
+		     No taller than the buttons: it comes and goes in a run, and the board over it would change size each time. -->
+		<span class="flex items-center gap-1.5 narrow:h-6.5 narrow:flex-col narrow:items-end narrow:justify-center narrow:gap-0 narrow:leading-none">
 			<span class="min-w-[4.5rem] text-end font-mono {app.playing ? 'text-fg' : 'text-muted'}">
 				{formatWithUnit(app.playbackTime, 's', 3)}
 			</span>
