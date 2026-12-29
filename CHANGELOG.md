@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A sweep says when a sample did not run
+
+**The band no longer hides what it left out.** A tolerance sweep dropped each
+sample that failed and said nothing, so a band of 25 samples could hold none:
+a large circuit lost every one to a full memory. Samples now run a piece at a
+time, and the sweep says how many ran and why the first did not. It draws no
+band from one sample. The worst case does the same with its runs.
+([#336](https://github.com/repath-sim/repath/pull/336))
+
 ### 29 December 2026 — Two boards talk over I²C
 
 **`Wire.begin(address)` now answers.** Wire two boards SDA to SDA and SCL to SCL:
@@ -35,6 +44,12 @@ stands far enough off for its lower edge to be seen. A large capacitor no longer
 lies on a resistor beside it when there are free holes. In 3D the LEDs of the
 1088AS matrix light; before, only the flat view showed them.
 ([#338](https://github.com/repath-sim/repath/pull/338))
+
+### 29 December 2026 — Whole names on the packages in 3D
+
+The name printed on a chip, a regulator or a bridge rectifier had its top edge
+cut off, and a thin line of another name under it. It is whole again.
+([#339](https://github.com/repath-sim/repath/pull/339))
 
 ### 29 December 2026 — Gas, water and touch sensors
 
