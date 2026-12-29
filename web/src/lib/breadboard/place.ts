@@ -298,6 +298,8 @@ const HANDLED: ReadonlySet<string> = new Set(['switch', 'tilt', 'spdt', 'toggle'
 /** What going over a body costs a jumper, and over a handled one. */
 const OVER = 60;
 const OVER_HANDLED = 240;
+/** A jumper or a lead over or under a body, or two bodies that touch. */
+const OVER_BODY = 40;
 /** And passing closer to a handled one than this, which no jumper has to. */
 const CLOSE = PITCH * 0.9;
 const NEAR_HANDLED = 40;
@@ -873,15 +875,18 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 				if (gap < (loose ? SPACE : PITCH) && level > -PITCH / 2) {
 					if (gap < PITCH) {
 						if (clash(body, other.body)) return null;
+						// Legs give a little, but there is mostly room not to need it.
+						if (clash(body, other.body, 0)) cost += OVER_BODY;
 						cost += gap < PITCH / 2 ? 10 : 4;
 					}
 					// Each column short of the room asked for costs more than one column further along.
 					if (loose) cost += (3 * (SPACE - Math.max(0, gap))) / PITCH;
 				}
 			}
+			for (const lead of state.leads) if (pathOver(lead, body)) cost += OVER_BODY;
 			const handled = HANDLED.has(item.part.kind);
 			for (const wire of state.wires) {
-				if (pathOver(wire.path, body)) cost += handled ? OVER_HANDLED - 2 * OVER : 40;
+				if (pathOver(wire.path, body)) cost += handled ? OVER_HANDLED - 2 * OVER : OVER_BODY;
 				else if (handled && pathOver(wire.path, body, -CLOSE)) cost += NEAR_HANDLED;
 			}
 		}
@@ -892,7 +897,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 			const leads: [Point, Point] = [point(spots[0]), point(spots[1])];
 			if (state.legs.some((leg) => within(leg, leads))) return null;
 			for (const key of state.used) if (within(point(lattice.byKey.get(key)!), leads)) cost += 40;
-			for (const other of state.bodies) if (pathOver(leads, other.body)) cost += other.handled ? OVER_HANDLED - 2 * OVER : 40;
+			for (const other of state.bodies) if (pathOver(leads, other.body)) cost += other.handled ? OVER_HANDLED - 2 * OVER : OVER_BODY;
 			cost += 2 * pathMeetings(leads, state.wires);
 		}
 		// Every net must keep a hole to be reached by.
@@ -922,8 +927,10 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		const used = state.frontier.reduce((highest, col, board) => (col >= start ? board : highest), 0);
 		const last = (board: number) =>
 			board > used + (anywhere ? 1 : 0) ? 0 : anywhere ? COLUMNS : Math.min(COLUMNS, state.frontier[board] + 9);
-		// The cheapest by the legs alone, then each of those looked at in full.
-		const KEEP = 40;
+		// The cheapest by the legs alone, then each of those looked at in full: the first few,
+		// and the rest only while the best of them has something over something else.
+		const FIRST = 40;
+		const KEEP = 400;
 		let kept: Choice[] = [];
 		let worst = Infinity;
 		const trim = () => {
@@ -940,13 +947,16 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		}
 		trim();
 		let best: Choice | null = null;
-		for (const choice of kept) {
+		let crowded = false;
+		for (const [i, choice] of kept.entries()) {
 			// What is still to add only raises the cost.
-			if (best && choice.cost >= best.cost) break;
+			if (best && (choice.cost >= best.cost || (i >= FIRST && !crowded))) break;
 			const cost = fullCost(item, choice.spots, choice.cost);
 			if (cost === null || (best && cost >= best.cost)) continue;
 			const total = cost + wiresFor(item, choice.spots);
-			if (!best || total < best.cost) best = { ...choice, cost: total };
+			if (best && total >= best.cost) continue;
+			best = { ...choice, cost: total };
+			crowded = cost - choice.cost >= OVER_BODY;
 		}
 		// All of the cheapest were refused for room: the rest may still fit.
 		return best ?? (anywhere ? firstThatFits(item) : null);
@@ -1124,8 +1134,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 
 		// Lanes: of those on one side, the leftmost socket goes furthest out, so that they nest.
 		const lanes = new Map<string, number>();
-		// Jumpers from the side of a module go under it, so there they share the lanes: one for all that are not over each other.
-		const shared = runs.some((run) => outside(run.socket, run.pin) !== null);
+		// Between the modules and the board there is room for a few only, so there one lane is for all that are not over each other.
 		const along: Array<Array<readonly [number, number]>> = [];
 		const freeLane = (a: number, b: number): number => {
 			const [left, right] = [Math.min(a, b) - PITCH / 2, Math.max(a, b) + PITCH / 2];
@@ -1136,7 +1145,8 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		};
 		for (const run of [...runs].sort((a, b) => b.from.x - a.from.x)) {
 			const out = outside(run.socket, run.pin);
-			const lane = shared && run.side === 'above' ? freeLane(out ?? run.from.x, point(run.to).x) : (lanes.get(run.side) ?? 0);
+			const straight = out === null && Math.abs(run.from.x - point(run.to).x) < PITCH;
+			const lane = run.side !== 'above' ? (lanes.get(run.side) ?? 0) : straight ? 0 : freeLane(out ?? run.from.x, point(run.to).x);
 			lanes.set(run.side, Math.max(lanes.get(run.side) ?? 0, lane + 1));
 			const path = socketPath(run.from, run.side, point(run.to), lane, out);
 			addJumper(run.socket.net, { on: run.socket.holder.id, hole: run.pin }, hole(run.to), path);
