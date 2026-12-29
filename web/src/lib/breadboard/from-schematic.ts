@@ -27,7 +27,7 @@
 import { later, listed, sentences } from '../i18n';
 import { unfoldBlocks } from '../schematic/blocks';
 import { negativeSupply, positiveSupply } from '../schematic/chip-kinds';
-import { PATTERN_KIND, SUPPLY_AMPS, SUPPLY_KIND, SUPPLY_LEGS, SUPPLY_VOLTS } from '../schematic/instruments';
+import { REFERENCE_LEADS, SUPPLY_AMPS, SUPPLY_KIND, SUPPLY_LEGS, SUPPLY_VOLTS } from '../schematic/instruments';
 import {
 	blockOf,
 	chipOf,
@@ -573,17 +573,17 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 	// A board's 0 V is an Arduino's GND, or else the minus of a battery, or of a source with no battery: there is no symbol to put it elsewhere.
 	const onZero = (part: Instance, pin: string) => nets.get(pinKey(part.id, pin)) === ZERO;
 	const cells = referenceSources(instances);
-	/** An instrument that drives the circuit and has a ground lead: its GND can be a board's 0 V. */
-	const drives = (part: Instance) => part.kind === 'generator' || part.kind === PATTERN_KIND;
+	/** The lead of an instrument that drives the circuit, which can be a board's 0 V. */
+	const leadOf = (part: Instance) => REFERENCE_LEADS.find(([kind]) => kind === part.kind)?.[1];
 	const grounded =
 		instances.some((part) => definitionFor(part).pins.some((pin) => pin.reference && onZero(part, pin.name))) ||
 		cells.some((part) => onZero(part, 'minus')) ||
-		(cells.length === 0 && instances.some((part) => drives(part) && onZero(part, 'GND')));
+		(cells.length === 0 && instances.some((part) => leadOf(part) !== undefined && onZero(part, leadOf(part)!)));
 	if (!grounded && cells.length > 0 && [...nets.values()].includes(ZERO)) {
 		changes.push(later('0 V is now at the minus of {name}.', { name: cells[0].name }));
 	}
 	// A drawing with a ground and no source: the board has nothing to be 0 V until one is added.
-	const referenced = cells.length > 0 || instances.some((part) => drives(part) || definitionFor(part).pins.some((pin) => pin.reference));
+	const referenced = cells.length > 0 || instances.some((part) => leadOf(part) !== undefined || definitionFor(part).pins.some((pin) => pin.reference));
 	if (!referenced && [...nets.values()].includes(ZERO)) changes.push(NO_SUPPLY);
 	return { instances, nets, pins, absorbed, supplies, renamed, changes, held, grounded };
 }

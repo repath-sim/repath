@@ -40,6 +40,8 @@ import {
 	supplySettings,
 	type MeterMode,
 	PATTERN_KIND,
+	TRACER_KIND,
+	TRACER_LEGS,
 	PATTERN_LEGS
 } from '../schematic/instruments';
 import {
@@ -176,6 +178,14 @@ export const PATTERN_CASE = {
 	middle: 0,
 	body: { x: -130, y: -152, w: 260, h: 304 },
 	plate: { x: -116, y: -138, w: 232, h: 264 }
+};
+/** The curve tracer: the same adapter, its three leads on a header. */
+export const TRACER_CASE = {
+	...MASTER_CASE,
+	// Three pins, so it is not half a pitch over either.
+	middle: 0,
+	body: { x: -100, y: -152, w: 200, h: 304 },
+	plate: { x: -86, y: -138, w: 172, h: 264 }
 };
 const master = (name: string, legs: readonly string[], shape = MASTER_CASE): Module => {
 	const { middle, body, round, plate, header, height, usb } = shape;
@@ -879,6 +889,7 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[I2C_MASTER_KIND]: master('I2C MASTER', I2C_MASTER_LEGS),
 	[SPI_MASTER_KIND]: master('SPI MASTER', SPI_MASTER_LEGS),
 	[PATTERN_KIND]: master('PATTERN', PATTERN_LEGS, PATTERN_CASE),
+	[TRACER_KIND]: master('TRACER', TRACER_LEGS, TRACER_CASE),
 	[MATRIX_KIND]: MATRIX,
 	[OLED_KIND]: OLED,
 	[SERVO_KIND]: SERVO,

@@ -11,6 +11,7 @@
 		SUPPLY_AMPS,
 		SUPPLY_KIND,
 		SUPPLY_VOLTS,
+		TRACER_KIND,
 		drivesSweep,
 		generatorEmf,
 		generatorSettings,
@@ -74,6 +75,10 @@
 	<!-- An editor of its own, fetched when one is looked at. -->
 	{#await import('./PatternPanel.svelte') then { default: PatternPanel }}
 		<PatternPanel {instance} />
+	{/await}
+{:else if instance.kind === TRACER_KIND}
+	{#await import('./TracerPanel.svelte') then { default: TracerPanel }}
+		<TracerPanel {instance} />
 	{/await}
 {:else if meter}
 	<div class="flex flex-col gap-1.5 rounded-md border border-border bg-canvas px-2 py-1.5">

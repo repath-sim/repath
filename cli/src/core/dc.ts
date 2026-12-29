@@ -4,7 +4,10 @@ import { sumTerms } from '$lib/current';
 import { dcSweepValues, sweepSources, sweptRail, type SweepSource } from '$lib/dc-sweep';
 import { runDcSweep } from '$lib/engine';
 import { valueAt } from '$lib/measure';
+import { TRACER_KIND } from '$lib/schematic/instruments';
+import type { Instance } from '$lib/schematic/model';
 import { withoutInitialConditions } from '$lib/schematic/netlist';
+import { traceCurves, tracerSettings } from '$lib/tracer';
 import type { Circuit } from './circuit';
 import { choices, refuse, Refusal, type Fault } from './faults';
 import { held, mustFit, type Held } from './limits';
@@ -31,12 +34,17 @@ export interface DcAnswer {
 	from: number;
 	to: number;
 	signals: Record<string, DcReading>;
+	/** A curve tracer's family: the current into C at six voltages from C to E, for each step of B. */
+	curves?: Array<{ step: number; unit: 'A' | 'V'; at: Array<{ v: number; i: number }> }>;
+	hfe?: number;
 }
 
 /** Walk a source of the circuit through a range. */
 export async function simulateDc(circuit: Circuit, asked: Asked): Promise<Held<DcAnswer>> {
 	mustCompile(circuit);
 	const { settings } = circuit;
+	const tracer = tracerOf(circuit, asked.dc_source);
+	if (tracer) return traced(circuit, asked, tracer);
 	const source = sourceOf(circuit, asked.dc_source);
 	const faults: Fault[] = [];
 	const start = quantity(asked, 'dc_start', source.unit, faults) ?? settings.dcStart;
@@ -91,6 +99,32 @@ export async function simulateDc(circuit: Circuit, asked: Asked): Promise<Held<D
 		{ analysis: 'dc', dc_source: source.name, input_unit: source.unit, from: start, to: stop, signals: readings },
 		wanted.limits
 	);
+}
+
+/** The curve tracer to trace: the one named, or the only one where there is no source to walk. */
+function tracerOf({ opened: { schematic }, compiled }: Circuit, named: string | undefined): Instance | null {
+	const tracers = schematic.instances.filter(({ kind }) => kind === TRACER_KIND);
+	if (named !== undefined) return tracers.find(({ name }) => name === named) ?? null;
+	return tracers.length === 1 && sweepSources(schematic, compiled.netlist).length === 0 ? tracers[0] : null;
+}
+
+async function traced(circuit: Circuit, asked: Asked, tracer: Instance): Promise<Held<DcAnswer>> {
+	if (asked.limits?.length || asked.worst_case) refuse({ code: 'not_here', at: 'limits', message: 'A curve tracer takes no limits.' });
+	const family = await traceCurves(circuit.compiled, tracer).catch((cause) => failed(circuit, cause));
+	if ('refused' in family) return refuse({ code: 'not_connected', at: `parts.${tracer.name}`, message: family.refused });
+	const unit = family.device === 'npn' || family.device === 'pnp' ? 'A' : 'V';
+	const { v } = family.curves[0];
+	const fifths = [0, 1, 2, 3, 4, 5].map((k) => (k * (v.length - 1)) / 5);
+	return {
+		analysis: 'dc',
+		dc_source: tracer.name,
+		input_unit: 'V',
+		from: 0,
+		to: tracerSettings(tracer.params).sign * tracerSettings(tracer.params).volts,
+		signals: {},
+		curves: family.curves.map((curve) => ({ step: round(curve.step), unit, at: fifths.map((k) => ({ v: round(curve.v[k]), i: round(curve.i[k]) })) })),
+		...(family.gain ? { hfe: round(family.gain.value) } : {})
+	};
 }
 
 /** The source to walk: the one named, the one the file sweeps, or the only one there is. */

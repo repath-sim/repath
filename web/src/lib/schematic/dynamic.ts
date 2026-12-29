@@ -82,7 +82,7 @@ import { currentLanguage } from '../i18n';
 import { supplyText, type InstrumentReading, type SupplyReading } from '../meter';
 import { drawInstrumentScreen } from './instrument-screen';
 import { onScreen } from './screen';
-import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, WATTMETER_KIND, WATTMETER_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, PATTERN_KIND, PATTERN_SCREEN } from './instruments';
+import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, WATTMETER_KIND, WATTMETER_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, PATTERN_KIND, PATTERN_SCREEN, TRACER_KIND, TRACER_SCREEN } from './instruments';
 import { RGB_ROWS } from './symbols';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
@@ -291,7 +291,8 @@ export const SCREENS: Readonly<Record<string, Rect>> = {
 	[SUPPLY_KIND]: SUPPLY_SCREEN,
 	[COUNTER_KIND]: COUNTER_SCREEN,
 	[WATTMETER_KIND]: WATTMETER_SCREEN,
-	[PATTERN_KIND]: PATTERN_SCREEN
+	[PATTERN_KIND]: PATTERN_SCREEN,
+	[TRACER_KIND]: TRACER_SCREEN
 };
 
 /** Another string whenever `drawFace` would paint another picture on a display, or null where it paints none. */
@@ -309,6 +310,10 @@ export function screenKey(view: FaceView, { kind, name, params }: Instance): str
 	}
 	if (kind === GENERATOR_KIND) return `${currentLanguage()}/${JSON.stringify(params)}`;
 	if (kind === PATTERN_KIND) return `${currentLanguage()}/${JSON.stringify(params)}`;
+	if (kind === TRACER_KIND) {
+		const reading = view.meters?.get(name);
+		return `${currentLanguage()}/${JSON.stringify(params)}/${reading?.mode === 'curves' ? reading.stamp : ''}`;
+	}
 	if (kind === COUNTER_KIND || kind === WATTMETER_KIND) {
 		const reading = view.meters?.get(name);
 		return `${currentLanguage()}/${JSON.stringify(params)}/${reading?.mode === 'readout' ? reading.text : ''}`;

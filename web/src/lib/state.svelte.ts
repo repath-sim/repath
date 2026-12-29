@@ -30,8 +30,8 @@ import { contactControlFrom, isHighAt, keptOperations } from './schematic/contac
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
-import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading } from './meter';
-import { drivesSweep, INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
+import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading, type ShownCurves } from './meter';
+import { drivesSweep, INSTRUMENT_KINDS, METER_KIND, TRACER_KIND } from './schematic/instruments';
 import { fetchParts, partsLoaded } from './part-loader.svelte';
 import { liveChanges, type RetuneAt } from './retune';
 import { valueAt } from './measure';
@@ -928,6 +928,12 @@ class AppState {
 	servoHistory = new Map<string, ServoFrame[]>();
 	/** What each multimeter and bench supply shows, by name: read at the instant playback is at. */
 	meterReadings = $state.raw<ReadonlyMap<string, InstrumentReading>>(new Map());
+	/** What each curve tracer last drew, by name: in a run or out of one. */
+	traces = $state.raw<ReadonlyMap<string, ShownCurves>>(new Map());
+	/** What every instrument's glass shows. */
+	readonly readings = $derived<ReadonlyMap<string, InstrumentReading>>(
+		this.traces.size > 0 ? new Map([...this.meterReadings, ...this.traces]) : this.meterReadings
+	);
 	/** When the meters were last read, so a running display holds each figure a moment. */
 	private metersReadAt = 0;
 	/** What the meters' dials have put in the circuit during the run. */
@@ -6595,6 +6601,7 @@ class AppState {
 				if (options.single) acquiring.startSingle(this.stopTime);
 				else acquiring.start();
 			}
+			void this.traceCurves();
 		} catch (cause) {
 			this.fail(
 				cause instanceof Error ? cause.message : String(cause),
@@ -6608,6 +6615,25 @@ class AppState {
 			this.running = false;
 		}
 	}
+
+	/** Trace the curves of every curve tracer on the drawing, as it is now. */
+	async traceCurves(): Promise<void> {
+		const tracers = this.schematic.instances.filter((instance) => instance.kind === TRACER_KIND);
+		const compiled = this.compiled;
+		if (tracers.length === 0) return;
+		const turn = ++this.traceTurn;
+		const { traceCurves } = await import('./tracer');
+		const traces = new Map<string, ShownCurves>();
+		for (const instance of tracers) {
+			const traced = await traceCurves(compiled, instance).catch((cause: unknown) => ({
+				refused: cause instanceof Error ? cause.message : String(cause)
+			}));
+			traces.set(instance.name, { mode: 'curves', stamp: turn, traced });
+		}
+		// A trace asked for since is of a newer circuit.
+		if (turn === this.traceTurn) this.traces = traces;
+	}
+	private traceTurn = 0;
 
 	/** Sweep one window and stop, the way a scope catches a single event. */
 	single(): void {
@@ -6950,6 +6976,8 @@ class AppState {
 		this.servoReads = new Map();
 		this.servoHistory = new Map();
 		this.meterReadings = new Map();
+		this.traces = new Map();
+		this.traceTurn += 1;
 		this.metersReadAt = 0;
 		this.dials = [];
 		this.held = null;

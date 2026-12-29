@@ -43,7 +43,12 @@ import {
 	METER_LEGS,
 	METER_MODES,
 	PATTERN_KIND,
-	PATTERN_LEGS
+	PATTERN_LEGS,
+	TRACER_BASE_AMPS,
+	TRACER_CURVES,
+	TRACER_KIND,
+	TRACER_LEGS,
+	TRACER_VOLTS
 } from './instruments';
 import { LOGIC_FAMILIES } from './logic';
 import {
@@ -2407,6 +2412,34 @@ export const CATALOG: ComponentDef[] = [
 					{ value: '200mA', label: 'Up to 200 mA' }
 				]
 			}
+		]
+	},
+	{
+		kind: TRACER_KIND,
+		box: { x: -40, y: -50, w: 80, h: 100 },
+		label: 'Curve tracer',
+		group: 'measure',
+		prefix: 'CT',
+		pins: TRACER_LEGS.map((leg, i) => analog(leg, (i - 1) * 20, 50)),
+		params: [
+			{
+				key: 'device',
+				label: 'Device',
+				unit: '',
+				default: 'npn',
+				choices: [
+					{ value: 'npn', label: 'NPN transistor' },
+					{ value: 'pnp', label: 'PNP transistor' },
+					{ value: 'nfet', label: 'N-channel FET' },
+					{ value: 'pfet', label: 'P-channel FET' },
+					{ value: 'diode', label: 'Diode' }
+				]
+			},
+			{ key: 'volts', label: 'Sweep to', unit: 'V', default: 10, min: 0.5, max: TRACER_VOLTS },
+			{ key: 'base_step', label: 'Base step', unit: 'A', default: 20e-6, min: 1e-7, max: TRACER_BASE_AMPS, visibleWhen: { key: 'device', values: ['npn', 'pnp'] } },
+			{ key: 'gate_start', label: 'First gate voltage', unit: 'V', default: 2, min: -10, max: 10, visibleWhen: { key: 'device', values: ['nfet', 'pfet'] } },
+			{ key: 'gate_step', label: 'Gate step', unit: 'V', default: 0.5, min: 0.05, max: 5, visibleWhen: { key: 'device', values: ['nfet', 'pfet'] } },
+			{ key: 'curves', label: 'Curves', unit: '', default: 5, plain: true, min: 1, max: TRACER_CURVES, visibleWhen: { key: 'device', values: ['npn', 'pnp', 'nfet', 'pfet'] } }
 		]
 	},
 	{

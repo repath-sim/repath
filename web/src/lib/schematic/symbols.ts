@@ -28,7 +28,7 @@ import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinF
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chip-kinds';
 import { chipIcon } from './chip-icon';
 import type { Rect } from '$lib/canvas';
-import { COUNTER_KIND, COUNTER_LEGS, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_LEGS, WATTMETER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels, PATTERN_KIND, PATTERN_LEGS, PATTERN_SCREEN } from './instruments';
+import { COUNTER_KIND, COUNTER_LEGS, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_LEGS, WATTMETER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels, PATTERN_KIND, PATTERN_LEGS, PATTERN_SCREEN, TRACER_KIND, TRACER_LEGS, TRACER_SCREEN } from './instruments';
 import {
 	LCD_KIND,
 	LCD2004_KIND,
@@ -1305,6 +1305,7 @@ export function symbolGeometry(
 	else if (kind === GENERATOR_KIND) geometry = generatorSymbol();
 	else if (kind === METER_KIND) geometry = meterSymbol();
 	else if (kind === PATTERN_KIND) geometry = patternSymbol();
+	else if (kind === TRACER_KIND) geometry = readoutSymbol(TRACER_SCREEN, TRACER_LEGS, TRACER_LEGS, -50);
 	else if (kind === COUNTER_KIND) geometry = readoutSymbol(COUNTER_SCREEN, COUNTER_LEGS, ['IN', 'GND'], -40);
 	else if (kind === WATTMETER_KIND) geometry = readoutSymbol(WATTMETER_SCREEN, WATTMETER_LEGS, ['V+', 'V−', 'A+', 'A−'], -50);
 	else if (kind === SUPPLY_KIND) geometry = supplySymbol(supplyChannels(params));

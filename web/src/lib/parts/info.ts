@@ -214,6 +214,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Eight digital lines and a clock that play the steps you set, to feed a chip under test',
 		keywords: ['pattern', 'pattern generator', 'digital', 'stimulus', 'word generator', 'sequence', 'test vector', 'instrument']
 	},
+	tracer: {
+		description: 'Draws the characteristic curves of the transistor or diode on its leads C, B and E',
+		keywords: ['curve tracer', 'iv curve', 'characteristic curves', 'transistor tester', 'hfe', 'beta', 'output curves', 'dca75', 'instrument']
+	},
 	i2c_master: {
 		description: 'Sends the I²C transfer you type and shows what comes back, with no program',
 		keywords: ['i2c', 'iic', 'twi', 'master', 'bus', 'debugger', 'aardvark', 'bus pirate', 'sda', 'scl', 'instrument']

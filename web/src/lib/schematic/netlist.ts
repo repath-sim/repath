@@ -28,7 +28,8 @@ import {
 	meterJack,
 	meterMode,
 	spareJack,
-	PATTERN_KIND
+	PATTERN_KIND,
+	TRACER_KIND
 } from './instruments';
 import { powered } from './powered';
 import { later, tr } from '../i18n';
@@ -917,6 +918,8 @@ function compileFresh(
 			// Nor is a matrix module's DOUT: it is there to chain the next
 			// module on, and the last one in a chain, or the only one, has it open.
 			if (instance.kind === MATRIX_KIND && pin.name === 'DOUT') continue;
+			// Nor a curve tracer's leads: a trace says which it lacks.
+			if (instance.kind === TRACER_KIND) continue;
 			// Nor a pattern generator's trigger, which warns itself where it waits for one,
 			// nor its ground lead: its lines are from 0 V with it or without.
 			if (instance.kind === PATTERN_KIND && (pin.name === 'TRG' || pin.name === 'GND')) continue;

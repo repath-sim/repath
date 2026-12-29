@@ -21,7 +21,8 @@ export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 	spi_master: () => import('./families/adapters'),
 	counter: () => import('./families/analyzers'),
 	wattmeter: () => import('./families/analyzers'),
-	pattern: () => import('./families/patterns')
+	pattern: () => import('./families/patterns'),
+	tracer: () => import('./families/tracer')
 };
 
 /** Load the code of parts that a drawing has and the page does not, yet. */

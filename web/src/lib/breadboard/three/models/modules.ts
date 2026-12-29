@@ -10,7 +10,7 @@ import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
 import { dht11Standing, lcdStanding, relayStanding } from './kits';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../../../schematic/adapter';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
-import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, PATTERN_KIND, SUPPLY_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
+import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, PATTERN_KIND, SUPPLY_KIND, TRACER_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
 import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, LCDS } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
@@ -19,7 +19,7 @@ import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schema
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
 import { PITCH } from '../../board';
 import { BOARD_COLOURS } from '../../colours';
-import { DHT_CASE_AT, MASTER_CASE, MOTOR_CASE, PATTERN_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, roundRect } from '../../modules';
+import { DHT_CASE_AT, MASTER_CASE, MOTOR_CASE, PATTERN_CASE, TRACER_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, roundRect } from '../../modules';
 import { SKIN, moved, slab, turned, type Piece, type PieceMaterial } from '../pieces';
 import { INKS } from '../inks';
 import { MM, PCB_TOP } from '../space';
@@ -179,6 +179,7 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[I2C_MASTER_KIND]: master(I2C_MASTER_KIND),
 	[SPI_MASTER_KIND]: master(SPI_MASTER_KIND),
 	[PATTERN_KIND]: master(PATTERN_KIND, PATTERN_CASE),
+	[TRACER_KIND]: master(TRACER_KIND, TRACER_CASE),
 	[OLED_KIND]: [
 		block('panel', OLED_PANEL, 0, 1.45 * MM, '#0d1014', 'gloss'),
 		screen('dots', onFace(oledFace, OLED_GLASS), 1.45 * MM, 1.5 * MM, '#07090c', 'gloss')

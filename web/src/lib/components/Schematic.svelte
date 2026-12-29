@@ -660,7 +660,7 @@
 					pixels: app.pixelHistory,
 					buzzers: app.buzzerTracks,
 					servos: app.servoHistory,
-					meters: app.meterReadings,
+					meters: app.readings,
 					ink: theme!.symbol,
 					// Two ways of being at no particular potential, drawn the same way:
 					// an analog node nothing holds, and a digital net nothing drives.

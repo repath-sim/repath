@@ -25,7 +25,7 @@ import { RGB_KIND, spareColour } from '../schematic/led';
 import { NO_PIN, footprintFor, legLabel, socketPrint, turnOf } from './footprints';
 import { LOWERED_GROUND, holeKey, type Breadboard, type CompiledBreadboard, type Jumper, type LegEnd } from './lower';
 import { circuitBoard, lookOf, moduleOf } from './modules';
-import { GENERATOR_KIND, SUPPLY_KIND, PATTERN_KIND } from '../schematic/instruments';
+import { GENERATOR_KIND, SUPPLY_KIND, PATTERN_KIND, TRACER_KIND } from '../schematic/instruments';
 import { needed, unlit } from './needed';
 import { bodiesOn, placeOf } from './room';
 
@@ -366,6 +366,8 @@ function powers(instance: Instance, pin: string): boolean {
 	if (instance.kind === 'battery' || instance.kind === SUPPLY_KIND || instance.kind === 'supply' || instance.kind === 'ground') return true;
 	// The pattern generator's ground lead makes the rail it is on 0 V.
 	if (instance.kind === PATTERN_KIND) return pin === 'GND';
+	// So does a curve tracer's E.
+	if (instance.kind === TRACER_KIND) return pin === 'E';
 	// A generator can feed a rail: that is what its output is for.
 	if (instance.kind === GENERATOR_KIND) return pin === 'OUT';
 	// On a carrier: a source, what comes out of a gate or an op-amp, and whatever is in a subcircuit.

@@ -20,8 +20,9 @@ import '$lib/schematic/chip-levels';
 // The counter's, the wattmeter's and the pattern generator's code, which the editor loads only for a drawing that has one.
 import '$lib/schematic/families/analyzers';
 import '$lib/schematic/families/patterns';
+import '$lib/schematic/families/tracer';
 import { chipOf, definitionFor, definitionOf, netNameOf, partChoice, presetOf, type Instance, type Schematic } from '$lib/schematic/model';
-import { GENERATOR_KIND, METER_KIND, PATTERN_KIND } from '$lib/schematic/instruments';
+import { GENERATOR_KIND, METER_KIND, REFERENCE_LEADS } from '$lib/schematic/instruments';
 import { placeSchematic } from '$lib/schematic/place';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
 import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
@@ -460,20 +461,16 @@ const flat = (wired: Wired): Schematic => ({
 function plug(wired: Wired, ask: BoardAsk, given: ReadonlySet<string>): Breadboard {
 	const faults: Fault[] = [];
 	const zero = wired.nets.find((net) => net.name === GROUND);
-	// With neither an Uno nor a source whose minus is 0 V, it is the generator's or the pattern
-	// generator's GND, or the meter's COM where there is neither: the app decides it the same way.
+	// With neither an Uno nor a source whose minus is 0 V, it is a driving instrument's lead,
+	// or the meter's COM where there is none: the app decides it the same way.
 	const givers = new Set(referenceSources(wired.instances));
 	const bench = givers.size === 0 && !wired.instances.some((i) => chipOf(i.kind)?.board !== undefined);
-	// The pattern generator's ground lead is one only where it is on a net.
+	// The other drivers' leads count only where they are on a net.
 	const onNet = (pin: string) => wired.nets.some((net) => net.pins.includes(pin));
-	const lead = wired.instances.some((i) => i.kind === GENERATOR_KIND)
-		? GENERATOR_KIND
-		: wired.instances.some((i) => i.kind === PATTERN_KIND && onNet(`${i.name}.GND`))
-			? PATTERN_KIND
-			: METER_KIND;
+	const lead = REFERENCE_LEADS.find(([kind, pin]) => wired.instances.some((i) => i.kind === kind && (kind === GENERATOR_KIND || onNet(`${i.name}.${pin}`))));
 	const holdsZero = (pin: string) => {
 		const part = wired.instances.find((instance) => instance.name === pin.slice(0, pin.indexOf('.')))!;
-		if (bench && part.kind === lead) return pin.endsWith(lead === METER_KIND ? '.COM' : '.GND');
+		if (bench && part.kind === (lead?.[0] ?? METER_KIND)) return pin.endsWith(`.${lead?.[1] ?? 'COM'}`);
 		return chipOf(part.kind)?.board !== undefined || (givers.has(part) && pin.endsWith('.minus'));
 	};
 	if (zero && !zero.pins.some(holdsZero)) {
