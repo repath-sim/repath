@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — ULN2803
+
+Eight darlington drivers in one chip, for the circuits where the seven of a
+ULN2003 are one short.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — Darlingtons: TIP120, TIP122 and TIP127
 
 The power transistors of motor and solenoid circuits: a gain in the

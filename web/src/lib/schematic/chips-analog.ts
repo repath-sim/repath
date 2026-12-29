@@ -185,6 +185,17 @@ function pole(com: string, enable: string, select: readonly string[], ends: read
 	return [passWhen('low', enable, ground, com, `${com}.on`, each), ...selector(`${com}.on`, select, ends, ground, each)];
 }
 
+/** The channels of a ULN2003 or ULN2803: a darlington, its input resistor and its flyback diode. */
+const darlingtons = (channels: number): AnalogBlock[] =>
+	Array.from({ length: channels }, (_, i) => i + 1).flatMap((n): AnalogBlock[] => [
+		{ kind: 'resistor', a: `${n}B`, b: `${n}base`, ohms: 2.7e3 },
+		{ kind: 'resistor', a: `${n}base`, b: 'GND', ohms: 7.2e3 },
+		{ kind: 'npn', collector: `${n}C`, base: `${n}base`, emitter: `${n}mid` },
+		{ kind: 'resistor', a: `${n}mid`, b: 'GND', ohms: 3e3 },
+		{ kind: 'npn', collector: `${n}C`, base: `${n}mid`, emitter: 'GND' },
+		{ kind: 'diode', anode: `${n}C`, cathode: 'COM' }
+	]);
+
 /** `CH0` to `CH7`, or as many as asked. */
 const numbered = (name: string, count: number) => Array.from({ length: count }, (_, n) => `${name}${n}`);
 
@@ -570,14 +581,19 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 			'COM', '7C', '6C', '5C', '4C', '3C', '2C', '1C'
 		],
 		blocks: [],
-		analog: [1, 2, 3, 4, 5, 6, 7].flatMap((n): AnalogBlock[] => [
-			{ kind: 'resistor', a: `${n}B`, b: `${n}base`, ohms: 2.7e3 },
-			{ kind: 'resistor', a: `${n}base`, b: 'GND', ohms: 7.2e3 },
-			{ kind: 'npn', collector: `${n}C`, base: `${n}base`, emitter: `${n}mid` },
-			{ kind: 'resistor', a: `${n}mid`, b: 'GND', ohms: 3e3 },
-			{ kind: 'npn', collector: `${n}C`, base: `${n}mid`, emitter: 'GND' },
-			{ kind: 'diode', anode: `${n}C`, cathode: 'COM' }
-		])
+		analog: darlingtons(7)
+	},
+	{
+		id: 'ULN2803',
+		role: 'analog',
+		description: 'Eight Darlington drivers, open collector, with flyback diodes',
+		aliases: ['uln2803a', 'darlington', 'relay driver', 'led driver'],
+		layout: [
+			'1B', '2B', '3B', '4B', '5B', '6B', '7B', '8B', 'GND',
+			'COM', '8C', '7C', '6C', '5C', '4C', '3C', '2C', '1C'
+		],
+		blocks: [],
+		analog: darlingtons(8)
 	},
 	{
 		id: 'PC817',
