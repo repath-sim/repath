@@ -12,7 +12,7 @@ import { Acquisition } from '$lib/acquire';
 import type { Capture } from '$lib/capture';
 import { ensureEngine, type TransientRun } from '$lib/engine';
 import { liveChanges } from '$lib/retune';
-import { contactControlFrom, keptOperations } from '$lib/schematic/contacts';
+import { contactControlFrom, inRun, keptOperations } from '$lib/schematic/contacts';
 import type { Instance, Schematic } from '$lib/schematic/model';
 import { pinKey } from '$lib/schematic/nets';
 import { analogSignalName, compileSchematic, type CompileResult } from '$lib/schematic/netlist';
@@ -236,7 +236,7 @@ export class PageRun {
 		const acquisition = this.acquisition;
 		if (!acquisition) return;
 		const s1 = this.part('S1');
-		this.flips = keptOperations(s1, [...this.flips, at], acquisition.capture.earliest);
+		this.flips = keptOperations(s1, [...this.flips, inRun(at)], acquisition.capture.earliest);
 		acquisition.setWaveform(`${s1.name}__actuator`, {
 			type: 'pwl',
 			points: contactControlFrom(s1, this.flips, acquisition.time)

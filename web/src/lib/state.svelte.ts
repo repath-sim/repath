@@ -26,7 +26,7 @@ import { familiesLoaded, loadFamilies } from './family-loader.svelte';
 import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
-import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
+import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
@@ -3041,6 +3041,7 @@ class AppState {
 	private operateAt(instance: Instance, at: number, control = ''): boolean {
 		const acquiring = this.acquiring;
 		if (!acquiring || this.analysis !== 'transient') return false;
+		at = inRun(at);
 		if (control) {
 			this.workAt(instance, at, control);
 			return true;
