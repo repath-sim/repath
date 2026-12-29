@@ -340,6 +340,9 @@ struct Device<C: Chip> {
     /// How many of the bytes sent are no longer in `serial`.
     serial_dropped: usize,
     notices: Vec<Notice>,
+    /// Pins and converter inputs read loose and not yet asked about.
+    read_loose: C::Pins,
+    converted_loose: u16,
     fault: Option<Fault>,
     /// Every converter input, then AREF, AVCC and AGND, with ground for a leg not
     /// wired; or nothing, for a chip that measures nothing.
@@ -448,6 +451,8 @@ impl<C: Chip> Device<C> {
             serial: Vec::new(),
             serial_dropped: 0,
             notices: Vec::new(),
+            read_loose: C::Pins::default(),
+            converted_loose: 0,
             fault: None,
             analog: Vec::new(),
             samples: Samples::default(),
@@ -550,6 +555,7 @@ impl<C: Chip> Device<C> {
         self.serial.clear();
         self.serial_dropped = 0;
         self.notices.clear();
+        (self.read_loose, self.converted_loose) = Default::default();
         self.fault = None;
         self.samples.taken.clear();
         self.stopped = None;
@@ -625,6 +631,34 @@ impl<C: Chip> Device<C> {
         ctx.drive_at(self.wake_slot, self.wake, Logic::Low, time + WAKE_PULSE);
     }
 
+    fn take_loose_pins(&mut self, model: Model) -> LoosePins {
+        let loose = self.committed.loose_pins();
+        let read = std::mem::take(&mut self.read_loose) | self.committed.armed_loose_pins();
+        let converted = std::mem::take(&mut self.converted_loose);
+        let has = |set: C::Pins, pin: Pin| (set & C::Pins::pin(pin.number())).any();
+        let among = |set: C::Pins| {
+            model.pins().filter(move |&pin| has(set, pin)).map(|pin| model.pin_name(pin))
+        };
+        let mut measured = Vec::new();
+        for channel in (0..16).filter(|n| converted >> n & 1 != 0) {
+            let on =
+                model.pins().find(|&pin| model.adc_channel(&model.pin_name(pin)) == Some(channel));
+            match on.map(|pin| (pin, model.pin_name(pin))) {
+                Some((pin, name)) => {
+                    if has(loose, pin) {
+                        measured.push(name);
+                    }
+                }
+                None => measured.push(format!("ADC{channel}")),
+            }
+        }
+        LoosePins {
+            loose: among(loose).collect(),
+            read: among(read).collect(),
+            converted: measured,
+        }
+    }
+
     /// Take over what the committed machine sent, what it used that is not
     /// simulated, and whether it faulted.
     fn absorb(&mut self) {
@@ -644,6 +678,9 @@ impl<C: Chip> Device<C> {
             self.serial.drain(..excess);
             self.serial_dropped += excess;
         }
+        let (pins, converted) = self.committed.take_loose_reads();
+        self.read_loose |= pins;
+        self.converted_loose |= converted;
         for (cycle, peripheral) in self.committed.notices.drain(..) {
             if !self.notices.iter().any(|n| n.peripheral == peripheral) {
                 self.notices.push(Notice { time: clock.time_of(cycle), peripheral });
@@ -1016,6 +1053,18 @@ impl<C: Chip> Device<C> {
     }
 }
 
+/// Which pins of a chip only its circuit holds at a level, by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoosePins {
+    /// Inputs with no pull-up, now.
+    pub loose: Vec<String>,
+    /// Those the program has read, or armed an interrupt on, while they were
+    /// such inputs.
+    pub read: Vec<String>,
+    /// Those it has converted so. A converter input on no port is `ADC6`.
+    pub converted: Vec<String>,
+}
+
 /// A microcontroller as a digital device: an ATmega328P, an ATmega2560 or an
 /// ATtiny85.
 pub struct Mcu(Which);
@@ -1174,6 +1223,13 @@ impl Mcu {
     /// restarted by RESET does the same again, and is not told twice.
     pub fn notices(&self) -> &[Notice] {
         on!(&self.0, d => &d.notices)
+    }
+
+    /// The pins nothing in the chip holds, and those the program has read so
+    /// since this was last asked.
+    pub fn take_loose_pins(&mut self) -> LoosePins {
+        let model = self.model();
+        on!(&mut self.0, d => d.take_loose_pins(model))
     }
 
     /// The instruction that stopped the CPU, if one has.

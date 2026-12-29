@@ -621,7 +621,8 @@ registerPart({
 	kind: MB102_KIND,
 	box: { x: -50, y: -30, w: 100, h: 60 },
 	body: { x: -30, y: -30, w: 60, h: 60 },
-	pins: [analog('A+', -50, -20), analog('A-', -50, 20), analog('B+', 50, -20), analog('B-', 50, 20)],
+	// What feeds it, a socket or USB, makes its minus the 0 V, as a board's GND on USB. B- is 0.01 ohm from it.
+	pins: [analog('A+', -50, -20), { ...analog('A-', -50, 20), reference: true }, analog('B+', 50, -20), analog('B-', 50, 20)],
 	params: [
 		{ key: 'a', label: 'Jumper A', unit: '', default: '5', choices: MB102_OUTPUT },
 		{ key: 'b', label: 'Jumper B', unit: '', default: '5', choices: MB102_OUTPUT },

@@ -163,7 +163,9 @@ export interface CompileResult {
 	 * printing a number for one that really is adrift. Pass an empty set for the
 	 * worst case, which is what a drawing with no run behind it is showing.
 	 */
-	floatingAt: (closedSwitches: ReadonlySet<string>) => Set<number>;
+	floatingAt: (closedSwitches: ReadonlySet<string>, loose?: ReadonlySet<string>) => Set<number>;
+	/** The part behind each microcontroller of the netlist, by its name there. */
+	mcus?: Map<string, { instance: Instance; chip: ChipDef; block: ChipBlock }>;
 	errors: string[];
 	warnings: string[];
 	/** The chips with a family set that have the drawing's: their supply is not a fixed voltage. */
@@ -1132,6 +1134,7 @@ function compileFresh(
 	const meters: MeterSpec[] = [];
 	const glasses: GlassSpec[] = [];
 	const devices: unknown[] = [];
+	const mcus: NonNullable<CompileResult['mcus']> = new Map();
 	const readouts: Readout[] = [];
 	const drives = new Map<string, LogicFamily>();
 	/** Kinds whose code has still to be loaded: their parts are left out until it is. */
@@ -1691,6 +1694,7 @@ function compileFresh(
 			const leg = mcuLeg(chip, block, pin);
 			return leg === undefined ? null : nodeOf(instance, leg);
 		};
+		mcus.set(deviceName, { instance, chip, block });
 		devices.push({
 			type: 'mcu',
 			name: deviceName,
@@ -3243,6 +3247,7 @@ function compileFresh(
 		names,
 		...(families.drawing.size > 0 && { drawingLevels: families.drawing }),
 		floatingAt: floatingWith,
+		mcus,
 		errors,
 		warnings,
 		unread,

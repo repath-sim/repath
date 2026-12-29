@@ -182,6 +182,7 @@
 		compiled: unknown;
 		closed: string;
 		undriven: ReadonlySet<number>;
+		loose: ReadonlySet<string>;
 		nets: Set<number>;
 	} | null = null;
 	function floatingFor(closed: Set<string>, undriven: ReadonlySet<number>): Set<number> {
@@ -189,6 +190,7 @@
 		const key = [...closed].sort().join(',');
 		if (
 			floating?.compiled !== compiled ||
+			floating.loose !== app.loosePins ||
 			floating.closed !== key ||
 			!sameMembers(floating.undriven, undriven)
 		) {
@@ -196,7 +198,8 @@
 				compiled,
 				closed: key,
 				undriven: new Set(undriven),
-				nets: new Set([...compiled.floatingAt(closed), ...undriven])
+				loose: app.loosePins,
+				nets: new Set([...compiled.floatingAt(closed, app.loosePins), ...undriven])
 			};
 		}
 		return floating.nets;

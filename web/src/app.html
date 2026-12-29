@@ -33,8 +33,259 @@
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
 		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
 		%sveltekit.head%
+		<!--
+			What is on screen until the app is: the frame of its page and nothing
+			that could be pressed. It must lie where the app's own bars and panels
+			do, at their sizes, or the page jumps when the app takes over.
+		-->
+		<style>
+			#shell {
+				position: fixed;
+				inset: 0;
+				z-index: 1000;
+				--left: 240px;
+				--right: 260px;
+				--scope: 300px;
+				--line: 1px solid var(--border, #2a3140);
+				--surface: var(--panel-bg, #171b24);
+			}
+			#shell .frame {
+				height: 100%;
+				display: grid;
+				grid-template-columns: minmax(0, 1fr);
+				grid-template-rows: auto minmax(0, 1fr) auto var(--scope);
+				background: var(--canvas-bg, #0e1116);
+			}
+			#shell .top {
+				position: relative;
+				height: calc(2.5rem + 1px);
+				background: var(--surface);
+				border-bottom: var(--line);
+			}
+			#shell .top svg {
+				position: absolute;
+				inset-inline-start: 0.75rem;
+				top: 0.666rem;
+				width: 0.95rem;
+				height: 0.95rem;
+			}
+			/* The mark stays to the left of the name, which in a mirrored bar is further in. */
+			#shell:dir(rtl) .top svg {
+				inset-inline-start: calc(0.75rem + 2.91rem);
+			}
+			#shell .main {
+				grid-row: 2;
+				display: grid;
+				grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
+			}
+			#shell .left {
+				background: var(--surface);
+				border-inline-end: var(--line);
+			}
+			#shell .right {
+				grid-column: 3;
+				background: var(--surface);
+				border-inline-start: var(--line);
+			}
+			#shell .phone {
+				display: none;
+			}
+			#shell .bottom {
+				grid-row: 4;
+				background: var(--surface);
+				border-top: var(--line);
+			}
+			#shell .transport {
+				height: 2.2rem;
+				border-bottom: var(--line);
+			}
+			#shell.folded .frame {
+				grid-template-rows: auto minmax(0, 1fr) auto auto;
+			}
+			#shell.folded .transport {
+				height: 2.125rem;
+				border: 0;
+			}
+			#shell.embed .frame {
+				visibility: hidden;
+			}
+			#shell .say:not(:empty) {
+				position: absolute;
+				top: 50%;
+				left: 50%;
+				translate: -50% -50%;
+				width: max-content;
+				max-width: calc(100% - 2rem);
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 0.75rem;
+				padding: 1rem 1.25rem;
+				border: var(--line);
+				border-radius: 6px;
+				background: var(--surface);
+				color: var(--text, #e6eaf1);
+				font: 1rem system-ui, sans-serif;
+				text-align: center;
+			}
+			#shell .say button {
+				font: inherit;
+				padding: 0.4rem 1rem;
+				border: 0;
+				border-radius: 4px;
+				background: var(--accent, #4ea8ff);
+				color: var(--accent-text, #08111c);
+				cursor: pointer;
+			}
+			@media (max-width: 900px) {
+				#shell .frame {
+					grid-template-rows: auto minmax(0, 1fr) auto auto !important;
+				}
+				#shell .top svg {
+					inset-inline-start: 0.625rem;
+				}
+				#shell:dir(rtl) .top svg {
+					inset-inline-start: calc(0.625rem + 2.91rem);
+				}
+				#shell .main {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				#shell .left,
+				#shell .right {
+					display: none;
+				}
+				#shell .phone {
+					grid-row: 3;
+					display: block;
+					height: calc(3.1rem + 1px);
+					background: var(--surface);
+					border-top: var(--line);
+				}
+				#shell:not(.folded) .bottom {
+					height: calc(2.2rem + 1px + min(200px, 30dvh));
+				}
+			}
+		</style>
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
+		<div id="shell">
+			<div class="frame" aria-hidden="true">
+				<div class="top">
+					<svg viewBox="24 16 96 96">
+						<linearGradient id="shell-signal" x1="40" x2="104" gradientUnits="userSpaceOnUse">
+							<stop offset=".25" stop-color="#4ea8ff" />
+							<stop offset="1" stop-color="#7fe3a0" />
+						</linearGradient>
+						<path
+							d="M36 102V66c0-26 6-40 14-40s9 30 17 30 8-18 15-18 7 9 14 9 5-4 12-4"
+							fill="none"
+							stroke="url(#shell-signal)"
+							stroke-width="10.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</div>
+				<div class="main">
+					<div class="left"></div>
+					<div class="right"></div>
+				</div>
+				<div class="phone"></div>
+				<div class="bottom"><div class="transport"></div></div>
+			</div>
+			<div class="say" role="alert"></div>
+			<noscript><div class="say">repath needs JavaScript.</div></noscript>
+		</div>
+		<script>
+			{
+				const shell = document.getElementById('shell');
+				const page = shell.previousElementSibling;
+				const read = (key) => {
+					try {
+						return localStorage.getItem(key);
+					} catch {
+						return null;
+					}
+				};
+
+				// The panels as this reader left them: see `layout.svelte.ts`.
+				let layout = {};
+				try {
+					layout = JSON.parse(read('repath.layout')) || {};
+				} catch {}
+				for (const [name, min, max] of [['left', 180, 520], ['right', 220, 560], ['scope', 140, 900]]) {
+					if (Number.isFinite(layout[name])) shell.style.setProperty(`--${name}`, `${Math.round(Math.min(max, Math.max(min, layout[name])))}px`);
+				}
+				if (layout.scopeOpen === false) shell.classList.add('folded');
+				// An embed has no frame: only a failure is said there.
+				if (/\/embed\/?$/.test(location.pathname)) shell.classList.add('embed');
+
+				// The texts of the app are not here yet.
+				const WORDS = {
+					en: ['repath did not load.', 'repath is still loading. Check your connection.', 'Reload'],
+					es: ['No se pudo cargar repath.', 'repath todavía se está cargando. Revise su conexión.', 'Recargar'],
+					pt: ['Não foi possível carregar o repath.', 'O repath ainda está carregando. Verifique sua conexão.', 'Recarregar'],
+					fr: ['repath ne s’est pas chargé.', 'repath se charge encore. Vérifiez votre connexion.', 'Recharger'],
+					de: ['repath konnte nicht geladen werden.', 'repath lädt noch. Prüfen Sie Ihre Verbindung.', 'Neu laden'],
+					ja: ['repath を読み込めませんでした。', 'repath を読み込み中です。接続を確認してください。', '再読み込み'],
+					hi: ['repath लोड नहीं हुआ।', 'repath अभी लोड हो रहा है। अपना कनेक्शन जाँचें।', 'फिर से लोड करें'],
+					ar: ['تعذّر تحميل repath.', 'لا يزال repath قيد التحميل. تحقّق من اتصالك.', 'إعادة التحميل']
+				};
+				const language = [read('repath.language'), ...navigator.languages].map((tag) => tag?.split('-')[0]).find((tag) => WORDS[tag]) || 'en';
+				if (language === 'ar') shell.dir = 'rtl';
+
+				const say = shell.querySelector('.say');
+				let failed = false;
+				const tell = (which) => {
+					const text = document.createElement('div');
+					text.lang = language;
+					text.textContent = WORDS[language][which];
+					const reload = document.createElement('button');
+					reload.type = 'button';
+					reload.textContent = WORDS[language][2];
+					reload.onclick = () => location.reload();
+					say.replaceChildren(text, reload);
+				};
+				const fail = () => {
+					failed = true;
+					tell(0);
+				};
+
+				// Nothing arriving is not a failure: it is said, and the wait goes on.
+				let timer;
+				const wait = () => {
+					clearTimeout(timer);
+					if (!failed) say.replaceChildren();
+					timer = setTimeout(() => failed || tell(1), 30000);
+				};
+				const arrivals = new PerformanceObserver(wait);
+				arrivals.observe({ type: 'resource' });
+				wait();
+
+				const onError = (event) => {
+					const from = event.target === window ? event.filename : event.target.src || event.target.href;
+					if (String(from).includes('/_app/') && event.target.rel !== 'stylesheet') fail();
+				};
+				const onRejection = (event) => {
+					const why = `${event.reason?.message} ${event.reason?.stack}`;
+					if (/\/_app\/|module script|dynamically imported module/i.test(why)) fail();
+				};
+				addEventListener('error', onError, true);
+				addEventListener('unhandledrejection', onRejection);
+
+				// Gone as soon as there is a page under it, the app's own or its error page.
+				const taken = () => {
+					if (![...page.children].some((child) => child.tagName !== 'SCRIPT')) return;
+					clearTimeout(timer);
+					arrivals.disconnect();
+					removeEventListener('error', onError, true);
+					removeEventListener('unhandledrejection', onRejection);
+					shell.remove();
+				};
+				new MutationObserver(taken).observe(page, { childList: true });
+				taken();
+			}
+		</script>
 	</body>
 </html>
