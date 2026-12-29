@@ -22,7 +22,7 @@ import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
 import { WAVES, WAVE_SWEEP, facesOf, uprightOf, type LiveBoard } from '../draw';
 import { SLIDES, atRest } from '../cases';
-import { BOARD_COLOURS, lampInk } from '../colours';
+import { BOARD_COLOURS, lampInk, lensLight } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
 import type { Breadboard } from '../lower';
 import { family } from './families';
@@ -283,15 +283,16 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			const current = live.instanceCurrent.get(instance.id) ?? 0;
 			const filament = instance.kind === 'lamp';
 			const mixed = three && live.showLight ? rgbLight(instance.id, live.segmentCurrent, gone) : null;
-			const lit = three ? (mixed?.lit ?? 0) : live.showLight ? (filament ? lampLevel(current, instance.params) : lightLevel(current)) : 0;
+			const led = lensLight(instance, current);
+			const lit = three ? (mixed?.lit ?? 0) : live.showLight ? (filament ? lampLevel(current, instance.params) : led.lit) : 0;
 			look.lit.set(instance.name, lit);
 			if (lit === 0) continue;
-			const rgb = mixed ? mixed.rgb : filament ? FILAMENT : ledColour(instance.params.colour).rgb;
+			const rgb = mixed ? mixed.rgb : filament ? FILAMENT : led.rgb;
 			const emissive = emissiveOf(rgb, lit);
 			item.pieces.forEach((piece, i) => {
 				if (piece.role === 'lens') change(item.id, i, { ...piece, emissive });
 			});
-			if (!dome) continue;
+			if (!dome || !led.halo) continue;
 			const [x, y, z] = dome.at.position;
 			const level = Math.min(lit, 1);
 			look.glows.push({ at: [x, y, z], radius: LED_HALO.from + LED_HALO.more * level, rgb, alpha: haloAlpha(lit), flat: false });

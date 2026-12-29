@@ -72,6 +72,65 @@ export const RECEIVER = { width: 5, back: -1.2, face: 1.6, height: 6.95, clear: 
  */
 export const DIP_SWITCH = { over: 1.52, width: 10.16, height: 5.65, clear: 0.5, base: 3.4, slot: { width: 1.6, length: 3.6 }, slider: { width: 1.4, length: 1.6, height: 1.25 }, travel: 2, rows: 7.62 };
 
+/** A round bridge rectifier, WOB: 8.6 to 9.1 mm across, 5 to 5.5 mm high, its leads 4.6 to 5.6 mm apart each way (Taiwan Semiconductor, W005M - W10M). */
+export const WOB = { radius: 4.43, height: 5.3, clear: 3, legs: 5.1 };
+/**
+ * A flat one, KBPM: 14.22 to 15.24 mm wide, 10.67 to 11.68 mm high and 4.57 to 5.08 mm deep, its leads 3.6 to 4.1 mm
+ * apart, with a corner cut by its plus (Vishay, 3KBP005M - 3KBP08M, page 3).
+ */
+export const KBPM = { width: 14.73, height: 11.2, depth: 4.83, clear: 3, corner: 3.2, legs: 3.85 };
+
+/**
+ * How large an electrolytic capacitor is, by its value and its voltage: Nichicon's UVR series, catalogue 8100H
+ * (static.chipdip.ru/lib/298/DOC006298267.pdf, page 2). A letter for each voltage, and `-` for one that is not made.
+ */
+const CANS: Readonly<Record<string, readonly [across: number, height: number]>> = {
+	A: [5, 11], B: [6.3, 11], C: [8, 11.5], D: [10, 12.5], E: [10, 16], F: [10, 20], G: [12.5, 20], H: [12.5, 25],
+	I: [16, 25], J: [16, 31.5], K: [16, 35.5], L: [18, 35.5], P: [18, 40], M: [20, 40], N: [22, 50], O: [25, 50]
+};
+const CAN_VOLTS = [6.3, 10, 16, 25, 35, 50, 63, 100];
+const CAN_VALUES: ReadonlyArray<readonly [microfarads: number, cans: string]> = [
+	[4.7, 'AAAAAAAA'], [22, 'AAAAAAAB'], [33, 'AAAAAABC'], [47, 'AAAAABBD'], [100, 'AAABBCDF'], [220, 'ABBCDDEH'], [330, 'BBCDDEFH'], [470, 'BBCDEGGI'],
+	[1000, 'CDEFGHIP'], [2200, 'FFGHIKLN'], [3300, 'FGHIKLMO'], [4700, 'GHIJLMN-'], [6800, 'HIKLMNO-'], [10000, 'IKLMNO--'], [15000, 'KLMNO---'], [22000, 'PMNO----'], [33000, 'NNO-----']
+];
+/** Its legs, by how wide it is (page 1 of the same, and the usual ones for the widest three). */
+const canLegs = (across: number): number => (across <= 5 ? 2 : across <= 6.3 ? 2.5 : across <= 8 ? 3.5 : across <= 12.5 ? 5 : across <= 18 ? 7.5 : across <= 22 ? 10 : 12.5);
+
+/** The case of an electrolytic capacitor, `radial8x11.5`: the next one up that is made for a value or a voltage between two. */
+export function electrolyticCase(farads: number, volts: number): string {
+	const cans = CAN_VALUES.find(([microfarads]) => farads * 1e6 <= microfarads * 1.001)?.[1] ?? '';
+	const column = CAN_VOLTS.findIndex((rated) => volts <= rated * 1.001);
+	const can = CANS[cans[column < 0 ? CAN_VOLTS.length : column]] ?? CANS.O;
+	return `radial${can.join('x')}`;
+}
+
+export interface Radial {
+	radius: number;
+	height: number;
+	clear: number;
+	legs: number;
+	/** Its top is scored, to open there: one 6.3 mm across or more. */
+	vent: boolean;
+}
+/** The size an electrolytic's case says; null for a case of another kind. */
+export function radialOf(kind: string): Radial | null {
+	const [, across, height] = /^radial([\d.]+)x([\d.]+)$/.exec(kind) ?? [];
+	return across ? { radius: Number(across) / 2, height: Number(height), clear: 0.5, legs: canLegs(Number(across)), vent: Number(across) > 6 } : null;
+}
+
+/** The stripe down a can's side at its minus, from above: so far in from its edge. */
+export function canStripe(radius: number, deep: number, out = 0): Vec2[] {
+	const arc = (r: number) => Array.from({ length: 7 }, (_, i) => ({ x: r * Math.cos((i / 6 - 0.5) * CAN_STRIPE), y: r * Math.sin((i / 6 - 0.5) * CAN_STRIPE) }));
+	return [...arc(radius + out), ...arc(radius - deep).reverse()];
+}
+/** How much of the way round it goes. */
+const CAN_STRIPE = 1.05;
+/** How far a can's sleeve comes over its top. */
+export const CAN_RIM = 0.6;
+
+/** What is printed on an electrolytic: its value, in microfarads however large, and its voltage. */
+export const radialPrint = ({ params }: Pick<Instance, 'params'>): string[] => [`${Number((Number(params.capacitance) * 1e6).toPrecision(4))}µF`, `${Number(params.rated_voltage)}V`];
+
 /** The room a case takes: convex outlines in its frame, and the heights it is between. */
 export interface Case {
 	outlines: Vec2[][];
@@ -152,6 +211,8 @@ const CASES: Readonly<Record<string, Case>> = {
 	fuse: { outlines: [oblong(FUSE.length, FUSE.width)], from: 0, to: FUSE.height },
 	varcap: { outlines: [ring(FILM.radius, { x: 0, y: FILM.off })], from: FILM.clear, to: FILM.height },
 	regulator: { outlines: [block(-TO220.width / 2, TO220.back, TO220.width / 2, TO220.front)], from: TO220.clear, to: TO220.clear + TO220.height },
+	wob: { outlines: [ring(WOB.radius)], from: WOB.clear, to: WOB.clear + WOB.height },
+	kbpm: { outlines: [oblong(KBPM.width, KBPM.depth)], from: KBPM.clear, to: KBPM.clear + KBPM.height },
 	sot223: {
 		outlines: [block(-SOT223.board.width / 2, SOT223.board.back, SOT223.board.width / 2, SOT223.board.face), block(-SOT223.strip, SOT223.board.face, SOT223.strip, SOT223.body.front)],
 		from: 0,
@@ -161,14 +222,25 @@ const CASES: Readonly<Record<string, Case>> = {
 };
 
 /** The case of a kind, or null for one that has another kind of body. */
-export const caseOf = (kind: string): Case | null => (Object.hasOwn(CASES, kind) ? CASES[kind] : null);
+export function caseOf(kind: string): Case | null {
+	if (Object.hasOwn(CASES, kind)) return CASES[kind];
+	const known = cans.get(kind);
+	if (known) return known;
+	const can = radialOf(kind);
+	if (!can) return null;
+	const made = { outlines: [ring(can.radius)], from: can.clear, to: can.clear + can.height };
+	cans.set(kind, made);
+	return made;
+}
+const cans = new Map<string, Case>();
 
 /** Where a case's frame is on the table, and how it is turned, in degrees: by its legs, in its footprint's order. */
 export function casePlace(kind: string, legs: readonly Point[]): { at: Point; angle: number } {
 	const positions = dipPositions(kind);
 	// The third leg of a trimmer and the far row of a transformer or of a DIP switch are across the line of the first.
-	const [first, last] = positions ? [legs[0], legs[positions - 1]] : kind === 'varcap' ? [legs[0], legs[1]] : kind === 'transformer' ? [legs[0], legs[2]] : [legs[0], legs[legs.length - 1]];
-	const over = kind === 'transformer' || positions ? legs : [first, last];
+	// So is the far pair of a round bridge.
+	const [first, last] = positions ? [legs[0], legs[positions - 1]] : kind === 'varcap' || kind === 'wob' ? [legs[0], legs[1]] : kind === 'transformer' ? [legs[0], legs[2]] : [legs[0], legs[legs.length - 1]];
+	const over = kind === 'transformer' || kind === 'wob' || positions ? legs : [first, last];
 	return {
 		at: { x: over.reduce((sum, p) => sum + p.x, 0) / over.length, y: over.reduce((sum, p) => sum + p.y, 0) / over.length },
 		angle: (Math.atan2(last.y - first.y, last.x - first.x) * 180) / Math.PI
@@ -190,6 +262,7 @@ export function caseOutlines(kind: string, legs: readonly Point[]): Vec2[][] {
 /** What a run changes in how a case looks: the slider moved over, the fuse blown. */
 export interface CaseState {
 	thrown?: boolean;
+	/** A fuse has blown, or an electrolytic has opened at its top. */
 	burnt?: boolean;
 	/** A tilt switch leans so far that it is open. */
 	tilted?: boolean;
@@ -233,10 +306,56 @@ export const EI14_NAMES: ReadonlyArray<{ text: string; at: Vec2 }> = [
 	{ text: 'S', at: { x: 0, y: -6.5 } }
 ];
 
+/** What each lead of a bridge is, in the order of its legs: a round one's go round it, and the alternating ones are across from each other. */
+export const BRIDGE_PRINT = { wob: ['+', '~', '−', '~'], kbpm: ['+', '~', '~', '−'] } as const;
+/** Where that is printed on a round one's top, from its middle, and on a flat one's along its face. */
+export const wobMark = (index: number): Vec2 => ({ x: index === 1 || index === 2 ? 2.2 : -2.2, y: index < 2 ? 2.2 : -2.2 });
+export const kbpmMark = (index: number): number => (index - 1.5) * KBPM.legs;
+
+/** The two scores across the top of a can, from its middle. */
+export const canScores = (radius: number): Vec2[][] => {
+	const r = 0.5 * radius;
+	return [
+		[{ x: -r, y: -r }, { x: r, y: r }],
+		[{ x: -r, y: r }, { x: r, y: -r }]
+	];
+};
+
+/** An electrolytic from above. */
+function radialMarks({ radius, vent }: Radial, burnt = false): Mark[] {
+	return [
+		fill(ring(radius), BOARD_COLOURS.sleeveOfCan),
+		fill(ring(radius - CAN_RIM), BOARD_COLOURS.aluminium),
+		fill(canStripe(radius, 1.1), BOARD_COLOURS.stripe),
+		fill(block(radius - 0.9, -0.15, radius - 0.2, 0.15), BOARD_COLOURS.sleeveOfCan),
+		...(burnt ? [fill(ring(0.62 * radius), BOARD_COLOURS.soot)] : []),
+		...(vent ? canScores(radius).map((score) => line(score, burnt ? BOARD_COLOURS.bolt : BOARD_COLOURS.filament, burnt ? 0.7 : 0.25)) : [])
+	];
+}
+
 /** A part's case from above, bottom first. */
 export function caseMarks(instance: Instance, state: CaseState = atRest(instance)): Mark[] {
 	const { params } = instance;
-	switch (caseKind(instance)) {
+	const kind = caseKind(instance);
+	const can = radialOf(kind);
+	if (can) return radialMarks(can, state.burnt);
+	switch (kind) {
+		case 'wob':
+			return [
+				fill(ring(WOB.radius), BOARD_COLOURS.chip),
+				{ shape: 'text', at: { x: 0, y: 0 }, text: String(params.part), size: 1.7, colour: BOARD_COLOURS.silk },
+				...BRIDGE_PRINT.wob.map((text, i): Mark => ({ shape: 'text', at: wobMark(i), text, size: 2, colour: BOARD_COLOURS.silk }))
+			];
+		case 'kbpm': {
+			const { width, depth, corner } = KBPM;
+			return [
+				fill(oblong(width, depth), BOARD_COLOURS.chip),
+				// Lower where its corner is cut.
+				fill(block(-width / 2, -depth / 2, corner - width / 2, depth / 2), BOARD_COLOURS.ferrite),
+				{ shape: 'text', at: { x: 0, y: -1 }, text: String(params.part), size: 1.7, colour: BOARD_COLOURS.silk },
+				...BRIDGE_PRINT.kbpm.map((text, i): Mark => ({ shape: 'text', at: { x: kbpmMark(i), y: 1.1 }, text, size: 1.7, colour: BOARD_COLOURS.silk }))
+			];
+		}
 		case 'switch':
 		case 'spdt': {
 			const x = slideAt(state.thrown ?? false);
@@ -293,7 +412,7 @@ export function caseMarks(instance: Instance, state: CaseState = atRest(instance
 			];
 		case 'dip4':
 		case 'dip8': {
-			const positions = dipPositions(caseKind(instance));
+			const positions = dipPositions(kind);
 			const { width, slot, slider } = DIP_SWITCH;
 			const over = ({ x, y }: Vec2, w: number, h: number) => block(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
 			const text = (at: Vec2, print: string): Mark => ({ shape: 'text', at, text: print, size: 1.3, colour: BOARD_COLOURS.silk });

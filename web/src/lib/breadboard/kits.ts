@@ -243,6 +243,58 @@ export function tm1637Module(legs: readonly string[]): Module {
 	};
 }
 
+// ---- 8x8 matrix ----------------------------------------------------------
+
+/**
+ * An 8x8 matrix of LEDs, 1088AS: 32 mm square and 8 mm high, its lights 3 mm
+ * across and 4 mm apart (waveshare.com/w/upload/5/59/MATRIX.pdf, page 2). Its
+ * two rows of pins are 24 mm apart, which is no number of holes, and it would
+ * cover every hole of a breadboard on both sides. So it is on a board of its
+ * own, with each row brought out to a header: no maker's design. That board is
+ * half a pitch to the left, so that eight sockets about its middle are level
+ * with the board's columns.
+ */
+export const MATRIX_1088 = {
+	board: { ...about(36, 46), x: -18 * MM - PITCH / 2 },
+	face: { ...about(32, 32), x: -16 * MM - PITCH / 2 },
+	height: 8 * MM,
+	dot: 1.5 * MM,
+	step: 4 * MM
+};
+
+/** What each of its pins is, by its data sheet: 1 to 8 along the bottom from the left, and 16 to 9 along the top. */
+export const MATRIX_1088_PINS = {
+	bottom: ['R5', 'R7', 'C2', 'C3', 'R8', 'C5', 'R6', 'R3'],
+	top: ['C8', 'C7', 'R2', 'C1', 'R4', 'C6', 'C4', 'R1']
+} as const;
+
+/** Each light of it, `11` to `88`: its row from the top, then its column from the left. In table units from the middle of the module. */
+export const matrix1088Lamps = (): Lamp[] =>
+	Array.from({ length: 64 }, (_, i) => {
+		const [row, column] = [Math.floor(i / 8), i % 8];
+		const at = { x: (column - 3.5) * MATRIX_1088.step - PITCH / 2, y: (row - 3.5) * MATRIX_1088.step };
+		return {
+			key: `${row + 1}${column + 1}`,
+			group: '',
+			outline: Array.from({ length: 18 }, (_, k) => ({ x: at.x + MATRIX_1088.dot * Math.cos((k * Math.PI) / 9), y: at.y + MATRIX_1088.dot * Math.sin((k * Math.PI) / 9) }))
+		};
+	});
+
+export function matrix1088Module(bottom: readonly string[] = MATRIX_1088_PINS.bottom, top: readonly string[] = MATRIX_1088_PINS.top): Module {
+	const { board, face } = MATRIX_1088;
+	const y = 21 * MM;
+	return {
+		pins: { ...row(bottom, y), ...row(top, -y) },
+		lead: 0,
+		faces: 'y',
+		silkscreen: printed([...bottom, ...top]),
+		body: board,
+		lights: [],
+		colour: '#1b2433',
+		art: { strokes: [box(board), box(face)], fills: [], print: [] }
+	};
+}
+
 // ---- stepper -------------------------------------------------------------
 
 /**

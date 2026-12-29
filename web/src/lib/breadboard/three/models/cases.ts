@@ -7,10 +7,10 @@
 import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
-import { ACTIVE_BUZZER, BPW34_CASE, BUZZER, CAN, DIP_SWITCH, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, LAMP, LDR, NTC, RECEIVER, SLIDE, SOT223, TILT, TO220, atRest, caseOf, casePlace, dipAt, dipLength, dipPositions, filmTurn, flattened, halfDisc, ldrTrack, onCase, slideAt, stadium, type CaseState } from '../../cases';
+import { ACTIVE_BUZZER, BPW34_CASE, BRIDGE_PRINT, BUZZER, CAN, CAN_RIM, DIP_SWITCH, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, KBPM, LAMP, LDR, NTC, RECEIVER, SLIDE, SOT223, TILT, TO220, WOB, atRest, canScores, canStripe, caseOf, casePlace, dipAt, dipLength, dipPositions, filmTurn, flattened, halfDisc, kbpmMark, ldrTrack, onCase, radialOf, radialPrint, slideAt, stadium, wobMark, type CaseState, type Radial } from '../../cases';
 import { caseKind, to220Print } from '../../footprints';
 import { INKS } from '../inks';
-import { MARK_INK, nameLabel } from '../labels';
+import { MARK_INK, glyphsOf, nameLabel } from '../labels';
 import { SKIN, moved, shadow, slab, turnTo, turned, upright, type Piece } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import { INTO, leg, type LegPoint } from './legs';
@@ -88,9 +88,89 @@ export function dipSliders(positions: number, on: readonly boolean[] = []): Piec
 	});
 }
 
+/** The top of an electrolytic, scored where it has a vent: or bulged and open there, with the same pieces. */
+export function canTop({ radius: r, clear, height, vent }: Radial, burnt = false): Piece[] {
+	const top = clear + height - 0.15;
+	const [edge, rise] = [r - CAN_RIM + 0.05, burnt ? 0.3 * r : 0.001];
+	const over = (x: number) => top + rise * (1 - (x / edge) ** 2);
+	const lid = round([[edge, top], [0.7 * edge, over(0.7 * edge)], [0.35 * edge, over(0.35 * edge)], [0, over(0)]], burnt ? BOARD_COLOURS.soot : BOARD_COLOURS.aluminium);
+	const scores = vent ? canScores(r) : [];
+	return [
+		{ ...lid, material: burnt ? 'plastic' : 'gloss', role: 'cap' },
+		...scores.map(
+			([a, b]): Piece => ({
+				...tube([0, 0.25, 0.5, 0.75, 1].map((t): [number, number, number] => {
+					const [x, z] = [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
+					return [x, over(Math.hypot(x, z)), z];
+				}), burnt ? 0.3 : 0.09, burnt ? INKS.black : BOARD_COLOURS.filament),
+				material: 'plastic',
+				role: 'cap'
+			})
+		)
+	];
+}
+
+/** An electrolytic: a sleeve crimped in over its rubber, a stripe with minuses down the side of its minus leg, and its value on the side to the reader. */
+function radialPieces(instance: Instance, can: Radial, burnt = false): Piece[] {
+	const { radius: r, clear, height } = can;
+	const top = clear + height;
+	const dash = Math.min(0.5, 0.12 * r);
+	const line = (text: string, y: number, em: number): Piece[] =>
+		(glyphsOf(text)?.glyphs ?? []).map(({ along, width, height: tall, texture }) => {
+			const angle = (along * em) / r;
+			const [x, z] = [Math.sin(angle), Math.cos(angle)];
+			return {
+				shape: 'quad',
+				geometry: { width: width * em * MM, depth: tall * em * MM, texture },
+				at: { position: [x * (r + 0.04) * MM, y * MM, z * (r + 0.04) * MM], quaternion: upright(x, z) },
+				material: 'print',
+				colour: BOARD_COLOURS.stripe
+			};
+		});
+	const em = Math.min(2.6, 0.56 * r);
+	const middle = clear + 0.56 * height;
+	const [value, volts] = radialPrint(instance);
+	return [
+		gloss(round([[r - 0.4, clear], [r, clear + 0.4], [r, clear + 1.5], [r - 0.35, clear + 2], [r, clear + 2.5], [r, top - 0.35], [r - 0.35, top], [r - CAN_RIM, top], [r - CAN_RIM, top - 0.3]], BOARD_COLOURS.sleeveOfCan, undefined, 36)),
+		raised(canStripe(r, CAN_RIM, 0.05), clear + 2.6, top + 0.03, BOARD_COLOURS.stripe),
+		...[0.36, 0.58, 0.8].map((up) => block([r - 0.3, r + 0.1], [-2.2 * dash, 2.2 * dash], [clear + up * height - dash / 2, clear + up * height + dash / 2], BOARD_COLOURS.sleeveOfCan)),
+		...line(value, middle + 0.65 * em, em),
+		...line(volts, middle - 0.65 * em, em),
+		...canTop(can, burnt)
+	];
+}
+
 /** Each case in its own frame, standing on y = 0. */
 function modelled(instance: Instance, state: CaseState = atRest(instance)): Piece[] {
-	switch (caseKind(instance)) {
+	const kind = caseKind(instance);
+	const can = radialOf(kind);
+	if (can) return radialPieces(instance, can, state.burnt);
+	switch (kind) {
+		case 'wob': {
+			const { radius: r, clear } = WOB;
+			const top = clear + WOB.height;
+			return [
+				round([[r - 0.3, clear], [r, clear + 0.3], [r, top - 0.4], [r - 0.4, top], [0, top]], BOARD_COLOURS.chip, undefined, 36),
+				...word(String(instance.params.part), 1.9, [0, top, 0], undefined, 5.6),
+				...BRIDGE_PRINT.wob.flatMap((text, i) => word(text, 2.4, [wobMark(i).x, top, wobMark(i).y]))
+			];
+		}
+		case 'kbpm': {
+			const { width, depth, clear, corner } = KBPM;
+			const [half, top] = [width / 2, clear + KBPM.height];
+			const front = { x: 0, y: 1 };
+			return [
+				{
+					shape: 'extrude',
+					geometry: { outline: [[-half, clear], [half, clear], [half, top], [corner - half, top], [-half, top - corner]].map(([x, y]) => ({ x: x * MM, y: -y * MM })), depth: depth * MM, bevel: 0.35 * MM },
+					at: { position: [0, 0, (-depth / 2) * MM], quaternion: upright(0, 1) },
+					material: 'plastic',
+					colour: BOARD_COLOURS.chip
+				},
+				...word(String(instance.params.part), 2.6, [0.6, clear + 6.4, depth / 2], front, width - 2),
+				...BRIDGE_PRINT.kbpm.flatMap((text, i) => word(text, 2.4, [kbpmMark(i), clear + 1.9, depth / 2], front))
+			];
+		}
 		case 'switch':
 		case 'spdt': {
 			const { length, width, clear, slot, knob } = SLIDE;
@@ -172,7 +252,7 @@ function modelled(instance: Instance, state: CaseState = atRest(instance)): Piec
 		}
 		case 'dip4':
 		case 'dip8': {
-			const positions = dipPositions(caseKind(instance));
+			const positions = dipPositions(kind);
 			const { width, height, clear, base, slot } = DIP_SWITCH;
 			const [x, z, top] = [dipLength(positions) / 2, width / 2, clear + height];
 			const holes = Array.from({ length: positions }, (_, i) => {
@@ -330,6 +410,8 @@ const tubeAsRod = (length: number, thick: number, colour: string, at: Vec3): Pie
 /** Where each leg goes into its case, across the frame, and how high, in millimetres. */
 function entries(kind: string, count: number): { at: Vec2[]; high: number } {
 	const pair = (apart: number, high: number) => ({ at: [-apart / 2, apart / 2].map((x) => ({ x, y: 0 })), high });
+	const can = radialOf(kind);
+	if (can) return pair(can.legs, can.clear);
 	switch (kind) {
 		case 'inductor':
 			return pair(DRUM.legs, DRUM.clear);
@@ -347,6 +429,10 @@ function entries(kind: string, count: number): { at: Vec2[]; high: number } {
 			return pair(ACTIVE_BUZZER.legs, ACTIVE_BUZZER.clear);
 		case 'tilt':
 			return pair(TILT.legs, TILT.clear);
+		case 'wob':
+			return { at: [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => ({ x: (x * WOB.legs) / 2, y: (y * WOB.legs) / 2 })), high: WOB.clear };
+		case 'kbpm':
+			return { at: [0, 1, 2, 3].map((i) => ({ x: kbpmMark(i), y: 0 })), high: KBPM.clear };
 		case 'varcap':
 			return { at: [{ x: -2.54, y: 0 }, { x: 2.54, y: 0 }, { x: 0, y: FILM.off + FILM.radius - 0.8 }], high: FILM.clear + 0.6 };
 		default:
