@@ -26,7 +26,7 @@ import { familiesLoaded, loadFamilies } from './family-loader.svelte';
 import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
-import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
+import { contactControlFrom, isHighAt, keptOperations, pressAt, releaseAt } from './schematic/contacts';
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
@@ -3138,7 +3138,8 @@ class AppState {
 		const instance = this.schematic.instances.find((i) => i.id === id);
 		if (!instance || (control ? !contactKeys(instance.kind).includes(control) : instance.kind !== 'pushbutton')) return;
 		if (this.held || !this.operating || !this.acquiring) return;
-		const at = this.acquiring.time;
+		// A module's controls keep their own order: see `workAt`.
+		const at = control ? this.acquiring.time : pressAt(this.acquiring.time, this.operationsOf(id).at(-1), this.shortestHold);
 		if (!this.operateAt(instance, at, control)) return;
 		this.held = { id, at: control ? this.operationsOf(controlId(id, control)).at(-1)! : at, control };
 	}
@@ -3157,12 +3158,17 @@ class AppState {
 		if (!held || !this.acquiring) return;
 		const instance = this.schematic.instances.find((i) => i.id === held.id);
 		if (!instance) return;
-		// A hundredth of the window: long enough to be seen on the scope, and never
-		// under the few microseconds the contact's own edges take.
-		const shortest = Math.max(this.stopTime / 100, 4e-6);
 		// A key is read by a sketch that looks at each now and then, and a tap is over between two looks.
-		const least = held.control ? Math.max(shortest, TAP) : shortest;
-		this.operateAt(instance, Math.max(this.acquiring.time, held.at + least), held.control);
+		const least = held.control ? Math.max(this.shortestHold, TAP) : this.shortestHold;
+		this.operateAt(instance, releaseAt(this.acquiring.time, held.at, least), held.control);
+	}
+
+	/**
+	 * A hundredth of the window: long enough to be seen on the scope, and never
+	 * under the few microseconds the contact's own edges take.
+	 */
+	private get shortestHold(): number {
+		return Math.max(this.stopTime / 100, 4e-6);
 	}
 
 	/** When a part was operated by hand during this run. */

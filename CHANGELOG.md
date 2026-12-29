@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A quick second press is not lost
+
+On the project's page, a press of S1 that came as the last one was let go was
+shown as pressed and not counted, and a click on the 3D board that was over at
+once did nothing. A switch worked before the run had moved, as that page does for
+a reader who asked for no motion, was left the wrong way round. In the app, a
+push-button pressed again in the same instant keeps both presses.
+
 ### 29 December 2026 — A burnt LED in a tangle no longer stops the run
 
 An LED that burned next to wires joined only by other LEDs, as in a matrix with

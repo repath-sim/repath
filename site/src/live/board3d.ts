@@ -76,7 +76,7 @@ export async function openBoard(
 		rate: () => 1
 	});
 	const { connectivity, names, portFlow } = board.compiled;
-	const hand = handOn(button, acquisition);
+	const hand = handOn(button, acquisition, example.stopTime / 100);
 	const flow = prepareFlow(board.lowered.schematic, connectivity, names, acquisition.capture.run(), undefined, portFlow);
 
 	function sample() {
