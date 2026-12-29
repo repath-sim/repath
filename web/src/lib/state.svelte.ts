@@ -5848,7 +5848,7 @@ class AppState {
 		this.breadboard = opened.breadboard;
 		this.stopTime = opened.stopTime;
 		this.exampleId = '';
-		this.applySettings(parsed.settings);
+		this.applySettings(opened.settings);
 		this.acResult = null;
 		this.dcResult = null;
 		this.noiseResult = null;

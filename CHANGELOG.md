@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A link and a file open with their math traces
+
+A share link and a saved file lost the math channels and the XY display on the
+way: they name the signals by part, and a part gets a new name each time it is
+opened. Both now open as they were left. A link made before this still opens,
+without them.
+(PRNUMBER)
+
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
 On a phone, the decoder no longer squeezes the plot to nothing: the plot, what

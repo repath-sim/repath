@@ -27,7 +27,7 @@ import { mustFit, type Sheet } from './schematic/size';
 import { CURRENT_PROBE, mapProbePins, probePin } from './schematic/nets';
 import { compactTrigger, readTrigger } from './trigger';
 import { compactSpectrum, readSpectrum } from './spectrum';
-import { readMath, readXy } from './math-channels';
+import { readMath, readXy, remapScope } from './math-channels';
 import {
 	FORMAT_VERSION,
 	NewerFormatError,
@@ -362,7 +362,8 @@ function compact(circuit: SharedCircuit): unknown {
 		}),
 		// The settings, added the way probes were: absent in an older link, and
 		// ignored by an older build.
-		s: circuit.settings,
+		// What the scope works out and plots names its parts by index too.
+		s: circuit.settings && remapScope(circuit.settings, (id, pin) => probePin(String(at.get(id) ?? id), pin)),
 		// Only on a circuit built on a breadboard, so no other link grows.
 		...(circuit.breadboard ? { d: packBreadboard(circuit.breadboard, at) } : {})
 	};
@@ -590,7 +591,8 @@ function expand(raw: unknown): SharedCircuit {
 		{
 			version: found,
 			stopTime: data.t ?? 1e-3,
-			settings: readSettings(data.s),
+			// A name that is no index is a link's from before they travelled as one.
+			settings: remapScope(readSettings(data.s), (index, pin) => probePin(instances[Number(index)]?.id ?? index, pin)),
 			// A pin probe travelled as the position of its part, so it is pointed back
 			// at whatever id that part has just been given. A probe on bare wire
 			// travelled as the grid point it sits on, which did not move.
