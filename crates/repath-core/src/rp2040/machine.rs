@@ -108,6 +108,13 @@ impl Machine {
             if self.chip.cycle >= self.chip.ppb.next_event() {
                 self.chip.ppb.advance(self.chip.cycle);
             }
+            if self.chip.ppb.take_event() {
+                self.event = true;
+            }
+            if self.state == State::AwaitingEvent && self.event {
+                self.event = false;
+                self.state = State::Running;
+            }
             if self.chip.ppb.waiting() {
                 self.interrupt();
             }
@@ -127,10 +134,26 @@ impl Machine {
             if self.chip.cycle >= limit {
                 return Stop::Reached;
             }
+            self.execute(limit);
+        }
+    }
+
+    /// Instructions one after another while nothing but them can happen: up to
+    /// the next thing due, a trap or a write to a peripheral. With something
+    /// pending that is not being taken, one at a time, as any of them may
+    /// unmask it.
+    fn execute(&mut self, limit: u64) {
+        let until = if self.chip.ppb.waiting() {
+            self.chip.cycle + 1
+        } else {
+            limit.min(self.chip.ppb.next_event())
+        };
+        while self.chip.cycle < until && !self.chip.touched {
             let (cycles, trap) = self.cpu.step(&mut self.chip);
             self.chip.cycle += u64::from(cycles);
             if trap != Trap::None {
                 self.trap(trap);
+                return;
             }
         }
     }
@@ -141,13 +164,9 @@ impl Machine {
             self.enter(number);
             return;
         }
-        // `PRIMASK` keeps the handler from running, not the core from waking.
-        let wakes = match self.state {
-            State::AwaitingInterrupt => self.chip.ppb.preempting(false).is_some(),
-            State::AwaitingEvent => self.chip.ppb.event_on_pending(),
-            _ => false,
-        };
-        if wakes {
+        // `PRIMASK` keeps the handler from running, not the core from waking
+        // out of `WFI`.
+        if self.state == State::AwaitingInterrupt && self.chip.ppb.preempting(false).is_some() {
             self.state = State::Running;
         }
     }

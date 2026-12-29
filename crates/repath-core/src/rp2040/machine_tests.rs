@@ -23,6 +23,8 @@ const SYST_CVR: u32 = 0xE000_E018;
 const NVIC_ISER: u32 = 0xE000_E100;
 const NVIC_ISPR: u32 = 0xE000_E200;
 const NVIC_IPR: u32 = 0xE000_E400;
+const NVIC_ICPR: u32 = 0xE000_E280;
+const SCR: u32 = 0xE000_ED10;
 
 /// A machine at the reset of a flash holding `program` and `handlers`.
 fn boot(program: &[u16], handlers: &[(u32, &[u16])]) -> Machine {
@@ -341,4 +343,56 @@ fn a_copy_runs_on_without_touching_the_original() {
     machine.run(1000, 4);
     assert_eq!(read(&mut machine, SRAM_BASE), 3);
     assert_eq!((machine.cycle(), machine.pins()), (copy.cycle(), copy.pins()));
+}
+
+#[test]
+fn with_sevonpend_a_disabled_interrupt_becoming_pending_ends_a_wfe() {
+    let program = [wfe(), adds8(6, 1), b(-4)];
+    for (sevonpend, woken) in [(0x10, 1), (0, 0)] {
+        let mut machine = boot(&program, &[]);
+        set(&mut machine, &[(6, 0)]);
+        write(&mut machine, SCR, sevonpend);
+        machine.run(100, 0);
+        // Pended by a program, then by a pin's line: neither is enabled.
+        write(&mut machine, NVIC_ISPR, 1 << 3);
+        machine.run(200, 0);
+        assert_eq!(machine.cpu.register(6), woken);
+        write(&mut machine, IO_BANK0 + 0x100, 2 << (6 * 4));
+        machine.set_inputs(1 << 6);
+        machine.run(300, 0);
+        assert_eq!(machine.cpu.register(6), 2 * woken);
+        // Still pending: that is no new event.
+        write(&mut machine, NVIC_ISPR, 1 << 3);
+        machine.run(400, 0);
+        assert_eq!(machine.cpu.register(6), 2 * woken);
+    }
+}
+
+#[test]
+fn an_event_that_comes_while_awake_passes_the_next_wfe() {
+    let mut machine = boot(&[nop(), wfe(), movs(6, 1), wfe(), movs(6, 2), b(0)], &[]);
+    set(&mut machine, &[(6, 0)]);
+    write(&mut machine, SCR, 0x10);
+    write(&mut machine, NVIC_ISPR, 1);
+    machine.run(100, 0);
+    assert_eq!(machine.cpu.register(6), 1);
+}
+
+#[test]
+fn clearing_a_pending_interrupt_whose_line_is_high_leaves_it_pending() {
+    let handle: &[u16] = &[str_imm(1, 0, 0), bx(14)];
+    let mut machine = boot(&[b(0)], &[(16 + 13, handle)]);
+    output(&mut machine, 0);
+    set(&mut machine, &[(0, GPIO_OUT_XOR), (1, 1)]);
+    write(&mut machine, IO_BANK0 + 0x100, 2 << (6 * 4));
+    machine.set_inputs(1 << 6);
+    write(&mut machine, NVIC_ICPR, 1 << 13);
+    assert_eq!(read(&mut machine, NVIC_ISPR), 1 << 13);
+    write(&mut machine, NVIC_ISER, 1 << 13);
+    assert!(matches!(machine.run(1000, 1), Stop::Changed(_)));
+    // With the line down it clears.
+    write(&mut machine, 0xE000_E180, 1 << 13);
+    machine.set_inputs(0);
+    write(&mut machine, NVIC_ICPR, 1 << 13);
+    assert_eq!(read(&mut machine, NVIC_ISPR), 0);
 }

@@ -33,6 +33,9 @@ pub struct Ppb {
     vectors: u32,
     /// `SCR`: `SLEEPONEXIT` and `SEVONPEND`.
     control: u32,
+    /// Something became pending with `SEVONPEND` set, and the core has not
+    /// been told.
+    event: bool,
     tick: SysTick,
 }
 
@@ -98,6 +101,7 @@ impl Ppb {
             system_priorities: [0; 2],
             vectors,
             control: 0,
+            event: false,
             tick: SysTick { zero_at: u64::MAX, ..SysTick::default() },
         }
     }
@@ -110,8 +114,11 @@ impl Ppb {
         self.control & 0x02 != 0
     }
 
-    pub fn event_on_pending(&self) -> bool {
-        self.control & 0x10 != 0
+    /// Whether an event is due for something that became pending, with
+    /// `SEVONPEND` set. Once for each.
+    #[inline]
+    pub fn take_event(&mut self) -> bool {
+        std::mem::take(&mut self.event)
     }
 
     /// The next cycle at which something here happens on its own.
@@ -132,7 +139,16 @@ impl Ppb {
     }
 
     pub fn pend(&mut self, number: u32) {
-        self.pending |= 1 << number;
+        self.pend_all(1 << number);
+    }
+
+    /// Pend a bit's worth of exceptions. With `SEVONPEND`, one that was neither
+    /// pending nor being handled is an event, enabled or not.
+    fn pend_all(&mut self, exceptions: u64) {
+        if self.control & 0x10 != 0 && exceptions & !self.pending & !self.active != 0 {
+            self.event = true;
+        }
+        self.pending |= exceptions;
     }
 
     /// Set the level of interrupt `irq`'s line. A line that is high pends it,
@@ -288,8 +304,13 @@ impl Ppb {
             }
             0xE000_E100 => self.enabled |= value,
             0xE000_E180 => self.enabled &= !value,
-            0xE000_E200 => self.pending |= u64::from(value) << IRQ0,
-            0xE000_E280 => self.pending &= !(u64::from(value) << IRQ0),
+            0xE000_E200 => self.pend_all(u64::from(value) << IRQ0),
+            // A line that is still high pends its interrupt again at once, unless
+            // its handler is running: then when it returns.
+            0xE000_E280 => {
+                self.pending &= !(u64::from(value) << IRQ0);
+                self.pending |= u64::from(self.lines) << IRQ0 & !self.active;
+            }
             0xE000_E400..=0xE000_E41C => {
                 self.priorities[(address as usize - 0xE000_E400) / 4] = value & PRIORITY_BITS;
             }
