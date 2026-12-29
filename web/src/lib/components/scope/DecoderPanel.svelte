@@ -93,6 +93,8 @@
 		return nets.find((n) => levelSignal(app.compiled.names.get(n.net)) === signal)?.value ?? '';
 	}
 
+	/** A TX with nothing on it, taken after the run stopped: that run has no edges of it. */
+	const unrecorded = $derived(protocol === 'uart' ? app.unrecorded(settings.lines.tx) : null);
 	const suggestions = $derived(
 		[...suggest(app.schematic.instances, app.compiled.connectivity), ...suggestDevices(app.schematic.instances, app.compiled.connectivity)].sort(wiredFirst)
 	);
@@ -409,11 +411,13 @@
 
 		{#if listed.length === 0}
 			<p class="m-0 text-muted" role="status">
-				{moving
-					? t('Waiting for the start of the next transfer.')
-					: app.running
-						? t('Nothing decoded.')
-						: t('Nothing decoded. Run the circuit.')}
+				{unrecorded
+					? t('This run did not record {pin}. Press Run to record it.', { pin: unrecorded })
+					: moving
+						? t('Waiting for the start of the next transfer.')
+						: app.running
+							? t('Nothing decoded.')
+							: t('Nothing decoded. Run the circuit.')}
 			</p>
 		{:else}
 			<ol

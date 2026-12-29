@@ -31,6 +31,15 @@ right, further up, or in front of the wires, where it touches nothing and its
 name can be read: ten probes on ten pins side by side too.
 ([#368](https://github.com/repath-sim/repath/pull/368))
 
+### 29 December 2026 — A decoder leaves the run as it is
+
+To choose UART on a stopped run no longer throws the run away: where the pin has
+nothing on it, the run did not record it, and the decoder says so and reads it
+in the next one. To close the decoder during a run no longer cuts the lines it
+had read down to their last edges. On a phone, the note that an I²C bus is not
+drawn has a line of its own over the plot and hides no trace.
+([#366](https://github.com/repath-sim/repath/pull/366))
+
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
 On a phone, the decoder no longer squeezes the plot to nothing: the plot, what

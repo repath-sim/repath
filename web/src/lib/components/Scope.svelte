@@ -686,7 +686,7 @@
 		const { plot } = scopeLayout({
 			width: size.width,
 			height: size.height,
-			padding: { ...PADDING, left: LEFT_LEAST, bottom: foot },
+			padding: { ...PADDING, left: LEFT_LEAST, top: head, bottom: foot },
 			analog: true,
 			lanes: digitalTraces.length
 		});
@@ -720,7 +720,10 @@
 	let noteHeight = $state(0);
 	/** The room under the plot: the note has its own, under the names of the time axis. */
 	const foot = $derived(PADDING.bottom + (note ? noteHeight + 2 : 0));
-	const padding = $derived({ ...PADDING, left, bottom: foot });
+	/** And over it: the banner has a line of its own, and hides no trace. */
+	let bannerHeight = $state(0);
+	const head = $derived(busNotDrawn ? Math.max(PADDING.top, bannerHeight + 10) : PADDING.top);
+	const padding = $derived({ ...PADDING, left, top: head, bottom: foot });
 
 	$effect(() => {
 		const scheme = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -1583,8 +1586,8 @@
 		{/if}
 
 		{#if busNotDrawn}
-			<p class="not-drawn" role="status">
-				{t('I²C is not drawn with a window over 10 ms.')}
+			<p class="not-drawn" role="status" bind:clientHeight={bannerHeight} title={t('I²C is not drawn with a window over 10 ms.')}>
+				{size.width < 340 ? t('I²C not drawn.') : t('I²C is not drawn with a window over 10 ms.')}
 				<Button size="sm" class="h-5 px-1.5 text-3xs" onclick={() => app.setStopTime(I2C_DRAWN_STEP * 200)}>
 					{t('Set 10 ms')}
 				</Button>
