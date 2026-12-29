@@ -408,6 +408,23 @@ because each step is what makes the next one worth having:
       2). The rows R4 to R8 (pins 12, 1, 7, 2 and 5) are from memory of the pinout
       in common use, and no drawing of them was read: check them before the part
       is made.
+- [ ] The sensor modules of a kit: soil, rain, water level, flame, sound, Hall,
+      reed, line, obstacle, vibration, touch and gas. Their bodies are drawn, flat
+      and in 3D, with water, the blades of the reed switch, a touched pad and each
+      light as a run may set them (`sensors.ts`). *What is left:* the parts
+      themselves. The boards are the size SunFounder gives; where things are on
+      them is by its pictures, as no maker's drawing was found. The fork for soil
+      (60 by 20 mm) and the plate for rain (54 by 40 mm) are the size shops list,
+      and the can of the SW-420 is measured off a picture. The TCRT5000 of the line
+      sensor is under its board and looks down: it is drawn on top, to be seen.
+      What is under the board of the gas sensor is not drawn.
+- [ ] The names of the pins of the other modules are too small to read in the
+      flat view until it is zoomed in. The sensors have theirs turned and larger
+      (`turned` in `modules.ts`): give it to the others where there is room.
+- [ ] The scripts of the 3D board, and those of its models, are imported without
+      being fetched first. Chromium and WebKit give the first failure again at each
+      later `import()`, so one that did not come needs a reload. The flat board
+      fetches its files before it imports them (`flat-board.svelte.ts`).
 - [ ] Ideal transmission line.
 
 ### Editor

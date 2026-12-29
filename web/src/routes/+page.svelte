@@ -28,6 +28,7 @@
 		type DraftRecord,
 		type DraftStore
 	} from '$lib/draft';
+	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
 	import { board3d, wants3d } from '$lib/breadboard/render.svelte';
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
 	import { decodeCircuit, shareUrl } from '$lib/share';
@@ -66,6 +67,13 @@
 		board3d.load();
 		if (board3d.view && !pressing) shown3d = true;
 	});
+	const asksFlat = $derived(app.onBoard && app.boardView === 'board' && !shown3d);
+	$effect(() => {
+		// Each circuit that is opened asks again, if it did not come.
+		void app.arrivals;
+		if (asksFlat) void untrack(() => flatBoard.open());
+	});
+	$effect(() => flatBoard.prepare());
 	// On the window: a press that began on the canvas can end anywhere.
 	$effect(() => {
 		const released = () => (pressing = false);
@@ -507,11 +515,12 @@
 					<Board3D bind:this={stage3d} onLost={() => board3d.fallBack()} />
 				{:else}
 					<!-- Fetched when a board is opened: who draws a schematic never needs it. -->
-					{#await import('$lib/components/Breadboard.svelte') then { default: Breadboard }}
+					{#if flatBoard.view}
+						{@const Breadboard = flatBoard.view}
 						<Breadboard bind:this={schematic} />
-					{:catch}
+					{:else if flatBoard.failed}
 						<p class="converting" role="alert">{t('Cannot load the board. Reload the page.')}</p>
-					{/await}
+					{/if}
 				{/if}
 				<div class="views">
 				<div class="flex" role="group" aria-label={t('View')}>

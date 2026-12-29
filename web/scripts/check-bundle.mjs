@@ -130,6 +130,10 @@ if (flats.some((file) => first.has(file)) || flat.some((file) => marked.includes
 	console.error('the flat board is loaded on a first visit, or brings three.js');
 	failed = true;
 }
+if ([...sources.values()].some((source) => source.includes('__FLAT_BOARD_FILES__'))) {
+	console.error('nothing wrote the files of the flat board into the page that fetches them: see vite.config.ts');
+	failed = true;
+}
 if (flatSize > FLAT_BUDGET) {
 	console.error(`the flat board is over its budget by ${kB(flatSize - FLAT_BUDGET)}`);
 	failed = true;
