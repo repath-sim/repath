@@ -105,8 +105,8 @@ impl Machine {
                     return Stop::Changed(self.chip.cycle);
                 }
             }
-            if self.chip.cycle >= self.chip.ppb.next_event() {
-                self.chip.ppb.advance(self.chip.cycle);
+            if self.chip.cycle >= self.chip.next_event() {
+                self.chip.advance();
             }
             if self.chip.ppb.take_event() {
                 self.event = true;
@@ -123,7 +123,7 @@ impl Machine {
                 State::Locked(fault) => return Stop::Fault(fault.cycle),
                 State::AwaitingInterrupt | State::AwaitingEvent => {
                     // Asleep: nothing happens until the next thing due.
-                    let until = self.chip.ppb.next_event().min(limit);
+                    let until = self.chip.next_event().min(limit);
                     self.chip.cycle = self.chip.cycle.max(until);
                     if self.chip.cycle >= limit {
                         return Stop::Reached;
@@ -146,7 +146,7 @@ impl Machine {
         let until = if self.chip.ppb.waiting() {
             self.chip.cycle + 1
         } else {
-            limit.min(self.chip.ppb.next_event())
+            limit.min(self.chip.next_event())
         };
         while self.chip.cycle < until && !self.chip.touched {
             let (cycles, trap) = self.cpu.step(&mut self.chip);
