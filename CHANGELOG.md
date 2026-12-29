@@ -25,6 +25,15 @@ first opened. One that does not come now says so and offers to try again, with n
 reload; so does the scope of an embed.
 ([#375](https://github.com/repath-sim/repath/pull/375))
 
+### 29 December 2026 — A parts list
+
+**File → Parts list** says what to have on the bench to build the circuit: each
+part with its value and how many, the parts inside blocks counted too. Boards,
+jumper wires and test equipment are apart. **Save CSV** puts it in a
+spreadsheet. `repath bom <file>` prints the same CSV, and the `read_circuit`
+tool of the MCP server gives it with `bom: true`.
+([#377](https://github.com/repath-sim/repath/pull/377))
+
 ### 29 December 2026 — A link and a file open with their math traces
 
 A share link and a saved file lost the math channels and the XY display on the

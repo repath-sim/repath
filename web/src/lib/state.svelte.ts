@@ -1501,6 +1501,9 @@ class AppState {
 	/** Whether the worst-case panel is open. */
 	worstCaseOpen = $state(false);
 
+	/** Whether the parts list is open. */
+	partsListOpen = $state(false);
+
 	/** The drawing compiled with every part at its marked value, whatever sample is on. */
 	compileMarked(): CompileResult {
 		return this.compileCircuit(this.schematic, 0);
