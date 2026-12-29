@@ -44,7 +44,8 @@
 
 	<div class="grid items-center gap-px" style="grid-template-columns: auto repeat({PAGE}, minmax(0, 1fr))" role="group" aria-label={t('Pattern')}>
 		{#each DATA_LEGS as leg, bit (leg)}
-			<span class="pe-1 font-mono text-3xs text-muted">{leg}</span>
+			<!-- From the first column, so that a page with few steps still has a line to a row. -->
+			<span class="col-start-1 pe-1 font-mono text-3xs text-muted">{leg}</span>
 			{#each shown as byte, k (at + k)}
 				{@const high = (byte >> bit) & 1}
 				<Pressable
@@ -56,7 +57,7 @@
 				/>
 			{/each}
 		{/each}
-		<span></span>
+		<span class="col-start-1"></span>
 		{#each shown as byte, k (at + k)}
 			<span class="text-center font-mono text-3xs text-muted">{byte.toString(16).padStart(2, '0').toUpperCase()}</span>
 		{/each}
