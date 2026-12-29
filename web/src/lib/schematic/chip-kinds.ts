@@ -398,7 +398,10 @@ export function chipById(id: string): ChipDef | undefined {
  * the family's — RCA's CD for the 4000 series, TI's SN for the 74 — and the
  * family is what the first digit already says.
  */
-export function chipName(chip: ChipDef): string {
+export function chipName(chip: ChipDef, family = ''): string {
+	// A chip of one family is printed with its number.
+	if (family === 'HCT' || family === 'LS') return `SN74${family}${chip.id.slice(2)}`;
+	if (family === 'HC' && /^4/.test(chip.id)) return `CD74HC${chip.id}`;
 	// Read off the whole number rather than its first digit: a 4N25 starts with
 	// a 4 and is an optocoupler, and a part from neither family keeps the name
 	// it came with rather than borrowing one.

@@ -4,7 +4,7 @@
 	import Message from '$lib/i18n/Message.svelte';
 	import { partName } from '$lib/parts/library';
 	import { Button, Disclosure } from '$lib/ui';
-	import { mcuBlock } from '$lib/schematic/chip-kinds';
+	import { chipName, mcuBlock } from '$lib/schematic/chip-kinds';
 	import { ledRating } from '$lib/schematic/led';
 	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { pinKey } from '$lib/schematic/nets';
@@ -170,7 +170,7 @@
 				disabled={app.locked}
 				aria-label={t('Reference designator')}
 			/>
-			<span class="truncate px-1 text-2xs text-muted">{partName(def)}</span>
+			<span class="truncate px-1 text-2xs text-muted">{instance.params.family ? chipName(chipOf(instance.kind)!, String(instance.params.family)) : partName(def)}</span>
 		</div>
 	</header>
 
@@ -199,6 +199,10 @@
 				<ParamField id={instance.id} {param} value={paramValue(instance, param)} />
 			{/each}
 		</div>
+	{/if}
+
+	{#if app.compiled.drawingLevels?.has(instance.id)}
+		<p class={hint}>{t('Uses the drawing’s logic family: its supply is not a fixed voltage.')}</p>
 	{/if}
 
 	{#if advanced.length > 0}

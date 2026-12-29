@@ -15,6 +15,7 @@ import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from 
 import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
 import '$lib/schematic/every-board';
+import '$lib/schematic/chip-levels';
 import { chipOf, definitionFor, definitionOf, netNameOf, partChoice, presetOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
 import { placeSchematic } from '$lib/schematic/place';
@@ -297,7 +298,7 @@ function describeParams(part: Instance): Params {
 		// Said even where the part does not store it: left out, it would be built
 		// with the default, or with what its choice fills in, which is not what it has.
 		const value = part.params[param.key] ?? param.absent ?? (param.key in base ? param.default : undefined);
-		if (value === undefined || value === '' || (said && value === base[param.key])) return;
+		if (value === undefined || (value === '' && !base[param.key]) || (said && value === base[param.key])) return;
 		said = true;
 		out[param.key] = writeParam(part.kind, param, value);
 	});

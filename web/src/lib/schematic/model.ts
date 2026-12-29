@@ -22,6 +22,7 @@ import {
 	type BoardShape,
 	type ChipDef
 } from './chip-kinds';
+import { familyParam } from './chip-family';
 import { mcuFacts } from './chips-mcu';
 import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE } from './buzzer';
 import {
@@ -238,7 +239,7 @@ export interface ParamDef {
 	 * What a stored part without this field has, where that is not what a new
 	 * one gets: a default moved since parts were saved without it.
 	 */
-	absent?: number;
+	absent?: number | string;
 }
 
 /** What a part has in a field, whether or not it stores it. */
@@ -3762,6 +3763,7 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 		w: CHIP_BODY_HALF_WIDTH * 2,
 		h: half * 2
 	};
+	const family = familyParam(chip);
 	const box = chip.board
 		? boardBox(chip.board.body, pins)
 		: { x: -CHIP_HALF_WIDTH, y: -half, w: CHIP_HALF_WIDTH * 2, h: half * 2 };
@@ -3791,7 +3793,9 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 							description: '16 MHz on an Uno. 8 MHz on the internal oscillator.'
 						}
 					]
-				: []
+				: family
+					? [family]
+					: []
 	};
 }
 
