@@ -214,9 +214,10 @@ export function stepperShaft(degrees: number): Piece[] {
 export function remoteStanding(): Standing[] {
 	const { body, height } = REMOTE;
 	const top = TABLE + height;
-	const window: Rect = { x: -4 * MM, y: body.y - 0.8 * MM, w: 8 * MM, h: 2 * MM };
+	// Out of the far end, and clear of the case's box.
+	const window: Rect = { x: -4 * MM, y: body.y - 0.8 * MM, w: 8 * MM, h: 0.75 * MM };
 	return [
-		standing('shell', boxOf(body), TABLE, top, [block(body, TABLE, top, '#1d2026', 'plastic', 1 * MM)]),
+		standing('case', boxOf(body), TABLE, top, [block(body, TABLE, top, '#1d2026', 'plastic', 1 * MM)]),
 		standing('window', boxOf(window), TABLE + 2 * MM, top - 2 * MM, [block(window, TABLE + 2 * MM, top - 2 * MM, '#3a1420', 'gloss')])
 	];
 }
