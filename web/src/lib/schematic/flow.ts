@@ -38,6 +38,10 @@ import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './le
 import { CURRENT_FLOOR } from './animate';
 import { HAND_FLOW, WORKED_KINDS } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { COMPARATOR_SENSORS, comparatorFlow, comparatorSensor } from './comparator-sensors';
+import { PAD_FLOWS, PAD_LIGHTS } from './pad-sensors';
+import { LEDMATRIX_KIND, MATRIX_LEDS, matrixElement } from './led-matrix';
+import { BRIDGE_DIODES } from './bridge';
 import { MOTOR_KIND, isSpeed } from './motor';
 import { LineIndex, type Connectivity } from './nets';
 import type { NetNames } from './netlist';
@@ -62,6 +66,14 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	...HAND_FLOW,
 	resistor: [['a', -1], ['b', 1]],
 	capacitor: [['a', -1], ['b', 1]],
+	// The capacitor, and the two diodes that stand for its faults: backwards, and over its rating.
+	electrolytic: [['plus', -1], ['minus', 1], ['minus', -1, ':reverse'], ['plus', 1, ':reverse'], ['plus', -1, ':surge'], ['minus', 1, ':surge']],
+	bicolour: [['a', -1], ['b', 1]],
+	// Each diode drains its anode and feeds its cathode.
+	bridge: BRIDGE_DIODES.flatMap(([element, anode, cathode]): Array<[pin: string, sign: number, series?: string]> => [
+		[anode, -1, `:${element}`],
+		[cathode, 1, `:${element}`]
+	]),
 	inductor: [['a', -1], ['b', 1]],
 	varcap: [['a', -1], ['b', 1]],
 	ldr: [['a', -1], ['b', 1]],
@@ -123,6 +135,13 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		['COM', -1, ':nc'],
 		['NC', 1, ':nc']
 	],
+	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, sensor]) => [kind, comparatorFlow(sensor)])),
+	...PAD_FLOWS,
+	// Each LED is a path of its own, from its column to its row.
+	[LEDMATRIX_KIND]: MATRIX_LEDS.flatMap(({ key, row, column }) => [
+		[column, -1, `:${key}`],
+		[row, 1, `:${key}`]
+	] as Array<[pin: string, sign: number, series?: string]>),
 	battery: [['plus', -1], ['minus', 1]],
 	bargraph: BARS.flatMap((bar, index) => {
 		const element = index === 0 ? undefined : `:${bar}`;
@@ -160,6 +179,24 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	pmos: [['drain', -1], ['source', -1, ':s'], ['gate', -1, ':g']],
 	npn: [['collector', -1], ['emitter', -1, ':e'], ['base', -1, ':b']],
 	pnp: [['collector', -1], ['emitter', -1, ':e'], ['base', -1, ':b']],
+	// Its two transistors, the resistors and the diode, seen from the three legs. What the collector
+	// takes in all is read by a source of 0 V under the plain name, and the way through it goes first.
+	darlington: [
+		['collector', -1],
+		['emitter', -1, ':q2:e'],
+		['base', -1, ':q1:b'],
+		['base', -1, ':r1'],
+		['emitter', 1, ':r2'],
+		['emitter', -1, ':d']
+	],
+	darlingtonp: [
+		['collector', -1],
+		['emitter', -1, ':q2:e'],
+		['base', -1, ':q1:b'],
+		['base', -1, ':r1'],
+		['emitter', 1, ':r2'],
+		['emitter', 1, ':dp']
+	],
 	opamp: [['out', -1]],
 	// The pass transistor's collector carries the input; the output is fed
 	// through the sense resistor, less what the current limiter's emitter takes
@@ -249,6 +286,9 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	// segment's current as though it were the digit's.
 	display7: [],
 	display7x4: [],
+	[LEDMATRIX_KIND]: [],
+	// A board with more on it than a line from pin to pin would say.
+	...Object.fromEntries(Object.keys({ ...COMPARATOR_SENSORS, ...PAD_FLOWS }).map((kind) => [kind, []])),
 	[RGB_KIND]: [],
 	...Object.fromEntries([...WORKED_KINDS].map((kind) => [kind, []]))
 };
@@ -443,6 +483,12 @@ export function prepareFlow(
 				if (at !== undefined) segmentElement.set(`${instance.id}:${bar}`, at);
 			}
 		}
+		if (instance.kind === LEDMATRIX_KIND) {
+			for (const { key } of MATRIX_LEDS) {
+				const at = elementByName.get(matrixElement(instance.name, key));
+				if (at !== undefined) segmentElement.set(`${instance.id}:${key}`, at);
+			}
+		}
 		if (instance.kind === RGB_KIND) {
 			for (const { key } of RGB_CHANNELS) {
 				const at = elementByName.get(rgbElement(instance.name, key));
@@ -466,9 +512,10 @@ export function prepareFlow(
 				if (at !== undefined) segmentElement.set(`${instance.id}:${segment}`, at);
 			}
 		}
-		// A relay module's two LEDs, named as they are printed.
-		if (instance.kind === RELAY_MODULE_KIND) {
-			for (const light of ['PWR', 'IN']) {
+		// The two LEDs of a relay module, named as they are printed, and of a sensor's board.
+		const lights = instance.kind === RELAY_MODULE_KIND ? ['PWR', 'IN'] : comparatorSensor(instance.kind) ? ['PWR', 'DO'] : PAD_LIGHTS[instance.kind] ? [PAD_LIGHTS[instance.kind]] : [];
+		if (lights.length) {
+			for (const light of lights) {
 				const at = elementByName.get(`${instance.name}:${light}`);
 				if (at !== undefined) segmentElement.set(`${instance.id}:${light}`, at);
 			}

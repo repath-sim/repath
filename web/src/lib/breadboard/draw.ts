@@ -18,7 +18,8 @@ import type { HandState } from '../schematic/hands';
 import { BUZZER_KIND, toneAt, type BuzzerTrack } from '../schematic/buzzer';
 import { MOTOR_KIND } from '../schematic/motor';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../schematic/relay-module';
-import { paintRelayArm } from './kit-faces';
+import { paintMatrix1088, paintReed, paintRelayArm, paintTouch, paintWet } from './kit-faces';
+import { matrix1088Lamps } from './kits';
 import type { LcdFrame } from '../schematic/lcd';
 import { boltAcross } from '../schematic/burnout';
 import { FILAMENT, RGB_CHANNELS, RGB_KIND, lampLevel, ledColour, ledInk, lightLevel, rgbLight, type Burnout } from '../schematic/led';
@@ -40,7 +41,10 @@ import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } fr
 import { stripKey, type BoardMistake } from './mistakes';
 import type { InstrumentReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
-import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, flatLensInk, lampInk, lensColour, lensLight } from './colours';
+import { LEDMATRIX_KIND } from '../schematic/led-matrix';
+import { CONTACT_AT, comparatorSensor } from '../schematic/comparator-sensors';
+import { TOUCH_KIND, WATER_KIND } from '../schematic/pad-sensors';
+import { BICOLOUR_KIND, BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, flatLensInk, lampInk, lensColour, lensLight } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
@@ -416,6 +420,8 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 			const lit = live?.showLight ? lightLevel(live.segmentCurrent.get(`${id}:${light.name}`) ?? 0) : 0;
 			if (lit > 0) painter.circle({ x: at.x + light.x, y: at.y + light.y }, 0.9 * MM, { color: lampInk(ledColour(light.colour).rgb, lit) });
 		}
+		if (instance.kind === LEDMATRIX_KIND) painter.transformed(at, 0, () => drawMatrixModule(painter, live, id));
+		painter.transformed(at, 0, () => drawSensed(painter, instance, live !== null, view.theme.symbol));
 		if (instance.kind === RELAY_MODULE_KIND) {
 			const closed = (live?.segmentCurrent.get(`${id}:IN`) ?? 0) > RELAY_LED_ON;
 			painter.transformed(at, 0, () => paintRelayArm(painter, closed, BOARD_COLOURS.silk));
@@ -436,8 +442,19 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 	}
 }
 
-/** How large a pin's name is where it is turned: two of them are a pitch apart. */
-const TURNED_NAME = 17;
+/** What shows on a sensor of what it senses: water on a plate or on the traces, a reed's blades, a touched pad. */
+function drawSensed(painter: Painter, { kind, params }: Instance, running: boolean, ring: string): void {
+	const sensor = comparatorSensor(kind);
+	// Nothing is sensed with no run.
+	const value = (key: string) => (running ? Number(params[key] ?? 0) : 0);
+	if (sensor?.head === 'soil' || sensor?.head === 'rain') paintWet(painter, sensor.head, value(sensor.key), sensor.legs.length);
+	if (sensor?.head === 'reed') paintReed(painter, value(sensor.key) >= CONTACT_AT, sensor.legs.length, BOARD_COLOURS.silk);
+	if (kind === WATER_KIND) paintWet(painter, 'water', value('wetness'));
+	if (kind === TOUCH_KIND && value('touched') >= CONTACT_AT) paintTouch(painter, ring);
+}
+
+/** How large a pin's name is in large print: two of them are a pitch apart. */
+const LARGE_NAME = 17;
 
 /** A part that holds sockets: an Uno's board art as the schematic draws it, unturned, or a module's own. */
 function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, at: Point): void {
@@ -453,7 +470,7 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 		painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
 		if (paths.hasFill) painter.fillPath(paths.fill, { color: colour });
 	});
-	const { labels } = boardSymbol(module?.turned ? { ...shape, silkscreen: {} } : shape);
+	const { labels } = boardSymbol(module?.largeNames ? { ...shape, silkscreen: {} } : shape);
 	for (const label of labels) {
 		const place = labelPosition(label, 0);
 		painter.text(
@@ -462,14 +479,15 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 			{ size: Math.min((label.size ?? 11) * scale, 15), color: colour, ...labelPlacement(label.anchor, 0), minSize: 7 }
 		);
 	}
-	if (module?.turned && TURNED_NAME * scale >= 5) {
+	if (module?.largeNames && LARGE_NAME * scale >= 5) {
 		for (const [name, { x, y }] of Object.entries(module.pins)) {
 			const text = module.silkscreen[name] ?? '';
+			const print = (from: Point, angle: number, align: 'left' | 'center') =>
+				painter.transformed(from, angle, () => painter.print(text, { x: 0, y: 0 }, { size: LARGE_NAME, color: colour, align, baseline: 'middle' }));
+			if (module.faces === 'x') print({ x: at.x + x + 8, y: at.y + y }, 0, 'left');
 			// A minus on its side is a bar.
-			const upright = text.length === 1;
-			painter.transformed({ x: at.x + x, y: at.y + y - (upright ? 14 : 6) }, upright ? 0 : -90, () =>
-				painter.print(text, { x: 0, y: 0 }, { size: TURNED_NAME, color: colour, align: upright ? 'center' : 'left', baseline: 'middle' })
-			);
+			else if (text.length === 1) print({ x: at.x + x, y: at.y + y - 14 }, 0, 'center');
+			else print({ x: at.x + x, y: at.y + y - 6 }, -90, 'left');
 		}
 	}
 	if (module) drawName(painter, instance.name, { x: at.x, y: at.y + module.body.y - 0.6 * PITCH }, colour);
@@ -585,6 +603,7 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 		case 'capacitor':
 		case 'diode':
 		case 'led':
+		case BICOLOUR_KIND:
 		case 'phototransistor':
 			return drawTwoLegs(painter, instance, legs[0], legs[1], fault);
 		case RGB_KIND:
@@ -667,6 +686,15 @@ function drawDisplay(painter: Painter, instance: Instance, display: Display, leg
 	});
 	// In the margin under what lights.
 	drawName(painter, instance.name, { x: at.x, y: at.y + (display.width / 2 - 1.15) * MM }, BOARD_COLOURS.silk);
+}
+
+/** The LEDs of a bare matrix: lit by their current, or burnt. */
+function drawMatrixModule(painter: Painter, live: LiveBoard | null, id: string): void {
+	const gone = (key: string) => live !== null && live.time >= (live.burnouts.get(`${id}:${key}`)?.time ?? Infinity);
+	const level = (key: string) => (live?.showLight && !gone(key) ? lightLevel(live.segmentCurrent.get(`${id}:${key}`) ?? 0) : 0);
+	paintMatrix1088(painter, level, (lit) => lampInk(ledColour('red').rgb, lit));
+	for (const lamp of matrix1088Lamps().filter(({ key }) => gone(key)))
+		painter.fillPath(new Path2D(`M${lamp.outline.map(({ x, y }) => `${x} ${y}`).join(' L')} Z`), { color: BOARD_COLOURS.burntLamp });
 }
 
 /** The LEDs of a display as the run has them: lit by their current, or burnt. */
@@ -828,7 +856,7 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 			painter.rect({ x: length / 2 - 0.35 * wide * PITCH, y: -radius, w: 0.2 * wide * PITCH, h: 2 * radius }, { color: band });
 			if (fault) painter.rect({ x: -length / 2, y: -radius - 2, w: length, h: 2 * radius + 4 }, undefined, { color: fault, width: 1.5 });
 		});
-	} else if (instance.kind === 'led' || instance.kind === 'phototransistor') {
+	} else if (instance.kind === 'led' || instance.kind === BICOLOUR_KIND || instance.kind === 'phototransistor') {
 		drawLegs(painter, mid, [a, b]);
 		reach = LED.radius;
 		painter.transformed(mid, angle, () => {
@@ -1034,6 +1062,7 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 			return { bounds: around([a, b], radius), hit: (p, tolerance) => segmentDistance(p, a, b) <= radius + tolerance };
 		}
 		case 'led':
+		case BICOLOUR_KIND:
 		case 'phototransistor':
 		case RGB_KIND:
 			return roundBody(middle(legs[0], legs[legs.length - 1]), LED.radius, legs);
@@ -1170,6 +1199,12 @@ function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, i
 			drawCase(painter, instance, legs, partMark(view, instance.id), dipState(instance, closed));
 			return true;
 		}
+		case 'electrolytic': {
+			const burn = live.burnouts.get(instance.id);
+			if (!burn || live.time < burn.time) return false;
+			drawCase(painter, instance, legs, partMark(view, instance.id), { burnt: true });
+			return true;
+		}
 		case 'fuse': {
 			const burn = live.burnouts.get(instance.id);
 			if (!burn || live.time < burn.time) return false;
@@ -1239,7 +1274,8 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);
-		if (instance && caseOf(instance.kind)) {
+		// An electrolytic's case goes by its value, not by its kind.
+		if (instance && (caseOf(instance.kind) || instance.kind === 'electrolytic')) {
 			const legs = legPoints(view.table, placement, instance);
 			if (legs && drawLiveCase(painter, view, live, instance, legs)) drawJumpersOver(painter, view, placement, instance);
 			continue;
@@ -1253,7 +1289,7 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 			continue;
 		}
 		const display = instance && displayOf(instance.kind);
-		if (!instance || (instance.kind !== 'led' && instance.kind !== RGB_KIND && instance.kind !== 'pushbutton' && !display)) continue;
+		if (!instance || (instance.kind !== 'led' && instance.kind !== BICOLOUR_KIND && instance.kind !== RGB_KIND && instance.kind !== 'pushbutton' && !display)) continue;
 		const legs = legPoints(view.table, placement, instance);
 		if (!legs) continue;
 		if (display) {

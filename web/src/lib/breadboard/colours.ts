@@ -128,14 +128,12 @@ const lensOf = (value: unknown) => (Object.hasOwn(LENSES, String(value)) ? LENSE
 /** A lens from above, with no light in it. */
 export const flatLensInk = (value: unknown): string => lensOf(value)?.flat ?? ledInk(value);
 
-/** What is seen of the light of an infrared LED: the violet a camera shows. It lights nothing round it. */
-const INFRARED: readonly [number, number, number] = [122, 92, 200];
-
 /** How lit an LED is with a current through it, from its first leg to its second, in what colour, and whether it lights what is near. */
 export function lensLight({ kind, params }: Pick<Instance, 'kind' | 'params'>, current: number): { rgb: readonly [number, number, number]; lit: number; halo: boolean } {
 	if (kind === BICOLOUR_KIND) return { rgb: ledColour(current < 0 ? 'green' : 'red').rgb, lit: lightLevel(Math.abs(current)), halo: true };
 	const lit = lightLevel(current);
-	return params.colour === 'infrared' ? { rgb: INFRARED, lit, halo: false } : { rgb: ledColour(params.colour).rgb, lit, halo: true };
+	// Infrared lights nothing round it.
+	return { rgb: ledColour(params.colour).rgb, lit, halo: params.colour !== 'infrared' };
 }
 
 /**

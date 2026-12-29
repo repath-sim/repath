@@ -721,7 +721,7 @@ function applyParams(part: PartIntent, given: Record<string, string | number | n
 	// going back to the default included.
 	const choice = partChoice(part.kind)?.key;
 	const chooses = choice !== undefined && (choice in read || reset.includes(choice));
-	const preset = chooses ? presetOf(part.kind, { ...base, ...chosen }) : {};
+	const preset = chooses ? presetOf(part.kind, { ...base, ...chosen }, part.params[choice] ?? base[choice]) : {};
 	part.params = { ...part.params, ...preset, ...Object.fromEntries(reset.map((key) => [key, base[key]])), ...read };
 	for (const key of reset) if (part.params[key] === undefined) delete part.params[key];
 }

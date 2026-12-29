@@ -96,7 +96,8 @@ const MARKS: ReadonlyMap<string, ChipMark> = new Map([
 	...drawn('comparator', ['LM393', 'LM339']),
 	...drawn('switch', ['4066', '4051', '4052', '4053', '74HC4051', '74HC4052', '74HC4053', '74HC4067']),
 	...drawn('motor', ['L293D']),
-	...drawn('driver', ['ULN2003'])
+	...drawn('driver', ['ULN2003', 'ULN2803']),
+	...words('OPTO', ['PC817', '4N35'])
 ]);
 
 export const chipMark = (id: string): ChipMark | undefined => MARKS.get(id);
