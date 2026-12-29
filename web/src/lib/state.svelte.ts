@@ -6630,7 +6630,6 @@ class AppState {
 				this.lcdHistory = new Map();
 				this.matrixNames = [...devicesOfType(compiled.netlist, 'max7219'), ...devicesOfType(compiled.netlist, 'tm1637').map(tm1637Part), ...devicesOfType(compiled.netlist, 'stepper').map(stepperPart)];
 				this.matrixHistory = new Map();
-				this.stalls = {};
 				this.oledNames = devicesOfType(compiled.netlist, 'i2c_oled').map(oledPart);
 				this.oledHistory = new Map();
 				this.pixelNames = devicesOfType(compiled.netlist, 'ws2812').map(pixelsPart);
