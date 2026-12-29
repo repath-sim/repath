@@ -23,10 +23,10 @@ import {
 	type Schematic,
 	type Wire
 } from './schematic/model';
-import { remapProbes, tidiedWires } from './schematic/nets';
+import { probePin, remapProbes, tidiedWires } from './schematic/nets';
 import { rerouteMoved, routeWire } from './schematic/route';
 import { readSpectrum, type SpectrumSettings } from './spectrum';
-import { readMath, readXy, type MathChannel, type XyPair } from './math-channels';
+import { readMath, readXy, remapScope, type MathChannel, type XyPair } from './math-channels';
 import { readTrigger, type TriggerSettings } from './trigger';
 
 /** Degrees Celsius: the temperature every datasheet quotes at. */
@@ -43,6 +43,8 @@ export interface OpenedCircuit {
 	breadboard: Breadboard | null;
 	stopTime: number;
 	probes: string[];
+	/** As the file has them, its scope's names by part pointed at the new ids. */
+	settings?: CircuitSettings;
 }
 
 /**
@@ -53,7 +55,7 @@ export interface OpenedCircuit {
  * which is global: the last document opened is the one it knows.
  */
 export function openCircuit(
-	parsed: { schematic: Schematic; stopTime?: number; probes?: string[]; breadboard?: Breadboard },
+	parsed: { schematic: Schematic; stopTime?: number; probes?: string[]; settings?: CircuitSettings; breadboard?: Breadboard },
 	freshId: () => string
 ): OpenedCircuit {
 	const { schematic } = parsed;
@@ -120,7 +122,9 @@ export function openCircuit(
 		// saved circuit resolved to nothing and vanished on opening it — the
 		// signals somebody had chosen to watch were the one part of their work that
 		// did not survive being saved.
-		probes: remapProbes(parsed.probes ?? [], remap)
+		probes: remapProbes(parsed.probes ?? [], remap),
+		// The same for the math channels and the XY display.
+		settings: parsed.settings && remapScope(parsed.settings, (id, pin) => probePin(remap.get(id) ?? id, pin))
 	};
 }
 

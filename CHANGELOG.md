@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A link and a file open with their math traces
+
+A share link and a saved file lost the math channels and the XY display on the
+way: they name the signals by part, and a part gets a new name each time it is
+opened. Both now open as they were left. A link made before this still opens,
+without them.
+([#373](https://github.com/repath-sim/repath/pull/373))
+
 ### 29 December 2026 — The 3D board on a phone
 
 **The 3D board no longer flashes.** When the view changed size, one frame was
