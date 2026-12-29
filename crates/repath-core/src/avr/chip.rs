@@ -169,8 +169,8 @@ pub trait Chip: Copy + Debug + 'static {
     const SLEEP_ENABLE: (u8, u8) = (0x53, 0x01);
     /// Where the sleep mode is in that register: its shift and its mask.
     const SLEEP_MODE: (u8, u8) = (1, 0x07);
-    /// The external interrupts whose edges are seen with the I/O clock
-    /// stopped, a bit each. The others need it, and wake only on a low level.
+    /// The external interrupts whose edges the data sheet sees with the I/O
+    /// clock stopped, a bit each. For the others it promises only a low level.
     const EDGES_WITHOUT_CLOCK: u8 = 0;
     /// MCUCR's PUD bit.
     const PULL_UP_DISABLE: u8 = 0x10;

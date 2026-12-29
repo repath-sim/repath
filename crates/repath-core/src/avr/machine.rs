@@ -248,8 +248,8 @@ pub enum Peripheral {
     UsiClock,
     /// An ATtiny85's CLKPR set to divide: the clock stays as it was.
     ClockPrescaler,
-    /// An edge on an external interrupt came while the chip slept too deeply to
-    /// see it. A real chip sleeps on as well, as far as the data sheet goes.
+    /// An edge on an external interrupt woke the chip from a sleep the data
+    /// sheet only promises a low level wakes it from.
     SleepEdge,
 }
 
@@ -968,9 +968,14 @@ impl<C: Chip> Machine<C> {
                 // Low level: no flag, it is pending for as long as it is low.
                 _ => false,
             };
-            if hit && self.io_stopped() && C::EDGES_WITHOUT_CLOCK & (1 << n) == 0 {
-                self.note(Peripheral::SleepEdge);
-            } else if hit {
+            if hit {
+                // With the I/O clock stopped the data sheet promises a wake-up
+                // for a low level only. That these edges wake a chip too is from
+                // what people report, not from the sheet: sketches rely on it,
+                // so the edge is taken, and said.
+                if self.io_stopped() && C::EDGES_WITHOUT_CLOCK & (1 << n) == 0 {
+                    self.note(Peripheral::SleepEdge);
+                }
                 self.eifr |= 1 << n;
             }
         }
@@ -2778,20 +2783,18 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn power_down_sees_a_low_level_on_int0_and_no_edge() {
+    fn an_edge_that_wakes_from_power_down_is_said() {
         let low = PinLevels { high: 0, floating: !(1 | 1 << PD2) };
-        // Power-down, INT0 on a falling edge: the edge needs the I/O clock.
-        let mut edge = sleeper(0x05, 0x02, sei());
-        edge.set_inputs(low, 1_000);
-        edge.run(2_000, &Watch::default());
-        assert!(edge.sleeping);
-        assert_eq!(edge.notices.iter().map(|n| n.1).collect::<Vec<_>>(), [Peripheral::SleepEdge]);
-        // The same edge wakes from idle, and the level wakes from power-down.
-        for (smcr, eicra) in [(0x01, 0x02), (0x05, 0x00)] {
+        // INT0 on a falling edge from idle and from power-down, and on its low
+        // level from power-down. The sheet promises all but the second.
+        for (smcr, eicra, said) in [(0x01, 0x02, false), (0x05, 0x02, true), (0x05, 0x00, false)] {
             let mut m = sleeper(smcr, eicra, sei());
             m.set_inputs(low, 1_000);
             m.run(2_000, &Watch::default());
             assert_eq!(m.data[20], 1, "SMCR {smcr:#x}, EICRA {eicra:#x}");
+            let notices: Vec<_> = m.notices.iter().map(|n| n.1).collect();
+            let expected: &[Peripheral] = if said { &[Peripheral::SleepEdge] } else { &[] };
+            assert_eq!(notices, expected, "SMCR {smcr:#x}, EICRA {eicra:#x}");
         }
     }
 

@@ -24,8 +24,9 @@ later on the `millis()` timer, so code meant to run on a button press or every
 few seconds ran all the time. Each mode now stops the clocks the data sheet says
 it stops: the timers hold their count, only what needs no clock wakes the chip,
 and ADC noise reduction starts a conversion by itself. `sleep` with interrupts
-off now sleeps until a reset. An edge on an interrupt pin that a real chip does
-not see in power-down is not seen here either, and the run says so.
+off now sleeps until a reset. An edge on an interrupt pin still wakes from
+power-down, as people find that real chips do, and the run says that the data
+sheet promises only a low level.
 ([#273](https://github.com/repath-sim/repath/pull/273))
 
 ### 28 December 2026 — A board in 3D fetches the models it has
