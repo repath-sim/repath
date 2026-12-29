@@ -21,6 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 The list of parts and the box that finds them show each name in full. A long one
 takes more lines, in place of "…".
+([#347](https://github.com/repath-sim/repath/pull/347))
 
 ### 29 December 2026 — A smaller first visit
 
