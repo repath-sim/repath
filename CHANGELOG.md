@@ -28,6 +28,7 @@ its LED, but no receiver hears it.
 A drawing with a breadboard supply (MB102) and no ground symbol now runs:
 its minus is the 0 V, as an Arduino's GND is. It no longer says that there is
 no supply.
+([#372](https://github.com/repath-sim/repath/pull/372))
 
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
