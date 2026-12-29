@@ -58,7 +58,7 @@
 <Button
 	variant="ghost"
 	size="icon"
-	disabled={empty}
+	disabled={empty || app.opening}
 	onclick={() => clearAndReport(app)}
 	title={t('Clear circuit')}
 	aria-label={t('Clear circuit')}

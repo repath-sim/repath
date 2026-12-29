@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Nothing is drawn under a drawing on its way
+
+While a saved drawing, a link or a file is still loading its parts, the sheet
+waits and says so: what you drew in that time was replaced. If the parts do not
+come, **Try again** asks for them, and your saved work stays as it was.
+([#330](https://github.com/repath-sim/repath/pull/330))
+
 ### 29 December 2026 — The last change before a reload is kept
 
 A change made just before a reload, or before the tab was closed, could be lost.

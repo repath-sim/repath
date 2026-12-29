@@ -1049,6 +1049,24 @@ class AppState {
 		return this.playing && this.acquiring !== null && this.analysis === 'transient';
 	}
 
+	/** How many drawings are on their way to the sheet. */
+	#arriving = $state(0);
+	/** Whether one is: what is drawn until it lands would be replaced by it, so nothing is. */
+	get opening(): boolean {
+		return this.#arriving > 0;
+	}
+	/** Hold the sheet for a drawing on its way. Call what this returns as it lands, or as it will not. */
+	hold(): () => void {
+		this.#arriving++;
+		let held = true;
+		return () => {
+			if (held) this.#arriving--;
+			held = false;
+		};
+	}
+	/** What asks again for a drawing that did not come: offered beside the notice that says so, while it is up. */
+	retry = $state.raw<{ notice: string; run: () => void } | null>(null);
+
 	/**
 	 * Whether the drawing is locked against edits: while a sweep is moving.
 	 *
@@ -1058,7 +1076,7 @@ class AppState {
 	 * editing comes back, and an edit then puts the stopped run away.
 	 */
 	get locked(): boolean {
-		return this.playerOnly || this.operating;
+		return this.playerOnly || this.opening || this.operating;
 	}
 
 	/**
@@ -4746,7 +4764,7 @@ class AppState {
 	}
 
 	clear(): void {
-		if (this.dragging) return;
+		if (this.dragging || this.opening) return;
 		this.trace.record({ op: 'clear' });
 		this.checkpoint(true);
 		// Imported parts survive clearing the drawing. They are a library rather
@@ -5467,6 +5485,7 @@ class AppState {
 	 * left first, so the step being undone is the drawing's and not a block's.
 	 */
 	loadExample(id: string): void {
+		if (this.opening) return;
 		const example = exampleFor(id);
 		this.trace.record({ op: 'example', id: example.id });
 		while (this.depth > 0) this.leaveBlock();

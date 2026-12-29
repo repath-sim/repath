@@ -629,7 +629,7 @@
 	{#if inset}
 		<div class="inset" data-testid="touch-inset" style="left: {inset.x}px; top: {inset.y}px; width: {inset.size}px; height: {inset.size}px"></div>
 	{/if}
-	{#if app.locked}
+	{#if app.locked && !app.opening}
 		<p class="note" role="status" data-nudged={nudged ? '' : undefined}>Running. Stop to edit.</p>
 	{:else if note}
 		<p class="note" role="status" data-testid="board-note">{note}</p>
