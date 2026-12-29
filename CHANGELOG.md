@@ -67,6 +67,12 @@ board. A run of an Uno, Nano, Mega or ATtiny85 now says so, names the pin and
 the button, and says which way to pull. The drawing and the scope show the node
 as floating instead of a voltage. ([#370](https://github.com/repath-sim/repath/pull/370))
 
+### 29 December 2026 — Math traces say what they do not know
+
+In a CSV file, a math trace or a current that comes from an I²C line is empty
+over the transfers that a long window does not draw, as the voltages are.
+([#371](https://github.com/repath-sim/repath/pull/371))
+
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
 On a phone, the decoder no longer squeezes the plot to nothing: the plot, what
