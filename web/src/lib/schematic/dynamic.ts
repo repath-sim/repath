@@ -87,6 +87,7 @@ import { RGB_ROWS } from './symbols';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
 import { comparatorSensor } from './comparator-sensors';
+import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
 import { drawHandFace } from './hand-face';
@@ -246,7 +247,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 	// blown fuse looking blown, or the drawing contradicts both the panel and the
 	// scope trace that steps at the moment it failed.
 	for (const instance of schematic.instances) {
-		const lights = chipOf(instance.kind)?.board?.lights ?? (comparatorSensor(instance.kind) ? SENSOR_LIGHTS : undefined);
+		const lights = chipOf(instance.kind)?.board?.lights ?? (comparatorSensor(instance.kind) ? SENSOR_LIGHTS : PAD_SENSOR_LIGHTS[instance.kind]);
 		if (!LIT.has(instance.kind) && !lights && instance.kind !== SERVO_KIND && !WORKED_KINDS.has(instance.kind)) continue;
 		if (!instanceVisible(instance, region, 0)) continue;
 		if (lights) {
@@ -570,6 +571,12 @@ const CRACK = '#7a6250';
  * the shape and not the glow. The unlit bars are already on the layer below, so
  * a segment carrying nothing simply is not painted here and shows through dark.
  */
+/** The one LED of a sensor's board with no comparator. */
+const PAD_SENSOR_LIGHTS: Record<string, Array<{ name: string; x: number; y: number; colour: string }>> = {
+	[WATER_KIND]: [{ name: 'PWR', x: 0, y: 22, colour: 'red' }],
+	[TOUCH_KIND]: [{ name: 'OUT', x: 0, y: 22, colour: 'red' }]
+};
+
 /** The two LEDs of a sensor's board, where its symbol has them. */
 const SENSOR_LIGHTS = [
 	{ name: 'PWR', x: -5, y: 22, colour: 'red' },

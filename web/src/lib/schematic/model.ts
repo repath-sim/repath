@@ -2081,6 +2081,64 @@ export const CATALOG: ComponentDef[] = [
 	},
 	// The boards with an LM393: see `comparator-sensors.ts`.
 	{
+		kind: 'gassensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Gas sensor (MQ-2)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'gas',
+				label: 'Gas',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'watersensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Water level sensor',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('S', 40, -20)],
+		params: [
+			{
+				key: 'wetness',
+				label: 'Water level',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			}
+		]
+	},
+	{
+		kind: 'touchsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Touch sensor (TTP223)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('IO', 40, -20)],
+		params: [
+			{
+				key: 'touched',
+				label: 'Touch',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			}
+		]
+	},
+	{
 		kind: 'soilsensor',
 		box: { x: -40, y: -30, w: 80, h: 60 },
 		label: 'Soil moisture sensor',

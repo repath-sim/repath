@@ -1,6 +1,6 @@
 /**
  * The sensor modules of an Arduino kit that are an LM393 on a board: one model
- * for all nine. What is sensed puts a voltage on one side of the comparator, a
+ * for all ten. What is sensed puts a voltage on one side of the comparator, a
  * trimmer puts another on the other, and its open collector pulls the output
  * low, against a pull-up of 10 kΩ. One LED shows the supply, one the output.
  *
@@ -9,19 +9,21 @@
  * soil, rain and flame go (SunFounder and Joy-IT, their pages: AO falls). A
  * reed switch and an SW-420 are contacts. A 49E Hall sensor stands at half the
  * supply and goes a third of it either way with the pole in front of it
- * (SunFounder, Hall Sensor Module: 0.86 to 4.2 V on 5 V).
+ * (SunFounder, Hall Sensor Module: 0.86 to 4.2 V on 5 V). An MQ-2's AO rises
+ * with the gas (SunFounder, Gas Sensor Module), and its heater, 29 Ω by
+ * Winsen's sheet, is across the supply all the time.
  *
  * Which way the output goes is the board's: the KY boards go high on what is
  * sensed, with the LED lit (Joy-IT, KY-025 and KY-026); the soil, rain, line
  * and obstacle boards go low, with the LED lit (SunFounder, Raindrop and IR
- * Obstacle Avoidance); an SW-420 goes high while it is shaken (SunFounder,
+ * Obstacle Avoidance), and the MQ-2 board with them (SunFounder, Gas Sensor); an SW-420 goes high while it is shaken (SunFounder,
  * Vibration Sensor Module) and its LED is lit at rest.
  */
 
 import type { SensorHead } from '../breadboard/sensors';
 
 export interface ComparatorSensor {
-	head: SensorHead;
+	head: SensorHead | 'gas';
 	/** Its pins from the left of the header. */
 	legs: readonly string[];
 	/** The pin of its digital output. */
@@ -34,12 +36,17 @@ export interface ComparatorSensor {
 	released: 'above' | 'below';
 	/** The output's LED is lit while the output is at this level. */
 	lit: 'low' | 'high';
+	/** The sensor's side goes up with what it senses, and not down. */
+	rises?: boolean;
+	/** Ohms of a heater across the supply. */
+	heater?: number;
 }
 
 const KY = ['AO', 'GND', 'VCC', 'DO'] as const;
 const FC = ['VCC', 'GND', 'DO', 'AO'] as const;
 
 export const COMPARATOR_SENSORS: Readonly<Record<string, ComparatorSensor>> = {
+	gassensor: { head: 'gas', legs: FC, output: 'DO', key: 'gas', input: 'level', released: 'below', lit: 'low', rises: true, heater: 29 },
 	soilsensor: { head: 'soil', legs: FC, output: 'DO', key: 'wetness', input: 'level', released: 'above', lit: 'low' },
 	rainsensor: { head: 'rain', legs: FC, output: 'DO', key: 'wetness', input: 'level', released: 'above', lit: 'low' },
 	flamesensor: { head: 'flame', legs: KY, output: 'DO', key: 'flame', input: 'level', released: 'below', lit: 'high' },
@@ -78,14 +85,17 @@ export const COMPARATOR = {
 };
 
 /** The share of the supply the sensor's side of the comparator stands at, for a level or a field. */
-export const sensedShare = (sensor: ComparatorSensor, value: number): number =>
-	sensor.input === 'hall' ? 0.5 + 0.34 * Math.min(Math.max(value, -1), 1) : 0.95 - 0.9 * Math.min(Math.max(value, 0), 1);
+export const sensedShare = (sensor: ComparatorSensor, value: number): number => {
+	if (sensor.input === 'hall') return 0.5 + 0.34 * Math.min(Math.max(value, -1), 1);
+	const level = 0.9 * Math.min(Math.max(value, 0), 1);
+	return sensor.rises ? 0.05 + level : 0.95 - level;
+};
 
 /**
  * The currents of its pins: each leg is an element of the netlist, `-1` where
  * the pin is the element's `a` and `1` where it is its `b`.
  */
-export function comparatorFlow({ output, lit, legs }: ComparatorSensor): Array<[pin: string, sign: number, series?: string]> {
+export function comparatorFlow({ output, lit, legs, heater }: ComparatorSensor): Array<[pin: string, sign: number, series?: string]> {
 	const lamp: Array<[string, number, string]> =
 		lit === 'low'
 			? [['VCC', -1, ':DO'], [output, 1, ':DO']]
@@ -104,6 +114,7 @@ export function comparatorFlow({ output, lit, legs }: ComparatorSensor): Array<[
 		['VCC', -1, ':pot1'],
 		['GND', 1, ':pot2'],
 		...lamp,
-		...analogue
+		...analogue,
+		...(heater ? ([['VCC', -1, ':heater'], ['GND', 1, ':heater']] as Array<[string, number, string]>) : [])
 	];
 }

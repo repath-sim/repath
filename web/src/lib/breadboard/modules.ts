@@ -70,7 +70,8 @@ import { gateLook } from './carriers';
 import { LCD_SIZES, dht11Module, lcdModule, matrix1088Module, relayModule } from './kits';
 import { LEDMATRIX_KIND } from '../schematic/led-matrix';
 import { COMPARATOR_SENSORS } from '../schematic/comparator-sensors';
-import { sensorModule } from './sensors';
+import { gasModule, sensorModule, touchModule, waterModule } from './sensors';
+import { TOUCH_KIND, WATER_KIND } from '../schematic/pad-sensors';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -861,7 +862,9 @@ const MODULES: Readonly<Record<string, Module>> = {
 	relay: RELAY,
 	[RELAY_MODULE_KIND]: relayModule(['VCC', 'GND', 'IN'], ['NO', 'COM', 'NC']),
 	[LEDMATRIX_KIND]: matrix1088Module(),
-	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, sensorModule(head, legs)])),
+	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, head === 'gas' ? gasModule(legs) : sensorModule(head, legs)])),
+	[WATER_KIND]: waterModule(['S', 'VCC', 'GND']),
+	[TOUCH_KIND]: touchModule(['GND', 'VCC', 'IO']),
 	[ULTRASONIC_KIND]: ULTRASONIC,
 	[DHT_KIND]: DHT,
 	[KEYPAD_KIND]: KEYPAD,

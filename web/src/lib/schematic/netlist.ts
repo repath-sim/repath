@@ -85,6 +85,7 @@ import { ELECTROLYTIC_KIND, FAULT_CURRENT, FAULT_HEATING, REVERSE_VOLTS, SURGE_D
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { comparatorSensor } from './comparator-sensors';
+import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND } from './led-matrix';
 import type { Readout } from './readout';
 import { CODE } from './board-loader';
@@ -946,6 +947,7 @@ function compileFresh(
 			}
 			// Or the output of a sensor's board that the circuit does not read.
 			if ((pin.name === 'AO' || pin.name === 'DO' || pin.name === 'OUT') && comparatorSensor(instance.kind)) continue;
+			if ((instance.kind === WATER_KIND && pin.name === 'S') || (instance.kind === TOUCH_KIND && pin.name === 'IO')) continue;
 			// Or a row or a column of a matrix that nothing drives: a dark line of it.
 			if (instance.kind === LEDMATRIX_KIND) {
 				const wired = (first: string) => Array.from({ length: 8 }, (_, i) => `${first}${i + 1}`).some((other) => !lone(connectivity, instance, other));

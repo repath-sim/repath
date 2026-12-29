@@ -10,7 +10,8 @@ import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
 import { dht11Standing, lcdStanding, matrix1088Standing, relayStanding } from './kits';
 import { LEDMATRIX_KIND } from '../../../schematic/led-matrix';
 import { COMPARATOR_SENSORS } from '../../../schematic/comparator-sensors';
-import { reedPieces, sensorStanding, wetPieces } from './sensors';
+import { gasStanding, reedPieces, sensorStanding, touchMarks, touchStanding, waterStanding, wetPieces } from './sensors';
+import { TOUCH_KIND, WATER_KIND } from '../../../schematic/pad-sensors';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../../../schematic/adapter';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
 import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, SUPPLY_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
@@ -33,7 +34,7 @@ import { cable, usbSocket, type Standing } from './soldered';
 export { capPieces, handMarks } from './hands';
 export { dialPieces } from './instruments';
 export { relayArm } from './kits';
-export { reedPieces, wetPieces };
+export { reedPieces, touchMarks, wetPieces };
 
 type Rectangle = { x: number; y: number; w: number; h: number };
 
@@ -196,7 +197,11 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[`${DHT_KIND}-DHT11`]: dht11Standing(),
 	[RELAY_MODULE_KIND]: relayStanding(),
 	[LEDMATRIX_KIND]: matrix1088Standing(),
-	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, bladed(sensorStanding(head, legs.length), head === 'reed' ? legs.length : 0)])),
+	...Object.fromEntries(
+		Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, head === 'gas' ? gasStanding(legs.length) : bladed(sensorStanding(head, legs.length), head === 'reed' ? legs.length : 0)])
+	),
+	[WATER_KIND]: waterStanding(),
+	[TOUCH_KIND]: touchStanding(),
 	[ULTRASONIC_KIND]: [can('T', -102), can('R', 102)],
 	// The can lies on the table, 15 mm high, with the shaft out of the middle of its end.
 	[MOTOR_KIND]: [

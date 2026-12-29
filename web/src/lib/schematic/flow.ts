@@ -39,6 +39,7 @@ import { CURRENT_FLOOR } from './animate';
 import { HAND_FLOW, WORKED_KINDS } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { COMPARATOR_SENSORS, comparatorFlow, comparatorSensor } from './comparator-sensors';
+import { PAD_FLOWS, PAD_LIGHTS } from './pad-sensors';
 import { LEDMATRIX_KIND, MATRIX_LEDS, matrixElement } from './led-matrix';
 import { BRIDGE_DIODES } from './bridge';
 import { MOTOR_KIND, isSpeed } from './motor';
@@ -134,6 +135,7 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		['NC', 1, ':nc']
 	],
 	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, sensor]) => [kind, comparatorFlow(sensor)])),
+	...PAD_FLOWS,
 	// Each LED is a path of its own, from its column to its row.
 	[LEDMATRIX_KIND]: MATRIX_LEDS.flatMap(({ key, row, column }) => [
 		[column, -1, `:${key}`],
@@ -292,7 +294,7 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	display7x4: [],
 	[LEDMATRIX_KIND]: [],
 	// A board with more on it than a line from pin to pin would say.
-	...Object.fromEntries(Object.keys(COMPARATOR_SENSORS).map((kind) => [kind, []])),
+	...Object.fromEntries(Object.keys({ ...COMPARATOR_SENSORS, ...PAD_FLOWS }).map((kind) => [kind, []])),
 	[RGB_KIND]: [],
 	...Object.fromEntries([...WORKED_KINDS].map((kind) => [kind, []]))
 };
@@ -517,8 +519,9 @@ export function prepareFlow(
 			}
 		}
 		// The two LEDs of a relay module, named as they are printed, and of a sensor's board.
-		if (instance.kind === RELAY_MODULE_KIND || comparatorSensor(instance.kind)) {
-			for (const light of ['PWR', instance.kind === RELAY_MODULE_KIND ? 'IN' : 'DO']) {
+		const lights = instance.kind === RELAY_MODULE_KIND ? ['PWR', 'IN'] : comparatorSensor(instance.kind) ? ['PWR', 'DO'] : PAD_LIGHTS[instance.kind] ? [PAD_LIGHTS[instance.kind]] : [];
+		if (lights.length) {
+			for (const light of lights) {
 				const at = elementByName.get(`${instance.name}:${light}`);
 				if (at !== undefined) segmentElement.set(`${instance.id}:${light}`, at);
 			}

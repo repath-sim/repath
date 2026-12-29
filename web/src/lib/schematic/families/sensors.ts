@@ -5,6 +5,7 @@
 
 import { later } from '$lib/i18n';
 import { COMPARATOR, COMPARATOR_SENSORS, CONTACT_AT, sensedShare, thresholdOf } from '../comparator-sensors';
+import { PAD_LED, TOUCH_KIND, TOUCH_SENSOR, WATER_KIND, WATER_SENSOR } from '../pad-sensors';
 import { DS18B20_KIND, DS_HIGH, DS_LEGS, DS_LOW, DS_STANDBY, DS_SUPPLY, DS_SUPPLY_SLACK, DS_VOLTS_PER_DEGREE, dsDevice, dsSerial } from '../ds18b20';
 import { logicFamily } from '../logic';
 import { chipUnpowered, fed, lone, num, type Netlisting } from '../netlist';
@@ -87,7 +88,7 @@ function ds18b20(part: Netlisting): void {
 
 registerNetlist(DS18B20_KIND, ds18b20);
 
-// The nine boards with an LM393: see `../comparator-sensors.ts`.
+// The ten boards with an LM393: see `../comparator-sensors.ts`.
 function comparatorModule(part: Netlisting): void {
 	const { instance, name, schematic, connectivity, components, warnings, analogOf } = part;
 	const sensor = COMPARATOR_SENSORS[instance.kind];
@@ -119,6 +120,7 @@ function comparatorModule(part: Netlisting): void {
 		// The LEDs are named for what the drawing and the boards ask after.
 		{ type: 'resistor', name: `${name}:PWR`, a: vcc, b: gnd, resistance: led }
 	);
+	if (sensor.heater) components.push({ type: 'resistor', name: `${name}:heater`, a: vcc, b: gnd, resistance: sensor.heater });
 	if (sensor.lit === 'low') components.push({ type: 'resistor', name: `${name}:DO`, a: vcc, b: out, resistance: led });
 	else {
 		// Lit while the output is high, and no load on it.
@@ -130,3 +132,47 @@ function comparatorModule(part: Netlisting): void {
 	}
 }
 for (const kind of Object.keys(COMPARATOR_SENSORS)) registerNetlist(kind, comparatorModule);
+
+/** The nodes of VCC and GND, or null and a warning where the module has no supply. */
+function supplied(part: Netlisting): [vcc: string, gnd: string] | null {
+	const { instance, name, schematic, connectivity, warnings, analogOf } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (!unpowered) return [analogOf(instance, 'VCC'), analogOf(instance, 'GND')];
+	part.leftDead();
+	warnings.push(later('{name} is not powered: {reason} Its output is not driven.', { name, reason: unpowered }));
+	return null;
+}
+
+// The water level board and the touch key: see `../pad-sensors.ts`.
+function waterSensor(part: Netlisting): void {
+	const { instance, name, components, analogOf } = part;
+	const supply = supplied(part);
+	if (!supply) return;
+	const [vcc, gnd] = supply;
+	const out = analogOf(instance, 'S');
+	const share = WATER_SENSOR.full * Math.min(Math.max(num(instance, 'wetness', 0), 0), 1);
+	// Over the resistor to ground, one that leaves that share on S.
+	const over = share > 0 ? (WATER_SENSOR.low * (1 - share)) / share : 1e9;
+	components.push(
+		{ type: 'resistor', name, a: vcc, b: out, resistance: over },
+		{ type: 'resistor', name: `${name}:low`, a: out, b: gnd, resistance: WATER_SENSOR.low },
+		{ type: 'resistor', name: `${name}:PWR`, a: vcc, b: gnd, resistance: PAD_LED }
+	);
+}
+
+function touchSensor(part: Netlisting): void {
+	const { instance, name, components, analogOf } = part;
+	const supply = supplied(part);
+	if (!supply) return;
+	const [vcc, gnd] = supply;
+	const out = analogOf(instance, 'IO');
+	const touched = num(instance, 'touched', 0) >= CONTACT_AT;
+	const { on, off } = TOUCH_SENSOR;
+	components.push(
+		{ type: 'resistor', name, a: vcc, b: out, resistance: touched ? on : off },
+		{ type: 'resistor', name: `${name}:low`, a: out, b: gnd, resistance: touched ? off : on },
+		{ type: 'resistor', name: `${name}:OUT`, a: out, b: gnd, resistance: PAD_LED }
+	);
+}
+registerNetlist(WATER_KIND, waterSensor);
+registerNetlist(TOUCH_KIND, touchSensor);

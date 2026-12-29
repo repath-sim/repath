@@ -89,6 +89,18 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'One relay with its driver: a high on IN pulls it in',
 		keywords: ['relay', 'module', 'ky-019', 'srd-05vdc', 'switch', 'driver']
 	},
+	gassensor: {
+		description: 'MQ-2 gas sensor on an LM393 board: DO goes low with gas, AO rises. Its heater takes 170 mA',
+		keywords: ['gas', 'smoke', 'mq-2', 'mq2', 'lpg', 'methane', 'butane', 'air', 'lm393']
+	},
+	watersensor: {
+		description: 'Traces and a transistor: S rises as the water does',
+		keywords: ['water', 'level', 'liquid', 'depth', 'tank', 'leak']
+	},
+	touchsensor: {
+		description: 'Capacitive touch key: IO is high while the pad is touched',
+		keywords: ['touch', 'capacitive', 'ttp223', 'ttp223b', 'pad']
+	},
 	soilsensor: {
 		description: 'Soil moisture probe on an LM393 board: DO goes low when wet, AO falls',
 		keywords: ['soil', 'moisture', 'humidity', 'fc-28', 'yl-69', 'lm393', 'plant', 'irrigation']

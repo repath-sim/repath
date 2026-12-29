@@ -22,6 +22,7 @@ import { ELECTROLYTIC_KIND } from '../../schematic/electrolytic';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../../schematic/relay-module';
 import { LEDMATRIX_KIND } from '../../schematic/led-matrix';
 import { CONTACT_AT, comparatorSensor } from '../../schematic/comparator-sensors';
+import { TOUCH_KIND, WATER_KIND } from '../../schematic/pad-sensors';
 import { moduleOf } from '../modules';
 import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
@@ -472,6 +473,15 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 		}
 
 		const sensed = comparatorSensor(instance.kind);
+		if (modules && item.kind === 'holder' && (instance.kind === WATER_KIND || instance.kind === TOUCH_KIND)) {
+			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
+			const pieces =
+				instance.kind === WATER_KIND
+					? modules.wetPieces('water', Number(instance.params.wetness ?? 0))
+					: modules.touchMarks(Number(instance.params.touched ?? 0) >= CONTACT_AT, BOARD_COLOURS.silk);
+			look.extras.push(...pieces.map((piece) => moved(piece, [x, PCB_TOP, z])));
+		}
+
 		if (modules && sensed && item.kind === 'holder') {
 			const value = Number(instance.params[sensed.key] ?? 0);
 			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
