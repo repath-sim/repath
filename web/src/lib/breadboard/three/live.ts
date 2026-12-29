@@ -437,12 +437,13 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 		if (item.kind === 'holder' && instance.kind === TM1637_KIND) {
 			const { rgb } = ledColour('red');
 			const frame = frameAt(live.matrices?.get(instance.name) ?? [], live.time);
-			item.pieces.forEach((piece, i) => {
-				if (piece.light === undefined) return;
+			for (const piece of item.pieces) {
+				if (piece.light === undefined || piece.shape !== 'extrude') continue;
 				const lit = frame ? tm1637Level(tm1637Shown(frame), piece.light) : 0;
 				look.lit.set(`${instance.name}.${piece.light}`, lit);
-				if (lit > 0) change(item.id, i, { ...piece, colour: lampInk(rgb, lit), material: 'mark' });
-			});
+				// Over the shape that is there: only a lens or a cap can be changed where it is.
+				if (lit > 0) look.extras.push({ ...piece, geometry: { ...piece.geometry, depth: 2 * piece.geometry.depth }, material: 'mark', colour: lampInk(rgb, lit) });
+			}
 			continue;
 		}
 
