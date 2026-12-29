@@ -1716,15 +1716,16 @@ function relayModuleSymbol(start: string): SymbolGeometry {
 		shapes: [
 			{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
 			path('M-40 -20 H-30 M-40 0 H-30 M-40 20 H-30 M30 -20 H40 M30 0 H40 M30 20 H40'),
-			{ kind: 'rect', x: -10, y: -10, w: 8, h: 20 },
-			path('M2 0 H4 M8 0 H10'),
-			path(`M30 -20 H18 V-10 M30 20 H18 V10 M30 0 H24 L17 ${start === 'closed' ? -8 : 8}`),
-			{ kind: 'circle', cx: 18, cy: -9, r: 1.5 },
-			{ kind: 'circle', cx: 18, cy: 9, r: 1.5 }
+			{ kind: 'rect', x: -13, y: -10, w: 8, h: 20 },
+			path('M-2 0 H1 M4 0 H7'),
+			path(`M30 -20 H6 V-10 M30 20 H6 V10 M30 0 H14 L7 ${start === 'closed' ? -8 : 8}`),
+			{ kind: 'circle', cx: 6, cy: -9, r: 1.5 },
+			{ kind: 'circle', cx: 6, cy: 9, r: 1.5 }
 		],
 		labels: [
 			...(['VCC', 'IN', 'GND'] as const).map((text, i) => ({ x: -27, y: -20 + 20 * i + 2.5, text, anchor: 'start' as const, size: 7, fine: true })),
-			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 27, y: -20 + 20 * i + (i === 1 ? -3 : 2.5), text, anchor: 'end' as const, size: 7, fine: true }))
+			// Each clear of its lead, and COM of the arm on either side.
+			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 28.5, y: [-23, -3.5, 25][i], text, anchor: 'end' as const, size: 7, fine: true }))
 		]
 	};
 }

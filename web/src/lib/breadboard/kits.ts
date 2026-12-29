@@ -131,36 +131,39 @@ export function lcdModule(part: keyof typeof LCD_SIZES, legs: readonly string[])
 // ---- relay ---------------------------------------------------------------
 
 /**
- * A relay on its board, 26 by 38 mm (joy-it.net, COM-KY019RM). The relay is at
- * most 15.6 by 19.2 mm and 15.8 mm high (Songle, SRD series); the screw
- * terminal has its three ways 5.08 mm apart.
+ * A relay on its board, 38 by 26 mm (joy-it.net, COM-KY019RM). The relay is at
+ * most 19.2 by 15.6 mm and 15.8 mm high (Songle, SRD series); the screw
+ * terminal has its three ways 5.08 mm apart. It lies on its side, as its symbol does: its pins on the left and the
+ * terminal on the right, so that no jumper has to go over the relay.
  */
 export const RELAY_KIT = {
-	board: about(26, 38),
-	case: about(15.6, 19.2, -1.1),
+	board: about(38, 26),
+	case: mm(-8.5, -7.8, 19.2, 15.6),
 	height: 15.8 * MM,
-	terminal: about(15.24, 7.6, -14.8),
-	/** The rows of its wires and of its screws. */
-	wires: -16.6 * MM,
-	screws: -13.1 * MM
+	terminal: mm(11, -7.62, 7.6, 15.24),
+	/** The columns of its wires and of its screws. */
+	wires: 16.6 * MM,
+	screws: 13.1 * MM
 };
 
 /** The contact as it is printed on the relay, in millimetres: where its arm turns, and its end on NO and on NC. */
-export const RELAY_ARM = { from: [0, -6.6], open: [2.5, -2.4], closed: [-2.5, -2.4] } as const;
+export const RELAY_ARM = { from: [5.2, 0], open: [1, 2.5], closed: [1, -2.5] } as const;
 
-/** `input` along the bottom, and `contacts` at the terminal, from the left. */
+/** `input` down the left side, and `contacts` down the terminal, from the top. */
 export function relayModule(input: readonly string[], contacts: readonly string[]): Module {
 	const { board, case: relay, terminal, wires, screws } = RELAY_KIT;
-	const ways = pins(contacts, -2 * PITCH, wires, 2 * PITCH);
+	const column = (names: readonly string[], x: number, step: number) => Object.fromEntries(names.map((name, i) => [name, { x, y: (i - 1) * step }]));
+	const ways = column(contacts, wires, 2 * PITCH);
 	return {
-		pins: { ...row(input, 16.6 * MM), ...ways },
+		pins: { ...column(input, -wires, PITCH), ...ways },
 		lead: 0,
-		faces: 'y',
+		faces: 'x',
 		silkscreen: { ...printed(input), ...Object.fromEntries(contacts.map((name) => [name, ''])) },
+		largeNames: true,
 		body: board,
 		lights: [
-			{ name: 'PWR', x: -9.5 * MM, y: 11 * MM, colour: 'red' },
-			{ name: 'IN', x: 9.5 * MM, y: 11 * MM, colour: 'green' }
+			{ name: 'PWR', x: -11 * MM, y: -9.5 * MM, colour: 'red' },
+			{ name: 'IN', x: -11 * MM, y: 9.5 * MM, colour: 'green' }
 		],
 		bare: contacts,
 		tops: [{ rect: inner(relay, 0.6), height: RELAY_KIT.height }],
@@ -171,17 +174,17 @@ export function relayModule(input: readonly string[], contacts: readonly string[
 				box(board),
 				box(relay),
 				box(terminal),
-				...Object.values(ways).map(({ x }) => circle(x, screws, 1.7 * MM)),
-				line([-5.08, -7.9], [-5.08, -2.4], [-3, -2.4]),
-				line([5.08, -7.9], [5.08, -2.4], [3, -2.4]),
-				line([0, -7.9], RELAY_ARM.from),
-				box(about(7, 3, 1.6)),
-				line([-3.5, 1.6], [-5.5, 1.6], [-5.5, 4]),
-				line([3.5, 1.6], [5.5, 1.6], [5.5, 4]),
-				...corners(21, 33, 1.5)
+				...Object.values(ways).map(({ y }) => circle(screws, y, 1.7 * MM)),
+				line([6, -5.08], [1, -5.08], [1, -3.2]),
+				line([6, 5.08], [1, 5.08], [1, 3.2]),
+				line([6, 0], RELAY_ARM.from),
+				box(mm(-4.7, -3.5, 3, 7)),
+				line([-3.2, -3.5], [-3.2, -5.5], [-5.6, -5.5]),
+				line([-3.2, 3.5], [-3.2, 5.5], [-5.6, 5.5]),
+				...corners(33, 21, 1.5)
 			],
 			fills: [],
-			print: [...contacts.map((text, i) => ({ x: (i - 1) * 2 * PITCH, y: -9.2 * MM, text, size: 9 })), { x: 0, y: 6.2 * MM, text: 'SRD-05VDC', size: 9 }]
+			print: [...contacts.map((text, i) => ({ x: 8.3 * MM, y: (i - 1) * 2 * PITCH, text, size: 14 })), { x: -4.2 * MM, y: 6.7 * MM, text: 'SRD-05VDC', size: 9 }]
 		}
 	};
 }

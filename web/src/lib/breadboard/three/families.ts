@@ -9,10 +9,15 @@
  * have them all from the start: `every-model.ts`.
  */
 
+import { fetchFirst } from '../../fetch-first';
 import type { Instance } from '../../schematic/model';
 import { caseOf } from '../cases';
 import { caseKind } from '../footprints';
 import { lookOf, moduleOf } from '../modules';
+
+/** The scripts that only each family needs, from where this one is: `vite.config.ts` writes them in the build. */
+declare const __CASES_FILES__: readonly string[];
+declare const __MODULES_FILES__: readonly string[];
 
 interface Families {
 	/** Parts with a case of their own, which plug in. */
@@ -23,9 +28,17 @@ interface Families {
 
 export type Family = keyof Families;
 
-const SOURCES: { readonly [F in Family]: () => Promise<Families[F]> } = {
-	cases: () => import('./models/cases'),
-	modules: () => import('./models/modules')
+const beside = (files: readonly string[]) => files.map((file) => new URL(file, import.meta.url));
+
+const SOURCES: { readonly [F in Family]: (priority: RequestPriority) => Promise<Families[F]> } = {
+	cases: fetchFirst(
+		() => (import.meta.env.PROD ? beside(__CASES_FILES__) : []),
+		() => import('./models/cases')
+	),
+	modules: fetchFirst(
+		() => (import.meta.env.PROD ? beside(__MODULES_FILES__) : []),
+		() => import('./models/modules')
+	)
 };
 
 export const FAMILIES = Object.keys(SOURCES) as Family[];
@@ -49,7 +62,7 @@ export function missingFamilies(parts: readonly Pick<Instance, 'kind' | 'params'
 }
 
 /** Fetch these families. Fails if one of them does not come; it is asked for again the next time. */
-export async function loadFamilies(names: readonly Family[]): Promise<void> {
-	const load = async <F extends Family>(name: F) => here[name] ?? registerFamily(name, await SOURCES[name]());
+export async function loadFamilies(names: readonly Family[], priority: RequestPriority = 'auto'): Promise<void> {
+	const load = async <F extends Family>(name: F) => here[name] ?? registerFamily(name, await SOURCES[name](priority));
 	await Promise.all(names.map((name) => load(name)));
 }

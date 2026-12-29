@@ -9,7 +9,7 @@
  */
 
 import { Quaternion, Vector3 } from 'three';
-import type { Point, Schematic } from '../../schematic/model';
+import type { Instance, Point, Schematic } from '../../schematic/model';
 import { edges } from '../bodies';
 import { caseKind } from '../footprints';
 import { holeKey, type Breadboard } from '../lower';
@@ -574,42 +574,127 @@ export function caseLeans(schematic: Schematic, breadboard: Breadboard): Map<str
 	return new Map(bodies.filter(({ by }) => by.x !== 0 || by.y !== 0).map(({ id, by }) => [id, by]));
 }
 
+/** An outline with its edges, and the box a sleeve that is against it is in. */
+function reached(outline: readonly Point[]) {
+	const xs = outline.map((p) => p.x);
+	const ys = outline.map((p) => p.y);
+	const [x0, x1] = [Math.min(...xs) - PLUG.radius, Math.max(...xs) + PLUG.radius];
+	const [y0, y1] = [Math.min(...ys) - PLUG.radius, Math.max(...ys) + PLUG.radius];
+	const sides = edges(outline);
+	return {
+		outline,
+		/** How far a sleeve there is in it, and the way out; null for one that is clear of it. */
+		meets(at: Point): { into: number; x: number; y: number } | null {
+			if (at.x < x0 || at.x > x1 || at.y < y0 || at.y > y1) return null;
+			const { by, x, y } = clearance(outline, sides, at);
+			return by < PLUG.radius ? { into: PLUG.radius - by, x, y } : null;
+		}
+	};
+}
+
+/** The cases that stand high on thin legs, which give to one side: a transistor's and a 5 mm LED's. */
+const LOOSE: ReadonlySet<string> = new Set(['to92', 'led', 'bicolour', 'phototransistor', 'rgbled']);
+
+/**
+ * How far each case is leaned, by its part, and each sleeve, by its hole. A
+ * sleeve in a hole between two bodies has no side to go to: what it is still in
+ * leans away from it, if it stands on legs that give.
+ */
+export function leansOn(schematic: Schematic, breadboard: Breadboard): { cases: Map<string, Point>; sleeves: Map<string, Point> } {
+	const cases = caseLeans(schematic, breadboard);
+	const bodies = bodiesOn(schematic, breadboard).filter(({ body }) => body.from < SLEEVE);
+	const gives = ({ part }: { part: Instance }) => LOOSE.has(caseKind(part));
+	const loose = bodies.filter(gives).map((one) => ({ ...one, outlines: one.body.outlines.map(reached) }));
+	let sleeves = sleeveLeans(schematic, breadboard, cases);
+	if (loose.length === 0) return { cases, sleeves };
+	/** Where each would stand if only what does not give were there. */
+	const fixed = bodies.filter((one) => !gives(one));
+	const best = sleeveLeans(schematic, breadboard, cases, fixed);
+	const firm = fixed.flatMap(({ body }) => body.outlines.map(reached));
+	const holes = breadboard.jumpers
+		.flatMap((jumper) => [jumper.from, jumper.to])
+		.flatMap((end) => {
+			const hole = 'on' in end ? placeOf(breadboard, end) : null;
+			return hole && 'on' in end ? [{ key: holeKey(end.on, end.hole), hole }] : [];
+		});
+	for (let round = 0; round < 3; round++) {
+		let moved = false;
+		const stands = holes.map(({ key, hole }) => {
+			const lean = sleeves.get(key) ?? { x: 0, y: 0 };
+			return { key, hole, lean, x: hole.x + lean.x, y: hole.y + lean.y };
+		});
+		// One that leaned out of a case that gives into something that does not is taken back to where it stood.
+		const crowded = new Set(
+			stands
+				.filter(
+					(one) =>
+						stands.some((other) => other !== one && Math.hypot(other.x - one.x, other.y - one.y) < 2 * PLUG.radius - CASE.gap) ||
+						firm.some((outline) => (outline.meets(one)?.into ?? 0) > CASE.gap)
+				)
+				.map(({ key }) => key)
+		);
+		for (const { part, body, outlines } of loose) {
+			for (const { key, hole, lean: leaned } of stands) {
+				const lean = crowded.has(key) ? (best.get(key) ?? { x: 0, y: 0 }) : leaned;
+				for (const { outline, meets } of outlines) {
+					const by = cases.get(part.id) ?? { x: 0, y: 0 };
+					const near = meets({ x: hole.x + lean.x - by.x, y: hole.y + lean.y - by.y });
+					if (!near || near.into < CASE.gap) continue;
+					const [x, y] = [by.x - near.x * near.into, by.y - near.y * near.into];
+					const far = Math.min(1, CASE.give / Math.hypot(x, y));
+					const to = { x: x * far, y: y * far };
+					// Not out of a sleeve and into another body.
+					const lands = bodies.some(
+						(other) =>
+							other.part !== part &&
+							Math.min(body.to, other.body.to) > Math.max(body.from, other.body.from) &&
+							other.body.outlines.some((o) => wayOut(shifted(outline, to), shifted(o, cases.get(other.part.id))) !== null)
+					);
+					if (lands || Math.hypot(to.x - by.x, to.y - by.y) < CASE.gap) continue;
+					cases.set(part.id, to);
+					moved = true;
+				}
+			}
+		}
+		if (!moved) break;
+		sleeves = sleeveLeans(schematic, breadboard, cases);
+	}
+	return { cases, sleeves };
+}
+
 /**
  * How far to one side of its hole each jumper's sleeve stands, by `holeKey`:
  * a hole beside a body takes a pin but not the sleeve over it, which leans
  * away, and pushes the sleeve beside it if it must. Those that stand straight
  * are left out.
  */
-export function sleeveLeans(schematic: Schematic, breadboard: Breadboard, cases: ReadonlyMap<string, Point> = new Map()): Map<string, Point> {
+export function sleeveLeans(
+	schematic: Schematic,
+	breadboard: Breadboard,
+	cases: ReadonlyMap<string, Point> = new Map(),
+	bodies: ReturnType<typeof bodiesOn> = bodiesOn(schematic, breadboard)
+): Map<string, Point> {
 	const plugs = breadboard.jumpers
 		.flatMap((jumper) => [jumper.from, jumper.to])
 		.flatMap((end) => {
 			const hole = 'on' in end ? placeOf(breadboard, end) : null;
 			return hole && 'on' in end ? [{ key: holeKey(end.on, end.hole), hole, x: 0, y: 0 }] : [];
 		});
-	// Each body's outlines that reach down to a sleeve, where its case is leaned to, with their edges and the box
-	// they are in.
-	const outlines = bodiesOn(schematic, breadboard)
+	// Each body's outlines that reach down to a sleeve, where its case is leaned to.
+	const outlines = bodies
 		.filter(({ body }) => body.from < SLEEVE)
-		.flatMap(({ part, body }) => body.outlines.map((outline) => shifted(outline, cases.get(part.id))))
-		.map((outline) => {
-			const xs = outline.map((p) => p.x);
-			const ys = outline.map((p) => p.y);
-			return { outline, sides: edges(outline), x0: Math.min(...xs) - PLUG.radius, x1: Math.max(...xs) + PLUG.radius, y0: Math.min(...ys) - PLUG.radius, y1: Math.max(...ys) + PLUG.radius };
-		});
+		.flatMap(({ part, body }) => body.outlines.map((outline) => reached(shifted(outline, cases.get(part.id)))));
+	let moved = true;
 	const push = (plug: (typeof plugs)[number], x: number, y: number) => {
+		moved ||= Math.hypot(x, y) > CASE.gap;
 		const scale = Math.min(1, PLUG.give / (Math.hypot(plug.x + x, plug.y + y) || 1));
 		[plug.x, plug.y] = [(plug.x + x) * scale, (plug.y + y) * scale];
 	};
-	// A few times round: one that moved can come up against another.
-	for (let round = 0; round < 3; round++) {
+	// A few times round: one that moved can come up against another. One that still has no room is then left half way
+	// between what it is in, and not all of the way into the last of them.
+	for (let round = 0; round < 12 && moved; round++) {
+		moved = false;
 		for (const plug of plugs) {
-			for (const { outline, sides, x0, x1, y0, y1 } of outlines) {
-				const at = { x: plug.hole.x + plug.x, y: plug.hole.y + plug.y };
-				if (at.x < x0 || at.x > x1 || at.y < y0 || at.y > y1) continue;
-				const near = clearance(outline, sides, at);
-				if (near.by < PLUG.radius) push(plug, near.x * (PLUG.radius - near.by), near.y * (PLUG.radius - near.by));
-			}
 			for (const other of plugs) {
 				const x = plug.hole.x + plug.x - other.hole.x - other.x;
 				const y = plug.hole.y + plug.y - other.hole.y - other.y;
@@ -620,6 +705,17 @@ export function sleeveLeans(schematic: Schematic, breadboard: Breadboard, cases:
 					push(plug, (x / apart) * (2 * PLUG.radius - apart), (y / apart) * (2 * PLUG.radius - apart));
 				}
 			}
+			const half = { x: 0, y: 0 };
+			for (const { meets } of outlines) {
+				const near = meets({ x: plug.hole.x + plug.x, y: plug.hole.y + plug.y });
+				if (!near) continue;
+				if (round < 6) push(plug, near.x * near.into, near.y * near.into);
+				else {
+					half.x += (near.x * near.into) / 2;
+					half.y += (near.y * near.into) / 2;
+				}
+			}
+			if (round >= 6) push(plug, half.x, half.y);
 		}
 	}
 	return new Map(plugs.filter((p) => Math.hypot(p.x, p.y) > 0.05 * MM).map(({ key, x, y }) => [key, { x, y }]));

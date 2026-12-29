@@ -448,8 +448,8 @@ function drawSensed(painter: Painter, { head, legs }: ComparatorSensor, value: n
 	if (head === 'reed') paintReed(painter, value >= CONTACT_AT, legs.length, BOARD_COLOURS.silk);
 }
 
-/** How large a pin's name is where it is turned: two of them are a pitch apart. */
-const TURNED_NAME = 17;
+/** How large a pin's name is in large print: two of them are a pitch apart. */
+const LARGE_NAME = 17;
 
 /** A part that holds sockets: an Uno's board art as the schematic draws it, unturned, or a module's own. */
 function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, at: Point): void {
@@ -465,7 +465,7 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 		painter.strokePath(paths.stroke, { color: colour, width: 1.5 });
 		if (paths.hasFill) painter.fillPath(paths.fill, { color: colour });
 	});
-	const { labels } = boardSymbol(module?.turned ? { ...shape, silkscreen: {} } : shape);
+	const { labels } = boardSymbol(module?.largeNames ? { ...shape, silkscreen: {} } : shape);
 	for (const label of labels) {
 		const place = labelPosition(label, 0);
 		painter.text(
@@ -474,14 +474,15 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 			{ size: Math.min((label.size ?? 11) * scale, 15), color: colour, ...labelPlacement(label.anchor, 0), minSize: 7 }
 		);
 	}
-	if (module?.turned && TURNED_NAME * scale >= 5) {
+	if (module?.largeNames && LARGE_NAME * scale >= 5) {
 		for (const [name, { x, y }] of Object.entries(module.pins)) {
 			const text = module.silkscreen[name] ?? '';
+			const print = (from: Point, angle: number, align: 'left' | 'center') =>
+				painter.transformed(from, angle, () => painter.print(text, { x: 0, y: 0 }, { size: LARGE_NAME, color: colour, align, baseline: 'middle' }));
+			if (module.faces === 'x') print({ x: at.x + x + 8, y: at.y + y }, 0, 'left');
 			// A minus on its side is a bar.
-			const upright = text.length === 1;
-			painter.transformed({ x: at.x + x, y: at.y + y - (upright ? 14 : 6) }, upright ? 0 : -90, () =>
-				painter.print(text, { x: 0, y: 0 }, { size: TURNED_NAME, color: colour, align: upright ? 'center' : 'left', baseline: 'middle' })
-			);
+			else if (text.length === 1) print({ x: at.x + x, y: at.y + y - 14 }, 0, 'center');
+			else print({ x: at.x + x, y: at.y + y - 6 }, -90, 'left');
 		}
 	}
 	if (module) drawName(painter, instance.name, { x: at.x, y: at.y + module.body.y - 0.6 * PITCH }, colour);
