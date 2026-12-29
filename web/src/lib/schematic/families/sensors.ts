@@ -3,6 +3,8 @@
  * kind in `../board-loader.ts`.
  */
 
+import { registerModule } from '$lib/breadboard/modules';
+import { gasModule, sensorModule, touchModule, waterModule } from '$lib/breadboard/sensors';
 import { later } from '$lib/i18n';
 import { COMPARATOR, COMPARATOR_SENSORS, CONTACT_AT, sensedShare, thresholdOf } from '../comparator-sensors';
 import { PAD_LED, TOUCH_KIND, TOUCH_SENSOR, WATER_KIND, WATER_SENSOR } from '../pad-sensors';
@@ -131,7 +133,10 @@ function comparatorModule(part: Netlisting): void {
 		);
 	}
 }
-for (const kind of Object.keys(COMPARATOR_SENSORS)) registerNetlist(kind, comparatorModule);
+for (const [kind, { head, legs }] of Object.entries(COMPARATOR_SENSORS)) {
+	registerNetlist(kind, comparatorModule);
+	registerModule(kind, head === 'gas' ? gasModule(legs) : sensorModule(head, legs));
+}
 
 /** The nodes of VCC and GND, or null and a warning where the module has no supply. */
 function supplied(part: Netlisting): [vcc: string, gnd: string] | null {
@@ -176,3 +181,5 @@ function touchSensor(part: Netlisting): void {
 }
 registerNetlist(WATER_KIND, waterSensor);
 registerNetlist(TOUCH_KIND, touchSensor);
+registerModule(WATER_KIND, waterModule(['S', 'VCC', 'GND']));
+registerModule(TOUCH_KIND, touchModule(['GND', 'VCC', 'IO']));
