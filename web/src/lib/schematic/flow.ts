@@ -336,6 +336,8 @@ export interface FlowContext {
 	netLogic: Map<number, number>;
 	/** What a one and a zero are worth on this drawing, in volts. */
 	logicLevels: { low: number; high: number };
+	/** Net index -> its own, where the chip driving it has a family. */
+	netLevels: Map<number, { low: number; high: number }>;
 	/**
 	 * `<instance id>:<segment>` -> element index, for the parts that are more than
 	 * one device. A seven-segment digit is eight diodes and the drawing has to ask
@@ -781,19 +783,22 @@ export function prepareFlow(
 	});
 
 	const levels = { low: family.v_low, high: family.v_high };
+	const netLevels = new Map([...names].flatMap(([index, entry]) => (entry.levels ? [[index, entry.levels] as const] : [])));
+	const highest = Math.max(levels.high, ...[...netLevels.values()].map((own) => own.high));
 	const context: FlowContext = {
 		run,
 		plans,
 		netSignal,
 		netLogic,
 		logicLevels: levels,
+		netLevels,
 		instanceElement,
 		segmentElement,
 		instanceFlow,
 		runs,
 		// A circuit with no analog side at all would otherwise scale its colours to
 		// a range of ±1 V and paint every logic high the same saturated end of it.
-		voltageRange: netLogic.size > 0 ? { lo: Math.min(0, levels.low), hi: levels.high } : { lo: 0, hi: 0 },
+		voltageRange: netLogic.size > 0 ? { lo: Math.min(0, levels.low), hi: highest } : { lo: 0, hi: 0 },
 		currentScale: 1
 	};
 	rescale(context, run, 0, run.time.length - 1);
@@ -1058,8 +1063,8 @@ export function sampleFlow(
 		// is drawn as neither level: what the eye would see of it.
 		const busy = (run.bursts?.[index] ?? []).some((b) => b.from <= now && now <= b.to);
 		const state = busy ? 'unknown' : levelAt(run.digital[index] ?? [], now);
-		if (state === 'high') netVoltage.set(net, context.logicLevels.high);
-		else if (state === 'low') netVoltage.set(net, context.logicLevels.low);
+		if (state === 'high') netVoltage.set(net, (context.netLevels.get(net) ?? context.logicLevels).high);
+		else if (state === 'low') netVoltage.set(net, (context.netLevels.get(net) ?? context.logicLevels).low);
 		else netUndriven.add(net);
 	}
 

@@ -49,7 +49,7 @@ import {
 	MOTION_LENS
 } from '../schematic/hands';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
-import { I2C_MASTER_KIND, I2C_MASTER_LEGS, SPI_MASTER_KIND, SPI_MASTER_LEGS } from '../schematic/adapter';
+import { I2C_MASTER_KIND, I2C_MASTER_LEGS, MASTER_LIGHT, SPI_MASTER_KIND, SPI_MASTER_LEGS } from '../schematic/adapter';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
 import { OLED_GLASS, OLED_KIND, OLED_LEGS } from '../schematic/oled';
@@ -94,6 +94,9 @@ export interface Module extends BoardShape {
 	tops?: ReadonlyArray<{ rect: Rectangle; height: number }>;
 }
 
+/** A millimetre on the table. */
+const MM = PITCH / 2.54;
+
 /** Sockets in a row along the bottom, a pitch apart, about the middle and level with the board's columns. */
 const row = (names: readonly string[], y: number) =>
 	Object.fromEntries(names.map((name, i) => [name, { x: (i - Math.floor(names.length / 2)) * PITCH, y }]));
@@ -134,16 +137,46 @@ const LCD: Module = {
 	}
 };
 
-/** The I²C and SPI masters: a board with its lines on a header. */
-const master = (name: string, legs: readonly string[]): Module => ({
-	pins: row(legs, 60),
-	lead: 0,
-	silkscreen: Object.fromEntries(legs.map((leg) => [leg, leg])),
-	body: { x: -100, y: -80, w: 200, h: 160 },
-	lights: [],
-	colour: '#2b3a67',
-	art: { strokes: [box(-100, -80, 200, 160)], fills: [], print: [{ x: 0, y: -20, text: name, size: 22 }] }
-});
+/**
+ * The I²C and SPI masters: a closed USB adapter, 25 mm by 39 mm, no maker's
+ * design. A light case round a dark plate, as the signal generator, with a USB-C
+ * socket at the end away from the reader and the header sunk in the other. It is
+ * half a pitch to the left, as its header is.
+ */
+export const MASTER_CASE = {
+	middle: -PITCH / 2,
+	body: { x: -100 - PITCH / 2, y: -152, w: 200, h: 304 },
+	round: 14,
+	plate: { x: -86 - PITCH / 2, y: -138, w: 172, h: 264 },
+	/** The header's row. The case is as high as it is. */
+	header: 140,
+	height: 8.5 * MM,
+	/** How far the socket is out of the case; a USB-C one is 8.94 mm by 3.2 mm. */
+	usb: { w: 8.94 * MM, h: 3.2 * MM, out: 1.4 * MM, from: 2.4 * MM }
+};
+const master = (name: string, legs: readonly string[]): Module => {
+	const { middle, body, round, plate, header, height, usb } = MASTER_CASE;
+	return {
+		pins: row(legs, header),
+		lead: 0,
+		silkscreen: Object.fromEntries(legs.map((leg) => [leg, leg])),
+		inset: 20,
+		// Small enough for MOSI beside MISO.
+		printSize: 6,
+		body,
+		lights: [{ name: MASTER_LIGHT, x: middle - 8, y: -46, colour: 'green' }],
+		colour: '#262b33',
+		tops: [{ rect: plate, height }],
+		art: {
+			strokes: [closed(roundRect(body, round)), boxOf(plate), box(middle - usb.w / 2, body.y - usb.out, usb.w, usb.out)],
+			fills: [],
+			print: [
+				{ x: middle, y: body.y + 30, text: 'USB', size: 11 },
+				{ x: middle, y: 0, text: name, size: 22 }
+			]
+		}
+	};
+};
 
 /** The MAX7219 module, 32 mm by 50 mm: the matrix over the chip, the way in at the bottom and the way out at the top. */
 const MATRIX_FACE_AT = { x: 0, y: -30, scale: 2.9 };
@@ -510,11 +543,8 @@ function pixelModule(shape: PixelShape, count: number): Module {
 	};
 }
 
-/** A millimetre on the table. */
-const MM = PITCH / 2.54;
-
 /** A rectangle with round corners, as its corners' points. */
-function roundRect({ x, y, w, h }: Rectangle, r: number): Vec2[] {
+export function roundRect({ x, y, w, h }: Rectangle, r: number): Vec2[] {
 	const STEPS = 6;
 	return [
 		[x + r, y + r, 180],

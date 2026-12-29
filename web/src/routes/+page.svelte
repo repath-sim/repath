@@ -2,7 +2,6 @@
 	import Inspector from '$lib/components/inspector/Inspector.svelte';
 	import Sidebar from '$lib/components/palette/Sidebar.svelte';
 	import Playback from '$lib/components/Playback.svelte';
-	import Breadboard from '$lib/components/Breadboard.svelte';
 	import BoardSchematic from '$lib/components/BoardSchematic.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import SelectionBar from '$lib/components/SelectionBar.svelte';
@@ -15,6 +14,7 @@
 	import { overflowHint } from '$lib/ui/overflow';
 	import { untrack } from 'svelte';
 	import { ensureEngine } from '$lib/engine';
+	import { loadFamilies } from '$lib/family-loader.svelte';
 	import { loadExamples } from '$lib/examples-loader.svelte';
 	import {
 		Autosaver,
@@ -250,8 +250,9 @@
 		// to load took the link and the saved work down with it, unexplained.
 		// Nothing simulates until it is asked to, either: opening on a circuit that
 		// is already running gives no moment to look at it before it moves.
-		const started = openDraftStore()
-			.then(start)
+		// A circuit is opened with the logic families in; a run says so if they cannot be had.
+		const started = Promise.all([openDraftStore(), loadFamilies().catch(() => {})])
+			.then(([store]) => start(store))
 			.catch((cause) => {
 				const why = cause instanceof Error ? cause.message : String(cause);
 				app.notice = t('Could not open your saved work. {reason}', { reason: why });
@@ -505,7 +506,12 @@
 					{@const Board3D = board3d.view}
 					<Board3D bind:this={stage3d} onLost={() => board3d.fallBack()} />
 				{:else}
-					<Breadboard bind:this={schematic} />
+					<!-- Fetched when a board is opened: who draws a schematic never needs it. -->
+					{#await import('$lib/components/Breadboard.svelte') then { default: Breadboard }}
+						<Breadboard bind:this={schematic} />
+					{:catch}
+						<p class="converting" role="alert">{t('Cannot load the board. Reload the page.')}</p>
+					{/await}
 				{/if}
 				<div class="views">
 				<div class="flex" role="group" aria-label={t('View')}>

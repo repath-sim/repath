@@ -46,6 +46,7 @@ import {
 	I2C_MASTER_LEGS,
 	MASTER_BODY,
 	MASTER_LEG_X,
+	MASTER_USB,
 	masterLegY,
 	SPI_MASTER_KIND,
 	SPI_MASTER_LEGS
@@ -184,14 +185,14 @@ const rectShape = (r: { x: number; y: number; w: number; h: number }): Shape => 
 const staggered = (labels: SymbolLabel[], deeper: number): SymbolLabel[] =>
 	labels.map((label, i) => ({ ...label, onSide: { x: label.x + (i % 2) * deeper, y: label.y } }));
 
-/** A master of a bus: a box with its lines named where they leave it. */
+/** A master of a bus: a box with a USB socket at one end, and its lines named where they leave the other. */
 const masterSymbol = (name: string, legs: readonly string[]) => {
 	const edge = MASTER_BODY.x + MASTER_BODY.w;
 	return {
-		shapes: [rectShape(MASTER_BODY), ...legs.map((_, i) => path(`M${edge} ${masterLegY(legs, i)} H${MASTER_LEG_X}`))],
+		shapes: [rectShape(MASTER_BODY), rectShape(MASTER_USB), ...legs.map((_, i) => path(`M${edge} ${masterLegY(legs, i)} H${MASTER_LEG_X}`))],
 		// A smaller box for the palette: the names of the lines are too small to read there.
 		icon: {
-			shapes: [rectShape({ x: -34, y: -26, w: 56, h: 52 }), ...legs.map((_, i) => path(`M22 ${(i - (legs.length - 1) / 2) * 12} H34`))],
+			shapes: [rectShape({ x: -34, y: -26, w: 56, h: 52 }), rectShape({ x: -40, y: -9, w: 6, h: 18 }), ...legs.map((_, i) => path(`M22 ${(i - (legs.length - 1) / 2) * 12} H34`))],
 			labels: [{ x: -6, y: 0.5, text: name, size: 22, anchor: 'middle' as const }]
 		},
 		labels: [
@@ -310,6 +311,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 		case 'xnor':
 			return `${kind}:${gateInputCount(params as Record<string, number | string>)}`;
 		default:
+			// A chip's family changes the number printed on it.
+			if (params.family) return `${kind}:${params.family}`;
 			// An imported block's shape is its port list, so the port list *is* the
 			// cache key. Re-importing a definition under the same handle then misses
 			// both this cache and the one holding the built paths, instead of needing
@@ -1164,7 +1167,7 @@ function standardFamily(standard: SymbolStandard): 'ansi' | 'iec' {
  * putting a 7400 on a drawing rather than four NANDs is being able to count legs
  * against the part in your hand.
  */
-function dip(chip: ChipDef): SymbolGeometry {
+function dip(chip: ChipDef, family: string): SymbolGeometry {
 	const count = chip.layout.length;
 	const half = chipReach(count);
 	const places = chipPinLayout(count);
@@ -1217,7 +1220,7 @@ function dip(chip: ChipDef): SymbolGeometry {
 	labels.push({
 		x: 0,
 		y: half - 9,
-		text: chipName(chip),
+		text: chipName(chip, family),
 		size: 11,
 		anchor: 'middle',
 		fine: true,
@@ -1311,7 +1314,7 @@ export function symbolGeometry(
 	else if (kind.startsWith(BLOCK_PREFIX)) geometry = block(kind, true);
 	else if (chipOf(kind)) {
 		const chip = chipOf(kind)!;
-		geometry = chip.board ? boardSymbol(chip.board) : dip(chip);
+		geometry = chip.board ? boardSymbol(chip.board) : dip(chip, String(params.family ?? ''));
 	}
 	else geometry = STATIC[`${kind}@${standardFamily(standard)}`] ?? STATIC[kind] ?? EMPTY;
 

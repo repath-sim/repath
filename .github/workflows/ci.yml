@@ -296,21 +296,43 @@ jobs:
     environment:
       name: production
       url: https://repath-lake.vercel.app
-    # One deploy at a time, in the order the pushes came. Two quick merges could
-    # otherwise finish out of order and leave the older build in production —
-    # each run's alias check compares only against its own build, so neither
-    # would notice. Not cancelled: a deploy stopped halfway is worse than one
-    # that is superseded a minute later.
+    # One deploy at a time. That alone does not keep the order of the pushes:
+    # the older run's tests can finish last, so its deploy asks first whether a
+    # newer commit is out already. Not cancelled: a deploy stopped halfway is
+    # worse than one that is superseded a minute later.
     concurrency:
       group: production
       cancel-in-progress: false
+    permissions:
+      contents: read
+      deployments: read
     steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      # Two quick merges, and the first one's tests end last: publishing it
+      # would put the older build back.
+      - name: See whether a newer commit is in production
+        id: order
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          gh api "$api/deployments?environment=production&per_page=5" --jq '.[] | "\(.id) \(.sha)"' > deployments.txt
+          while read -r id sha; do
+            [ "$(gh api "$api/deployments/$id/statuses?per_page=1" --jq '.[0].state')" = success ] || continue
+            if [ "$(gh api "$api/compare/$GITHUB_SHA...$sha" --jq .status)" = ahead ]; then
+              echo "superseded=1" >> "$GITHUB_OUTPUT"
+              echo "$sha is newer and in production: not deployed" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done < deployments.txt
+
+      - if: steps.order.outputs.superseded != '1'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: site
           path: site
 
       - name: Lay out the prebuilt deployment
+        if: steps.order.outputs.superseded != '1'
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -343,6 +365,7 @@ jobs:
       # rather than after the token. Ask the API first, where the answer is
       # plain, and say what to do about it.
       - name: Check the token can reach the project
+        if: steps.order.outputs.superseded != '1'
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -365,6 +388,7 @@ jobs:
           echo "token reaches the project"
 
       - name: Deploy to production
+        if: steps.order.outputs.superseded != '1'
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -379,6 +403,7 @@ jobs:
       # hash of its contents, so asking the live page which one it loads says
       # whether this build is the one being served.
       - name: Check the alias is serving this build
+        if: steps.order.outputs.superseded != '1'
         run: |
           entry=$(grep -oE '_app/immutable/entry/start\.[A-Za-z0-9_-]+\.js' site/index.html | head -1)
           if [ -z "$entry" ]; then

@@ -80,7 +80,7 @@ import {
 	dsSerial
 } from './ds18b20';
 import { DIP_KIND } from './dip-switch';
-import { netlistOf } from './part-code';
+import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
 import {
 	OLED_ASLEEP,
@@ -111,6 +111,7 @@ import { unfoldBlocks, type Tie } from './blocks';
 import { pinLabel } from './nets';
 import { parseContents } from './memory';
 import { DEFAULT_FAMILY, logicFamily } from './logic';
+import type { FamilyPlan } from './chip-levels';
 import { definitionFor, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
 import {
 	buildConnectivity,
@@ -151,6 +152,8 @@ export interface NetNames {
 	readBack?: string;
 	/** `readBack`, once something writes it: a node with no defined level is not read. */
 	level?: string;
+	/** Of a net with no node, what its levels are, where not the drawing's family's. */
+	levels?: { low: number; high: number };
 }
 
 /**
@@ -182,6 +185,8 @@ export interface CompileResult {
 	floatingAt: (closedSwitches: ReadonlySet<string>) => Set<number>;
 	errors: string[];
 	warnings: string[];
+	/** The chips with a family set that have the drawing's: their supply is not a fixed voltage. */
+	drawingLevels?: ReadonlySet<string>;
 	connectivity: Connectivity;
 	/**
 	 * Where the current at each terminal of a placed subcircuit comes from.
@@ -1038,7 +1043,11 @@ function compileFresh(
 		const index = connectivity.netOfPin.get(pinKey(instance.id, pin));
 		return (index !== undefined && names.get(index)?.analog) || 'gnd';
 	};
+	// Filled before the parts are built, where a chip reads with levels of its own.
+	let families: FamilyPlan | null = null;
 	const digitalOf = (instance: Instance, pin: string): string => {
+		const own = families?.ownRead.get(pinKey(instance.id, pin));
+		if (own) return own;
 		const index = connectivity.netOfPin.get(pinKey(instance.id, pin));
 		const entry = index === undefined ? undefined : names.get(index);
 		if (!entry?.digital) return `unused_${instance.id}_${pin}`;
@@ -1269,6 +1278,7 @@ function compileFresh(
 			typeof value === 'number' ? value : low + value.supply * (high! - low);
 
 		const base = logicFamily(family);
+		const own = families?.levels.get(instance.id);
 		for (const [k, block] of chip.analog!.entries()) {
 			const part = `${name}:a${k + 1}`;
 			switch (block.kind) {
@@ -1392,7 +1402,9 @@ function compileFresh(
 						typeof rising === 'object' && typeof falling === 'object' && positive && negative;
 					const thresholds =
 						rising === undefined || falling === undefined
-							? {}
+							? own && legs.has(block.node)
+								? familyCode()!.reading(own)
+								: {}
 							: relative
 								? {
 										family: { ...base, v_ih: rising.supply, v_il: falling.supply },
@@ -1414,7 +1426,11 @@ function compileFresh(
 						direction: 'to_analog',
 						name: part,
 						net: logicNet(block.net),
-						node: node(block.node)
+						node: node(block.node),
+						// A leg driven from in here is the 4060's oscillator. Its two inverters keep the
+						// drawing's output resistance: with more, a glitch as the run starts is counted
+						// before the counter has a state, and it never counts again.
+						...(own && legs.has(block.node) && { family: { ...own.drive, r_out: base.r_out } })
 					});
 					break;
 			}
@@ -1682,6 +1698,17 @@ function compileFresh(
 		);
 	};
 
+	families = familyCode()?.plan(schematic, connectivity, names, restingVolts, (instance) => supplyFaults(instance, schematic, connectivity).length > 0, family === 'ttl') ?? {
+		levels: new Map(),
+		drawing: new Set(),
+		ownRead: new Map(),
+		netRead: new Map(),
+		extra: [],
+		warnings: []
+	};
+	warnings.push(...families.warnings);
+	const { levels, netRead, extra } = families;
+
 	for (const instance of schematic.instances) {
 		const name = instance.name;
 
@@ -1795,7 +1822,7 @@ function compileFresh(
 				chip.layout,
 				positiveSupply(chip),
 				negativeSupply(chip),
-				quiescentCurrent(chip, family, num(instance, 'frequency', mcuFacts(chip).clock)),
+				quiescentCurrent(chip, levels.has(instance.id) ? (levels.get(instance.id)!.family === 'LS' ? 'ttl' : DEFAULT_FAMILY) : family, num(instance, 'frequency', mcuFacts(chip).clock)),
 				firstComponent,
 				firstDevice
 			);
@@ -3344,6 +3371,8 @@ function compileFresh(
 	const mcuThresholds = (net: Net): Record<string, unknown> => {
 		let mcu: { instance: Instance; chip: ChipDef } | null = null;
 		for (const ref of net.pins) {
+			// A chip with a family of its own reads by a bridge of its own.
+			if (levels.has(ref.instance.id)) continue;
 			// A DHT22 and a DS18B20 have a bridge of their own to read by, an OLED's bus is not simulated bit by
 			// bit, and an I²C master only looks at its lines before it starts.
 			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND || ref.instance.kind === I2C_MASTER_KIND) continue;
@@ -3371,7 +3400,7 @@ function compileFresh(
 
 	/** A net that only addressable LEDs read is read with their thresholds, shares of their own supply. */
 	const pixelThresholds = (net: Net): Record<string, unknown> | null => {
-		const readers = net.pins.filter((ref) => ref.pin.domain === 'digital' && ref.pin.direction !== 'out');
+		const readers = net.pins.filter((ref) => ref.pin.domain === 'digital' && ref.pin.direction !== 'out' && !levels.has(ref.instance.id));
 		if (readers.length === 0 || readers.some((ref) => ref.instance.kind !== PIXELS_KIND)) return null;
 		const [supply, ground] = [nodeOf(readers[0].instance, 'VCC'), nodeOf(readers[0].instance, 'GND')];
 		if (!supply) return null;
@@ -3379,6 +3408,11 @@ function compileFresh(
 	};
 
 	// ---- automatic bridges ----------------------------------------------
+	/** What a net's logic outputs give, where the chip driving it has a family of its own. */
+	const drivenWith = (net: Net) => {
+		const driver = net.pins.find((ref) => levels.has(ref.instance.id) && familyCode()!.drives(ref));
+		return driver && { family: levels.get(driver.instance.id)!.drive };
+	};
 	const bridges: unknown[] = [...chipBridges];
 	// A bridge is named after its net, and a part can be named anything —
 	// `BAD3` included, which stopped the whole drawing compiling with "two
@@ -3417,6 +3451,7 @@ function compileFresh(
 				name: bridge,
 				net: entry.digital,
 				node: entry.analog,
+				...drivenWith(net),
 				supplies: supplies.map(({ pkg }) => ({
 					plus: pkg.plus,
 					minus: pkg.minus,
@@ -3446,9 +3481,12 @@ function compileFresh(
 				node: entry.analog,
 				net: entry.readBack ?? entry.digital,
 				delay: 0,
-				...(pixelThresholds(net) ?? mcuThresholds(net))
+				...(netRead.has(net.index) ? familyCode()!.reading(netRead.get(net.index)!) : (pixelThresholds(net) ?? mcuThresholds(net)))
 			});
 			entry.level = entry.readBack;
+			for (const [k, own] of extra.filter((read) => read.net === net).entries()) {
+				bridges.push({ direction: 'to_digital', name: fresh(`BAD${net.index}_${k + 1}`), node: entry.analog, net: own.logic, delay: 0, ...familyCode()!.reading(own.levels) });
+			}
 		}
 	}
 
@@ -3467,6 +3505,7 @@ function compileFresh(
 			? null
 			: { components, devices, bridges, temperature, logic_family: logicFamily(family) },
 		names,
+		...(families.drawing.size > 0 && { drawingLevels: families.drawing }),
 		floatingAt: floatingWith,
 		errors,
 		warnings,

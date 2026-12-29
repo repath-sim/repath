@@ -7,7 +7,7 @@
 import type { Rect } from '../../../canvas/geometry';
 import { BOARD_COLOURS } from '../../colours';
 import type { Lamp } from '../../displays';
-import { DHT11, LCD_HEIGHT, LCD_SIZES, RELAY_ARM, RELAY_KIT, REMOTE, STEPPER, STEPPER_WIRES, TM1637, dht11Slots, lcdBezel, lcdView, remoteKey, tm1637Lamps, tm1637Level, type Tm1637Shown } from '../../kits';
+import { DHT11, LCD_HEIGHT, LCD_SIZES, MATRIX_1088, RELAY_ARM, RELAY_KIT, REMOTE, STEPPER, STEPPER_WIRES, TM1637, dht11Slots, lcdBezel, lcdView, matrix1088Lamps, remoteKey, tm1637Lamps, tm1637Level, type Tm1637Shown } from '../../kits';
 import { PITCH } from '../../board';
 import { INKS } from '../inks';
 import { SKIN, moved, slab, turned, type Piece, type PieceMaterial } from '../pieces';
@@ -132,22 +132,27 @@ const lampPiece = (outline: Lamp['outline'], from: number, colour: string, mater
 	colour
 });
 
-export function tm1637Standing(): Standing[] {
-	const { display, height } = TM1637;
-	return [
-		standing('display', boxOf(display), 0, height + PROUD, [
-			block(display, 0, height, BOARD_COLOURS.chip),
-			...tm1637Lamps().map((lamp) => ({ ...lampPiece(lamp.outline, height, '#4a4e57', 'plastic'), light: lamp.key }))
-		])
-	];
-}
+/** A block with lights on its face, each a piece that says which it is. */
+const lampBlock = (rect: Rect, height: number, lamps: readonly Lamp[], off: string): Standing[] => [
+	standing('display', boxOf(rect), 0, height + PROUD, [
+		block(rect, 0, height, BOARD_COLOURS.chip),
+		...lamps.map((lamp) => ({ ...lampPiece(lamp.outline, height, off, 'plastic'), light: lamp.key }))
+	])
+];
+/** What is lit of it, over its face. */
+const lampMarks = (height: number, lamps: readonly Lamp[], level: (key: string) => number, ink: (level: number) => string): Piece[] =>
+	lamps.flatMap(({ key, outline }) => {
+		const lit = level(key);
+		return lit > 0 ? [lampPiece(outline, height + PROUD, ink(lit), 'mark')] : [];
+	});
+
+export const tm1637Standing = (): Standing[] => lampBlock(TM1637.display, TM1637.height, tm1637Lamps(), '#4a4e57');
+export const matrix1088Standing = (): Standing[] => lampBlock(MATRIX_1088.face, MATRIX_1088.height, matrix1088Lamps(), '#7d828b');
 
 /** What is lit of it, over its face: `ink` gives the colour of a light by how lit it is. */
-export const tm1637Marks = (shown: Tm1637Shown, ink: (level: number) => string): Piece[] =>
-	tm1637Lamps().flatMap(({ key, outline }) => {
-		const level = tm1637Level(shown, key);
-		return level > 0 ? [lampPiece(outline, TM1637.height + PROUD, ink(level), 'mark')] : [];
-	});
+export const tm1637Marks = (shown: Tm1637Shown, ink: (level: number) => string): Piece[] => lampMarks(TM1637.height, tm1637Lamps(), (key) => tm1637Level(shown, key), ink);
+/** The same for a matrix: `level` says how lit each light is, by its key. */
+export const matrix1088Marks = (level: (key: string) => number, ink: (level: number) => string): Piece[] => lampMarks(MATRIX_1088.height, matrix1088Lamps(), level, ink);
 
 /** The table, from the top of a circuit board. */
 const TABLE = -PCB_TOP;

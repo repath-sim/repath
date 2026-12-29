@@ -5,7 +5,7 @@
 //
 // Only for the boards at the clock they come with: another clock builds in the page.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -124,6 +124,8 @@ export async function prebuild(dir, out, { tools: renamed, libraries: own, varia
 	]);
 	const prebuilt = {};
 	for (const board of BOARDS) {
+		// A dev server may have been staged without a chip's files: see copy-avr.mjs.
+		if (board.mcu !== arduino.UNO.mcu && !existsSync(join(dir, `install-${board.mcu}.tar`))) continue;
 		const more = (name, root) => (board.mcu === arduino.UNO.mcu ? [] : tar.readTar(bytes(`${name}-${board.mcu}.tar`), root));
 		const chain = toolchain.createToolchain({ tools, install: new Map([...install, ...more('install', toolchain.PREFIX)]) });
 		const files = new Map([...core, ...more('arduino', arduino.ARDUINO_ROOT)]);

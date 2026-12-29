@@ -320,6 +320,10 @@ async function gather(held: Runtime, board: Board, names: string[]) {
 	const ahead = manifest.prebuilt?.[boardKey(board)];
 	const whole = ahead !== undefined && names.every((name) => ahead.libraries.includes(name));
 	const uno = board.mcu === arduino.UNO.mcu;
+	// A dev server may have been staged without a chip's files: see copy-avr.mjs.
+	if (!uno && manifest.sizes && !(`install-${board.mcu}.tar` in manifest.sizes)) {
+		throw new Error(`This copy of the compiler has no files for the ${board.mcu}. Run \`npm run avr\` in web/, then reload the page.`);
+	}
 	const more = (name: string, root: string) => (uno ? Promise.resolve(new Map<string, Uint8Array>()) : archive(held, `${name}-${board.mcu}.tar`, root));
 	const [install, core, chipInstall, chipCore, variants, libraries, coreA, objects] = await Promise.all([
 		archive(held, 'install.tar', toolchain.PREFIX),

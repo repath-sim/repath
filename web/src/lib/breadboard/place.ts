@@ -548,8 +548,8 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 	const hole = (spot: Spot): LegEnd => ({ on: boards[spot.board].id, hole: spot.name });
 	const lay = (net: string, link: Link) => addJumper(net, hole(link.from), hole(link.to), [point(link.from), ...link.bends, point(link.to)]);
 
-	/** The jumpers that only carry a rail's net to another rail, and the rail each carries it to. */
-	const railFeeds: Array<{ jumper: Jumper; to: Spot }> = [];
+	/** The jumpers that only carry a rail's net to another rail, and the hole at each end. */
+	const railFeeds: Array<{ jumper: Jumper; from: Spot; to: Spot }> = [];
 	/** The best jumper between two rails, from the left end, where no part is. */
 	const feed = (net: string, from: string, to: string): boolean => {
 		let best: Link | null = null;
@@ -561,18 +561,25 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		}
 		if (!best) return false;
 		lay(net, best);
-		railFeeds.push({ jumper: jumpers[jumpers.length - 1], to: best.to });
+		railFeeds.push({ jumper: jumpers[jumpers.length - 1], from: best.from, to: best.to });
 		return true;
 	};
-	/** Without the feeds of rails that nothing came to use. */
+	/**
+	 * Without the feeds that carry nothing: those with a rail at either end that
+	 * has nothing else in it, as the bottom one when all that needs the net is
+	 * wired to the top. One dropped can leave another so.
+	 */
 	const used = (): Jumper[] => {
 		let kept = jumpers;
-		for (let i = railFeeds.length - 1; i >= 0; i--) {
-			const { jumper, to } = railFeeds[i];
-			const on = boards[to.board].id;
-			const there = (end: LegEnd) => 'on' in end && end.on === on && `${to.board}/${stripOf(end.hole)}` === to.strip;
-			if (!placements.some((part) => Object.values(part.legs).some(there)) && !kept.some((other) => other !== jumper && (there(other.from) || there(other.to)))) {
-				kept = kept.filter((other) => other !== jumper);
+		const lonely = (jumper: Jumper, { board, strip }: Spot) => {
+			const on = boards[board].id;
+			const there = (end: LegEnd) => 'on' in end && end.on === on && `${board}/${stripOf(end.hole)}` === strip;
+			return !placements.some((part) => Object.values(part.legs).some(there)) && !kept.some((other) => other !== jumper && (there(other.from) || there(other.to)));
+		};
+		for (let before = -1; before !== kept.length; ) {
+			before = kept.length;
+			for (const { jumper, from, to } of railFeeds) {
+				if (kept.includes(jumper) && (lonely(jumper, from) || lonely(jumper, to))) kept = kept.filter((other) => other !== jumper);
 			}
 		}
 		return kept;

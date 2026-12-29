@@ -8,6 +8,7 @@
 
 import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
 import { dht11Standing, relayStanding } from './kits';
+import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../../../schematic/adapter';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
 import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from '../../../schematic/instruments';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';
@@ -16,13 +17,15 @@ import { MOTOR_KIND } from '../../../schematic/motor';
 import { OLED_GLASS, OLED_KIND } from '../../../schematic/oled';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schematic/servo';
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
+import { PITCH } from '../../board';
 import { BOARD_COLOURS } from '../../colours';
-import { DHT_CASE_AT, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace } from '../../modules';
-import { slab, type Piece, type PieceMaterial } from '../pieces';
+import { DHT_CASE_AT, MASTER_CASE, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, roundRect } from '../../modules';
+import { SKIN, moved, slab, turned, type Piece, type PieceMaterial } from '../pieces';
+import { INKS } from '../inks';
 import { MM, PCB_TOP } from '../space';
 import { HAND_STANDING } from './hands';
 import { generator, meter, supply } from './instruments';
-import { cable, type Standing } from './soldered';
+import { cable, usbSocket, type Standing } from './soldered';
 
 export { capPieces, handMarks } from './hands';
 export { dialPieces } from './instruments';
@@ -103,6 +106,45 @@ function can(name: string, x: number): Standing {
 	};
 }
 
+/** A bus master's case, as high as the header that is sunk in its near end, with a USB socket out of the other. */
+function master(kind: string): Standing[] {
+	const { middle, body, round, header, height, usb } = MASTER_CASE;
+	const xs = Object.values(moduleOf(kind)!.pins).map(({ x }) => x);
+	const slot = { from: Math.min(...xs) - PITCH / 2 - SKIN, to: Math.max(...xs) + PITCH / 2 + SKIN, back: header - PITCH / 2 - SKIN };
+	const near = body.y + body.h;
+	// From its near right corner, round to the left one, and in round the header.
+	const corners = roundRect(body, round);
+	const start = corners.findIndex((p, i) => [p, corners[(i + 1) % corners.length]].every(({ y }) => near - y < 1e-6)) + 1;
+	const outline = [...corners.slice(start), ...corners.slice(0, start), ...[[slot.to, near], [slot.to, slot.back], [slot.from, slot.back], [slot.from, near]].map(([x, y]) => ({ x, y }))];
+	const long = 2 * usb.out;
+	const socket = usbSocket({
+		box: [-long / 2, -usb.w / 2, long / 2, usb.w / 2],
+		height: usb.h,
+		sill: 0.3 * MM,
+		wall: 0.3 * MM,
+		cut: 0.55 * MM,
+		// Just out of the case, whose end is behind it.
+		back: -0.15 * MM,
+		tongue: { inset: 0.4 * MM, half: 3.3 * MM, from: 1.25 * MM, to: 1.95 * MM, colour: INKS.black }
+	});
+	return [
+		{
+			name: 'case',
+			box: [body.x, body.y, body.x + body.w, slot.back],
+			from: 0,
+			to: height,
+			pieces: [{ shape: 'extrude', geometry: { outline, depth: height, bevel: 0.5 * MM }, at: { position: [0, 0, 0] }, material: 'plastic', colour: '#d3d6da' }]
+		},
+		{
+			name: 'usb',
+			box: [middle - usb.w / 2, body.y - usb.out, middle + usb.w / 2, body.y + usb.out],
+			from: usb.from,
+			to: usb.from + usb.h,
+			pieces: socket.pieces.map((piece) => moved(turned(piece, 90), [middle, usb.from, body.y]))
+		}
+	];
+}
+
 /** A DHT22's white case, 7.7 mm high, with the dark of its slots in the top. */
 function dht(): Standing[] {
 	const top = 7.7 * MM;
@@ -129,6 +171,8 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 		screen('matrix', onFace(matrixFace, MATRIX_FACE), 0, 12 * MM, BOARD_COLOURS.chip, 'gloss'),
 		block('driver', { x: -116, y: 104, w: 232, h: 44 }, 0, 4 * MM, BOARD_COLOURS.chip)
 	],
+	[I2C_MASTER_KIND]: master(I2C_MASTER_KIND),
+	[SPI_MASTER_KIND]: master(SPI_MASTER_KIND),
 	[OLED_KIND]: [
 		block('panel', OLED_PANEL, 0, 1.45 * MM, '#0d1014', 'gloss'),
 		screen('dots', onFace(oledFace, OLED_GLASS), 1.45 * MM, 1.5 * MM, '#07090c', 'gloss')

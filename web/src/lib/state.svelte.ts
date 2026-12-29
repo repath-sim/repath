@@ -22,6 +22,7 @@ import {
 	type SolveFailure,
 	type TransientRun
 } from './engine';
+import { familiesLoaded, loadFamilies } from './family-loader.svelte';
 import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
@@ -1394,6 +1395,7 @@ class AppState {
 	/** The breadboard compiled, with where each hole's net is; null with no board, or with a block open. */
 	compiledBreadboard = $derived.by((): CompiledBreadboard | null => {
 		if (!this.breadboard || this.depth > 0) return null;
+		familiesLoaded();
 		const kelvin = this.temperature + 273.15;
 		return compileBreadboard(this.schematic, this.breadboard, kelvin, this.sample, this.logicFamily, this.heard);
 	});
@@ -1419,10 +1421,13 @@ class AppState {
 		return this.onDrawing;
 	}
 
-	compiled = $derived(
-		this.compiledBreadboard?.compiled ??
+	compiled = $derived.by(() => {
+		familiesLoaded();
+		return (
+			this.compiledBreadboard?.compiled ??
 			compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily, [], this.heard)
-	);
+		);
+	});
 
 	/** The mistakes on the board that show without a run: shorts, floating legs, rails nothing powers. */
 	private boardChecks = $derived.by((): BoardMistake[] => {
@@ -6470,7 +6475,7 @@ class AppState {
 			// The circuit is read after the engine is ready, not before: the first
 			// run waits for the engine to load, and an edit made meanwhile would
 			// otherwise be left out of the run that follows it.
-			await ensureEngine();
+			await Promise.all([ensureEngine(), loadFamilies()]);
 			const compiled = this.compiled;
 			if (!compiled.netlist) throw new Error(sentences(compiled.errors));
 			if (this.analysis === 'frequency') {

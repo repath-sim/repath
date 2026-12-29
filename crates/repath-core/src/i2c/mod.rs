@@ -121,6 +121,14 @@ impl Target {
         }
     }
 
+    /// Seconds into the run by which it has started up and takes what it is sent.
+    fn ready_at(&self) -> f64 {
+        match self {
+            Target::Lcd(_) => hd44780::POWER_ON_BUSY,
+            Target::Oled(_) => 0.0,
+        }
+    }
+
     /// Its address was on the bus: a transfer to it begins.
     fn start(&mut self) {
         if let Target::Oled(oled) = self {
@@ -203,6 +211,15 @@ impl Bus {
     pub fn answers(&self, address: u8) -> bool {
         !self.held
             && self.targets.iter().any(|t| t.address() == address && t.answers(self.floating))
+    }
+
+    /// The module at `address` that is still starting up at `time`, and when it is ready.
+    pub fn starting(&self, address: u8, time: f64) -> Option<(f64, &str)> {
+        self.targets
+            .iter()
+            .filter(|t| t.address() == address && t.ready_at() > time)
+            .map(|t| (t.ready_at(), t.name()))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
     }
 
     /// A transfer to `address` begins.
