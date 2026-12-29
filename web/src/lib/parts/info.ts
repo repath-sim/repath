@@ -187,6 +187,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'display', 'screen', 'text', 'pixel'
 		]
 	},
+	counter: {
+		description: 'Reads the frequency or the period of a signal, as a bench counter does',
+		keywords: ['frequency', 'period', 'hertz', 'counter', 'tachometer', 'gfc-8010h', 'instrument']
+	},
+	wattmeter: {
+		description: 'Reads the power a load takes, with volts, amperes and power factor',
+		keywords: ['power', 'watt', 'power meter', 'power factor', 'energy', 'wt310', 'instrument']
+	},
 	i2c_master: {
 		description: 'Sends the I²C transfer you type and shows what comes back, with no program',
 		keywords: ['i2c', 'iic', 'twi', 'master', 'bus', 'debugger', 'aardvark', 'bus pirate', 'sda', 'scl', 'instrument']

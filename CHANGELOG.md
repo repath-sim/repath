@@ -80,6 +80,19 @@ high, which is less than a CMOS input on 5 V needs.
 edge before its data had a level, and then stayed unknown.
 ([#286](https://github.com/repath-sim/repath/pull/286))
 
+### 28 December 2026 — A frequency counter and a wattmeter
+
+**Read a frequency or a period off a bench counter.** Put IN and GND across the
+signal. It counts whole periods for 0.1, 1 or 10 s and gives a digit more for
+each tenfold, up to eight. A signal under 15 mV RMS reads 0, as on a GW Instek
+GFC-8010H.
+
+**Measure what a load takes.** The wattmeter has V across the load and A in
+series with it, and shows watts, volts, amperes, power factor, VA and var, as a
+Yokogawa WT310E does: true RMS, over whole cycles. Both lie beside a
+breadboard too, and `simulate` reports what they show.
+([#289](https://github.com/repath-sim/repath/pull/289))
+
 ### 28 December 2026 — Two agents on one folder lose nothing
 
 **Two processes editing a circuit at the same moment could both be told they had
