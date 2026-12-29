@@ -1135,6 +1135,12 @@ export function sampleFlow(
  * it was. The switching burst of a CMOS inverter still counts in full, because
  * it happens *after* its transition, not before it.
  *
+ * A net that switched more than once in the span is not one of these, nor one
+ * in a burst. It is at a level of its own, as an `analogWrite` or a clock is,
+ * and its mean over the frame is what an eye sees: cut at its last edge, a
+ * dimmed LED was fully lit or dark by where the frame happened to end. A burst
+ * leaves an edge in the trace wherever a slice of a live run ended in it.
+ *
  * Detecting the operation instead is not enough, and that was the first attempt:
  * a gate takes its propagation delay to answer, so the electrical change lands
  * frames after the toggle the playhead has already crossed.
@@ -1144,13 +1150,13 @@ function latestChangeAt(run: TransientRun, from: number, at: number): number {
 	const lower = run.time[from] ?? 0;
 	const upper = run.time[at] ?? 0;
 	let latest = lower;
-	for (const transitions of run.digital) {
-		if (!transitions) continue;
+	for (const [net, transitions] of run.digital.entries()) {
+		if (!transitions || run.bursts?.[net]?.some((b) => b.to > lower && b.from <= upper)) continue;
 		for (let k = transitions.length - 1; k >= 0; k--) {
 			const time = transitions[k].time;
 			if (time <= latest) break;
 			if (time <= upper) {
-				latest = time;
+				if (k === 0 || transitions[k - 1].time <= lower) latest = time;
 				break;
 			}
 		}

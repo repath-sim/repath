@@ -28,6 +28,34 @@ way or the other. **Breadboard supply (MB102)** gives each side 5 V, 3.3 V or
 nothing, up to 700 mA. All three go on a breadboard.
 ([#PR](https://github.com/repath-sim/repath/pull/PR))
 
+### 29 December 2026 — An LED dimmed by PWM looks dimmed
+
+An LED on an `analogWrite` pin showed fully lit or dark, by the instant at which
+a frame ended. A dimmer did not dim, and on a slow device the LED could stay dark
+for many seconds. It now shows its mean over the frame.
+([#361](https://github.com/repath-sim/repath/pull/361))
+
+### 29 December 2026 — The last drawing you open is the one that stays
+
+A link followed while a file waits for its parts is no longer replaced by the
+file. An embed that cannot get the code of a part now has a "Try again" button.
+([#361](https://github.com/repath-sim/repath/pull/361))
+
+### 29 December 2026 — Changes while a breadboard is made
+
+A signal that you plot while "Make a breadboard" runs now stays on the board.
+It was lost. A new logic family now stops the conversion. The board was made for
+the old one.
+([#357](https://github.com/repath-sim/repath/pull/357))
+
+### 29 December 2026 — Two more kit examples
+
+Two breadboard examples with their sketches: a keypad that types numbers onto
+a TM1637 display, and a stepper motor that turns a quarter turn and back. They
+use the Keypad, TM1637Display and Stepper libraries. A pin that a sketch
+releases no longer reads 0 A for one sample while its wire is still low.
+([#358](https://github.com/repath-sim/repath/pull/358))
+
 ### 29 December 2026 — Save the signals as CSV or VCD
 
 The scope saves what it plots: "export", then CSV for a spreadsheet or VCD for
@@ -115,6 +143,13 @@ uses it and the digits and the colon light on the drawing and on the
 breadboard, at the brightness the program sets.
 ([#331](https://github.com/repath-sim/repath/pull/331))
 
+### 29 December 2026 — The speed of a run counts slow frames
+
+The percentage of a run that falls behind now counts the time that a page too
+slow to draw lets go, below 20 frames a second. It showed 100% there. The
+percentage now shows on a phone too, under the clock.
+([#351](https://github.com/repath-sim/repath/pull/351))
+
 ### 29 December 2026 — Making a breadboard can be cancelled
 
 "Make a breadboard" now shows how many parts it has placed. Cancel or Escape
@@ -128,6 +163,26 @@ The panel of a microcontroller, the plots of the frequency, noise and DC sweep
 analyses and the spectrum now come when you want one, or just after the page
 opens.
 ([#344](https://github.com/repath-sim/repath/pull/344))
+
+### 29 December 2026 — An old page says that it is old
+
+After a new version is published, a page that is still open cannot fetch what it
+did not have yet. It now says "repath has a new version. Reload the page.", not
+the address of a file and "404".
+([#346](https://github.com/repath-sim/repath/pull/346))
+
+### 29 December 2026 — Part names are not cut
+
+The list of parts and the box that finds them show each name in full. A long one
+takes more lines, in place of "…".
+([#347](https://github.com/repath-sim/repath/pull/347))
+
+### 29 December 2026 — Cut 1-Wire and DHT frames read right
+
+A 1-Wire or DHT line whose record begins while it is low no longer shows a reset
+or a start of many seconds, then bytes that were not sent. A ROM code that a
+reset cuts short now shows as a part of a frame.
+([#348](https://github.com/repath-sim/repath/pull/348))
 
 ### 29 December 2026 — A smaller first visit
 

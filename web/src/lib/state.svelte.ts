@@ -1078,6 +1078,16 @@ class AppState {
 		return this.playing && this.acquiring !== null && this.analysis === 'transient';
 	}
 
+	#asked = 0;
+	/**
+	 * For a drawing that takes a while to come, a file's or a link's: what this
+	 * returns says whether nothing was asked for since, and it may still land.
+	 */
+	ask(): () => boolean {
+		const mine = ++this.#asked;
+		return () => mine === this.#asked;
+	}
+
 	/** How many drawings are on their way to the sheet. */
 	#arriving = $state(0);
 	/** Whether one is: what is drawn until it lands would be replaced by it, so nothing is. */
@@ -3596,8 +3606,11 @@ class AppState {
 		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
 		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
 		const drawn = JSON.stringify($state.snapshot(this.schematic));
-		const run = steps(JSON.parse(drawn) as Schematic, [...this.probes], freshId, this.logicFamily);
-		const changed = () => JSON.stringify($state.snapshot(this.schematic)) !== drawn;
+		// Read when the parts are placed, so what is plotted until then is carried over.
+		const probes = [...this.probes];
+		const family = this.logicFamily;
+		const run = steps(JSON.parse(drawn) as Schematic, probes, freshId, family);
+		const changed = () => this.logicFamily !== family || JSON.stringify($state.snapshot(this.schematic)) !== drawn;
 		this.givenUp = false;
 		let since = performance.now();
 		let next = run.next();
@@ -3608,6 +3621,7 @@ class AppState {
 					await new Promise((resume) => setTimeout(resume));
 					if (this.givenUp) return { cancelled: true };
 					if (changed()) return { refused: later('The drawing changed. Try again.') };
+					probes.splice(0, probes.length, ...this.probes);
 					since = performance.now();
 				}
 				next = run.next();

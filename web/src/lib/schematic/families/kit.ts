@@ -1003,7 +1003,8 @@ registerPart({
 	kind: STEPPER_KIND,
 	box: { x: STEPPER_LEG_X, y: STEPPER_BOARD.y, w: STEPPER_BOARD.x + STEPPER_BOARD.w - STEPPER_LEG_X, h: STEPPER_BOARD.h },
 	body: STEPPER_BOARD,
-	pins: STEPPER_LEGS.map((leg, i) => analog(leg, STEPPER_LEG_X, stepperLegY(i))),
+	// All on the left side, the top and bottom ones too.
+	pins: STEPPER_LEGS.map((leg, i) => ({ ...analog(leg, STEPPER_LEG_X, stepperLegY(i)), faces: 'x' as const })),
 	params: []
 });
 
