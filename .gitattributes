@@ -12,5 +12,6 @@ web/arduino/libraries/Adafruit_SSD1306/** -text -diff
 web/arduino/libraries/Adafruit_Unified_Sensor/** -text -diff
 web/arduino/libraries/DHT_sensor_library/** -text -diff
 web/arduino/libraries/DallasTemperature/** -text -diff
+web/arduino/libraries/IRremote/** -text -diff
 web/arduino/libraries/OneWire/** -text -diff
 web/arduino/variants/** -text -diff
