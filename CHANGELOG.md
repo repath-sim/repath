@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 A W04M or a KBP206 where there were four diodes: AC in, DC out, and on the
 breadboard the round or the flat case with its legs marked.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#308](https://github.com/repath-sim/repath/pull/308))
 
 ### 29 December 2026 — A capacitor with a plus and a minus
 
