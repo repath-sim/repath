@@ -44,7 +44,8 @@ import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, lampInk, lensColour } fr
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
-import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, caseThrown, onCase } from './cases';
+import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, caseThrown, dipState, onCase } from './cases';
+import { DIP_KIND, dipCount, dipKeys, dipRest } from '../schematic/dip-switch';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
 import { CURRENT_DOT, DOT_SPACING } from '../schematic/animate';
@@ -1134,7 +1135,7 @@ function drawJumpersOver(painter: Painter, view: BreadboardView, placement: Plac
 
 /** What a run changes in a case: a knob moved over, a fuse blown, a lamp lit, a buzzer sounding. True once its body is painted again. */
 function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, instance: Instance, legs: readonly Point[]): boolean {
-	const { at, angle } = casePlace(instance.kind, legs);
+	const { at, angle } = casePlace(caseKind(instance), legs);
 	switch (instance.kind) {
 		case 'switch':
 		case 'tilt':
@@ -1142,6 +1143,13 @@ function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, i
 			const thrown = live.pressed.has(instance.id);
 			if (thrown === atRest(instance).thrown) return false;
 			drawCase(painter, instance, legs, partMark(view, instance.id), caseThrown(instance, thrown));
+			return true;
+		}
+		case DIP_KIND: {
+			const closed = live.hands?.get(instance.id)?.down;
+			const rest = dipRest(instance);
+			if (!closed || dipKeys(dipCount(instance)).every((key) => closed.has(key) === rest.has(key))) return false;
+			drawCase(painter, instance, legs, partMark(view, instance.id), dipState(instance, closed));
 			return true;
 		}
 		case 'fuse': {

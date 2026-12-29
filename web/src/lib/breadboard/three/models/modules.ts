@@ -6,7 +6,8 @@
  * LEDs are in `holder.ts`, and the two instruments in `instruments.ts`.
  */
 
-import { dht11Standing } from './kits';
+import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
+import { dht11Standing, relayStanding } from './kits';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
 import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from '../../../schematic/instruments';
 import { LCD_BEZEL, LCD_GLASS, LCD_KIND } from '../../../schematic/lcd';
@@ -25,6 +26,7 @@ import { cable, type Standing } from './soldered';
 
 export { capPieces, handMarks } from './hands';
 export { dialPieces } from './instruments';
+export { relayArm } from './kits';
 
 type Rectangle = { x: number; y: number; w: number; h: number };
 
@@ -134,6 +136,7 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[SERVO_KIND]: servo(),
 	[DHT_KIND]: dht(),
 	[`${DHT_KIND}-DHT11`]: dht11Standing(),
+	[RELAY_MODULE_KIND]: relayStanding(),
 	[ULTRASONIC_KIND]: [can('T', -102), can('R', 102)],
 	// The can lies on the table, 15 mm high, with the shaft out of the middle of its end.
 	[MOTOR_KIND]: [

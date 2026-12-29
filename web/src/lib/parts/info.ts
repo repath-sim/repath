@@ -45,6 +45,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Ball switch: open when tipped past 45°',
 		keywords: ['sw-520d', 'sw520d', 'tilt', 'ball switch', 'vibration', 'angle', 'position', 'sensor']
 	},
+	dipswitch: {
+		description: 'Four or eight switches in one package',
+		keywords: ['dip', 'switch', 'bank', 'address', 'code', 'spst', 'ds-08']
+	},
 	pushbutton: {
 		description: 'Momentary contacts: they change while held',
 		keywords: ['button', 'push button', 'momentary', 'tactile', 'tact switch', 'no', 'nc', 'press']
@@ -75,7 +79,7 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	relaymodule: {
 		description: 'One relay with its driver: a high on IN pulls it in',
-		keywords: ['relay', 'module', 'ky-019', 'srd-05vdc', 'arduino', 'kit', 'switch', 'driver']
+		keywords: ['relay', 'module', 'ky-019', 'srd-05vdc', 'switch', 'driver']
 	},
 	lamp: {
 		description: 'Filament bulb rated in volts and watts',

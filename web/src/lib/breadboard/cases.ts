@@ -9,6 +9,7 @@
  * this, so none of them can differ from another.
  */
 
+import { DIP_KIND, dipCount, dipKeys, dipRest } from '../schematic/dip-switch';
 import type { Vec2 } from '../canvas/geometry';
 import { restingContact } from '../schematic/contacts';
 import type { Instance, Point } from '../schematic/model';
@@ -175,6 +176,17 @@ export function casePlace(kind: string, legs: readonly Point[]): { at: Point; an
 	};
 }
 
+/** The position of a DIP switch that a point of the table is on, or null. Its legs are not: they are left to be taken hold of. */
+export function dipControlOn(kind: string, legs: readonly Point[], p: Point): string | null {
+	const positions = dipPositions(kind);
+	const { at, angle } = casePlace(kind, legs);
+	const [sin, cos] = [Math.sin((angle * Math.PI) / 180), Math.cos((angle * Math.PI) / 180)];
+	const [dx, dy] = [(p.x - at.x) / MM, (p.y - at.y) / MM];
+	const [along, across] = [dx * cos + dy * sin, dy * cos - dx * sin];
+	const index = Math.round(along / 2.54 + (positions - 1) / 2);
+	return index >= 0 && index < positions && Math.abs(across) <= DIP_SWITCH.slot.length / 2 + 0.8 ? String(index + 1) : null;
+}
+
 /** A point of a case's frame, in millimetres, on the table. */
 export function onCase({ at, angle }: { at: Point; angle: number }, { x, y }: Vec2): Point {
 	const [sin, cos] = [Math.sin((angle * Math.PI) / 180), Math.cos((angle * Math.PI) / 180)];
@@ -198,7 +210,11 @@ export interface CaseState {
 }
 
 /** How a part is with no run. */
-export const atRest = (instance: Instance): CaseState => caseThrown(instance, instance.kind === 'toggle' ? instance.params.state === 'high' : restingContact(instance) === 1);
+export const atRest = (instance: Instance): CaseState =>
+	instance.kind === DIP_KIND ? dipState(instance, dipRest(instance)) : caseThrown(instance, instance.kind === 'toggle' ? instance.params.state === 'high' : restingContact(instance) === 1);
+
+/** A DIP switch's case with these positions closed. */
+export const dipState = (instance: Instance, closed: ReadonlySet<string>): CaseState => ({ on: dipKeys(dipCount(instance)).map((key) => closed.has(key)) });
 
 /** A part thrown or not: a tilt switch is closed while it stands, and open once it leans. */
 export const caseThrown = (instance: Instance, thrown: boolean): CaseState => (instance.kind === 'tilt' ? { thrown, tilted: !thrown } : { thrown });

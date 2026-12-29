@@ -17,6 +17,9 @@ import { boltAcross } from '../../schematic/burnout';
 import { SCREENS, SOUND, drawFace, pixelsAt, screenKey } from '../../schematic/dynamic';
 import { FILAMENT, RGB_CHANNELS, RGB_KIND, lampLevel, ledColour, lightLevel, rgbLight } from '../../schematic/led';
 import { HAND_KINDS } from '../../schematic/hands';
+import { DIP_KIND, dipRest } from '../../schematic/dip-switch';
+import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../../schematic/relay-module';
+import { lookOf, moduleOf } from '../modules';
 import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
@@ -236,6 +239,20 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
+		if (item.kind === 'part' && instance.kind === DIP_KIND) {
+			const closed = live.hands?.get(instance.id)?.down;
+			if (!closed) continue;
+			const rest = dipRest(instance);
+			// A cap a position, in their order.
+			let position = 0;
+			item.pieces.forEach((piece, i) => {
+				if (piece.role !== 'cap' || !piece.travel) return;
+				const key = String(++position);
+				if (closed.has(key) !== rest.has(key)) change(item.id, i, { ...moved(piece, piece.travel), travel: piece.travel });
+			});
+			continue;
+		}
+
 		if (item.kind === 'part' && instance.kind === 'fuse') {
 			const burn = live.burnouts.get(instance.id);
 			if (!burn || live.time < burn.time) continue;
@@ -407,7 +424,18 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
-		const lights = chipOf(instance.kind)?.board?.lights;
+		if (modules && item.kind === 'holder' && instance.kind === RELAY_MODULE_KIND && (live.segmentCurrent.get(`${instance.id}:IN`) ?? 0) > RELAY_LED_ON) {
+			const [open, closed] = [modules.relayArm(false), modules.relayArm(true)];
+			item.pieces.forEach((piece, i) => {
+				if (piece.role !== 'cap' || piece.shape !== 'box') return;
+				const [x, y, z] = piece.at.position;
+				const [ox, oy, oz] = open.at.position;
+				change(item.id, i, moved(closed, [x - ox, y - oy, z - oz]));
+			});
+		}
+
+		// A chip's own lights, and a module's: the relay's two are lit as on the flat board.
+		const lights = chipOf(instance.kind)?.board?.lights ?? (item.kind === 'holder' ? moduleOf(lookOf(instance))?.lights : undefined);
 		if (!lights) continue;
 		item.pieces.forEach((piece, i) => {
 			if (piece.role !== 'lens' || !piece.light) return;

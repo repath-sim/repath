@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A relay module and a DIP switch
+
+**Two more parts from the starter kit.** The relay module takes 5 V and a pin of
+the board: a high on IN pulls it in, its LEDs show it, and a flyback diode is on
+the board already. The DIP switch has four positions or eight; set which are
+closed, or click one during a run.
+
 ### 28 December 2026 — DHT11, an active buzzer and a tilt switch
 
 **Three more parts from the starter kit.** The DHT11 is the humidity sensor's

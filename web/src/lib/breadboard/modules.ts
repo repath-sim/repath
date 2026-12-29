@@ -57,6 +57,7 @@ import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_SHAFT } from '../
 import { ULTRASONIC_KIND, ULTRASONIC_LEGS } from '../schematic/ultrasonic';
 import { PIXELS_KIND, pixelCount, pixelShape, ringSpots, type PixelShape } from '../schematic/ws2812';
 import { RELAY_MODULE_KIND } from '../schematic/relay-module';
+import { DIP_KIND, dipCount } from '../schematic/dip-switch';
 import { PITCH } from './board';
 import { gateLook } from './carriers';
 import { dht11Module, relayModule } from './kits';
@@ -783,6 +784,7 @@ export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): str
 	if (kind === 'regulator' || numberedTransistor({ kind, params })) return `${kind}-${params.part}`;
 	if (kind === SUPPLY_KIND && supplyChannels(params) === 2) return `${kind}-2`;
 	if (kind === DHT_KIND && params.part === 'DHT11') return `${kind}-DHT11`;
+	if (kind === DIP_KIND && dipCount({ params }) === 4) return `${kind}-4`;
 	if (kind === BUZZER_KIND && isActiveBuzzer(params)) return `${kind}-${params.part}`;
 	return kind === PIXELS_KIND ? `${kind}-${pixelShape(params)}-${pixelCount(params)}` : (gateLook({ kind, params }) ?? kind);
 }

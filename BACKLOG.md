@@ -135,6 +135,8 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Humidity sensor | A DHT22 (AM2302) or a DHT11, not the I²C mode of an AM2302's successors. The temperature knob of a DHT11 goes past its −20 to 60 °C and 5 to 95 %; the answer stops at them | The value read can differ from the value set |
 | Active buzzer | A 167 Ω load both ways round, and one pitch, 2400 Hz, at one level, from 3 V: no voltage limit, no change of pitch with the supply, no ring after the drive goes. Chopped by PWM it restarts at each pulse | Wired backwards it is silent but draws the same. No damage over 7 V |
 | Tilt switch | Upright or tipped, by a click or once on a schedule: no angle, no shake, and no 12 V rating | A sketch that counts vibrations sees only clean changes |
+| Relay module | The driver is as the sellers of a KY-019 draw it, not a maker's schematic: 1 kΩ on IN to the base of a transistor that is here a switch and one junction, and each LED a 1.6 kΩ resistor | IN draws 4 mA at 5 V, and a LED has no knee: below about 1.5 V it still conducts |
+| DIP switch | A position is 0.1 Ω closed and 100 MΩ open, with no capacitance between its legs or its positions | A fast signal does not cross an open position |
 | Digital thermometer | A DS18B20 gives exactly the temperature set, to the nearest step of its bits: no error (the datasheet allows 0.5 °C) and none of the time its case takes to warm. A measurement takes the longest time the datasheet gives, always | A program that waits less than 750 ms at 12 bits fails here, where many real ones are done sooner |
 | Digital thermometer | Its answers are at one moment of what the datasheet allows: presence 30 µs after a reset and 120 µs long, a bit looked at after 30 µs. How fast the bus rises through its resistor on a long wire is not simulated | A sketch at the edge of the timing can work here and not on every real sensor, or the other way round |
 | Digital thermometer | A sketch that lets DallasTemperature wait asks the sensor some 14 000 times a second, and each question is solved on the wire. It runs about ten times slower than one that waits with `delay` | Use `setWaitForConversion(false)` and `delay(750)`, as the example does |
@@ -383,10 +385,9 @@ because each step is what makes the next one worth having:
       the multiplexers are still read off the supply once; the regulator has no thermal shutdown.
 - [x] Schmitt-trigger inputs (7414, 74132, 40106, 4093), as inputs read against
       two thresholds by the bridge rather than hysteresis in the gate.
-- [ ] The rest of an Arduino kit: DHT11, parallel LCD 1602 and 2004, relay
-      module, active buzzer, tilt switch, DIP switch, stepper with its ULN2003
-      board, infrared receiver and remote, TM1637. Their bodies are drawn, flat
-      and in 3D, at the size of their data sheets. *What is left:* the parts
+- [ ] The rest of an Arduino kit: parallel LCD 1602 and 2004, stepper with its
+      ULN2003 board, infrared receiver and remote, TM1637. Their bodies are
+      drawn, flat and in 3D, at the size of their data sheets. *What is left:* the parts
       themselves, which give each body its pins and its state. No maker's drawing
       was found for the TM1637 board, nor for where things are on the ULN2003 one.
 - [ ] Ideal transmission line.
