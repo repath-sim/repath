@@ -45,6 +45,11 @@ wasm-pack build crates/repath-wasm --release --target web \
 cd web && npm install && npm run dev
 ```
 
+`npm run dev` does not fetch what compiling for an ATtiny85 needs. `npm run avr`
+does, once: it downloads Arduino's 37.6 MB avr-gcc and keeps the few files. So
+does `npm run build`. If the Arduino IDE has that avr-gcc already, set
+`REPATH_AVR_GCC` to its folder (`7.3.0-atmel3.6.1-arduino7`) instead.
+
 ## Before you open a pull request
 
 If a user would notice the change, give it an entry at the top of the newest version in

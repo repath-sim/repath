@@ -44,6 +44,7 @@ import {
 	type PinDef,
 	type Schematic
 } from '../schematic/model';
+import { asDrawing } from '../schematic/chip-family';
 import { DEFAULT_FAMILY, logicFamily } from '../schematic/logic';
 import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } from '../schematic/nets';
 import { PITCH, STRIPS, stripOf } from './board';
@@ -438,7 +439,8 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 				kind,
 				name: nextName([...instances, ...chips.map((c) => c.chip)], kind),
 				rotation: 0,
-				params: defaultParams(kind)
+				// The gate symbols it takes in read with the drawing's family, and so does it.
+				params: asDrawing(defaultParams(kind))
 			};
 			delete chip.labels;
 			chips.push({ chip, id, units: inside });

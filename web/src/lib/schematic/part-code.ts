@@ -9,6 +9,7 @@
  * which the palette, the search, the links and the undo read.
  */
 
+import type { drives, planFamilies, readingWith } from './chip-levels';
 import type { Netlisting } from './netlist';
 
 /** Adds one part to the netlist being built. */
@@ -24,3 +25,19 @@ export const netlistOf = (kind: string): PartNetlist | undefined => NETLISTS.get
 
 /** Every kind whose code has been registered. */
 export const netlistKinds = (): string[] => [...NETLISTS.keys()];
+
+/** What a chip with a logic family of its own needs: `chip-levels.ts`, which registers it. */
+interface Families {
+	plan: typeof planFamilies;
+	reading: typeof readingWith;
+	drives: typeof drives;
+}
+
+let families: Families | null = null;
+
+export function registerFamilies(code: Families): void {
+	families = code;
+}
+
+/** Null until it is in: until then every chip has the drawing's family. */
+export const familyCode = (): Families | null => families;

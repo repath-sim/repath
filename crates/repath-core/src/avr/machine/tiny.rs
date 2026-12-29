@@ -24,7 +24,7 @@ const TCCR1: u8 = 0x50;
 const ADCSRB: u8 = 0x23;
 const ADCL: u8 = 0x24;
 const ADCH: u8 = 0x25;
-const ADCSRA: u8 = 0x26;
+pub(super) const ADCSRA: u8 = 0x26;
 const ADMUX: u8 = 0x27;
 pub(super) const ACSR: u8 = 0x28;
 pub(super) const USICR: u8 = 0x2D;
@@ -297,7 +297,7 @@ impl<C: Chip> Machine<C> {
             // ISC01 and ISC00, INT0's edge, are its low bits.
             MCUCR => {
                 self.data[usize::from(MCUCR)] = v;
-                self.eicr = u16::from(v & 3);
+                self.set_sense(u16::from(v & 3));
             }
             MCUSR => {
                 self.mcusr &= v;

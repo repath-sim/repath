@@ -168,7 +168,7 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		const transfers = Object.fromEntries(
 			circuit.parts.flatMap(({ name, kind }) => {
 				const done = MASTER_KINDS.has(kind) ? run.transfers(name, 0)?.transfers : undefined;
-				return done ? [[name, done.map((one) => `${round(one.time)} s  ${transferLine(one)}`)]] : [];
+				return done ? [[name, done.map((one) => `${round(one.time)} s  ${transferLine(one)}${one.waited ? `  (waited for ${one.waited} to start)` : ''}`)]] : [];
 			})
 		);
 		return held<TransientAnswer>({
