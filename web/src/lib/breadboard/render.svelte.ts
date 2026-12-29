@@ -9,9 +9,13 @@
 
 import { later } from '../i18n';
 import type { Component } from 'svelte';
+import { fetchFirst } from '../fetch-first';
 import { app } from '../state.svelte';
 import { FAMILIES, loadFamilies, missingFamilies } from './three/families';
 import { probeNote, webglProbe, type Probe } from './probe';
+
+/** The scripts and the styles that only the 3D view needs, from where this one is: `vite.config.ts` writes them in the build. */
+declare const __BOARD_3D_FILES__: readonly string[];
 
 /** What the 3D view takes, and what it gives the page. */
 export type Board3DView = Component<
@@ -34,6 +38,11 @@ export function wants3d(
 	return state.onBoard && state.boardView === 'board' && state.boardRender === '3d' && probe() !== 'none';
 }
 
+const fetchView = fetchFirst(
+	() => (import.meta.env.PROD ? __BOARD_3D_FILES__.map((file) => new URL(file, import.meta.url)) : []),
+	() => import('../components/Breadboard3D.svelte')
+);
+
 class Board3D {
 	/** The view, once its chunk has arrived. */
 	view = $state.raw<Board3DView | null>(null);
@@ -49,15 +58,15 @@ class Board3D {
 		return probeNote(this.probe);
 	}
 
-	/** Ask for the chunk, once, and for the models of the parts that are on the board. If it does not come, the board is shown flat, and says so. */
+	/** Ask for the chunk, once, and for the models of the parts that are on the board. If it does not come, the board is shown flat, and says so; choosing 3D asks again. */
 	load(): void {
 		if (this.view || this.loading) return;
 		this.loading = true;
-		Promise.all([import('../components/Breadboard3D.svelte'), loadFamilies(missingFamilies(app.schematic.instances))])
+		Promise.all([fetchView(), loadFamilies(missingFamilies(app.schematic.instances))])
 			.then(([module]) => {
 				this.view = module.default as unknown as Board3DView;
 				// The rest, for the parts put on later. One that does not come is asked for again when a part needs it.
-				loadFamilies(FAMILIES).catch(() => {});
+				loadFamilies(FAMILIES, 'low').catch(() => {});
 			})
 			.catch(() => this.fallBack())
 			.finally(() => (this.loading = false));

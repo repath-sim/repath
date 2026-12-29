@@ -31,7 +31,9 @@
 	});
 	const burnouts = $derived(app.burnouts);
 	const leds = $derived(burnouts.filter((b) => b.kind === 'led').length);
-	const fuses = $derived(burnouts.length - leds);
+	const fuses = $derived(burnouts.filter((b) => b.kind === 'fuse').length);
+	const reversed = $derived(burnouts.some((b) => b.cause === 'reverse'));
+	const surged = $derived(burnouts.some((b) => b.cause === 'surge'));
 	/** Microcontrollers whose CPU stopped during the run: shown whatever is selected. */
 	const stopped = $derived(
 		Object.entries(app.mcuLogs).flatMap(([name, log]) => (log.fault ? [{ name, ...log.fault }] : []))
@@ -131,21 +133,28 @@
 	<section class="flex flex-col gap-1.5 rounded-md border border-danger/40 bg-danger/10 p-2">
 		<h3 class="m-0 flex items-center gap-1.5 text-2xs font-semibold text-danger">
 			<Flame class="size-3.5" />
-			{leds === 0 ? t('Blown') : fuses === 0 ? t('Burnt out') : t('Burnt out and blown')}
+			{fuses === burnouts.length ? t('Blown') : fuses === 0 ? t('Burnt out') : t('Burnt out and blown')}
 		</h3>
 		<ul class="m-0 flex list-none flex-col gap-1 p-0 text-2xs leading-snug text-strong">
 			{#each burnouts as burnout (burnoutKey(burnout))}
 				<li>
-					<strong class="text-fg">{burnout.name}</strong>: {burnout.kind === 'fuse'
-						? t('{peak} peak, {rated} rated. Blew at {time}.', burnt(burnout))
-						: t('{peak} peak, {rated} rated. Burnt out at {time}.', burnt(burnout))}
+					<strong class="text-fg">{burnout.name}</strong>: {burnout.cause === 'reverse'
+						? t('Wrong way round. Failed at {time}.', burnt(burnout))
+						: burnout.cause === 'surge'
+							? t('Over its surge voltage. Failed at {time}.', burnt(burnout))
+							: burnout.kind === 'fuse'
+								? t('{peak} peak, {rated} rated. Blew at {time}.', burnt(burnout))
+								: t('{peak} peak, {rated} rated. Burnt out at {time}.', burnt(burnout))}
 				</li>
 			{/each}
 		</ul>
 		<p class="m-0 text-2xs text-muted">
-			{t('Open circuit for the rest of the run.')}
+			{#if leds + fuses > 0}{t('Open circuit for the rest of the run.')}{/if}
 			{#if leds > 0}{t('Add a series resistor.')}{/if}
 			{#if fuses > 0}{t('Find the overcurrent before you fit a larger fuse.')}{/if}
+			{#if reversed}{t('Connect its plus to the higher voltage.')}{/if}
+			{#if surged}{t('Fit a higher voltage rating.')}{/if}
+			{#if reversed || surged}{t('The run keeps it as a capacitor.')}{/if}
 		</p>
 	</section>
 {/if}

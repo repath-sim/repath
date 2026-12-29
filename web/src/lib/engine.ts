@@ -271,6 +271,20 @@ const SLICE = 2000;
 const TURN = 50;
 
 /**
+ * A turn of the event loop for the page's input and painting. Not a timer: a
+ * browser holds a chain of those 4 ms each, which a long sweep would feel.
+ */
+const turn = () =>
+	new Promise<void>((resolve) => {
+		const { port1, port2 } = new MessageChannel();
+		port1.onmessage = () => {
+			port1.close();
+			resolve();
+		};
+		port2.postMessage(null);
+	});
+
+/**
  * A run to `stop` a piece at a time. Each piece goes to `take` and is then let
  * go, so only what the caller keeps stays: all of a long run of every signal
  * does not fit in memory. False when `halted` ended it early.
@@ -296,7 +310,7 @@ export async function runInSlices(
 			take(run.advance(stop), run);
 			if (run.time === was) throw new EngineError(later('The solver stopped making progress.'));
 			if (performance.now() - painted > TURN) {
-				await new Promise((resolve) => setTimeout(resolve, 0));
+				await turn();
 				if (halted()) return false;
 				painted = performance.now();
 			}
