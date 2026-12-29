@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 The power transistors of motor and solenoid circuits: a gain in the
 thousands, the diode across them inside, and the TO-220 on the breadboard.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#310](https://github.com/repath-sim/repath/pull/310))
 
 ### 29 December 2026 — Optocouplers
 
