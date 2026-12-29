@@ -27,7 +27,7 @@ file written during a run no longer takes old frames from a decoder opened
 later. A curve tracer's glass shows its curves out of a run, the labels of the
 curves no longer print over each other, and a link or a file that leaves a
 value out opens with the value a new part has.
-(PRNUMBER)
+([#363](https://github.com/repath-sim/repath/pull/363))
 
 ### 29 December 2026 — Net labels clear of one another
 
