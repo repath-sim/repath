@@ -2,11 +2,12 @@
 
 import { boxText } from './text';
 import type { Frame } from './decode';
+import type { Protocol } from './settings';
 
 export interface BoxLane {
 	ctx: CanvasRenderingContext2D;
 	frames: readonly Frame[];
-	protocol: 'i2c' | 'spi' | 'uart';
+	protocol: Protocol;
 	top: number;
 	height: number;
 	/** The times at the two edges of the plot, and where a time falls between them. */

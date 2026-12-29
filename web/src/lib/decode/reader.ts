@@ -17,6 +17,7 @@ import {
 	type Row,
 	type Timing
 } from './decode';
+import { decoderFor, DEVICES, isDevice, type Decoder, type DeviceProtocol } from './devices';
 import { ROLES, type DecodeSettings, type Role } from './settings';
 import { completeLines } from './span';
 
@@ -44,6 +45,10 @@ export class Reader {
 	private lengths: number[] = [];
 	private timings: Partial<Record<Role, Timing>> = {};
 	private found: number | null = null;
+	/** Of a part's wire: its decoder, the frames it has finished, and the last edge it took. */
+	private decoder: Decoder | null = null;
+	private finished = 0;
+	private taken = 0;
 
 	constructor(private readonly settings: DecodeSettings) {}
 
@@ -57,6 +62,9 @@ export class Reader {
 		this.timings = {};
 		this.found = null;
 		this.baud = undefined;
+		this.decoder = null;
+		this.finished = 0;
+		this.taken = 0;
 	}
 
 	/** Read what is new in `run`; `signal` names the net of a line. */
@@ -81,6 +89,7 @@ export class Reader {
 		this.from = 0;
 		if (protocol === 'i2c') this.i2c(run, capture, nets);
 		else if (protocol === 'spi') this.spi(run, capture, nets);
+		else if (isDevice(protocol)) this.device(protocol, run, capture, nets, to);
 		else this.uart(run, capture, nets, to);
 		return this;
 	}
@@ -137,6 +146,36 @@ export class Reader {
 			lines.cs!.opening === 'low' &&
 			(capture?.openingState(select) === 'high' || run.digital[select].some(({ state }) => state !== 'low'));
 		decodeSpi({ sck: lines.sck!, mosi: lines.mosi, miso: lines.miso, cs: lines.cs }, this.settings, row.frames, mark, lost);
+	}
+
+	/** A part's decoder keeps what it is in the middle of, and takes each edge once. */
+	private device(protocol: DeviceProtocol, run: Run, capture: Edges | null, nets: Array<{ role: Role; net: number }>, to: number) {
+		if (nets.length === 0) return;
+		const { role, row: name } = DEVICES[protocol];
+		const row = (this.rows[0] ??= { name, frames: [] });
+		let read = completeLines(run, capture, nets, false, this.taken);
+		// Edges went missing before they were read: start again after them.
+		if (read.from > this.taken) {
+			this.decoder = null;
+			this.finished = 0;
+			row.frames.length = 0;
+		}
+		this.from = read.from;
+		const line = read.lines[role]!;
+		if (!this.decoder) {
+			this.decoder = decoderFor(protocol, this.settings, read.from > 0);
+			this.decoder.opening(line.opening);
+			this.taken = read.from;
+		}
+		// What was under way last time was not finished.
+		row.frames.length = this.finished;
+		this.decoder.feed(line.events, row.frames);
+		this.taken = line.events.at(-1)?.time ?? this.taken;
+		let gone = 0;
+		while (gone < row.frames.length && row.frames[gone].to < read.from) gone++;
+		if (gone > 0) row.frames.splice(0, gone);
+		this.finished = row.frames.length;
+		row.frames.push(...this.decoder.open(to));
 	}
 
 	private uart(run: Run, capture: Edges | null, nets: Array<{ role: Role; net: number }>, to: number) {
