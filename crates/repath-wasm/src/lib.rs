@@ -728,8 +728,9 @@ impl Simulation {
     }
 
     /// Where a stepper motor's shaft is, as JSON, or `null` if there is none by
-    /// that name: `{ time, version, steps }`, `steps` in half steps clockwise
-    /// from where it started.
+    /// that name: `{ time, version, steps, fast }`, `steps` in half steps
+    /// clockwise from where it started, and `fast` the rate of the first step
+    /// that came too soon for it, in steps a second, or `null`.
     #[wasm_bindgen(js_name = stepperState)]
     pub fn stepper_state(&self, name: &str) -> Result<String, JsError> {
         #[derive(Serialize)]
@@ -737,11 +738,13 @@ impl Simulation {
             time: f64,
             version: u64,
             steps: i64,
+            fast: Option<f64>,
         }
         let state = repath_core::stepper::find(&self.circuit.digital, name).map(|motor| State {
             time: motor.changed_at(),
             version: motor.version(),
             steps: motor.position(),
+            fast: motor.too_fast(),
         });
         serde_json::to_string(&state).map_err(to_js_error)
     }

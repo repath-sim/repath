@@ -18,6 +18,14 @@ export const STEPPER_LEGS = ['IN1', 'IN2', 'IN3', 'IN4', 'VCC', 'GND'] as const;
 /** The board's LEDs, one for each input in turn. */
 export const STEPPER_LIGHTS = ['A', 'B', 'C', 'D'] as const;
 export const STEPPER_PARTS = { coil: 50, input: 2.7e3, first: 7.2e3, second: 3e3, led: 1600 } as const;
+/**
+ * The most steps a second it starts at from a standstill, and follows once
+ * turning: the engine's `STARTS_AT` and `TURNS_AT`, from the motor's sheet.
+ */
+export const STEPPER_STARTS_AT = 600;
+export const STEPPER_TURNS_AT = 1000;
+/** What a run says of a motor: `fast` is the rate of the first step too fast for it, or null. */
+export type StepperFrame = MatrixFrame & { fast: number | null };
 /** The engine's device for motor `name`, beside its supply under the name itself. */
 export const stepperDevice = (name: string) => `${name}:rotor`;
 export const stepperPart = (device: string) => device.replace(/:rotor$/, '');

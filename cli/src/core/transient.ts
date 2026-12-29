@@ -21,6 +21,7 @@ import { mcuFacts, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 import { partOf } from '$lib/schematic/culprits';
 import { chipOf, type Instance } from '$lib/schematic/model';
 import { serialPortName } from '$lib/schematic/serial';
+import { STEPPER_KIND, STEPPER_STARTS_AT, STEPPER_TURNS_AT } from '$lib/schematic/stepper-motor';
 import { appendSerial } from '$lib/serial-log';
 import { formatWithUnit } from '$lib/units';
 import { planActions, type Turn } from './actions';
@@ -87,6 +88,8 @@ export interface TransientAnswer {
 	supplies?: Record<string, string>;
 	leds?: Record<string, LedReading>;
 	burned_out?: Array<{ part: string; time_s: number; peak_a: number; rated_a: number }>;
+	/** Stepper motors that missed steps: the rate of the first one missed, and what they follow. */
+	missed_steps?: Array<{ part: string; steps_per_s: number; starts_at: number; turns_at: number }>;
 	/** Analog switches given a signal beyond their supplies, which the real part would clamp. */
 	beyond_supplies?: Array<{ part: string; pin: string; volts: number }>;
 	/** What each program had to say, for those that said something. */
@@ -167,6 +170,10 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		const lit = Object.fromEntries(leds.flatMap((led) => (window.led(led.name) ? [[led.name, window.led(led.name)!]] : [])));
 		const chips = chipReports(circuit, run);
 		const beyond = beyondSupplies(connectivity, names, (node) => trace.samples(node));
+		const missed = circuit.parts.flatMap(({ name, kind }) => {
+			const rate = kind === STEPPER_KIND ? run.stepperState(name)?.fast : null;
+			return rate ? [{ part: name, steps_per_s: round(rate), starts_at: STEPPER_STARTS_AT, turns_at: STEPPER_TURNS_AT }] : [];
+		});
 		const transfers = Object.fromEntries(
 			circuit.parts.flatMap(({ name, kind }) => {
 				const done = MASTER_KINDS.has(kind) ? run.transfers(name, 0)?.transfers : undefined;
@@ -193,6 +200,7 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 						}))
 					}
 				: {}),
+			...(missed.length > 0 ? { missed_steps: missed } : {}),
 			...(beyond.length > 0
 				? { beyond_supplies: beyond.map(({ name, pin, volts }) => ({ part: name, pin, volts: round(volts) })) }
 				: {}),

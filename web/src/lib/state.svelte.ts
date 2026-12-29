@@ -27,7 +27,7 @@ import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
 import { tm1637Part } from './schematic/tm1637';
-import { stepperPart } from './schematic/stepper-motor';
+import { STEPPER_STARTS_AT, STEPPER_TURNS_AT, stepperPart, type StepperFrame } from './schematic/stepper-motor';
 import { IR_RECEIVER_KIND, IR_REMOTE_KIND } from './schematic/infrared';
 import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, infraredPoints, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
@@ -1499,6 +1499,20 @@ class AppState {
 		return beyondSupplies(connectivity, names, (node) => run.signals.get(`v(${node})`)).map(beyondWarning);
 	});
 
+	/** The stepper motors a run stepped too fast, by name, with the rate of the first such step. */
+	private stalls = $state.raw<Readonly<Record<string, number>>>({});
+
+	private stallWarnings = $derived.by((): string[] =>
+		Object.entries(this.stalls).map(([name, rate]) =>
+			later('{name}: {rate} steps a second is too fast, and the motor misses steps. It starts at up to {starts} and turns at up to {turns}.', {
+				name,
+				rate: Math.round(rate),
+				starts: STEPPER_STARTS_AT,
+				turns: STEPPER_TURNS_AT
+			})
+		)
+	);
+
 	/**
 	 * The compile's warnings, less those a board mistake says better: a short
 	 * is said in strips and jumpers there, not as a wire crossing a part.
@@ -1508,7 +1522,7 @@ class AppState {
 	warnings = $derived.by((): string[] => {
 		const own = this.compiled.warnings;
 		const all = this.depth > 0 ? [...own, ...railWarningsBeyond(own, this.circuit.warnings)] : own;
-		return [...unreplaced(all, this.boardMistakes), ...this.beyondWarnings];
+		return [...unreplaced(all, this.boardMistakes), ...this.beyondWarnings, ...this.stallWarnings];
 	});
 
 	/** The board mistake whose entry is under the pointer, by its id: lit on the board. */
@@ -6603,6 +6617,7 @@ class AppState {
 				this.lcdHistory = new Map();
 				this.matrixNames = [...devicesOfType(compiled.netlist, 'max7219'), ...devicesOfType(compiled.netlist, 'tm1637').map(tm1637Part), ...devicesOfType(compiled.netlist, 'stepper').map(stepperPart)];
 				this.matrixHistory = new Map();
+				this.stalls = {};
 				this.oledNames = devicesOfType(compiled.netlist, 'i2c_oled').map(oledPart);
 				this.oledHistory = new Map();
 				this.pixelNames = devicesOfType(compiled.netlist, 'ws2812').map(pixelsPart);
@@ -6777,6 +6792,9 @@ class AppState {
 		for (const name of this.matrixNames) {
 			const state = acquiring.max7219State(name) ?? acquiring.tm1637State(name) ?? acquiring.stepperState(name);
 			if (!state) continue;
+			// Said once: what the motor does after is the shaft's to show.
+			const { fast } = state as Partial<StepperFrame>;
+			if (fast && !(name in this.stalls)) this.stalls = { ...this.stalls, [name]: fast };
 			const history = this.matrixHistory.get(name) ?? [];
 			const last = history[history.length - 1];
 			if (last && (last.version === state.version || sameMatrix(last, state))) continue;
@@ -6970,6 +6988,7 @@ class AppState {
 		this.lcdHistory = new Map();
 		this.matrixNames = [];
 		this.matrixHistory = new Map();
+		this.stalls = {};
 		this.oledNames = [];
 		this.oledHistory = new Map();
 		this.pixelNames = [];

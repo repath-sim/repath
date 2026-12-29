@@ -1889,6 +1889,7 @@
 		"{name} is not powered: {reason} It does not answer.": "{name} no tiene alimentación: {reason} No responde.",
 		"{name} is not powered: {reason} It gives no reading.": "{name} no tiene alimentación: {reason} No da ninguna lectura.",
 		"{name} is not powered: {reason} Its LEDs stay dark.": "{name} no tiene alimentación: {reason} Sus LED quedan apagados.",
+		"{name}: {rate} steps a second is too fast, and the motor misses steps. It starts at up to {starts} and turns at up to {turns}.": "{name}: {rate} pasos por segundo es demasiado rápido y el motor pierde pasos. Arranca hasta {starts} y gira hasta {turns}.",
 		"{name} is not powered: {reason} It does not turn.": "{name} no tiene alimentación: {reason} No gira.",
 		"{name} is not powered: {reason} It receives nothing.": "{name} no tiene alimentación: {reason} No recibe nada.",
 		"{name} is not powered: {reason} Its output is not driven.": "{name} no tiene alimentación: {reason} Su salida no se controla.",
