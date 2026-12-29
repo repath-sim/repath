@@ -161,7 +161,7 @@
 	/** A run to send into: going or paused, as long as it is still there. */
 	const live = $derived(app.acquiring !== null && app.analysis === 'transient');
 	const listening = $derived(log?.listening[port] ?? null);
-	const garbled = $derived(listening !== null && baudMismatch(baud, listening));
+	const garbled = $derived(listening !== null && baudMismatch(baud, listening, !!format));
 	const baudItems = BAUD_RATES.map((rate) => ({
 		value: String(rate),
 		label: `${rate.toLocaleString('en')} baud`
