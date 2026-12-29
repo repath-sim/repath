@@ -26,7 +26,7 @@ are 3.3 V, and the editor says so before a run when the drawing puts 5 V on one,
 which on the bench damages the chip. USB, the second core, PIO and DMA are not
 simulated yet. The engine for it is a second one, which only a circuit with a
 Pico downloads.
-([#000](https://github.com/repath-sim/repath/pull/000))
+([#355](https://github.com/repath-sim/repath/pull/355))
 
 ### 29 December 2026 — Making a breadboard can be cancelled
 
