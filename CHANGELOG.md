@@ -23,6 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 its inputs changed just after a voltage crossed its threshold, the output could
 take the older answer and stay there. Gates, three-state buffers, memories and a
 flip-flop's reset and preset now end where their inputs say.
+([#267](https://github.com/repath-sim/repath/pull/267))
 
 ## 0.8.0 — 28 December 2026
 
