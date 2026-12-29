@@ -17,6 +17,11 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The last change before a reload is kept
+
+A change made just before a reload, or before the tab was closed, could be lost.
+([#326](https://github.com/repath-sim/repath/pull/326))
+
 ### 29 December 2026 — A burnt LED in a tangle no longer stops the run
 
 An LED that burned next to wires joined only by other LEDs, as in a matrix with
