@@ -3,6 +3,8 @@
  * kind in `../board-loader.ts`.
  */
 
+import { registerModule } from '$lib/breadboard/modules';
+import { sensorModule } from '$lib/breadboard/sensors';
 import { later } from '$lib/i18n';
 import { COMPARATOR, COMPARATOR_SENSORS, CONTACT_AT, sensedShare, thresholdOf } from '../comparator-sensors';
 import { DS18B20_KIND, DS_HIGH, DS_LEGS, DS_LOW, DS_STANDBY, DS_SUPPLY, DS_SUPPLY_SLACK, DS_VOLTS_PER_DEGREE, dsDevice, dsSerial } from '../ds18b20';
@@ -129,4 +131,7 @@ function comparatorModule(part: Netlisting): void {
 		);
 	}
 }
-for (const kind of Object.keys(COMPARATOR_SENSORS)) registerNetlist(kind, comparatorModule);
+for (const [kind, { head, legs }] of Object.entries(COMPARATOR_SENSORS)) {
+	registerNetlist(kind, comparatorModule);
+	registerModule(kind, sensorModule(head, legs));
+}

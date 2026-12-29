@@ -69,8 +69,6 @@ import { PITCH } from './board';
 import { gateLook } from './carriers';
 import { LCD_SIZES, dht11Module, lcdModule, matrix1088Module, relayModule } from './kits';
 import { LEDMATRIX_KIND } from '../schematic/led-matrix';
-import { COMPARATOR_SENSORS } from '../schematic/comparator-sensors';
-import { sensorModule } from './sensors';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -851,7 +849,7 @@ const WATTMETER_MODULE = benchModule(
 	WATTMETER_LEGS.map((leg, i) => ({ leg, x: (i < 2 ? -250 : 250) + (i % 2 === 0 ? -POST_APART : POST_APART), colour: i % 2 === 0 ? POST_INK.plus : POST_INK.minus, mark: ['V+', 'V−', 'A+', 'A−'][i] }))
 );
 
-const MODULES: Readonly<Record<string, Module>> = {
+const MODULES: Record<string, Module> = {
 	[METER_KIND]: METER_MODULE,
 	[GENERATOR_KIND]: GENERATOR_MODULE,
 	[SUPPLY_KIND]: supplyModule(1),
@@ -861,7 +859,6 @@ const MODULES: Readonly<Record<string, Module>> = {
 	relay: RELAY,
 	[RELAY_MODULE_KIND]: relayModule(['VCC', 'GND', 'IN'], ['NO', 'COM', 'NC']),
 	[LEDMATRIX_KIND]: matrix1088Module(),
-	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, sensorModule(head, legs)])),
 	[ULTRASONIC_KIND]: ULTRASONIC,
 	[DHT_KIND]: DHT,
 	[KEYPAD_KIND]: KEYPAD,
@@ -880,8 +877,16 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[PIXELS_KIND]: pixelModule('strip', 8)
 };
 
-/** The kinds of module that go beside a breadboard. */
-export const MODULE_KINDS: readonly string[] = Object.keys(MODULES);
+const kinds = Object.keys(MODULES);
+
+/** The kinds of module that go beside a breadboard: with those whose code has come. */
+export const MODULE_KINDS: readonly string[] = kinds;
+
+/** A module that comes with its part's own code, so that an embed fetches it for a circuit that has one: see `../schematic/part-code.ts`. */
+export function registerModule(kind: string, module: Module): void {
+	if (!(kind in MODULES)) kinds.push(kind);
+	MODULES[kind] = module;
+}
 
 const pixelModules = new Map<string, Module>();
 
