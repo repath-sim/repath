@@ -15,6 +15,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ---
 
+## Unreleased
+
+### 28 December 2026 — A gate fed from a voltage ends on the right level
+
+**A gate fed from an analog node could end on the wrong level.** If another of
+its inputs changed just after a voltage crossed its threshold, the output could
+take the older answer and stay there. Gates, three-state buffers, memories and a
+flip-flop's reset and preset now end where their inputs say.
+
 ## 0.8.0 — 28 December 2026
 
 ### 28 December 2026 — Type a number, get that part
