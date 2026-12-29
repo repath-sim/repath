@@ -108,7 +108,7 @@ export class BoardRun {
 			pixels: app.pixelHistory,
 			servos: app.servoHistory,
 			buzzers: app.buzzerTracks,
-			meters: app.meterReadings,
+			meters: app.readings,
 			pressed,
 			sending,
 			hands,

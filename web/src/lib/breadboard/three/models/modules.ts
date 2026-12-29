@@ -31,7 +31,7 @@ import { SKIN, moved, slab, turned, type Piece, type PieceMaterial } from '../pi
 import { INKS } from '../inks';
 import { MM, PCB_TOP } from '../space';
 import { HAND_STANDING } from './hands';
-import { bench, generator, meter, supply } from './instruments';
+import { bench, display, generator, meter, supply } from './instruments';
 import { cable, lazily, usbSocket, type Standing } from './soldered';
 
 export { capPieces, handMarks } from './hands';
@@ -114,7 +114,7 @@ function can(name: string, x: number): Standing {
 }
 
 /** A bus master's case, as high as the header that is sunk in its near end, with a USB socket out of the other. */
-function master(kind: string, shape = SHAPES.MASTER_CASE): Standing[] {
+function master(kind: string, shape: Pick<typeof SHAPES.MASTER_CASE, 'middle' | 'body' | 'round' | 'header' | 'height' | 'usb'> = SHAPES.MASTER_CASE): Standing[] {
 	const { middle, body, round, header, height, usb } = shape;
 	const xs = Object.values(moduleOf(kind)!.pins).map(({ x }) => x);
 	const slot = { from: Math.min(...xs) - PITCH / 2 - SKIN, to: Math.max(...xs) + PITCH / 2 + SKIN, back: header - PITCH / 2 - SKIN };
@@ -151,6 +151,9 @@ function master(kind: string, shape = SHAPES.MASTER_CASE): Standing[] {
 		}
 	];
 }
+
+/** The same case with the glass of an instrument on it, a pattern generator's or a curve tracer's. Its frame is over the line that is printed there. */
+const glazed = (kind: string, shape: typeof SHAPES.PATTERN_CASE): Standing[] => [...master(kind, shape), ...display(moduleOf(kind)!, shape.screen, SHAPES.adapterBezel(shape, 8), shape.height, '#08140f')];
 
 /** A DHT22's white case, 7.7 mm high, with the dark of its slots in the top. */
 function dht(): Standing[] {
@@ -193,8 +196,8 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = la
 	],
 	[I2C_MASTER_KIND]: () => master(I2C_MASTER_KIND),
 	[SPI_MASTER_KIND]: () => master(SPI_MASTER_KIND),
-	[PATTERN_KIND]: () => master(PATTERN_KIND, SHAPES.PATTERN_CASE),
-	[TRACER_KIND]: () => master(TRACER_KIND, SHAPES.TRACER_CASE),
+	[PATTERN_KIND]: () => glazed(PATTERN_KIND, SHAPES.PATTERN_CASE),
+	[TRACER_KIND]: () => glazed(TRACER_KIND, SHAPES.TRACER_CASE),
 	[OLED_KIND]: () => [
 		block('panel', SHAPES.OLED_PANEL, 0, 1.45 * MM, '#0d1014', 'gloss'),
 		screen('dots', onFace(faceOf(OLED_KIND), OLED_GLASS), 1.45 * MM, 1.5 * MM, '#07090c', 'gloss')

@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The pattern generator and the curve tracer have their screens on a breadboard
+
+On a breadboard their cases said only PATTERN and TRACER. Both now have the
+screen of the symbol, in 3D and flat: the steps, the rate and the mode of the
+pattern, and the curves with their scales. It is there with no run too, and
+follows the settings. The curve tracer's case is as wide as the other, to make
+room for it, and the name of an adapter is clear of its USB socket.
+([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+
 ### 29 December 2026 — Net labels clear of one another
 
 Net labels on neighbouring pins no longer lie on one another. A label put down

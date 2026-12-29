@@ -82,6 +82,8 @@ export interface BreadboardView {
 	mistakes?: readonly BoardMistake[];
 	/** The mistake whose entry is under the pointer, by its id: marked in the accent. */
 	hoverMistake?: string | null;
+	/** What each curve tracer's glass shows while nothing runs, by name. */
+	curves?: ReadonlyMap<string, InstrumentReading>;
 }
 
 /** The run at the instant shown, for the live layer. */
@@ -379,13 +381,13 @@ function holderPaths(kind: string, shape: BoardShape): SymbolPaths {
 }
 
 /** What the modules show of a run, as `drawFace` reads it. */
-export function facesOf(live: LiveBoard | null, ink: string): FaceView {
+export function facesOf(live: LiveBoard | null, ink: string, curves?: BreadboardView['curves']): FaceView {
 	return {
 		displays: live?.displays ?? new Map(),
 		matrices: live?.matrices,
 		oleds: live?.oleds,
 		servos: live?.servos ?? new Map(),
-		meters: live?.meters,
+		meters: live ? live.meters : curves,
 		hands: live?.hands,
 		time: live?.time ?? 0,
 		ink,
@@ -444,7 +446,7 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 			continue;
 		}
 		painter.enlarged({ x: at.x + face.x, y: at.y + face.y }, face.scale, () =>
-			drawFace(painter, { ...facesOf(live, view.theme.symbol), times: face.scale }, uprightOf(instance))
+			drawFace(painter, { ...facesOf(live, view.theme.symbol, view.curves), times: face.scale }, uprightOf(instance))
 		);
 	}
 }
@@ -486,7 +488,7 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 			else print({ x: at.x + x, y: at.y + y - 6 }, -90, 'left');
 		}
 	}
-	if (module) drawName(painter, instance.name, { x: at.x, y: at.y + module.body.y - 0.6 * PITCH }, colour);
+	if (module) drawName(painter, instance.name, { x: at.x, y: at.y + module.body.y - (module.out ?? 0) - 0.6 * PITCH }, colour);
 	for (const [key, socket] of view.table.holes) {
 		if (!key.startsWith(`${instance.id}:`)) continue;
 		const lit = marked(view, view.holeNet.get(key), key);
