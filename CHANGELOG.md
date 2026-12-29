@@ -25,6 +25,14 @@ or an agent and the command line. Now one of them writes, and the other is told
 that its revision is old.
 ([#281](https://github.com/repath-sim/repath/pull/281))
 
+### 28 December 2026 — repath opens with less to download
+
+Opening repath, or a page with a circuit embedded in it, now fetches about 20 kB
+less: what draws a breadboard comes when you open one. On a breadboard, the
+**I²C master** and the **SPI master** are now the USB adapters they stand for, with
+a light that is on while they send.
+([#280](https://github.com/repath-sim/repath/pull/280))
+
 ### 28 December 2026 — A logic family for each chip
 
 **A new CD4000 chip follows its supply.** On 12 V a CD4069 gives 12 V, switches

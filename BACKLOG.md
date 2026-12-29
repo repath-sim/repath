@@ -394,6 +394,17 @@ because each step is what makes the next one worth having:
       and in 3D, at the size of their data sheets. *What is left:* the parts
       themselves, which give each body its pins and its state. No maker's drawing
       was found for the TM1637 board, nor for where things are on the ULN2003 one.
+- [ ] Optocouplers (4N35, PC817), TIP120, polarised electrolytic capacitors,
+      bridge rectifiers, the 1088AS matrix, the two-colour and the infrared LED,
+      ULN2803. What each needs to be seen is drawn, flat and in 3D, at the size
+      of its data sheet. *What is left:* the parts themselves. No maker's drawing
+      was found for the board that brings out the pins of the 1088AS, and the
+      distance between the legs of a capacitor 20 mm across or more is from
+      memory. Of the pins of the 1088AS, the columns C1 to C8 and the rows R1 to
+      R3 were read from its drawing (waveshare.com/w/upload/5/59/MATRIX.pdf, page
+      2). The rows R4 to R8 (pins 12, 1, 7, 2 and 5) are from memory of the pinout
+      in common use, and no drawing of them was read: check them before the part
+      is made.
 - [ ] Ideal transmission line.
 
 ### Editor

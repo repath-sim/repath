@@ -37,7 +37,7 @@ export const LABEL_BOX = {
 	batterySide: [8, 506, 922, 40],
 	/** What is written on a transistor's flat face, one under another, right of the battery's side. */
 	marks: [938, 8, 78, 540],
-	/** The characters a battery's voltage is set in, two rows of eight. */
+	/** The characters a battery's voltage and a capacitor's value are set in, two rows. */
 	volts: [8, 562, 1008, 254],
 	/** The digits 0 to 9, side by side. */
 	digits: [8, 824, 640, 96],
@@ -74,20 +74,31 @@ export function markLabel(mark: string): PieceTexture | null {
 
 /** The names that are printed on a package, by the chip's id, and their sheet: so many side by side. */
 export const PACKAGED: ReadonlyMap<string, string> = new Map(CHIPS.filter((chip) => !chip.board).map((chip) => [chip.id, chipName(chip)] as const));
-/** What else is printed in the same letters: what is on a TO-220 or a SOT-223 and its pins, a transformer's two windings, and a DIP switch's positions. */
-const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'AMS1117', '3.3', 'IRF520', 'IRLZ44N', 'IN', 'GND', 'OUT', 'ADJ', 'G', 'D', 'S', 'P', 'ON', '1', '2', '3', '4', '5', '6', '7', '8'];
+/** What else is printed in the same letters: what is on a TO-220 or a SOT-223 and its pins, a bridge rectifier and its, a transformer's two windings, and a DIP switch's positions. */
+const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'AMS1117', '3.3', 'IRF520', 'IRLZ44N', 'TIP120', 'W04M', 'KBP206', '+', '~', '−', 'IN', 'GND', 'OUT', 'ADJ', 'G', 'D', 'S', 'P', 'ON', '1', '2', '3', '4', '5', '6', '7', '8'];
 /** Everything on that sheet, in its order. */
 export const PRINTED: readonly string[] = [...PACKAGED.values(), ...WORDS];
-const NAME_COLUMNS = 4;
-const NAME_ROWS = Math.ceil(PRINTED.length / NAME_COLUMNS);
 /** The size its letters are set in, in pixels, and the room one takes at the most. */
 export const NAME_EM = 40;
 const LETTER = 0.72;
 
+/** The names one after another in rows, each with the room its letters take. */
+const NAME_ROOM = (() => {
+	let [x, row] = [0, 0];
+	const cells = PRINTED.map((name) => {
+		const w = Math.ceil(name.length * LETTER * NAME_EM) + 4;
+		if (x + w > LABEL_SHEET) [x, row] = [0, row + 1];
+		x += w;
+		return { x: x - w / 2, row, w: w - 4 };
+	});
+	return { cells, high: LABEL_SHEET / (row + 1) };
+})();
+
 /** The middle of a name on its sheet, and how much of the sheet it has. */
 export function nameCell(index: number): { x: number; y: number; w: number; h: number } {
-	const [w, h] = [LABEL_SHEET / NAME_COLUMNS, LABEL_SHEET / NAME_ROWS];
-	return { x: ((index % NAME_COLUMNS) + 0.5) * w, y: (Math.floor(index / NAME_COLUMNS) + 0.5) * h, w: w - 4, h: h - 2 };
+	const { cells, high } = NAME_ROOM;
+	const { x, row, w } = cells[index];
+	return { x, y: (row + 0.5) * high, w, h: Math.min(high, 1.3 * NAME_EM) - 2 };
 }
 
 /** A piece of print, how wide it is for its height, and its height in ems. */
@@ -101,9 +112,8 @@ export interface NameLabel {
 export function nameLabel(text: string): NameLabel | null {
 	const index = PRINTED.indexOf(text);
 	if (index < 0) return null;
-	const cell = nameCell(index);
-	const w = Math.min(cell.w, text.length * LETTER * NAME_EM);
-	return { texture: { name: CHIP_NAMES, region: region(cell.x - w / 2, cell.y - cell.h / 2, w, cell.h) }, aspect: w / cell.h, ems: cell.h / NAME_EM };
+	const { x, y, w, h } = nameCell(index);
+	return { texture: { name: CHIP_NAMES, region: region(x - w / 2, y - h / 2, w, h) }, aspect: w / h, ems: h / NAME_EM };
 }
 
 /** A chip's name; null for one that has none printed. */
@@ -117,11 +127,12 @@ export const VOLTS: readonly (readonly [string, number])[] = [
 	['m', 0.9],
 	['k', 0.6],
 	['M', 0.88],
-	['µ', 0.62]
+	['µ', 0.62],
+	['F', 0.58]
 ];
-const VOLTS_COLUMNS = 8;
+const VOLTS_COLUMNS = 9;
 /** An em on the sheet, in pixels: the widest character fills its cell. */
-export const VOLTS_EM = 140;
+export const VOLTS_EM = 124;
 
 /** The middle of a character's cell on the sheet, and the cell's height. */
 export function voltsCell(index: number): { x: number; y: number; h: number } {
@@ -143,12 +154,17 @@ export interface Glyph {
 	texture: PieceTexture;
 }
 
-/**
- * A battery's voltage as it is printed on one, `9V` or `1.5V`. Null for one
- * the sheet has no characters for: nothing is printed rather than a part of it.
- */
-export function voltageGlyphs(volts: number): { width: number; glyphs: Glyph[] } | null {
-	const text = formatWithUnit(volts, 'V').replace(' ', '');
+/** A battery's voltage as it is printed on one, `9V` or `1.5V`. */
+export const voltageGlyphs = (volts: number): GlyphLine | null => glyphsOf(formatWithUnit(volts, 'V').replace(' ', ''));
+
+export interface GlyphLine {
+	/** In ems. */
+	width: number;
+	glyphs: Glyph[];
+}
+
+/** A value as it is printed. Null for one the sheet has no characters for: nothing is printed rather than a part of it. */
+export function glyphsOf(text: string): GlyphLine | null {
 	const glyphs: Glyph[] = [];
 	let width = 0;
 	for (const character of text) {

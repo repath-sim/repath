@@ -2,7 +2,7 @@
 	import { Trash2 } from '@lucide/svelte';
 	import { say, t, tr } from '$lib/i18n';
 	import { Button, Pressable } from '$lib/ui';
-	import { JUMPER_INK } from '$lib/breadboard/draw';
+	import { JUMPER_INK } from '$lib/breadboard/colours';
 	import { socketPrint } from '$lib/breadboard/footprints';
 	import type { Jumper, LegEnd } from '$lib/breadboard/lower';
 	import { JUMPER_COLOURS } from '$lib/breadboard/stored';

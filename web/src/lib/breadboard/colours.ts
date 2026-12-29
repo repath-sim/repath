@@ -7,7 +7,7 @@
  */
 
 import { PITCH } from './board';
-import { ledColour } from '../schematic/led';
+import { ledColour, ledInk, lightLevel } from '../schematic/led';
 import type { Instance } from '../schematic/model';
 import type { JumperColour } from './lower';
 
@@ -80,6 +80,10 @@ export const BOARD_COLOURS = {
 	/** The cover of a DIP switch, and the epoxy of an infrared receiver, which only infrared goes through. */
 	cover: '#b3261e',
 	receiver: '#17181c',
+	/** An electrolytic capacitor: its sleeve, the stripe at its minus, and the aluminium of its top. */
+	sleeveOfCan: '#232b40',
+	stripe: '#d9dde3',
+	aluminium: '#9fa6b0',
 	/** The drop of epoxy a thermistor is in. */
 	drop: '#2b2c30',
 	/** The silicon of a photodiode or a phototransistor, seen in its clear case. */
@@ -99,15 +103,45 @@ export const JUMPER_INK: Readonly<Record<JumperColour, string>> = {
 	white: '#eeeeee'
 };
 
+/** An LED of two colours on two legs, its lens milky: red with the current one way, green with it the other. */
+export const BICOLOUR_KIND = 'bicolour';
+
+/**
+ * The lenses that are not the colour of their light, as a solid thing and from
+ * above: a two-colour LED's is white and not seen through, and an infrared
+ * one's is blue-grey (vishay.com/docs/81010/tsal6200.pdf).
+ */
+const LENSES: Readonly<Record<string, { solid: string; flat: string }>> = {
+	milky: { solid: '#f2f4f7', flat: '#c4ccd5' },
+	infrared: { solid: '#525a6e', flat: '#66738f' }
+};
+
+/** The colour of the lens a part is in: its own, or none for one that is clear. */
+export const lensColour = ({ kind, params }: Pick<Instance, 'kind' | 'params'>): unknown => (kind === 'led' ? params.colour : kind === BICOLOUR_KIND ? 'milky' : 'white');
+
+const lensOf = (value: unknown) => (Object.hasOwn(LENSES, String(value)) ? LENSES[String(value)] : undefined);
+
+/** A lens from above, with no light in it. */
+export const flatLensInk = (value: unknown): string => lensOf(value)?.flat ?? ledInk(value);
+
+/** What is seen of the light of an infrared LED: the violet a camera shows. It lights nothing round it. */
+const INFRARED: readonly [number, number, number] = [122, 92, 200];
+
+/** How lit an LED is with a current through it, from its first leg to its second, in what colour, and whether it lights what is near. */
+export function lensLight({ kind, params }: Pick<Instance, 'kind' | 'params'>, current: number): { rgb: readonly [number, number, number]; lit: number; halo: boolean } {
+	if (kind === BICOLOUR_KIND) return { rgb: ledColour(current < 0 ? 'green' : 'red').rgb, lit: lightLevel(Math.abs(current)), halo: true };
+	const lit = lightLevel(current);
+	return params.colour === 'infrared' ? { rgb: INFRARED, lit, halo: false } : { rgb: ledColour(params.colour).rgb, lit, halo: true };
+}
+
 /**
  * An LED's lens as a solid thing with no current through it: its colour,
  * deep, as tinted plastic is. Darker than the light it gives, so a lit lens
  * is seen to be lit.
  */
-/** The colour of the lens a part is in: its own, or none for one that is clear. */
-export const lensColour = (instance: Pick<Instance, 'kind' | 'params'>): unknown => (instance.kind === 'led' ? instance.params.colour : 'white');
-
 export function lensInk(value: unknown): string {
+	const own = lensOf(value);
+	if (own) return own.solid;
 	const part = (channel: number) =>
 		Math.round(channel * 0.55)
 			.toString(16)
