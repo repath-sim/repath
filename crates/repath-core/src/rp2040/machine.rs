@@ -112,6 +112,15 @@ impl Machine {
         self.chip.i2cs[n].bus.set_power(target, on);
     }
 
+    /// The transfers of controller `n` that were not drawn: see [`I2c::unseen`](super::i2c::I2c::unseen).
+    pub fn i2c_unseen(&self, n: usize) -> (&[(u64, u64)], Option<u64>) {
+        self.chip.i2cs[n].unseen()
+    }
+
+    pub fn take_i2c_unseen(&mut self, n: usize) -> std::vec::Drain<'_, (u64, u64)> {
+        self.chip.i2cs[n].take_unseen()
+    }
+
     /// Show what the I2C controllers do on their lines, or stop showing it.
     pub fn draw_i2c(&mut self, on: bool) {
         for i2c in &mut self.chip.i2cs {
@@ -126,6 +135,12 @@ impl Machine {
         let [first, second] = &mut self.chip.uarts;
         let first = first.sent.drain(..).map(|(cycle, byte)| (cycle, 0, byte));
         first.chain(second.sent.drain(..).map(|(cycle, byte)| (cycle, 1, byte)))
+    }
+
+    /// The baud rate the receiver of UART `n` is set to, or `None` while it is off.
+    pub fn listening(&self, n: usize) -> Option<f64> {
+        let quarters = self.chip.uarts.get(n)?.listening()?;
+        Some(super::FREQUENCY * 4.0 / quarters as f64)
     }
 
     /// The input a conversion is waiting for, and the cycle it started at.

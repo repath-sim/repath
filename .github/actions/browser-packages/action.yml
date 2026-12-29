@@ -1,0 +1,45 @@
+# The system packages Playwright wants that the runner's image does not have:
+# fonts, without which a check measures other text. They come from Ubuntu's
+# mirrors, one of which once took a quarter of an hour, so they are kept: once
+# for each image and each Playwright, and from then on without the network.
+name: Browser system packages
+description: Installs what Playwright's Chromium needs, and fails if any of it is missing. After `npm ci` in web/.
+
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      working-directory: web
+      run: echo "key=browser-debs-$ImageOS-$ImageVersion-$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/browser-debs
+        key: ${{ steps.key.outputs.key }}
+
+    - shell: bash
+      working-directory: web
+      run: |
+        debs="$HOME/browser-debs"
+        # Fails, and says which, while anything Playwright asks for is missing.
+        complete() { npx playwright install-deps --dry-run chromium; }
+        # As root throughout, so that the time limit reaches apt as well.
+        fetch() { sudo env "PATH=$PATH" timeout --kill-after=10 "$1" npx playwright install-deps chromium; }
+
+        if compgen -G "$debs/*.deb" > /dev/null; then
+          sudo dpkg -i "$debs"/*.deb || echo "::warning::The kept packages did not install."
+        fi
+        complete && exit 0
+
+        sudo apt-get clean
+        echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99keep-debs
+        if ! fetch 120; then
+          echo "::warning::The package mirror was slow or failed. Trying once more, from another."
+          sudo pkill -KILL -x 'apt-get|dpkg' || true
+          sudo dpkg --configure -a
+          sudo sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt
+          fetch 600
+        fi
+        complete
+        mkdir -p "$debs"
+        cp /var/cache/apt/archives/*.deb "$debs"/

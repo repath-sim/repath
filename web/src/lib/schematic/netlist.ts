@@ -29,7 +29,7 @@ import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, type 
 import { MATRIX_KIND } from './max7219';
 import { quiescentCurrent } from './supply';
 import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE, buzzerDevice, isActiveBuzzer, piezoResistance } from './buzzer';
-import { SERVO_KIND } from './servo';
+import { SERVO360_KIND, SERVO_KIND } from './servo';
 import { TEMPERATURE_KIND } from './temperature';
 import { BPW34, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, TEPT5600, GL5528, ldrResistance, luxOf, photodiodeIn, phototransistorBase } from './photo';
 import { THERMISTOR_KIND, thermistorCelsius, thermistorOf, thermistorResistance } from './thermistor';
@@ -48,6 +48,8 @@ import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
 import { ELECTROLYTIC_KIND, FAULT_CURRENT, FAULT_HEATING, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { L298N_KIND } from './l298n';
+import { MB102_KIND } from './mb102';
 import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND } from './led-matrix';
@@ -71,7 +73,7 @@ import {
 	type ChipDef,
 	type ChipVolts
 } from './chip-kinds';
-import { MCU_FALLING, MCU_RISING, mcuFacts, mcuPin, PORT_PULL_UP_OHMS } from './chips-mcu';
+import { MCU_FALLING, MCU_RISING, mcuFacts, mcuModel, mcuPin, PORT_PULL_UP_OHMS } from './chips-mcu';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from './adapter';
 import { USB_SERIAL_OHMS, usbSerialName } from './serial';
 import { unfoldBlocks, type Tie } from './blocks';
@@ -85,7 +87,8 @@ import {
 	floatingLogicInputs,
 	pinKey,
 	type Connectivity,
-	type Net
+	type Net,
+	type PinRef
 } from './nets';
 import {
 	bjtFromCard,
@@ -577,7 +580,7 @@ function dcGraph(schematic: Schematic, connectivity: Connectivity) {
 			}
 			continue;
 		}
-		if (instance.kind === 'supply' || instance.kind === 'vsource' || instance.kind === 'battery' || instance.kind === GENERATOR_KIND) {
+		if (instance.kind === 'supply' || instance.kind === 'vsource' || instance.kind === 'battery' || instance.kind === GENERATOR_KIND || instance.kind === MB102_KIND) {
 			for (const index of on) sourced.add(index);
 		}
 		for (let i = 1; i < on.length; i++) {
@@ -612,6 +615,7 @@ const NO_DC_PATH = new Set([
 	LCD2004_PARALLEL_KIND,
 	MATRIX_KIND,
 	SERVO_KIND,
+	SERVO360_KIND,
 	TEMPERATURE_KIND,
 	ULTRASONIC_KIND,
 	PIXELS_KIND,
@@ -797,6 +801,28 @@ export interface Netlisting {
 	) => void;
 	/** Counts a part left out for want of a supply. */
 	leftDead: () => void;
+	/** For a microcontroller whose netlist is code of its own: see `families/pico.ts`. */
+	programmed?: ProgrammedPart;
+}
+
+export interface ProgrammedPart {
+	block: ChipBlock;
+	/** The name of the device. */
+	device: string;
+	/** A net of the part's own, by a name inside it. */
+	net: (pin: string) => string;
+	/** The nets of a leg that something is on, or null. */
+	netsOf: (leg: string) => NetNames | null;
+	/** Puts the serial monitor's converter on each port, with the levels the chip reads, once its pins are in. */
+	serial: (pins: Record<string, { input: string; output: string }>, levels: LogicFamily) => void;
+}
+
+/** The engine's name for the microcontroller a pin is a port of, or null for any other pin. */
+export function mcuPortOf({ instance, pin }: PinRef): string | null {
+	const chip = chipOf(instance.kind);
+	const block = chip && mcuBlock(chip);
+	const port = !!block && (block.ports ?? []).some((name) => mcuLeg(chip!, block, name) === pin.name);
+	return port ? mcuModel(chip) : null;
 }
 
 export function compileSchematic(
@@ -911,6 +937,11 @@ function compileFresh(
 			if (instance.kind === PATTERN_KIND && (pin.name === 'TRG' || pin.name === 'GND')) continue;
 			// Nor is an SPI master's MISO: many a part is only written to.
 			if (instance.kind === SPI_MASTER_KIND && pin.name === 'MISO') continue;
+			// A motor driver with one motor on it leaves the other half open, its enables
+			// under their jumpers, and its 5 V terminal unused.
+			if (instance.kind === L298N_KIND && /^(ENA|ENB|5V|IN\d|OUT\d)$/.test(pin.name)) continue;
+			// Nor a side of a breadboard supply that nothing is on.
+			if (instance.kind === MB102_KIND) continue;
 			// Nor is the contact of a relay that a circuit has no use for.
 			if ((instance.kind === 'relay' && (pin.name === 'no' || pin.name === 'nc')) || (instance.kind === RELAY_MODULE_KIND && (pin.name === 'NO' || pin.name === 'NC'))) continue;
 			if (instance.kind === LCD_PARALLEL_KIND || instance.kind === LCD2004_PARALLEL_KIND) {
@@ -1697,7 +1728,9 @@ function compileFresh(
 		pins: Record<string, { input: string; output: string; pullup?: string }>,
 		net: (pin: string) => string,
 		// On a board the port has a header pin of another name: PD0 is the one printed 0.
-		rxLeg: string | undefined
+		rxLeg: string | undefined,
+		// What the converter puts out, where that is not the drawing's family.
+		levels?: LogicFamily
 	) {
 		const name = usbSerialName(deviceName, n);
 		const suffix = n === 0 ? '' : String(n);
@@ -1711,7 +1744,7 @@ function compileFresh(
 		} else if (node) {
 			line = net(`usb_tx${suffix}`);
 			const drive = `${instance.id}_an_usb_tx${suffix}`;
-			chipBridges.push({ direction: 'to_analog', name: `${name}_drive`, net: line, node: drive });
+			chipBridges.push({ direction: 'to_analog', name: `${name}_drive`, net: line, node: drive, ...(levels && { family: levels }) });
 			components.push({
 				type: 'resistor',
 				name: `${name}_resistor`,
@@ -1750,9 +1783,12 @@ function compileFresh(
 			const block = chip && mcuBlock(chip);
 			if (!chip || !block) return [];
 			const facts = mcuFacts(chip);
-			const data = mcuLeg(chip, block, facts.sda);
-			const clock = mcuLeg(chip, block, facts.scl);
-			return data && clock ? [{ part, data, clock, ports: [facts.sda, facts.scl].map((port) => (mcuPin(chip, port) === port ? port : `${mcuPin(chip, port)} (${port})`)) }] : [];
+			const named = (port: string) => (mcuPin(chip, port) === port ? port : `${mcuPin(chip, port)} (${port})`);
+			return (facts.i2c ?? [[facts.sda, facts.scl]]).flatMap(([sda, scl]) => {
+				const data = mcuLeg(chip, block, sda);
+				const clock = mcuLeg(chip, block, scl);
+				return data && clock ? [{ part, data, clock, ports: [sda, scl].map(named) }] : [];
+			});
 		});
 		const wired = (master: (typeof masters)[number], a: number | undefined, b: number | undefined) =>
 			a !== undefined &&
@@ -1836,7 +1872,27 @@ function compileFresh(
 				const blockName = index === 0 ? name : `${name}:${index + 1}`;
 				const delay = own ? familyCode()!.delay(own, block, legs) : (block.delay ?? 1e-9);
 				if (block.kind === 'mcu') {
-					emitMcu(instance, chip, block, blockName, net);
+					const own = netlistOf(instance.kind);
+					if (own) {
+						const netsOf = (leg: string) => {
+							const at = connectivity.netOfPin.get(pinKey(instance.id, leg));
+							const on = at === undefined ? undefined : connectivity.nets[at];
+							const wired = on && (on.pins.length > 1 || on.points.length > 1 || heard.has(pinKey(instance.id, leg)));
+							return wired ? (names.get(at!) ?? null) : null;
+						};
+						const serial: ProgrammedPart['serial'] = (pins, levels) => {
+							for (const [n, { rx }] of mcuFacts(chip).serial.entries()) {
+								emitUsbSerial(instance, blockName, n, rx, pins, net, mcuLeg(chip, block, rx), levels);
+							}
+						};
+						const leftDead = () => unpoweredChips++;
+						const at = { instance, name, schematic, connectivity, family, components, devices, warnings, leftDead, logicNet, warnOffBus };
+						own({ ...at, drives, bridges: chipBridges, readouts, glasses, meters, benches, analogOf, digitalOf, restingVolts, closeSupply, solvedNode, programmed: { block, device: blockName, net, netsOf, serial } });
+					} else if (Object.hasOwn(CODE, instance.kind)) {
+						pending.push(instance.kind);
+					} else {
+						emitMcu(instance, chip, block, blockName, net);
+					}
 				} else if (block.kind === 'dff') {
 					devices.push({
 						type: 'd_flip_flop',
@@ -3082,6 +3138,17 @@ function compileFresh(
 		const { drive, rails } = levels.get(driver.instance.id)!;
 		return { family: drive, ...(rails && { rails }) };
 	};
+	/** 3.3 V for a net a Pico drives: unless something else can drive it too, whose levels it then has. */
+	const drivenByPico = (net: Net) => {
+		let pico = false;
+		for (const ref of net.pins) {
+			if (ref.pin.domain !== 'digital') continue;
+			const model = mcuPortOf(ref);
+			if (model === 'rp2040') pico = true;
+			else if (model !== null || ref.pin.direction === 'out') return undefined;
+		}
+		return pico ? { family: logicFamily('cmos3v3') } : undefined;
+	};
 	const bridges: unknown[] = [...chipBridges];
 	// A bridge is named after its net, and a part can be named anything —
 	// `BAD3` included, which stopped the whole drawing compiling with "two
@@ -3120,7 +3187,7 @@ function compileFresh(
 				name: bridge,
 				net: entry.digital,
 				node: entry.analog,
-				...drivenWith(net),
+				...(drivenByPico(net) ?? drivenWith(net)),
 				supplies: supplies.map(({ pkg }) => ({
 					plus: pkg.plus,
 					minus: pkg.minus,

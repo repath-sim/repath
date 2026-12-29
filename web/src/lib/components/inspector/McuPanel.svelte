@@ -29,6 +29,8 @@
 	import type { Model } from '$lib/debugger/chips';
 	import { readFirmware } from '$lib/schematic/firmware';
 	import { chipOf, type Instance } from '$lib/schematic/model';
+	import { programFormatOf } from '$lib/schematic/part-code';
+	import { partsLoaded } from '$lib/part-loader.svelte';
 	import {
 		BAUD_RATES,
 		DEFAULT_BAUD,
@@ -48,7 +50,8 @@
 	 *
 	 * The program is the .hex file a toolchain writes, kept as text on the part
 	 * the way an EEPROM keeps its contents, so it is saved and shared with the
-	 * drawing.
+	 * drawing. A Pico's is opened from a UF2 file, and kept as base64 of what
+	 * that writes to the flash.
 	 */
 	let { instance }: { instance: Instance } = $props();
 
@@ -56,7 +59,9 @@
 	const facts = $derived(mcuFacts(chip));
 	const text = $derived(String(instance.params.firmware ?? ''));
 	const loaded = $derived(text.trim() !== '');
-	const summary = $derived(loaded ? readFirmware(text, facts.flash) : null);
+	/** Given by the part's family where its program is not an AVR's, as a Pico's. */
+	const format = $derived((partsLoaded(), programFormatOf(instance.kind)));
+	const summary = $derived(loaded ? (format ? format.summary(text) : readFirmware(text, facts.flash)) : null);
 	const log = $derived(app.mcuLogs[instance.name]);
 	/** A run is going or has been, so there is a log to show, empty or not. */
 	const ran = $derived(app.capture !== null);
@@ -65,8 +70,9 @@
 	const circuit = $derived((log?.notices ?? []).filter((n) => !isUnsimulated(n.peripheral)));
 
 	// The debugger of a program without its source comes with the first use of it.
+	// It reads AVR instructions, so a Pico has none.
 	const model = $derived(mcuModel(chip) as Model);
-	const readable = $derived(loaded && !summary?.problem);
+	const readable = $derived(loaded && !format && !summary?.problem);
 	let listing = $state.raw<typeof import('./McuListing.svelte') | null>(null);
 	const disassembling = $derived(readable && (listing?.isOpen(instance.id) ?? false));
 	/** One compiled here is debugged from the sketch, by its lines. */
@@ -97,8 +103,18 @@
 	async function load(file: File | undefined) {
 		if (!file) return;
 		unreadable = null;
+		const id = instance.id;
 		try {
-			app.setParam(instance.id, 'firmware', await file.text());
+			if (!format) {
+				app.setParam(id, 'firmware', await file.text());
+				return;
+			}
+			const read = await format.read(new Uint8Array(await file.arrayBuffer()));
+			if (read.problem !== undefined) {
+				unreadable = t('{file} could not be read: {reason}', { file: file.name, reason: tr(read.problem) });
+				return;
+			}
+			app.setParam(id, 'firmware', read.text);
 		} catch (cause) {
 			unreadable = t('{file} could not be read: {reason}', {
 				file: file.name,
@@ -134,7 +150,7 @@
 		port = to;
 		ports.set(instance.name, to);
 		const remembered = monitors.get(usbSerialName(instance.name, to));
-		baud = remembered?.baud ?? DEFAULT_BAUD;
+		baud = remembered?.baud ?? format?.baud ?? DEFAULT_BAUD;
 		ending = remembered?.ending ?? DEFAULT_LINE_ENDING;
 	}
 	function choose(next: { baud?: number; ending?: LineEnding }) {
@@ -145,7 +161,7 @@
 	/** A run to send into: going or paused, as long as it is still there. */
 	const live = $derived(app.acquiring !== null && app.analysis === 'transient');
 	const listening = $derived(log?.listening[port] ?? null);
-	const garbled = $derived(listening !== null && baudMismatch(baud, listening));
+	const garbled = $derived(listening !== null && baudMismatch(baud, listening, !!format));
 	const baudItems = BAUD_RATES.map((rate) => ({
 		value: String(rate),
 		label: `${rate.toLocaleString('en')} baud`
@@ -173,7 +189,7 @@
 <section class="flex flex-col gap-1.5">
 	<h3 class={sectionTitle}>{t('Program')}</h3>
 	{#if !loaded}
-		<p class={hint}>{t('No program. All pins are high-Z.')}</p>
+		<p class={hint}>{format ? tr(format.empty) : t('No program. All pins are high-Z.')}</p>
 	{:else if summary?.problem}
 		<p class={problem} role="alert">{t('Not a valid program: {reason}.', { reason: summary.problem })}</p>
 	{:else if summary}
@@ -187,11 +203,13 @@
 	{#if unstarted}<p class={problem} role="alert">{t('Cannot load this view. Reload the page.')}</p>{/if}
 	<div class="flex gap-1.5">
 		<Button size="sm" onclick={() => picker?.click()}>
-			<FileUp /> {t('Load .hex')}
+			<FileUp /> {format ? tr(format.open) : t('Load .hex')}
 		</Button>
-		<Button size="sm" variant="ghost" active={pasting} onclick={() => (pasting = !pasting)}>
-			{t('Paste')}
-		</Button>
+		{#if !format}
+			<Button size="sm" variant="ghost" active={pasting} onclick={() => (pasting = !pasting)}>
+				{t('Paste')}
+			</Button>
+		{/if}
 		{#if readable && !compiled && !disassembling}
 			<Button size="sm" variant="ghost" onclick={disassemble} title={t('Stop at addresses and see the instructions')}>
 				<Bug /> {t('Debug .hex')}
@@ -211,7 +229,7 @@
 	<input
 		bind:this={picker}
 		type="file"
-		accept=".hex,.ihex,.ihx,text/plain"
+		accept={format?.accept ?? '.hex,.ihex,.ihx,text/plain'}
 		class="hidden"
 		aria-label={t('Program file')}
 		onchange={(e) => {
@@ -240,7 +258,9 @@
 		/>
 	{/if}
 	<p class={hint}>
-		{#if facts.compiles && model !== 'attiny85'}
+		{#if format}
+			{tr(format.note)}
+		{:else if facts.compiles && model !== 'attiny85'}
 			<Message
 				text={'Or compile the sketch above. Intel HEX, no bootloader. Arduino IDE: Sketch → Export Compiled Binary, the {extension} without “with_bootloader”.'}
 			>
@@ -252,9 +272,12 @@
 			</Message>
 		{/if}
 	</p>
-	<p class={hint}>
-		{#each PORT_PINS[mcuModel(chip)] as pins, i (pins)}{i > 0 ? ' · ' : ''}<span class="whitespace-nowrap">{pins}</span>{/each}
-	</p>
+	<!-- A Pico's pins carry the names the program uses. -->
+	{#if !format}
+		<p class={hint}>
+			{#each PORT_PINS[mcuModel(chip)] as pins, i (pins)}{i > 0 ? ' · ' : ''}<span class="whitespace-nowrap">{pins}</span>{/each}
+		</p>
+	{/if}
 </section>
 
 {#if ran && loaded && circuit.length > 0}
@@ -377,7 +400,7 @@
 				})}
 			</p>
 		{:else if log && listening === null}
-			<p class={hint}>{t('Receiver off: input is ignored. {port}.begin() turns it on.', { port: serialPortName(port) })}</p>
+			<p class={hint}>{format ? tr(format.receiverOff) : t('Receiver off: input is ignored. {port}.begin() turns it on.', { port: serialPortName(port) })}</p>
 		{/if}
 		<p class={hint}>{t("Output: TX ({tx}), at the program's baud. Input: RX ({rx}), at the baud set here.", {
 				tx: mcuPin(chip, facts.serial[port].tx),

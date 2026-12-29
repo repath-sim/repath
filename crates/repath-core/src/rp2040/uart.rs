@@ -155,6 +155,12 @@ impl Uart {
         (data.count_ones() as u16 & 1) ^ odd
     }
 
+    /// How long a bit lasts at the receiver, in quarters of a cycle, or `None`
+    /// while it is off.
+    pub fn listening(&self) -> Option<u64> {
+        (self.control & (ENABLE | RECEIVE) == ENABLE | RECEIVE).then(|| self.bit())
+    }
+
     /// The level the transmitter puts out.
     pub fn output(&self) -> bool {
         self.sending.is_none_or(|frame| frame.bits & 1 != 0)

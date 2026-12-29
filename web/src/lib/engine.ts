@@ -134,17 +134,55 @@ export interface OperatingPointRun {
 	iterations: number;
 }
 
-let booted: Promise<void> | null = null;
+/** What a run calls of an engine: every engine answers to the same. */
+export type Engine = Pick<typeof import('./wasm/repath.js'), 'Simulation' | 'lastFailure' | 'runDcSweep' | 'runFrequencySweep' | 'runNoise'>;
 
 /**
- * Load the wasm module. Safe to call repeatedly; the work happens once.
+ * An engine besides the standard one, for a netlist with what only it knows.
+ * The part that needs it registers it (`engine-pico.ts`), so that no page
+ * without one pays for it.
+ */
+export interface OtherEngine {
+	needed(netlist: unknown): boolean;
+	/** The engine, where it has been fetched. */
+	loaded(): Engine | null;
+	/** The same, for a host that can load it on the spot. */
+	now(): Engine | null;
+	load(): Promise<void>;
+	/** What is said of a run that cannot wait for it. */
+	waiting(): string;
+}
+
+let other: OtherEngine | null = null;
+
+export function registerEngine(engine: OtherEngine): void {
+	other = engine;
+}
+
+const STANDARD: Engine = { Simulation, lastFailure, runDcSweep: dcSweep, runFrequencySweep: sweep, runNoise: noise };
+
+let booted: Promise<void> | null = null;
+
+/** The engine a netlist runs on. */
+function engineFor(netlist: unknown): Engine {
+	if (!other?.needed(netlist)) return STANDARD;
+	const engine = other.now();
+	if (engine) return engine;
+	// A run that starts without waiting cannot wait here either: fetch it for the next.
+	void other.load().catch(() => {});
+	throw new EngineError(other.waiting());
+}
+
+/**
+ * Load the wasm module, and the other engine where the netlist needs it. Safe to
+ * call repeatedly; the work happens once.
  *
  * A failure is not cached. Holding on to the rejected promise meant one bad
  * fetch — a flaky network, a proxy in the way — left the engine permanently
  * unavailable for the life of the page, with Run reporting the same error
  * forever and reloading the only way out.
  */
-export function ensureEngine(): Promise<void> {
+export function ensureEngine(netlist?: unknown): Promise<void> {
 	booted ??= init().then(
 		() => undefined,
 		(cause) => {
@@ -152,7 +190,7 @@ export function ensureEngine(): Promise<void> {
 			throw cause;
 		}
 	);
-	return booted;
+	return other?.needed(netlist) ? Promise.all([booted, other.load()]).then(() => undefined) : booted;
 }
 
 export function engineVersion(): string {
@@ -197,14 +235,19 @@ export function toEngineError(cause: unknown): EngineError {
  * last failed solve had left and highlighted its parts on the drawing.
  */
 function readFailure(message: string): SolveFailure | null {
-	try {
-		const raw = lastFailure();
-		if (!raw) return null;
-		const { message: raisedWith, ...failure } = JSON.parse(raw) as SolveFailure & { message?: string };
-		return raisedWith === message ? failure : null;
-	} catch {
-		return null;
+	// Each engine keeps its own.
+	const second = other?.loaded();
+	for (const engine of second ? [STANDARD, second] : [STANDARD]) {
+		try {
+			const raw = engine.lastFailure();
+			if (!raw) continue;
+			const { message: raisedWith, ...failure } = JSON.parse(raw) as SolveFailure & { message?: string };
+			if (raisedWith === message) return failure;
+		} catch {
+			continue;
+		}
 	}
+	return null;
 }
 
 /**
@@ -221,11 +264,11 @@ export async function runTransient(
 	maxStep: number,
 	watched: string[] = []
 ): Promise<TransientRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let simulation: Simulation;
 	try {
-		simulation = new Simulation(JSON.stringify(netlist));
+		simulation = new (engineFor(netlist).Simulation)(JSON.stringify(netlist));
 	} catch (cause) {
 		throw toEngineError(cause);
 	}
@@ -299,7 +342,7 @@ export async function runInSlices(
 	take: (chunk: Chunk, run: LiveRun) => void,
 	halted: () => boolean
 ): Promise<boolean> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 	const run = new LiveRun(netlist, maxStep);
 	try {
 		if (watched.length) run.watch(watched);
@@ -425,7 +468,7 @@ export class LiveRun {
 
 	constructor(netlist: unknown, maxStep: number) {
 		try {
-			this.simulation = new Simulation(JSON.stringify(netlist));
+			this.simulation = new (engineFor(netlist).Simulation)(JSON.stringify(netlist));
 		} catch (cause) {
 			throw toEngineError(cause);
 		}
@@ -729,9 +772,14 @@ export class LiveRun {
 		this.simulation.setEdgesAside(depth);
 	}
 
-	/** A net's edges set aside since the last call: each its time, then its state as a number. */
-	takeAside(signal: string): Float64Array {
-		return this.freed ? new Float64Array(0) : this.simulation.takeAside(signal);
+	/** The stretches of I²C transfers not drawn on a net: each its start, then its end. */
+	unseen(signal: string): Float64Array {
+		return this.freed ? new Float64Array(0) : this.simulation.unseen(signal);
+	}
+
+	/** A net's edges set aside: each its time, then its state as a number. They stay set aside. */
+	readAside(signal: string): Float64Array {
+		return this.freed ? new Float64Array(0) : this.simulation.readAside(signal);
 	}
 
 	/** Change the step ceiling from here on: the resolution of what comes next. */
@@ -789,13 +837,13 @@ export async function runFrequencySweep(
 	pointsPerDecade = 20,
 	taps: readonly AcTap[] = []
 ): Promise<FrequencyRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let run;
 	try {
 		const started = performance.now();
 		const asked = taps.length > 0 ? JSON.stringify(taps) : undefined;
-		run = sweep(JSON.stringify(netlist), startHz, stopHz, pointsPerDecade, asked);
+		run = engineFor(netlist).runFrequencySweep(JSON.stringify(netlist), startHz, stopHz, pointsPerDecade, asked);
 		const elapsedMs = performance.now() - started;
 
 		const meta = JSON.parse(run.meta()) as {
@@ -837,12 +885,12 @@ export async function runNoise(
 	/** Measured against this node rather than ground. */
 	outputMinus?: string
 ): Promise<NoiseRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let run;
 	try {
 		const json = JSON.stringify(netlist);
-		run = noise(json, startHz, stopHz, pointsPerDecade, output, outputMinus, input);
+		run = engineFor(netlist).runNoise(json, startHz, stopHz, pointsPerDecade, output, outputMinus, input);
 		const meta = JSON.parse(run.meta()) as {
 			total: number;
 			input_total: number | null;
@@ -886,12 +934,12 @@ export async function runDcSweep(
 	source: string,
 	values: ArrayLike<number>
 ): Promise<DcSweepRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let run;
 	try {
 		const started = performance.now();
-		run = dcSweep(JSON.stringify(netlist), source, Float64Array.from(values));
+		run = engineFor(netlist).runDcSweep(JSON.stringify(netlist), source, Float64Array.from(values));
 		const elapsedMs = performance.now() - started;
 
 		const meta = JSON.parse(run.meta()) as {
@@ -919,11 +967,11 @@ export async function runDcSweep(
 }
 
 export async function runOperatingPoint(netlist: unknown): Promise<OperatingPointRun> {
-	await ensureEngine();
+	await ensureEngine(netlist);
 
 	let simulation: Simulation;
 	try {
-		simulation = new Simulation(JSON.stringify(netlist));
+		simulation = new (engineFor(netlist).Simulation)(JSON.stringify(netlist));
 	} catch (cause) {
 		throw toEngineError(cause);
 	}

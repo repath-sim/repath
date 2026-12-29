@@ -7,6 +7,8 @@ const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.u
 
 /** Where wasm-pack leaves the engine: built once, for the app and for this. */
 const ENGINE = path('../web/src/lib/wasm/repath_bg.wasm');
+/** The one with the Raspberry Pi Pico, read only for a circuit with one. */
+const PICO_ENGINE = path('../web/src/lib/wasm-pico/repath_bg.wasm');
 /** What the app writes on a circuit with. */
 const FONT = path('../web/node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2');
 
@@ -27,7 +29,7 @@ function licences(modules: readonly string[]): string {
 		const text = at ? readFileSync(join(at, readdirSync(at).find((f) => /^licen[cs]e/i.test(f))!), 'utf8').trim() : '';
 		return `${name} ${version} (${license})\n\n${text}`;
 	});
-	const crates = 'In repath_bg.wasm, from Rust: serde, serde_json, wasm-bindgen, serde-wasm-bindgen and\nconsole_error_panic_hook, each under MIT or Apache-2.0, and the Rust standard library.';
+	const crates = 'In repath_bg.wasm and repath_pico_bg.wasm, from Rust: serde, serde_json, wasm-bindgen, serde-wasm-bindgen and\nconsole_error_panic_hook, each under MIT or Apache-2.0, and the Rust standard library.';
 	return `${[...packages.sort(), crates].join('\n\n---\n\n')}\n`;
 }
 
@@ -62,6 +64,7 @@ export default defineConfig(({ mode }) => ({
 			name: 'copy-what-is-loaded',
 			writeBundle: ({ dir }, bundle) => {
 				copyFileSync(ENGINE, join(dir!, 'repath_bg.wasm'));
+				copyFileSync(PICO_ENGINE, join(dir!, 'repath_pico_bg.wasm'));
 				// The font is for PNG, which the plugin does not make.
 				if (mode !== 'plugin') return void copyFileSync(FONT, join(dir!, 'geist-mono.woff2'));
 				const modules = Object.values(bundle).flatMap((file) => (file.type === 'chunk' ? Object.keys(file.modules) : []));

@@ -743,10 +743,11 @@ function drawPlugged(painter: Painter, instance: Instance, legs: readonly Point[
 	const scale = painter.viewport.scale;
 	const silk = { color: BOARD_COLOURS.silk };
 	painter.transformed(at, rotation, () => {
-		painter.fillPath(board, { color: BOARD_COLOURS.pcb });
-		painter.strokePath(board, { color: fault ?? '#0f4a4d', width: fault ? 2 : 1 });
+		const colour = shape.colour ?? BOARD_COLOURS.pcb;
+		painter.fillPath(board, { color: colour });
+		painter.strokePath(board, { color: fault ?? (shape.colour ? BOARD_COLOURS.ink : '#0f4a4d'), width: fault ? 2 : 1 });
 		// What reaches out over the edge covers holes too: the USB socket.
-		painter.fillPath(stroke, { color: BOARD_COLOURS.pcb });
+		painter.fillPath(stroke, { color: colour });
 		painter.strokePath(stroke, { ...silk, width: 1 });
 		painter.fillPath(fill, silk);
 	});

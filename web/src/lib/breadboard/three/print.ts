@@ -70,8 +70,8 @@ export function holderPrintCanvas(kind: string, limit = moduleOf(kind)?.casing ?
 	const { top, rows, columns, height } = holderSheet(kind);
 	const { canvas, painter } = sheet({ ...top, h: height }, limit);
 	const module = moduleOf(kind);
-	painter.rect(top, { color: module?.colour ?? BOARD_COLOURS.pcb });
 	const board = circuitBoard(kind);
+	painter.rect(top, { color: module?.colour ?? board?.colour ?? BOARD_COLOURS.pcb });
 	if (!board) return canvas;
 	for (const { path, colour } of module?.tints ?? []) painter.fillPath(new Path2D(path), { color: lit ? SOUND : colour });
 	const ink = { color: lit ? INKS.black : (module?.ink ?? BOARD_COLOURS.silk) };

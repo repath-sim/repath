@@ -26,6 +26,56 @@ follows the settings. The curve tracer's case is as wide as the other, to make
 room for it, and the name of an adapter is clear of its USB socket.
 ([#NNN](https://github.com/repath-sim/repath/pull/NNN))
 
+### 29 December 2026 — The decoder on a phone, and files that say what they do not know
+
+On a phone, the decoder no longer squeezes the plot to nothing: the plot, what
+was decoded and the signals are one under the other, each the width of the
+screen. A CSV or VCD file marks an I²C line x over the transfers that a long
+window does not draw, instead of saying that it stayed high, and says so. A
+file written during a run no longer takes old frames from a decoder opened
+later. A curve tracer's glass shows its curves out of a run, the labels of the
+curves no longer print over each other, and a link or a file that leaves a
+value out opens with the value a new part has.
+([#363](https://github.com/repath-sim/repath/pull/363))
+
+### 29 December 2026 — A motor driver, a continuous rotation servo and a breadboard supply
+
+Three more parts of the kits. **Motor driver (L298N)** is the red board of the
+kits: two H-bridges for two DC motors or a stepper, with the drop a real L298
+has, enable jumpers that a wire to ENA or ENB takes the place of, and a 5 V
+output from the motor supply. **Continuous rotation servo** turns without end:
+`servo.write(90)` stops it, and the further from 90 the faster it goes, one
+way or the other. **Breadboard supply (MB102)** gives each side 5 V, 3.3 V or
+nothing, up to 700 mA. All three go on a breadboard.
+([#365](https://github.com/repath-sim/repath/pull/365))
+
+### 29 December 2026 — Two boards on I²C work with pull-up resistors
+
+A board as an I²C slave stopped answering when SDA and SCL had resistors to 5 V,
+the ones on an OLED module included: the master read 255 and the slave got
+nothing. It now moves its data bit before it lets the clock go, as the chip does.
+A master that waits for a clock that stays low now says so.
+([#364](https://github.com/repath-sim/repath/pull/364))
+
+### 29 December 2026 — A dead connection does not leave an empty panel
+
+On a connection that is up but carries nothing, the board or a panel could stay
+empty with no message. repath now gives up after 30 seconds with no data and says
+so. **Try again** asks for it once more, and so does repath by itself when the
+connection comes back.
+([#360](https://github.com/repath-sim/repath/pull/360))
+
+### 29 December 2026 — The Raspberry Pi Pico
+
+**A Pico runs your own UF2.** Put one in a circuit, open the file the Pico SDK
+built, and press Run: its pins drive and read the circuit, with their pulls, the
+ADC, PWM, both UARTs, SPI and I²C, and UART0 is in the serial monitor. Its pins
+are 3.3 V, and the editor says so before a run when the drawing puts 5 V on one,
+which on the bench damages the chip. USB, the second core, PIO and DMA are not
+simulated yet. The engine for it is a second one, which only a circuit with a
+Pico downloads.
+([#355](https://github.com/repath-sim/repath/pull/355))
+
 ### 29 December 2026 — Net labels clear of one another
 
 Net labels on neighbouring pins no longer lie on one another. A label put down

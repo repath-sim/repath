@@ -73,7 +73,11 @@ export function converterBaud(baud: number): number {
  */
 export const BAUD_TOLERANCE = 0.02;
 
-/** Whether a chip listening at `listening` baud will garble what the monitor sends at `baud`. */
-export function baudMismatch(baud: number, listening: number): boolean {
-	return Math.abs(converterBaud(baud) / listening - 1) > BAUD_TOLERANCE;
+/**
+ * Whether a chip listening at `listening` baud will garble what the monitor
+ * sends at `baud`. `exact` is for a board with no converter of its own, as a
+ * Pico: what is plugged into it runs at the rate asked for, not at the 16U2's.
+ */
+export function baudMismatch(baud: number, listening: number, exact = false): boolean {
+	return Math.abs((exact ? baud : converterBaud(baud)) / listening - 1) > BAUD_TOLERANCE;
 }

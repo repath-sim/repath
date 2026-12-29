@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::{CONVERSION, FLASH_BASE, FREQUENCY, GPIOS, Machine, Stop};
 use crate::avr::{I2cSupply, SerialByte};
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
-use crate::i2c::Bus;
+use crate::i2c::{Bus, Unseen};
 
 /// How far ahead a copy runs at most, and at least.
 const MAX_CHUNK: u64 = 125_000;
@@ -93,6 +93,9 @@ pub struct Pico {
     buses: [Bus; 2],
     supplies: Vec<(usize, I2cSupply)>,
     i2c_nets: Vec<NetId>,
+    /// The nets of each controller, and the transfers of it that were not drawn.
+    bus_nets: [Vec<NetId>; 2],
+    unseen: [Unseen; 2],
     /// Whether the transfers are drawn: there is something to see them.
     draws_i2c: bool,
     /// The newest bytes out of the UARTs, and how many have been in all.
@@ -163,6 +166,8 @@ impl Pico {
             buses: Default::default(),
             supplies: Vec::new(),
             i2c_nets: Vec::new(),
+            bus_nets: Default::default(),
+            unseen: Default::default(),
             draws_i2c: false,
             serial: Vec::new(),
             serial_sent: 0,
@@ -182,9 +187,34 @@ impl Pico {
         &self.serial[from.saturating_sub(dropped).min(self.serial.len())..]
     }
 
+    /// The baud rate the receiver of UART `n` is set to, or `None` while it is off.
+    pub fn listening(&self, n: usize) -> Option<f64> {
+        self.committed.listening(n)
+    }
+
     /// How many bytes have gone out of the UARTs.
     pub fn serial_sent(&self) -> usize {
         self.serial_sent
+    }
+
+    /// What has been run sent over I2C without being drawn.
+    fn collect_unseen(&mut self) {
+        for n in 0..2 {
+            for (from, to) in self.committed.take_i2c_unseen(n) {
+                self.unseen[n].add(Self::time_of(from), Self::time_of(to));
+            }
+        }
+    }
+
+    /// The stretches, in seconds, of transfers not drawn on `net`.
+    pub fn unseen_i2c(&self, net: NetId) -> Vec<(f64, f64)> {
+        let Some(n) = (0..2).find(|&n| self.bus_nets[n].contains(&net)) else {
+            return Vec::new();
+        };
+        let (ended, since) = self.committed.i2c_unseen(n);
+        let under_way = since.map(|since| (since, self.committed.cycle()));
+        let more = ended.iter().copied().chain(under_way);
+        self.unseen[n].with(more.map(|(from, to)| (Self::time_of(from), Self::time_of(to))))
     }
 
     fn collect_serial(&mut self) {
@@ -226,6 +256,7 @@ impl Pico {
     pub fn with_i2c(mut self, n: usize, bus: Bus, nets: &[NetId]) -> Self {
         self.buses[n] = bus;
         self.i2c_nets.extend(nets);
+        self.bus_nets[n].extend(nets);
         self.connect();
         self
     }
@@ -387,6 +418,7 @@ impl Pico {
         }
         spend(ctx, self.committed.instructions() - before);
         self.collect_serial();
+        self.collect_unseen();
         self.follow_draws(self.committed_time(), false);
     }
 
@@ -397,6 +429,7 @@ impl Pico {
         self.samples.retain(|s| s.0.0 >= oldest);
         self.publish(ctx, speculation.stop);
         self.collect_serial();
+        self.collect_unseen();
         self.follow_draws(self.committed_time(), false);
         if speculation.horizon {
             self.chunk = (self.chunk * 2).min(MAX_CHUNK);

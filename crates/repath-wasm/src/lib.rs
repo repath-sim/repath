@@ -321,7 +321,7 @@ impl Simulation {
     }
 
     /// Set aside, of each net, the newest `depth` edges folded into bursts from
-    /// now on, for `takeAside`.
+    /// now on, for `readAside`.
     #[wasm_bindgen(js_name = setEdgesAside)]
     pub fn set_edges_aside(&mut self, depth: usize) {
         if let Some(run) = self.running.as_mut() {
@@ -329,14 +329,24 @@ impl Simulation {
         }
     }
 
-    /// A net's edges set aside since the last call: each as its time, then 1
-    /// for high, 0 for low, 2 for unknown or 3 for high impedance.
-    #[wasm_bindgen(js_name = takeAside)]
-    pub fn take_aside(&mut self, signal: &str) -> Vec<f64> {
-        let (Some(net), Some(run)) = (self.circuit.net_id(signal), self.running.as_mut()) else {
+    /// The stretches of I2C transfers not drawn on a net, oldest first: the
+    /// instant each began, then the one it ended.
+    #[wasm_bindgen(js_name = unseen)]
+    pub fn unseen(&self, signal: &str) -> Vec<f64> {
+        let Some(net) = self.circuit.net_id(signal) else {
             return Vec::new();
         };
-        run.take_aside(net)
+        self.circuit.unseen(net).into_iter().flat_map(|(from, to)| [from, to]).collect()
+    }
+
+    /// A net's edges set aside, oldest first: each as its time, then 1 for
+    /// high, 0 for low, 2 for unknown or 3 for high impedance.
+    #[wasm_bindgen(js_name = readAside)]
+    pub fn read_aside(&self, signal: &str) -> Vec<f64> {
+        let (Some(net), Some(run)) = (self.circuit.net_id(signal), self.running.as_ref()) else {
+            return Vec::new();
+        };
+        run.read_aside(net)
             .into_iter()
             .flat_map(|(time, state)| {
                 let code = match state {
@@ -489,11 +499,8 @@ impl Simulation {
             fault_time: Option<f64>,
             listening: Vec<Option<f64>>,
         }
-        let mcu = self
-            .circuit
-            .digital
-            .device(name)
-            .and_then(|device| device.as_any().downcast_ref::<Mcu>());
+        let device = self.circuit.digital.device(name);
+        let mcu = device.and_then(|device| device.as_any().downcast_ref::<Mcu>());
         let state = mcu.map(|mcu| State {
             serial: mcu
                 .serial_from(serial_from)
@@ -509,6 +516,28 @@ impl Simulation {
             fault: mcu.fault().map(|f| f.to_string()),
             fault_time: mcu.fault_time(),
             listening: (0..mcu.usarts()).map(|port| mcu.listening(port)).collect(),
+        });
+        #[cfg(feature = "rp2040")]
+        let state = state.or_else(|| {
+            let pico = device?.as_any().downcast_ref::<repath_core::rp2040::Pico>()?;
+            let fault = pico.fault();
+            Some(State {
+                serial: pico
+                    .serial_from(serial_from)
+                    .iter()
+                    .map(|b| Byte {
+                        time: b.time,
+                        byte: b.byte,
+                        port: (b.port != 0).then_some(b.port),
+                    })
+                    .collect(),
+                sent: pico.serial_sent(),
+                notices: Vec::new(),
+                fault: fault.map(|f| format!("the CPU locked up on a fault at 0x{:08X}", f.pc)),
+                fault_time: fault.map(|f| f.cycle as f64 / repath_core::rp2040::FREQUENCY),
+                // UART0 is the one the serial monitor is on.
+                listening: vec![pico.listening(0)],
+            })
         });
         serde_json::to_string(&state).map_err(to_js_error)
     }
@@ -931,7 +960,8 @@ impl Simulation {
     ///
     /// `angle` is in degrees from the 0° end at `time`, the instant the
     /// digital side has reached; `target` is where the last pulse taken
-    /// asked it to go. `pulse` is the last pulse measured, taken or not, as
+    /// asked it to go. A continuous rotation one has `speed`, in degrees a
+    /// second, `null` for any other. `pulse` is the last pulse measured, taken or not, as
     /// `{ at, width, taken }` in seconds, or `null` before the first.
     /// `version` changes whenever a pulse is measured.
     #[wasm_bindgen(js_name = servoState)]
@@ -947,6 +977,7 @@ impl Simulation {
             time: f64,
             angle: f64,
             target: f64,
+            speed: Option<f64>,
             version: u64,
             pulse: Option<Pulse>,
         }
@@ -960,6 +991,7 @@ impl Simulation {
                 time,
                 angle: servo.angle(time),
                 target: servo.target(),
+                speed: servo.speed(time),
                 version: servo.version(),
                 pulse: servo.last_pulse().map(|p| Pulse {
                     at: p.at,

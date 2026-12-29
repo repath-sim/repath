@@ -115,6 +115,10 @@ pub struct I2c {
     /// The cycle the segment has been brought up to.
     at: u64,
     draws: bool,
+    /// The cycle a transfer that is not drawn began, while it lasts.
+    unseen_since: Option<u64>,
+    /// Those that have ended, until they are taken.
+    unseen: Vec<(u64, u64)>,
     pub bus: Bus,
 }
 
@@ -142,6 +146,8 @@ impl Default for I2c {
             held_low: false,
             at: 0,
             draws: false,
+            unseen_since: None,
+            unseen: Vec::new(),
             bus: Bus::default(),
         }
     }
@@ -164,6 +170,33 @@ impl I2c {
     pub fn draw(&mut self, on: bool, cycle: u64) {
         self.draws = on;
         self.at = cycle;
+        self.follow_unseen(cycle);
+    }
+
+    /// Note whether, from `cycle`, the bus is taken for a transfer that the
+    /// lines do not show.
+    fn follow_unseen(&mut self, cycle: u64) {
+        let unseen = !self.draws && (self.segment.is_some() || self.taken.is_some());
+        match self.unseen_since {
+            None if unseen => self.unseen_since = Some(cycle),
+            Some(since) if !unseen => {
+                self.unseen_since = None;
+                if cycle > since {
+                    self.unseen.push((since, cycle));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The stretches not drawn that have ended and have not been taken, and
+    /// the cycle the one under way began.
+    pub fn unseen(&self) -> (&[(u64, u64)], Option<u64>) {
+        (&self.unseen, self.unseen_since)
+    }
+
+    pub fn take_unseen(&mut self) -> std::vec::Drain<'_, (u64, u64)> {
+        self.unseen.drain(..)
     }
 
     /// Whether SDA and whether SCL are pulled low, for this end or the other.
@@ -279,6 +312,11 @@ impl I2c {
     /// Do what is due by `cycle`. `up` says whether SDA and SCL are high where
     /// nothing pulls them.
     pub fn advance(&mut self, cycle: u64, up: bool) {
+        self.go_on(cycle, up);
+        self.follow_unseen(cycle);
+    }
+
+    fn go_on(&mut self, cycle: u64, up: bool) {
         self.at = cycle;
         let Some(segment) = self.segment else { return };
         let period = self.period();
@@ -443,6 +481,12 @@ impl I2c {
     }
 
     pub fn write(&mut self, offset: u32, value: u32, cycle: u64) -> Result<(), BusFault> {
+        self.take(offset, value, cycle)?;
+        self.follow_unseen(cycle);
+        Ok(())
+    }
+
+    fn take(&mut self, offset: u32, value: u32, cycle: u64) -> Result<(), BusFault> {
         match offset {
             // A slave, or a 10-bit address, is not simulated.
             0x00 if value & MASTER == 0 || value & MASTER_10BIT != 0 => return Err(BusFault),

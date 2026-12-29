@@ -13,6 +13,7 @@
 import { INSTRUMENT_KINDS } from './instruments';
 import { drawInstrumentPosts, drawInstrumentScreen } from './instrument-screen';
 import { t } from '../i18n';
+import type { InstrumentReading } from '../meter';
 import { rectExpand, type Painter, type Rect, type Vec2 } from '$lib/canvas';
 import { formatWithUnit } from '$lib/units';
 import { reading } from '$lib/ui/knob/knob';
@@ -53,7 +54,7 @@ import {
 	type SymbolLabel
 } from './symbols';
 import { LIVE_HANDS } from './hands';
-import { SERVO_KIND } from './servo';
+import { isServo } from './servo';
 import { LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, luxOf } from './photo';
 import { TEMPERATURE_KIND } from './temperature';
 import { THERMISTOR_KIND, thermistorOf } from './thermistor';
@@ -320,6 +321,8 @@ export interface SchematicView {
 	 * changes a handful of times in a run, not sixty times a second.
 	 */
 	switchStates?: ReadonlyMap<string, boolean>;
+	/** What each curve tracer's glass shows while nothing runs, by name. */
+	curves?: ReadonlyMap<string, InstrumentReading>;
 	/** The LEDs that have burnt by now, by id, and how much of each is drawn here. */
 	wrecks?: ReadonlyMap<string, Wreck>;
 	junctions: readonly Vec2[];
@@ -972,7 +975,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 					: instance.params
 				: instance.kind === 'toggle'
 					? params
-					: instance.kind === SERVO_KIND || LIVE_HANDS.has(instance.kind)
+					: isServo(instance.kind) || LIVE_HANDS.has(instance.kind)
 						? { ...instance.params, horn: 'live' }
 						: { ...instance.params, start: live ? 'closed' : 'open' },
 			instance.rotation,
@@ -991,7 +994,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 		);
 		if (INSTRUMENT_KINDS.has(instance.kind)) {
 			drawInstrumentPosts(painter, instance);
-			drawInstrumentScreen(painter, instance);
+			drawInstrumentScreen(painter, instance, view.curves?.get(instance.name));
 		}
 
 		// Symbol text is positioned by the rotation but drawn upright, which stays

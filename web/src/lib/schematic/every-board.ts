@@ -13,6 +13,7 @@ import './families/bench';
 import './families/breakouts';
 import './families/kit';
 import './families/patterns';
+import './families/pico';
 import './families/sensors';
 import './families/tracer';
 

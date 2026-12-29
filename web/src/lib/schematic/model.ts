@@ -76,7 +76,7 @@ import {
 import {
 	PIXELS_KIND
 } from './ws2812';
-import { SERVO_KIND } from './servo';
+import { SERVO360_KIND, SERVO_KIND } from './servo';
 
 /** Snap resolution, in schematic units. All pins sit on multiples of this. */
 export const GRID = 10;
@@ -253,6 +253,22 @@ export function readWritten(instance: Instance): Instance {
 		if (typeof param.default !== 'number' || typeof value !== 'string') continue;
 		const read = parseWritten(value, unitOf(instance.kind, param));
 		if (read !== null) (params ??= { ...instance.params })[param.key] = read;
+	}
+	return params ? { ...instance, params } : instance;
+}
+
+/**
+ * A part with the values it does not store taken from its definition: a link
+ * made by hand or by a program, and a file older than a value, leave them out.
+ * What it stores is never touched.
+ */
+export function filled(instance: Instance): Instance {
+	if (!BY_KIND.has(instance.kind)) return instance;
+	let params: Instance['params'] | null = null;
+	for (const param of definitionFor(instance).params) {
+		// Not one whose absence already has a meaning, nor one that starts empty.
+		if (param.unset || param.absent !== undefined || param.default === '' || instance.params[param.key] !== undefined) continue;
+		(params ??= { ...instance.params })[param.key] = param.default;
 	}
 	return params ? { ...instance, params } : instance;
 }
@@ -2705,7 +2721,10 @@ export const CATALOG: ComponentDef[] = [
 	listed({ kind: ENCODER_KIND, label: 'Rotary encoder (KY-040)', group: 'modules', prefix: 'EN', toCome: 'ENC' }),
 	listed({ kind: MOTION_KIND, label: 'Motion sensor (HC-SR501)', group: 'modules', prefix: 'U', toCome: 'PIR' }),
 	listed({ kind: ULTRASONIC_KIND, label: 'Distance sensor (HC-SR04)', group: 'modules', prefix: 'U', toCome: 'SR04' }),
+	listed({ kind: 'mb102', label: 'Breadboard supply (MB102)', group: 'modules', prefix: 'PS', toCome: 'MB102' }),
+	listed({ kind: 'l298n', label: 'Motor driver (L298N)', group: 'modules', prefix: 'U', toCome: 'L298N' }),
 	listed({ kind: SERVO_KIND, label: 'Servo motor', group: 'modules', prefix: 'SV', toCome: 'SERVO' }),
+	listed({ kind: SERVO360_KIND, label: 'Continuous rotation servo', group: 'modules', prefix: 'SV', toCome: 'SERVO' }),
 	listed({ kind: MOTOR_KIND, label: 'DC motor', group: 'modules', prefix: 'MT', toCome: 'M' }),
 	{
 		kind: 'nmos',
@@ -3432,7 +3451,10 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 		// the way a model card is; so is a microcontroller's program.
 		params: chip.contents
 			? [{ key: 'contents', label: 'Contents', unit: '', default: '', hidden: true }]
-			: mcu
+			: mcu?.model === 'rp2040'
+				? // A Pico's program sets its own clock, and there is no compiler for it here.
+					[{ key: 'firmware', label: 'Program', unit: '', default: '', hidden: true }]
+				: mcu
 				? [
 						{ key: 'firmware', label: 'Program', unit: '', default: '', hidden: true },
 						{ key: 'sketch', label: 'Sketch', unit: '', default: '', hidden: true },

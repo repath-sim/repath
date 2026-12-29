@@ -377,7 +377,7 @@ class Trace {
 		const logic = new Map<string, LogicWave>();
 		const line = (name: string, net: string) => {
 			const kept = this.nets.get(this.net(net))!;
-			if (!logic.has(net)) logic.set(net, { name, events: kept.list, bursts: kept.bursts, opening: 'unknown', since: -Infinity });
+			if (!logic.has(net)) logic.set(net, { name, events: kept.list, bursts: kept.bursts, opening: 'unknown', since: -Infinity, unseen: this.run.unseen(net) });
 		};
 		for (const signal of signals) {
 			if (signal.kind === 'logic') line(signal.text, signal.net);
@@ -390,7 +390,8 @@ class Trace {
 			} else {
 				const plus = node(signal.plus);
 				const minus = signal.minus === null ? null : node(signal.minus);
-				analog.push({ name: signal.text, unit: 'V', values: minus ? Float64Array.from(plus, (v, i) => v - minus[i]) : plus });
+				const unseen = this.run.unseen(signal.plus);
+				analog.push({ name: signal.text, unit: 'V', values: minus ? Float64Array.from(plus, (v, i) => v - minus[i]) : plus, unseen });
 			}
 		}
 		for (const { name, net } of lines) line(name, net);
