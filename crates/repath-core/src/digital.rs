@@ -178,6 +178,7 @@ impl EventQueue {
 pub struct EvalCtx<'a> {
     pub now: f64,
     resolved: &'a [Logic],
+    power_up: &'a [Logic],
     queue: &'a mut EventQueue,
     /// First driver id owned by the device being evaluated.
     driver_base: usize,
@@ -201,6 +202,11 @@ impl EvalCtx<'_> {
     #[inline]
     pub fn read(&self, net: NetId) -> Logic {
         self.resolved.get(net).copied().unwrap_or(Logic::Unknown)
+    }
+
+    /// What a net that has had no level yet comes to, or unknown.
+    fn power_up(&self, net: NetId) -> Logic {
+        self.power_up.get(net).copied().unwrap_or(Logic::Unknown)
     }
 
     /// Drive one of this device's outputs, taking effect after `delay` seconds.
@@ -246,6 +252,13 @@ pub trait DigitalDevice: std::fmt::Debug + Send + AsAny {
 
     /// Called whenever an input net settles on a new value.
     fn evaluate(&mut self, ctx: &mut EvalCtx);
+
+    /// What its outputs come to once everything has answered, for the few
+    /// devices a flip-flop's data can come through: see
+    /// [`DigitalDomain::work_out_power_up`]. Nothing is driven by it.
+    fn at_power_up(&self, _read: &dyn Fn(NetId) -> Logic) -> [Option<Logic>; 2] {
+        [None, None]
+    }
 
     /// Whether what this device drives is a matter of the levels it reads, so
     /// that evaluating it again with the same inputs does no harm. See
@@ -376,6 +389,9 @@ impl Gate {
 impl DigitalDevice for Gate {
     fn name(&self) -> &str {
         &self.name
+    }
+    fn at_power_up(&self, read: &dyn Fn(NetId) -> Logic) -> [Option<Logic>; 2] {
+        [Some(self.compute(self.inputs.iter().map(|&n| read(n)))), None]
     }
     fn kind(&self) -> &'static str {
         "gate"
@@ -637,6 +653,18 @@ impl DigitalDevice for DFlipFlop {
         self.publish(ctx);
     }
 
+    fn at_power_up(&self, read: &dyn Fn(NetId) -> Logic) -> [Option<Logic>; 2] {
+        let high = |net: Option<NetId>| net.is_some_and(|n| read(n) == Logic::High);
+        let state = if high(self.reset) {
+            Logic::Low
+        } else if high(self.preset) {
+            Logic::High
+        } else {
+            self.stored
+        };
+        [Some(state), Some(state.invert())]
+    }
+
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
         if let Some(rst) = self.reset
             && ctx.read(rst) == Logic::High
@@ -664,7 +692,13 @@ impl DigitalDevice for DFlipFlop {
         let rising = self.prev_clk == Logic::Low && clk == Logic::High;
         self.prev_clk = clk;
         if rising {
-            let d = ctx.read(self.d).sense();
+            let mut d = ctx.read(self.d).sense();
+            // Clocked before its data ever had a level: the answer is still on
+            // its way. A real part takes one or the other; unknown would go round
+            // a divider's loop for good.
+            if d == Logic::Unknown {
+                d = ctx.power_up(self.d);
+            }
             if d != self.stored {
                 self.stored = d;
                 self.publish(ctx);
@@ -715,6 +749,17 @@ impl TriStateBuffer {
     }
 }
 
+impl TriStateBuffer {
+    fn compute(&self, read: impl Fn(NetId) -> Logic) -> Logic {
+        match read(self.enable) {
+            Logic::High => read(self.input).sense(),
+            Logic::Low => Logic::HighZ,
+            // An unknown enable means we cannot say whether the net is driven.
+            _ => Logic::Unknown,
+        }
+    }
+}
+
 impl DigitalDevice for TriStateBuffer {
     fn name(&self) -> &str {
         &self.name
@@ -730,13 +775,12 @@ impl DigitalDevice for TriStateBuffer {
     }
 
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
-        let out = match ctx.read(self.enable) {
-            Logic::High => ctx.read(self.input).sense(),
-            Logic::Low => Logic::HighZ,
-            // An unknown enable means we cannot say whether the net is driven.
-            _ => Logic::Unknown,
-        };
+        let out = self.compute(|net| ctx.read(net));
         ctx.drive(0, self.output, out, self.delay);
+    }
+
+    fn at_power_up(&self, read: &dyn Fn(NetId) -> Logic) -> [Option<Logic>; 2] {
+        [Some(self.compute(read)), None]
     }
 
     fn follows_levels(&self) -> bool {
@@ -1060,6 +1104,11 @@ pub struct DigitalDomain {
     fanout: Vec<Vec<usize>>,
     queue: EventQueue,
     resolved: Vec<Logic>,
+    /// For a net that has had no level yet, the one it comes to once every gate
+    /// has answered. Worked out as the run first leaves t = 0, when the sources
+    /// and the bridges have said theirs.
+    power_up: Vec<Logic>,
+    powered_up: bool,
     /// Nets whose resolved value changed during the current instant.
     dirty: Vec<NetId>,
     /// Devices to evaluate for the current instant. Kept between instants so
@@ -1160,6 +1209,7 @@ impl DigitalDomain {
             resolved: Logic::HighZ,
         });
         self.resolved.push(Logic::HighZ);
+        self.power_up.push(Logic::Unknown);
         self.fanout.push(Vec::new());
         self.watched.push(false);
         self.dirty_mark.push(0);
@@ -1241,6 +1291,7 @@ impl DigitalDomain {
             let mut ctx = EvalCtx {
                 now: at,
                 resolved: &self.resolved,
+                power_up: &self.power_up,
                 queue: &mut self.queue,
                 driver_base: self.driver_base[index],
                 effort: 0,
@@ -1359,6 +1410,7 @@ impl DigitalDomain {
         let mut ctx = EvalCtx {
             now,
             resolved: &self.resolved,
+            power_up: &self.power_up,
             queue: &mut self.queue,
             driver_base: self.driver_base[index],
             effort: 0,
@@ -1388,6 +1440,7 @@ impl DigitalDomain {
             let mut ctx = EvalCtx {
                 now: 0.0,
                 resolved: &self.resolved,
+                power_up: &self.power_up,
                 queue: &mut self.queue,
                 driver_base: self.driver_base[index],
                 effort: 0,
@@ -1539,6 +1592,9 @@ impl DigitalDomain {
     /// devices it wakes schedule more for the same instant. Returns the events
     /// applied.
     fn run_instant(&mut self, instant: f64) -> usize {
+        if instant > 0.0 && !self.powered_up {
+            self.work_out_power_up();
+        }
         let mut events = 0;
         for _ in 0..MAX_DELTA_CYCLES {
             self.cycle += 1;
@@ -1570,6 +1626,9 @@ impl DigitalDomain {
                 if resolved != self.resolved[event.net] {
                     self.resolved[event.net] = resolved;
                     self.nets[event.net].resolved = resolved;
+                    if resolved.as_bool().is_some() {
+                        self.power_up[event.net] = Logic::Unknown;
+                    }
                     self.log.push(Transition { time: event.time, net: event.net, state: resolved });
                     if self.dirty_mark[event.net] != cycle {
                         self.dirty_mark[event.net] = cycle;
@@ -1602,6 +1661,7 @@ impl DigitalDomain {
                 let mut ctx = EvalCtx {
                     now: instant,
                     resolved: &self.resolved,
+                    power_up: &self.power_up,
                     queue: &mut self.queue,
                     driver_base: self.driver_base[index],
                     effort: 0,
@@ -1648,10 +1708,44 @@ impl DigitalDomain {
         events
     }
 
+    /// What each net with no level yet comes to when every gate and flip-flop
+    /// has answered what is there now. Unknown can only turn known from one pass
+    /// to the next, so the passes end, and a ring of gates stays unknown.
+    fn work_out_power_up(&mut self) {
+        self.powered_up = true;
+        let mut values = self.driver_values.clone();
+        let mut levels = self.resolved.clone();
+        for _ in 0..MAX_DELTA_CYCLES {
+            let mut moved = false;
+            for (device, &base) in self.devices.iter().zip(&self.driver_base) {
+                let drives = device.at_power_up(&|net| levels[net]);
+                for (output, state) in drives.into_iter().enumerate() {
+                    let Some(state) = state else { continue };
+                    let net = device.output_nets()[output];
+                    values[base + output] = state;
+                    let level = self.resolve_from(net, &values);
+                    moved |= level != levels[net];
+                    levels[net] = level;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        for (net, level) in levels.into_iter().enumerate() {
+            if self.resolved[net].as_bool().is_none() && level.as_bool().is_some() {
+                self.power_up[net] = level;
+            }
+        }
+    }
+
     fn resolve(&self, net: NetId) -> Logic {
-        let combine = |of: &[DriverId]| {
-            of.iter().fold(Logic::HighZ, |acc, d| acc.resolve(self.driver_values[d.0]))
-        };
+        self.resolve_from(net, &self.driver_values)
+    }
+
+    fn resolve_from(&self, net: NetId, values: &[Logic]) -> Logic {
+        let combine =
+            |of: &[DriverId]| of.iter().fold(Logic::HighZ, |acc, d| acc.resolve(values[d.0]));
         let net = &self.nets[net];
         match combine(&net.drivers) {
             Logic::HighZ => combine(&net.pulls),
@@ -1663,6 +1757,8 @@ impl DigitalDomain {
         self.queue.clear();
         self.evaluated.fill(0.0);
         self.driver_values.fill(Logic::HighZ);
+        self.power_up.fill(Logic::Unknown);
+        self.powered_up = false;
         for (i, n) in self.nets.iter_mut().enumerate() {
             n.resolved = Logic::HighZ;
             self.resolved[i] = Logic::HighZ;
@@ -1796,6 +1892,75 @@ mod tests {
         d.settle(12e-9);
         assert_eq!(d.state(q), Logic::High);
         assert_eq!(d.state(qn), Logic::Low);
+    }
+
+    /// A toggle flip-flop, its D from Qn straight or through two inverters,
+    /// clocked before anything has had time to arrive: an RC oscillator does
+    /// that as a run starts.
+    fn divider(through_gates: bool, edges: &[f64]) -> (DigitalDomain, NetId) {
+        let mut d = DigitalDomain::new();
+        let [clk, q, qn, mid, data] = ["clk", "q", "qn", "mid", "d"].map(|n| d.add_net(n));
+        let data = if through_gates {
+            d.add_device(Box::new(Gate::new("N1", GateKind::Not, vec![qn], mid, 5e-9)));
+            d.add_device(Box::new(Gate::new("N2", GateKind::Not, vec![mid], data, 5e-9)));
+            data
+        } else {
+            qn
+        };
+        d.add_device(Box::new(DFlipFlop::new(
+            "FF",
+            clk,
+            data,
+            AsyncInputs::default(),
+            q,
+            qn,
+            2e-9,
+        )));
+        let drv = d.add_external_driver(clk);
+        d.initialize();
+        d.schedule(0.0, drv, clk, Logic::Low);
+        for &edge in edges {
+            d.schedule(edge, drv, clk, Logic::High);
+            d.schedule(edge + 0.5e-9, drv, clk, Logic::Low);
+        }
+        (d, q)
+    }
+
+    #[test]
+    fn a_flip_flop_clocked_before_its_data_arrives_still_counts() {
+        for through_gates in [false, true] {
+            // One edge before Qn has been published, one between the first gate's
+            // answer and the second's, then two with everything settled.
+            let (mut d, q) = divider(through_gates, &[1e-9, 6e-9, 100e-9, 200e-9]);
+            d.settle(150e-9);
+            let after_three = d.state(q);
+            d.settle(250e-9);
+            let after_four = d.state(q);
+            assert!(after_three.as_bool().is_some(), "gates {through_gates}: {after_three:?}");
+            assert_eq!(after_four, after_three.invert(), "gates {through_gates}");
+        }
+    }
+
+    #[test]
+    fn data_that_never_has_a_level_is_still_captured_as_unknown() {
+        let mut d = DigitalDomain::new();
+        let [clk, open, data, q, qn] = ["clk", "open", "d", "q", "qn"].map(|n| d.add_net(n));
+        d.add_device(Box::new(Gate::new("N1", GateKind::Not, vec![open], data, 1e-9)));
+        d.add_device(Box::new(DFlipFlop::new(
+            "FF",
+            clk,
+            data,
+            AsyncInputs::default(),
+            q,
+            qn,
+            1e-9,
+        )));
+        let drv = d.add_external_driver(clk);
+        d.initialize();
+        d.schedule(0.0, drv, clk, Logic::Low);
+        d.schedule(10e-9, drv, clk, Logic::High);
+        d.settle(20e-9);
+        assert_eq!(d.state(q), Logic::Unknown);
     }
 
     #[test]

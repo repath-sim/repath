@@ -8,7 +8,7 @@ import type { ParamDef } from './model';
 export type ChipFamily = 'HC' | 'HCT' | 'LS' | 'CD4000B';
 
 /** Made as LS and, of the families here, no other. */
-const LS_ONLY = new Set(['7447', '7448', '7490', '7493']);
+export const LS_ONLY = new Set(['7447', '7448', '7490', '7493']);
 /** CD4000-series numbers also made as 74HC4000 parts. */
 const ALSO_HC = new Set(['4002', '4017', '4040', '4049', '4050', '4060', '4094', '4511']);
 
@@ -33,7 +33,7 @@ export function familyParam(chip: { id: string; blocks: ReadonlyArray<{ kind: st
 		key: 'family',
 		label: 'Family',
 		unit: '',
-		description: 'As the drawing: the levels of the logic family in the toolbar. A family here: its levels at the supply of this chip. Timing does not change.'
+		description: 'As the drawing: the levels of the logic family in the toolbar. A family here: its levels and delay at the supply of this chip.'
 	};
 	if (/^74\d{2,4}$/.test(id)) {
 		const digits = id.slice(2);

@@ -45,6 +45,19 @@ temperature outside -273 to 1000 °C is refused, and `repath draw` no longer
 writes a picture over a circuit.
 ([#285](https://github.com/repath-sim/repath/pull/285))
 
+
+### 29 December 2026 — Chips with a family take their time
+
+**A chip with a logic family is as slow as its family.** A CD4069 takes 125 ns
+on 5 V and 45 ns on 15 V, a 74HC04 9 ns. Its outputs also follow its supply
+while the circuit runs: a battery that sags takes them down with it.
+
+**A TTL output into a CMOS input gets a warning.** It guarantees 2.7 V for a
+high, which is less than a CMOS input on 5 V needs.
+
+**A counter clocked at the very start counts.** A flip-flop could get a clock
+edge before its data had a level, and then stayed unknown.
+([#286](https://github.com/repath-sim/repath/pull/286))
 ### 28 December 2026 — Two agents on one folder lose nothing
 
 **Two processes editing a circuit at the same moment could both be told they had

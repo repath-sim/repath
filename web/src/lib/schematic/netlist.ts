@@ -1439,9 +1439,13 @@ function compileFresh(
 						net: logicNet(block.net),
 						node: node(block.node),
 						// A leg driven from in here is the 4060's oscillator. Its two inverters keep the
-						// drawing's output resistance: with more, a glitch as the run starts is counted
-						// before the counter has a state, and it never counts again.
-						...(own && legs.has(block.node) && { family: { ...own.drive, r_out: base.r_out } })
+						// drawing's output resistance: the sheet's 1 / (2.2 R C) holds with it, and 400 Ω
+						// on each put the frequency 7 % low at 5 V.
+						...(own &&
+							legs.has(block.node) && {
+								family: { ...own.drive, r_out: base.r_out },
+								...(own.rails && { rails: own.rails })
+							})
 					});
 					break;
 			}
@@ -1769,8 +1773,10 @@ function compileFresh(
 			const firstDevice = devices.length;
 			if (chip.power) emitRails(instance, chip.power);
 			emitPullUps(instance, chip);
+			const own = families.levels.get(instance.id);
 			for (const [index, block] of chip.blocks.entries()) {
 				const blockName = index === 0 ? name : `${name}:${index + 1}`;
+				const delay = own ? familyCode()!.delay(own, block, legs) : (block.delay ?? 1e-9);
 				if (block.kind === 'mcu') {
 					emitMcu(instance, chip, block, blockName, net);
 				} else if (block.kind === 'dff') {
@@ -1783,7 +1789,7 @@ function compileFresh(
 						preset: block.preset ? net(block.preset) : null,
 						q: net(block.q!),
 						q_not: net(block.qn!),
-						delay: block.delay ?? 1e-9
+						delay
 					});
 				} else if (block.kind === 'memory') {
 					const address = block.address ?? [];
@@ -1809,7 +1815,7 @@ function compileFresh(
 						write: net(block.write!),
 						contents,
 						blank: chip.contents ? chip.contents.erased : null,
-						delay: block.delay ?? 1e-9,
+						delay,
 						programming: block.programming
 							? {
 									write_time: block.programming.writeTime,
@@ -1828,7 +1834,7 @@ function compileFresh(
 						input: net(block.inputs![0]),
 						enable: net(block.enable!),
 						output: net(block.output!),
-						delay: block.delay ?? 1e-9
+						delay
 					});
 				} else {
 					devices.push({
@@ -1837,7 +1843,7 @@ function compileFresh(
 						kind: block.kind,
 						inputs: (block.inputs ?? []).map(net),
 						output: net(block.output!),
-						delay: block.delay ?? 1e-9
+						delay
 					});
 				}
 			}
@@ -3436,7 +3442,9 @@ function compileFresh(
 	/** What a net's logic outputs give, where the chip driving it has a family of its own. */
 	const drivenWith = (net: Net) => {
 		const driver = net.pins.find((ref) => levels.has(ref.instance.id) && familyCode()!.drives(ref));
-		return driver && { family: levels.get(driver.instance.id)!.drive };
+		if (!driver) return undefined;
+		const { drive, rails } = levels.get(driver.instance.id)!;
+		return { family: drive, ...(rails && { rails }) };
 	};
 	const bridges: unknown[] = [...chipBridges];
 	// A bridge is named after its net, and a part can be named anything —

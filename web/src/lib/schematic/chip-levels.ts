@@ -1,11 +1,11 @@
 /**
  * The logic family of one chip: where its inputs switch and what its outputs
- * give, at its own supply. A chip with no `family` field reads and drives with
+ * give, at its own supply, which they follow through a run. A chip with no `family` field reads and drives with
  * the drawing's family, as every chip did before there was the field, and a
  * drawing with no chip that has one compiles as it did.
  *
- * Fetched after the page: it registers itself in `part-code.ts`, where the
- * compiler finds it.
+ * How long it takes to answer comes from here too. Fetched after the page: it
+ * registers itself in `part-code.ts`, where the compiler finds it.
  *
  * Figures are from TI's sheets: SN74HC00 (SCLS181H), SN74HCT00 (SCLS062F),
  * SN74LS00 (SDLS025D), CD4001B (SCHS015C) and CD4511B (SCHS072B). Where a sheet
@@ -15,8 +15,8 @@
 import { later } from '../i18n';
 import { chipOf } from './model';
 import { pinKey, type Connectivity, type Net, type PinRef } from './nets';
-import { positiveSupply, negativeSupply } from './chip-kinds';
-import { familyParam, type ChipFamily } from './chip-family';
+import { positiveSupply, negativeSupply, type ChipBlock } from './chip-kinds';
+import { familyParam, LS_ONLY, type ChipFamily } from './chip-family';
 import type { LogicFamily } from './logic';
 import { registerFamilies } from './part-code';
 import type { NetNames } from './netlist';
@@ -78,15 +78,57 @@ function chipLevels(chip: string, family: ChipFamily, vcc: number, gnd: number):
 	return { family, drive: out(supply, 0, cd4000Ohms(supply)), read, shares: true };
 }
 
+/** A gate's typical delay into 50 pF, seconds, by supply volts: each sheet's table. */
+const GATE_DELAY: Readonly<Record<ChipFamily, ReadonlyArray<readonly [supply: number, delay: number]>>> = {
+	HC: [[2, 45e-9], [4.5, 9e-9], [6, 8e-9]],
+	HCT: [[4.5, 11e-9], [5.5, 10e-9]],
+	// SN74LS00 prints 5 V only, into 15 pF.
+	LS: [[5, 10e-9]],
+	// CD4001B. Below 5 V the sheet gives no figure: a real part is slower still.
+	CD4000B: [[5, 125e-9], [10, 60e-9], [15, 45e-9]]
+};
+
+/** Straight between the sheet's points, and level outside them. */
+function gateDelay(family: ChipFamily, supply: number): number {
+	const points = GATE_DELAY[family];
+	const at = points.findIndex(([volts]) => supply <= volts);
+	if (at === 0) return points[0][1];
+	if (at < 0) return points[points.length - 1][1];
+	const [[v0, d0], [v1, d1]] = [points[at - 1], points[at]];
+	return d0 + ((d1 - d0) * (supply - v0)) / (v1 - v0);
+}
+
+/** The family whose sheet a chip's own delays in the table were read from, at 5 V. */
+const tableFamily = (chip: string): ChipFamily => (chip.startsWith('4') ? 'CD4000B' : LS_ONLY.has(chip) ? 'LS' : 'HC');
+
+/**
+ * How long a block of a chip with a family takes, seconds. What the table says
+ * is scaled from its sheet's family to this one and this supply. Where it says
+ * nothing, the block at a leg takes a gate of the family; inside stays 1 ns.
+ */
+export function blockDelay(levels: PlacedLevels, block: ChipBlock, legs: ReadonlySet<string>): number {
+	const now = gateDelay(levels.family, levels.vcc - levels.gnd);
+	if (block.delay !== undefined) return (block.delay * now) / gateDelay(tableFamily(levels.chip), 5);
+	const atLeg = [block.output, block.q, block.qn, ...(block.dataOut ?? [])].some((net) => net !== undefined && legs.has(net));
+	return atLeg ? now : 1e-9;
+}
+
+/** The least a TTL output is guaranteed to give for a high: SN74LS00, at 4.75 V. */
+const TTL_HIGH = 2.7;
+
 /** The most an input may be given, volts from its own ground: LS by itself, the rest by their supply. */
 const inputLimit = (family: ChipFamily | '', drawingIsTtl: boolean, supply: number): number =>
 	family === 'LS' || (family === '' && drawingIsTtl) ? 7 : supply + 0.5;
 
 export interface PlacedLevels extends ChipLevels {
+	/** The chip's number in the table. */
+	chip: string;
 	/** Its supply legs: the volts the drawing holds them at, and their nodes. */
 	vcc: number;
 	gnd: number;
 	nodes: [string, string] | null;
+	/** What has the engine move its outputs with those legs through a run. */
+	rails?: { plus: string; minus: string; high_drop: number; low_rise: number };
 }
 
 /** An input of a chip that reads its net with other levels than the net's first reader does. */
@@ -165,12 +207,13 @@ export function planFamilies(
 			plan.warnings.push(later('{name}: {family} works from {low} to {high} V. Its supply is {volts} V.', { name: instance.name, family, low, high, volts: volts(vcc - gnd) }));
 		}
 		const [supply, ground] = [nodeOf(plus), nodeOf(minus)];
-		plan.levels.set(instance.id, {
-			...chipLevels(chip.id, family, vcc, gnd),
-			vcc,
-			gnd,
-			nodes: supply && ground ? [supply, ground] : null
-		});
+		const levels: PlacedLevels = { ...chipLevels(chip.id, family, vcc, gnd), chip: chip.id, vcc, gnd, nodes: null };
+		if (supply && ground) {
+			const { v_high, v_low } = levels.drive;
+			levels.nodes = [supply, ground];
+			levels.rails = { plus: supply, minus: ground, high_drop: volts(vcc - v_high), low_rise: volts(v_low - gnd) };
+		}
+		plan.levels.set(instance.id, levels);
 	}
 	if (plan.levels.size === 0) return plan;
 
@@ -205,6 +248,29 @@ export function planFamilies(
 					})
 				);
 			}
+		}
+
+		// A TTL output's guaranteed high is under what a CMOS input needs from 3.9 V up.
+		// The typical one is enough, so only the warning tells.
+		const ttl = net.pins.find((ref) => drives(ref) && chipOf(ref.instance.kind) && (plan.levels.get(ref.instance.id)?.family ?? (drawingIsTtl ? 'LS' : '')) === 'LS');
+		for (const ref of ttl ? net.pins : []) {
+			const levels = plan.levels.get(ref.instance.id);
+			if (!levels || (levels.family !== 'HC' && levels.family !== 'CD4000B') || ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || warned.has(ref.instance.id)) continue;
+			const needs = 0.7 * (levels.vcc - levels.gnd);
+			if (needs <= TTL_HIGH) continue;
+			const pulledUp = net.pins.some(
+				(to) => to.instance.kind === 'resistor' && (restingVolts(netOf(to.instance, to.pin.name === 'a' ? 'b' : 'a')) ?? -Infinity) >= levels.gnd + needs
+			);
+			if (pulledUp) continue;
+			warned.add(ref.instance.id);
+			plan.warnings.push(
+				later('{name}: {pin} needs {volts} V for a high. {from} guarantees only 2.7 V. Add a pull-up resistor.', {
+					name: ref.instance.name,
+					pin: ref.pin.name,
+					volts: volts(needs),
+					from: ttl!.instance.name
+				})
+			);
 		}
 
 		const entry = names.get(net.index);
@@ -242,4 +308,4 @@ export function planFamilies(
 	return plan;
 }
 
-registerFamilies({ plan: planFamilies, reading: readingWith, drives });
+registerFamilies({ plan: planFamilies, reading: readingWith, drives, delay: blockDelay });
