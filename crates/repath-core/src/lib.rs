@@ -43,6 +43,7 @@ pub mod linalg;
 pub mod lte;
 pub mod netlist;
 pub mod noise;
+pub mod rp2040;
 pub mod servo;
 pub mod solver;
 pub mod spi;
