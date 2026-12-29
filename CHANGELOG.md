@@ -25,6 +25,14 @@ four-digit display now compiles: `#include <Keypad.h>`, `<Stepper.h>` and
 and they cover what those tutorials use.
 ([#353](https://github.com/repath-sim/repath/pull/353))
 
+### 29 December 2026 — ULN2003 and ULN2803 circuits run faster
+
+A drawing that steps coils or switches a relay through a ULN2003 or ULN2803 ran
+at under half of real time. It is now several times faster. A channel is a
+switch with a diode under its output, which drops what the data sheet says, in
+place of two transistors.
+([#356](https://github.com/repath-sim/repath/pull/356))
+
 ### 29 December 2026 — The infrared remote
 
 An IR receiver and the 21-key remote of the kits. Press a key during a run and
