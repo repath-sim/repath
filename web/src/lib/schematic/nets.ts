@@ -8,7 +8,7 @@
  */
 
 import { later } from '../i18n';
-import { mcuBlock, positiveSupply } from './chip-kinds';
+import { mcuBlock, mcuLeg, positiveSupply } from './chip-kinds';
 import { controlId, insideOf, WORKED_KINDS } from './hands';
 import { I2C_MASTER_KIND } from './adapter';
 import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
@@ -1256,6 +1256,19 @@ const NO_DC_PATH = new Set([
  * behind a resistor from it floating. A microcontroller's port pin counts, for
  * the reason given in `floatingLogicInputs`.
  */
+/**
+ * The legs of a microcontroller that are on its converter and on no port, a
+ * Nano's A6 and A7: inputs as the port pins are, though drawn analog.
+ */
+export function onlyMeasured(instance: Instance): ReadonlySet<string> {
+	const chip = chipOf(instance.kind);
+	const block = chip && mcuBlock(chip);
+	const legs = (block?.converter?.inputs ?? [])
+		.filter((input) => !block!.ports?.includes(input))
+		.map((input) => mcuLeg(chip!, block!, input));
+	return new Set(legs.filter((leg) => leg !== undefined));
+}
+
 const programmed = (instance: Instance): boolean => {
 	const chip = chipOf(instance.kind);
 	return !!chip && !!mcuBlock(chip);
@@ -1353,7 +1366,7 @@ export function floatingLogicInputs(
 			join(net.index, GROUND);
 			continue;
 		}
-		const drivers = net.pins.filter(alwaysDrives);
+		const drivers = net.pins.filter((ref) => alwaysDrives(ref) || onlyMeasured(ref.instance).has(ref.pin.name));
 		if (drivers.length === 0) continue;
 		// What a logic output drives is held, and so is an input behind a resistor
 		// from it: the 330 Ω before the first LED of a data line.
@@ -1414,8 +1427,9 @@ export function floatingLogicInputs(
 			if (index !== undefined) join(index, GROUND);
 			continue;
 		}
+		const inputs = onlyMeasured(instance);
 		const on = definitionFor(instance)
-			.pins.filter((pin) => pin.domain === 'analog')
+			.pins.filter((pin) => pin.domain === 'analog' && !inputs.has(pin.name))
 			.map((pin) => netOf(instance, pin.name))
 			.filter((index): index is number => index !== undefined);
 		const via = SINGLE_CONTACTS.has(instance.kind) ? instance.id : undefined;

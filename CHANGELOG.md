@@ -90,7 +90,8 @@ to save data.
 A push button from D2 to 5 V with no pull-down reads whatever it reads on a real
 board. A run of an Uno, Nano, Mega or ATtiny85 now says so, names the pin and
 the button, and says which way to pull. The drawing and the scope show the node
-as floating instead of a voltage. ([#370](https://github.com/repath-sim/repath/pull/370))
+as floating instead of a voltage. ([#370](https://github.com/repath-sim/repath/pull/370),
+[#376](https://github.com/repath-sim/repath/pull/376) for a Nano's A6 and A7)
 
 ### 29 December 2026 — Math traces say what they do not know
 
