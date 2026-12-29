@@ -27,7 +27,7 @@ use crate::elements::{
     Fuse, Inductor, Mosfet, MosfetModel, OpAmp, OpAmpModel, Resistor, Supply, SupplyCurrent,
     Switch, SwitchModel, Transformer, Vccs, Vcvs, VoltageSource, Waveform,
 };
-use crate::i2c::{self, LcdModule, Ssd1306, Target};
+use crate::i2c::{self, ClockChip, ClockPin, LcdModule, Rtc, Ssd1306, Target};
 use crate::servo::Servo;
 use crate::spi::Max7219;
 use crate::stepper::Stepper;
@@ -142,6 +142,11 @@ fn check_values(component: &Component) -> Result<(), NetlistError> {
 }
 
 /// A character LCD with no size given is a 1602.
+/// A room, for a part that measures where it is and is not told.
+fn room() -> f64 {
+    25.0
+}
+
 fn lcd_columns() -> usize {
     16
 }
@@ -750,6 +755,27 @@ pub enum Device {
         /// The supply current among the components that is what it draws.
         draws: String,
     },
+    /// A clock module with a DS1307 or a DS3231. See `i2c::Rtc`. It is on a bus
+    /// as an `I2cLcd` is.
+    I2cClock {
+        name: String,
+        chip: ClockChip,
+        #[serde(default)]
+        sda: Option<String>,
+        #[serde(default)]
+        scl: Option<String>,
+        /// As an `I2cOled`'s.
+        enough: String,
+        over: String,
+        /// Degrees Celsius around a DS3231, which measures them.
+        #[serde(default = "room")]
+        temperature: f64,
+        /// SQW and 32K, where something is wired to them: open drain.
+        #[serde(default)]
+        sqw: Option<String>,
+        #[serde(default)]
+        out_32k: Option<String>,
+    },
     /// A MAX7219 LED driver on its three wires, as on the 8×8 matrix
     /// modules. See `spi::Max7219`: an ordinary device on the nets, which
     /// the SPI's pins or anything else can clock.
@@ -880,7 +906,7 @@ pub enum Device {
 /// Has a part of a device, for `name`, decide the supply current named `draws`.
 /// A module of a bus with its supply in the circuit: where it is on the bus, the
 /// nets of its supply and the name of the current it draws.
-type Supplied<'a> = (usize, NetId, NetId, &'a str);
+type Supplied<'a> = (usize, NetId, NetId, Option<&'a str>);
 
 fn drawn_by(
     c: &mut Circuit,
@@ -950,6 +976,7 @@ impl Device {
             | Device::I2cLcd { name, .. }
             | Device::CharLcd { name, .. }
             | Device::I2cOled { name, .. }
+            | Device::I2cClock { name, .. }
             | Device::Max7219 { name, .. }
             | Device::Tm1637 { name, .. }
             | Device::Stepper { name, .. }
@@ -1254,6 +1281,12 @@ impl Netlist {
                 {
                     Some(Target::Oled(Ssd1306::new(name, *address)))
                 }
+                Device::I2cClock { name, chip, sda, scl, temperature, .. }
+                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master)
+                        && on(sda.as_ref(), scl.as_ref()) =>
+                {
+                    Some(Target::Clock(Rtc::new(name, *chip, *temperature)))
+                }
                 _ => None,
             })
             .collect();
@@ -1269,12 +1302,35 @@ impl Netlist {
             .filter_map(|(target, on)| {
                 self.devices.iter().find_map(|device| match device {
                     Device::I2cOled { name, enough, over, draws, .. } if name == on.name() => {
-                        Some((target, c.net(enough), c.net(over), draws.as_str()))
+                        Some((target, c.net(enough), c.net(over), Some(draws.as_str())))
+                    }
+                    // A clock draws the same whatever it does.
+                    Device::I2cClock { name, enough, over, .. } if name == on.name() => {
+                        Some((target, c.net(enough), c.net(over), None))
                     }
                     _ => None,
                 })
             })
             .collect()
+    }
+
+    /// The wired outputs of the clocks on a bus: where each is on it, which pin,
+    /// and its net.
+    fn clock_pins(&self, c: &mut Circuit, bus: &i2c::Bus) -> Vec<(usize, ClockPin, NetId)> {
+        let mut pins = Vec::new();
+        for (target, on) in bus.targets.iter().enumerate() {
+            for device in &self.devices {
+                if let Device::I2cClock { name, sqw, out_32k, .. } = device
+                    && name == on.name()
+                {
+                    let wired = [(ClockPin::Sqw, sqw), (ClockPin::ThirtyTwoK, out_32k)];
+                    pins.extend(wired.into_iter().filter_map(|(pin, net)| {
+                        net.as_ref().map(|net| (target, pin, c.net(net)))
+                    }));
+                }
+            }
+        }
+        pins
     }
 
     /// Refuse a current-controlled source whose controller is not a voltage
@@ -1697,18 +1753,24 @@ impl Netlist {
                 #[cfg(feature = "rp2040")]
                 bus.set_pico(self.i2c_pico(name));
                 let supplies = self.i2c_supplies(c, &bus);
+                let clocks = self.clock_pins(c, &bus);
                 let mut mcu = Mcu::new(model, name, &image, *frequency, &connected, reset, wake)
                     .with_analog(analog)
                     .with_i2c(bus);
                 for &(target, enough, over, _) in &supplies {
                     mcu = mcu.with_i2c_supply(target, enough, over);
                 }
+                for (target, pin, net) in clocks {
+                    mcu = mcu.with_clock_pin(target, pin, net);
+                }
                 if bootloader.is_some() {
                     mcu = mcu.with_bootloader();
                 }
                 let device = c.add_device(Box::new(mcu));
-                for (part, (.., draws)) in supplies.iter().enumerate() {
-                    drawn_by(c, name, (device, part), draws)?;
+                for (part, &(.., draws)) in supplies.iter().enumerate() {
+                    if let Some(draws) = draws {
+                        drawn_by(c, name, (device, part), draws)?;
+                    }
                 }
             }
             #[cfg(feature = "rp2040")]
@@ -1777,7 +1839,11 @@ impl Netlist {
                         .flatten()
                         .collect();
                     let supplies = self.i2c_supplies(c, &bus);
+                    let clocks = self.clock_pins(c, &bus);
                     pico = pico.with_i2c(n, bus, &nets);
+                    for (target, pin, net) in clocks {
+                        pico = pico.with_clock_pin(n, target, pin, net);
+                    }
                     for (target, enough, over, draws) in supplies {
                         pico = pico.with_i2c_supply(n, target, enough, over);
                         supplied.push(draws);
@@ -1785,7 +1851,9 @@ impl Netlist {
                 }
                 let device = c.add_device(Box::new(pico));
                 for (part, draws) in supplied.into_iter().enumerate() {
-                    drawn_by(c, name, (device, part), draws)?;
+                    if let Some(draws) = draws {
+                        drawn_by(c, name, (device, part), draws)?;
+                    }
                 }
             }
             Device::UsbSerial { name, output } => {
@@ -1842,7 +1910,12 @@ impl Netlist {
                     i2c::Bus::default()
                 };
                 let supplies = self.i2c_supplies(c, &bus);
+                let clocks = self.clock_pins(c, &bus);
                 let mut adapter = BusAdapter::new(name, *protocol, wires, bus);
+                for (target, pin, net) in clocks {
+                    let wake = c.net(&format!("{name}.clock"));
+                    adapter = adapter.with_clock_pin(target, pin, net, wake);
+                }
                 for &(target, enough, over, _) in &supplies {
                     adapter = adapter.with_supply(target, enough, over);
                 }
@@ -1857,8 +1930,10 @@ impl Netlist {
                     adapter = adapter.with_transfer(at.max(0.0), request);
                 }
                 let device = c.add_device(Box::new(adapter));
-                for (part, (.., draws)) in supplies.iter().enumerate() {
-                    drawn_by(c, name, (device, part), draws)?;
+                for (part, &(.., draws)) in supplies.iter().enumerate() {
+                    if let Some(draws) = draws {
+                        drawn_by(c, name, (device, part), draws)?;
+                    }
                 }
             }
             Device::I2cLcd { name, address, sda, scl, columns, lines } => {
@@ -1888,6 +1963,22 @@ impl Netlist {
                     let target = Target::Oled(Ssd1306::new(name, *address));
                     let (enough, over) = (c.net(enough), c.net(over));
                     let alone = i2c::Unattached::new(target).with_supply(enough, over);
+                    c.add_device(Box::new(alone));
+                }
+            }
+            Device::I2cClock { name, chip, sda, scl, enough, over, temperature, sqw, out_32k } => {
+                if self.i2c_master(sda.as_ref(), scl.as_ref()).is_none() {
+                    let target = Target::Clock(Rtc::new(name, *chip, *temperature));
+                    let (enough, over) = (c.net(enough), c.net(over));
+                    let mut alone = i2c::Unattached::new(target).with_supply(enough, over);
+                    let wired = [(ClockPin::Sqw, sqw), (ClockPin::ThirtyTwoK, out_32k)];
+                    let pins: Vec<_> = wired
+                        .into_iter()
+                        .filter_map(|(pin, net)| net.as_ref().map(|net| (pin, c.net(net))))
+                        .collect();
+                    if !pins.is_empty() {
+                        alone = alone.with_clock(&pins, c.net(&format!("{name}.clock")));
+                    }
                     c.add_device(Box::new(alone));
                 }
             }

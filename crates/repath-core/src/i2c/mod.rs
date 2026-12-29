@@ -34,12 +34,14 @@ mod a00;
 pub mod hd44780;
 pub mod lcd;
 pub mod pcf8574;
+pub mod rtc;
 pub mod ssd1306;
 pub(crate) mod wire;
 
 pub use hd44780::{Hd44780, Screen};
 pub use lcd::LcdModule;
 pub use pcf8574::Pcf8574;
+pub use rtc::{ClockChip, ClockPin, Rtc};
 pub use ssd1306::Ssd1306;
 
 use std::collections::VecDeque;
@@ -140,6 +142,8 @@ pub enum Target {
     Lcd(LcdModule),
     /// A 128×64 OLED with an SSD1306.
     Oled(Ssd1306),
+    /// A DS1307 or a DS3231 clock.
+    Clock(Rtc),
 }
 
 impl Target {
@@ -147,6 +151,7 @@ impl Target {
         match self {
             Target::Lcd(lcd) => &lcd.name,
             Target::Oled(oled) => &oled.name,
+            Target::Clock(clock) => &clock.name,
         }
     }
 
@@ -155,6 +160,7 @@ impl Target {
         match self {
             Target::Lcd(lcd) => lcd.address(),
             Target::Oled(oled) => oled.address(),
+            Target::Clock(_) => rtc::ADDRESS,
         }
     }
 
@@ -163,6 +169,7 @@ impl Target {
         match self {
             Target::Lcd(_) => true,
             Target::Oled(oled) => oled.powered() && !floating,
+            Target::Clock(clock) => clock.powered() && !floating,
         }
     }
 
@@ -170,14 +177,16 @@ impl Target {
     fn ready_at(&self) -> f64 {
         match self {
             Target::Lcd(_) => hd44780::POWER_ON_BUSY,
-            Target::Oled(_) => 0.0,
+            Target::Oled(_) | Target::Clock(_) => 0.0,
         }
     }
 
-    /// Its address was on the bus: a transfer to it begins.
-    fn start(&mut self) {
-        if let Target::Oled(oled) = self {
-            oled.start();
+    /// Its address was on the bus, at `time`: a transfer to it begins.
+    fn start(&mut self, time: f64) {
+        match self {
+            Target::Lcd(_) => {}
+            Target::Oled(oled) => oled.start(),
+            Target::Clock(clock) => clock.start(time),
         }
     }
 
@@ -187,30 +196,120 @@ impl Target {
         match self {
             Target::Lcd(lcd) => lcd.write(byte, time),
             Target::Oled(oled) => oled.write(byte, time),
+            Target::Clock(clock) => clock.write(byte, time),
         }
     }
 
     /// The byte it puts on the bus when read, the transfer ending at `time`.
-    pub fn read(&self, time: f64) -> u8 {
+    pub fn read(&mut self, time: f64) -> u8 {
         match self {
             Target::Lcd(lcd) => lcd.read(time),
             Target::Oled(oled) => oled.read(),
+            Target::Clock(clock) => clock.read(time),
+        }
+    }
+
+    /// The byte a read would give now, taking nothing from the device.
+    pub fn peek(&self) -> u8 {
+        match self {
+            Target::Lcd(lcd) => lcd.read(0.0),
+            Target::Oled(oled) => oled.read(),
+            Target::Clock(clock) => clock.peek(),
         }
     }
 
     pub fn as_lcd(&self) -> Option<&LcdModule> {
         match self {
             Target::Lcd(lcd) => Some(lcd),
-            Target::Oled(_) => None,
+            Target::Oled(_) | Target::Clock(_) => None,
         }
     }
 
     pub fn as_oled(&self) -> Option<&Ssd1306> {
         match self {
             Target::Oled(oled) => Some(oled),
-            Target::Lcd(_) => None,
+            Target::Lcd(_) | Target::Clock(_) => None,
         }
     }
+}
+
+/// The pins of clocks that are wired, which whoever holds the clocks drives.
+#[derive(Debug, Default)]
+pub(crate) struct ClockPins {
+    pins: Vec<Wired>,
+    /// The wake already asked for.
+    due: f64,
+}
+
+#[derive(Debug)]
+struct Wired {
+    bus: usize,
+    target: usize,
+    pin: ClockPin,
+    net: NetId,
+    /// The output of the holder that drives it.
+    slot: usize,
+    low: Option<bool>,
+}
+
+impl ClockPins {
+    /// The `pin` of the clock at `target` of bus `bus` is on `net`, which
+    /// becomes one more of the holder's `outputs`.
+    pub(crate) fn wire(
+        &mut self,
+        outputs: &mut Vec<NetId>,
+        (bus, target): (usize, usize),
+        pin: ClockPin,
+        net: NetId,
+    ) {
+        self.pins.push(Wired { bus, target, pin, net, slot: outputs.len(), low: None });
+        outputs.push(net);
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.pins.is_empty()
+    }
+
+    /// A new run: nothing is driven yet.
+    pub(crate) fn restart(&mut self) {
+        self.due = 0.0;
+        self.pins.iter_mut().for_each(|pin| pin.low = None);
+    }
+
+    /// Drive each pin as its clock has it now. When the holder is to be woken for
+    /// the next change, if that has not been asked for yet.
+    pub(crate) fn drive<'a>(
+        &mut self,
+        clock: impl Fn(usize, usize) -> Option<&'a Target>,
+        ctx: &mut EvalCtx,
+    ) -> Option<f64> {
+        let mut next = f64::INFINITY;
+        for wired in &mut self.pins {
+            let Some(Target::Clock(rtc)) = clock(wired.bus, wired.target) else { continue };
+            let low = rtc.pulls(wired.pin, ctx.now);
+            if wired.low != Some(low) {
+                wired.low = Some(low);
+                let level = if low { Logic::Low } else { Logic::HighZ };
+                ctx.drive(wired.slot, wired.net, level, 0.0);
+            }
+            if let Some(at) = rtc.next_edge(wired.pin, ctx.now) {
+                next = next.min(at);
+            }
+        }
+        // Just after the edge, so that there is no doubt which side of it that is.
+        let next = next + 1e-9;
+        if !next.is_finite() || (self.due > ctx.now && self.due <= next) {
+            return None;
+        }
+        self.due = next;
+        Some(next)
+    }
+}
+
+/// Wake a device that has no clock of its own, at `at`.
+pub(crate) fn wake_for_clock(ctx: &mut EvalCtx, slot: usize, wake: NetId, at: f64) {
+    ctx.drive_at(slot, wake, Logic::High, at);
+    ctx.drive_at(slot, wake, Logic::Low, at + 1e-12);
 }
 
 /// The devices on one bus.
@@ -271,13 +370,25 @@ impl Bus {
 
     /// The supply of the device at `index` came or went.
     pub fn set_power(&mut self, index: usize, on: bool) {
-        if let Some(Target::Oled(oled)) = self.targets.get_mut(index) {
-            oled.set_power(on);
+        match self.targets.get_mut(index) {
+            Some(Target::Oled(oled)) => oled.set_power(on),
+            Some(Target::Clock(clock)) => clock.set_power(on),
+            Some(Target::Lcd(_)) | None => {}
         }
     }
 
     pub fn is_empty(&self) -> bool {
         self.targets.is_empty()
+    }
+
+    /// Count the clocks on it up to `time`, so that looking ahead from them
+    /// stays short.
+    pub fn advance(&mut self, time: f64) {
+        for target in &mut self.targets {
+            if let Target::Clock(clock) = target {
+                clock.advance(time);
+            }
+        }
     }
 
     /// Whether anything answers to `address`.
@@ -296,8 +407,10 @@ impl Bus {
     }
 
     /// A transfer to `address` begins.
-    pub fn start(&mut self, address: u8) {
-        self.targets.iter_mut().filter(|t| t.address() == address).for_each(Target::start);
+    pub fn start(&mut self, address: u8, time: f64) {
+        for target in self.targets.iter_mut().filter(|t| t.address() == address) {
+            target.start(time);
+        }
     }
 
     /// A byte for whatever is at `address`: whether it was acknowledged. Two
@@ -320,17 +433,25 @@ impl Bus {
 
     /// A byte from whatever is at `address`. Open drain: where two drive, a
     /// zero from either wins, and with nothing there the pull-ups read ones.
-    pub fn read(&self, address: u8, time: f64) -> u8 {
+    pub fn read(&mut self, address: u8, time: f64) -> u8 {
         let mut byte = 0xFF;
         if self.held {
             return byte;
         }
         let floating = self.floating;
-        for target in self.targets.iter().filter(|t| t.address() == address && t.answers(floating))
+        for target in
+            self.targets.iter_mut().filter(|t| t.address() == address && t.answers(floating))
         {
             byte &= target.read(time);
         }
         byte
+    }
+
+    /// What [`Self::read`] would give, taking nothing from the devices.
+    pub fn peek(&self, address: u8) -> u8 {
+        let answering =
+            |t: &&Target| !self.held && t.address() == address && t.answers(self.floating);
+        self.targets.iter().filter(answering).fold(0xFF, |byte, t| byte & t.peek())
     }
 
     pub fn get(&self, name: &str) -> Option<&Target> {
@@ -347,15 +468,31 @@ pub struct Unattached {
     /// For one whose supply is in the circuit: the nets that say whether it is high
     /// enough, and whether it is too high.
     supply: Vec<NetId>,
+    /// For a clock with a pin wired: the pins, and the net it wakes itself on.
+    clocks: ClockPins,
+    inputs: Vec<NetId>,
+    outputs: Vec<NetId>,
 }
 
 impl Unattached {
     pub fn new(target: Target) -> Self {
-        Self { target, supply: Vec::new() }
+        let (supply, inputs, outputs) = Default::default();
+        Self { target, supply, clocks: ClockPins::default(), inputs, outputs }
     }
 
     pub fn with_supply(mut self, enough: NetId, over: NetId) -> Self {
         self.supply = vec![enough, over];
+        self.inputs.extend([enough, over]);
+        self
+    }
+
+    /// The clock's `pins` are on these nets, and `wake` is a net of its own.
+    pub fn with_clock(mut self, pins: &[(ClockPin, NetId)], wake: NetId) -> Self {
+        self.outputs.push(wake);
+        self.inputs.push(wake);
+        for &(pin, net) in pins {
+            self.clocks.wire(&mut self.outputs, (0, 0), pin, net);
+        }
         self
     }
 }
@@ -368,14 +505,32 @@ impl DigitalDevice for Unattached {
         "i2c"
     }
     fn input_nets(&self) -> &[NetId] {
-        &self.supply
+        &self.inputs
     }
     fn output_nets(&self) -> &[NetId] {
-        &[]
+        &self.outputs
+    }
+    fn initialize(&mut self, ctx: &mut EvalCtx) {
+        self.clocks.restart();
+        if let Some(&wake) = self.outputs.first() {
+            ctx.drive(0, wake, Logic::Low, 0.0);
+        }
+        self.evaluate(ctx);
     }
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
-        if let (Target::Oled(oled), &[enough, over]) = (&mut self.target, &self.supply[..]) {
-            oled.set_power(ctx.read(enough) == Logic::High && ctx.read(over) != Logic::High);
+        if let &[enough, over] = &self.supply[..] {
+            let on = ctx.read(enough) == Logic::High && ctx.read(over) != Logic::High;
+            match &mut self.target {
+                Target::Oled(oled) => oled.set_power(on),
+                Target::Clock(clock) => clock.set_power(on),
+                Target::Lcd(_) => {}
+            }
+        }
+        if !self.clocks.is_empty() {
+            let target = &self.target;
+            if let Some(at) = self.clocks.drive(|_, _| Some(target), ctx) {
+                wake_for_clock(ctx, 0, self.outputs[0], at);
+            }
         }
     }
 }

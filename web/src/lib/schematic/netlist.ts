@@ -50,6 +50,7 @@ import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { L298N_KIND } from './l298n';
 import { MB102_KIND } from './mb102';
+import { DS1307_KIND, DS3231_KIND } from './rtc';
 import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND } from './led-matrix';
@@ -622,6 +623,8 @@ const NO_DC_PATH = new Set([
 	DHT_KIND,
 	DS18B20_KIND,
 	OLED_KIND,
+	DS1307_KIND,
+	DS3231_KIND,
 	...HAND_KINDS,
 	DIP_KIND,
 	// The sensor boards are a load across their supply too.
@@ -3096,7 +3099,7 @@ function compileFresh(
 			if (levels.has(ref.instance.id)) continue;
 			// A DHT22, a DS18B20 and a TM1637 have a bridge of their own to read by, an OLED's bus is not simulated bit by
 			// bit, and an I²C master only looks at its lines before it starts.
-			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND || ref.instance.kind === TM1637_KIND || ref.instance.kind === I2C_MASTER_KIND) continue;
+			if (ref.pin.domain !== 'digital' || ref.pin.direction === 'out' || ref.instance.kind === DHT_KIND || ref.instance.kind === DS18B20_KIND || ref.instance.kind === OLED_KIND || ref.instance.kind === DS1307_KIND || ref.instance.kind === DS3231_KIND || ref.instance.kind === TM1637_KIND || ref.instance.kind === I2C_MASTER_KIND) continue;
 			const chip = chipOf(ref.instance.kind);
 			const block = chip && mcuBlock(chip);
 			const isPort =

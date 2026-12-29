@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 use serde::{Deserialize, Serialize};
 
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
-use crate::i2c::Bus;
+use crate::i2c::{self, Bus, ClockPin, ClockPins};
 
 /// The clocks of the Aardvark as a master, in hertz (its data sheet).
 pub const I2C_CLOCKS: (f64, f64) = (1e3, 800e3);
@@ -117,6 +117,9 @@ pub struct BusAdapter {
     /// For a module on the bus whose supply is in the circuit: which it is, and the
     /// nets that say whether that is high enough, and too high.
     supplies: Vec<(usize, NetId, NetId)>,
+    /// The wired pins of clocks on the bus, and the output and net it wakes on for them.
+    clocks: ClockPins,
+    clock_wake: Option<(usize, NetId)>,
     /// The transfer asked for by the circuit itself, and when.
     planned: Option<(f64, Request)>,
     /// Transfers to do, the first of them under way once `steps` is filled.
@@ -148,6 +151,8 @@ impl BusAdapter {
             outputs: vec![sda, scl, sda, scl, mosi, sck, cs, wake],
             bus,
             supplies: Vec::new(),
+            clocks: ClockPins::default(),
+            clock_wake: None,
             planned: None,
             queue: VecDeque::new(),
             steps: VecDeque::new(),
@@ -167,6 +172,27 @@ impl BusAdapter {
         self.inputs.extend([enough, over]);
         self.supplies.push((index, enough, over));
         self
+    }
+
+    /// The `pin` of the clock at `index` of the bus is on `net`; `wake` is a net
+    /// of the adapter's own for the pin's changes.
+    pub fn with_clock_pin(mut self, index: usize, pin: ClockPin, net: NetId, wake: NetId) -> Self {
+        if self.clock_wake.is_none() {
+            self.clock_wake = Some((self.outputs.len(), wake));
+            self.outputs.push(wake);
+            self.inputs.push(wake);
+        }
+        self.clocks.wire(&mut self.outputs, (0, index), pin, net);
+        self
+    }
+
+    fn drive_clocks(&mut self, ctx: &mut EvalCtx) {
+        let Some((slot, wake)) = self.clock_wake else { return };
+        self.bus.advance(ctx.now);
+        let bus = &self.bus;
+        if let Some(at) = self.clocks.drive(|_, target| bus.targets.get(target), ctx) {
+            i2c::wake_for_clock(ctx, slot, wake, at);
+        }
     }
 
     /// Send this at `time` seconds into the run.
@@ -373,7 +399,7 @@ impl BusAdapter {
             Step::Address { .. } => {
                 let answers = self.bus.answers(address);
                 if answers {
-                    self.bus.start(address);
+                    self.bus.start(address, ctx.now);
                 }
                 // The address is acknowledged twice on a write and a read after
                 // it: the second is no news.
@@ -453,6 +479,11 @@ impl DigitalDevice for BusAdapter {
             self.wake_high = true;
             ctx.drive(WAKE, w.wake, Logic::High, time);
         }
+        self.clocks.restart();
+        if let Some((slot, wake)) = self.clock_wake {
+            ctx.drive(slot, wake, Logic::Low, 0.0);
+        }
+        self.drive_clocks(ctx);
     }
 
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
@@ -488,6 +519,7 @@ impl DigitalDevice for BusAdapter {
                 }
             }
         }
+        self.drive_clocks(ctx);
     }
 
     fn reset(&mut self) {

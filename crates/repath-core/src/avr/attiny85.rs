@@ -1044,7 +1044,7 @@ fn a_usi_master_writes_to_an_i2c_module_and_reads_it_back() {
     master.send(0x27 << 1 | 1, 19);
     master.last(21);
     let mut m = with_an_lcd(&master.stop());
-    assert_eq!(m.i2c().read(0x27, 0.0), 0xA9);
+    assert_eq!(m.i2c().peek(0x27), 0xA9);
     assert!(m.notices.is_empty(), "{:?}", m.notices);
     assert_eq!(register(&mut m, USISR) & 0x20, 0x20, "it sees its own STOP");
     let data = m.into_data();
@@ -1080,6 +1080,6 @@ fn a_program_that_moves_the_pins_itself_reaches_the_module_too() {
     }
     words.extend([sbi(DDRB, 0), cbi(DDRB, 2), cbi(DDRB, 0), idle()]);
     let m = with_an_lcd(&words);
-    assert_eq!(m.i2c().read(0x27, 0.0), 0x59);
+    assert_eq!(m.i2c().peek(0x27), 0x59);
     assert_eq!(m.into_data()[17] & 1, 0, "the module pulled SDA");
 }

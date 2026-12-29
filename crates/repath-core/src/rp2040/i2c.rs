@@ -340,7 +340,7 @@ impl I2c {
                 let Some((address, reading)) = self.taken else { return };
                 let ack = match segment.kind {
                     Kind::Address => {
-                        self.bus.start(address);
+                        self.bus.start(address, seconds(cycle));
                         self.bus.answers(address)
                     }
                     _ if reading => segment.bits & 1 == 0,

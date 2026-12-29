@@ -94,7 +94,7 @@ impl Listener {
                     self.phase = Phase::Idle;
                     return true;
                 }
-                bus.start(address);
+                bus.start(address, time);
             }
             (Phase::Write(address), 8) => self.pulls = bus.write(address, self.byte, time),
             (Phase::Read(_), 8) => self.pulls = false,

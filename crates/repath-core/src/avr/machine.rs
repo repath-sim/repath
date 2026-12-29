@@ -847,6 +847,11 @@ impl<C: Chip> Machine<C> {
         self.twi.bus.set_power(index, on);
     }
 
+    /// See [`Bus::advance`].
+    pub fn advance_clocks(&mut self, time: f64) {
+        self.twi.bus.advance(time);
+    }
+
     /// Show what the TWI does on SDA and SCL, or stop showing it.
     /// The transfers its TWI did not draw: see [`Twi::unseen`].
     pub fn unseen(&self) -> (&[(u64, u64)], Option<u64>) {

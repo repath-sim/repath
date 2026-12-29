@@ -1016,7 +1016,7 @@ mod tests {
     #[test]
     fn a_byte_is_lost_when_the_lines_are_not_held() {
         let mut bus = Bus::new(vec![Target::Oled(begun())]);
-        bus.start(0x3C);
+        bus.start(0x3C, 0.0);
         assert!(bus.write(0x3C, 0x00, 0.0));
         bus.set_floating(true);
         assert!(!bus.write(0x3C, 0xAE, 0.0));

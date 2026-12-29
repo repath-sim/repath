@@ -274,6 +274,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'display', 'screen', 'text', 'pixel'
 		]
 	},
+	ds1307: {
+		description: 'Keeps the date and time on I²C: GND, VCC, SDA, SCL, SQW',
+		keywords: ['rtc', 'ds1307', 'clock', 'real time clock', 'time', 'date', 'calendar', 'tiny rtc', 'rtclib', 'i2c']
+	},
+	ds3231: {
+		description: 'An accurate clock with alarms and a thermometer on I²C: 32K, SQW, SCL, SDA, VCC, GND',
+		keywords: ['rtc', 'ds3231', 'zs-042', 'clock', 'real time clock', 'time', 'date', 'calendar', 'alarm', 'rtclib', 'i2c']
+	},
 	counter: {
 		description: 'Reads the frequency or the period of a signal, as a bench counter does',
 		keywords: ['frequency', 'period', 'hertz', 'counter', 'tachometer', 'gfc-8010h', 'instrument']

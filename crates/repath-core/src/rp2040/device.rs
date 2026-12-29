@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::{CONVERSION, FLASH_BASE, FREQUENCY, GPIOS, Machine, Stop};
 use crate::avr::{I2cSupply, SerialByte};
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
-use crate::i2c::{Bus, Unseen};
+use crate::i2c::{Bus, ClockPin, ClockPins, Unseen};
 
 /// How far ahead a copy runs at most, and at least.
 const MAX_CHUNK: u64 = 125_000;
@@ -92,6 +92,8 @@ pub struct Pico {
     /// supply is in the circuit, and the nets of the pins they are on.
     buses: [Bus; 2],
     supplies: Vec<(usize, I2cSupply)>,
+    /// The wired pins of clocks on the buses.
+    clocks: ClockPins,
     i2c_nets: Vec<NetId>,
     /// The nets of each controller, and the transfers of it that were not drawn.
     bus_nets: [Vec<NetId>; 2],
@@ -165,6 +167,7 @@ impl Pico {
             samples: Samples::new(),
             buses: Default::default(),
             supplies: Vec::new(),
+            clocks: ClockPins::default(),
             i2c_nets: Vec::new(),
             bus_nets: Default::default(),
             unseen: Default::default(),
@@ -269,6 +272,32 @@ impl Pico {
         self.supplies.push((n, I2cSupply::new(target, enough, over)));
         self.connect();
         self
+    }
+
+    /// The `pin` of the clock at `target` on bus `n` is on `net`.
+    pub fn with_clock_pin(mut self, n: usize, target: usize, pin: ClockPin, net: NetId) -> Self {
+        // The wake is the last output, and stays so.
+        let wake = self.outputs.pop().expect("the wake");
+        self.clocks.wire(&mut self.outputs, (n, target), pin, net);
+        self.outputs.push(wake);
+        self.published.extend([Logic::Unknown]);
+        self.connect();
+        self
+    }
+
+    /// As the AVR's: see there.
+    fn drive_clocks(&mut self, ctx: &mut EvalCtx) {
+        if self.clocks.is_empty() {
+            return;
+        }
+        let idle = self.speculation.is_none();
+        let counted = if idle { ctx.now } else { self.committed_time() };
+        self.committed.advance_clocks(counted);
+        let machine = &self.committed;
+        let target = |n: usize, target: usize| machine.i2c_bus(n).targets.get(target);
+        if let Some(at) = self.clocks.drive(target, ctx) {
+            self.wake_at(ctx, Self::cycle_at(at) + 1);
+        }
     }
 
     /// The device called `name` on either I2C bus, as it is now.
@@ -534,6 +563,7 @@ impl DigitalDevice for Pico {
         if self.speculation.is_none() {
             self.speculate(ctx, now);
         }
+        self.drive_clocks(ctx);
     }
 
     fn reset(&mut self) {
@@ -545,6 +575,7 @@ impl DigitalDevice for Pico {
         self.speculation = None;
         self.sampled = 0;
         self.published.fill(Logic::Unknown);
+        self.clocks.restart();
         self.chunk = MIN_CHUNK;
     }
 }

@@ -415,8 +415,8 @@ impl Twi {
         match (self.phase, k) {
             (Phase::Receive, 8) => self.control & TWEA != 0,
             (Phase::Receive, _) | (_, 8) if shared => false,
-            // Reading a device changes nothing and takes no time.
-            (Phase::Receive, _) => zero(self.selected.map_or(0xFF, |a| self.bus.read(a, 0.0))),
+            // What the device has ready, which it gives up when the byte is in.
+            (Phase::Receive, _) => zero(self.selected.map_or(0xFF, |a| self.bus.peek(a))),
             (Phase::Address, 8) => self.bus.answers(self.data >> 1),
             (_, 8) => self.selected.is_some_and(|a| self.bus.answers(a)),
             _ => zero(self.data),
@@ -639,7 +639,7 @@ impl Twi {
                     let ack = if shared { acknowledged } else { self.bus.answers(address) };
                     self.selected = ack.then_some(address);
                     if ack && !shared {
-                        self.bus.start(address);
+                        self.bus.start(address, time);
                     }
                     unanswered = !ack;
                     self.phase = if read { Phase::Receive } else { Phase::Transmit };

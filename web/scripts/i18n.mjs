@@ -36,6 +36,7 @@ const TABLES = {
 	'lib/schematic/families/adapters.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/analyzers.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/bench.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
+	'lib/schematic/families/clocks.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/breakouts.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/kit.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/patterns.ts': { say: ['label', 'description'], beside: ['key', 'value'] },

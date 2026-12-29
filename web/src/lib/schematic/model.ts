@@ -2714,6 +2714,8 @@ export const CATALOG: ComponentDef[] = [
 	listed({ kind: MATRIX_KIND, label: '8×8 LED matrix (MAX7219)', group: 'modules', prefix: 'MX', toCome: '7219' }),
 	listed({ kind: PIXELS_KIND, label: 'Addressable LEDs (WS2812B)', group: 'modules', prefix: 'PX', toCome: 'RGB' }),
 	listed({ kind: TEMPERATURE_KIND, label: 'Temperature sensor', group: 'modules', prefix: 'U', toCome: '°C', params: [TEMPERATURE_PARTS] }),
+	listed({ kind: 'ds1307', label: 'Clock module (DS1307)', group: 'modules', prefix: 'U', toCome: 'RTC' }),
+	listed({ kind: 'ds3231', label: 'Clock module (DS3231)', group: 'modules', prefix: 'U', toCome: 'RTC' }),
 	listed({ kind: DHT_KIND, label: 'Humidity and temperature sensor', group: 'modules', prefix: 'U', toCome: 'DHT', params: [DHT_PARTS] }),
 	listed({ kind: DS18B20_KIND, label: 'Digital thermometer (DS18B20)', group: 'modules', prefix: 'U', toCome: 'DS18' }),
 	listed({ kind: KEYPAD_KIND, label: 'Keypad (4×4)', group: 'modules', prefix: 'KP', toCome: 'KEYS' }),

@@ -10,6 +10,7 @@ import './editor-parts';
 import './families/adapters';
 import './families/analyzers';
 import './families/bench';
+import './families/clocks';
 import './families/breakouts';
 import './families/kit';
 import './families/patterns';

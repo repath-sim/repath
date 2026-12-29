@@ -84,7 +84,7 @@ use std::sync::Arc;
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
 use crate::element::NodeId;
 use crate::i2c::ssd1306::{self, Look};
-use crate::i2c::{Bus, Ssd1306, Unseen};
+use crate::i2c::{Bus, ClockPin, ClockPins, Ssd1306, Unseen};
 use adc::AnalogLevels;
 use chip::{Atmega328p, Atmega2560, Attiny85, Bits, Chip};
 pub use chip::{Model, Pin};
@@ -349,6 +349,8 @@ struct Device<C: Chip> {
     i2c: Bus,
     /// Those of them whose supply is in the circuit.
     supplies: Vec<I2cSupply>,
+    /// The wired pins of clocks on the bus.
+    clocks: ClockPins,
     /// Whether its board's bootloader runs before the program.
     bootloader: bool,
     /// Whether the TWI's transfers are drawn on SDA and SCL: there is something
@@ -453,6 +455,7 @@ impl<C: Chip> Device<C> {
             samples: Samples::default(),
             i2c: Bus::default(),
             supplies: Vec::new(),
+            clocks: ClockPins::default(),
             bootloader: false,
             draws_i2c: false,
             unseen: Unseen::default(),
@@ -489,6 +492,27 @@ impl<C: Chip> Device<C> {
         self.i2c.set_power(target, false);
         self.committed.set_i2c_power(target, false);
         self.supplies.push(I2cSupply::new(target, enough, over));
+    }
+
+    fn set_clock_pin(&mut self, target: usize, pin: ClockPin, net: NetId) {
+        self.clocks.wire(&mut self.outputs, (0, target), pin, net);
+        self.published.push(Logic::Unknown);
+    }
+
+    /// Drive the pins of the clocks on the bus, and ask to be woken for their
+    /// next change. Their registers are as the committed machine left them.
+    fn drive_clocks(&mut self, ctx: &mut EvalCtx) {
+        if self.clocks.is_empty() {
+            return;
+        }
+        // With nothing run ahead, nothing is left to be written before now.
+        let idle = self.speculation.is_none() && self.stopped.is_none();
+        let counted = if idle { ctx.now } else { self.time_of(self.committed.cycle) };
+        self.committed.advance_clocks(counted);
+        let bus = self.committed.i2c();
+        if let Some(at) = self.clocks.drive(|_, target| bus.targets.get(target), ctx) {
+            self.wake_at(ctx, self.cycle_at(at) + 1);
+        }
     }
 
     fn set_bootloader(&mut self) {
@@ -556,6 +580,7 @@ impl<C: Chip> Device<C> {
         for supply in &mut self.supplies {
             *supply = I2cSupply::new(supply.target, supply.enough, supply.over);
         }
+        self.clocks.restart();
     }
 
     /// Cycles against time as far as the program has got. A run ahead that
@@ -927,6 +952,11 @@ impl<C: Chip> Device<C> {
     }
 
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
+        self.step_program(ctx);
+        self.drive_clocks(ctx);
+    }
+
+    fn step_program(&mut self, ctx: &mut EvalCtx) {
         let now = self.cycle_at(ctx.now);
         let (levels, reset_low) = self.sample(ctx);
         self.switch_supplies(ctx, now);
@@ -1087,6 +1117,12 @@ impl Mcu {
     /// high enough, and whether it is too high.
     pub fn with_i2c_supply(mut self, target: usize, enough: NetId, over: NetId) -> Self {
         on!(&mut self.0, d => d.set_i2c_supply(target, enough, over));
+        self
+    }
+
+    /// The `pin` of the clock at `target` on its bus is on `net`.
+    pub fn with_clock_pin(mut self, target: usize, pin: ClockPin, net: NetId) -> Self {
+        on!(&mut self.0, d => d.set_clock_pin(target, pin, net));
         self
     }
 

@@ -112,6 +112,11 @@ impl Machine {
         self.chip.i2cs[n].bus.set_power(target, on);
     }
 
+    /// See [`Bus::advance`](crate::i2c::Bus::advance), for both buses.
+    pub fn advance_clocks(&mut self, time: f64) {
+        self.chip.i2cs.iter_mut().for_each(|i2c| i2c.bus.advance(time));
+    }
+
     /// The transfers of controller `n` that were not drawn: see [`I2c::unseen`](super::i2c::I2c::unseen).
     pub fn i2c_unseen(&self, n: usize) -> (&[(u64, u64)], Option<u64>) {
         self.chip.i2cs[n].unseen()

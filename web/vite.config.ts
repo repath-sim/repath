@@ -41,6 +41,7 @@ const FETCHED_FIRST = {
 	__ADAPTER_FILES__: '/schematic/families/adapters.ts',
 	__ANALYZER_FILES__: '/schematic/families/analyzers.ts',
 	__BENCH_FILES__: '/schematic/families/bench.ts',
+	__CLOCK_FILES__: '/schematic/families/clocks.ts',
 	__PATTERN_FILES__: '/schematic/families/patterns.ts',
 	__TRACER_FILES__: '/schematic/families/tracer.ts',
 	__BOARD_3D_FILES__: '/components/Breadboard3D.svelte',

@@ -22,6 +22,7 @@ declare const __BREAKOUT_FILES__: readonly string[] | undefined;
 declare const __ADAPTER_FILES__: readonly string[] | undefined;
 declare const __ANALYZER_FILES__: readonly string[] | undefined;
 declare const __BENCH_FILES__: readonly string[] | undefined;
+declare const __CLOCK_FILES__: readonly string[] | undefined;
 declare const __PATTERN_FILES__: readonly string[] | undefined;
 declare const __TRACER_FILES__: readonly string[] | undefined;
 declare const __PICO_FILES__: readonly string[] | undefined;
@@ -36,6 +37,7 @@ const breakouts = family(() => (typeof __BREAKOUT_FILES__ === 'undefined' ? [] :
 const adapters = family(() => (typeof __ADAPTER_FILES__ === 'undefined' ? [] : __ADAPTER_FILES__), () => import('./families/adapters'));
 const analyzers = family(() => (typeof __ANALYZER_FILES__ === 'undefined' ? [] : __ANALYZER_FILES__), () => import('./families/analyzers'));
 const bench = family(() => (typeof __BENCH_FILES__ === 'undefined' ? [] : __BENCH_FILES__), () => import('./families/bench'));
+const clocks = family(() => (typeof __CLOCK_FILES__ === 'undefined' ? [] : __CLOCK_FILES__), () => import('./families/clocks'));
 const patterns = family(() => (typeof __PATTERN_FILES__ === 'undefined' ? [] : __PATTERN_FILES__), () => import('./families/patterns'));
 const tracers = family(() => (typeof __TRACER_FILES__ === 'undefined' ? [] : __TRACER_FILES__), () => import('./families/tracer'));
 /** The Raspberry Pi Pico: its legs, its drawing and its netlist. */
@@ -86,6 +88,8 @@ export const CODE: Readonly<Record<string, (priority?: RequestPriority) => Promi
 	lcd1602_parallel: breakouts,
 	lcd2004_parallel: breakouts,
 	max7219: breakouts,
+	ds1307: clocks,
+	ds3231: clocks,
 	i2c_master: adapters,
 	spi_master: adapters,
 	counter: analyzers,

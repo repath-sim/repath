@@ -1246,6 +1246,8 @@ const NO_DC_PATH = new Set([
 	'dht22',
 	'ds18b20',
 	'ssd1306',
+	'ds1307',
+	'ds3231',
 	...WORKED_KINDS
 ]);
 
@@ -1377,8 +1379,9 @@ export function floatingLogicInputs(
 			if (oneWay) edges.set(a, [...(edges.get(a) ?? []), { to: b }]);
 			else join(a, b, via && controlId(instance.id, via));
 		}
-		// An OLED module has one to SDA and one to SCL, unless it was set to have none.
-		if (instance.kind === 'ssd1306' && instance.params.pull_up !== 'none') {
+		// An OLED module has one to SDA and one to SCL, unless it was set to have none,
+		// and a clock module always has them.
+		if ((instance.kind === 'ssd1306' && instance.params.pull_up !== 'none') || instance.kind === 'ds1307' || instance.kind === 'ds3231') {
 			for (const line of ['SDA', 'SCL']) {
 				const [supply, pulled] = [netOf(instance, 'VCC'), netOf(instance, line)];
 				if (supply !== undefined && pulled !== undefined) join(supply, pulled);
