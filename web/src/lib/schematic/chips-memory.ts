@@ -80,12 +80,9 @@ const EEPROM_CAVEAT =
 const RAM_CAVEAT =
 	'Contents are undetermined at power-up until each byte is written.';
 
-export const MEMORY_CHIPS: ChipDef[] = [
+export const MEMORY_CHIPS: ChipTable[] = [
 	{
 		id: '6116',
-		role: 'memory',
-		description: '2K × 8 static RAM',
-		aliases: ['hm6116', 'sram', 'ram', '2k'],
 		layout: DIP24,
 		wide: true,
 		blocks: byteWide(11, 150e-9),
@@ -93,9 +90,6 @@ export const MEMORY_CHIPS: ChipDef[] = [
 	},
 	{
 		id: '62256',
-		role: 'memory',
-		description: '32K × 8 static RAM',
-		aliases: ['as6c62256', 'hm62256', 'sram', 'ram', '32k'],
 		layout: DIP28,
 		wide: true,
 		blocks: byteWide(15, 70e-9),
@@ -103,9 +97,6 @@ export const MEMORY_CHIPS: ChipDef[] = [
 	},
 	{
 		id: '28C16',
-		role: 'memory',
-		description: '2K × 8 EEPROM, programmed from the inspector',
-		aliases: ['at28c16', 'eeprom', 'rom', 'eprom', '2716', 'lookup table'],
 		layout: DIP24,
 		wide: true,
 		// A byte at a time, a millisecond each.
@@ -115,9 +106,6 @@ export const MEMORY_CHIPS: ChipDef[] = [
 	},
 	{
 		id: '28C256',
-		role: 'memory',
-		description: '32K × 8 EEPROM, programmed from the inspector',
-		aliases: ['at28c256', 'eeprom', 'rom', 'eprom', '27256', 'lookup table'],
 		layout: DIP28,
 		wide: true,
 		// Up to 64 bytes of one page, each loaded within 150 µs of the last, then

@@ -15,7 +15,7 @@
  */
 
 import { t } from '../i18n';
-import type { ChipDef } from './chips';
+import type { ChipDef, ChipTable } from './chips';
 
 /** Ports B, C and D as the engine names them. PC6 is the reset leg, wired apart. */
 const PORTS: readonly string[] = [
@@ -169,15 +169,9 @@ export const MCU_FALLING = 0.43;
 /** The reset leg's own pull-up: the middle of the datasheet's 30 to 60 kΩ. */
 const RESET_PULL_UP_OHMS = 45e3;
 
-export const MCU_CHIPS: readonly ChipDef[] = [
+export const MCU_CHIPS: readonly ChipTable[] = [
 	{
 		id: 'ATmega328P',
-		role: 'microcontrollers',
-		description: 'Arduino Uno microcontroller; runs a sketch compiled in the inspector, or a .hex',
-		aliases: [
-			'arduino', 'uno', 'nano', 'avr', 'atmega', 'atmega328', '328p', '328',
-			'mcu', 'microcontroller', 'micro', 'sketch'
-		],
 		// The 28-leg DIP. Pin 1 is PC6, which an Uno uses as RESET, and both
 		// supplies come in twice: VCC and GND for the digital side, AVCC and a
 		// second ground for port C and the converter. Pin 22 is printed GND on the
@@ -213,9 +207,6 @@ export const MCU_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'ATtiny85',
-		role: 'microcontrollers',
-		description: '8-pin microcontroller; runs a sketch compiled in the inspector, or a .hex',
-		aliases: ['attiny', 'tiny85', 'avr', 'mcu', 'microcontroller', 'micro', 'digispark'],
 		layout: ['RESET', 'PB3', 'PB4', 'GND', 'PB0', 'PB1', 'PB2', 'VCC'],
 		blocks: [
 			{

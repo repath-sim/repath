@@ -1,9 +1,8 @@
 /**
  * The chips, the boards and the code of the parts that are not in every page:
- * loaded for the circuit that has one.
- *
- * The editor and the command line have them all from the start, by way of
- * `every-board.ts`; this is for an embed, which has no parts to offer.
+ * loaded for the circuit that has one, and the chips also for a hand that picks
+ * one. The editor has the boards and the parts' code from the start
+ * (`editor-parts.ts`), the command line everything (`every-board.ts`).
  */
 
 import { CHIP_PREFIX, isKnownKind, registerChip } from './model';
@@ -26,13 +25,17 @@ export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 /** Load the code of parts that a drawing has and the page does not, yet. */
 export const loadParts = (kinds: readonly string[]): Promise<unknown> => Promise.all(kinds.map((kind) => CODE[kind]()));
 
+/** The table of chips, which is one download for all of them. */
+export async function loadChips(): Promise<void> {
+	// Any of them says it is in.
+	if (isKnownKind(`${CHIP_PREFIX}NE555`)) return;
+	for (const chip of (await import('./chips')).CHIPS) registerChip(chip);
+}
+
 /** Load what a circuit's text names, before it is read. */
 export async function loadBoards(circuit: string): Promise<void> {
 	const named = (kind: string) => circuit.includes(`"${kind}"`);
-	// The table is one download for all its chips, and any of them says it is in.
-	if (circuit.includes(`"${CHIP_PREFIX}`) && !isKnownKind(`${CHIP_PREFIX}NE555`)) {
-		for (const chip of (await import('./chips')).CHIPS) registerChip(chip);
-	}
+	if (circuit.includes(`"${CHIP_PREFIX}`)) await loadChips();
 	for (const [id, load] of Object.entries(BOARDS)) {
 		const kind = CHIP_PREFIX + id;
 		if (named(kind) && !isKnownKind(kind)) registerChip(await load());

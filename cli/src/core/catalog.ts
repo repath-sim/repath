@@ -4,6 +4,7 @@
 
 import { entryRefusal } from '$lib/entry';
 import { searchParts, BUILT_IN } from '$lib/parts/library';
+import '$lib/schematic/every-board';
 import {
 	chipOf,
 	defaultParams,

@@ -5,6 +5,7 @@ import { toasts } from '$lib/ui/toast/toasts.svelte';
 import { embedCode } from '$lib/embed';
 import { layout } from '$lib/layout.svelte';
 import { linkWarning, shareUrl } from '$lib/share';
+import { loadBoards } from '$lib/schematic/board-loader';
 import { toSVG } from '$lib/schematic/svg';
 
 /**
@@ -80,7 +81,9 @@ export function openFromFile(app: App): void {
 		const file = input.files?.[0];
 		if (!file) return;
 		try {
-			app.fromJSON(await file.text());
+			const text = await file.text();
+			await loadBoards(text);
+			app.fromJSON(text);
 			app.run();
 		} catch (cause) {
 			app.notice = cause instanceof Error ? cause.message : String(cause);
