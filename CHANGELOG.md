@@ -26,7 +26,7 @@ reading upwards. A part with its pins on the right, such as the infrared
 receiver, has its name above it and not over its pins. Labels already on a
 drawing are not turned. An SVG file now draws an upright label as the screen
 does.
-([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+([#362](https://github.com/repath-sim/repath/pull/362))
 
 ### 29 December 2026 — Run first, decode after
 
