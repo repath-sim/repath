@@ -4,68 +4,14 @@
  */
 
 import type { Component } from 'svelte';
-import { fetchFirst } from '$lib/fetch-first';
+import { DeferredView } from '$lib/deferred-view.svelte';
 
 export type FlatBoardView = Component<Record<string, never>, { fitToContent(): void; viewCentre(): { x: number; y: number } | undefined }>;
 
 /** The scripts and the styles that only the flat board needs, from where this one is: `vite.config.ts` writes them in the build. */
 declare const __FLAT_BOARD_FILES__: readonly string[];
 
-export class FlatBoard {
-	/** The view, once it has arrived. */
-	view = $state.raw<FlatBoardView | null>(null);
-	/** It was asked for, to be shown, and did not come. */
-	failed = $state(false);
-	private readonly ask: (priority: RequestPriority) => Promise<{ default: unknown }>;
-
-	constructor(files: () => readonly (string | URL)[], load: () => Promise<{ default: unknown }>) {
-		this.ask = fetchFirst(files, load);
-	}
-
-	private async fetch(priority: RequestPriority): Promise<void> {
-		this.view = (await this.ask(priority)).default as FlatBoardView;
-	}
-
-	/** A board is to be shown now. What failed before is asked for again. */
-	async open(): Promise<void> {
-		this.failed = false;
-		if (this.view) return;
-		try {
-			await this.fetch('auto');
-		} catch {
-			this.failed = true;
-		}
-	}
-
-	/**
-	 * Fetch it once the page is loaded and idle, so that a board opens at once,
-	 * and opens in a tab that has gone offline or that is older than what is now
-	 * served. Not on a connection that asks to save data. Gives what cancels it.
-	 */
-	prepare(): () => void {
-		if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return () => {};
-		let cancel = () => {};
-		const start = () => {
-			if (!this.view) this.fetch('low').catch(() => {});
-		};
-		const wait = () => {
-			// Safari has no idle callback.
-			if (typeof requestIdleCallback === 'function') {
-				const id = requestIdleCallback(start);
-				cancel = () => cancelIdleCallback(id);
-			} else {
-				const id = setTimeout(start, 2000);
-				cancel = () => clearTimeout(id);
-			}
-		};
-		if (document.readyState === 'complete') wait();
-		else {
-			window.addEventListener('load', wait, { once: true });
-			cancel = () => window.removeEventListener('load', wait);
-		}
-		return () => cancel();
-	}
-}
+export class FlatBoard extends DeferredView<FlatBoardView> {}
 
 export const flatBoard = new FlatBoard(
 	() => (import.meta.env.PROD ? __FLAT_BOARD_FILES__.map((file) => new URL(file, import.meta.url)) : []),

@@ -393,6 +393,8 @@ export function remoteModule(keys: readonly string[]): Module {
 		silkscreen: {},
 		body,
 		lights: [],
+		// Its symbol is at two units a millimetre: see `remoteKeyAt`.
+		face: { x: 0, y: 0, scale: MM / 2 },
 		casing: { face: height, sockets: height },
 		colour: '#1d2026',
 		ink: '#e9ecf0',

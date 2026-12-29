@@ -1,6 +1,6 @@
 /**
  * The modules a hand works during a run: a 4x4 keypad, a joystick, a rotary
- * encoder and a motion sensor.
+ * encoder, a motion sensor and an infrared remote (`infrared.ts`).
  *
  * Each has one or more controls, and each control has a key: a keypad's `5`, a
  * joystick's `sw`. Working one is an instant of the run, kept as a switch's
@@ -20,6 +20,7 @@
 import type { Vec2 } from '$lib/canvas';
 import { contactControl, isActuatedAt, keptOperations } from './contacts';
 import { DIP_KIND, DIP_OFF, DIP_ON, dipCount, dipKeys, dipRest } from './dip-switch';
+import { IR_REMOTE_KIND, remote, typedRemoteKeys } from './infrared';
 import type { Instance } from './model';
 
 export const KEYPAD_KIND = 'keypad';
@@ -27,7 +28,7 @@ export const JOYSTICK_KIND = 'joystick';
 export const ENCODER_KIND = 'encoder';
 export const MOTION_KIND = 'motion';
 
-export const HAND_KINDS: ReadonlySet<string> = new Set([KEYPAD_KIND, JOYSTICK_KIND, ENCODER_KIND, MOTION_KIND]);
+export const HAND_KINDS: ReadonlySet<string> = new Set([KEYPAD_KIND, JOYSTICK_KIND, ENCODER_KIND, MOTION_KIND, IR_REMOTE_KIND]);
 /** Every kind with contacts a hand works: the modules, and a DIP switch. */
 export const WORKED_KINDS: ReadonlySet<string> = new Set([...HAND_KINDS, DIP_KIND]);
 
@@ -143,8 +144,8 @@ function moves(instance: Instance, key: string, worked: Worked): readonly number
 	if (instance.kind === ENCODER_KIND && key !== 'sw') return encoderMoves(instance, worked)[key as 'clk' | 'dt'];
 	if (instance.kind === MOTION_KIND) return motionOut(instance, worked).flatMap(({ from, to }) => [from, to]);
 	const byHand = worked(key);
-	if (instance.kind !== KEYPAD_KIND) return byHand;
-	const typed = typedKeys(instance.params.typed);
+	if (instance.kind !== KEYPAD_KIND && instance.kind !== IR_REMOTE_KIND) return byHand;
+	const typed = (instance.kind === KEYPAD_KIND ? typedKeys : typedRemoteKeys)(instance.params.typed);
 	if (!typed.includes(key)) return byHand;
 	const from = Math.max(num(instance, 'at', 0.1), SOONEST);
 	const hold = Math.max(num(instance, 'hold', 0.1), 1e-3);
@@ -170,9 +171,24 @@ export function contactKeys(kind: string): readonly string[] {
 			return ['out'];
 		case DIP_KIND:
 			return dipKeys();
+		case IR_REMOTE_KIND:
+			return remote.keys.map(([key]) => key);
 		default:
 			return [];
 	}
+}
+
+/** What every receiver puts out for what the remotes of a circuit send. */
+export function infraredPoints(instances: readonly Instance[], workedOn: (id: string) => Worked = () => NOT_WORKED): Array<[number, number]> {
+	const presses = instances
+		.filter((instance) => instance.kind === IR_REMOTE_KIND)
+		.flatMap((sender) =>
+			remote.keys.flatMap(([key, , command]) => {
+				const times = moves(sender, key, workedOn(sender.id));
+				return times.flatMap((from, i) => (i % 2 === 0 ? [{ from: Math.max(from, SOONEST), to: times[i + 1] ?? Infinity, command }] : []));
+			})
+		);
+	return remote.points(presses);
 }
 
 /** The engine's element that a contact is. */
@@ -184,7 +200,8 @@ export const contactPoints = (instance: Instance, key: string, worked: Worked = 
 
 /** The contacts that working a control moves. */
 export const movedBy = (kind: string, control: string): readonly string[] =>
-	kind === MOTION_KIND ? ['out'] : kind === ENCODER_KIND && control !== 'sw' ? ['clk', 'dt'] : [control];
+	// A remote moves nothing of its own: see `infraredPoints`.
+	kind === IR_REMOTE_KIND ? [] : kind === MOTION_KIND ? ['out'] : kind === ENCODER_KIND && control !== 'sw' ? ['clk', 'dt'] : [control];
 
 /** The operations still worth keeping: all but those too old to have a say in what memory holds. */
 export function keptWork(instance: Instance, control: string, times: readonly number[], earliest: number): number[] {
@@ -386,7 +403,9 @@ export const HAND_SHAPES: Readonly<Record<string, HandShape>> = {
 	[KEYPAD_KIND]: { body: { x: -80, y: -110, w: 160, h: 170 }, legs: KEYPAD_LEGS, legY: 80 },
 	[JOYSTICK_KIND]: { body: { x: -50, y: -70, w: 100, h: 120 }, legs: JOYSTICK_LEGS, legY: 70 },
 	[ENCODER_KIND]: { body: { x: -50, y: -70, w: 100, h: 120 }, legs: ENCODER_LEGS, legY: 70 },
-	[MOTION_KIND]: { body: { x: -50, y: -60, w: 100, h: 90 }, legs: MOTION_LEGS, legY: 50 }
+	[MOTION_KIND]: { body: { x: -50, y: -60, w: 100, h: 90 }, legs: MOTION_LEGS, legY: 50 },
+	// The kit's code has the remote's, which may not be in yet.
+	[IR_REMOTE_KIND]: { get body() { return remote.body; }, legs: [], legY: 0 }
 };
 
 export const handLegX = (kind: string, index: number): number => legRow(index, HAND_SHAPES[kind].legs.length);
@@ -431,6 +450,8 @@ export function controlAt(kind: string, p: Vec2, reach = 0): string | null {
 			const half = KEY_PITCH / 2;
 			return KEYPAD_KEYS.find((key) => Math.abs(p.x - keyMiddle(key).x) <= half && Math.abs(p.y - keyMiddle(key).y) <= half) ?? null;
 		}
+		case IR_REMOTE_KIND:
+			return remote.keys.find((_, i) => within(remote.keyAt(i), remote.keyRadius))?.[0] ?? null;
 		case JOYSTICK_KIND:
 			return within(STICK, STICK.well) ? 'stick' : null;
 		case ENCODER_KIND:
