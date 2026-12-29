@@ -13,7 +13,7 @@ import { BOARD_COLOURS, JUMPER_INK } from '../../colours';
 import type { Jumper } from '../../lower';
 import { pulledLine, thin, throughStations, unit, type Station } from '../curve';
 import { INKS } from '../inks';
-import { wire, type Piece } from '../pieces';
+import { turnTo, wire, type Piece } from '../pieces';
 import { MM, PLUG_LIFT, type Vec3 } from '../space';
 
 /** How far a wire leaves its hole straight up: the length of its sleeve. */
@@ -58,6 +58,48 @@ const RELIEF_PROFILE = [
 	{ x: 0, y: SLEEVE }
 ];
 
+/** Which way each plug of a jumper leans over, of those that do: a unit way over the table. */
+export interface Tips {
+	from?: Point;
+	to?: Point;
+}
+
+/** How far a plug that leans over is from upright, in radians: far enough that the face behind its header is seen over it. */
+const TIPPED = (40 * Math.PI) / 180;
+
+/** Which way a plug points: up, or over along `tip`. */
+const pointing = (tip?: Point): Vec3 => (tip ? [Math.sin(TIPPED) * tip.x, Math.cos(TIPPED), Math.sin(TIPPED) * tip.y] : [0, 1, 0]);
+
+/**
+ * Where a plug's wire is laid from: its hole, or for one that leans over the
+ * place an upright plug would be in with its lip where this one has it.
+ */
+export function wireFoot(end: Vec3, tip?: Point): Vec3 {
+	if (!tip) return end;
+	const [x, y, z] = pointing(tip);
+	return [end[0] + SLEEVE * x, end[1] + SLEEVE * (y - 1), end[2] + SLEEVE * z];
+}
+
+/** How far up from the lip a wire out of a plug that leans over is furthest from its own way, and turns back to it. */
+export const TURN = 2.5 * MM;
+
+/** How far such a wire is to the side of its own way, so far up from the lip: it leaves the way the plug points. */
+const swing = (up: number) => Math.tan(TIPPED) * up * Math.exp(-up / TURN);
+
+/** Where the pin is of a plug whose wire is laid from `foot`: the way back from `wireFoot`. */
+export function plugRoot(foot: Vec3, tip?: Point): Vec3 {
+	const [x, y, z] = wireFoot([0, 0, 0], tip);
+	return [foot[0] - x, foot[1] - y, foot[2] - z];
+}
+
+/** How far a wire is from the line it is laid along, for its plugs that lean over: at a part `t` of it, at this height. */
+export function swungAt(from: Vec3, to: Vec3, tips: Tips, t: number, height: number): Point {
+	const [end, tip] = t < 0.5 ? [from, tips.from] : [to, tips.to];
+	if (!tip) return STRAIGHT;
+	const by = swing(Math.max(0, height - end[1] - SLEEVE));
+	return { x: by * tip.x, y: by * tip.y };
+}
+
 /** How far the arch's top is above the higher end, for a span: a short jumper sits low, a long one arches. */
 export function apexRise(span: number): number {
 	return Math.min(Math.max(0.3 * span, 9 * MM), 30 * MM);
@@ -73,6 +115,8 @@ export interface Rise {
 export const NO_RISE: Rise = { from: 0, to: 0, top: 0 };
 
 const DOWN: Vec3 = [0, -1, 0];
+
+const STRAIGHT: Point = { x: 0, y: 0 };
 
 /** How tight a wire turns over from going straight up, where it is lifted high over its sleeve. */
 export const BEND = 4 * MM;
@@ -91,6 +135,7 @@ const partAt = (s: number) => 0.5 - Math.sin(Math.asin(Math.min(Math.max(1 - 2 *
 /** Points along an arch, before those its shape does not need are left out. */
 const ARCH_STEPS = 96;
 const PLAN_STEPS = 128;
+const LIFT_STEPS = 8;
 /** Enough to tell what a bent wire passes over. */
 const SAMPLE_STEPS = 32;
 
@@ -140,19 +185,25 @@ export function wireSamples(from: Vec3, to: Vec3, bends: readonly Point[], step:
 }
 
 /** Where on a wire each of its bends pulls it: what a pointer takes hold of. */
-export function bendPlaces(from: Vec3, to: Vec3, bends: readonly Point[], rise: Rise = NO_RISE): Vec3[] {
+export function bendPlaces(from: Vec3, to: Vec3, bends: readonly Point[], rise: Rise = NO_RISE, tips: Tips = {}): Vec3[] {
 	const { points, along, pulls } = plan(from, to, bends);
 	const total = along[along.length - 1] || 1;
-	return pulls.map((i) => [points[i][0], heightAt(from, to, rise, partAt(along[i] / total)), points[i][2]]);
+	return pulls.map((i) => {
+		const t = partAt(along[i] / total);
+		const height = heightAt(from, to, rise, t);
+		const { x, y } = swungAt(from, to, tips, t, height);
+		return [points[i][0] + x, height, points[i][2] + y];
+	});
 }
 
 /**
  * The points of a wire from one end to another, led round its bends, each
  * end at its own height. It starts and ends on the ends, goes straight up out
  * of each through a point over it, and is one arch between those: highest
- * half way along, whatever the bends.
+ * half way along, whatever the bends. Out of a plug that leans over it first
+ * goes the way that points.
  */
-export function wirePath(from: Vec3, to: Vec3, bends: readonly Point[] = [], rise: Rise = NO_RISE): Vec3[] {
+export function wirePath(from: Vec3, to: Vec3, bends: readonly Point[] = [], rise: Rise = NO_RISE, tips: Tips = {}): Vec3[] {
 	const { points: line, along } = plan(from, to, bends);
 	const total = along[along.length - 1];
 	let k = 1;
@@ -163,10 +214,21 @@ export function wirePath(from: Vec3, to: Vec3, bends: readonly Point[] = [], ris
 		const step = along[k] - along[k - 1];
 		const f = step > 0 ? Math.min((far - along[k - 1]) / step, 1) : 0;
 		const [a, b] = [line[k - 1], line[k]];
-		return [a[0] + (b[0] - a[0]) * f, heightAt(from, to, rise, t), a[2] + (b[2] - a[2]) * f];
+		const height = heightAt(from, to, rise, t);
+		const { x, y } = swungAt(from, to, tips, t, height);
+		return [a[0] + (b[0] - a[0]) * f + x, height, a[2] + (b[2] - a[2]) * f + y];
 	});
+	/** Between its lip and where it leans over, for one that is lifted out of a plug that leans. */
+	const lifted = (end: Vec3, up: number, tip: Point | undefined, t: number): Vec3[] =>
+		tip && up > 0
+			? Array.from({ length: LIFT_STEPS }, (_, i) => {
+					const height = end[1] + SLEEVE + (up * i) / LIFT_STEPS;
+					const { x, y } = swungAt(from, to, tips, t, height);
+					return [end[0] + x, height, end[2] + y];
+				})
+			: [];
 	// The top of the arch is a point of it, however straight it is there.
-	return [from, ...thin(points, new Set([ARCH_STEPS / 2])), to];
+	return [from, ...lifted(from, rise.from, tips.from, 0), ...thin(points, new Set([ARCH_STEPS / 2])), ...lifted(to, rise.to, tips.to, 1).reverse(), to];
 }
 
 /** How close to the snap and to what it climbs a long lead leaves the table. */
@@ -211,9 +273,10 @@ export function leadPath(from: Vec3, out: Vec3, to: Vec3, ground: (x: number, z:
 /**
  * The end of a wire that plugs in: a metal pin into the hole, and a sleeve over
  * where the wire meets it, to the side of the hole by `lean`, the pin bent to it.
+ * With a `tip` both lean over that way.
  * In a jack it is a banana plug, in the colour of its wire.
  */
-export function plugPieces(end: Vec3, lean: Point = STRAIGHT, banana?: string): Piece[] {
+export function plugPieces(end: Vec3, lean: Point = STRAIGHT, banana?: string, tip?: Point): Piece[] {
 	if (banana) {
 		// As many pieces as a pin and its sleeve: `plugEnd` counts them.
 		return [
@@ -221,13 +284,14 @@ export function plugPieces(end: Vec3, lean: Point = STRAIGHT, banana?: string): 
 			{ shape: 'lathe', geometry: { profile: RELIEF_PROFILE, sides: 12 }, at: { position: end }, material: 'plastic', colour: BOARD_COLOURS.sleeve }
 		];
 	}
-	const neck: Vec3 = [end[0] + lean.x, end[1] + PIN_SHOWN, end[2] + lean.y];
+	const way = pointing(tip);
+	const neck: Vec3 = [end[0] + lean.x + PIN_SHOWN * way[0], end[1] + PIN_SHOWN * way[1], end[2] + lean.y + PIN_SHOWN * way[2]];
 	return [
 		wire(end, neck, PIN_RADIUS, 'metal', INKS.gold),
 		{
 			shape: 'lathe',
 			geometry: { profile: SLEEVE_PROFILE, sides: SLEEVE_SIDES },
-			at: { position: neck },
+			at: { position: neck, ...(tip ? { quaternion: turnTo(way) } : {}) },
 			material: 'plastic',
 			colour: BOARD_COLOURS.sleeve
 		}
@@ -246,12 +310,15 @@ export function plugEnd(index: number): 'from' | 'to' | null {
 }
 
 /** A wire along a path whose ends plug in or not: one that does starts inside its sleeve, where its pin leaves off. */
-export function wireTube(path: readonly Vec3[], colour: string, plugged: { from: boolean; to: boolean }): Piece {
-	const inside = (end: Vec3): Vec3 => [end[0], end[1] + SLEEVE - 1 * MM, end[2]];
+export function wireTube(path: readonly Vec3[], colour: string, plugged: { from: boolean; to: boolean }, tips: Tips = {}): Piece {
+	const inside = (end: Vec3, tip?: Point): Vec3 => {
+		const [x, y, z] = pointing(tip);
+		return [end[0] - x * MM, end[1] + SLEEVE - y * MM, end[2] - z * MM];
+	};
 	const points = [...path];
 	const last = points.length - 1;
-	if (plugged.from) points[0] = inside(points[0]);
-	if (plugged.to) points[last] = inside(points[last]);
+	if (plugged.from) points[0] = inside(points[0], tips.from);
+	if (plugged.to) points[last] = inside(points[last], tips.to);
 	return {
 		shape: 'tube',
 		geometry: { path: points, radius: JUMPER_RADIUS, sides: TUBE_SIDES },
@@ -261,26 +328,25 @@ export function wireTube(path: readonly Vec3[], colour: string, plugged: { from:
 	};
 }
 
-const STRAIGHT: Point = { x: 0, y: 0 };
-
 /** How a jumper is drawn out of the way of what is near it: what `route.ts` finds. */
 export interface Course {
 	/** How far to the side of its hole each sleeve stands. */
 	leans?: { from?: Point; to?: Point };
 	/** Which of its ends are in a 4 mm jack. */
 	jacks?: { from?: boolean; to?: boolean };
+	tips?: Tips;
 	rise?: Rise;
 	/** The bends it is drawn with; its own when there are none here. */
 	bends?: readonly Point[];
 }
 
 /** A jumper between two scene points: its wire first, then each end's pin and sleeve. The wire leaves each sleeve where it leans to. */
-export function jumperPieces(jumper: Jumper, from: Vec3, to: Vec3, { leans = {}, jacks = {}, rise, bends = jumper.bends }: Course = {}): Piece[] {
+export function jumperPieces(jumper: Jumper, from: Vec3, to: Vec3, { leans = {}, jacks = {}, tips = {}, rise, bends = jumper.bends }: Course = {}): Piece[] {
 	const colour = JUMPER_INK[jumper.colour];
-	const beside = ([x, y, z]: Vec3, lean: Point = STRAIGHT): Vec3 => [x + lean.x, y, z + lean.y];
+	const foot = ([x, y, z]: Vec3, lean: Point = STRAIGHT, tip?: Point): Vec3 => wireFoot([x + lean.x, y, z + lean.y], tip);
 	return [
-		wireTube(wirePath(beside(from, leans.from), beside(to, leans.to), bends, rise), colour, { from: true, to: true }),
-		...plugPieces(from, leans.from, jacks.from ? colour : undefined),
-		...plugPieces(to, leans.to, jacks.to ? colour : undefined)
+		wireTube(wirePath(foot(from, leans.from, tips.from), foot(to, leans.to, tips.to), bends, rise, tips), colour, { from: true, to: true }, tips),
+		...plugPieces(from, leans.from, jacks.from ? colour : undefined, tips.from),
+		...plugPieces(to, leans.to, jacks.to ? colour : undefined, tips.to)
 	];
 }

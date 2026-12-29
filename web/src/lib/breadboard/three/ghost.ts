@@ -16,13 +16,14 @@ import { holeKey, type Breadboard, type Jumper, type LegEnd } from '../lower';
 import type { BoardPreview } from '../preview';
 import type { Table } from '../table';
 import { FRAME, frame, socketFrame } from './marks';
-import { jumperPieces } from './models/jumper';
+import { jumperPieces, wireFoot } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import type { Piece } from './pieces';
 import { PLAIN_PLATE } from './plates';
 import { routeWire } from './route';
 import type { BoardScene } from './scene';
 import { BOARD_TOP, MM, PLUG_LIFT, endHeight, endScenePoint, socketTop, surfaceHeight, toScene, type Vec3 } from './space';
+import { tipOf } from './tips';
 
 /** How far a held part or end is drawn above where it would go. */
 export const LIFT = 4 * MM;
@@ -91,11 +92,18 @@ function endFrames({ breadboard, table }: GhostInput, end: LegEnd, colour: strin
 	return strip ? [...frame(stripRect(board, strip.holes), BOARD_TOP, colour), ...hole] : hole;
 }
 
-/** Whose hole or socket a point of the table is, or null. */
-function holderAt({ table }: GhostInput, point: Vec2): string | null {
-	for (const [key, at] of table.holes) if (at.x === point.x && at.y === point.y) return key.slice(0, key.indexOf(':'));
+/** The hole or socket a point of the table is, or null. */
+function endAt({ table }: GhostInput, point: Vec2): { on: string; hole: string } | null {
+	for (const [key, at] of table.holes) {
+		if (at.x !== point.x || at.y !== point.y) continue;
+		const colon = key.indexOf(':');
+		return { on: key.slice(0, colon), hole: key.slice(colon + 1) };
+	}
 	return null;
 }
+
+/** Whose it is. */
+const holderAt = (input: GhostInput, point: Vec2): string | null => endAt(input, point)?.on ?? null;
 
 /** How high a point of the table is where a jumper's end is drawn: the hole there, the pointer's own place, or what is under it. */
 function endHeightAt(input: GhostInput, point: Vec2, tip: Tip | null): number {
@@ -124,7 +132,7 @@ function heldPart(input: GhostInput, part: NonNullable<BoardPreview['part']>): P
 	return partPieces(part.instance, legs, { body: table.batteries.get(part.instance.id), ground, plate: PLAIN_PLATE });
 }
 
-/** The jumper of a preview, as pieces: its held end lifted. */
+/** The jumper of a preview, as pieces: its held end lifted, and a plug in a module's header leaning over as it will when it is let go. */
 function heldJumper(input: GhostInput, preview: NonNullable<BoardPreview['jumper']>, tip: Tip | null): Piece[] {
 	const { path } = preview;
 	if (path.length < 2) return [];
@@ -143,9 +151,15 @@ function heldJumper(input: GhostInput, preview: NonNullable<BoardPreview['jumper
 	};
 	// Over what is on the board, the wire it is a new place for apart.
 	const id = preview.replaces ?? wire.id;
-	const route = input.scene && routeWire({ id, from, to, bends: wire.bends ?? [] }, input.scene.obstacles, input.scene.wires.filter((other) => other.id !== id));
+	const instances = new Map(input.schematic.instances.map((instance) => [instance.id, instance]));
+	const leaning = (point: Vec2, at: Vec3, far: Vec3) => {
+		const end = endAt(input, point);
+		return end ? tipOf(input.table, instances, end, at, far) : undefined;
+	};
+	const tips = { from: leaning(path[0], from, to), to: leaning(path[path.length - 1], to, from) };
+	const route = input.scene && routeWire({ id, from: wireFoot(from, tips.from), to: wireFoot(to, tips.to), bends: wire.bends ?? [], tips }, input.scene.obstacles, input.scene.wires.filter((other) => other.id !== id));
 	const jack = (point: Vec2) => input.table.jacks.has(holderAt(input, point) ?? '');
-	return jumperPieces(wire, from, to, { ...route, jacks: { from: jack(path[0]), to: jack(path[path.length - 1]) } });
+	return jumperPieces(wire, from, to, { ...route, tips, jacks: { from: jack(path[0]), to: jack(path[path.length - 1]) } });
 }
 
 /** A preview as it is drawn on the 3D board; nothing with no preview. */

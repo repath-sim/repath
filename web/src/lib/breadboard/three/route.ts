@@ -15,7 +15,7 @@ import { caseKind } from '../footprints';
 import { holeKey, type Breadboard } from '../lower';
 import { bodiesOn, placeOf } from '../room';
 import { thin } from './curve';
-import { apexRise, heightAt, highAt, JUMPER_RADIUS, SLEEVE, wireSamples, type Rise } from './models/jumper';
+import { apexRise, heightAt, highAt, JUMPER_RADIUS, SLEEVE, plugRoot, swungAt, TURN, wireSamples, type Rise, type Tips } from './models/jumper';
 import type { Piece } from './pieces';
 import type { Flagged, Plate } from './plates';
 import { MM, type Vec3 } from './space';
@@ -194,12 +194,14 @@ export function obstaclesOf(owner: string, pieces: readonly Piece[]): Obstacle[]
 	return out;
 }
 
-/** A jumper to be drawn, between where its sleeves stand. */
+/** A jumper to be drawn, between where its sleeves stand: for one that leans over, where its wire is laid from. */
 export interface Wire {
 	id: string;
 	from: Vec3;
 	to: Vec3;
 	bends: readonly Point[];
+	/** Which way each of its plugs leans over, of those that do. */
+	tips?: Tips;
 }
 
 /** The way a wire goes: how much higher than its plain arch, and the bends it is drawn with. */
@@ -256,16 +258,36 @@ function riseOver({ id, from, to }: Wire, samples: Laying['samples'], obstacles:
 /** How long one bar along a wire is at most, and how far the wire in it may rise or be off it. */
 const BAR = { long: 2.5 * MM, rise: 0.6 * MM, off: 0.15 * MM };
 
+/** The ends of a wire that go straight up over their sleeves first, how far, and which end of the arch each is. */
+const lifts = ({ from, to }: Wire, rise: Rise) =>
+	[
+		{ end: from, up: rise.from, t: 0 },
+		{ end: to, up: rise.to, t: 1 }
+	].filter(({ up }) => up > 0);
+
+/** A place along a wire, moved by what its plugs lean over. */
+function swungTo({ from, to, tips = {} }: Wire, t: number, [x, , z]: Vec3, height: number): Vec3 {
+	const by = swungAt(from, to, tips, t, height);
+	return [x + by.x, height, z + by.y];
+}
+
+/** A plug's sleeve as an obstacle: a bar from over its pin to its lip. */
+function sleeve({ id, tips }: Wire, foot: Vec3, end: 'from' | 'to'): Obstacle {
+	const root = plugRoot(foot, tips?.[end]);
+	return bar(id, root, foot, PLUG.radius, root[1], foot[1] + SLEEVE);
+}
+
 /** A routed wire as obstacles: bars along it, each as high as the highest of the wire in it. */
-function obstaclesAlong({ id, from, to }: Wire, { rise, samples }: Laying): Obstacle[] {
+function obstaclesAlong(wire: Wire, { rise, samples }: Laying): Obstacle[] {
+	const { id, from, to } = wire;
 	const heights = samples.map(({ t }) => heightAt(from, to, rise, t));
 	const out: Obstacle[] = [];
 	// Straight up over a sleeve, where it goes higher before it leans over.
-	for (const [end, up] of [
-		[from, rise.from],
-		[to, rise.to]
-	] as const) {
-		if (up > 0) out.push(bar(id, end, end, JUMPER_RADIUS, end[1] + SLEEVE, end[1] + SLEEVE + up + JUMPER_RADIUS));
+	for (const { end, up, t } of lifts(wire, rise)) {
+		// Out of a plug that leans over, by way of where it is the furthest over.
+		const foot = end[1] + SLEEVE;
+		const over = swungTo(wire, t, end, foot + Math.min(up, TURN));
+		out.push(bar(id, end, over, JUMPER_RADIUS, foot, foot + up + JUMPER_RADIUS));
 	}
 	let start = 0;
 	let [low, high] = [heights[0], heights[0]];
@@ -357,19 +379,18 @@ function order(wires: readonly Wire[], routes: ReadonlyMap<string, readonly Poin
 }
 
 /** How much of a routed wire is still in something: the places along it, and up from its two ends, that are. */
-function blocked({ id, from, to }: Wire, { rise, samples }: Laying, obstacles: Obstacles): number {
+function blocked(wire: Wire, { rise, samples }: Laying, obstacles: Obstacles): number {
+	const { id, from, to } = wire;
 	let met = 0;
 	for (let i = 1; i < samples.length - 1; i++) {
 		const { x, z, t } = samples[i];
 		const height = heightAt(from, to, rise, t);
 		if (obstacles.meets(x, z, JUMPER_RADIUS, height - JUMPER_RADIUS, height + JUMPER_RADIUS, id)) met++;
 	}
-	for (const [end, up] of [
-		[from, rise.from],
-		[to, rise.to]
-	] as const) {
+	for (const { end, up, t } of lifts(wire, rise)) {
 		const foot = end[1] + SLEEVE;
-		if (up > 0 && obstacles.meets(end[0], end[2], JUMPER_RADIUS, foot + JUMPER_RADIUS, foot + up, id)) met++;
+		const over = swungTo(wire, t, end, foot + Math.min(up, TURN));
+		if ([end, over].some(([x, , z]) => obstacles.meets(x, z, JUMPER_RADIUS, foot + JUMPER_RADIUS, foot + up, id))) met++;
 	}
 	return met;
 }
@@ -379,12 +400,7 @@ const ASIDE = [BOW, -BOW, 2 * BOW, -2 * BOW];
 
 /** What a wire is seen to be over: its two sleeves and its length. */
 function laid(wire: Wire, route: Laying): Obstacle[] {
-	const { id, from, to } = wire;
-	return [
-		bar(id, from, from, PLUG.radius, from[1], from[1] + SLEEVE),
-		bar(id, to, to, PLUG.radius, to[1], to[1] + SLEEVE),
-		...obstaclesAlong(wire, route)
-	];
+	return [sleeve(wire, wire.from, 'from'), sleeve(wire, wire.to, 'to'), ...obstaclesAlong(wire, route)];
 }
 
 /**
@@ -399,8 +415,18 @@ export function routeWire(wire: Wire, obstacles: Obstacles, others: readonly Wir
 
 /** The way over `obstacles` with some bends, however much it is still in. */
 function over(wire: Wire, bends: readonly Point[], obstacles: Obstacles, under?: (t: number) => number): Laying {
-	const samples = wireSamples(wire.from, wire.to, bends, STEP);
-	return { rise: riseOver(wire, samples, obstacles, under), bends, samples };
+	const line = wireSamples(wire.from, wire.to, bends, STEP);
+	const rise = riseOver(wire, line, obstacles, under);
+	if (!wire.tips?.from && !wire.tips?.to) return { rise, bends, samples: line };
+	/** The places along it as it goes with a rise, out of its plugs that lean. */
+	const swung = (rise: Rise) =>
+		line.map(({ x, z, t }) => {
+			const at = swungTo(wire, t, [x, 0, z], heightAt(wire.from, wire.to, rise, t));
+			return { x: at[0], z: at[2], t };
+		});
+	// How far it is to the side goes by how high it is: what is under it is looked for again where that puts it.
+	const again = riseOver(wire, swung(rise), obstacles, under);
+	return { rise: again, bends, samples: swung(again) };
 }
 
 /** With the way it went `before`, a wire goes under what passes over it, not over. */
@@ -450,9 +476,7 @@ let last: { key: string; laid: Laid } | null = null;
 export function routeWires(wires: readonly Wire[], obstacles: Obstacles): Map<string, Route> {
 	const bowed = bows(wires);
 	const bends = new Map(wires.map((wire) => [wire.id, bowed.has(wire.id) ? [bowed.get(wire.id)!] : wire.bends]));
-	for (const { id, from, to } of wires) {
-		obstacles.add([bar(id, from, from, PLUG.radius, from[1], from[1] + SLEEVE), bar(id, to, to, PLUG.radius, to[1], to[1] + SLEEVE)]);
-	}
+	for (const wire of wires) obstacles.add([sleeve(wire, wire.from, 'from'), sleeve(wire, wire.to, 'to')]);
 	const routes = new Map<string, Laying>();
 	const laying = order(wires, bends);
 	for (const wire of laying) {
