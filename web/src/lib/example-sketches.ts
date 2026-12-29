@@ -135,6 +135,25 @@ void loop() {
   delay(700);
 }`;
 
+/** The sketch of the 4051 example. */
+export const MUX_SKETCH = `// Eight potentiometers on one analog pin, through a CD4051.
+const int SELECT[] = {2, 3, 4};  // the 4051's A, B and C
+
+void setup() {
+  Serial.begin(9600);
+  for (int bit = 0; bit < 3; bit++) pinMode(SELECT[bit], OUTPUT);
+}
+
+void loop() {
+  for (int channel = 0; channel < 8; channel++) {
+    for (int bit = 0; bit < 3; bit++) digitalWrite(SELECT[bit], bitRead(channel, bit));
+    delayMicroseconds(10);
+    Serial.print(analogRead(A0));
+    Serial.print(channel < 7 ? " " : "\\r\\n");
+  }
+  delay(100);
+}`;
+
 /** The Arduino Servo library's Knob example. */
 export const KNOB_SKETCH = `// Knob: the potentiometer on A0 turns the servo on pin 9 from 0 to 180 degrees.
 #include <Servo.h>

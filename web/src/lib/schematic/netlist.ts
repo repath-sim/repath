@@ -95,6 +95,7 @@ import {
 	analogTerminals,
 	mcuBlock,
 	mcuLeg,
+	groundLeg,
 	negativeSupply,
 	positiveSupply,
 	type ChipBlock,
@@ -461,7 +462,7 @@ export interface SupplyFault {
 export function supplyFaults(chip: Instance, schematic: Schematic, connectivity: Connectivity): SupplyFault[] {
 	const legs = definitionFor(chip).pins.map((pin) => pin.name);
 	const positive = legs.find((pin) => pin === 'VCC' || pin === 'VDD');
-	const negative = legs.find((pin) => pin === 'GND' || pin === 'VSS' || pin === 'VEE');
+	const negative = groundLeg(legs);
 	if (!positive || !negative) return [];
 	const netOf = (instance: Instance, pin: string) =>
 		connectivity.netOfPin.get(pinKey(instance.id, pin));
@@ -1344,7 +1345,8 @@ function compileFresh(
 							v_on: volts(block.on) - (block.reference === '0' ? 0 : low),
 							v_off: volts(block.off) - (block.reference === '0' ? 0 : low),
 							r_on: block.ron,
-							r_off: block.roff ?? 1e9
+							r_off: block.roff ?? 1e9,
+							...(block.latch ? { latch: true } : {})
 						}
 					});
 					break;
@@ -1704,7 +1706,7 @@ function compileFresh(
 						preset: block.preset ? net(block.preset) : null,
 						q: net(block.q!),
 						q_not: net(block.qn!),
-						delay: 1e-9
+						delay: block.delay ?? 1e-9
 					});
 				} else if (block.kind === 'memory') {
 					const address = block.address ?? [];
@@ -1749,7 +1751,7 @@ function compileFresh(
 						input: net(block.inputs![0]),
 						enable: net(block.enable!),
 						output: net(block.output!),
-						delay: 1e-9
+						delay: block.delay ?? 1e-9
 					});
 				} else {
 					devices.push({
@@ -1758,7 +1760,7 @@ function compileFresh(
 						kind: block.kind,
 						inputs: (block.inputs ?? []).map(net),
 						output: net(block.output!),
-						delay: 1e-9
+						delay: block.delay ?? 1e-9
 					});
 				}
 			}

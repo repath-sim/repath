@@ -247,6 +247,13 @@ pub trait DigitalDevice: std::fmt::Debug + Send + AsAny {
     /// Called whenever an input net settles on a new value.
     fn evaluate(&mut self, ctx: &mut EvalCtx);
 
+    /// Whether what this device drives is a matter of the levels it reads, so
+    /// that evaluating it again with the same inputs does no harm. See
+    /// `run_instant` for why that is asked.
+    fn follows_levels(&self) -> bool {
+        false
+    }
+
     fn reset(&mut self) {}
 
     /// Analog nodes this device measures, by the circuit's node numbers: a
@@ -383,6 +390,10 @@ impl DigitalDevice for Gate {
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
         let out = self.compute(self.inputs.iter().map(|n| ctx.read(*n)));
         ctx.drive(0, self.output, out, self.delay);
+    }
+
+    fn follows_levels(&self) -> bool {
+        true
     }
 }
 
@@ -631,10 +642,8 @@ impl DigitalDevice for DFlipFlop {
             && ctx.read(rst) == Logic::High
         {
             self.prev_clk = ctx.read(self.clk);
-            if self.stored != Logic::Low {
-                self.stored = Logic::Low;
-                self.publish(ctx);
-            }
+            self.stored = Logic::Low;
+            self.publish(ctx);
             return;
         }
         // Checked after reset, so holding both puts the output low. A datasheet
@@ -646,10 +655,8 @@ impl DigitalDevice for DFlipFlop {
             && ctx.read(pre) == Logic::High
         {
             self.prev_clk = ctx.read(self.clk);
-            if self.stored != Logic::High {
-                self.stored = Logic::High;
-                self.publish(ctx);
-            }
+            self.stored = Logic::High;
+            self.publish(ctx);
             return;
         }
 
@@ -663,6 +670,10 @@ impl DigitalDevice for DFlipFlop {
                 self.publish(ctx);
             }
         }
+    }
+
+    fn follows_levels(&self) -> bool {
+        true
     }
 
     fn reset(&mut self) {
@@ -726,6 +737,10 @@ impl DigitalDevice for TriStateBuffer {
             _ => Logic::Unknown,
         };
         ctx.drive(0, self.output, out, self.delay);
+    }
+
+    fn follows_levels(&self) -> bool {
+        true
     }
 }
 
@@ -990,6 +1005,10 @@ impl DigitalDevice for Memory {
         }
     }
 
+    fn follows_levels(&self) -> bool {
+        true
+    }
+
     fn reset(&mut self) {
         self.cells.clone_from(&self.initial);
         self.write_was = Logic::Unknown;
@@ -1052,6 +1071,8 @@ pub struct DigitalDomain {
     dirty_mark: Vec<u64>,
     touched_mark: Vec<u64>,
     cycle: u64,
+    /// The latest instant each device has been evaluated at.
+    evaluated: Vec<f64>,
     /// The first instant a loop failed to settle, if one has.
     unsettled: Option<Unsettled>,
     /// Every change of level since the log was last taken, in the order they
@@ -1189,6 +1210,7 @@ impl DigitalDomain {
         self.driver_base.push(base);
         self.devices.push(device);
         self.touched_mark.push(0);
+        self.evaluated.push(0.0);
         index
     }
 
@@ -1585,6 +1607,17 @@ impl DigitalDomain {
                     effort: 0,
                 };
                 device.evaluate(&mut ctx);
+                // A level read from an analog node is only known once the step
+                // holding it is solved, so it can arrive for an instant this
+                // device is already past. What it drove then was worked out
+                // without that level and may still be queued behind what it
+                // drives now: it says its piece again, after it.
+                let latest = self.evaluated[index];
+                if instant < latest && device.follows_levels() {
+                    ctx.now = latest;
+                    device.evaluate(&mut ctx);
+                }
+                self.evaluated[index] = latest.max(instant);
                 events += ctx.effort;
                 self.devices[index] = device;
             }
@@ -1628,6 +1661,7 @@ impl DigitalDomain {
 
     pub fn reset(&mut self) {
         self.queue.clear();
+        self.evaluated.fill(0.0);
         self.driver_values.fill(Logic::HighZ);
         for (i, n) in self.nets.iter_mut().enumerate() {
             n.resolved = Logic::HighZ;

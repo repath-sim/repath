@@ -1,6 +1,8 @@
 // The chips' peripheral registers and their bits, as avr-libc's device headers
-// name them (iom328p.h and iomxx0_1.h, avr-gcc 7.3.0), and the boards' pins as
-// the Arduino core maps them (variants/standard and variants/mega).
+// name them (iom328p.h, iomxx0_1.h and iotnx5.h, avr-gcc 7.3.0), and the boards'
+// pins as the Arduino core maps them (variants/standard and variants/mega).
+
+import type { Model } from './chips';
 
 export interface Register {
 	name: string;
@@ -258,6 +260,55 @@ UBRR3 134w
 UDR3 136
 `;
 
+const ATTINY85 = `
+ADCSRB 23 BIN,ACME,IPR,,,ADTS2,ADTS1,ADTS0
+ADC 24w
+ADCSRA 26 ADEN,ADSC,ADATE,ADIF,ADIE,ADPS2,ADPS1,ADPS0
+ADMUX 27 REFS1,REFS0,ADLAR,REFS2,MUX3,MUX2,MUX1,MUX0
+ACSR 28 ACD,ACBG,ACO,ACI,ACIE,,ACIS1,ACIS0
+USICR 2d USISIE,USIOIE,USIWM1,USIWM0,USICS1,USICS0,USICLK,USITC
+USISR 2e USISIF,USIOIF,USIPF,USIDC,USICNT3,USICNT2,USICNT1,USICNT0
+USIDR 2f
+USIBR 30
+GPIOR0 31
+GPIOR1 32
+GPIOR2 33
+DIDR0 34 ,,ADC0D,ADC2D,ADC3D,ADC1D,AIN1D,AIN0D
+PCMSK 35 ,,PCINT5,PCINT4,PCINT3,PCINT2,PCINT1,PCINT0
+PINB 36 543210
+DDRB 37 543210
+PORTB 38 543210
+EECR 3c ,,EEPM1,EEPM0,EERIE,EEMPE,EEPE,EERE
+EEDR 3d
+EEAR 3ew
+PRR 40 ,,,,PRTIM1,PRTIM0,PRUSI,PRADC
+WDTCR 41 WDIF,WDIE,WDP3,WDCE,WDE,WDP2,WDP1,WDP0
+DTPS1 43 ,,,,,,DTPS11,DTPS10
+DT1B 44 DT1BH3,DT1BH2,DT1BH1,DT1BH0,DT1BL3,DT1BL2,DT1BL1,DT1BL0
+DT1A 45 DT1AH3,DT1AH2,DT1AH1,DT1AH0,DT1AL3,DT1AL2,DT1AL1,DT1AL0
+CLKPR 46 CLKPCE,,,,CLKPS3,CLKPS2,CLKPS1,CLKPS0
+PLLCSR 47 LSM,,,,,PCKE,PLLE,PLOCK
+OCR0B 48
+OCR0A 49
+TCCR0A 4a COM0A1,COM0A0,COM0B1,COM0B0,,,WGM01,WGM00
+OCR1B 4b
+GTCCR 4c TSM,PWM1B,COM1B1,COM1B0,FOC1B,FOC1A,PSR1,PSR0
+OCR1C 4d
+OCR1A 4e
+TCNT1 4f
+TCCR1 50 CTC1,PWM1A,COM1A1,COM1A0,CS13,CS12,CS11,CS10
+OSCCAL 51
+TCNT0 52
+TCCR0B 53 FOC0A,FOC0B,,,WGM02,CS02,CS01,CS00
+MCUSR 54 ,,,,WDRF,BORF,EXTRF,PORF
+MCUCR 55 BODS,PUD,SE,SM1,SM0,BODSE,ISC01,ISC00
+SPMCSR 57 ,,RSIG,CTPB,RFLB,PGWRT,PGERS,SPMEN
+TIFR 58 ,OCF1A,OCF1B,OCF0A,OCF0B,TOV1,TOV0,
+TIMSK 59 ,OCIE1A,OCIE1B,OCIE0A,OCIE0B,TOIE1,TOIE0,
+GIFR 5a ,INTF0,PCIF,,,,,
+GIMSK 5b ,INT0,PCIE,,,,,
+`;
+
 function read(table: string): Register[] {
 	return table
 		.trim()
@@ -277,8 +328,12 @@ function read(table: string): Register[] {
 
 const read328 = read(ATMEGA328P);
 let read2560: Register[] | null = null;
+let read85: Register[] | null = null;
 
 export const registers = (mega: boolean): Register[] => (mega ? (read2560 ??= read(ATMEGA2560)) : read328);
+
+export const registersOf = (model: Model): Register[] =>
+	model === 'attiny85' ? (read85 ??= read(ATTINY85)) : registers(model === 'atmega2560');
 
 /** The peripheral a register belongs to, for the list to be in parts. */
 export function group(name: string): string {
@@ -291,7 +346,10 @@ export function group(name: string): string {
 	if (name.startsWith('SP') && name !== 'SPL' && name !== 'SPH' && name !== 'SPMCSR') return 'SPI';
 	if (name.startsWith('TW')) return 'I2C';
 	if (name.startsWith('EE')) return 'EEPROM';
-	if (/^(EICR|EIMSK|EIFR|PCICR|PCIFR|PCMSK)/.test(name)) return 'Interrupts';
+	// An ATtiny85's flags and masks are one register for both timers.
+	if (/^(EICR|EIMSK|EIFR|PCICR|PCIFR|PCMSK|GIMSK|GIFR|TIMSK$|TIFR$)/.test(name)) return 'Interrupts';
+	if (name.startsWith('USI')) return 'USI';
+	if (/^(DT1|DTPS1)/.test(name)) return 'Timer 1';
 	return 'System';
 }
 
@@ -315,4 +373,11 @@ export function pins(mega: boolean): Pin[] {
 		address: all.find((r) => r.name === `PIN${at[0]}`)!.address,
 		bit: Number(at[1])
 	}));
+}
+
+/** A chip's pins as its panel names them: a board's, or the port bits of an ATtiny85 that are not its reset. */
+export function pinsOf(model: Model): Pin[] {
+	if (model !== 'attiny85') return pins(model === 'atmega2560');
+	const { address } = registersOf(model).find((r) => r.name === 'PINB')!;
+	return Array.from({ length: 5 }, (_, bit) => ({ name: `PB${bit}`, address, bit }));
 }
