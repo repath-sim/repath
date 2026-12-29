@@ -7,6 +7,8 @@
  * on and taken to the spectrum.
  */
 
+import { mapProbePins } from './schematic/nets';
+
 export type MathOp = 'add' | 'sub' | 'mul';
 
 export const MATH_OPS: readonly MathOp[] = ['add', 'sub', 'mul'];
@@ -58,6 +60,37 @@ export function readMath(raw: unknown): MathChannel[] {
 		if (!out.some((other) => mathKey(other) === mathKey(channel))) out.push(channel);
 	}
 	return out;
+}
+
+/**
+ * A scope's key with each pin it names changed: a probe's, or a math channel's,
+ * which holds those of its two sources.
+ */
+function remapKey(key: string, change: (instanceId: string, pinName: string) => string): string {
+	if (!key.startsWith('math:')) return mapProbePins(key, change)!;
+	const [head, b] = key.split('\n');
+	const op = head.slice('math:'.length, head.indexOf(':', 'math:'.length)) as MathOp;
+	const a = head.slice(`math:${op}:`.length);
+	return mathKey({ a: remapKey(a, change), op, b: remapKey(b, change) });
+}
+
+/**
+ * Point the math channels and the XY display at instances that have been given
+ * other names, as `remapProbes` does the probes. `change` gives back the handle
+ * of a pin it cannot follow as it is.
+ */
+export function remapScope<S extends { math?: MathChannel[]; xy?: XyPair }>(
+	settings: S,
+	change: (instanceId: string, pinName: string) => string
+): S {
+	// Read first: what a file holds is anyone's.
+	const [math, xy] = [readMath(settings.math), readXy(settings.xy)];
+	const to = (key: string) => remapKey(key, change);
+	return {
+		...settings,
+		...(math.length > 0 ? { math: math.map(({ a, op, b }) => ({ a: to(a), op, b: to(b) })) } : {}),
+		...(xy ? { xy: { x: to(xy.x), y: to(xy.y) } } : {})
+	};
 }
 
 /** The two traces the XY display plots against each other. */

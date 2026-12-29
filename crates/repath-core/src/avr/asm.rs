@@ -56,6 +56,9 @@ pub fn eor(d: u16, r: u16) -> u16 {
 pub fn mul_(d: u16, r: u16) -> u16 {
     rr(0x9C00, d, r)
 }
+pub fn andi(d: u16, k: u8) -> u16 {
+    imm(0x7000, d, k)
+}
 pub fn ldi(d: u16, k: u8) -> u16 {
     imm(0xE000, d, k)
 }

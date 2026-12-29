@@ -14,6 +14,7 @@
  */
 
 import type { BusLog, BusRequest } from './schematic/adapter';
+import type { LoosePins } from './schematic/loose-pins';
 import { Capture, DECODED_DEPTH } from './capture';
 import {
 	EngineError,
@@ -347,6 +348,11 @@ export class Acquisition {
 	/** What a microcontroller has sent from its `from`-th byte on, and whether it stopped. */
 	mcuState(name: string, from: number): McuState | null {
 		return this.run.mcuState(name, from);
+	}
+
+	/** The pins nothing in a microcontroller holds, taking the reads of them. */
+	loosePins(name: string): LoosePins | null {
+		return this.run.loosePins(name);
 	}
 
 	/** A microcontroller's registers and memory right now. */

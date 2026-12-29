@@ -7,6 +7,7 @@
  */
 
 import type { BusLog, BusRequest } from './schematic/adapter';
+import type { LoosePins } from './schematic/loose-pins';
 import { later } from './i18n';
 import init, {
 	Simulation,
@@ -562,6 +563,16 @@ export class LiveRun {
 				state.fault === null ? null : { message: state.fault, time: state.fault_time ?? 0 },
 			listening: state.listening
 		};
+	}
+
+	/**
+	 * Which of a microcontroller's pins only its circuit holds, and which of
+	 * those the program has read since last asked; null when there is no AVR by
+	 * that name.
+	 */
+	loosePins(name: string): LoosePins | null {
+		if (this.freed) return null;
+		return JSON.parse(this.simulation.takeLoosePins(name)) as LoosePins | null;
 	}
 
 	/**

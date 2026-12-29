@@ -9,6 +9,7 @@
 | Adafruit Unified Sensor | 1.2.0, unmodified; without its examples | Apache-2.0, in `LICENSE.txt` beside it | https://github.com/adafruit/Adafruit_Sensor, commit 4c9ff123f3e11636b0dce56b35ed7096da159b30 |
 | DHT sensor library | 1.4.7, unmodified; without its examples | MIT, in `license.txt` beside it | https://github.com/adafruit/DHT-sensor-library, commit f7d625462e6033f373e51f8c67f88fc429535b47 |
 | DallasTemperature | 3.9.0, unmodified; without its examples. From 4.0 it says MIT, but its sources do not | LGPL-2.1-or-later, in `COPYING` beside it | https://github.com/milesburton/Arduino-Temperature-Control-Library, commit 964939db38a85a9653ea15b286be875f7233aac8 |
+| IRremote | 4.7.1, unmodified; `src/` without the template for a new protocol | MIT, in `LICENSE` beside it | https://github.com/Arduino-IRremote/Arduino-IRremote, commit 498dc591b255d8ba2e239c875804bdab2ab0fe91 |
 | Keypad | repath's own | MIT | https://github.com/repath-sim/repath |
 | LiquidCrystal | repath's own | MIT | https://github.com/repath-sim/repath |
 | LiquidCrystal_I2C | repath's own | MIT | https://github.com/repath-sim/repath |

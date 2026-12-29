@@ -25,6 +25,23 @@ first opened. One that does not come now says so and offers to try again, with n
 reload; so does the scope of an embed.
 ([#375](https://github.com/repath-sim/repath/pull/375))
 
+### 29 December 2026 — A link and a file open with their math traces
+
+A share link and a saved file lost the math channels and the XY display on the
+way: they name the signals by part, and a part gets a new name each time it is
+opened. Both now open as they were left. A link made before this still opens,
+without them.
+([#373](https://github.com/repath-sim/repath/pull/373))
+
+### 29 December 2026 — The pattern generator and the curve tracer have their screens on a breadboard
+
+On a breadboard their cases said only PATTERN and TRACER. Both now have the
+screen of the symbol, in 3D and flat: the steps, the rate and the mode of the
+pattern, and the curves with their scales. It is there with no run too, and
+follows the settings. The curve tracer's case is as wide as the other, to make
+room for it, and the name of an adapter is clear of its USB socket.
+([#374](https://github.com/repath-sim/repath/pull/374))
+
 ### 29 December 2026 — The 3D board on a phone
 
 **The 3D board no longer flashes.** When the view changed size, one frame was
@@ -38,6 +55,61 @@ could stand inside an LED or across a jumper. It now stands to the left or the
 right, further up, or in front of the wires, where it touches nothing and its
 name can be read: ten probes on ten pins side by side too.
 ([#368](https://github.com/repath-sim/repath/pull/368))
+
+### 29 December 2026 — A decoder leaves the run as it is
+
+To choose UART on a stopped run no longer throws the run away: where the pin has
+nothing on it, the run did not record it, and the decoder says so and reads it
+in the next one. To close the decoder during a run no longer cuts the lines it
+had read down to their last edges. On a phone, the note that an I²C bus is not
+drawn has a line of its own over the plot and hides no trace.
+([#366](https://github.com/repath-sim/repath/pull/366))
+
+### 29 December 2026 — A first board runs at real time
+
+**Put a board on an empty sheet and it can be seen to blink.** The window of the
+run was 5 ms, which plays 800 times slower than a clock, so an Uno or a Pico
+looked dead. The first board or microcontroller of a drawing now gets the 4 s
+window of the examples, unless you have chosen one, and one undo takes both
+back. A breadboard made of a board on its own has no jumper to an empty rail,
+which the board check then complained of.
+([#367](https://github.com/repath-sim/repath/pull/367))
+
+### 29 December 2026 — The page shows before the app
+
+Until the app loads, the page shows its bars and panels where they will be, in
+place of a blank screen. On a slow phone line that is after less than a second.
+If the app does not load, the page says so and offers to reload, and if nothing
+arrives for 30 seconds it says that it is still loading. With 3D chosen before,
+the 3D board is fetched ahead, so it opens sooner; not on a connection that asks
+to save data.
+([#369](https://github.com/repath-sim/repath/pull/369))
+
+### 29 December 2026 — A pin that nothing holds is said, when the program reads it
+
+A push button from D2 to 5 V with no pull-down reads whatever it reads on a real
+board. A run of an Uno, Nano, Mega or ATtiny85 now says so, names the pin and
+the button, and says which way to pull. The drawing and the scope show the node
+as floating instead of a voltage. ([#370](https://github.com/repath-sim/repath/pull/370))
+
+### 29 December 2026 — Math traces say what they do not know
+
+In a CSV file, a math trace or a current that comes from an I²C line is empty
+over the transfers that a long window does not draw, as the voltages are.
+([#371](https://github.com/repath-sim/repath/pull/371))
+
+### 29 December 2026 — IRremote sketches
+
+A sketch with `#include <IRremote.hpp>` now compiles: it is IRremote 4.7.1,
+the library the infrared tutorials of the kits use. With an infrared receiver
+and remote on the drawing, `IrReceiver` reads each key, and that a key is held,
+on the Uno, the Nano and the Mega. What a sketch sends with `IrSender` flashes
+its LED, but no receiver hears it.
+
+A drawing with a breadboard supply (MB102) and no ground symbol now runs:
+its minus is the 0 V, as an Arduino's GND is. It no longer says that there is
+no supply.
+([#372](https://github.com/repath-sim/repath/pull/372))
 
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
@@ -85,9 +157,12 @@ built, and press Run: its pins drive and read the circuit, with their pulls, the
 ADC, PWM, both UARTs, SPI and I²C, and UART0 is in the serial monitor. Its pins
 are 3.3 V, and the editor says so before a run when the drawing puts 5 V on one,
 which on the bench damages the chip. USB, the second core, PIO and DMA are not
-simulated yet. The engine for it is a second one, which only a circuit with a
+simulated yet: a program that starts USB runs on, with no computer on the port,
+and the panel says so. **Raspberry Pi Pico: blink** in the examples tries the
+part with no toolchain. The engine for it is a second one, which only a circuit with a
 Pico downloads.
-([#355](https://github.com/repath-sim/repath/pull/355))
+([#355](https://github.com/repath-sim/repath/pull/355),
+[#367](https://github.com/repath-sim/repath/pull/367))
 
 ### 29 December 2026 — Net labels clear of one another
 

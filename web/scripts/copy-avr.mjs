@@ -282,7 +282,7 @@ async function main() {
 			// OneWire keeps headers of its own in a folder inside it.
 			const files = readdirSync(dir, { recursive: true })
 				.map((f) => f.replaceAll('\\', '/'))
-				.filter((f) => /\.(h|cpp|c)$/.test(f))
+				.filter((f) => /\.(h|hpp|cpp|c)$/.test(f))
 				.sort();
 			if (files.length === 0) continue;
 			libraryNames.push(name);
