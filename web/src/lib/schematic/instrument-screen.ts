@@ -9,6 +9,10 @@ import { tr } from '$lib/i18n';
 import { formatWithUnit } from '$lib/units';
 import { onRange, supplyText, type InstrumentReading, type MeterReading, type SupplyReading } from '../meter';
 import {
+	COUNTER_KIND,
+	COUNTER_SCREEN,
+	WATTMETER_KIND,
+	WATTMETER_SCREEN,
 	GENERATOR_KIND,
 	GENERATOR_SCREEN,
 	GENERATOR_WAVES,
@@ -24,6 +28,7 @@ import {
 	type GeneratorWave
 } from './instruments';
 import type { Instance } from './model';
+import { screenOf } from './part-code';
 import { onScreen } from './screen';
 
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -211,6 +216,12 @@ export function drawInstrumentScreen(painter: Painter, instance: Instance, readi
 		onScreen(painter, instance, METER_SCREEN, angle, () => meterScreen(painter, instance, current));
 	}
 	else if (instance.kind === GENERATOR_KIND) onScreen(painter, instance, GENERATOR_SCREEN, angle, () => generatorScreen(painter, instance));
+	else if (instance.kind === COUNTER_KIND || instance.kind === WATTMETER_KIND) {
+		// Painted by the code that reads it, which comes with the part: dark until it has.
+		const rect = instance.kind === COUNTER_KIND ? COUNTER_SCREEN : WATTMETER_SCREEN;
+		const current = reading?.mode === 'readout' ? reading : null;
+		onScreen(painter, instance, rect, angle, () => screenOf(instance.kind)?.(painter, instance, current));
+	}
 	else if (instance.kind === SUPPLY_KIND) {
 		const current = reading?.mode === 'supply' ? reading : null;
 		onScreen(painter, instance, SUPPLY_SCREEN, angle, () => supplyScreen(painter, instance, current));

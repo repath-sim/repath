@@ -32,6 +32,7 @@ import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
 import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading } from './meter';
 import { drivesSweep, INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
+import { fetchParts, partsLoaded } from './part-loader.svelte';
 import { liveChanges, type RetuneAt } from './retune';
 import { valueAt } from './measure';
 import { acTap, currentHandle, currentLabel, leadsOf, probeTerms, sumTerms, type Lead, type Term } from './current';
@@ -1397,6 +1398,7 @@ class AppState {
 
 	/** The breadboard compiled, with where each hole's net is; null with no board, or with a block open. */
 	compiledBreadboard = $derived.by((): CompiledBreadboard | null => {
+		partsLoaded();
 		if (!this.breadboard || this.depth > 0) return null;
 		familiesLoaded();
 		const kelvin = this.temperature + 273.15;
@@ -1426,10 +1428,13 @@ class AppState {
 
 	compiled = $derived.by(() => {
 		familiesLoaded();
-		return (
+		partsLoaded();
+		const compiled =
 			this.compiledBreadboard?.compiled ??
-			compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily, [], this.heard)
-		);
+			compileSchematic(this.schematic, this.temperature + 273.15, this.sample, this.logicFamily, [], this.heard);
+		// A part whose code is not in the page yet: fetch it, and compile again.
+		if (compiled.pending.length > 0) void fetchParts(compiled.pending);
+		return compiled;
 	});
 
 	/** The mistakes on the board that show without a run: shorts, floating legs, rails nothing powers. */
@@ -6478,7 +6483,7 @@ class AppState {
 			// The circuit is read after the engine is ready, not before: the first
 			// run waits for the engine to load, and an edit made meanwhile would
 			// otherwise be left out of the run that follows it.
-			await Promise.all([ensureEngine(), loadFamilies()]);
+			await Promise.all([ensureEngine(), loadFamilies(), fetchParts(this.compiled.pending)]);
 			const compiled = this.compiled;
 			if (!compiled.netlist) throw new Error(sentences(compiled.errors));
 			if (this.analysis === 'frequency') {
@@ -6545,6 +6550,7 @@ class AppState {
 					rate: () => this.playbackRate,
 					watched: () => this.watchedSignals(),
 					decoded: () => this.decodedSignals(),
+					counted: () => this.compiled.readouts.flatMap((readout) => readout.nets),
 					passes: () => this.debugger?.passes() ?? false
 				});
 				this.acquiring = acquiring;
@@ -6554,6 +6560,8 @@ class AppState {
 				this.retunes = [];
 				this.liveNetlist = compiled.netlist;
 				this.capture.average(compiled.meters, compiled.supplies);
+				const names = acquiring.capture;
+				this.capture.tallies = new Map(compiled.readouts.map((readout) => [readout.name, readout.start(names)]));
 				this.dials = dialled([], 0, [...compiled.meters, ...compiled.supplies]);
 				this.mcuNames = devicesOfType(compiled.netlist, 'mcu');
 				this.busNames = devicesOfType(compiled.netlist, 'bus_adapter');
@@ -6834,7 +6842,8 @@ class AppState {
 	readMeters(now = false): void {
 		const { meters, supplies } = this.compiled;
 		const run = this.result;
-		if (meters.length + supplies.length === 0 || !run) return;
+		const { readouts } = this.compiled;
+		if (meters.length + supplies.length + readouts.length === 0 || !run) return;
 		const wall = performance.now();
 		if (!now && wall - this.metersReadAt < 1000 / METER_RATE) return;
 		this.metersReadAt = wall;
@@ -6846,7 +6855,7 @@ class AppState {
 			const since = dialSince(this.dials, meter, time);
 			if (since === null) continue;
 			const before = this.meterReadings.get(meter.name);
-			const last = before?.mode === 'supply' ? null : before;
+			const last = before && 'beep' in before ? before : null;
 			const reading = readMeter(meter, run, since, time, last, this.capture?.meterHistory);
 			if (reading) readings.set(meter.name, reading);
 		}
@@ -6855,6 +6864,11 @@ class AppState {
 			if (since === null) continue;
 			const reading = readSupply(supply, run, since, time, this.capture?.meterHistory);
 			if (reading) readings.set(supply.name, reading);
+		}
+		for (const readout of readouts) {
+			const tally = this.capture?.tallies.get(readout.name);
+			const shown = tally && readout.show(tally, time);
+			if (shown) readings.set(readout.name, shown);
 		}
 		this.meterReadings = readings;
 	}

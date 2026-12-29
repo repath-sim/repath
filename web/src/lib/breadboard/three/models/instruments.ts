@@ -119,7 +119,7 @@ function jack(name: string, x: number, z: number, top: number, colour: string, d
 
 /** The face of a case, with its print: inside the frame round it, a little lower than that. */
 function front(kind: string, outline: readonly Vec2[], from: number, to: number, holes?: Vec2[][]): Piece {
-	const whole = boundsOf(kind === METER_KIND ? METER_HOLSTER : kind === GENERATOR_KIND ? GENERATOR_CASE : SUPPLY_CASE);
+	const whole = boundsOf(moduleOf(kind)!.bench?.case ?? (kind === METER_KIND ? METER_HOLSTER : kind === GENERATOR_KIND ? GENERATOR_CASE : SUPPLY_CASE));
 	const [left, top, right, bottom] = boundsOf(outline);
 	const [w, h] = [whole[2] - whole[0], whole[3] - whole[1]];
 	const made = raised(outline, from, to, moduleOf(kind)!.colour, { holes, material: 'print' });
@@ -221,6 +221,29 @@ export function supply(channels: 1 | 2): Standing[] {
 				round([[r, 0], [r, 1.5 * MM], [r - 1 * MM, 2.2 * MM], [r - 1.3 * MM, KNOB_TOP - 1 * MM], [r - 2.2 * MM, KNOB_TOP], [0, KNOB_TOP]], [x, face, y], KNOB, { sides: 32 })
 			])
 		),
+		...Object.keys(module.pins).map((name, i) => {
+			const { x, y, r, colour } = module.posts![i];
+			return jack(`post-${name}`, x, y, mouth, colour, mouth - face, r + COVER);
+		})
+	];
+}
+
+/** A counter or a wattmeter: a case as the supply's, its glass over its posts and nothing to turn. */
+export function bench(kind: string, glass: Parameters<typeof onFace>[1]): Standing[] {
+	const module = moduleOf(kind)!;
+	const outlines = module.bench!;
+	const face = over(module.casing!.face);
+	const mouth = over(module.casing!.sockets);
+	const [left, back, right, near] = boundsOf(outlines.case);
+	const foot = over(2.5 * MM);
+	const feet = [left + 40, right - 104].flatMap((x) => [back + 40, near - 104].map((z) => slab(x, z, 64, 64, over(0), foot, BLACK, 0.4 * MM)));
+	return [
+		standing('case', [left, back, right, near], over(0), face, [
+			raised(outlines.case, foot, over(30 * MM), SUPPLY_SHELL, { holes: [[...outlines.front]], bevel: 2 * MM }),
+			front(kind, outlines.front, over(16 * MM), face, module.posts!.map(({ x, y }) => ringOf(x, y, JACK.radius - 0.1 * MM))),
+			...feet
+		]),
+		...display(module, glass, outlines.bezel, face, '#08140f'),
 		...Object.keys(module.pins).map((name, i) => {
 			const { x, y, r, colour } = module.posts![i];
 			return jack(`post-${name}`, x, y, mouth, colour, mouth - face, r + COVER);

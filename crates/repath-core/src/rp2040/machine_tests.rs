@@ -10,12 +10,12 @@ const fn handler(number: u32) -> u32 {
     FLASH_BASE + 0x1000 + number * 0x40
 }
 
-const SIO: u32 = 0xD000_0000;
+pub(super) const SIO: u32 = 0xD000_0000;
 const GPIO_IN: u32 = SIO + 0x004;
 const GPIO_OUT_SET: u32 = SIO + 0x014;
 const GPIO_OUT_XOR: u32 = SIO + 0x01C;
 const GPIO_OE_SET: u32 = SIO + 0x024;
-const IO_BANK0: u32 = 0x4001_4000;
+pub(super) const IO_BANK0: u32 = 0x4001_4000;
 const PADS_BANK0: u32 = 0x4001_C000;
 const SYST_CSR: u32 = 0xE000_E010;
 const SYST_RVR: u32 = 0xE000_E014;
@@ -27,7 +27,7 @@ const NVIC_ICPR: u32 = 0xE000_E280;
 const SCR: u32 = 0xE000_ED10;
 
 /// A machine at the reset of a flash holding `program` and `handlers`.
-fn boot(program: &[u16], handlers: &[(u32, &[u16])]) -> Machine {
+pub(super) fn boot(program: &[u16], handlers: &[(u32, &[u16])]) -> Machine {
     let mut image = vec![0u8; 0x2000];
     let mut word = |at: usize, value: u32| image[at..at + 4].copy_from_slice(&value.to_le_bytes());
     word(0x100, SRAM_BASE + SRAM_SIZE);
@@ -48,21 +48,21 @@ fn boot(program: &[u16], handlers: &[(u32, &[u16])]) -> Machine {
     Machine::new(image.into())
 }
 
-fn write(machine: &mut Machine, address: u32, value: u32) {
+pub(super) fn write(machine: &mut Machine, address: u32, value: u32) {
     machine.chip.write32(address, value).expect("a register");
 }
 
-fn read(machine: &mut Machine, address: u32) -> u32 {
+pub(super) fn read(machine: &mut Machine, address: u32) -> u32 {
     machine.chip.read32(address).expect("a register")
 }
 
 /// Give pin `pin` to the SIO, as an output.
-fn output(machine: &mut Machine, pin: u32) {
+pub(super) fn output(machine: &mut Machine, pin: u32) {
     write(machine, IO_BANK0 + pin * 8 + 4, 5);
     write(machine, GPIO_OE_SET, 1 << pin);
 }
 
-fn set(machine: &mut Machine, registers: &[(usize, u32)]) {
+pub(super) fn set(machine: &mut Machine, registers: &[(usize, u32)]) {
     for &(index, value) in registers {
         machine.cpu.set_register(index, value);
     }

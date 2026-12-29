@@ -14,6 +14,7 @@
  * about.
  */
 
+import type { Tally } from './schematic/readout';
 import { sumTerms, type Term } from './current';
 import type { Burst, Chunk, DigitalTransition, LogicState, PartFailure, TransientRun } from './engine';
 import { MeterHistory, type MeterSpec, type SupplySpec } from './meter';
@@ -294,6 +295,9 @@ export class Capture {
 		return this.times.length;
 	}
 
+	/** The counters and wattmeters that are given every piece of the run. */
+	tallies: ReadonlyMap<string, Tally> = new Map();
+
 	/** Keep a history for these meters and supplies from the next samples on. */
 	average(meters: readonly MeterSpec[], supplies: readonly SupplySpec[] = []): void {
 		this.meterHistory =
@@ -303,6 +307,7 @@ export class Capture {
 	add(chunk: Chunk): void {
 		this.release();
 		this.meterHistory?.add(chunk.time, chunk.signalsByIndex, chunk.currents);
+		for (const tally of this.tallies.values()) tally.add(chunk);
 		if (this.window > 0) this.envelope.add(chunk.time, chunk.signalsByIndex, this.window);
 		if (this.window > 0 && this.tapped) {
 			const sums = this.sums(this.tapped.taps, chunk.currents, chunk.time.length);

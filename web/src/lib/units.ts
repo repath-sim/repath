@@ -333,8 +333,16 @@ export function parseQuantity(input: string, unit: string): number | null {
 	return scale === null ? null : settle(number * scale);
 }
 
-/** `parseQuantity`, and the units with no prefixes of their own: `5%`, `100 ppm/°C`, `90°`. */
+/** `1,000` is a thousand to one person and one to another. */
+export const thousandOrOne = (input: string): boolean => /,\d{3}(?!\d)/.test(input);
+
+/**
+ * A value in a file or from a program, where nobody sees what it was taken as:
+ * `parseQuantity`, and the units with no prefixes of their own, `5%`,
+ * `100 ppm/°C`, `90°`. Not `1,000`, which the inspector takes as one.
+ */
 export function parseWritten(input: string, unit: string): number | null {
+	if (thousandOrOne(input)) return null;
 	const direct = parseQuantity(input, unit);
 	if (direct !== null || unit === '') return direct;
 	const trimmed = input.trim();

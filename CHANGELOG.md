@@ -17,6 +17,22 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Two more modes that said nothing
+
+**An ATmega sketch that is an I²C slave, or clocks its USART, is now told.**
+`Wire.begin(address)` answered no master, and a USART set to synchronous or SPI
+mode sent asynchronous frames with no clock. Neither is simulated, and each now
+says so.
+([#294](https://github.com/repath-sim/repath/pull/294))
+
+### 29 December 2026 — A breadboard opens at once, and offline
+
+What draws a breadboard is now fetched while the page has nothing to do, so the
+first one opens at once, in a tab that has gone offline too. It is not fetched
+ahead when your browser asks to save data. If it does not come, the next time you
+open a board asks for it again; before, only a reload did.
+([#293](https://github.com/repath-sim/repath/pull/293))
+
 ### 29 December 2026 — Knobs stay on the schematic during a run
 
 A joystick, a rotary encoder and a DIP switch lost their knobs on the schematic
@@ -30,6 +46,22 @@ the board: a high on IN pulls it in, its LEDs show it, and a flyback diode is on
 the board already. The DIP switch has four positions or eight; set which are
 closed, or click one during a run.
 ([#282](https://github.com/repath-sim/repath/pull/282))
+
+### 29 December 2026 — Three clocks that ran wrong without a word
+
+**An ATmega sketch is now told when it asks for a part of the chip that is not
+simulated.** CLKPR set to divide the clock ran at full speed, Timer2 set to
+count a watch crystal (AS2) counted the CPU clock, and an input capture
+interrupt never ran; the ATmega328P and 2560 said nothing about any of them.
+([#292](https://github.com/repath-sim/repath/pull/292))
+
+### 29 December 2026 — “1,000” is not taken as one
+
+**The command line and the MCP server refuse a number such as `"1,000"`.** An
+agent that wrote it for a thousand ohms got one ohm, with nothing said. The
+answer names the field and says to write 1000 for a thousand or 1.000 for one.
+The inspector is as before: the value it took is on the screen.
+([#292](https://github.com/repath-sim/repath/pull/292))
 
 ### 29 December 2026 — 4k7 in a file is 4.7 kΩ
 
@@ -63,6 +95,19 @@ high, which is less than a CMOS input on 5 V needs.
 **A counter clocked at the very start counts.** A flip-flop could get a clock
 edge before its data had a level, and then stayed unknown.
 ([#286](https://github.com/repath-sim/repath/pull/286))
+
+### 28 December 2026 — A frequency counter and a wattmeter
+
+**Read a frequency or a period off a bench counter.** Put IN and GND across the
+signal. It counts whole periods for 0.1, 1 or 10 s and gives a digit more for
+each tenfold, up to eight. A signal under 15 mV RMS reads 0, as on a GW Instek
+GFC-8010H.
+
+**Measure what a load takes.** The wattmeter has V across the load and A in
+series with it, and shows watts, volts, amperes, power factor, VA and var, as a
+Yokogawa WT310E does: true RMS, over whole cycles. Both lie beside a
+breadboard too, and `simulate` reports what they show.
+([#289](https://github.com/repath-sim/repath/pull/289))
 
 ### 28 December 2026 — Two agents on one folder lose nothing
 

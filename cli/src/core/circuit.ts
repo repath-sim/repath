@@ -14,8 +14,11 @@ import { parseDocument, serializeDocument, toDocument, type CircuitSettings, typ
 import { openCircuit, readSettings, type OpenedCircuit, type RunSettings } from '$lib/open';
 import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
+import { thousandOrOne } from '$lib/units';
 import '$lib/schematic/every-board';
 import '$lib/schematic/chip-levels';
+// The counter's and the wattmeter's code, which the editor loads only for a drawing that has one.
+import '$lib/schematic/families/analyzers';
 import { chipOf, definitionFor, definitionOf, netNameOf, partChoice, presetOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
 import { placeSchematic } from '$lib/schematic/place';
@@ -30,6 +33,7 @@ import {
 	startingParams,
 	writeParam,
 	writeQuantity,
+	whichOne,
 	type Params
 } from './catalog';
 import { choices, refuse, Refusal, type Fault } from './faults';
@@ -147,7 +151,10 @@ export function readCircuit(text: string): Circuit {
 			// to see what the answer was worked out with.
 			...(compiled.unread ?? []).map(({ name, param, value }): Check => ({
 				level: 'error',
-				message: `${name}: ${param.key} is ${JSON.stringify(value)} in the file. It takes a number${param.unit ? ` in ${param.unit}` : ''}, such as ${param.default}. Set it again.`
+				message:
+					typeof value === 'string' && thousandOrOne(value)
+						? `${name}: ${param.key} in the file is ${whichOne(value)}`
+						: `${name}: ${param.key} is ${JSON.stringify(value)} in the file. It takes a number${param.unit ? ` in ${param.unit}` : ''}, such as ${param.default}. Set it again.`
 			})),
 			...compiled.errors.map((message): Check => ({
 				level: 'error',

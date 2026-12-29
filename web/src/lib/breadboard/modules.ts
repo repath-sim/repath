@@ -19,6 +19,12 @@ import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
 import {
 	GENERATOR_KIND,
 	GENERATOR_SCREEN,
+	COUNTER_KIND,
+	COUNTER_LEGS,
+	COUNTER_SCREEN,
+	WATTMETER_KIND,
+	WATTMETER_LEGS,
+	WATTMETER_SCREEN,
 	METER_KIND,
 	METER_LEGS,
 	METER_MODES,
@@ -72,6 +78,8 @@ export interface Module extends BoardShape {
 	 * header: how high over the table its printed face is, and the mouths of its jacks.
 	 */
 	casing?: { face: number; sockets: number };
+	/** Of a counter or a wattmeter: the outlines its case in 3D is raised from. */
+	bench?: { case: ReturnType<typeof roundRect>; front: ReturnType<typeof roundRect>; bezel: ReturnType<typeof roundRect> };
 	/** A dial that its settings turn: its middle, its grip as it is drawn pointing up, and how far it is turned, clockwise in degrees. */
 	dial?: { x: number; y: number; grip: string; turn: (params: Instance['params']) => number };
 	/** The same for each knob of an instrument with several. */
@@ -88,6 +96,11 @@ export interface Module extends BoardShape {
 	colour: string;
 	/** What is printed on it in 3D, where the white of silkscreen would not show. */
 	ink?: string;
+	/**
+	 * The names of its pins are turned a quarter in the flat view and nearly as large
+	 * as a pitch, to be read at the zoom a whole breadboard is seen at.
+	 */
+	turned?: boolean;
 	/** Pins in a screw terminal: no header is over these. */
 	bare?: readonly string[];
 	/** Where its print is on top of what stands on it, and how high that is over the circuit board. */
@@ -779,10 +792,60 @@ function supplyModule(channels: 1 | 2): Module {
 
 const TWO_CHANNELS = supplyModule(2);
 
+/**
+ * A counter or a wattmeter lying face up, in a case like the supply's: the
+ * glass across it, over a row of binding posts.
+ */
+const BENCH_SCALE = 10.5;
+function benchModule(title: string, screen: Rectangle, posts: ReadonlyArray<{ leg: string; x: number; colour: string; mark: string }>): Module {
+	const h = screen.h * BENCH_SCALE + 330;
+	const at = { x: -440, y: -Math.round(h / 2), w: 880, h: Math.round(h) };
+	const face = { x: 0, y: at.y + 90 - screen.y * BENCH_SCALE, scale: BENCH_SCALE };
+	const row = at.y + at.h - 100;
+	const placed = posts.map(({ x, colour }) => ({ x, y: row, r: SUPPLY_COLLAR, colour }));
+	const outline = roundRect(at, 30);
+	const front = roundRect(grown(at, -20), 14);
+	const bezel = roundRect(grown(onFace(face, screen), 12), 10);
+	return {
+		pins: Object.fromEntries(posts.map(({ leg, x }) => [leg, { x, y: row }])),
+		lead: 0,
+		faces: 'y',
+		silkscreen: Object.fromEntries(posts.map(({ leg, mark }) => [leg, mark])),
+		inset: 90,
+		printSize: 52,
+		body: { ...at, h: at.h + 4 },
+		lights: [],
+		face,
+		casing: { face: 28 * MM, sockets: 30.5 * MM },
+		posts: placed,
+		bench: { case: outline, front, bezel },
+		colour: '#dfe2e6',
+		ink: '#20242b',
+		art: {
+			strokes: [closed(outline), closed(front), closed(bezel), ...placed.flatMap(({ x, y, r }) => [r, JACK.well].map((radius) => circle(x, y, radius)))],
+			fills: [],
+			print: [{ x: 0, y: at.y + 50, text: title, size: 24 }]
+		}
+	};
+}
+
+const COUNTER_MODULE = benchModule(
+	'FREQUENCY COUNTER',
+	COUNTER_SCREEN,
+	COUNTER_LEGS.map((leg, i) => ({ leg, x: i === 0 ? -POST_APART : POST_APART, colour: i === 0 ? POST_INK.plus : POST_INK.minus, mark: ['IN', 'GND'][i] }))
+);
+const WATTMETER_MODULE = benchModule(
+	'POWER METER',
+	WATTMETER_SCREEN,
+	WATTMETER_LEGS.map((leg, i) => ({ leg, x: (i < 2 ? -250 : 250) + (i % 2 === 0 ? -POST_APART : POST_APART), colour: i % 2 === 0 ? POST_INK.plus : POST_INK.minus, mark: ['V+', 'V−', 'A+', 'A−'][i] }))
+);
+
 const MODULES: Readonly<Record<string, Module>> = {
 	[METER_KIND]: METER_MODULE,
 	[GENERATOR_KIND]: GENERATOR_MODULE,
 	[SUPPLY_KIND]: supplyModule(1),
+	[COUNTER_KIND]: COUNTER_MODULE,
+	[WATTMETER_KIND]: WATTMETER_MODULE,
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
 	[RELAY_MODULE_KIND]: relayModule(['VCC', 'GND', 'IN'], ['NO', 'COM', 'NC']),
