@@ -17,6 +17,11 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Part names are not cut
+
+The list of parts and the box that finds them show each name in full. A long one
+takes more lines, in place of "…".
+
 ### 29 December 2026 — A smaller first visit
 
 The kit modules, the sensor boards and the bench instruments now come when you
