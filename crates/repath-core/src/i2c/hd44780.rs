@@ -1,5 +1,5 @@
 //! The HD44780 dot-matrix LCD controller: the chip on the back of every 16×2
-//! character display.
+//! and 20×4 character display.
 //!
 //! It is driven through its pins — RS, R/W, E and the data bus — the way a
 //! backpack's port drives them, and does what the instruction table of the
@@ -9,8 +9,11 @@
 //! what the datasheet warns of; LiquidCrystal and its I2C cousins wait fixed
 //! times longer than these, so a sketch written against them never meets it.
 //!
-//! Its display is a 16×2 module: what is drawn is the 16 columns either line's
-//! window shows, with the display shift. On the glass, the bias of the 1-line
+//! What is drawn is the window the module's glass has on each line, with the
+//! display shift: 16 or 20 columns, on two lines or four. A four-line module
+//! is a two-line controller with each line folded: its third line carries on
+//! where the first ends, and its fourth where the second does (Vishay
+//! LCD-020M004B: DDRAM 0x00, 0x40, 0x14 and 0x54). On the glass, the bias of the 1-line
 //! mode the controller powers up in, applied to a module whose contrast is set
 //! for two lines, shows the first line's dots all dark and the second blank;
 //! that is drawn too, since it is how somebody knows a module was never
@@ -37,7 +40,7 @@ pub const POWER_ON_BUSY: f64 = 10e-3;
 /// figure is given for — 102 400 clocks — and so 379 ms at 270 kHz.
 pub const BLINK_INTERVAL: f64 = 102_400.0 / OSCILLATOR;
 
-/// Columns of the module's glass, and its lines.
+/// Columns of a 1602's glass, and its lines: the module unless another is asked for.
 pub const COLUMNS: usize = 16;
 pub const LINES: usize = 2;
 /// Characters of DDRAM each line has in 2-line mode, and in 1-line mode.
@@ -49,13 +52,15 @@ const ONE_LINE_LENGTH: u8 = 80;
 pub struct Screen {
     /// Each character position's dots, line by line, left to right: eight rows
     /// of five, the top row first and the leftmost dot as bit 4.
-    pub cells: [[u8; 8]; COLUMNS * LINES],
+    pub cells: Vec<[u8; 8]>,
+    pub columns: usize,
     /// The cell with the underline cursor in it.
     pub cursor: Option<usize>,
     /// The cell blinking, which alternates with all its dots dark every
     /// [`BLINK_INTERVAL`].
     pub blink: Option<usize>,
-    /// The first line's unlit dots show dark: the controller is in 1-line mode.
+    /// The unlit dots of the lines it drives, the first and on a four-line glass
+    /// the third, show dark: the controller is in 1-line mode.
     pub overdriven: bool,
 }
 
@@ -90,6 +95,9 @@ pub struct Hd44780 {
     ddram: [u8; 128],
     cgram: [u8; 64],
     busy_until: f64,
+    /// The glass it is soldered to.
+    columns: usize,
+    lines: usize,
     /// Instructions and data that arrived while it was busy and were lost.
     pub ignored: u32,
 }
@@ -125,8 +133,24 @@ impl Hd44780 {
             ddram: [b' '; 128],
             cgram: [0; 64],
             busy_until: POWER_ON_BUSY,
+            columns: COLUMNS,
+            lines: LINES,
             ignored: 0,
         }
+    }
+
+    /// The same controller behind a glass of `columns` by `lines`: two lines or four.
+    pub fn with_glass(mut self, columns: usize, lines: usize) -> Self {
+        self.columns = columns;
+        self.lines = lines;
+        self
+    }
+
+    /// The DDRAM address of the first character of `line` of the glass, and how
+    /// far into the controller's line it starts, before any shift.
+    fn line_start(&self, line: usize) -> (u8, u8) {
+        let base = if line % 2 == 1 { 0x40 } else { 0 };
+        (base, if line >= 2 { self.columns as u8 } else { 0 })
     }
 
     pub fn address_counter(&self) -> u8 {
@@ -326,10 +350,11 @@ impl Hd44780 {
         }
     }
 
-    /// What the 16×2 glass shows.
+    /// What the glass shows.
     pub fn screen(&self) -> Screen {
         let mut screen = Screen {
-            cells: [[0; 8]; COLUMNS * LINES],
+            cells: vec![[0; 8]; self.columns * self.lines],
+            columns: self.columns,
             cursor: None,
             blink: None,
             overdriven: !self.two_lines,
@@ -338,13 +363,15 @@ impl Hd44780 {
             return screen;
         }
         let n = self.line_length();
-        // In 1-line mode the second line's commons are not driven at all.
-        let lines = if self.two_lines { LINES } else { 1 };
-        for line in 0..lines {
-            for column in 0..COLUMNS {
-                let offset = (self.shift + column as u8) % n;
-                let address = if line == 0 { offset } else { 0x40 + offset };
-                let cell = line * COLUMNS + column;
+        for line in 0..self.lines {
+            // In 1-line mode the second line's commons are not driven at all.
+            if !self.two_lines && line % 2 == 1 {
+                continue;
+            }
+            let (base, start) = self.line_start(line);
+            for column in 0..self.columns {
+                let address = base + (self.shift + start + column as u8) % n;
+                let cell = line * self.columns + column;
                 screen.cells[cell] = self.glyph(self.ddram(address));
                 if !self.in_cgram && self.address == address {
                     if self.cursor_on {
@@ -363,20 +390,21 @@ impl Hd44780 {
     /// reading a run without drawing it. Codes 0x20–0x7D are their ASCII
     /// selves but for 0x5C, which the ROM has as a yen sign; anything else,
     /// custom characters included, is a `?`. Blank while the display is off.
-    pub fn text(&self) -> [String; LINES] {
-        let line = |base: u8| -> String {
+    pub fn text(&self) -> Vec<String> {
+        let line = |row: usize| -> String {
+            let (base, start) = self.line_start(row);
             if !self.display_on || (base != 0 && !self.two_lines) {
-                return " ".repeat(COLUMNS);
+                return " ".repeat(self.columns);
             }
             let n = self.line_length();
-            (0..COLUMNS as u8)
+            (0..self.columns as u8)
                 .map(|c| {
-                    let code = self.ddram(base + (self.shift + c) % n);
+                    let code = self.ddram(base + (self.shift + start + c) % n);
                     if (0x20..=0x7D).contains(&code) && code != 0x5C { code as char } else { '?' }
                 })
                 .collect()
         };
-        [line(0), line(0x40)]
+        (0..self.lines).map(line).collect()
     }
 }
 
@@ -562,6 +590,29 @@ mod tests {
         let screen = bus.lcd.screen();
         assert_eq!(screen.cells[0], heart);
         assert_eq!(screen.cells[1], heart);
+    }
+
+    #[test]
+    fn a_four_line_glass_folds_each_of_the_two_lines() {
+        let mut bus = Bus::new();
+        bus.lcd = Hd44780::new().with_glass(20, 4);
+        bus.init();
+        // The address of each line's first character, from the module's data sheet.
+        for (address, text) in [(0x00, "one"), (0x40, "two"), (0x14, "three"), (0x54, "four")] {
+            bus.send(false, 0x80 | address, 50e-6);
+            bus.print(text);
+        }
+        let padded = |text: &str| format!("{text:<20}");
+        assert_eq!(bus.lcd.text(), ["one", "two", "three", "four"].map(padded));
+        assert_eq!(bus.lcd.screen().cells.len(), 80);
+        // Twenty characters run off the first line into the third, not the second.
+        bus.send(false, 0x01, 2e-3);
+        bus.print("abcdefghijklmnopqrstuv");
+        assert_eq!(bus.lcd.text()[2].trim_end(), "uv");
+        assert_eq!(bus.lcd.text()[1].trim_end(), "");
+        // The cursor after them is on the third line.
+        bus.send(false, 0x0E, 50e-6);
+        assert_eq!(bus.lcd.screen().cursor, Some(2 * 20 + 2));
     }
 
     #[test]
