@@ -5,7 +5,7 @@
 
 import { ledModelAt, ledRating } from '../led';
 import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement } from '../led-matrix';
-import { changeover, type Netlisting } from '../netlist';
+import { changeover, lone, type Netlisting } from '../netlist';
 import { registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
 
@@ -45,9 +45,12 @@ function relayModule(part: Netlisting): void {
 	);
 }
 
-function ledMatrix({ instance, name, components, analogOf }: Netlisting): void {
+function ledMatrix({ instance, name, components, analogOf, connectivity }: Netlisting): void {
 	const model = ledModelAt(LEDMATRIX_VF, ledRating(instance));
-	for (const { key, row, column } of MATRIX_LEDS)
+	// No current can go through an LED of a line that nothing else is on, and
+	// nodes held by diodes alone stop the run when one of them burns.
+	const open = (pin: string) => lone(connectivity, instance, pin);
+	for (const { key, row, column } of MATRIX_LEDS.filter((led) => !open(led.row) && !open(led.column)))
 		components.push({ type: 'diode', name: matrixElement(name, key), anode: analogOf(instance, column), cathode: analogOf(instance, row), model });
 }
 

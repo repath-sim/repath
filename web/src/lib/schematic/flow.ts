@@ -133,13 +133,10 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		['NC', 1, ':nc']
 	],
 	// Each LED is a path of its own, from its column to its row.
-	[LEDMATRIX_KIND]: MATRIX_LEDS.flatMap(({ key, row, column }) => {
-		const element = key === '11' ? undefined : `:${key}`;
-		return [
-			[column, -1, element],
-			[row, 1, element]
-		] as Array<[pin: string, sign: number, series?: string]>;
-	}),
+	[LEDMATRIX_KIND]: MATRIX_LEDS.flatMap(({ key, row, column }) => [
+		[column, -1, `:${key}`],
+		[row, 1, `:${key}`]
+	] as Array<[pin: string, sign: number, series?: string]>),
 	battery: [['plus', -1], ['minus', 1]],
 	bargraph: BARS.flatMap((bar, index) => {
 		const element = index === 0 ? undefined : `:${bar}`;

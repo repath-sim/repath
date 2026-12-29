@@ -81,7 +81,7 @@ import {
 } from './ds18b20';
 import { DIP_KIND } from './dip-switch';
 import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
-import { ELECTROLYTIC_KIND, FAULT_CURRENT, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
+import { ELECTROLYTIC_KIND, FAULT_CURRENT, FAULT_HEATING, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { LEDMATRIX_KIND } from './led-matrix';
@@ -2011,8 +2011,8 @@ function compileFresh(
 						capacitance: drawn(instance, 'capacitance', num(instance, 'capacitance', 100e-6), seed),
 						...(initial !== 0 ? { initial_voltage: initial } : {})
 					},
-					{ type: 'diode', name: `${name}:reverse`, anode: minus, cathode: plus, model: ledModelAt(REVERSE_VOLTS, FAULT_CURRENT) },
-					{ type: 'diode', name: `${name}:surge`, anode: plus, cathode: surge, model: ledModelAt(SURGE_DROP, FAULT_CURRENT) },
+					{ type: 'diode', name: `${name}:reverse`, anode: minus, cathode: plus, model: { ...ledModelAt(REVERSE_VOLTS, FAULT_CURRENT), heating_time: FAULT_HEATING } },
+					{ type: 'diode', name: `${name}:surge`, anode: plus, cathode: surge, model: { ...ledModelAt(SURGE_DROP, FAULT_CURRENT), heating_time: FAULT_HEATING } },
 					{
 						type: 'voltage_source',
 						name: `${name}:surge_level`,

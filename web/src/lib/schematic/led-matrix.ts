@@ -18,5 +18,5 @@ const EIGHT = [1, 2, 3, 4, 5, 6, 7, 8];
 /** Its 64 LEDs, `11` to `88`: the row from the top, then the column from the left. */
 export const MATRIX_LEDS = EIGHT.flatMap((r) => EIGHT.map((c) => ({ key: `${r}${c}`, row: `R${r}`, column: `C${c}` })));
 
-/** The element of one LED in the engine: the first one goes by the part's own name. */
-export const matrixElement = (name: string, key: string): string => (key === '11' ? name : `${name}:${key}`);
+/** The element of one LED in the engine. */
+export const matrixElement = (name: string, key: string): string => `${name}:${key}`;
