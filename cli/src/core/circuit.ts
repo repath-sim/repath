@@ -464,7 +464,13 @@ function plug(wired: Wired, ask: BoardAsk, given: ReadonlySet<string>): Breadboa
 	// generator's GND, or the meter's COM where there is neither: the app decides it the same way.
 	const givers = new Set(referenceSources(wired.instances));
 	const bench = givers.size === 0 && !wired.instances.some((i) => chipOf(i.kind)?.board !== undefined);
-	const lead = [GENERATOR_KIND, PATTERN_KIND].find((kind) => wired.instances.some((i) => i.kind === kind)) ?? METER_KIND;
+	// The pattern generator's ground lead is one only where it is on a net.
+	const onNet = (pin: string) => wired.nets.some((net) => net.pins.includes(pin));
+	const lead = wired.instances.some((i) => i.kind === GENERATOR_KIND)
+		? GENERATOR_KIND
+		: wired.instances.some((i) => i.kind === PATTERN_KIND && onNet(`${i.name}.GND`))
+			? PATTERN_KIND
+			: METER_KIND;
 	const holdsZero = (pin: string) => {
 		const part = wired.instances.find((instance) => instance.name === pin.slice(0, pin.indexOf('.')))!;
 		if (bench && part.kind === lead) return pin.endsWith(lead === METER_KIND ? '.COM' : '.GND');
