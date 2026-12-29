@@ -709,7 +709,7 @@ class AppState {
 	set decoder(next: DecodeSettings | null) {
 		this.decoding = next;
 		const tx = next?.protocol === 'uart' ? next.lines.tx : undefined;
-		if (tx?.startsWith('pin:') && !this.heard.has(tx.slice(4))) this.heard = new Set(this.heard).add(tx.slice(4));
+		if (tx?.startsWith('pin:')) this.listen(tx.slice(4));
 		// A run that has stopped is told now, with no frame to do it: its folded edges are put back.
 		if (next?.protocol && this.acquiring) {
 			this.acquiring.follow();
@@ -724,6 +724,27 @@ class AppState {
 	 * else on them. Kept when it closes, or closing it would start the run over.
 	 */
 	private heard = $state.raw<ReadonlySet<string>>(new Set());
+	/** Those that are to be heard from the next run on. */
+	private toHear = $state.raw<ReadonlySet<string>>(new Set());
+
+	private listen(pin: string): void {
+		if (this.heard.has(pin)) return;
+		// A run that has stopped is of the circuit as it was compiled: a pin
+		// driven now would make it another circuit, and put the run away.
+		if (this.acquiring && !this.acquiring.sweeping) this.toHear = new Set(this.toHear).add(pin);
+		else this.heard = new Set(this.heard).add(pin);
+	}
+
+	/** The pin a decoder takes that the run did not record, by name; else null. */
+	unrecorded(key: string | undefined): string | null {
+		if (!this.result || !key?.startsWith('pin:') || !this.toHear.has(key.slice(4))) return null;
+		// The drawing names a signal for every net; the run has only those something drives.
+		const signal = this.signalOfProbe(key);
+		if (signal !== undefined && this.result.netNames.includes(signal)) return null;
+		const cut = key.lastIndexOf(':');
+		const part = this.schematic.instances.find((instance) => instance.id === key.slice(4, cut));
+		return part ? `${part.name}.${key.slice(cut + 1)}` : null;
+	}
 	stopTime = $state(DEFAULT_STOP_TIME);
 	/**
 	 * What the whole circuit is sitting at, in degrees Celsius.
@@ -5685,7 +5706,8 @@ class AppState {
 			install();
 			// Its lines are the pins of the circuit that is going.
 			this.decoder = null;
-		this.heard = new Set();
+			this.heard = new Set();
+			this.toHear = new Set();
 		} catch (cause) {
 			this.past = before.past;
 			this.future = before.future;
@@ -6619,6 +6641,10 @@ class AppState {
 			await Promise.all([ensureEngine(), loadFamilies(), fetchParts(this.compiled.pending)]);
 			// A drawing with a Pico runs on an engine of its own.
 			await ensureEngine(this.compiled.netlist);
+			if (this.toHear.size > 0) {
+				this.heard = new Set([...this.heard, ...this.toHear]);
+				this.toHear = new Set();
+			}
 			const compiled = this.compiled;
 			if (!compiled.netlist) throw new Error(sentences(compiled.errors));
 			if (this.analysis === 'frequency') {
