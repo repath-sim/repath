@@ -84,6 +84,7 @@ import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } 
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { LEDMATRIX_KIND, LEDMATRIX_RATED } from './led-matrix';
+import { TM1637_BOARD, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, tm1637LegX } from './tm1637';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { ELECTROLYTIC_KIND } from './electrolytic';
 import { BRIDGE_KIND, FLAT_BRIDGE } from './bridge';
@@ -403,6 +404,7 @@ export const READS_ITS_FACE: ReadonlySet<string> = new Set([
 	'lcd1602_parallel',
 	'lcd2004_parallel',
 	'max7219',
+	'tm1637',
 	'ssd1306',
 	'multimeter',
 	'generator',
@@ -3286,6 +3288,21 @@ export const CATALOG: ComponentDef[] = [
 			),
 			digitalOut('DOUT', MATRIX_OUT_X, 0)
 		],
+		params: []
+	},
+	{
+		/** The display module on a TM1637 (`tm1637.ts`): CLK and DIO have the board's pull-ups. */
+		kind: TM1637_KIND,
+		box: { x: TM1637_BOARD.x, y: TM1637_BOARD.y, w: TM1637_BOARD.w, h: TM1637_LEG_Y - TM1637_BOARD.y },
+		body: TM1637_BOARD,
+		label: '4-digit display (TM1637)',
+		group: 'modules',
+		prefix: 'DS',
+		pins: TM1637_LEGS.map((leg, i) => {
+			const [x, y] = [tm1637LegX(i), TM1637_LEG_Y];
+			if (leg === 'CLK') return { ...digitalIn(leg, x, y), node: true };
+			return leg === 'DIO' ? { ...digitalBoth(leg, x, y), node: true } : analog(leg, x, y);
+		}),
 		params: []
 	},
 	{

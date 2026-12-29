@@ -107,6 +107,7 @@ import { RELAY_MODULE_KIND } from './relay-module';
 import { comparatorSensor, type ComparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
+import { TM1637_BOARD, TM1637_FACE, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, tm1637LegX } from './tm1637';
 import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
@@ -608,6 +609,17 @@ const STATIC: Record<string, SymbolGeometry> = {
 
 	[I2C_MASTER_KIND]: masterSymbol('I²C', I2C_MASTER_LEGS),
 	[SPI_MASTER_KIND]: masterSymbol('SPI', SPI_MASTER_LEGS),
+
+	// The display module from the front: the board, the face of its digits and
+	// the header under it. The digits are painted on the live layer.
+	[TM1637_KIND]: {
+		shapes: [
+			rectShape(TM1637_BOARD),
+			rectShape(TM1637_FACE),
+			...TM1637_LEGS.map((_, i) => path(`M${tm1637LegX(i)} ${TM1637_LEG_Y} V${TM1637_BOARD.y + TM1637_BOARD.h}`))
+		],
+		labels: TM1637_LEGS.map((leg, i) => ({ x: tm1637LegX(i), y: TM1637_BOARD.y + TM1637_BOARD.h - 8, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
+	},
 
 	// The matrix module from the front: the board, the black face of the
 	// 1088AS with its sixty-four LEDs, the input header on the left and DOUT

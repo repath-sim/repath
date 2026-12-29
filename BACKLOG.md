@@ -30,6 +30,8 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | BJT | A numbered transistor has no high-current roll-off (`IKF`), low-current leakage (`ISE`) or series resistances (`RB`, `RC`, `RE`) | Its gain is nearly flat from microamperes to amperes and its saturation voltage is under a data sheet's typical one, most of all at high current. The capacitances of the S8050 and S8550 are estimates: their sheets give none |
 | Electrolytic capacitor | How long it bears a voltage past its surge rating, or more than 1.5 V the wrong way, is chosen: it heats as one mass of 10 ms. No maker gives a figure | A real one may last far longer, or go sooner |
 | Sensor boards | What is sensed is a setting from 0 to 1, not light, sound or water with units of their own, and a sound is a level and not a wave. Sellers differ on which way the sound, Hall and reed boards switch: here they go high | A real board's threshold and polarity can be other |
+| Two-colour LED | It burns as one part: when one die goes, the whole LED is drawn burnt. A real one keeps the colour that did not burn | The other colour does not light after the burn |
+| TM1637 display | The current is steady and not scanned digit by digit, the keys are not read, and the least times of CLK and DIO are not checked. No maker's drawing was found for the board | A program that drives the two wires faster than the chip takes still works here |
 | MQ-2, water and touch | The MQ-2 does not warm up: it reads at once. Gas is a setting and not a concentration. The water board's S goes in a straight line with the level. The TTP223 answers at once, where a real one takes 60 to 220 ms | A sketch that waits for these still works; one that does not is not caught |
 | Numbered parts | No rating of a numbered transistor, MOSFET or regulator is checked: collector or drain current and voltage, package power, second breakdown, or the heat of a regulator. One pinout for each number: the P2N2222A, C-B-E, is not offered | A 2N3904 carries 5 A and nothing says so. An AMS1117 from 12 V at 800 mA runs for ever |
 | MOSFET | The IRF520 and IRLZ44N are fitted to typical curves at 25 °C with the level 1 law, and their output capacitance is the same 20 pF as a 2N7000's | Above threshold they are within about 20 %, and an IRLZ44N near 2.5 V carries more than its curve. A fast switching node rings higher and sooner than with the real 150 to 400 pF |
@@ -399,10 +401,10 @@ because each step is what makes the next one worth having:
 - [x] Schmitt-trigger inputs (7414, 74132, 40106, 4093), as inputs read against
       two thresholds by the bridge rather than hysteresis in the gate.
 - [ ] The rest of an Arduino kit: stepper with its
-      ULN2003 board, infrared receiver and remote, TM1637. Their bodies are
+      ULN2003 board, infrared receiver and remote. Their bodies are
       drawn, flat and in 3D, at the size of their data sheets. *What is left:* the parts
       themselves, which give each body its pins and its state. No maker's drawing
-      was found for the TM1637 board, nor for where things are on the ULN2003 one.
+      was found for where things are on the ULN2003 board.
 - [ ] Optocouplers (4N35, PC817), TIP120, polarised electrolytic capacitors,
       bridge rectifiers, the 1088AS matrix, the two-colour and the infrared LED,
       ULN2803. What each needs to be seen is drawn, flat and in 3D, at the size

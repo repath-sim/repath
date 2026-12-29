@@ -21,6 +21,9 @@ import { DIP_KIND, dipRest } from '../../schematic/dip-switch';
 import { ELECTROLYTIC_KIND } from '../../schematic/electrolytic';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../../schematic/relay-module';
 import { LEDMATRIX_KIND } from '../../schematic/led-matrix';
+import { TM1637_KIND, tm1637Shown } from '../../schematic/tm1637';
+import { frameAt } from '../../schematic/lcd';
+import { tm1637Level } from '../kits';
 import { CONTACT_AT, comparatorSensor } from '../../schematic/comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from '../../schematic/pad-sensors';
 import { moduleOf } from '../modules';
@@ -424,6 +427,19 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 				look.lit.set(`${instance.name}.${piece.light}`, lit);
 				if (burnt) change(item.id, i, { ...piece, colour: BOARD_COLOURS.burntLamp });
 				else if (lit > 0) change(item.id, i, { ...piece, colour: lampInk(rgb, lit), material: 'mark' });
+			});
+			continue;
+		}
+
+		// Before the screens: it has no glass, but a light for each segment.
+		if (item.kind === 'holder' && instance.kind === TM1637_KIND) {
+			const { rgb } = ledColour('red');
+			const frame = frameAt(live.matrices?.get(instance.name) ?? [], live.time);
+			item.pieces.forEach((piece, i) => {
+				if (piece.light === undefined) return;
+				const lit = frame ? tm1637Level(tm1637Shown(frame), piece.light) : 0;
+				look.lit.set(`${instance.name}.${piece.light}`, lit);
+				if (lit > 0) change(item.id, i, { ...piece, colour: lampInk(rgb, lit), material: 'mark' });
 			});
 			continue;
 		}

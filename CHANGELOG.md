@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The TM1637 display
+
+The four-digit display module of the kits, on CLK and DIO. Run a sketch that
+uses it and the digits and the colon light on the drawing and on the
+breadboard, at the brightness the program sets.
+
 ### 29 December 2026 — Gas, water and touch sensors
 
 The MQ-2 gas board, the water level board and the TTP223 touch key. Set the

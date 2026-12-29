@@ -26,6 +26,7 @@ import { familiesLoaded, loadFamilies } from './family-loader.svelte';
 import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
+import { tm1637Part } from './schematic/tm1637';
 import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
@@ -6591,7 +6592,7 @@ class AppState {
 				this.lcdNames = [...devicesOfType(compiled.netlist, 'i2c_lcd'), ...devicesOfType(compiled.netlist, 'char_lcd')];
 				this.glasses = compiled.glasses;
 				this.lcdHistory = new Map();
-				this.matrixNames = devicesOfType(compiled.netlist, 'max7219');
+				this.matrixNames = [...devicesOfType(compiled.netlist, 'max7219'), ...devicesOfType(compiled.netlist, 'tm1637').map(tm1637Part)];
 				this.matrixHistory = new Map();
 				this.oledNames = devicesOfType(compiled.netlist, 'i2c_oled').map(oledPart);
 				this.oledHistory = new Map();
@@ -6765,7 +6766,7 @@ class AppState {
 		// on as the run, and says when its registers last changed: its frames
 		// are placed at that instant.
 		for (const name of this.matrixNames) {
-			const state = acquiring.max7219State(name);
+			const state = acquiring.max7219State(name) ?? acquiring.tm1637State(name);
 			if (!state) continue;
 			const history = this.matrixHistory.get(name) ?? [];
 			const last = history[history.length - 1];

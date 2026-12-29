@@ -78,6 +78,8 @@ import {
 	matrixDot,
 	type MatrixFrame
 } from './max7219';
+import { TM1637_FACE, TM1637_KIND } from './tm1637';
+import { faceOf } from './part-code';
 import { currentLanguage } from '../i18n';
 import { supplyText, type InstrumentReading, type SupplyReading } from '../meter';
 import { drawInstrumentScreen } from './instrument-screen';

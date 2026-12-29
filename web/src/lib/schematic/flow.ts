@@ -137,6 +137,15 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	],
 	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, sensor]) => [kind, comparatorFlow(sensor)])),
 	...PAD_FLOWS,
+	// The chip's own draw, and the board's two pull-ups.
+	tm1637: [
+		['VCC', -1],
+		['GND', 1],
+		['VCC', -1, ':clk'],
+		['CLK', 1, ':clk'],
+		['VCC', -1, ':dio'],
+		['DIO', 1, ':dio']
+	],
 	// Each LED is a path of its own, from its column to its row.
 	[LEDMATRIX_KIND]: MATRIX_LEDS.flatMap(({ key, row, column }) => [
 		[column, -1, `:${key}`],
