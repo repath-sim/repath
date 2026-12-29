@@ -20,7 +20,7 @@ import '$lib/schematic/chip-levels';
 // The counter's and the wattmeter's code, which the editor loads only for a drawing that has one.
 import '$lib/schematic/families/analyzers';
 import { chipOf, definitionFor, definitionOf, netNameOf, partChoice, presetOf, type Instance, type Schematic } from '$lib/schematic/model';
-import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
+import { GENERATOR_KIND, METER_KIND, REFERENCE_LEADS } from '$lib/schematic/instruments';
 import { placeSchematic } from '$lib/schematic/place';
 import { compileSchematic, NO_GROUND, noProgram, onlyPoint, type CompileResult } from '$lib/schematic/netlist';
 import { CURRENT_PROBE, mapProbePins, pinKey, probePin, tidiedWires } from '$lib/schematic/nets';
@@ -459,14 +459,16 @@ const flat = (wired: Wired): Schematic => ({
 function plug(wired: Wired, ask: BoardAsk, given: ReadonlySet<string>): Breadboard {
 	const faults: Fault[] = [];
 	const zero = wired.nets.find((net) => net.name === GROUND);
-	// With neither an Uno nor a source whose minus is 0 V, it is the generator's
-	// GND, or the meter's COM where there is no generator: the app decides it the same way.
+	// With neither an Uno nor a source whose minus is 0 V, it is a driving instrument's lead,
+	// or the meter's COM where there is none: the app decides it the same way.
 	const givers = new Set(referenceSources(wired.instances));
 	const bench = givers.size === 0 && !wired.instances.some((i) => chipOf(i.kind)?.board !== undefined);
-	const lead = wired.instances.some((i) => i.kind === GENERATOR_KIND) ? GENERATOR_KIND : METER_KIND;
+	// The other drivers' leads count only where they are on a net.
+	const onNet = (pin: string) => wired.nets.some((net) => net.pins.includes(pin));
+	const lead = REFERENCE_LEADS.find(([kind, pin]) => wired.instances.some((i) => i.kind === kind && (kind === GENERATOR_KIND || onNet(`${i.name}.${pin}`))));
 	const holdsZero = (pin: string) => {
 		const part = wired.instances.find((instance) => instance.name === pin.slice(0, pin.indexOf('.')))!;
-		if (bench && part.kind === lead) return pin.endsWith(lead === GENERATOR_KIND ? '.GND' : '.COM');
+		if (bench && part.kind === (lead?.[0] ?? METER_KIND)) return pin.endsWith(`.${lead?.[1] ?? 'COM'}`);
 		return chipOf(part.kind)?.board !== undefined || (givers.has(part) && pin.endsWith('.minus'));
 	};
 	if (zero && !zero.pins.some(holdsZero)) {

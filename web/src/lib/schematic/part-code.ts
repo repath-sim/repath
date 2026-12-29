@@ -12,7 +12,7 @@
 
 import type { blockDelay, drives, planFamilies, readingWith } from './chip-levels';
 import type { Painter } from '$lib/canvas';
-import type { ShownReadout } from '$lib/meter';
+import type { ShownCurves, ShownReadout } from '$lib/meter';
 import type { MatrixFrame } from './max7219';
 import type { Instance } from './model';
 import type { Netlisting } from './netlist';
@@ -29,7 +29,7 @@ export function registerNetlist(kind: string, build: PartNetlist): void {
 export const netlistOf = (kind: string): PartNetlist | undefined => NETLISTS.get(kind);
 
 /** Paints an instrument's glass, in its symbol's frame: with what it reads, or null before it does. */
-export type PartScreen = (painter: Painter, instance: Instance, reading: ShownReadout | null) => void;
+export type PartScreen = (painter: Painter, instance: Instance, reading: ShownReadout | ShownCurves | null) => void;
 
 const SCREENS = new Map<string, PartScreen>();
 

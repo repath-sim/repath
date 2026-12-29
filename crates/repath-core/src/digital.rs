@@ -573,6 +573,157 @@ impl DigitalDevice for LogicSource {
     }
 }
 
+/// A digital pattern generator: eight lines that step through stored bytes,
+/// bit 0 on the first, and a clock of their own.
+///
+/// A step lasts `period`. The lines change as the clock falls and the clock
+/// rises halfway through the step, so what reads them on a rising edge finds
+/// them settled.
+#[derive(Debug, Clone)]
+pub struct Pattern {
+    pub name: String,
+    data: [NetId; 8],
+    clock: NetId,
+    trigger: Option<NetId>,
+    /// The edge of the trigger that starts it.
+    edge: Logic,
+    period: f64,
+    steps: Vec<u8>,
+    once: bool,
+    /// When the running pass began, and the step on the lines: none while it
+    /// waits for its trigger.
+    origin: f64,
+    step: Option<usize>,
+    seen_clock: Logic,
+    seen_trigger: Logic,
+    inputs: Vec<NetId>,
+    outputs: Vec<NetId>,
+}
+
+impl Pattern {
+    pub fn new(
+        name: impl Into<String>,
+        data: [NetId; 8],
+        clock: NetId,
+        rate: f64,
+        steps: Vec<u8>,
+        once: bool,
+    ) -> Self {
+        let mut outputs = data.to_vec();
+        outputs.push(clock);
+        Self {
+            name: name.into(),
+            data,
+            clock,
+            trigger: None,
+            edge: Logic::High,
+            period: 1.0 / rate.max(1e-12),
+            steps: if steps.is_empty() { vec![0] } else { steps },
+            once,
+            origin: 0.0,
+            step: None,
+            seen_clock: Logic::Low,
+            seen_trigger: Logic::Unknown,
+            // Its own clock is what brings it back for the next step.
+            inputs: vec![clock],
+            outputs,
+        }
+    }
+
+    /// Wait for an edge on `net`, rising or `falling`, instead of starting at once.
+    pub fn triggered(mut self, net: NetId, falling: bool) -> Self {
+        self.trigger = Some(net);
+        self.edge = if falling { Logic::Low } else { Logic::High };
+        self.inputs.push(net);
+        self
+    }
+
+    fn put(&self, ctx: &mut EvalCtx, step: usize, time: f64) {
+        let byte = self.steps[step];
+        for (bit, &net) in self.data.iter().enumerate() {
+            let level = if byte >> bit & 1 == 1 { Logic::High } else { Logic::Low };
+            ctx.drive_at(bit, net, level, time);
+        }
+    }
+
+    fn start(&mut self, ctx: &mut EvalCtx) {
+        self.origin = ctx.now;
+        self.step = Some(0);
+        self.put(ctx, 0, ctx.now);
+        ctx.drive_at(8, self.clock, Logic::High, self.origin + 0.5 * self.period);
+    }
+}
+
+impl DigitalDevice for Pattern {
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn kind(&self) -> &'static str {
+        "pattern"
+    }
+    fn input_nets(&self) -> &[NetId] {
+        &self.inputs
+    }
+    fn output_nets(&self) -> &[NetId] {
+        &self.outputs
+    }
+
+    fn initialize(&mut self, ctx: &mut EvalCtx) {
+        ctx.drive(8, self.clock, Logic::Low, 0.0);
+        if self.trigger.is_none() {
+            self.start(ctx);
+            return;
+        }
+        for (bit, &net) in self.data.iter().enumerate() {
+            ctx.drive(bit, net, Logic::Low, 0.0);
+        }
+    }
+
+    fn evaluate(&mut self, ctx: &mut EvalCtx) {
+        let clock = ctx.read(self.clock);
+        if clock != self.seen_clock {
+            self.seen_clock = clock;
+            if let Some(step) = self.step {
+                // The end of the step this instant is in, counted from the start
+                // so that the rounding of one does not add to the next.
+                let done = ((ctx.now - self.origin) / self.period).floor() + 1.0;
+                let next = self.origin + done * self.period;
+                let last = step + 1 == self.steps.len();
+                if clock == Logic::High {
+                    ctx.drive_at(8, self.clock, Logic::Low, next);
+                    if !(last && self.once) {
+                        let following = (step + 1) % self.steps.len();
+                        self.put(ctx, following, next);
+                    }
+                } else if clock == Logic::Low {
+                    if last && self.once {
+                        self.step = None;
+                    } else {
+                        self.step = Some((step + 1) % self.steps.len());
+                        ctx.drive_at(8, self.clock, Logic::High, ctx.now + 0.5 * self.period);
+                    }
+                }
+            }
+        }
+        if let Some(net) = self.trigger {
+            let level = ctx.read(net);
+            let before = std::mem::replace(&mut self.seen_trigger, level);
+            let fired =
+                level == self.edge && matches!(before, Logic::Low | Logic::High) && before != level;
+            if fired && self.step.is_none() {
+                self.start(ctx);
+            }
+        }
+    }
+
+    fn reset(&mut self) {
+        self.origin = 0.0;
+        self.step = None;
+        self.seen_clock = Logic::Low;
+        self.seen_trigger = Logic::Unknown;
+    }
+}
+
 /// Positive-edge-triggered D flip-flop with an optional asynchronous reset.
 #[derive(Debug, Clone)]
 pub struct DFlipFlop {

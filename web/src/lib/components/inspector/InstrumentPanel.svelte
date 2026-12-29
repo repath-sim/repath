@@ -4,12 +4,14 @@
 	import { METER_WINDOW, supplyText } from '$lib/meter';
 	import { unfoldBlocks } from '$lib/schematic/blocks';
 	import {
+		PATTERN_KIND,
 		GENERATOR_KIND,
 		METER_KIND,
 		METER_SHUNT,
 		SUPPLY_AMPS,
 		SUPPLY_KIND,
 		SUPPLY_VOLTS,
+		TRACER_KIND,
 		drivesSweep,
 		generatorEmf,
 		generatorSettings,
@@ -69,7 +71,20 @@
 	);
 </script>
 
-{#if meter}
+{#if instance.kind === PATTERN_KIND}
+	<!-- An editor of its own, fetched when one is looked at. -->
+	{#await import('./PatternPanel.svelte') then { default: PatternPanel }}
+		<PatternPanel {instance} />
+	{:catch}
+		<p role="alert">{t('Cannot load this view. Reload the page.')}</p>
+	{/await}
+{:else if instance.kind === TRACER_KIND}
+	{#await import('./TracerPanel.svelte') then { default: TracerPanel }}
+		<TracerPanel {instance} />
+	{:catch}
+		<p role="alert">{t('Cannot load this view. Reload the page.')}</p>
+	{/await}
+{:else if meter}
 	<div class="flex flex-col gap-1.5 rounded-md border border-border bg-canvas px-2 py-1.5">
 		<p class="m-0 text-end font-mono text-xl text-fg" data-testid="meter-reading">
 			{#if reading}

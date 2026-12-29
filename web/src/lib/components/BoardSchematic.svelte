@@ -267,7 +267,7 @@
 					pixels: app.pixelHistory,
 					buzzers: app.buzzerTracks,
 					servos: app.servoHistory,
-					meters: app.meterReadings,
+					meters: app.readings,
 					ink: theme!.symbol,
 					floating: new Set([...app.compiled.floatingAt(closed), ...flow.netUndriven]),
 					selection: selectionSet,
