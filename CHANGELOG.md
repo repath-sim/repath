@@ -23,6 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 transistor, a FET or a diode. It draws the family of curves, one for each base
 current or gate voltage, and reads hFE. It sweeps up to 12 V through 700 Ω, as
 a pocket analyzer does.
+([#319](https://github.com/repath-sim/repath/pull/319))
 
 ### 29 December 2026 — A digital pattern generator
 
