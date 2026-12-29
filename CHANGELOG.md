@@ -17,6 +17,11 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The speed of a run counts slow frames
+
+The percentage of a run that falls behind now counts the time that a page too
+slow to draw lets go, below 20 frames a second. It showed 100% there.
+
 ### 29 December 2026 — A smaller first visit
 
 The kit modules, the sensor boards and the bench instruments now come when you
