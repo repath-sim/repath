@@ -1,7 +1,7 @@
 /**
  * The chips, the boards and the code of the parts that are not in every page:
  * loaded for the circuit that has one, and the chips also for a hand that picks
- * one. The editor has the boards and the parts' code from the start
+ * one. The editor has the boards and most of the parts' code from the start
  * (`editor-parts.ts`), the command line everything (`every-board.ts`).
  */
 
@@ -14,6 +14,13 @@ declare const __CHIP_FILES__: readonly string[] | undefined;
 const chipTable = fetchFirst(
 	() => (typeof __CHIP_FILES__ === 'undefined' ? [] : __CHIP_FILES__.map((file) => new URL(file, import.meta.url))),
 	() => import('./chips')
+);
+
+declare const __BREAKOUT_FILES__: readonly string[] | undefined;
+
+const breakouts = fetchFirst(
+	() => (typeof __BREAKOUT_FILES__ === 'undefined' ? [] : __BREAKOUT_FILES__.map((file) => new URL(file, import.meta.url))),
+	() => import('./families/breakouts')
 );
 
 const BOARDS = {
@@ -36,6 +43,10 @@ export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 	linesensor: () => import('./families/sensors'),
 	obstaclesensor: () => import('./families/sensors'),
 	vibrationsensor: () => import('./families/sensors'),
+	ssd1306: breakouts,
+	ws2812: breakouts,
+	dht22: breakouts,
+	ultrasonic: breakouts,
 	relaymodule: () => import('./families/kit'),
 	ledmatrix: () => import('./families/kit'),
 	tm1637: () => import('./families/kit'),
