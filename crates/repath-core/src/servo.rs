@@ -19,6 +19,18 @@
 //!   pulses keep coming: an analog servo drives its motor in bursts after each
 //!   pulse, so with the pulses gone it stops within a frame and stays put.
 //!
+//! One made for continuous rotation has the potentiometer taken out of that
+//! loop: the width asks for a speed and a way round, not an angle.
+//!
+//! - [`PULSE_AT_REST`] is at rest, as far as [`REST_BAND`] either side of it:
+//!   the FS90R's rest point and dead band (Feetech, and Pololu item 2820).
+//!   A longer pulse turns it counterclockwise, seen from above the horn, a
+//!   shorter one clockwise.
+//! - Full speed, [`FULL_SPEED`], is reached [`PULSE_FULL`] from rest and
+//!   holds beyond it, the speed going up in a straight line until then. The
+//!   FS90R's sheet gives no curve: the 200 µs is where Parallax's continuous
+//!   rotation servo levels off.
+//!
 //! The supply is the netlist's business: the servo's load on its rail is an
 //! ordinary resistor there, so nothing here knows what the rail is at.
 
@@ -45,6 +57,29 @@ pub const DRIVE_HOLD: f64 = 25e-3;
 /// Where the horn is at the start of a run.
 pub const START_ANGLE: f64 = 90.0;
 
+/// The pulse a continuous rotation servo rests at, as it is trimmed to.
+pub const PULSE_AT_REST: f64 = 1500e-6;
+/// How far from rest a pulse still leaves it still.
+pub const REST_BAND: f64 = 45e-6;
+/// How far from rest it is at full speed.
+pub const PULSE_FULL: f64 = 200e-6;
+/// Full speed either way, in degrees a second: 105 r/min, the FS90R at 5 V,
+/// between its 100 r/min at 4.8 V and 130 at 6 V.
+pub const FULL_SPEED: f64 = 630.0;
+
+/// The speed a continuous rotation servo takes from a pulse of `width`
+/// seconds, in degrees a second, counterclockwise positive, or `None` if it
+/// is not a pulse it takes.
+pub fn speed_for(width: f64) -> Option<f64> {
+    if !(MIN_PULSE..=MAX_PULSE).contains(&width) {
+        return None;
+    }
+    let off = width - PULSE_AT_REST;
+    let share = ((off.abs() - REST_BAND) / (PULSE_FULL - REST_BAND)).clamp(0.0, 1.0);
+    // Adding zero keeps a rest on the short side from being minus zero.
+    Some(share.copysign(off) * FULL_SPEED + 0.0)
+}
+
 /// The angle a pulse of `width` seconds asks for, or `None` if it is not a
 /// position at all.
 pub fn angle_for(width: f64) -> Option<f64> {
@@ -69,6 +104,8 @@ pub struct Pulse {
 #[derive(Debug, Clone)]
 pub struct Servo {
     pub name: String,
+    /// Made for continuous rotation: its pulses are speeds.
+    continuous: bool,
     signal: NetId,
     inputs: Vec<NetId>,
     /// When the pulse in progress rose, while the line is high.
@@ -76,10 +113,12 @@ pub struct Servo {
     /// When the line last fell; the run starts after a long time low.
     fell: f64,
     /// The horn was at `from` at `since`, turning towards `target` until it
-    /// gets there or `driven_until`, whichever is first.
+    /// gets there or `driven_until`, whichever is first. A continuous one
+    /// turns at `speed` until `driven_until`, and has no target.
     from: f64,
     since: f64,
     target: f64,
+    speed: f64,
     driven_until: f64,
     last: Option<Pulse>,
     /// Bumped whenever a pulse is measured.
@@ -90,6 +129,7 @@ impl Servo {
     pub fn new(name: impl Into<String>, signal: NetId) -> Self {
         Self {
             name: name.into(),
+            continuous: false,
             signal,
             inputs: vec![signal],
             rose: None,
@@ -97,18 +137,28 @@ impl Servo {
             from: START_ANGLE,
             since: 0.0,
             target: START_ANGLE,
+            speed: 0.0,
             driven_until: 0.0,
             last: None,
             version: 0,
         }
     }
 
-    /// Where the horn is at `time`, in degrees from the 0° end.
+    pub fn with_continuous(mut self, continuous: bool) -> Self {
+        self.continuous = continuous;
+        self
+    }
+
+    /// Where the horn is at `time`, in degrees from the 0° end. A continuous
+    /// one is not brought back after a turn: it counts them all.
     ///
     /// Asked for an instant before the last pulse it measured, it answers for
     /// that pulse's instant: what happened before is not kept.
     pub fn angle(&self, time: f64) -> f64 {
         let end = time.min(self.driven_until).max(self.since);
+        if self.continuous {
+            return self.from + self.speed * (end - self.since);
+        }
         let travel = (end - self.since) * SLEW;
         if self.target >= self.from {
             (self.from + travel).min(self.target)
@@ -122,6 +172,12 @@ impl Servo {
         self.target
     }
 
+    /// How fast a continuous one turns at `time`, in degrees a second, or
+    /// `None` for one that goes to an angle.
+    pub fn speed(&self, time: f64) -> Option<f64> {
+        self.continuous.then(|| if time < self.driven_until { self.speed } else { 0.0 })
+    }
+
     pub fn last_pulse(&self) -> Option<Pulse> {
         self.last
     }
@@ -133,14 +189,19 @@ impl Servo {
     fn fall(&mut self, now: f64, rose: f64) {
         let width = now - rose;
         let gap = rose - self.fell;
-        let angle = angle_for(width).filter(|_| gap >= MIN_GAP);
-        if let Some(angle) = angle {
+        let asked = if self.continuous { speed_for(width) } else { angle_for(width) };
+        let asked = asked.filter(|_| gap >= MIN_GAP);
+        if let Some(asked) = asked {
             self.from = self.angle(now);
             self.since = now;
-            self.target = angle;
+            if self.continuous {
+                self.speed = asked;
+            } else {
+                self.target = asked;
+            }
             self.driven_until = now + DRIVE_HOLD;
         }
-        self.last = Some(Pulse { at: now, width, taken: angle.is_some() });
+        self.last = Some(Pulse { at: now, width, taken: asked.is_some() });
         self.version += 1;
     }
 }
@@ -183,7 +244,7 @@ impl DigitalDevice for Servo {
     }
 
     fn reset(&mut self) {
-        *self = Servo::new(std::mem::take(&mut self.name), self.signal);
+        *self = Servo::new(std::mem::take(&mut self.name), self.signal).with_continuous(self.continuous);
     }
 }
 
@@ -260,6 +321,45 @@ mod tests {
         let last = s.last_pulse().unwrap();
         assert!(!last.taken);
         assert!((last.width - 1e-3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_continuous_ones_pulses_are_a_speed_and_a_way_round() {
+        assert_eq!(speed_for(1500e-6), Some(0.0));
+        assert_eq!(speed_for(1460e-6), Some(0.0), "inside the dead band");
+        assert_eq!(speed_for(1540e-6), Some(0.0));
+        // Longer is counterclockwise: half way up the slope at 122.5 µs.
+        assert!((speed_for(1622.5e-6).unwrap() - 315.0).abs() < 1e-6);
+        assert!((speed_for(1377.5e-6).unwrap() + 315.0).abs() < 1e-6);
+        // What `Servo::write(0)` and `write(180)` send.
+        assert_eq!(speed_for(544e-6), Some(-630.0));
+        assert_eq!(speed_for(2400e-6), Some(630.0));
+        assert_eq!(speed_for(3e-3), None);
+    }
+
+    #[test]
+    fn a_continuous_one_turns_past_a_full_turn_and_stops_without_pulses() {
+        let mut domain = DigitalDomain::new();
+        let net = domain.add_net("sig");
+        let mut edges = frames(1700e-6, 50);
+        // Then a second of the other way.
+        edges.extend((51..=100).flat_map(|i| [i as f64 * 0.02, i as f64 * 0.02 + 1300e-6]));
+        domain.add_device(Box::new(LogicSource::new("SRC", net, Logic::Low).operated_at(edges.into_iter())));
+        domain.add_device(Box::new(Servo::new("M1", net).with_continuous(true)));
+        domain.initialize();
+        let first = 0.02 + 1700e-6;
+        domain.settle(first + 0.8);
+        let s = servo(&domain);
+        assert!((s.angle(first + 0.8) - (90.0 + 630.0 * 0.8)).abs() < 1e-6, "{}", s.angle(first + 0.8));
+        assert_eq!(s.speed(first + 0.8), Some(630.0));
+        // Fifty frames each way, the last driven 25 ms: back past the start by
+        // what the two ends differ by.
+        domain.settle(3.0);
+        let s = servo(&domain);
+        let turn_at = 51.0 * 0.02 + 1300e-6;
+        let expected = 90.0 + 630.0 * (turn_at - first) - 630.0 * (2.0 + 1300e-6 + DRIVE_HOLD - turn_at);
+        assert!((s.angle(3.0) - expected).abs() < 1e-6, "{} {expected}", s.angle(3.0));
+        assert_eq!(s.speed(3.0), Some(0.0));
     }
 
     #[test]

@@ -29,7 +29,7 @@ import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, type 
 import { MATRIX_KIND } from './max7219';
 import { quiescentCurrent } from './supply';
 import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE, buzzerDevice, isActiveBuzzer, piezoResistance } from './buzzer';
-import { SERVO_KIND } from './servo';
+import { SERVO360_KIND, SERVO_KIND } from './servo';
 import { TEMPERATURE_KIND } from './temperature';
 import { BPW34, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, TEPT5600, GL5528, ldrResistance, luxOf, photodiodeIn, phototransistorBase } from './photo';
 import { THERMISTOR_KIND, thermistorCelsius, thermistorOf, thermistorResistance } from './thermistor';
@@ -616,6 +616,7 @@ const NO_DC_PATH = new Set([
 	LCD2004_PARALLEL_KIND,
 	MATRIX_KIND,
 	SERVO_KIND,
+	SERVO360_KIND,
 	TEMPERATURE_KIND,
 	ULTRASONIC_KIND,
 	PIXELS_KIND,

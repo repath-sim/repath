@@ -51,7 +51,7 @@ import {
 	type SymbolLabel
 } from './symbols';
 import { LIVE_HANDS } from './hands';
-import { SERVO_KIND } from './servo';
+import { isServo } from './servo';
 import { LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, luxOf } from './photo';
 import { TEMPERATURE_KIND } from './temperature';
 import { THERMISTOR_KIND, thermistorOf } from './thermistor';
@@ -962,7 +962,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 					: instance.params
 				: instance.kind === 'toggle'
 					? params
-					: instance.kind === SERVO_KIND || LIVE_HANDS.has(instance.kind)
+					: isServo(instance.kind) || LIVE_HANDS.has(instance.kind)
 						? { ...instance.params, horn: 'live' }
 						: { ...instance.params, start: live ? 'closed' : 'open' },
 			instance.rotation,

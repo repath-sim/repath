@@ -21,7 +21,7 @@ import {
 	MOTION_LENS
 } from '../../schematic/hands';
 import { MOTOR_KIND } from '../../schematic/motor';
-import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_SHAFT } from '../../schematic/servo';
+import { SERVO360_KIND, SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_SHAFT } from '../../schematic/servo';
 import { RELAY_MODULE_KIND } from '../../schematic/relay-module';
 import { LEDMATRIX_KIND } from '../../schematic/led-matrix';
 
@@ -254,5 +254,6 @@ registerModule(JOYSTICK_KIND, JOYSTICK);
 registerModule(ENCODER_KIND, ENCODER);
 registerModule(MOTION_KIND, MOTION);
 registerModule(SERVO_KIND, SERVO);
+registerModule(SERVO360_KIND, SERVO);
 
 Object.assign(SHAPES, { ENCODER_CAN, JOYSTICK_CASE, JOYSTICK_TRACKS, MOTOR_CASE, MOTOR_LEADS, SERVO_CABLE });

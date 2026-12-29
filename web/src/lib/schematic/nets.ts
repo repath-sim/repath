@@ -1238,6 +1238,7 @@ const NO_DC_PATH = new Set([
 	'spi_master',
 	'counter',
 	'servo',
+	'servo360',
 	'temperature',
 	'ultrasonic',
 	'ws2812',

@@ -324,6 +324,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Hobby servo (SG90): 544–2400 µs pulses on SIG set 0–180°',
 		keywords: ['servo', 'sg90', 'mg90', 'motor', 'rc servo', 'hobby servo', 'pwm', 'angle', 'horn', 'actuator']
 	},
+	servo360: {
+		description: 'Continuous rotation servo (FS90R): a 1.5 ms pulse on SIG stops it, longer turns counterclockwise, shorter clockwise',
+		keywords: ['servo', 'continuous servo', 'continuous rotation', '360', 'fs90r', 'sg90', 'wheel', 'robot', 'drive', 'motor', 'pwm']
+	},
 	motor: {
 		description: 'Brushed DC motor, from the rated voltage, no-load speed and currents of its datasheet',
 		keywords: ['dc motor', 'motor', 'fan', '130', 'brushed', 'gearmotor', 'rpm', 'h-bridge', 'actuator', 'flyback']

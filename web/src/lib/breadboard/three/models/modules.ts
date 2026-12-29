@@ -22,7 +22,7 @@ import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, LCDS 
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
 import { OLED_GLASS, OLED_KIND } from '../../../schematic/oled';
-import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schematic/servo';
+import { SERVO360_KIND, SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schematic/servo';
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
 import { PITCH } from '../../board';
 import { BOARD_COLOURS } from '../../colours';
@@ -200,6 +200,7 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = la
 		screen('dots', onFace(faceOf(OLED_KIND), OLED_GLASS), 1.45 * MM, 1.5 * MM, '#07090c', 'gloss')
 	],
 	[SERVO_KIND]: () => servo(),
+	[SERVO360_KIND]: () => servo(),
 	[DHT_KIND]: () => dht(),
 	[`${DHT_KIND}-DHT11`]: () => dht11Standing(),
 	[RELAY_MODULE_KIND]: () => relayStanding(),

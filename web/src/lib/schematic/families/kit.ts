@@ -22,7 +22,7 @@ import { COLDEST, HOTTEST, TEMPERATURE_KIND, TEMPERATURE_BANDWIDTH, TEMPERATURE_
 import { ENCODER_DETENTS, ENCODER_KIND, HAND_SHAPES, JOYSTICK_KIND, KEYPAD_KEYS, KEYPAD_KIND, KEY_SIDE, MOTION_KIND, MOTION_LENS, STICK, TURN_KNOB, handLegX, infraredPoints, keyMiddle, stickAt, handComponents } from '../hands';
 import { type Instance, type ParamDef, type Part, TEMPERATURE_PARTS, analog, digitalBoth, digitalIn, registerPart } from '../model';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS, motorComponents } from '../motor';
-import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY, SERVO_LOAD_OHMS, servoDeviceName } from '../servo';
+import { SERVO360_ARROW, SERVO360_KIND, SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY, SERVO_LOAD_OHMS, servoDeviceName } from '../servo';
 import { pinKey } from '../nets';
 import '../infrared-remote';
 import { type Shape, type SymbolGeometry, type SymbolLabel, path, rectShape, registerSymbol, staggered, thermometer } from '../symbols';
@@ -223,7 +223,8 @@ function servoHorn(part: Netlisting): void {
 	devices.push({
 		type: 'servo',
 		name: servoDeviceName(name),
-		signal: digitalOf(instance, 'SIG')
+		signal: digitalOf(instance, 'SIG'),
+		...(instance.kind === SERVO360_KIND ? { continuous: true } : {})
 	});
 }
 
@@ -331,6 +332,7 @@ function handWorked({ instance, components, analogOf }: Netlisting): void {
 registerNetlist(RELAY_MODULE_KIND, relayModule);
 registerNetlist(LEDMATRIX_KIND, ledMatrix);
 registerNetlist(SERVO_KIND, servoHorn);
+registerNetlist(SERVO360_KIND, servoHorn);
 registerNetlist(MOTOR_KIND, dcMotor);
 registerNetlist(MOTION_KIND, motionSensor);
 registerNetlist(TEMPERATURE_KIND, temperatureSensor);
@@ -434,8 +436,8 @@ function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeomet
  * end. The horn is drawn at rest, at 90°, with `horn` — and left off while a
  * run is drawing it where the run has it, on the live layer.
  */
-function servoSymbol(horn: boolean): SymbolGeometry {
-	const marks = [0, 45, 90, 135, 180].map((angle) => {
+function servoSymbol(horn: boolean, continuous = false): SymbolGeometry {
+	const marks = continuous ? [path(SERVO360_ARROW)] : [0, 45, 90, 135, 180].map((angle) => {
 		const u = servoDirection(angle);
 		const from = { x: SERVO_SHAFT.x + u.x * SERVO_SCALE.inner, y: SERVO_SHAFT.y + u.y * SERVO_SCALE.inner };
 		const to = { x: SERVO_SHAFT.x + u.x * SERVO_SCALE.outer, y: SERVO_SHAFT.y + u.y * SERVO_SCALE.outer };
@@ -582,7 +584,7 @@ registerPart({
 	]
 });
 
-registerPart({
+const SERVO_PART = {
 	/**
 	 * A hobby servo, an SG90 or anything wired like one: ground, supply and
 	 * signal, and a horn that turns to the angle the signal's pulses ask for.
@@ -608,7 +610,10 @@ registerPart({
 		leg === 'SIG' ? digitalIn(leg, SERVO_LEG_X, servoLegY(i)) : analog(leg, SERVO_LEG_X, servoLegY(i))
 	),
 	params: []
-});
+};
+registerPart(SERVO_PART);
+/** The same case and wires, for the one that turns without end: see `../servo.ts`. */
+registerPart({ ...SERVO_PART, kind: SERVO360_KIND });
 
 registerPart({
 	/**
@@ -668,6 +673,7 @@ registerSymbol('motor', () => ({
 registerSymbol(RELAY_MODULE_KIND, (params) => relayModuleSymbol(String(params.start ?? 'open')));
 for (const kind of [KEYPAD_KIND, JOYSTICK_KIND, ENCODER_KIND, MOTION_KIND, IR_REMOTE_KIND]) registerSymbol(kind, (params) => handSymbol(kind, params));
 registerSymbol(SERVO_KIND, (params) => servoSymbol(params.horn !== 'live'));
+registerSymbol(SERVO360_KIND, (params) => servoSymbol(params.horn !== 'live', true));
 
 // The coil, its two LEDs and the flyback diode off VCC, and all of it back out at GND.
 registerFlow(RELAY_MODULE_KIND, [
@@ -699,6 +705,7 @@ registerFlow('temperature', [
 	]);
 // Its load on the supply, a resistor from VCC to GND under its own name.
 registerFlow('servo', [['VCC', -1], ['GND', 1]]);
+registerFlow(SERVO360_KIND, [['VCC', -1], ['GND', 1]]);
 registerFlow('motor', [['plus', -1], ['minus', 1]]);
 
 registerPart({
