@@ -24,6 +24,16 @@ for you to scan from an Arduino. Each LED lights by its own current, and burns
 out on its own with no resistor. On a breadboard it is a board with two headers.
 ([#318](https://github.com/repath-sim/repath/pull/318))
 
+### 29 December 2026 — A relay module you can wire, and plugs with room
+
+The relay module lies on its side: its pins on the left, its contacts on the
+right, as in the schematic. No jumper crosses the relay any more, so you see the
+arm printed on it move, and the names of its pins can be read. The COM label on
+the schematic is clear of the arm. In 3D, a transistor or an LED leans out of
+the way of a plug beside it. If the 3D view does not load, choosing 3D again
+asks for it again; before, only a reload did.
+([#300](https://github.com/repath-sim/repath/pull/300))
+
 ### 29 December 2026 — A two-colour LED
 
 Two legs and two colours: red with the current one way, green with it the
@@ -69,6 +79,12 @@ as a can as large as its value and its voltage make it. Put it in the wrong way
 round, or over its rating, with little to hold the current back, and it opens at
 the top and says which of the two it was.
 ([#305](https://github.com/repath-sim/repath/pull/305))
+
+### 29 December 2026 — A burnt LED in a tangle no longer stops the run
+
+An LED that burned next to wires joined only by other LEDs, as in a matrix with
+rows left open, could end the run with "time step became too small". The run now
+goes on.
 
 ### 29 December 2026 — Monostables
 
