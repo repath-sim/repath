@@ -417,6 +417,8 @@ export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[]
 			burnout.segment = segment;
 			burnout.name = `${instance.name} ${pack.describe(segment)}`;
 		}
+		// The LED inside a chip goes by the chip's name, not by the name of its device.
+		if (coupled(instance.kind)) burnout.name = instance.name;
 		if (instance.kind === ELECTROLYTIC_KIND) {
 			// Once: a supply that swings can do it both ways.
 			if (out.some((other) => other.instanceId === instance.id)) continue;
