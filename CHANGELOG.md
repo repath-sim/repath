@@ -24,6 +24,7 @@ down from 255, it stayed high too long. A sketch that writes `OCR0A` and its
 like now sees the pin change at the next TOP, as the data sheet draws it, on the
 Uno, Nano, Mega and ATtiny85. `analogWrite` was not affected: for 0 and 255 it
 does not use the timer.
+([#270](https://github.com/repath-sim/repath/pull/270))
 
 ### 28 December 2026 — A gate fed from a voltage ends on the right level
 
