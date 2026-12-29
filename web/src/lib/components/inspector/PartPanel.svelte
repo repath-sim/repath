@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ChevronRight, RotateCw, Trash2 } from '@lucide/svelte';
 	import { untrack } from 'svelte';
+	import NotLoaded from '$lib/components/NotLoaded.svelte';
 	import { t, tn } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { partName } from '$lib/parts/library';
@@ -401,7 +402,7 @@
 				{@const McuPanel = mcuPanel.view}
 				<McuPanel {instance} />
 			{:else if mcuPanel.failed}
-				<p role="alert">{t('Cannot load this view. Reload the page.')}</p>
+				<p role="alert"><NotLoaded view={mcuPanel} said={t('Cannot load this view. Reload the page.')} /></p>
 			{/if}
 		{/key}
 	{/if}

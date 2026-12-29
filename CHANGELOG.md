@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A dead connection does not leave an empty panel
+
+On a connection that is up but carries nothing, the board or a panel could stay
+empty with no message. repath now gives up after 30 seconds with no data and says
+so. **Try again** asks for it once more, and so does repath by itself when the
+connection comes back.
+([#360](https://github.com/repath-sim/repath/pull/360))
+
 ### 29 December 2026 — An LED dimmed by PWM looks dimmed
 
 An LED on an `analogWrite` pin showed fully lit or dark, by the instant at which
