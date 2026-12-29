@@ -1869,7 +1869,7 @@ function compileFresh(
 							}
 						};
 						const leftDead = () => unpoweredChips++;
-						const at = { instance, name, schematic, connectivity, family, components, devices, warnings, leftDead };
+						const at = { instance, name, schematic, connectivity, family, components, devices, warnings, leftDead, logicNet, warnOffBus };
 						own({ ...at, bridges: chipBridges, readouts, analogOf, digitalOf, restingVolts, closeSupply, programmed: { block, device: blockName, net, netsOf, serial } });
 					} else if (Object.hasOwn(CODE, instance.kind)) {
 						pending.push(instance.kind);

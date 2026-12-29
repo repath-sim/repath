@@ -34,6 +34,29 @@ const SILKSCREEN: Readonly<Record<string, string>> = {
 	'3V3_EN': 'EN'
 };
 
+/** From a hole in to the middle of its name: between the pads and the rings of the screw holes. */
+const INSET = 10.5;
+
+/**
+ * Turned a quarter, these names would be on a ring or on the board's edge: where
+ * the print of each goes instead.
+ */
+const ON_SIDE: Readonly<Record<string, { x: number; y: number }>> = {
+	VBUS: { x: -196, y: -53.8 },
+	GND7: { x: -150, y: -49 },
+	'3V3': { x: -110, y: -49 },
+	GP16: { x: 196, y: -53.8 },
+	GP0: { x: -190, y: 59 },
+	GND: { x: -150, y: 58.6 },
+	GP15: { x: 196, y: 53.8 }
+};
+
+/** A header pin, with its own print where turned a quarter needs one. */
+function header([name, tip]: readonly [string, { x: number; y: number }]) {
+	const onSide = ON_SIDE[name];
+	return [name, onSide ? { ...tip, print: { x: tip.x, y: Math.sign(tip.y) * (ROW - INSET), onSide } } : tip] as const;
+}
+
 const MM = PITCH / 2.54;
 /** A box of figure 3, where USB is up: millimetres from the board's left edge and from its top. As left, top, right, bottom of the board turned. */
 export const onPico = (left: number, top: number, right: number, bottom: number): [number, number, number, number] =>
@@ -68,12 +91,12 @@ const X = 25.5 * MM;
 const Y = 10.5 * MM;
 
 export const PICO_SHAPE: BoardShape = {
-	pins: Object.fromEntries([...row(TOP, START, -EDGE), ...row(BOTTOM, START, EDGE)]),
+	pins: Object.fromEntries([...row(TOP, START, -EDGE), ...row(BOTTOM, START, EDGE)].map(header)),
 	lead: EDGE - ROW,
 	faces: 'y',
 	plugs: true,
-	// Between the pads and the rings of the screw holes, and with a gap between two names of four letters.
-	inset: 10.5,
+	// With a gap between two names of four letters.
+	inset: INSET,
 	printSize: 6,
 	silkscreen: SILKSCREEN,
 	colour: '#1d6b3f',
@@ -90,7 +113,7 @@ export const PICO_SHAPE: BoardShape = {
 		fills: [],
 		print: [
 			{ x: -186, y: 0, text: 'USB', size: 8 },
-			{ x: -106, y: 5, text: 'BOOTSEL', size: 7 },
+			{ x: -106, y: 5, text: 'BOOTSEL', size: 7, onSide: { x: -87.5, y: -1.5 } },
 			{ x: 4, y: 0, text: 'RP2040', size: 9 },
 			{ x: 122, y: 0, text: 'Pico', size: 16 },
 			{ x: 164, y: 0, text: 'DEBUG', size: 7 }
