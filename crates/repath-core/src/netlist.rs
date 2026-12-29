@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::adapter::{BusAdapter, MOST_READ, Protocol, Request, Wires};
 use crate::avr::{self, AnalogPins, Mcu, Model, Pin, PinNets, UsbSerial};
-use crate::bridge::{LogicFamily, SupplyTap};
+use crate::bridge::{LogicFamily, Rails, SupplyTap};
 use crate::buzzer::Buzzer;
 use crate::circuit::Circuit;
 use crate::dht22::{self, Dht22};
@@ -854,7 +854,22 @@ pub enum Bridge {
         /// with no supply pins drawn, whose current returns through ground.
         #[serde(default)]
         supplies: Vec<SupplySpec>,
+        /// Supply legs the levels follow through a run: `family`'s are then
+        /// what they are with the rails at the voltage it was written for.
+        #[serde(default)]
+        rails: Option<RailsSpec>,
     },
+}
+
+/// See [`crate::bridge::Rails`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RailsSpec {
+    pub plus: String,
+    pub minus: String,
+    #[serde(default)]
+    pub high_drop: f64,
+    #[serde(default)]
+    pub low_rise: f64,
 }
 
 /// One package driving a bridged net: its supply legs, and the digital devices
@@ -1665,7 +1680,7 @@ impl Netlist {
                 adc.delay = *delay;
                 adc.reference = reference;
             }
-            Bridge::ToAnalog { name, net, node, family, supplies } => {
+            Bridge::ToAnalog { name, net, node, family, supplies, rails } => {
                 let node = self.node(c, node);
                 let net = c.net(net);
                 let family = family.unwrap_or(self.logic_family);
@@ -1692,6 +1707,15 @@ impl Netlist {
                 let index = c.bridge_to_analog(name, net, node, family);
                 for tap in taps {
                     c.dacs_mut()[index].add_tap(tap);
+                }
+                if let Some(spec) = rails {
+                    let rails = Rails {
+                        plus: self.node(c, &spec.plus),
+                        minus: self.node(c, &spec.minus),
+                        high_drop: spec.high_drop,
+                        low_rise: spec.low_rise,
+                    };
+                    c.dacs_mut()[index].follow(rails);
                 }
             }
         }
@@ -1823,6 +1847,86 @@ mod tests {
         crate::solver::Simulator::default()
             .transient(&mut circuit, crate::solver::TransientConfig::new(stop))
             .unwrap()
+    }
+
+    /// An output whose levels follow `vcc`, into `load` ohms, high or low, with
+    /// the supply `volts` behind `series` ohms.
+    fn on_rails(volts: &str, series: f64, high: bool, drop: (f64, f64), load: f64) -> String {
+        let state = if high { "high" } else { "low" };
+        let (high_drop, low_rise) = drop;
+        format!(
+            r#"{{"components":[
+                {{"type":"voltage_source","name":"V1","plus":"in","minus":"0",
+                  "waveform":{volts},"ac_magnitude":1}},
+                {{"type":"resistor","name":"RS","a":"in","b":"vcc","resistance":{series}}},
+                {{"type":"resistor","name":"RL","a":"y","b":"0","resistance":{load}}}
+            ],"devices":[{{"type":"logic_source","name":"A","output":"a","state":"{state}"}}],
+            "bridges":[{{"direction":"to_analog","name":"B1","net":"a","node":"y",
+                "family":{{"v_low":{low_rise},"v_high":{v_high},"v_il":2,"v_ih":3,"r_out":50,"rise":1e-9,"fall":1e-9}},
+                "supplies":[{{"plus":"vcc","minus":"0","devices":["A"]}}],
+                "rails":{{"plus":"vcc","minus":"0","high_drop":{high_drop},"low_rise":{low_rise}}}}}]}}"#,
+            v_high = 5.0 - high_drop
+        )
+    }
+
+    fn dc(volts: f64) -> String {
+        format!(r#"{{"type":"dc","value":{volts}}}"#)
+    }
+
+    fn volts_at(point: &crate::solver::OperatingPoint, node: &str) -> f64 {
+        point.solution[point.unknown_names.iter().position(|n| *n == format!("v({node})")).unwrap()]
+    }
+
+    fn resting(json: &str) -> crate::solver::OperatingPoint {
+        let netlist: Netlist = serde_json::from_str(json).unwrap();
+        let mut circuit = netlist.compile().unwrap();
+        crate::solver::Simulator::default().operating_point(&mut circuit).unwrap()
+    }
+
+    #[test]
+    fn an_output_on_rails_follows_a_supply_that_is_swept() {
+        let sweep = r#"{"type":"pwl","points":[[0,5],[1e-3,2]]}"#;
+        let result = run(&on_rails(sweep, 1e-3, true, (0.0, 0.0), 10e3), 1e-3);
+        let y = result.unknown_names.iter().position(|n| n == "v(y)").unwrap();
+        let share = 10e3 / 10.05e3;
+        let (first, last) = (result.solution[0][y], result.solution.last().unwrap()[y]);
+        assert!((first - 5.0 * share).abs() < 1e-3, "{first}");
+        assert!((last - 2.0 * share).abs() < 1e-3, "{last}");
+    }
+
+    #[test]
+    fn what_an_output_draws_sags_the_rail_it_follows() {
+        // 5 V behind 100 Ω, into 100 Ω through the output's 50: 20 mA.
+        let point = resting(&on_rails(&dc(5.0), 100.0, true, (0.0, 0.0), 100.0));
+        assert!((volts_at(&point, "vcc") - 3.0).abs() < 1e-4, "{}", volts_at(&point, "vcc"));
+        assert!((volts_at(&point, "y") - 2.0).abs() < 1e-4, "{}", volts_at(&point, "y"));
+    }
+
+    #[test]
+    fn a_dropped_level_stays_that_far_under_the_rail() {
+        for (supply, high, expected) in
+            [(5.0, true, 3.4), (4.0, true, 2.4), (5.0, false, 0.25), (1.0, true, 0.25)]
+        {
+            let point = resting(&on_rails(&dc(supply), 1e-3, high, (1.6, 0.25), 1e9));
+            let y = volts_at(&point, "y");
+            assert!((y - expected).abs() < 1e-4, "{supply} V, high {high}: {y}");
+        }
+    }
+
+    #[test]
+    fn ripple_on_a_rail_comes_out_of_a_high_output_and_not_a_low_one() {
+        // The same divider as above: 100 of the 250 Ω, with the current the
+        // output takes moving the rail against the ripple.
+        for (high, expected) in [(true, 0.4), (false, 0.0)] {
+            let netlist: Netlist =
+                serde_json::from_str(&on_rails(&dc(5.0), 100.0, high, (0.0, 0.0), 100.0)).unwrap();
+            let mut circuit = netlist.compile().unwrap();
+            let cfg = crate::solver::AcConfig { start_hz: 1e3, stop_hz: 1e3, points_per_decade: 1 };
+            let run = crate::solver::Simulator::default().ac_sweep(&mut circuit, cfg).unwrap();
+            let y = run.unknown_names.iter().position(|n| n == "v(y)").unwrap();
+            let gain = run.magnitude[y][0];
+            assert!((gain - expected).abs() < 1e-4, "high {high}: {gain}");
+        }
     }
 
     fn fused(volts: f64) -> crate::solver::TransientResult {

@@ -333,6 +333,14 @@ export function parseQuantity(input: string, unit: string): number | null {
 	return scale === null ? null : settle(number * scale);
 }
 
+/** `parseQuantity`, and the units with no prefixes of their own: `5%`, `100 ppm/°C`, `90°`. */
+export function parseWritten(input: string, unit: string): number | null {
+	const direct = parseQuantity(input, unit);
+	if (direct !== null || unit === '') return direct;
+	const trimmed = input.trim();
+	return trimmed.endsWith(unit) ? parseValue(trimmed.slice(0, -unit.length)) : null;
+}
+
 function unitMatches(text: string, unit: string): boolean {
 	if (text === '') return true;
 	const word = text === 'Ω' ? 'Ω' : text.toLowerCase();

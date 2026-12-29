@@ -9,7 +9,7 @@
  * which the palette, the search, the links and the undo read.
  */
 
-import type { drives, planFamilies, readingWith } from './chip-levels';
+import type { blockDelay, drives, planFamilies, readingWith } from './chip-levels';
 import type { Netlisting } from './netlist';
 
 /** Adds one part to the netlist being built. */
@@ -31,6 +31,7 @@ interface Families {
 	plan: typeof planFamilies;
 	reading: typeof readingWith;
 	drives: typeof drives;
+	delay: typeof blockDelay;
 }
 
 let families: Families | null = null;

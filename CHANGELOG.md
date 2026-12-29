@@ -23,7 +23,13 @@ What draws a breadboard is now fetched while the page has nothing to do, so the
 first one opens at once, in a tab that has gone offline too. It is not fetched
 ahead when your browser asks to save data. If it does not come, the next time you
 open a board asks for it again; before, only a reload did.
-([#286](https://github.com/repath-sim/repath/pull/286))
+([#289](https://github.com/repath-sim/repath/pull/289))
+
+### 29 December 2026 — Knobs stay on the schematic during a run
+
+A joystick, a rotary encoder and a DIP switch lost their knobs on the schematic
+while a circuit ran. They are drawn now, where your hand has them.
+([#282](https://github.com/repath-sim/repath/pull/282))
 
 ### 28 December 2026 — A relay module and a DIP switch
 
@@ -32,6 +38,15 @@ the board: a high on IN pulls it in, its LEDs show it, and a flyback diode is on
 the board already. The DIP switch has four positions or eight; set which are
 closed, or click one during a run.
 ([#282](https://github.com/repath-sim/repath/pull/282))
+
+### 29 December 2026 — 4k7 in a file is 4.7 kΩ
+
+**A value written by hand in a file is read as the inspector reads it.**
+`"4k7"`, `"4.7k"` and `"4,7 kΩ"` open as 4.7 kΩ, in the app, the command line
+and the MCP server, and are saved as 4700. `"1,000"` is left as written and
+warned about, since it can mean a thousand or one. Also: Space with a part
+still on the pointer no longer starts a run under the move.
+([#288](https://github.com/repath-sim/repath/pull/288))
 
 ### 28 December 2026 — A damaged file says so
 
@@ -43,6 +58,19 @@ with a part that has no place or no parameters is refused as damaged, a
 temperature outside -273 to 1000 °C is refused, and `repath draw` no longer
 writes a picture over a circuit.
 ([#285](https://github.com/repath-sim/repath/pull/285))
+
+### 29 December 2026 — Chips with a family take their time
+
+**A chip with a logic family is as slow as its family.** A CD4069 takes 125 ns
+on 5 V and 45 ns on 15 V, a 74HC04 9 ns. Its outputs also follow its supply
+while the circuit runs: a battery that sags takes them down with it.
+
+**A TTL output into a CMOS input gets a warning.** It guarantees 2.7 V for a
+high, which is less than a CMOS input on 5 V needs.
+
+**A counter clocked at the very start counts.** A flip-flop could get a clock
+edge before its data had a level, and then stayed unknown.
+([#286](https://github.com/repath-sim/repath/pull/286))
 
 ### 28 December 2026 — Two agents on one folder lose nothing
 

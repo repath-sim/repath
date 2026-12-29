@@ -1,0 +1,26 @@
+//! The RP2040, the microcontroller on a Raspberry Pi Pico, so far as it is
+//! simulated: one of its two Cortex-M0+ cores with its NVIC and SysTick, the
+//! flash and SRAM, the SIO and the pins. No circuit holds one yet.
+//!
+//! Not there: the second core, the boot ROM, the clocks (the core runs at
+//! 125 MHz from reset) and every peripheral not named above. A program that
+//! reaches for one of those gets a HardFault.
+
+#[cfg(test)]
+mod asm;
+mod chip;
+mod cpu;
+mod gpio;
+mod machine;
+#[cfg(test)]
+mod machine_tests;
+mod memory;
+mod ppb;
+mod sio;
+#[cfg(test)]
+mod tests;
+
+pub use cpu::{Cpu, ENTRY_CYCLES, LR, PC, SP, Trap};
+pub use gpio::{GPIOS, Pins};
+pub use machine::{Fault, Machine, Stop};
+pub use memory::{Bus, BusFault, FLASH_BASE, FLASH_SIZE, Memory, SRAM_BASE, SRAM_SIZE};

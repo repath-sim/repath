@@ -7,8 +7,12 @@ import { changeover, type Netlisting } from '../netlist';
 import { registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
 
-/** The junction of a small signal diode, for a flyback diode and a transistor's base. */
-const JUNCTION = { is: 2.52e-9, n: 1.752, rs: 0.568, cj0: 4e-12, tt: 5e-9, bv: null, temp: 300.15 };
+/**
+ * The junction of a small signal diode, for a flyback diode and a transistor's base.
+ * No capacitance: a switch closes in no time, and would empty it in one spike that
+ * pulls a supply pin down a volt.
+ */
+const JUNCTION = { is: 2.52e-9, n: 1.752, rs: 0.568, cj0: 0, tt: 5e-9, bv: null, temp: 300.15 };
 
 function relayModule(part: Netlisting): void {
 	const { instance, name, components, analogOf } = part;

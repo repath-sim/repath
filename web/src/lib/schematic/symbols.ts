@@ -278,7 +278,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 		case 'pushbutton':
 			return `pushbutton:${String(params.start ?? 'open')}`;
 		case 'relay':
-			return `relay:${String(params.start ?? 'open')}`;
+		case RELAY_MODULE_KIND:
+			return `${kind}:${String(params.start ?? 'open')}`;
 		case 'spdt':
 			return `spdt:${String(params.start ?? 'open')}`;
 		case 'toggle':
@@ -1290,7 +1291,7 @@ export function symbolGeometry(
 	else if (kind === 'tilt') geometry = tiltSymbol(String(params.start ?? 'closed'));
 	else if (kind === 'pushbutton') geometry = switchSymbol('momentary', String(params.start ?? 'open'));
 	else if (kind === 'relay') geometry = relaySymbol(String(params.start ?? 'open'));
-	else if (kind === RELAY_MODULE_KIND) geometry = relayModuleSymbol();
+	else if (kind === RELAY_MODULE_KIND) geometry = relayModuleSymbol(String(params.start ?? 'open'));
 	else if (kind === DIP_KIND) geometry = dipSymbol(params);
 	else if (kind === 'spdt') geometry = changeoverSymbol(String(params.start ?? 'open'));
 	else if (kind === 'toggle') geometry = toggleSymbol(String(params.state ?? 'low'));
@@ -1611,14 +1612,14 @@ function servoSymbol(horn: boolean): SymbolGeometry {
  * three is which.
  */
 /** The relay module: its board, the coil its driver works, and the changeover at its terminal. */
-function relayModuleSymbol(): SymbolGeometry {
+function relayModuleSymbol(start: string): SymbolGeometry {
 	return {
 		shapes: [
 			{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
 			path('M-40 -20 H-30 M-40 0 H-30 M-40 20 H-30 M30 -20 H40 M30 0 H40 M30 20 H40'),
 			{ kind: 'rect', x: -10, y: -10, w: 8, h: 20 },
 			path('M2 0 H4 M8 0 H10'),
-			path('M30 -20 H18 V-10 M30 20 H18 V10 M30 0 H24 L17 8'),
+			path(`M30 -20 H18 V-10 M30 20 H18 V10 M30 0 H24 L17 ${start === 'closed' ? -8 : 8}`),
 			{ kind: 'circle', cx: 18, cy: -9, r: 1.5 },
 			{ kind: 'circle', cx: 18, cy: 9, r: 1.5 }
 		],
