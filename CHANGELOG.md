@@ -29,6 +29,14 @@ curves no longer print over each other, and a link or a file that leaves a
 value out opens with the value a new part has.
 ([#363](https://github.com/repath-sim/repath/pull/363))
 
+### 29 December 2026 — Two boards on I²C work with pull-up resistors
+
+A board as an I²C slave stopped answering when SDA and SCL had resistors to 5 V,
+the ones on an OLED module included: the master read 255 and the slave got
+nothing. It now moves its data bit before it lets the clock go, as the chip does.
+A master that waits for a clock that stays low now says so.
+([#364](https://github.com/repath-sim/repath/pull/364))
+
 ### 29 December 2026 — The Raspberry Pi Pico
 
 **A Pico runs your own UF2.** Put one in a circuit, open the file the Pico SDK

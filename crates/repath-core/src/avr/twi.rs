@@ -47,6 +47,16 @@ use crate::i2c::wire::Listener;
 /// synchroniser and spike filter.
 pub const ANSWERS_AFTER: u64 = 4;
 
+/// Cycles a slave that stretched the clock holds it on after moving SDA: the
+/// data set-up time, tSU;DAT, of the datasheet's table 28-7 ("2-wire Serial Bus
+/// Requirements"), 250 ns up to 100 kHz and 100 ns above. The longer of the two,
+/// at the chip's fastest clock, 20 MHz; a slower clock only gives more.
+const DATA_SET_UP: u64 = 5;
+
+/// Cycles the master waits for SCL before that is worth saying: 25 ms at
+/// 16 MHz, what SMBus takes for a bus that is stuck.
+const STUCK_AFTER: u64 = 400_000;
+
 /// TWCR's bits.
 pub const TWINT: u8 = 1 << 7;
 const TWEA: u8 = 1 << 6;
@@ -153,6 +163,19 @@ pub struct Twi {
     answer: Lines,
     answer_due: u64,
     raise: Option<Raise>,
+    /// When the SCL this stretched is let go, SDA having moved first.
+    clock_due: u64,
+    /// When the wait for SCL has gone on for too long.
+    stuck_due: u64,
+}
+
+/// What [`Twi::event`] found that the board would not say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trouble {
+    /// Nobody answered an address.
+    Unanswered,
+    /// SCL has been held low for [`STUCK_AFTER`] with the master waiting.
+    Stuck,
 }
 
 impl Twi {
@@ -182,6 +205,8 @@ impl Twi {
             answer: Lines::default(),
             answer_due: u64::MAX,
             raise: None,
+            clock_due: u64::MAX,
+            stuck_due: u64::MAX,
         }
     }
 
@@ -227,8 +252,25 @@ impl Twi {
         pulled(self.slave.pulls_sda || self.modules.pulls(), self.slave.pulls_scl)
     }
 
-    fn answer_now(&mut self) {
-        self.answer = self.answering();
+    /// Put the slave's and the modules' answer on the lines, at cycle `now`.
+    /// Where that moves SDA and lets SCL go, SDA goes first: the two changing at
+    /// once reads as a START on lines with resistors, where SCL rises first.
+    fn give(&mut self, now: u64) {
+        let mut next = self.answering();
+        if self.answer.scl && !next.scl {
+            if self.clock_due == u64::MAX && next.sda != self.answer.sda {
+                self.clock_due = now + DATA_SET_UP;
+            }
+            next.scl = self.clock_due != u64::MAX && now < self.clock_due;
+        }
+        if !next.scl {
+            self.clock_due = u64::MAX;
+        }
+        self.answer = next;
+    }
+
+    fn answer_now(&mut self, now: u64) {
+        self.give(now);
         self.answer_due = u64::MAX;
         if let Some(raise) = self.raise.take() {
             self.status = raise.status;
@@ -243,6 +285,7 @@ impl Twi {
     /// period later, everything after that much behind.
     fn go_on(&mut self, now: u64) {
         self.stalled = false;
+        self.stuck_due = u64::MAX;
         let Some((next, _)) = self.next_change() else { return };
         let late = (now + self.period / 4).saturating_sub(next);
         self.began += late;
@@ -277,7 +320,7 @@ impl Twi {
             }
             _ => u64::MAX,
         };
-        master.min(self.answer_due)
+        master.min(self.answer_due).min(self.clock_due).min(self.stuck_due)
     }
 
     pub fn enabled(&self) -> bool {
@@ -460,7 +503,9 @@ impl Twi {
             self.raise = None;
             self.answer = pulled(self.modules.pulls(), false);
             self.answer_due = u64::MAX;
+            self.clock_due = u64::MAX;
             self.stalled = false;
+            self.stuck_due = u64::MAX;
             self.control &= !TWSTO;
             self.phase = Phase::Idle;
             self.action = None;
@@ -478,7 +523,7 @@ impl Twi {
             } else {
                 self.slave.resume(self.data, v & TWEA != 0);
             }
-            self.answer = self.answering();
+            self.give(at);
         }
         let held = self.phase != Phase::Idle;
         if !held {
@@ -510,24 +555,33 @@ impl Twi {
         self.change = 0;
         self.heard = 0;
         self.stalled = false;
+        self.stuck_due = u64::MAX;
     }
 
     /// Now is [`Self::next_event`], `time` seconds into the run: a change on
-    /// the lines, or the action under way finishing. Whether it was an address
-    /// nobody answered.
-    pub fn event(&mut self, time: f64) -> bool {
+    /// the lines, or the action under way finishing. What went wrong with it, if
+    /// anything.
+    pub fn event(&mut self, time: f64) -> Option<Trouble> {
         let now = self.next_event();
-        let unanswered = self.happen(now, time);
+        let trouble = self.happen(now, time);
         self.follow_unseen(now);
-        unanswered
+        trouble
     }
 
-    fn happen(&mut self, now: u64, time: f64) -> bool {
+    fn happen(&mut self, now: u64, time: f64) -> Option<Trouble> {
         if self.answer_due <= now {
-            self.answer_now();
-            return false;
+            self.answer_now(now);
+            return None;
         }
-        let Some((action, done)) = self.action else { return false };
+        if self.clock_due <= now {
+            self.give(now);
+            return None;
+        }
+        if self.stuck_due <= now {
+            self.stuck_due = u64::MAX;
+            return Some(Trouble::Stuck);
+        }
+        let (action, done) = self.action?;
         if let Some((at, low)) = self.next_change()
             && at <= now
         {
@@ -536,7 +590,8 @@ impl Twi {
                 let (sda, scl) = self.lines;
                 if !scl {
                     self.stalled = true;
-                    return false;
+                    self.stuck_due = now + STUCK_AFTER;
+                    return None;
                 }
                 // The end of a clock pulse is where its bit is taken.
                 if action == Action::Byte && self.change % 3 == 2 {
@@ -547,7 +602,7 @@ impl Twi {
             self.change += 1;
         }
         if now < done {
-            return false;
+            return None;
         }
         self.action = None;
         // Where the lines rest: a START leaves both low, a byte SCL.
@@ -616,13 +671,13 @@ impl Twi {
                     };
                     if self.control & TWEA != 0 { DATA_IN_ACK } else { DATA_IN_NACK }
                 }
-                Phase::Idle => return false,
+                Phase::Idle => return None,
             },
         };
         if action != Action::Stop {
             self.control |= TWINT;
         }
-        unanswered
+        unanswered.then_some(Trouble::Unanswered)
     }
 }
 
@@ -801,7 +856,7 @@ mod tests {
         step(&mut twi, go | TWSTA, 0);
         twi.write_data(0x3F << 1);
         twi.write_control(go, 1000);
-        assert!(twi.event(0.0), "nobody is at 0x3F");
+        assert_eq!(twi.event(0.0), Some(Trouble::Unanswered), "nobody is at 0x3F");
         assert_eq!(twi.status() & 0xF8, SLA_W_NACK);
         // The data that follows is not acknowledged, and reaches nobody.
         let (_, status, _) = step(&mut twi, go, 3000);
@@ -963,6 +1018,79 @@ mod tests {
                 was = now;
             }
         }
+    }
+
+    /// The lines another chip's master holds, with what `twi` pulls: it hears
+    /// them until it has no more to do, from cycle `at` on.
+    fn heard(twi: &mut Twi, (sda, scl): (bool, bool), at: u64) -> u64 {
+        let mut now = at;
+        loop {
+            let low = twi.low();
+            twi.see(sda && !low.sda, scl && !low.scl, 8 << 1, 0, now, 0.0);
+            if twi.next_event() == u64::MAX {
+                return now;
+            }
+            now = twi.next_event();
+            twi.event(0.0);
+        }
+    }
+
+    /// The master has let SCL go and waits for it: the slave's first bit has
+    /// to be on SDA the data set-up time before the clock rises, 250 ns in the
+    /// datasheet's table 28-7, at whatever the chip's clock is.
+    #[test]
+    fn a_slave_that_stretched_the_clock_moves_sda_before_letting_it_go() {
+        for (byte, moves) in [(0x00, true), (0xFF, false)] {
+            let mut twi = Twi::new();
+            twi.bus.set_shared(true);
+            twi.write_control(TWEN | TWEA, 0);
+            let (mut at, mut lines) = (100, vec![(false, true), (false, false)]);
+            // SLA+R for address 8, then the clock of the acknowledge.
+            for k in 0..9 {
+                let sda = if k < 8 { 0x11 & 0x80 >> k != 0 } else { true };
+                lines.extend([(sda, false), (sda, true), (sda, false)]);
+            }
+            for line in lines {
+                at = heard(&mut twi, line, at) + 40;
+            }
+            assert_eq!(twi.status() & 0xF8, super::super::twi_slave::SLA_R);
+            // The master lets go of SCL, and finds the slave holding it.
+            heard(&mut twi, (true, true), at);
+            assert_eq!(twi.low(), pulled(false, true));
+
+            at += 1000;
+            twi.write_data(byte);
+            twi.write_control(TWINT | TWEN | TWEA, at);
+            if !moves {
+                // With SDA left where it was, there is nothing to wait for.
+                assert_eq!(twi.low(), Lines::default());
+                continue;
+            }
+            assert_eq!(twi.low(), pulled(true, true), "SDA first");
+            let released = twi.next_event();
+            twi.event(0.0);
+            assert_eq!(twi.low(), pulled(true, false));
+            // 20 MHz is the fastest the chip runs.
+            assert!((released - at) as f64 / 20e6 >= 250e-9, "{} cycles", released - at);
+        }
+    }
+
+    /// A master that waits and waits for SCL says so, once.
+    #[test]
+    fn a_clock_held_low_is_told_of() {
+        let mut twi = Twi::new();
+        twi.bus.set_shared(true);
+        twi.bit_rate = 72;
+        twi.write_control(TWINT | TWEN | TWSTA, 0);
+        // Somebody else has SCL low all along.
+        let mut troubles = Vec::new();
+        while twi.next_event() != u64::MAX {
+            let now = twi.next_event();
+            twi.see(true, false, 0, 0, now, 0.0);
+            troubles.extend(twi.event(0.0).map(|trouble| (now, trouble)));
+        }
+        // It asked for SCL at a quarter of its period, and gave it 25 ms at 16 MHz.
+        assert_eq!(troubles, [(160 / 4 + 400_000, Trouble::Stuck)]);
     }
 
     /// Looked at half way through a byte, the lines are where they would have
