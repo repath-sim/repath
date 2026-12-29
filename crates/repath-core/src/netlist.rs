@@ -461,6 +461,9 @@ pub struct McuPinSpec {
     pub output: Option<String>,
     #[serde(default)]
     pub pullup: Option<String>,
+    /// As `pullup`, for a pull to ground: only a Pico's pads have one.
+    #[serde(default)]
+    pub pulldown: Option<String>,
     /// The analog node the pin is on, for the converter to measure: only a pin
     /// that is an input of it, PC0 to PC5 of an ATmega328P, PF0 to PF7 and PK0 to
     /// PK7 of an ATmega2560.
@@ -553,7 +556,9 @@ pub enum Device {
         name: String,
         /// The flash image from its first byte, the second boot stage included.
         firmware: Vec<u8>,
-        /// Pins by name, `GP0` to `GP29`. Pulls are not carried to the nets yet.
+        /// Pins by name, `GP0` to `GP29`. A pin on an analog net names a net
+        /// for each of its pulls, which the pad drives high while it pulls;
+        /// elsewhere its pulls only set what it reads where nothing drives.
         /// GP26 to GP29 may name an analog node, for the ADC.
         #[serde(default)]
         pins: BTreeMap<String, McuPinSpec>,
@@ -1557,6 +1562,8 @@ impl Netlist {
                     let nets = crate::rp2040::PinNets {
                         input: spec.input.as_ref().map(|n| c.net(n)),
                         output: spec.output.as_ref().map(|n| c.net(n)),
+                        pullup: spec.pullup.as_ref().map(|n| c.net(n)),
+                        pulldown: spec.pulldown.as_ref().map(|n| c.net(n)),
                     };
                     connected.push((number, nets));
                     if let Some(node) = &spec.analog {

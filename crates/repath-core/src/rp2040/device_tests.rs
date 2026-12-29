@@ -300,3 +300,30 @@ fn a_module_on_the_pins_of_an_i2c_controller_answers() {
         assert!(crate::i2c::find_lcd(&circuit.digital, "LCD1").is_some());
     }
 }
+
+#[test]
+fn a_pad_s_pulls_close_their_nets_and_are_read_where_nothing_drives() {
+    // GP2, which nothing drives, is pulled up, and GP3 puts out what it reads.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(3, 2, 0x24),
+        str_imm(5, 4, 0),
+        movs(6, 100),
+        subs8(6, 1),
+        b_if(1, -2),
+        ldr_imm(6, 2, 4),
+        lsls(6, 6, 29),
+        lsrs(6, 6, 31),
+        lsls(6, 6, 3),
+        str_imm(6, 2, 0x10),
+        b(-10),
+    ];
+    // GP2's pad with its pull-up, not its pull-down.
+    let image = image(&[ctrl(3), 5, SIO, 1 << 3, 0x4001_C00C, 0x4A], &body, &[]);
+    let pins = r#""GP2":{"input":"in","pullup":"up","pulldown":"down"},"GP3":{"output":"out"}"#;
+    let [up, down, out] = edges(&netlist(&image, pins, ""), 2e-5, ["up", "down", "out"]);
+    let levels = |edges: &[(f64, Logic)]| edges.iter().map(|e| e.1).collect::<Vec<_>>();
+    assert_eq!(levels(&up), [Logic::Low, Logic::High]);
+    assert_eq!(levels(&down), [Logic::High, Logic::Low]);
+    assert_eq!(out.last().map(|e| e.1), Some(Logic::High), "{out:?}");
+}

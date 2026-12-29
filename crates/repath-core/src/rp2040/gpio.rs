@@ -49,8 +49,11 @@ pub struct Gpio {
     /// The pins a peripheral drives, and the level it puts on each.
     peripheral_enable: u32,
     peripheral_out: u32,
-    /// The level at each pin that the chip does not drive itself.
+    /// The level at each pin that the chip does not drive itself, the pins
+    /// nothing does, and the level each of those was last given.
     outside: u32,
+    floating: u32,
+    kept: u32,
     /// `INTR`, `PROC0_INTE` and `PROC0_INTF`: four bits for each pin, eight pins
     /// to a word. The level bits of `INTR` follow the pin; the edge ones stay.
     edges: [u32; 4],
@@ -73,6 +76,8 @@ impl Default for Gpio {
             peripheral_enable: 0,
             peripheral_out: 0,
             outside: 0,
+            floating: 0,
+            kept: 0,
             edges: [0; 4],
             enable: [0; 4],
             force: [0; 4],
@@ -144,7 +149,15 @@ impl Gpio {
     /// The level at each pad: the chip's own where it drives.
     fn level(&self) -> u32 {
         let driven = self.driven();
-        (self.output() & driven) | (self.outside & !driven)
+        (self.output() & driven) | (self.external() & !driven)
+    }
+
+    /// What a pin is at from outside. One nothing drives goes where its pad
+    /// pulls it, or with both pulls on, the bus keeper, stays as it was.
+    fn external(&self) -> u32 {
+        let keeper = self.pulled_up & self.pulled_down;
+        let pulled = self.pulled_up & !keeper | self.kept & keeper;
+        self.outside & !self.floating | pulled & self.floating
     }
 
     /// `GPIO_IN`.
@@ -165,9 +178,11 @@ impl Gpio {
     }
 
     /// Set the levels the circuit puts on the pins.
-    pub fn set_outside(&mut self, levels: u32) {
+    pub fn set_outside(&mut self, levels: u32, floating: u32) {
         let before = self.read_in();
         self.outside = levels & ALL;
+        self.floating = floating & ALL;
+        self.kept = self.kept & floating | levels & !floating;
         self.latch(before);
     }
 

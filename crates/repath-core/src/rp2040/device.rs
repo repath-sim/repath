@@ -55,6 +55,10 @@ const SERIAL_KEPT: usize = 1 << 16;
 pub struct PinNets {
     pub input: Option<NetId>,
     pub output: Option<NetId>,
+    /// Driven high while the pad pulls up, and while it pulls down: what closes
+    /// the resistor on a pin with an analog side.
+    pub pullup: Option<NetId>,
+    pub pulldown: Option<NetId>,
 }
 
 #[derive(Debug, Clone)]
@@ -76,6 +80,8 @@ pub struct Pico {
     /// The output slot and the pin it is driven by.
     drives: Vec<(usize, u8)>,
     published: Vec<Logic>,
+    /// The output slot of each pull's net, its pin, and whether it pulls up.
+    pulls: Vec<(usize, u8, bool)>,
     watch: u32,
     /// The analog nodes of the ADC's pins, and the input each is.
     nodes: Vec<usize>,
@@ -94,8 +100,10 @@ pub struct Pico {
     serial_sent: usize,
     committed: Machine,
     speculation: Option<Speculation>,
-    /// The levels of the input nets, a bit for each pin.
+    /// The levels of the input nets, a bit for each pin, and the pins that are
+    /// driven by nothing.
     sampled: u32,
+    floating: u32,
     chunk: u64,
 }
 
@@ -116,6 +124,7 @@ impl Pico {
         let mut inputs: Vec<NetId> = pins.iter().filter_map(|(_, nets)| nets.input).collect();
         inputs.push(wake);
         let (mut outputs, mut drives, mut watch) = (Vec::new(), Vec::new(), 0);
+        let mut pulls = Vec::new();
         for &(pin, nets) in &pins {
             // Every pin with a net, not only those that drive one: a copy must
             // stop where a pin turns into an input, to read what is outside.
@@ -123,6 +132,12 @@ impl Pico {
             if let Some(net) = nets.output {
                 drives.push((outputs.len(), pin));
                 outputs.push(net);
+            }
+            for (net, up) in [(nets.pullup, true), (nets.pulldown, false)] {
+                if let Some(net) = net {
+                    pulls.push((outputs.len(), pin, up));
+                    outputs.push(net);
+                }
             }
         }
         outputs.push(wake);
@@ -139,6 +154,7 @@ impl Pico {
             published: vec![Logic::Unknown; outputs.len()],
             outputs,
             drives,
+            pulls,
             watch,
             nodes,
             channels,
@@ -152,6 +168,7 @@ impl Pico {
             serial_sent: 0,
             speculation: None,
             sampled: 0,
+            floating: 0,
             chunk: MIN_CHUNK,
         };
         pico.connect();
@@ -189,11 +206,19 @@ impl Pico {
     fn connect(&mut self) {
         let wired = self.channels.iter().fold(0, |wired, &input| wired | 1 << input);
         self.committed.connect_adc(wired, self.temperature);
+        let unread = self.unread();
+        self.floating = unread;
+        self.committed.set_floating_inputs(0, unread);
+        self.committed.connect_i2c(self.buses.clone(), unread);
+        self.committed.draw_i2c(self.draws_i2c);
+    }
+
+    /// The pins with no net to read: nothing outside drives them.
+    fn unread(&self) -> u32 {
         let read = (self.pins.iter())
             .filter(|(_, nets)| nets.input.is_some())
             .fold(0, |read, &(pin, _)| read | 1 << pin);
-        self.committed.connect_i2c(self.buses.clone(), !read);
-        self.committed.draw_i2c(self.draws_i2c);
+        !read
     }
 
     /// The Pico with `bus` on the pins of its I2C controller `n`, whose nets
@@ -309,11 +334,17 @@ impl Pico {
         cycle as f64 / FREQUENCY
     }
 
-    fn levels(&self, ctx: &EvalCtx) -> u32 {
-        self.pins.iter().fold(0, |levels, &(pin, nets)| {
-            let high = nets.input.is_some_and(|net| ctx.read(net) == Logic::High);
-            levels | u32::from(high) << pin
-        })
+    /// The pins whose nets are high, and those nothing drives.
+    fn levels(&self, ctx: &EvalCtx) -> (u32, u32) {
+        let mut levels = (0, self.unread());
+        for &(pin, nets) in &self.pins {
+            match nets.input.map(|net| ctx.read(net)) {
+                Some(Logic::High) => levels.0 |= 1 << pin,
+                Some(Logic::HighZ | Logic::Unknown) => levels.1 |= 1 << pin,
+                _ => {}
+            }
+        }
+        levels
     }
 
     /// Drive what differs from what was last driven, as of cycle `at`.
@@ -325,6 +356,14 @@ impl Pico {
             } else {
                 Logic::from_bool(pins.high >> pin & 1 != 0)
             };
+            if self.published[slot] != level {
+                self.published[slot] = level;
+                ctx.drive_at(slot, self.outputs[slot], level, Self::time_of(at));
+            }
+        }
+        for &(slot, pin, up) in &self.pulls {
+            let pulled = if up { pins.pulled_up } else { pins.pulled_down };
+            let level = Logic::from_bool(pulled >> pin & 1 != 0);
             if self.published[slot] != level {
                 self.published[slot] = level;
                 ctx.drive_at(slot, self.outputs[slot], level, Self::time_of(at));
@@ -353,7 +392,7 @@ impl Pico {
 
     fn adopt(&mut self, ctx: &mut EvalCtx, speculation: Speculation) {
         self.committed = speculation.machine;
-        self.committed.set_inputs(self.sampled);
+        self.committed.set_floating_inputs(self.sampled, self.floating);
         let oldest = self.committed.cycle().saturating_sub(CONVERSION);
         self.samples.retain(|s| s.0.0 >= oldest);
         self.publish(ctx, speculation.stop);
@@ -444,19 +483,20 @@ impl DigitalDevice for Pico {
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
         let now = Self::cycle_at(ctx.now);
         self.switch_supplies(ctx, now);
-        let levels = self.levels(ctx);
+        let (levels, floating) = self.levels(ctx);
         if let Some(due) = self.speculation.take_if(|s| s.stop <= now) {
             self.adopt(ctx, due);
         }
         // A pin the chip drives is read back as it drives it, so what its net
         // does cannot have been seen by the copy run ahead.
-        let seen = (levels ^ self.sampled) & !self.committed.pins().driven;
-        self.sampled = levels;
+        let changed = (levels ^ self.sampled) | (floating ^ self.floating);
+        let seen = changed & !self.committed.pins().driven;
+        (self.sampled, self.floating) = (levels, floating);
         if seen != 0 {
             self.speculation = None;
             self.chunk = MIN_CHUNK;
             self.catch_up(ctx, now);
-            self.committed.set_inputs(levels);
+            self.committed.set_floating_inputs(levels, floating);
         }
         if self.speculation.is_none() {
             self.speculate(ctx, now);

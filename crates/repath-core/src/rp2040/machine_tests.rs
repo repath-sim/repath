@@ -396,3 +396,24 @@ fn clearing_a_pending_interrupt_whose_line_is_high_leaves_it_pending() {
     write(&mut machine, NVIC_ICPR, 1 << 13);
     assert_eq!(read(&mut machine, NVIC_ISPR), 0);
 }
+
+#[test]
+fn a_pin_nothing_drives_reads_as_its_pad_pulls_it() {
+    let mut machine = boot(&[b(-2)], &[]);
+    // GP2's pad: an input, pulling up, down, neither and both.
+    let pad = 0x4001_C00C;
+    let level = |machine: &mut Machine| read(machine, SIO + 4) >> 2 & 1;
+    machine.set_floating_inputs(0, 1 << 2);
+    assert_eq!(level(&mut machine), 0);
+    for (value, high) in [(0x48, 1), (0x44, 0), (0x40, 0)] {
+        write(&mut machine, pad, value);
+        assert_eq!(level(&mut machine), high, "pad {value:#x}");
+    }
+    // The bus keeper keeps what was last driven there.
+    write(&mut machine, pad, 0x4C);
+    for (driven, high) in [(1 << 2, 1), (0, 0)] {
+        machine.set_inputs(driven);
+        machine.set_floating_inputs(0, 1 << 2);
+        assert_eq!(level(&mut machine), high);
+    }
+}

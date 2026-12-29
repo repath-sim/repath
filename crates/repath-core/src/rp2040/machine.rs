@@ -144,7 +144,12 @@ impl Machine {
 
     /// The levels the circuit puts on the pins, from this cycle on.
     pub fn set_inputs(&mut self, levels: u32) {
-        self.chip.gpio.set_outside(levels);
+        self.set_floating_inputs(levels, 0);
+    }
+
+    /// The same, with the pins of `floating` driven by nothing.
+    pub fn set_floating_inputs(&mut self, levels: u32, floating: u32) {
+        self.chip.gpio.set_outside(levels, floating);
         self.chip.settle();
     }
 
