@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Changes while a breadboard is made
+
+A signal that you plot while "Make a breadboard" runs now stays on the board.
+It was lost. A new logic family now stops the conversion. The board was made for
+the old one.
+([#357](https://github.com/repath-sim/repath/pull/357))
+
 ### 29 December 2026 — The infrared remote
 
 An IR receiver and the 21-key remote of the kits. Press a key during a run and

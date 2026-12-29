@@ -3578,8 +3578,11 @@ class AppState {
 		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
 		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
 		const drawn = JSON.stringify($state.snapshot(this.schematic));
-		const run = steps(JSON.parse(drawn) as Schematic, [...this.probes], freshId, this.logicFamily);
-		const changed = () => JSON.stringify($state.snapshot(this.schematic)) !== drawn;
+		// Read when the parts are placed, so what is plotted until then is carried over.
+		const probes = [...this.probes];
+		const family = this.logicFamily;
+		const run = steps(JSON.parse(drawn) as Schematic, probes, freshId, family);
+		const changed = () => this.logicFamily !== family || JSON.stringify($state.snapshot(this.schematic)) !== drawn;
 		this.givenUp = false;
 		let since = performance.now();
 		let next = run.next();
@@ -3590,6 +3593,7 @@ class AppState {
 					await new Promise((resume) => setTimeout(resume));
 					if (this.givenUp) return { cancelled: true };
 					if (changed()) return { refused: later('The drawing changed. Try again.') };
+					probes.splice(0, probes.length, ...this.probes);
 					since = performance.now();
 				}
 				next = run.next();
