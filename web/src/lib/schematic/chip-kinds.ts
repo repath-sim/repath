@@ -41,7 +41,11 @@ export interface ChipBlock {
 	dataOut?: readonly string[];
 	/** Stores what is on `dataIn` while high. */
 	write?: string;
-	/** From an address or a write to the outputs following it, seconds. */
+	/**
+	 * From what goes in to what comes out, seconds: an address or a write to a
+	 * memory's outputs, or a gate's or flip-flop's own delay. 1 ns where unsaid.
+	 * A package says it on the block at its legs, from its data sheet.
+	 */
 	delay?: number;
 	/**
 	 * How an EEPROM writes: address latched as `write` rises and data as it
@@ -207,6 +211,11 @@ export interface ChipDef {
 		 */
 		ohms: number;
 	};
+	/**
+	 * The legs that carry a signal rather than a level, as an analog switch's
+	 * do: one that goes beyond the supplies there is warned of after a run.
+	 */
+	signals?: readonly string[];
 	/** Drawn as the board it is rather than as a DIP. */
 	board?: BoardShape;
 }
@@ -321,6 +330,11 @@ export type AnalogBlock =
 			on: ChipVolts;
 			off: ChipVolts;
 			ron: number;
+			/**
+			 * Open until `control` reaches `on`, closed until it is back to `off`, and
+			 * open at the start. For a control a drive works, which begins a run halfway.
+			 */
+			latch?: boolean;
 			roff?: number;
 	  }
 	| { kind: 'source'; plus: string; minus: string; volts: number }
@@ -409,9 +423,17 @@ export function positiveSupply(chip: ChipDef): string | undefined {
 	return chip.power?.supply ?? chip.layout.find((pin) => pin === 'VCC' || pin === 'VDD');
 }
 
-/** The leg a chip takes its negative supply or ground on. */
+/**
+ * The leg a chip takes its negative supply or ground on. A multiplexer has both
+ * VSS and VEE, and VSS is its ground: VEE is only as far as its signals go.
+ */
 export function negativeSupply(chip: ChipDef): string | undefined {
-	return chip.power?.ground ?? chip.layout.find((pin) => pin === 'GND' || pin === 'VSS' || pin === 'VEE');
+	return chip.power?.ground ?? groundLeg(chip.layout);
+}
+
+/** Of these legs, the one that is the ground, or the negative supply where there is no ground. */
+export function groundLeg(legs: readonly string[]): string | undefined {
+	return legs.find((pin) => pin === 'GND' || pin === 'VSS') ?? legs.find((pin) => pin === 'VEE');
 }
 
 /**

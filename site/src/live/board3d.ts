@@ -12,6 +12,7 @@ import { layTable } from '$lib/breadboard/table';
 import { compileBreadboard } from '$lib/breadboard/lower';
 import type { LiveBoard } from '$lib/breadboard/draw';
 import { OrbitRig, mixPose, type Pose, type Preset } from '$lib/breadboard/three/camera';
+import { loadFamilies, missingFamilies } from '$lib/breadboard/three/families';
 import { liveLook } from '$lib/breadboard/three/live';
 import { pickRay, reachAt } from '$lib/breadboard/three/pick';
 import { boardScene } from '$lib/breadboard/three/scene';
@@ -53,6 +54,7 @@ export async function openBoard(
 	const board = compileBreadboard(schematic, breadboard);
 	if (!board.compiled.netlist) throw new Error(board.compiled.errors.join(' '));
 	const table = layTable(schematic, breadboard);
+	await loadFamilies(missingFamilies(schematic.instances));
 	const scene = boardScene({ schematic, breadboard, table });
 	const button = schematic.instances.find((i) => i.kind === 'pushbutton')!;
 

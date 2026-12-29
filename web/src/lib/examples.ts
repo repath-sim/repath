@@ -20,6 +20,7 @@ import {
 	DISTANCE_SKETCH,
 	RING_SKETCH,
 	KNOB_SKETCH,
+	MUX_SKETCH,
 	MATRIX_SKETCH,
 	MELODY_SKETCH,
 	MOTOR_SKETCH,
@@ -583,6 +584,92 @@ const KNOB_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: st
 	[[0xcffe], 'rjmp period'],
 	[[0x9ab0], 'sbi  TIFR1, TOV1      ; a one clears it'],
 	[[0xcfde], 'rjmp loop']
+];
+
+/**
+ * The program the 4051 example runs, assembled by hand the same way: what its
+ * sketch does. D2 to D4 name the channel, A0 reads it, and the eight readings
+ * go out on one line.
+ */
+const MUX_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
+	[[0xe008], 'ldi  r16, 0x08         ; the stack at RAMEND, 0x08FF'],
+	[[0xbf0e], 'out  0x3E, r16'],
+	[[0xef0f], 'ldi  r16, 0xFF'],
+	[[0xbf0d], 'out  0x3D, r16'],
+	[[0xe10c], 'ldi  r16, 0x1C         ; D2, D3 and D4 drive the select inputs'],
+	[[0xb90a], 'out  0x0A, r16'],
+	[[0xe400], 'ldi  r16, 0x40         ; ADMUX: AVCC as reference, ADC0'],
+	[[0x9300, 0x007c], 'sts  0x7C, r16'],
+	[[0xe807], 'ldi  r16, 0x87         ; ADCSRA: on, ADC clock 16 MHz / 128'],
+	[[0x9300, 0x007a], 'sts  0x7A, r16'],
+	[[0xe607], 'ldi  r16, 103          ; UBRR0L: 9600 baud at 16 MHz'],
+	[[0x9300, 0x00c4], 'sts  0xC4, r16'],
+	[[0xe008], 'ldi  r16, 0x08         ; UCSR0B: transmitter on'],
+	[[0x9300, 0x00c1], 'sts  0xC1, r16'],
+	[[0x2733], 'loop: clr  r19         ; the channel'],
+	[[0x2f03], 'next: mov  r16, r19    ; on PD2 to PD4'],
+	[[0x0f00], 'lsl  r16'],
+	[[0x0f00], 'lsl  r16'],
+	[[0xb90b], 'out  0x0B, r16'],
+	[[0xe325], 'ldi  r18, 53           ; 10 µs for the switch and the pin'],
+	[[0x952a], 'settle: dec  r18'],
+	[[0xf7f1], 'brne settle'],
+	[[0xec07], 'ldi  r16, 0xC7         ; ADCSRA: start a conversion'],
+	[[0x9300, 0x007a], 'sts  0x7A, r16'],
+	[[0x9100, 0x007a], 'wait: lds  r16, 0x7A'],
+	[[0xfd06], 'sbrc r16, 6            ; until ADSC clears'],
+	[[0xcffc], 'rjmp wait'],
+	[[0x9180, 0x0078], 'lds  r24, 0x78         ; ADCL first, then ADCH'],
+	[[0x9190, 0x0079], 'lds  r25, 0x79'],
+	[[0x2744], 'clr  r20               ; no digit sent yet'],
+	[[0xee68], 'ldi  r22, 0xE8         ; 1000'],
+	[[0xe073], 'ldi  r23, 0x03'],
+	[[0xd01a], 'rcall digit'],
+	[[0xe664], 'ldi  r22, 100'],
+	[[0xe070], 'ldi  r23, 0'],
+	[[0xd017], 'rcall digit'],
+	[[0xe06a], 'ldi  r22, 10'],
+	[[0xd015], 'rcall digit'],
+	[[0xe041], 'ldi  r20, 1            ; the units, even a 0'],
+	[[0xe061], 'ldi  r22, 1'],
+	[[0xd012], 'rcall digit'],
+	[[0x9533], 'inc  r19'],
+	[[0x3038], 'cpi  r19, 8'],
+	[[0xf019], 'breq line'],
+	[[0xe200], 'ldi  r16, 0x20         ; a space'],
+	[[0xd01b], 'rcall send'],
+	[[0xcfdc], 'rjmp next'],
+	[[0xe00d], 'line: ldi  r16, 0x0D   ; CR'],
+	[[0xd018], 'rcall send'],
+	[[0xe00a], 'ldi  r16, 0x0A         ; LF'],
+	[[0xd016], 'rcall send'],
+	[[0xe028], 'ldi  r18, 8'],
+	[[0xe5a0], 'pause: ldi  r26, 0x50  ; 50000'],
+	[[0xecb3], 'ldi  r27, 0xC3'],
+	[[0x9711], 'tick: sbiw r26, 1'],
+	[[0xf7f1], 'brne tick'],
+	[[0x952a], 'dec  r18'],
+	[[0xf7d1], 'brne pause'],
+	[[0xcfcf], 'rjmp loop'],
+	[[0xe300], 'digit: ldi  r16, 0x30'],
+	[[0x1786], 'count: cp   r24, r22'],
+	[[0x0797], 'cpc  r25, r23'],
+	[[0xf020], 'brlo show'],
+	[[0x1b86], 'sub  r24, r22'],
+	[[0x0b97], 'sbc  r25, r23'],
+	[[0x9503], 'inc  r16'],
+	[[0xcff9], 'rjmp count'],
+	[[0x3300], 'show: cpi  r16, 0x30   ; a leading zero is not sent'],
+	[[0xf419], 'brne put'],
+	[[0x2344], 'tst  r20'],
+	[[0xf409], 'brne put'],
+	[[0x9508], 'ret'],
+	[[0xe041], 'put: ldi  r20, 1'],
+	[[0x9110, 0x00c0], 'send: lds  r17, 0xC0   ; UCSR0A'],
+	[[0xff15], 'sbrs r17, 5            ; until UDRE0: room to send'],
+	[[0xcffc], 'rjmp send'],
+	[[0x9300, 0x00c6], 'sts  0xC6, r16         ; UDR0'],
+	[[0x9508], 'ret']
 ];
 
 /**
@@ -2719,6 +2806,97 @@ export const EXAMPLES: Example[] = [
 					[620, 80, 640, 80]
 				]
 			)
+	},
+
+	{
+		id: 'uno-mux',
+		name: 'Eight potentiometers through a 4051',
+		description:
+			'One analog pin reads eight potentiometers. D2, D3 and D4 of the Uno name a channel of the CD4051, and A0 reads the potentiometer that is on it. The serial monitor shows the eight readings on one line, about eight times a second.',
+		stopTime: 0.5,
+		build: () => {
+			/** The multiplexer, its legs 60 to each side and 20 apart. */
+			const CHIP_X = 620;
+			const CHIP_Y = 400;
+			const LEFT = CHIP_X - 60;
+			const RIGHT = CHIP_X + 60;
+			const leg = (fromTop: number) => CHIP_Y - 70 + fromTop * 20;
+			/** The column of potentiometers, its ground rail and its 5 V rail. */
+			const POT_X = 900;
+			const row = (n: number) => 120 + 100 * n;
+			const GROUND_RAIL = POT_X - 100;
+
+			const named = (name: string, net: string, x: number, y: number, rotation: Rotation = 0): Placed => ({
+				kind: 'label',
+				name,
+				x,
+				y,
+				rotation,
+				params: { net }
+			});
+			const parts: Placed[] = [
+				{ kind: 'ic:ArduinoUno', name: 'U1', x: 300, y: 800, params: { firmware: intelHex(MUX_PROGRAM.flatMap(([words]) => words)), sketch: MUX_SKETCH } },
+				{ kind: 'ic:4051', name: 'U2', x: CHIP_X, y: CHIP_Y },
+				{ kind: 'supply', name: 'PWR1', x: RIGHT + 20, y: leg(0) - 10, params: { voltage: 5 } },
+				{ kind: 'supply', name: 'PWR2', x: POT_X + 50, y: 90, params: { voltage: 5 } },
+				{ kind: 'ground', name: 'GND1', x: LEFT - 20, y: 500 },
+				{ kind: 'ground', name: 'GND2', x: GROUND_RAIL, y: row(7) + 30 },
+				{ kind: 'ground', name: 'GND3', x: 300, y: 1030 },
+				named('NET1', 'MUX', LEFT - 20, leg(2), 180),
+				named('NET2', 'MUX', 400, 1030)
+			];
+			const wires: Array<[number, number, number, number]> = [
+				[RIGHT, leg(0), RIGHT + 20, leg(0)],
+				// COM to A0, by name.
+				[LEFT, leg(2), LEFT - 20, leg(2)],
+				[380, 1010, 380, 1030],
+				[380, 1030, 400, 1030],
+				// The board's GND.
+				[300, 1010, 300, 1020],
+				// INH, VEE and VSS down to ground: always on, and no negative rail.
+				...[5, 6, 7].flatMap((n): Array<[number, number, number, number]> => [
+					[LEFT, leg(n), LEFT - 20, leg(n)],
+					[LEFT - 20, leg(n), LEFT - 20, leg(n) + 20]
+				]),
+				// D2 to A, D3 to B and D4 to C, each in a column of its own.
+				[440, 590, 440, 570],
+				[440, 570, 720, 570],
+				[720, 570, 720, leg(5)],
+				[720, leg(5), RIGHT, leg(5)],
+				[420, 590, 420, 555],
+				[420, 555, 710, 555],
+				[710, 555, 710, leg(6)],
+				[710, leg(6), RIGHT, leg(6)],
+				[400, 590, 400, 540],
+				[400, 540, 700, 540],
+				[700, 540, 700, leg(7)],
+				[700, leg(7), RIGHT, leg(7)],
+				// The rails, from their symbols down the column.
+				[POT_X + 50, 100, POT_X + 50, row(0)],
+				[GROUND_RAIL, row(7), GROUND_RAIL, row(7) + 20]
+			];
+
+			// Which leg of the chip each channel is on, and on which side.
+			const channels: Array<[fromTop: number, side: number]> = [[4, RIGHT], [5, RIGHT], [6, RIGHT], [3, RIGHT], [0, LEFT], [4, LEFT], [1, LEFT], [3, LEFT]];
+			for (const [n, [fromTop, side]] of channels.entries()) {
+				const out = side === LEFT ? -20 : 20;
+				const y = side === LEFT ? leg(fromTop) : leg(7 - fromTop);
+				wires.push(
+					[side, y, side + out, y],
+					[POT_X - 30, row(n), GROUND_RAIL, row(n)],
+					[POT_X + 30, row(n), POT_X + 50, row(n)],
+					[POT_X, row(n) - 30, POT_X - 40, row(n) - 30]
+				);
+				if (n < 7) wires.push([GROUND_RAIL, row(n), GROUND_RAIL, row(n + 1)], [POT_X + 50, row(n), POT_X + 50, row(n + 1)]);
+				parts.push(
+					{ kind: 'potentiometer', name: `RV${n}`, x: POT_X, y: row(n), params: { position: (n + 1) / 10 } },
+					named(`NET${3 + 2 * n}`, `CH${n}`, side + out, y, side === LEFT ? 180 : 0),
+					named(`NET${4 + 2 * n}`, `CH${n}`, POT_X - 40, row(n) - 30, 180)
+				);
+			}
+
+			return build(parts, wires);
+		}
 	},
 
 	{
