@@ -91,6 +91,16 @@ export interface DebugListener {
 const MAX_FRAME = 0.05;
 
 /**
+ * Seconds of frames after a run starts, goes on, or comes back into view, whose
+ * time over `MAX_FRAME` is not counted against its speed: the page is laying
+ * itself out, which says nothing of how the run will go.
+ */
+const SETTLING = 0.5;
+
+/** A frame this many seconds late was not slow: the machine slept, or the page was not drawn at all. */
+const SUSPENDED = 2;
+
+/**
  * Longest stretch of wall clock a run may be late by and still make up.
  *
  * What costs the engine most can come in bursts: a strip of LEDs is sent
@@ -154,6 +164,12 @@ export class Acquisition {
 	private run: LiveRun;
 	private frame: number | null = null;
 	private lastWall = 0;
+	/** What is left of `SETTLING`. */
+	private settling = 0;
+	/** A page hidden or shown: the frames stop or begin again. */
+	private readonly shown = () => {
+		this.settling = SETTLING;
+	};
 	/** The signals the engine was last told are being looked at. */
 	private watching = '';
 	/** The nets the engine was last told to keep every edge of. */
@@ -172,9 +188,9 @@ export class Acquisition {
 	single = false;
 	/**
 	 * How fast the run is really going against the wall clock, as a fraction of
-	 * what was asked for. Below one, the engine is the reason — a stiff circuit
-	 * simulates slower than it is being asked to, and saying so is better than
-	 * pretending the timebase is being honoured.
+	 * what was asked for. Below one, either the circuit cannot be solved this
+	 * fast or the page cannot draw often enough (see `MAX_FRAME`), and saying so
+	 * is better than pretending the timebase is being honoured.
 	 */
 	keeping = 1;
 
@@ -268,6 +284,8 @@ export class Acquisition {
 		this.halted = false;
 		this.lastWall = performance.now();
 		this.owed = 0;
+		this.settling = SETTLING;
+		globalThis.document?.addEventListener('visibilitychange', this.shown);
 		this.frame = requestAnimationFrame(this.step);
 	}
 
@@ -283,6 +301,7 @@ export class Acquisition {
 		if (this.frame !== null) cancelAnimationFrame(this.frame);
 		this.frame = null;
 		this.limit = null;
+		globalThis.document?.removeEventListener('visibilitychange', this.shown);
 	}
 
 	close(): void {
@@ -431,8 +450,14 @@ export class Acquisition {
 	}
 
 	private step = (now: number) => {
-		const wall = Math.min((now - this.lastWall) / 1000, MAX_FRAME);
+		const elapsed = (now - this.lastWall) / 1000;
+		const wall = Math.min(elapsed, MAX_FRAME);
 		this.lastWall = now;
+		if (elapsed > SUSPENDED) this.settling = SETTLING;
+		// What the speed is measured against: all of a slow frame's time, though
+		// the run is asked for no more than `wall` of it.
+		const counted = this.settling > 0 ? wall : Math.max(elapsed, wall);
+		this.settling -= wall;
 
 		this.follow();
 		const asked = wall * this.host.rate();
@@ -503,15 +528,15 @@ export class Acquisition {
 			);
 			return;
 		}
-		// How much of what was asked for actually got simulated. A circuit that
-		// cannot be solved this fast reads as slow motion, which is what it is.
+		// How much of the time that went by got simulated. Less than all of it
+		// reads as slow motion, which is what it is, whatever the reason.
 		const advanced = this.run.time - from;
 		if (asked > 0) {
 			const most = MOST_LATE * this.host.rate();
 			this.owed = Math.min(Math.max(end - this.run.time, 0), most);
 			// Late by less than can be made up is not slow. Eased, because a single
 			// slow frame is not a verdict on the run.
-			const kept = this.owed < most ? 1 : Math.min(advanced / asked, 1);
+			const kept = this.owed < most ? wall / counted : Math.min(advanced / (counted * this.host.rate()), 1);
 			this.keeping = this.keeping * 0.8 + kept * 0.2;
 		}
 

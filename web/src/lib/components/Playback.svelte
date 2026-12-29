@@ -118,17 +118,21 @@
 		</Button>
 
 		<!-- Running, the clock is the one number on the panel that is moving. -->
-		<span class="min-w-[4.5rem] text-end font-mono {app.playing ? 'text-fg' : 'text-muted'}">
-			{formatWithUnit(app.playbackTime, 's', 3)}
-		</span>
-		{#if lagging}
-			<span
-				class="whitespace-nowrap text-(--warn-text) narrow:hidden"
-				title={t('The solver is slower than the selected speed')}
-			>
-				{t('{percent}% speed', { percent: Math.round(keeping * 100) })}
+		<!-- On a phone the speed goes under the clock, and wraps to its width, so it moves no button. -->
+		<span class="flex items-center gap-1.5 narrow:flex-col narrow:items-end narrow:gap-0.5 narrow:leading-none">
+			<span class="min-w-[4.5rem] text-end font-mono {app.playing ? 'text-fg' : 'text-muted'}">
+				{formatWithUnit(app.playbackTime, 's', 3)}
 			</span>
-		{:else if started && !app.playing}
+			{#if lagging}
+				<span
+					class="whitespace-nowrap text-(--warn-text) narrow:w-0 narrow:min-w-full narrow:text-end narrow:text-3xs narrow:leading-none narrow:whitespace-normal"
+					title={t('The run is slower than the selected speed')}
+				>
+					{t('{percent}% speed', { percent: Math.round(keeping * 100) })}
+				</span>
+			{/if}
+		</span>
+		{#if !lagging && started && !app.playing}
 			<!-- A hint is what goes first where the row is short of room; where it stopped stays longer. -->
 			<span class="whitespace-nowrap text-muted {app.debugger?.line ? 'narrow:hidden' : 'max-[1200px]:hidden'}">
 				{app.debugger?.line

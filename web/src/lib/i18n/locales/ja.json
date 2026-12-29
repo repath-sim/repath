@@ -859,7 +859,6 @@
 		"The sketch changed since the last compile.": "前回のコンパイル後にスケッチが変更されています。",
 		"The solver did not converge at {where}. Look for a part value far out of range, or feedback with no resistance.": "ソルバが{where}で収束しませんでした。極端に範囲を外れた部品値や、抵抗のない帰還がないか確認してください。",
 		"The solver did not converge. Look for a part value far out of range, or feedback with no resistance.": "ソルバが収束しませんでした。極端に範囲を外れた部品値や、抵抗のない帰還がないか確認してください。",
-		"The solver is slower than the selected speed": "ソルバが選択した速度に追いついていません",
 		"The step cannot be zero.": "刻みは0にできません。",
 		"The time step became too small at {where}: the solver did not converge.": "{where}で時間刻みが小さくなりすぎました：ソルバが収束しませんでした。",
 		"The time step became too small: the solver did not converge.": "時間刻みが小さくなりすぎました：ソルバが収束しませんでした。",
