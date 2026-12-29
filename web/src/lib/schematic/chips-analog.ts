@@ -188,6 +188,9 @@ function pole(com: string, enable: string, select: readonly string[], ends: read
 /** `CH0` to `CH7`, or as many as asked. */
 const numbered = (name: string, count: number) => Array.from({ length: count }, (_, n) => `${name}${n}`);
 
+const HC_MUX_CAVEAT =
+	'Fixed 70 Ω on-resistance, the typical at 4.5 V. A channel changes at once, where the real part takes about 20 ns. A signal beyond VEE or VCC passes, with a warning: the real part conducts there. The control thresholds come from the supply at the start of the run.';
+
 export const ANALOG_CHIPS: readonly ChipDef[] = [
 	{
 		id: 'NE555',
@@ -398,7 +401,7 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 		id: '4051',
 		role: 'analog',
 		description: '8-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4051', '74hc4051', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		aliases: ['cd4051', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// COM to the one of CH0 to CH7 that C, B and A name, either way round; none
 		// while INH is high. Signals may go from VEE to VDD, the levels of A, B, C
 		// and INH are the logic's: with VEE on a negative rail, 5 V logic switches
@@ -417,7 +420,7 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 		id: '4052',
 		role: 'analog',
 		description: 'Dual 4-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4052', '74hc4052', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		aliases: ['cd4052', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// Two poles that move together: XCOM to X0 to X3 and YCOM to Y0 to Y3, as B
 		// and A name them. TI CD4052B.
 		layout: [
@@ -434,7 +437,7 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 		id: '4053',
 		role: 'analog',
 		description: 'Triple 2-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4053', '74hc4053', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		aliases: ['cd4053', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// Three changeover switches: ACOM to AX while A is low and to AY while it
 		// is high, and the same for B and C. TI CD4053B.
 		layout: [
@@ -446,6 +449,52 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 		signals: ['A', 'B', 'C'].flatMap((pole) => [`${pole}COM`, `${pole}X`, `${pole}Y`]),
 		caveat:
 			'Fixed 470 Ω on-resistance, the typical at 5 V. A channel changes at once, where the real part takes 450 ns. A signal beyond VEE or VDD passes, with a warning: the real part conducts there. The control thresholds come from the supply at the start of the run.'
+	},
+	{
+		id: '74HC4051',
+		role: 'analog',
+		description: '8-channel analog multiplexer/demultiplexer',
+		aliases: ['cd74hc4051', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		// The CD4051's legs, a seventh of its resistance and a lower supply: 2 to
+		// 6 V, and up to 10 V from VEE. TI CD74HC4051, SCHS122O.
+		layout: [
+			'CH4', 'CH6', 'COM', 'CH7', 'CH5', 'E', 'VEE', 'GND',
+			'S2', 'S1', 'S0', 'CH3', 'CH0', 'CH1', 'CH2', 'VCC'
+		],
+		blocks: [],
+		analog: pole('COM', 'E', ['S2', 'S1', 'S0'], numbered('CH', 8), 'GND', 70),
+		signals: ['COM', ...numbered('CH', 8)],
+		caveat: HC_MUX_CAVEAT
+	},
+	{
+		id: '74HC4052',
+		role: 'analog',
+		description: 'Dual 4-channel analog multiplexer/demultiplexer',
+		aliases: ['cd74hc4052', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		// ACOM to A0 to A3 and BCOM to B0 to B3, as S1 and S0 name them. TI CD74HC4052, SCHS122O.
+		layout: [
+			'B0', 'B2', 'BCOM', 'B3', 'B1', 'E', 'VEE', 'GND',
+			'S1', 'S0', 'A3', 'A0', 'ACOM', 'A1', 'A2', 'VCC'
+		],
+		blocks: [],
+		analog: ['A', 'B'].flatMap((name) => pole(`${name}COM`, 'E', ['S1', 'S0'], numbered(name, 4), 'GND', 70)),
+		signals: ['ACOM', 'BCOM', ...[0, 1, 2, 3].flatMap((n) => [`A${n}`, `B${n}`])],
+		caveat: HC_MUX_CAVEAT
+	},
+	{
+		id: '74HC4053',
+		role: 'analog',
+		description: 'Triple 2-channel analog multiplexer/demultiplexer',
+		aliases: ['cd74hc4053', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		// ACOM to A0 or A1 as S0 says, BCOM by S1 and CCOM by S2. TI CD74HC4053, SCHS122O.
+		layout: [
+			'B1', 'B0', 'C1', 'CCOM', 'C0', 'E', 'VEE', 'GND',
+			'S2', 'S1', 'S0', 'A0', 'A1', 'ACOM', 'BCOM', 'VCC'
+		],
+		blocks: [],
+		analog: ['A', 'B', 'C'].flatMap((name, i) => pole(`${name}COM`, 'E', [`S${i}`], [`${name}0`, `${name}1`], 'GND', 70)),
+		signals: ['A', 'B', 'C'].flatMap((name) => [`${name}COM`, `${name}0`, `${name}1`]),
+		caveat: HC_MUX_CAVEAT
 	},
 	{
 		id: '74HC4067',

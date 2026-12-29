@@ -43,7 +43,11 @@ const BY_PART: Readonly<Record<string, Figure>> = {
 	// TI L293D, logic supply (VCC, pin 16) with the outputs high or released:
 	// 16 mA typical. The output stages are switches from VCC2 and draw the load
 	// through that leg on their own.
-	L293D: 16e-3
+	L293D: 16e-3,
+	// TI SN7406 (SDLS031A) and SN7407 (SDLS032H), standard TTL whatever the
+	// drawing's family: the mean of I_CC with the outputs high and low.
+	'7406': 31e-3,
+	'7407': 25e-3
 };
 
 /**
@@ -87,6 +91,7 @@ const LS: Readonly<Record<string, Figure>> = {
 	'7448': 25e-3 - 7 * (5 / 2e3),
 	'7473': 4e-3,
 	'7474': 4e-3,
+	'7475': 6.3e-3,
 	'7476': 4e-3,
 	'7485': 10e-3,
 	'7486': 6.1e-3,
@@ -105,8 +110,14 @@ const LS: Readonly<Record<string, Figure>> = {
 	'74163': 18e-3,
 	'74164': 16e-3,
 	'74165': 21e-3,
+	'74174': 16e-3,
+	'74175': 11e-3,
+	'74191': 20e-3,
+	'74192': 19e-3,
 	'74193': 19e-3,
 	'74194': 15e-3,
+	'74240': 21.5e-3,
+	'74257': 10e-3,
 	'74273': 17e-3,
 	'74283': 19e-3,
 	'74373': 24e-3,
@@ -124,7 +135,7 @@ const LS: Readonly<Record<string, Figure>> = {
  * nanoamps; either way it is nothing beside a load.
  */
 function cmos(chip: ChipDef): Figure {
-	const cd4000 = /^40/.test(chip.id);
+	const cd4000 = /^4[05]/.test(chip.id);
 	if (chip.role === 'gates') return cd4000 ? 0.25e-6 : 2e-6;
 	if (chip.role === 'flip-flops' || /^40(49|50)$/.test(chip.id)) return cd4000 ? 1e-6 : 4e-6;
 	return cd4000 ? 5e-6 : 8e-6;
