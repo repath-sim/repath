@@ -277,7 +277,7 @@ export function footprintOf(look: string): Footprint | undefined {
 	// The active buzzer's pins are 7.6 mm apart.
 	const active = look === `${BUZZER_KIND}-${ACTIVE_BUZZER.part}` ? row(3, 'plus', 'minus') : undefined;
 	const four = look === `${DIP_KIND}-4` ? dipSwitch(4) : undefined;
-	// The flat bridge's legs are in a row, 3.85 mm apart.
+	// The flat bridge's legs are in a row 3.85 mm apart, spread here to every other column.
 	const flat = look === `${BRIDGE_KIND}-${FLAT_BRIDGE}` ? row(2, 'plus', 'ac1', 'ac2', 'minus') : undefined;
 	const made = regulator ? to220(regulator) : transistor ? to92(...transistor.legs) : (active ?? four ?? flat ?? boardFootprint(look) ?? dipFootprint(look));
 	if (made) madeFootprints.set(look, made);
