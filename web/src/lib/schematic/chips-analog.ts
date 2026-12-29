@@ -13,7 +13,7 @@
  * from a sagging battery sags with it.
  */
 
-import type { AnalogBlock, ChipBlock, ChipDef, OpAmpSpec } from './chips';
+import type { AnalogBlock, ChipBlock, ChipTable, OpAmpSpec } from './chips';
 
 /**
  * A comparator inside a package that feeds logic: fast, and swinging between

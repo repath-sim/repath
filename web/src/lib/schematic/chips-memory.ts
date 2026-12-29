@@ -14,7 +14,7 @@
  * circuit can write them too, at the pace the real parts write.
  */
 
-import type { ChipBlock, ChipDef } from './chips';
+import type { ChipBlock, ChipTable } from './chips';
 
 const DATA = [0, 1, 2, 3, 4, 5, 6, 7].map((bit) => `IO${bit}`);
 
