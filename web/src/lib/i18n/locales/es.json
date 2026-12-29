@@ -1798,6 +1798,8 @@
 		"{name} is not powered: {reason} There is no echo.": "{name} no tiene alimentación: {reason} No hay eco.",
 		"{name} is on the ground net: it cannot be {volts} V and 0 V.": "{name} está en la red de tierra: no puede ser {volts} V y 0 V.",
 		"{name} is placed inside itself. Delete the copy inside it.": "{name} está colocado dentro de sí mismo. Elimine la copia interior.",
+		"{name}: {field} is {value}, and it takes a number in {unit}. Set it again.": "{name}: {field} es {value}, y admite un número en {unit}. Vuelva a ponerlo.",
+		"{name}: {field} is {value}, and it takes a number. Set it again.": "{name}: {field} es {value}, y admite un número. Vuelva a ponerlo.",
 		"{name} is set to {volts} V, but a name joins it to {first} at {firstVolts} V. Set one voltage, or rename one.": "{name} fija {volts} V, pero un nombre lo une a {first}, de {firstVolts} V. Use un solo voltaje o cambie un nombre.",
 		"{name} is shorted out: all pins are on the same net. A wire probably crosses it.": "{name} está en cortocircuito: todos los pines están en la misma red. Quizás lo cruza un cable.",
 		"{name} is the only point named {net}, so it joins nothing.": "{name} es el único punto con el nombre {net}, así que no une nada.",
