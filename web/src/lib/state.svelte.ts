@@ -1258,6 +1258,9 @@ class AppState {
 			this.stop();
 			return;
 		}
+		// Space with a part still on the pointer: a run started now would lock the
+		// drawing under a move that goes on.
+		if (this.dragging) return;
 		// Picking a stopped sweep back up carries on from where it got to. Starting
 		// from nothing is a new run, which is the Run button's job.
 		if (!this.acquiring) {

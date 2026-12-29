@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — 4k7 in a file is 4.7 kΩ
+
+**A value written by hand in a file is read as the inspector reads it.**
+`"4k7"`, `"4.7k"` and `"4,7 kΩ"` open as 4.7 kΩ, in the app, the command line
+and the MCP server, and are saved as 4700. `"1,000"` is left as written and
+warned about, since it can mean a thousand or one. Also: Space with a part
+still on the pointer no longer starts a run under the move.
+
 ### 28 December 2026 — A damaged file says so
 
 **A file edited by hand could run as another circuit.** A resistance written as

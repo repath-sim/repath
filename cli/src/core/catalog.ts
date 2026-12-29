@@ -13,10 +13,11 @@ import {
 	isKnownKind,
 	partChoice,
 	presetOf,
+	unitOf,
 	validateParam,
 	type ParamDef
 } from '$lib/schematic/model';
-import { formatWithUnit, parseQuantity, parseValue } from '$lib/units';
+import { formatWithUnit, parseQuantity, parseWritten } from '$lib/units';
 import { choices, nearest, type Fault } from './faults';
 import { sitting } from './holes';
 
@@ -130,12 +131,6 @@ export function resolveType(text: string, at: string, faults: Fault[]): string |
 
 export const quoted = (text: string) => `“${text.length > 60 ? `${text.slice(0, 60)}…` : text}”`;
 
-/** The unit a value is written in. A source's is told by its kind, since the app prints no unit there. */
-export function unitOf(kind: string, param: ParamDef): string {
-	if (param.unit !== '' || (param.key !== 'value' && param.key !== 'offset')) return param.unit;
-	return kind === 'vsource' ? 'V' : kind === 'isource' ? 'A' : '';
-}
-
 /** The parameters of a type somebody can set by hand. */
 export const settable = (kind: string): ParamDef[] => definitionOf(kind).params.filter((param) => !param.hidden);
 
@@ -209,11 +204,7 @@ function readNumber(text: string, unit: string): number | null {
 		const percent = readNumber(text, '%');
 		return percent !== null && text.includes('%') ? percent / 100 : percent;
 	}
-	const direct = parseQuantity(text, unit);
-	if (direct !== null || unit === '') return direct;
-	// Units with no prefixes of their own: `5%`, `100 ppm/°C`, `90°`.
-	const trimmed = text.trim();
-	return trimmed.endsWith(unit) ? parseValue(trimmed.slice(0, -unit.length)) : null;
+	return parseWritten(text, unit);
 }
 
 /** Units an engineering prefix goes in front of. */
