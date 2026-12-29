@@ -10,6 +10,8 @@
 	import { ChartLine, ExternalLink, Pause, Play, RotateCcw, Volume2, VolumeX } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import Deferred from '$lib/components/Deferred.svelte';
+	import { embedScope } from '$lib/components/embed-scope.svelte';
 	import NotLoaded from '$lib/components/NotLoaded.svelte';
 	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
@@ -229,11 +231,9 @@
 					{/each}
 				</ul>
 				<!-- Fetched when there is something to plot: most embeds never show it. -->
-				{#await import('$lib/components/Scope.svelte') then { default: Scope }}
-					<Scope bare />
-				{:catch}
-					<p class="problem" role="alert">{t('Cannot load the scope. Reload the page.')}</p>
-				{/await}
+				<Deferred view={embedScope} class="problem" said={t('Cannot load the scope. Reload the page.')}>
+					{#snippet children(Scope)}<Scope bare />{/snippet}
+				</Deferred>
 			</div>
 		{/if}
 		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -386,7 +386,7 @@
 		font-size: var(--text-3xs);
 	}
 
-	.problem,
+	.embed :global(.problem),
 	.refused {
 		margin: 0;
 		font-size: var(--text-2xs);
@@ -396,7 +396,7 @@
 		margin: 0;
 	}
 
-	.problem {
+	.embed :global(.problem) {
 		padding: 0.35rem 0.75rem;
 		box-shadow: inset 3px 0 0 var(--danger);
 		background: color-mix(in srgb, var(--danger) 12%, var(--panel-bg));

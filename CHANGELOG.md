@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Try again for every view
+
+The XY display, the decoder, the serial plot and the panels of the pattern
+generator, the curve tracer, the math channels and the cursors come when they are
+first opened. One that does not come now says so and offers to try again, with no
+reload; so does the scope of an embed.
+([#375](https://github.com/repath-sim/repath/pull/375))
+
 ### 29 December 2026 — A link and a file open with their math traces
 
 A share link and a saved file lost the math channels and the XY display on the

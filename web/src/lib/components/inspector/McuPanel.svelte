@@ -22,6 +22,8 @@
 
 <script lang="ts">
 	import { Bug, ChartLine, FileUp, SendHorizontal, X } from '@lucide/svelte';
+	import Deferred from '$lib/components/Deferred.svelte';
+	import { mcuListing, serialPlot } from '$lib/components/views.svelte';
 	import { t, tr } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { Button, Select, TextArea, TextInput } from '$lib/ui';
@@ -83,7 +85,7 @@
 		if (app.debugger && !listing) void loadListing();
 	});
 	async function loadListing() {
-		listing = await import('./McuListing.svelte');
+		listing = await mcuListing();
 		return listing;
 	}
 	async function disassemble() {
@@ -342,13 +344,13 @@
 		{/if}
 		{#if plotting}
 			<!-- Loaded when asked for, as the plotter is on few runs. -->
-			{#await import('./SerialPlot.svelte') then { default: SerialPlot }}
-				{#key `${instance.name}:${port}`}
-					<SerialPlot text={log?.text[port] ?? ''} sent={log?.lines[port] ?? 0} />
-				{/key}
-			{:catch}
-				<p class={problem} role="alert">{t('Cannot load this view. Reload the page.')}</p>
-			{/await}
+			<Deferred view={serialPlot} class={problem} said={t('Cannot load this view. Reload the page.')}>
+				{#snippet children(SerialPlot)}
+					{#key `${instance.name}:${port}`}
+						<SerialPlot text={log?.text[port] ?? ''} sent={log?.lines[port] ?? 0} />
+					{/key}
+				{/snippet}
+			</Deferred>
 		{/if}
 		<!-- Turned over, so that the newest line stays in view with nothing scrolling it. -->
 		<pre
