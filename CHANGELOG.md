@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Cut 1-Wire and DHT frames read right
+
+A 1-Wire or DHT line whose record begins while it is low no longer shows a reset
+or a start of many seconds, then bytes that were not sent. A ROM code that a
+reset cuts short now shows as a part of a frame.
+
 ### 29 December 2026 — A smaller first visit
 
 The kit modules, the sensor boards and the bench instruments now come when you
