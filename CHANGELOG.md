@@ -23,6 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 the board: a high on IN pulls it in, its LEDs show it, and a flyback diode is on
 the board already. The DIP switch has four positions or eight; set which are
 closed, or click one during a run.
+([#282](https://github.com/repath-sim/repath/pull/282))
 
 ### 28 December 2026 — repath opens with less to download
 
