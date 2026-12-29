@@ -297,7 +297,7 @@ function describeParams(part: Instance): Params {
 		// Said even where the part does not store it: left out, it would be built
 		// with the default, or with what its choice fills in, which is not what it has.
 		const value = part.params[param.key] ?? param.absent ?? (param.key in base ? param.default : undefined);
-		if (value === undefined || value === '' || (said && value === base[param.key])) return;
+		if (value === undefined || (value === '' && !base[param.key]) || (said && value === base[param.key])) return;
 		said = true;
 		out[param.key] = writeParam(part.kind, param, value);
 	});

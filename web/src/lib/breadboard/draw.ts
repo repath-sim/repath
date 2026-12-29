@@ -602,7 +602,7 @@ function drawDip(painter: Painter, instance: Instance, dip: Dip, legs: readonly 
 	// Clear of the notch and the dot, which are at one end.
 	const middle = { x: at.x + (rotation === 180 ? -1 : 1) * 4, y: at.y };
 	const chip = chipOf(instance.kind)!;
-	painter.text(chipName(chip), { x: middle.x, y: middle.y - 7 }, {
+	painter.text(chipName(chip, String(instance.params.family ?? '')), { x: middle.x, y: middle.y - 7 }, {
 		size: Math.min(12 * painter.viewport.scale, 15),
 		color: BOARD_COLOURS.mark,
 		baseline: 'middle',

@@ -199,6 +199,10 @@
 		</div>
 	{/if}
 
+	{#if app.compiled.drawingLevels?.has(instance.id)}
+		<p class={hint}>{t('Uses the drawing’s logic family: its supply is not a fixed voltage.')}</p>
+	{/if}
+
 	{#if advanced.length > 0}
 		<section>
 			<Disclosure
