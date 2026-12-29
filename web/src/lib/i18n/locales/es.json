@@ -200,6 +200,7 @@
 		"VRX rises to the right.": "VRX sube hacia la derecha.",
 		"VRY rises as the stick comes down.": "VRY sube cuando la palanca baja.",
 		"Variable, register or pin": "Variable, registro o pin",
+		"Waited for {name} to start.": "Se esperó el arranque de {name}.",
 		"Watches": "Vigilados",
 		"Works during a run.": "Funciona durante la simulación.",
 		"X": "X",

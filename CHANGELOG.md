@@ -70,8 +70,8 @@ Try a module before writing a sketch for it. Wire an **I²C master** or an
 run; the panel lists each transfer with what came back and where it was not
 acknowledged. What the part's settings give is also sent as a run starts, so a
 shared link or an agent gets an answer with no button. That goes out 1 ms into
-the run: a module still starting then, as an LCD is for its first 10 ms, does
-not take it, so press **Send** again.
+the run. A module still starting then, as an LCD is for its first 10 ms, is
+waited for, and the transfer says so.
 ([#272](https://github.com/repath-sim/repath/pull/272))
 
 ### 28 December 2026 — Compile a sketch for the ATtiny85
