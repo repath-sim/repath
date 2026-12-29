@@ -4,7 +4,7 @@
 	import { entryFor, partName, SECTIONS, searchParts, sectionLabel, type PartEntry, type SectionId } from '$lib/parts/library';
 	import { entryKey, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
 	import { chipsIn } from '$lib/parts/chips-in.svelte';
-	import { allParts, behindReal, isArmed, noMatch, pickPart, removeDrawingPart } from '$lib/parts/drawing';
+	import { allParts, behindReal, isArmed, noMatch, pickPart, removeDrawingPart, wantPart } from '$lib/parts/drawing';
 	import { Disclosure, SearchField, toasts } from '$lib/ui';
 	import { recentParts } from '$lib/parts/recent.svelte';
 	import { app } from '$lib/state.svelte';
@@ -48,6 +48,11 @@
 	$effect(() => {
 		// The arrows move a highlight the list may have scrolled away from.
 		document.getElementById(`part-result-${active}`)?.scrollIntoView({ block: 'nearest' });
+	});
+	$effect(() => {
+		// The row a search is on is the one Enter takes.
+		const found = results[active];
+		if (found) wantPart(found.kind);
 	});
 
 	const recent = $derived(
@@ -159,6 +164,7 @@
 		active={isArmed(app, part.kind, part.part)}
 		disabled={(app.locked && part.kind !== 'probe') || app.viewOnly}
 		onclick={() => pick(part.kind, part.part)}
+		onwant={() => wantPart(part.kind)}
 		oncontextmenu={removable(part)}
 	>
 		{#snippet icon()}

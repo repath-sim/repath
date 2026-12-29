@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { CornerDownLeft, Search } from '@lucide/svelte';
 	import PartIcon from '$lib/components/palette/PartIcon.svelte';
-	import { allParts, behindReal, noMatch, pickPart } from '$lib/parts/drawing';
+	import { allParts, behindReal, noMatch, pickPart, wantPart } from '$lib/parts/drawing';
 	import { entryFor, partName, searchParts, sectionLabel, type PartEntry } from '$lib/parts/library';
 	import { entryKey } from '$lib/schematic/model';
 	import { recentParts } from '$lib/parts/recent.svelte';
@@ -100,6 +100,11 @@
 	});
 	$effect(() => {
 		document.getElementById(`command-row-${active}`)?.scrollIntoView({ block: 'nearest' });
+	});
+	$effect(() => {
+		// The row it is on is the one Enter takes.
+		const row = open ? rows[active] : undefined;
+		if (row?.type === 'part') wantPart(row.part.kind);
 	});
 
 	function choose(row: Row | undefined) {

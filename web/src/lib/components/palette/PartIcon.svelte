@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { iconFrame } from '$lib/schematic/symbols';
+	import { partsIn } from '$lib/part-loader.svelte';
 	import { app } from '$lib/state.svelte';
 	import Symbol from '../Symbol.svelte';
 
@@ -9,6 +10,7 @@
 
 	const frame = $derived.by(() => {
 		void app.symbolStandard;
+		partsIn();
 		return iconFrame(kind);
 	});
 </script>
