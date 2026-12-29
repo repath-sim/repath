@@ -45,7 +45,7 @@ export const QuestionShape = {
 		.max(4)
 		.optional()
 		.describe(
-			'Buses to decode: "i2c", "spi", "uart", or with lines and format: "spi sck=U1.D13 mosi=U1.D11 mode=0"'
+			'Buses to decode: "i2c", "spi", "uart", "onewire", "dht", "ws2812", "servo", or with lines: "spi sck=U1.D13 mosi=U1.D11 mode=0"'
 		),
 	ac_start: Value.optional(),
 	ac_stop: Value.optional(),

@@ -3,6 +3,8 @@
 import { t } from '../i18n';
 import { formatWithUnit } from '../units';
 import type { Frame } from './decode';
+import { deviceBox, deviceList, measured } from './devices-text';
+import type { Protocol } from './settings';
 
 export const hex = (value: number) => `0x${value.toString(16).toUpperCase().padStart(2, '0')}`;
 const bare = (value: number) => value.toString(16).toUpperCase().padStart(2, '0');
@@ -10,9 +12,11 @@ const bare = (value: number) => value.toString(16).toUpperCase().padStart(2, '0'
 const letter = (value: number) => (value >= 32 && value < 127 ? `'${String.fromCharCode(value)}'` : '');
 
 /** What a box says, from the fullest to the barest: the first that fits is written in it. */
-export function boxText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string[] {
+export function boxText(frame: Frame, protocol: Protocol): string[] {
 	const fault = frame.error ? ' !' : '';
 	switch (frame.kind) {
+		case 'device':
+			return deviceBox(frame.item!, fault);
 		case 'start':
 			return ['START', 'S'];
 		case 'restart':
@@ -48,7 +52,7 @@ export function boxText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string[
 }
 
 /** What the list says of a frame. Null for the marks of a transfer, which it does not list. */
-export function listText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string | null {
+export function listText(frame: Frame, protocol: Protocol): string | null {
 	const fault =
 		frame.error === 'nack'
 			? t('no ACK')
@@ -61,6 +65,14 @@ export function listText(frame: Frame, protocol: 'i2c' | 'spi' | 'uart'): string
 						: '';
 	const ack = frame.error ? fault : frame.ack ? 'ACK' : 'NACK';
 	switch (frame.kind) {
+		// A fault of a part's frame: what was measured; its CRC or its silence says itself.
+		case 'device': {
+			const item = frame.item!;
+			if (!frame.measured) return deviceList(item, protocol);
+			// A mark with no value of its own gives its place to what was measured, which names it.
+			const mark = item.is === 'start' || item.is === 'answer' || item.is === 'reset' || item.is === 'presence';
+			return mark ? measured(frame.measured) : `${deviceList(item, protocol)}  ${measured(frame.measured)}`;
+		}
 		case 'start':
 		case 'restart':
 		case 'stop':
