@@ -33,7 +33,9 @@ import {
 	supplyChannels,
 	METER_KIND,
 	COUNTER_KIND,
-	WATTMETER_KIND
+	WATTMETER_KIND,
+	PATTERN_KIND,
+	TRACER_KIND
 } from './instruments';
 import {
 	I2C_MASTER_KIND,
@@ -171,6 +173,8 @@ export interface ParamDef {
 	 * into a row that was built for `470 Ω`.
 	 */
 	hidden?: boolean;
+	/** Edited by a panel of its own: not a row among the others, and still set as they are. */
+	own?: boolean;
 	/**
 	 * Show the number as it is, with no engineering prefix beside it.
 	 *
@@ -2175,8 +2179,10 @@ export const CATALOG: ComponentDef[] = [
 	listed({ kind: GENERATOR_KIND, label: 'Signal generator', group: 'sources', prefix: 'GEN', toCome: 'GEN' }),
 	listed({ kind: SUPPLY_KIND, label: 'Bench supply', group: 'sources', prefix: 'PS', toCome: 'PSU' }),
 	listed({ kind: METER_KIND, label: 'Multimeter', group: 'measure', prefix: 'DMM', toCome: 'DMM' }),
+	listed({ kind: PATTERN_KIND, label: 'Pattern generator', group: 'sources', prefix: 'PG', toCome: 'PAT' }),
 	listed({ kind: COUNTER_KIND, label: 'Frequency counter', group: 'measure', prefix: 'FC', toCome: 'Hz' }),
 	listed({ kind: WATTMETER_KIND, label: 'Wattmeter', group: 'measure', prefix: 'WM', toCome: 'W' }),
+	listed({ kind: TRACER_KIND, label: 'Curve tracer', group: 'measure', prefix: 'CT', toCome: 'CT' }),
 	listed({ kind: I2C_MASTER_KIND, label: 'I²C master', group: 'measure', prefix: 'I2C', toCome: 'I²C' }),
 	listed({ kind: SPI_MASTER_KIND, label: 'SPI master', group: 'measure', prefix: 'SPI', toCome: 'SPI' }),
 	{

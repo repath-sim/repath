@@ -4,6 +4,7 @@
  * same figures.
  */
 
+import type { Traced } from './tracer';
 import { BEEP_OFF, BEEP_ON, type MeterJack, type MeterMode } from './schematic/instruments';
 
 /**
@@ -57,7 +58,15 @@ export interface ShownReadout {
 	rows: ReadonlyArray<readonly [label: string, value: string, unit: string]>;
 }
 
-export type InstrumentReading = MeterReading | SupplyReading | ShownReadout;
+/** What a curve tracer last drew: see `tracer.ts`. */
+export interface ShownCurves {
+	mode: 'curves';
+	/** Another number for each trace. */
+	stamp: number;
+	traced: Traced;
+}
+
+export type InstrumentReading = MeterReading | SupplyReading | ShownReadout | ShownCurves;
 
 /** A supply's figures as it shows them: 10 mV and 1 mA, the readback of a DP832. */
 export function supplyText({ volts, amps }: { volts: number; amps: number }): { volts: string; amps: string } {
