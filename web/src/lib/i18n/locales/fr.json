@@ -863,7 +863,6 @@
 		"The sketch changed since the last compile.": "Le sketch a changé depuis la dernière compilation.",
 		"The solver did not converge at {where}. Look for a part value far out of range, or feedback with no resistance.": "Le solveur n’a pas convergé pour {where}. Cherchez une valeur de composant très hors plage, ou une contre-réaction sans résistance.",
 		"The solver did not converge. Look for a part value far out of range, or feedback with no resistance.": "Le solveur n’a pas convergé. Cherchez une valeur de composant très hors plage, ou une contre-réaction sans résistance.",
-		"The solver is slower than the selected speed": "Le solveur est plus lent que la vitesse choisie",
 		"The step cannot be zero.": "Le pas ne peut pas être nul.",
 		"The time step became too small at {where}: the solver did not converge.": "Le pas de temps est devenu trop petit pour {where} : le solveur n’a pas convergé.",
 		"The time step became too small: the solver did not converge.": "Le pas de temps est devenu trop petit : le solveur n’a pas convergé.",

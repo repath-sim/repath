@@ -219,7 +219,7 @@
 					>
 						<PartIcon kind={part.kind} class="h-[26px] w-[34px]" />
 						<div class="flex min-w-0 flex-col">
-							<span class="truncate text-ui">{partName(part)}</span>
+							<span class="break-words text-ui leading-tight">{partName(part)}</span>
 							<span class="truncate text-3xs text-muted">
 								{tr(sectionLabel(part.section))}{part.description ? ` · ${tr(part.description)}` : ''}
 							</span>
