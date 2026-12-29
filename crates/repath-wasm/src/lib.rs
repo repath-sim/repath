@@ -499,11 +499,8 @@ impl Simulation {
             fault_time: Option<f64>,
             listening: Vec<Option<f64>>,
         }
-        let mcu = self
-            .circuit
-            .digital
-            .device(name)
-            .and_then(|device| device.as_any().downcast_ref::<Mcu>());
+        let device = self.circuit.digital.device(name);
+        let mcu = device.and_then(|device| device.as_any().downcast_ref::<Mcu>());
         let state = mcu.map(|mcu| State {
             serial: mcu
                 .serial_from(serial_from)
@@ -519,6 +516,28 @@ impl Simulation {
             fault: mcu.fault().map(|f| f.to_string()),
             fault_time: mcu.fault_time(),
             listening: (0..mcu.usarts()).map(|port| mcu.listening(port)).collect(),
+        });
+        #[cfg(feature = "rp2040")]
+        let state = state.or_else(|| {
+            let pico = device?.as_any().downcast_ref::<repath_core::rp2040::Pico>()?;
+            let fault = pico.fault();
+            Some(State {
+                serial: pico
+                    .serial_from(serial_from)
+                    .iter()
+                    .map(|b| Byte {
+                        time: b.time,
+                        byte: b.byte,
+                        port: (b.port != 0).then_some(b.port),
+                    })
+                    .collect(),
+                sent: pico.serial_sent(),
+                notices: Vec::new(),
+                fault: fault.map(|f| format!("the CPU locked up on a fault at 0x{:08X}", f.pc)),
+                fault_time: fault.map(|f| f.cycle as f64 / repath_core::rp2040::FREQUENCY),
+                // UART0 is the one the serial monitor is on.
+                listening: vec![pico.listening(0)],
+            })
         });
         serde_json::to_string(&state).map_err(to_js_error)
     }

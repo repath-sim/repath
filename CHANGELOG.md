@@ -29,6 +29,17 @@ curves no longer print over each other, and a link or a file that leaves a
 value out opens with the value a new part has.
 ([#363](https://github.com/repath-sim/repath/pull/363))
 
+### 29 December 2026 — The Raspberry Pi Pico
+
+**A Pico runs your own UF2.** Put one in a circuit, open the file the Pico SDK
+built, and press Run: its pins drive and read the circuit, with their pulls, the
+ADC, PWM, both UARTs, SPI and I²C, and UART0 is in the serial monitor. Its pins
+are 3.3 V, and the editor says so before a run when the drawing puts 5 V on one,
+which on the bench damages the chip. USB, the second core, PIO and DMA are not
+simulated yet. The engine for it is a second one, which only a circuit with a
+Pico downloads.
+([#355](https://github.com/repath-sim/repath/pull/355))
+
 ### 29 December 2026 — Net labels clear of one another
 
 Net labels on neighbouring pins no longer lie on one another. A label put down

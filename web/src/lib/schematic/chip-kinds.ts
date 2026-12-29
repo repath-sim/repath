@@ -268,6 +268,8 @@ export interface BoardShape {
 	printSize?: number;
 	/** Pins whose print is set a line further in, where two long ones side by side would touch. */
 	staggered?: readonly string[];
+	/** The circuit board's colour, an Uno's unless said. */
+	colour?: string;
 	/** The board itself, which is what a click selects. */
 	body: { x: number; y: number; w: number; h: number };
 	lights: ReadonlyArray<{ name: string; x: number; y: number; colour: string }>;

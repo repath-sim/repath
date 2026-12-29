@@ -187,6 +187,11 @@ impl Pico {
         &self.serial[from.saturating_sub(dropped).min(self.serial.len())..]
     }
 
+    /// The baud rate the receiver of UART `n` is set to, or `None` while it is off.
+    pub fn listening(&self, n: usize) -> Option<f64> {
+        self.committed.listening(n)
+    }
+
     /// How many bytes have gone out of the UARTs.
     pub fn serial_sent(&self) -> usize {
         self.serial_sent

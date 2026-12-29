@@ -36,6 +36,8 @@ const FETCHED_FIRST = {
 	__SENSOR_FILES__: '/schematic/families/sensors.ts',
 	__KIT_FILES__: '/schematic/families/kit.ts',
 	__BREAKOUT_FILES__: '/schematic/families/breakouts.ts',
+	__PICO_FILES__: '/schematic/families/pico.ts',
+	__PICO_ENGINE_FILES__: '/lib/wasm-pico/repath.js',
 	__ADAPTER_FILES__: '/schematic/families/adapters.ts',
 	__ANALYZER_FILES__: '/schematic/families/analyzers.ts',
 	__BENCH_FILES__: '/schematic/families/bench.ts',

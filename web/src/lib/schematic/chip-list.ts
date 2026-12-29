@@ -158,6 +158,14 @@ export const CHIP_LIST: readonly ChipListing[] = [
 	{ id: 'ATtiny85', role: 'microcontrollers', description: '8-pin microcontroller; runs a sketch compiled in the inspector, or a .hex', aliases: ['attiny', 'tiny85', 'avr', 'mcu', 'microcontroller', 'micro', 'digispark'] }
 ];
 
+/**
+ * The boards that are listed only: their legs and their drawing come with their
+ * own code. See `board-loader.ts`.
+ */
+export const BOARD_LIST: readonly ChipListing[] = [
+	{ id: 'RaspberryPiPico', name: 'Raspberry Pi Pico', role: 'microcontrollers', description: 'RP2040 board on USB power that plugs into a breadboard; runs a UF2', aliases: ['pico', 'rp2040', 'raspberry', 'uf2', 'mcu', 'microcontroller', 'board', 'dev board'] }
+];
+
 const BY_ID = new Map(CHIP_LIST.map((entry) => [entry.id, entry]));
 
 /** A table's entries with what the list says of them. */

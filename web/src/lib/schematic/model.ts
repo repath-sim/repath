@@ -3448,7 +3448,10 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 		// the way a model card is; so is a microcontroller's program.
 		params: chip.contents
 			? [{ key: 'contents', label: 'Contents', unit: '', default: '', hidden: true }]
-			: mcu
+			: mcu?.model === 'rp2040'
+				? // A Pico's program sets its own clock, and there is no compiler for it here.
+					[{ key: 'firmware', label: 'Program', unit: '', default: '', hidden: true }]
+				: mcu
 				? [
 						{ key: 'firmware', label: 'Program', unit: '', default: '', hidden: true },
 						{ key: 'sketch', label: 'Sketch', unit: '', default: '', hidden: true },

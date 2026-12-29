@@ -1,5 +1,4 @@
 import { BLOCK_PREFIX, CHIP_PREFIX, chipOf, SUBCIRCUIT_PREFIX, toComeWord } from '$lib/schematic/model';
-import { loadParts } from '$lib/schematic/board-loader';
 import { NewVersion } from '$lib/fetch-first';
 import { partsIn } from '$lib/part-loader.svelte';
 import { blockPorts } from '$lib/schematic/blocks';
@@ -7,14 +6,15 @@ import { listed, t } from '$lib/i18n';
 import type { App } from '$lib/state.svelte';
 import { idealNote } from '$lib/breadboard/carriers';
 import { onBoard } from '$lib/breadboard/edit';
+import { CODE, loadParts } from '$lib/schematic/board-loader';
 import { chipsIn, needChips } from './chips-in.svelte';
 import { BUILT_IN, partName, searchParts, type PartEntry } from './library';
 
 /** A part whose code has not come, or a chip whose table has not: listed, and no more known yet. */
 const toCome = (kind: string): boolean => (kind.startsWith(CHIP_PREFIX) ? !chipOf(kind) : toComeWord(kind) !== undefined);
 
-/** Fetch what such a part needs. */
-const fetchFor = (kind: string): Promise<unknown> => (kind.startsWith(CHIP_PREFIX) ? needChips() : loadParts([kind]));
+/** Fetch what such a part needs: its own code, or the table the chips share. A board that is listed only brings its own. */
+const fetchFor = (kind: string): Promise<unknown> => (Object.hasOwn(CODE, kind) ? loadParts([kind]) : needChips());
 
 /** Ask for a part as soon as it looks like being picked: under the pointer, or the row a search is on. */
 export function wantPart(kind: string): void {
@@ -117,7 +117,7 @@ export function pickPart(app: App, kind: string, part?: string): void {
 			app.notice =
 				cause instanceof NewVersion
 					? reason
-					: kind.startsWith(CHIP_PREFIX)
+					: !Object.hasOwn(CODE, kind)
 						? t('Could not load the chips. Pick the part again. {reason}', { reason })
 						: t('Could not load the part. Pick it again. {reason}', { reason });
 		}
