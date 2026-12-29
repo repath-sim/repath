@@ -575,7 +575,8 @@ pub enum Device {
     #[cfg(feature = "rp2040")]
     Pico {
         name: String,
-        /// The flash image from its first byte, the second boot stage included.
+        /// The flash image from its first byte, the second boot stage included,
+        /// or a UF2 file, whole.
         firmware: Vec<u8>,
         /// Pins by name, `GP0` to `GP29`. A pin on an analog net names a net
         /// for each of its pulls, which the pad drives high while it pulls;
@@ -1617,7 +1618,14 @@ impl Netlist {
                     }
                 }
                 let wake = c.net(wake);
-                let image = firmware.as_slice().into();
+                let unfit = |reason| NetlistError::BadValue { component: name.clone(), reason };
+                let image = if crate::rp2040::uf2::is_uf2(firmware) {
+                    crate::rp2040::uf2::unpack(firmware).map_err(unfit)?.into()
+                } else if firmware.len() > crate::rp2040::FLASH_SIZE as usize {
+                    return Err(unfit("the program does not fit in the 2 MB of flash".into()));
+                } else {
+                    firmware.as_slice().into()
+                };
                 let mut pico = crate::rp2040::Pico::new(
                     name,
                     image,

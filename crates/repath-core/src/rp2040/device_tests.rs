@@ -327,3 +327,24 @@ fn a_pad_s_pulls_close_their_nets_and_are_read_where_nothing_drives() {
     assert_eq!(levels(&down), [Logic::High, Logic::Low]);
     assert_eq!(out.last().map(|e| e.1), Some(Logic::High), "{out:?}");
 }
+
+#[test]
+fn a_uf2_file_is_loaded_as_the_flash_it_writes() {
+    // GP25 an output, set high.
+    let body = [str_imm(1, 0, 0), str_imm(3, 2, 0x24), str_imm(3, 2, 0x14), b(-2)];
+    let image = image(&[ctrl(25), 5, SIO, 1 << 25], &body, &[]);
+    let mut file = Vec::new();
+    for (number, chunk) in image.chunks(256).enumerate() {
+        let address = FLASH_BASE + 256 * number as u32;
+        let header = [0x0A32_4655, 0x9E5D_5157, 0, address, chunk.len() as u32, 0, 0, 0];
+        let mut block: Vec<u8> = header.iter().flat_map(|word| word.to_le_bytes()).collect();
+        block.extend(chunk);
+        block.resize(508, 0);
+        block.extend(0x0AB1_6F30u32.to_le_bytes());
+        file.extend(block);
+    }
+    let [out] = edges(&netlist(&file, r#""GP25":{"output":"led"}"#, ""), 1e-5, ["led"]);
+    assert_eq!(out.last().map(|e| e.1), Some(Logic::High));
+    let cut = netlist(&file[..700], "", "").compile().map(|_| ()).unwrap_err();
+    assert!(cut.to_string().contains("cut short"), "{cut}");
+}

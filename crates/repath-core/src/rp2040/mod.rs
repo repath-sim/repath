@@ -50,6 +50,7 @@ mod timer;
 mod uart;
 #[cfg(test)]
 mod uart_tests;
+pub mod uf2;
 
 pub use adc::{CONVERSION, REFERENCE as ADC_REFERENCE};
 pub use cpu::{Cpu, ENTRY_CYCLES, LR, PC, SP, Trap};
