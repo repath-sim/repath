@@ -2097,7 +2097,7 @@
 		"{part}'s pins {first} and {second}": "los pines {first} y {second} de {part}",
 		"{peak} peak, {rated} rated. Blew at {time}.": "pico de {peak}, nominal {rated}. Se fundió en {time}.",
 		"{peak} peak, {rated} rated. Burnt out at {time}.": "pico de {peak}, nominal {rated}. Se quemó en {time}.",
-		"{percent}% speed": "velocidad al {percent} %",
+		"{percent}% speed": "vel. {percent} %",
 		"{pin} is not connected to anything.": "{pin} no está conectado a nada.",
 		"{rate}× real time": "{rate}× tiempo real",
 		"{size} bytes": "{size} bytes",

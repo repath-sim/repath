@@ -17,6 +17,7 @@ import { bodiesOn, placeOf } from '../room';
 import { thin } from './curve';
 import { apexRise, heightAt, highAt, JUMPER_RADIUS, SLEEVE, wireSamples, type Rise } from './models/jumper';
 import type { Piece } from './pieces';
+import type { Flagged, Plate } from './plates';
 import { MM, type Vec3 } from './space';
 
 /** A sleeve is this thick, and may stand so far to the side of its hole. */
@@ -424,8 +425,8 @@ function lay(wire: Wire, obstacles: Obstacles, before?: Laying): Laying {
  * What `lay` makes of the parts and jumpers, or what it made last time of the
  * same ones: turning a knob draws the board again, with nothing moved.
  */
-export function remembered(wires: readonly Wire[], solids: readonly Obstacle[], lay: () => Laid): Laid {
-	const key = JSON.stringify([wires, solids]);
+export function remembered(wires: readonly Wire[], solids: readonly Obstacle[], flags: readonly Flagged[], lay: () => Laid): Laid {
+	const key = JSON.stringify([wires, solids, flags]);
 	if (last?.key !== key) last = { key, laid: lay() };
 	return last.laid;
 }
@@ -435,6 +436,8 @@ export interface Laid {
 	/** The jumpers that were laid, as they were asked for. */
 	wires: readonly Wire[];
 	routes: Map<string, Route>;
+	/** How the flags of the probes stand, over all of it. */
+	plates: Map<string, Plate>;
 	obstacles: Obstacles;
 }
 
