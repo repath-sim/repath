@@ -433,9 +433,9 @@ because each step is what makes the next one worth having:
 - [ ] 7483, the 4-bit adder with its supply on pins 5 and 12: no sheet for it
       could be opened, so its pinout stays unwritten. The 74283 is the same adder
       with the supply at the corners.
-- [ ] Parts that time with an outside resistor and capacitor: the 74121, 74123,
-      4538 and 4047 monostables, one block for all of them, and after them the
-      4046 and 4553.
+- [ ] The 74121 monostable: its capacitor goes the other way round from the
+      74123's, so the 74123's one-shot is not its circuit.
+- [ ] The 4046 phase-locked loop and the 4553 three-digit counter.
 - [ ] Ideal transmission line.
 
 ### Editor
