@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 The MQ-2 gas board, the water level board and the TTP223 touch key. Set the
 gas, the water or the finger on the part or in its settings.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#324](https://github.com/repath-sim/repath/pull/324))
 
 ### 29 December 2026 — Nine sensor boards
 
