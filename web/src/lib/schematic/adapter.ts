@@ -19,7 +19,7 @@ export const SPI_CLOCK = { least: 125e3, usual: 1e6, most: 8e6 } as const;
 /** The most bytes one transfer reads. */
 export const MOST_READ = 1024;
 
-/** When the transfer the settings give is sent, in seconds into the run. */
+/** When the transfer the settings give is sent, in seconds into the run: later, if the module it is for is still starting up. */
 export const SEND_AT = 1e-3;
 
 export const I2C_MASTER_LEGS = ['SDA', 'SCL'] as const;
@@ -74,6 +74,8 @@ export interface BusTransfer {
 	ack?: boolean[];
 	read: number[];
 	done: boolean;
+	/** The module that was still starting up, and that it was held back for. */
+	waited?: string;
 }
 
 /** What a bus log holds, and the count the engine gives each state of it. */

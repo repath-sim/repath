@@ -604,7 +604,7 @@ function drawDip(painter: Painter, instance: Instance, dip: Dip, legs: readonly 
 	});
 	// Clear of the notch and the dot, which are at one end.
 	const middle = { x: at.x + (dip.notch ? (rotation === 180 ? -4 : 4) : 0), y: at.y };
-	const name = chipName(chipOf(instance.kind)!);
+	const name = chipName(chipOf(instance.kind)!, String(instance.params.family ?? ''));
 	// Smaller on one so short that its name is as long as it is.
 	const size = Math.min(12, (length - 6) / (0.62 * name.length));
 	painter.text(name, { x: middle.x, y: middle.y - 7 }, {

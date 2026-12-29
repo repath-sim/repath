@@ -39,6 +39,9 @@
 				<li class="break-words">
 					<span class="text-muted">{formatWithUnit(transfer.time, 's', 4)}</span>
 					{transferLine(transfer)}
+					{#if transfer.waited}
+						<span class="text-muted">{t('Waited for {name} to start.', { name: transfer.waited })}</span>
+					{/if}
 				</li>
 			{/each}
 		</ul>
