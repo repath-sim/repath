@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 Two legs and two colours: red with the current one way, green with it the
 other, in a white lens, on the drawing and on the breadboard.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#315](https://github.com/repath-sim/repath/pull/315))
 
 ### 29 December 2026 — An infrared LED
 
