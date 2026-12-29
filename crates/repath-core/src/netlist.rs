@@ -554,6 +554,7 @@ pub enum Device {
         /// The flash image from its first byte, the second boot stage included.
         firmware: Vec<u8>,
         /// Pins by name, `GP0` to `GP29`. Pulls are not carried to the nets yet.
+        /// GP26 to GP29 may name an analog node, for the ADC.
         #[serde(default)]
         pins: BTreeMap<String, McuPinSpec>,
         /// A net of its own, for the device to wake itself with.
@@ -1496,6 +1497,7 @@ impl Netlist {
             #[cfg(feature = "rp2040")]
             Device::Pico { name, firmware, pins, wake } => {
                 let mut connected = Vec::with_capacity(pins.len());
+                let mut analog = Vec::new();
                 for (pin_name, spec) in pins {
                     let number = pin_name
                         .strip_prefix("GP")
@@ -1514,10 +1516,27 @@ impl Netlist {
                         output: spec.output.as_ref().map(|n| c.net(n)),
                     };
                     connected.push((number, nets));
+                    if let Some(node) = &spec.analog {
+                        if number < crate::rp2040::FIRST_ANALOG {
+                            return Err(NetlistError::BadTerminals {
+                                component: name.clone(),
+                                reason: format!("GP{number} of a Pico has no analog input"),
+                            });
+                        }
+                        analog.push((number, self.node(c, node)));
+                    }
                 }
                 let wake = c.net(wake);
                 let image = firmware.as_slice().into();
-                c.add_device(Box::new(crate::rp2040::Pico::new(name, image, &connected, wake)));
+                let pico = crate::rp2040::Pico::new(
+                    name,
+                    image,
+                    &connected,
+                    &analog,
+                    self.temperature,
+                    wake,
+                );
+                c.add_device(Box::new(pico));
             }
             Device::UsbSerial { name, output } => {
                 let out = c.net(output);

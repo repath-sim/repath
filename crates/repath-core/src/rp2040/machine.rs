@@ -8,10 +8,11 @@
 use std::sync::Arc;
 
 use super::chip::Chip;
-use super::cpu::{Cpu, ENTRY_CYCLES, Trap};
+use super::cpu::{Cpu, ENTRY_CYCLES, PC, Trap};
 use super::gpio::Pins;
 use super::memory::{FLASH_BASE, Memory};
 use super::ppb::{HARD_FAULT, SVCALL};
+use super::rom;
 
 /// Where the program's vector table is: past the 256 bytes of the second boot
 /// stage, which the boot ROM would run and which leaves the core there.
@@ -24,6 +25,9 @@ pub enum Stop {
     Changed(u64),
     /// The limit was reached.
     Reached,
+    /// A conversion that started at this cycle holds the voltage of an input of
+    /// the ADC, which the circuit has to say: [`Machine::give_sample`].
+    Sample(u64, usize),
     /// The core stopped for good at this cycle.
     Fault(u64),
 }
@@ -52,6 +56,7 @@ pub struct Machine {
     state: State,
     /// The event register of `WFE` and `SEV`.
     event: bool,
+    instructions: u64,
 }
 
 /// The pins of `watch` in `pins`.
@@ -69,11 +74,33 @@ impl Machine {
     pub fn new(image: Arc<[u8]>) -> Self {
         let mut chip = Chip::new(Memory::new(image), VECTORS);
         let cpu = Cpu::reset(&mut chip, VECTORS).expect("the vector table is in flash");
-        Self { cpu, chip, state: State::Running, event: false }
+        Self { cpu, chip, state: State::Running, event: false, instructions: 0 }
     }
 
     pub fn cycle(&self) -> u64 {
         self.chip.cycle
+    }
+
+    /// How many instructions have run: what it cost to simulate, which the
+    /// cycles asleep or in a function of the ROM are not.
+    pub fn instructions(&self) -> u64 {
+        self.instructions
+    }
+
+    /// Put the inputs of `wired`, a bit for each of the ADC's pins, on the
+    /// circuit, which is at `temperature` kelvin.
+    pub fn connect_adc(&mut self, wired: u32, temperature: f64) {
+        self.chip.adc.connect(wired, temperature);
+    }
+
+    /// The input a conversion is waiting for, and the cycle it started at.
+    pub fn sample_wanted(&self) -> Option<(u64, usize)> {
+        self.chip.adc.wanted()
+    }
+
+    /// The voltage the waiting conversion holds.
+    pub fn give_sample(&mut self, volts: f64) {
+        self.chip.adc.give(volts);
     }
 
     pub fn pins(&self) -> Pins {
@@ -100,13 +127,29 @@ impl Machine {
         loop {
             if self.chip.touched {
                 self.chip.touched = false;
-                self.chip.settle();
-                if watched(self.pins(), watch) != before {
-                    return Stop::Changed(self.chip.cycle);
+                let at = self.chip.changed_at.take();
+                // An edge of the PWM has put its own levels on the pins, and
+                // settling here would skip the ones between it and now.
+                if at.is_none() {
+                    self.chip.settle();
                 }
+                if watched(self.pins(), watch) != before {
+                    return Stop::Changed(at.unwrap_or(self.chip.cycle));
+                }
+                if at.is_some() {
+                    continue;
+                }
+            }
+            if let Some((at, input)) = self.chip.adc.wanted() {
+                return Stop::Sample(at, input);
             }
             if self.chip.cycle >= self.chip.next_event() {
                 self.chip.advance();
+                // An edge to report, or a conversion that finished and the next
+                // one begun.
+                if self.chip.touched || self.chip.adc.wanted().is_some() {
+                    continue;
+                }
             }
             if self.chip.ppb.take_event() {
                 self.event = true;
@@ -148,14 +191,19 @@ impl Machine {
         } else {
             limit.min(self.chip.next_event())
         };
+        // Counted apart and added once, to keep the loop short.
+        let mut run = 0;
         while self.chip.cycle < until && !self.chip.touched {
             let (cycles, trap) = self.cpu.step(&mut self.chip);
             self.chip.cycle += u64::from(cycles);
+            run += 1;
             if trap != Trap::None {
+                self.instructions += run;
                 self.trap(trap);
                 return;
             }
         }
+        self.instructions += run;
     }
 
     /// Something is pending: take it, or wake for it.
@@ -198,6 +246,7 @@ impl Machine {
     }
 
     /// What an instruction asked of the chip.
+    #[inline(never)]
     fn trap(&mut self, trap: Trap) {
         match trap {
             Trap::None => {}
@@ -218,7 +267,18 @@ impl Machine {
                     self.hard_fault();
                 }
             }
-            Trap::Bkpt | Trap::HardFault => self.hard_fault(),
+            Trap::Bkpt => match rom::function_at(self.cpu.register(PC)) {
+                // A function of the ROM, which the simulator does.
+                Some(n) => match rom::call(n, &mut self.cpu, &mut self.chip) {
+                    Ok(cycles) => {
+                        self.chip.cycle += cycles;
+                        self.cpu.set_register(PC, self.cpu.register(PC) + 2);
+                    }
+                    Err(_) => self.hard_fault(),
+                },
+                None => self.hard_fault(),
+            },
+            Trap::HardFault => self.hard_fault(),
             Trap::Returned(number) => {
                 self.chip.ppb.returned(number);
                 self.chip.running = self.cpu.exception();
