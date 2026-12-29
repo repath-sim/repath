@@ -1,10 +1,12 @@
 //! Everything a core reaches: memory, the SIO, the pins' registers and its own
 //! private peripherals. An address of anything else faults.
 
+use super::adc::Adc;
 use super::clocks::Clocks;
 use super::gpio::Gpio;
 use super::memory::{Bus, BusFault, Memory};
 use super::ppb::Ppb;
+use super::pwm::Pwm;
 use super::sio::Sio;
 use super::timer::Timer;
 
@@ -25,12 +27,16 @@ const PADS_BANK0: u32 = 0x4001_C000;
 const XOSC: u32 = 0x4002_4000;
 const PLL_SYS: u32 = 0x4002_8000;
 const PLL_USB: u32 = 0x4002_C000;
+const ADC: u32 = 0x4004_C000;
+const PWM: u32 = 0x4005_0000;
 const TIMER: u32 = 0x4005_4000;
 const WATCHDOG: u32 = 0x4005_8000;
 /// `USB.SIE_CTRL`, which start-up code powers the unused port down with.
 const USB_SIE_CTRL: u32 = 0x5011_004C;
 /// `IO_IRQ_BANK0`. The timer's four alarms are the first four.
 const GPIO_IRQ: u32 = 13;
+const ADC_IRQ: u32 = 22;
+const PWM_IRQ: u32 = 4;
 
 #[derive(Debug, Clone)]
 pub struct Chip {
@@ -40,6 +46,11 @@ pub struct Chip {
     pub ppb: Ppb,
     pub clocks: Clocks,
     pub timer: Timer,
+    pub adc: Adc,
+    pub pwm: Pwm,
+    /// The cycle of a change on a pin that was made by time and not by the
+    /// program, which the core may have run a little past.
+    pub changed_at: Option<u64>,
     usb_control: u32,
     /// What was written to the flash's registers.
     flash_registers: Vec<(u32, u32)>,
@@ -59,6 +70,9 @@ impl Chip {
             ppb: Ppb::new(vectors),
             clocks: Clocks::default(),
             timer: Timer::default(),
+            adc: Adc::default(),
+            pwm: Pwm::default(),
+            changed_at: None,
             usb_control: 0,
             flash_registers: Vec::new(),
             cycle: 0,
@@ -67,9 +81,17 @@ impl Chip {
         }
     }
 
-    /// Bring the interrupt lines up to what the peripherals say.
+    /// Bring the pins and the interrupt lines up to what the peripherals say.
     pub fn settle(&mut self) {
+        self.pwm.connect(self.gpio.on_pwm(), self.cycle);
+        // With an edge still to come out, the pins stay as the one before it
+        // left them: [`Self::advance`] puts each out in turn.
+        if self.pwm.next_event() > self.cycle {
+            self.gpio.set_pwm(self.pwm.levels(self.cycle));
+        }
+        self.ppb.set_line(PWM_IRQ, self.pwm.interrupting());
         self.ppb.set_line(GPIO_IRQ, self.gpio.interrupting());
+        self.ppb.set_line(ADC_IRQ, self.adc.interrupting());
         let alarms = self.timer.lines();
         for n in 0..4 {
             self.ppb.set_line(n, alarms & 1 << n != 0);
@@ -79,14 +101,26 @@ impl Chip {
     /// The cycle something is next due at.
     #[inline]
     pub fn next_event(&self) -> u64 {
-        self.ppb.next_event().min(self.timer.next_event())
+        let peripherals = self.timer.next_event().min(self.adc.next_event());
+        self.ppb.next_event().min(peripherals).min(self.pwm.next_event())
     }
 
     /// Do what is due by now.
     pub fn advance(&mut self) {
         self.ppb.advance(self.cycle);
-        if self.timer.next_event() <= self.cycle {
+        // One edge of the PWM at a time, each at its own cycle, so that none is
+        // lost to a core that went past it.
+        let edge = self.pwm.next_event();
+        if edge <= self.cycle {
+            self.pwm.sync(edge);
+            self.gpio.set_pwm(self.pwm.levels(edge));
+            self.ppb.set_line(PWM_IRQ, self.pwm.interrupting());
+            self.changed_at = Some(edge);
+            self.touched = true;
+        }
+        if self.timer.next_event().min(self.adc.next_event()) <= self.cycle {
             self.timer.advance(self.cycle);
+            self.adc.advance(self.cycle);
             self.settle();
         }
     }
@@ -108,6 +142,13 @@ impl Chip {
             XOSC => self.clocks.read_xosc(address & 0xFFF),
             PLL_SYS => self.clocks.read_pll(0, address & 0xFFF),
             PLL_USB => self.clocks.read_pll(1, address & 0xFFF),
+            // Reading the FIFO takes from it, which can end its interrupt.
+            ADC => {
+                let value = self.adc.read(address & 0xFFF)?;
+                self.touched |= address & 0xFFF == 0x0C;
+                Ok(value)
+            }
+            PWM => self.pwm.read(address & 0xFFF, self.cycle),
             TIMER => self.timer.read(address & 0xFFF, self.cycle),
             WATCHDOG => self.timer.read_watchdog(address & 0xFFF),
             _ if address == USB_SIE_CTRL => Ok(self.usb_control),
@@ -189,6 +230,8 @@ impl Chip {
             XOSC => self.clocks.write_xosc(offset, value),
             PLL_SYS => self.clocks.write_pll(0, offset, value),
             PLL_USB => self.clocks.write_pll(1, offset, value),
+            ADC => self.adc.write(offset, value, self.cycle),
+            PWM => self.pwm.write(offset, value, self.cycle),
             TIMER => self.timer.write(offset, value, self.cycle),
             WATCHDOG => self.timer.write_watchdog(offset, value, self.cycle),
             _ => Err(BusFault),
