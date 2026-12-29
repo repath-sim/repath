@@ -572,7 +572,7 @@ class AppState {
 	/** The colour the next jumper is drawn in: the last one chosen, so a run of red rail jumpers is quick. */
 	jumperColour = $state<JumperColour>('red');
 	/** What the board last refused, to be said where it happened; counted, so the same words twice are said twice. */
-	boardNote = $state<{ text: string; serial: number } | null>(null);
+	boardNote = $state<{ text: string; serial: number; first: boolean } | null>(null);
 	#tool = $state<Tool>({ mode: 'select' });
 	/**
 	 * What a press on the drawing does. While the run locks the drawing only
@@ -3581,9 +3581,9 @@ class AppState {
 		return null;
 	}
 
-	/** Something the board refused, to be said beside it. */
-	sayOnBoard(text: string): void {
-		this.boardNote = { text, serial: (this.boardNote?.serial ?? 0) + 1 };
+	/** Something the board refused, to be said beside it. `first` is before the note that there is a run, which hides any other. */
+	sayOnBoard(text: string, first = false): void {
+		this.boardNote = { text, serial: (this.boardNote?.serial ?? 0) + 1, first };
 	}
 
 	/** How a trace writes an end: see `EndToken`. */

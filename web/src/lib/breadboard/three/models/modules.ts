@@ -22,6 +22,9 @@ import { HAND_STANDING } from './hands';
 import { generator, meter, supply } from './instruments';
 import { cable, type Standing } from './soldered';
 
+export { capPieces, handMarks } from './hands';
+export { dialPieces } from './instruments';
+
 type Rectangle = { x: number; y: number; w: number; h: number };
 
 /** A block over a rectangle of the module's symbol, or over one of the module. */

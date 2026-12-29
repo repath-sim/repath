@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A board in 3D fetches the models it has
+
+**The first 3D board is a smaller download**: the models of modules, and of parts
+with a case of their own, come only for a circuit that has them, and the rest
+after the board is on the screen. New parts no longer make it larger for
+everyone. If 3D does not load, the board says so during a run too.
+([#269](https://github.com/repath-sim/repath/pull/269))
+
 ### 28 December 2026 — Analog multiplexers
 
 **Four of them.** The CD4051, CD4052 and CD4053, and the 74HC4067 with its
