@@ -23,7 +23,7 @@ The names of the remote's keys can be read with the whole breadboard in view,
 flat and in 3D. In 3D the keys stand out of the case, and the one that is held
 goes down and lights up: before, nothing changed on it. The receiver's lens is
 told from its body.
-([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+([#354](https://github.com/repath-sim/repath/pull/354))
 
 ### 29 December 2026 — The infrared remote
 
