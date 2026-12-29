@@ -27,7 +27,9 @@ import {
 	LABEL_TAG,
 	labelAcross,
 	MARKERS,
+	narrowLabels,
 	netNameOf,
+	pinOutward,
 	portFlow,
 	rotatePoint,
 	wireStart,
@@ -324,6 +326,8 @@ export interface SchematicView {
 	/** The LEDs that have burnt by now, by id, and how much of each is drawn here. */
 	wrecks?: ReadonlyMap<string, Wreck>;
 	junctions: readonly Vec2[];
+	/** The labels with their tag along the stalk, where the caller holds them: `narrowLabels` of the drawing if not. */
+	narrow?: ReadonlySet<string>;
 	/**
 	 * Nets and part ids the last failed solve blames, drawn in the danger
 	 * colour so the error points at the circuit rather than at a name.
@@ -592,6 +596,11 @@ export function partLabels(instance: Instance): PartLabel[] {
 	const pins = def.pins.map((pin) => transformPoint(pin.x, pin.y, instance.rotation, instance.mirrored));
 	// A package with all its pins down its two sides has wires beside it, however tall it is.
 	const flanked = pins.length > 2 && pins.every((at) => Math.abs(at.x) >= reach.x - 0.5) && pins.some((at) => at.x < 0) && pins.some((at) => at.x > 0);
+	// So has one with two or more down its right side, where its name goes otherwise.
+	const oneSided = () => {
+		const ways = def.pins.map((pin) => pinOutward(instance, pin));
+		return ways.filter((way) => way.x > 0).length > 1 && !ways.some((way, i) => way.y !== 0 && Math.abs(pins[i].x) >= 1);
+	};
 	//
 	// A rail is forced above regardless. Its one lead points down, so the
 	// stacked-to-the-right placement puts its label level with the pin —
@@ -599,7 +608,7 @@ export function partLabels(instance: Instance): PartLabel[] {
 	// "5 V" on top of each other read as a rendering fault rather than as a
 	// setting and a measurement agreeing.
 	// A bus master's lines all leave one side, where their nets' tags stand.
-	const sideways = instance.kind === 'supply' || MASTER_KINDS.has(instance.kind) || flanked || leadAxis(def, instance.rotation) === 'x';
+	const sideways = instance.kind === 'supply' || MASTER_KINDS.has(instance.kind) || flanked || leadAxis(def, instance.rotation) === 'x' || oneSided();
 	const clear = (sideways ? reach.y : reach.x) + LABEL_GAP;
 	const tx = sideways ? instance.x : instance.x + clear;
 	const align: PartLabel['align'] = sideways ? 'center' : 'left';
@@ -784,7 +793,7 @@ export const JUNCTION_RADIUS = 3;
 function drawGroups(painter: Painter, view: SchematicView, region: Rect): void {
 	const scale = painter.viewport.scale;
 	const size = groupLabelSize(scale);
-	for (const { group, frame } of placeGroups(view.schematic)) {
+	for (const { group, frame } of placeGroups(view.schematic, view.narrow)) {
 		if (
 			frame.x > region.x + region.w ||
 			frame.x + frame.w < region.x ||
@@ -840,8 +849,8 @@ export function labelPosition(label: SymbolLabel, rotation: Rotation, mirrored =
 }
 
 /** Where a net label's name is written: the middle of its tag, however it is placed. */
-export function labelTagCentre(instance: Instance): Vec2 {
-	const { box } = labelAcross(instance) ? LABEL_TAG.across : LABEL_TAG.along;
+export function labelTagCentre(instance: Instance, narrow?: ReadonlySet<string>): Vec2 {
+	const { box } = labelAcross(instance, narrow) ? LABEL_TAG.across : LABEL_TAG.along;
 	const centre = transformPoint(box.x + box.w / 2, 0, instance.rotation, instance.mirrored);
 	return { x: instance.x + centre.x, y: instance.y + centre.y };
 }
@@ -939,6 +948,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 	const showPins = scale > 0.45;
 	const showLabels = scale > 0.35;
 	const printed = showLabels ? printedLabels(view.schematic) : new Map<string, PartLabel[]>();
+	const narrow = view.narrow ?? narrowLabels(view.schematic.instances);
 
 	for (const instance of view.schematic.instances) {
 		if (!instanceVisible(instance, region)) continue;
@@ -960,7 +970,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 		const paths = symbolPaths(
 			instance.kind,
 			live === undefined
-				? labelAcross(instance)
+				? labelAcross(instance, narrow)
 					? { ...instance.params, across: true }
 					: instance.params
 				: instance.kind === 'toggle'
@@ -1037,7 +1047,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 			const name = netNameOf(instance);
 			painter.text(
 				clippedName(name ?? instance.name, LABEL_TAG.chars),
-				labelTagCentre(instance),
+				labelTagCentre(instance, narrow),
 				{
 					// A net is known by its name: down to half size it is held at the smallest that reads,
 					// which the tag still has room for.
@@ -1045,7 +1055,8 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 					color: name === null ? theme.labelDim : theme.labelStrong,
 					align: 'center',
 					baseline: 'middle',
-					minSize: 5
+					minSize: 5,
+					upwards: narrow.has(instance.id)
 				}
 			);
 			continue;

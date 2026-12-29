@@ -29,6 +29,17 @@ curves no longer print over each other, and a link or a file that leaves a
 value out opens with the value a new part has.
 (PRNUMBER)
 
+### 29 December 2026 — Net labels clear of one another
+
+Net labels on neighbouring pins no longer lie on one another. A label put down
+on a pin points away from the part; turn it with R as before. Upright labels
+side by side, as on the header of an Uno, are drawn narrow with the name
+reading upwards. A part with its pins on the right, such as the infrared
+receiver, has its name above it and not over its pins. Labels already on a
+drawing are not turned. An SVG file now draws an upright label as the screen
+does.
+([#362](https://github.com/repath-sim/repath/pull/362))
+
 ### 29 December 2026 — An LED dimmed by PWM looks dimmed
 
 An LED on an `analogWrite` pin showed fully lit or dark, by the instant at which

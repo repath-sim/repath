@@ -146,7 +146,7 @@ export function generateSchematic(
 /** Each probe on a point of its net in the drawing: the first where it overlaps nothing, or else a pin. */
 function putProbes(drawn: Schematic, probes: readonly Instance[], netOf: (probe: Instance) => number | undefined, board: Connectivity): Instance[] {
 	const own = buildConnectivity(drawn);
-	const boxes = drawn.instances.map(instanceBounds);
+	const boxes = drawn.instances.map((i) => instanceBounds(i));
 	return probes.flatMap((probe) => {
 		const net = netOf(probe);
 		if (net === undefined) return [];

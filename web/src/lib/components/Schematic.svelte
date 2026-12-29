@@ -222,6 +222,7 @@
 			curves: app.freshTraces,
 			wrecks: player.animation.burns.wrecks,
 			junctions,
+			narrow: app.narrow,
 			renamingGroup: app.renamingGroup,
 			faultNets,
 			faultParts
@@ -250,7 +251,7 @@
 			renameBox = null;
 			return;
 		}
-		const placed = placeGroups(app.schematic).find((g) => g.group.id === id);
+		const placed = placeGroups(app.schematic, app.narrow).find((g) => g.group.id === id);
 		if (!placed) {
 			app.renamingGroup = null;
 			return;
@@ -499,7 +500,7 @@
 					.map((i) => `${i.name}${i.params.flow}${i.y}`)
 					.join()}`
 		);
-		active.scene.replaceAll(buildSceneItems(schematic));
+		active.scene.replaceAll(buildSceneItems(schematic, app.narrow));
 		// The junctions are already worked out for the drawing; finding them a
 		// second time here was most of what building the snap targets cost.
 		const targets = buildSnapTargets(schematic, junctions);
