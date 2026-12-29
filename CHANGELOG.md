@@ -60,6 +60,13 @@ the 3D board is fetched ahead, so it opens sooner; not on a connection that asks
 to save data.
 ([#369](https://github.com/repath-sim/repath/pull/369))
 
+### 29 December 2026 — A pin that nothing holds is said, when the program reads it
+
+A push button from D2 to 5 V with no pull-down reads whatever it reads on a real
+board. A run of an Uno, Nano, Mega or ATtiny85 now says so, names the pin and
+the button, and says which way to pull. The drawing and the scope show the node
+as floating instead of a voltage. ([#370](https://github.com/repath-sim/repath/pull/370))
+
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
 On a phone, the decoder no longer squeezes the plot to nothing: the plot, what

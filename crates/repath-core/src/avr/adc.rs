@@ -412,6 +412,19 @@ impl Adc {
         self.conversion.map_or(u64::MAX, |c| c.done_at)
     }
 
+    /// The input the conversion under way measures against ground, if it is one
+    /// of the chip's own: not a pair, the bandgap or the temperature sensor.
+    pub fn single_ended(&self) -> Option<u8> {
+        let Selection { admux, adcsrb } = self.conversion?.selection;
+        match self.inputs {
+            Inputs::Eight => Some(admux & 0x0F).filter(|&n| n < 8),
+            Inputs::Sixteen => Some(admux & 0x1F)
+                .filter(|&n| n < 8)
+                .map(|n| if adcsrb & MUX5 != 0 { n + 8 } else { n }),
+            Inputs::Four => Some(admux & 0x0F).filter(|&n| n < 4),
+        }
+    }
+
     /// The sample-and-hold cycle of the conversion under way, while nobody has
     /// said what it sampled.
     pub fn sample_needed(&self) -> Option<u64> {
