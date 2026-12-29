@@ -186,8 +186,15 @@ export function stepperStanding(): Standing[] {
 		standing('socket', boxOf(socket), 0, 7 * MM, [block(socket, 0, 7 * MM, '#eceef1')]),
 		standing('chip', boxOf(chip), 0, chipTop, [block(chip, 0.5 * MM, chipTop, BOARD_COLOURS.chip)]),
 		// Out of the box near the table, and into the back of the connector.
-		...STEPPER_WIRES.map(({ way, colour }, i) => cable(`wire-${i}`, way, TABLE + 5 * MM, 4 * MM, TABLE + 1 * MM, 0.6 * MM, colour))
+		...STEPPER_WIRES.map(({ way, colour }, i) => cable(`lead-${i}`, way, TABLE + 5 * MM, 4 * MM, TABLE + 1 * MM, 0.6 * MM, colour))
 	];
+}
+
+/** The shaft as it stands before anything has turned it. */
+export function stepperShaftStanding(): Standing {
+	const { motor, shaft } = STEPPER;
+	const top = TABLE + motor.height;
+	return standing('shaft', [shaft.x - shaft.boss, shaft.y - shaft.boss, shaft.x + shaft.boss, shaft.y + shaft.boss], top + 1.5 * MM, top + 10 * MM, stepperShaft(0));
 }
 
 /** The shaft with its two flats, and a flag on it, turned so far clockwise from straight up. */
@@ -207,9 +214,10 @@ export function stepperShaft(degrees: number): Piece[] {
 export function remoteStanding(): Standing[] {
 	const { body, height } = REMOTE;
 	const top = TABLE + height;
-	const window: Rect = { x: -4 * MM, y: body.y - 0.8 * MM, w: 8 * MM, h: 2 * MM };
+	// Out of the far end, and clear of the case's box.
+	const window: Rect = { x: -4 * MM, y: body.y - 0.8 * MM, w: 8 * MM, h: 0.75 * MM };
 	return [
-		standing('shell', boxOf(body), TABLE, top, [block(body, TABLE, top, '#1d2026', 'plastic', 1 * MM)]),
+		standing('case', boxOf(body), TABLE, top, [block(body, TABLE, top, '#1d2026', 'plastic', 1 * MM)]),
 		standing('window', boxOf(window), TABLE + 2 * MM, top - 2 * MM, [block(window, TABLE + 2 * MM, top - 2 * MM, '#3a1420', 'gloss')])
 	];
 }

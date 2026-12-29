@@ -23,6 +23,36 @@ After a first visit, "Make a breadboard" no longer needs the network. If its
 code does not come, you can ask again without a reload.
 ([#352](https://github.com/repath-sim/repath/pull/352))
 
+
+### 29 December 2026 — The infrared remote
+
+An IR receiver and the 21-key remote of the kits. Press a key during a run and
+the receiver puts out its NEC frame, with repeats while the key is held. A
+sketch reads the pin itself: the IRremote library cannot be compiled here yet.
+([#333](https://github.com/repath-sim/repath/pull/333))
+
+### 29 December 2026 — The stepper motor
+
+The 28BYJ-48 with its ULN2003 board, as in the kits. Run a sketch that steps it
+and the shaft turns on the drawing and on the breadboard. As the real one, it
+hums and does not turn when the steps come too fast, and the app says the rate
+it got and the rates the motor can follow.
+([#332](https://github.com/repath-sim/repath/pull/332))
+
+### 29 December 2026 — The TM1637 display
+
+The four-digit display module of the kits, on CLK and DIO. Run a sketch that
+uses it and the digits and the colon light on the drawing and on the
+breadboard, at the brightness the program sets.
+([#331](https://github.com/repath-sim/repath/pull/331))
+
+### 29 December 2026 — Making a breadboard can be cancelled
+
+"Make a breadboard" now shows how many parts it has placed. Cancel or Escape
+stops it and leaves the drawing as it was. A change to the drawing also stops it
+at once, not at the end.
+([#345](https://github.com/repath-sim/repath/pull/345))
+
 ### 29 December 2026 — Less to download before the first circuit
 
 The panel of a microcontroller, the plots of the frequency, noise and DC sweep

@@ -179,6 +179,8 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	buzzer: row(2, 'plus', 'minus'),
 	// An SW-520D's pins are 2.4 mm apart.
 	tilt: row(1, 'a', 'b'),
+	// A receiver's three legs are a tenth of an inch apart.
+	irreceiver: row(1, 'OUT', 'GND', 'VCC'),
 	// As an LED: its wires bend to a tenth of an inch.
 	lamp: pair('a', 'b', 1, 5),
 	// A 5 x 20 mm fuse in an open holder, 22.5 mm from pin to pin.

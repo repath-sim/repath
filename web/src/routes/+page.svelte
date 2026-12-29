@@ -498,6 +498,14 @@
 	}
 </script>
 
+<svelte:window
+	onkeydown={(event) => {
+		if (event.key !== 'Escape' || event.defaultPrevented || !app.converting) return;
+		event.preventDefault();
+		app.cancelConversion();
+	}}
+/>
+
 <svelte:head>
 	<title>{t('repath — free circuit simulator')}</title>
 	<!-- The description is in app.html, with the link-preview tags. -->
@@ -693,9 +701,12 @@
 				</div>
 			{/if}
 			{#if app.converting}
-				<div class="converting" role="status">
+				<div class="converting">
 					<LoaderCircle class="size-4 animate-spin" />
-					{t('Making the breadboard…')}
+					<!-- The count changes many times a second, so only the words are announced. -->
+					<span role="status">{t('Making the breadboard…')}</span>
+					<span class="tabular-nums">{t('{done} of {total}', app.converting)}</span>
+					<Button size="sm" onclick={() => app.cancelConversion()}>{t('Cancel')}</Button>
 				</div>
 			{/if}
 			<SelectionBar paste={pasteByTouch} />
@@ -960,6 +971,11 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+		/* On one line where there is room for it: placed from the middle, it would take half. */
+		flex-wrap: wrap;
+		justify-content: center;
+		width: max-content;
+		max-width: calc(100% - 1rem);
 		white-space: nowrap;
 		padding: 0.5rem 0.75rem;
 		border: 1px solid var(--border);

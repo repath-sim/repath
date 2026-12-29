@@ -240,6 +240,8 @@ export async function makeBreadboardAndReport(app: App): Promise<void> {
 	}
 	if (app.arrivals !== asked) return;
 	const made = await app.makeBreadboardInSteps(placer.conversionSteps);
+	// Whoever cancelled knows.
+	if ('cancelled' in made) return;
 	if ('refused' in made) app.notice = made.refused;
 	else toasts.show(say(sentences([later('Made a breadboard.'), ...made.changes, later('Ctrl+Z to undo.')])));
 }
