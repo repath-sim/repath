@@ -690,6 +690,13 @@ class AppState {
 	reference = $state.raw<ReferenceTrace[] | null>(null);
 
 	/** The logic analyzer: null while it is shut. Of this session, and in no link. */
+	/** Read edge by edge what the lanes show of these nets as bands, as far as it was set aside. */
+	unfoldLines(nets: readonly number[]): void {
+		if (!this.acquiring) return;
+		this.acquiring.unfold(nets.map((net) => this.result!.netNames[net]));
+		this.result = this.capture!.run();
+	}
+
 	get decoder(): DecodeSettings | null {
 		return this.decoding;
 	}
@@ -698,6 +705,11 @@ class AppState {
 		this.decoding = next;
 		const tx = next?.protocol === 'uart' ? next.lines.tx : undefined;
 		if (tx?.startsWith('pin:') && !this.heard.has(tx.slice(4))) this.heard = new Set(this.heard).add(tx.slice(4));
+		// A run that has stopped is told now, with no frame to do it: its folded edges are put back.
+		if (next?.protocol && this.acquiring) {
+			this.acquiring.follow();
+			this.result = this.capture!.run();
+		}
 	}
 
 	private decoding = $state.raw<DecodeSettings | null>(null);

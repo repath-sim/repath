@@ -109,6 +109,8 @@ interface Moving {
 	piece: Piece;
 	shown: Piece;
 	mesh: Mesh;
+	/** Its mesh is a painted face of it, and not its solid. */
+	painted?: boolean;
 }
 
 /**
@@ -143,6 +145,9 @@ interface Shown {
 	mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
 }
 
+/** The widest the print of lit keys is painted. */
+const LIT_LIMIT = 1024;
+
 /** How a named texture is painted, or null for a name that is not one. */
 function painterOf(name: string): (() => HTMLCanvasElement) | null {
 	if (name === BOARD_PRINT) return () => boardPrintCanvas();
@@ -150,6 +155,9 @@ function painterOf(name: string): (() => HTMLCanvasElement) | null {
 	if (name === CHIP_NAMES) return () => chipNamesCanvas();
 	const holder = /^holder-print\/(.+)$/.exec(name);
 	if (holder) return () => holderPrintCanvas(holder[1]);
+	// One key of it is seen at a time, so it is not as fine.
+	const lit = /^lit-print\/(.+)$/.exec(name);
+	if (lit) return () => holderPrintCanvas(lit[1], LIT_LIMIT, true);
 	if (name.startsWith(CARRIER_PRINT)) return () => carrierPrintCanvas(name.slice(CARRIER_PRINT.length));
 	if (name.startsWith(PROBE_PRINT)) return () => probePrintCanvas(name.slice(PROBE_PRINT.length));
 	return null;
@@ -390,9 +398,17 @@ export class Stage {
 					return;
 				}
 				if (piece.role === 'cap') {
-					const mesh = this.add(geometryOf(merge(partsOf(piece))), this.solid);
-					mesh.castShadow = mesh.receiveShadow = true;
-					this.moving.push({ item: item.id, index, piece, shown: piece, mesh });
+					const { solid, painted: faces } = joined([piece]);
+					if (solid) {
+						const mesh = this.add(geometryOf(solid), this.solid);
+						mesh.castShadow = mesh.receiveShadow = true;
+						this.moving.push({ item: item.id, index, piece, shown: piece, mesh });
+					}
+					for (const [name, face] of faces) {
+						const mesh = this.add(geometryOf(face, true), this.print(name));
+						mesh.receiveShadow = true;
+						this.moving.push({ item: item.id, index, piece, shown: piece, mesh, painted: true });
+					}
 					return;
 				}
 				if (piece.material === 'shadow') {
@@ -478,6 +494,8 @@ export class Stage {
 			if (piece === part.shown) continue;
 			part.shown = piece;
 			const { mesh } = part;
+			// A key that is lit has another print.
+			if (part.painted && (piece.shape === 'extrude' || piece.shape === 'quad') && piece.geometry.texture) mesh.material = this.print(piece.geometry.texture.name);
 			// Its vertices are where the scene has it: it is moved by how far it is from there.
 			const [from, to] = [part.piece.at.position, piece.at.position];
 			const turn = new Quaternion(...(piece.at.quaternion ?? NOT_TURNED)).multiply(new Quaternion(...(part.piece.at.quaternion ?? NOT_TURNED)).invert());

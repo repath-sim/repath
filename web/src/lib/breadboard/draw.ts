@@ -472,7 +472,7 @@ function drawHolder(painter: Painter, view: BreadboardView, instance: Instance, 
 		painter.text(
 			label.text,
 			{ x: at.x + place.x, y: at.y + place.y },
-			{ size: Math.min((label.size ?? 11) * scale, 15), color: colour, ...labelPlacement(label.anchor, 0), minSize: 7 }
+			{ size: Math.min((label.size ?? 11) * scale, 15), color: colour, ...labelPlacement(label.anchor, 0), minSize: module?.leastPrint ?? 7 }
 		);
 	}
 	if (module?.largeNames && LARGE_NAME * scale >= 5) {

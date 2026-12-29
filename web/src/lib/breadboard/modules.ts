@@ -61,6 +61,8 @@ export interface Module extends BoardShape {
 	 * read at the zoom a whole breadboard is seen at: turned a quarter over a row.
 	 */
 	largeNames?: boolean;
+	/** The smallest its print is drawn on the flat board, in pixels: 7 where it does not say. */
+	leastPrint?: number;
 	/** Pins in a screw terminal: no header is over these. */
 	bare?: readonly string[];
 	/** Where its print is on top of what stands on it, and how high that is over the circuit board. */

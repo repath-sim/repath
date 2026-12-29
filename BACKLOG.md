@@ -192,6 +192,8 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Breadboard | A round part of 10 mm or more can cover all five holes of a strip: a buzzer in row c does | No jumper goes in, as on the bench. Move it one row |
 | Breadboard | Copied parts keep their shape, and a jumper goes with a copy only when both its ends are on what was copied or on a rail beside it; a copy on a board of its own has to be powered by hand | The board check names the pin with no power |
 | Breadboard | The jumpers from the far header of a 1088AS matrix cross its face, in both views | LEDs under them are hidden in part. Bend the jumpers round it |
+| Breadboard | A board made from a schematic takes its jumpers round a body with the middle of a jumper and not with its width, so one can lie over the edge of a resistor or a transistor. Only the parts that are operated, read or pointed at get more room (`HANDLED` in `place.ts`). Counting the width for all of them put more jumpers straight over parts on drawings of 60 parts and more | Move the jumper |
+| Breadboard | How far the keys of the infrared remote are out of its case, and how far they go in, are estimates: no maker's drawing was found | None: it is only how they look |
 | Breadboard | In the flat view a part's name can be under a wire or a body on a crowded board, and a resistor under a raised KBP206 is drawn over the edge of it | Point at the part to read its name; the 3D view shows which is on top |
 | Breadboard | A block is not on the board as one part | "Make a breadboard" opens it out to its parts, named `B1.R1` |
 | Breadboard | A module beside the board has its sockets on the edge nearest the board, whatever edge its header is on, but for the relay module, which has them at its two sides; in 3D a servo's horn stays at 90° | The flat board and the schematic show the angle. On the bench an LCD's four pins come out of the left of its backpack |
@@ -500,7 +502,9 @@ because each step is what makes the next one worth having:
       on the scope, in both sweeps, in measurements and the spectrum, in links
       and files, and as `I(R1.b)` in the command line.
 - [ ] **Differential probes**, not just node voltages.
-- [ ] **Export** — PNG/SVG of the schematic, CSV of the traces, SPICE netlist out.
+- [ ] **Export** — SVG of the schematic is done, and CSV and VCD of the traces,
+      in the scope and as `--csv` and `--vcd` in the command line. Not yet: PNG,
+      SPICE netlist out, and a file from an MCP tool.
 - [ ] **Print / PDF** of a schematic that looks like a schematic.
 - [ ] **Snapshot comparison** — overlay the previous run's traces to see what a
       change did.

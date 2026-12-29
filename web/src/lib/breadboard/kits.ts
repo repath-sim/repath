@@ -380,6 +380,9 @@ export function stepperModule(legs: readonly string[]): Module {
 /** A remote of 21 keys, 40 by 86 mm and 7 mm thick (thepihut.com, Mini IR Remote Control). It lies on the table and has no pins. */
 export const REMOTE = { body: about(40, 86), height: 7 * MM, columns: 3, key: 3.7 * MM };
 
+/** How large each key's print is: as large as its key takes, by its letters. */
+const REMOTE_PRINT = [32, 26, 24, 20];
+
 /** The middle of a key, from the first at the top left, row by row. */
 export const remoteKey = (index: number): Vec2 => ({ x: ((index % REMOTE.columns) - 1) * 11.5 * MM, y: (-31 + Math.floor(index / REMOTE.columns) * 10.2) * MM });
 
@@ -398,9 +401,10 @@ export function remoteModule(keys: readonly string[]): Module {
 		casing: { face: height, sockets: height },
 		colour: '#1d2026',
 		ink: '#e9ecf0',
+		leastPrint: 5,
 		// From the table, and not from the top of a circuit board.
 		tops: [{ rect: inner(body, 1), height: height - 1.6 * MM }],
 		tints: places.map(({ x, y }) => ({ path: circle(x, y, key), colour: '#3d434d' })),
-		art: { strokes: [box(body), ...places.map(({ x, y }) => circle(x, y, key))], fills: [], print: places.map(({ text, x, y }) => ({ x, y, text, size: text.length > 3 ? 7 : text.length > 1 ? 9 : 14 })) }
+		art: { strokes: [box(body), ...places.map(({ x, y }) => circle(x, y, key))], fills: [], print: places.map(({ text, x, y }) => ({ x, y, text, size: REMOTE_PRINT[Math.min(text.length, 4) - 1] })) }
 	};
 }

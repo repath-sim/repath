@@ -114,6 +114,8 @@ export function turned(piece: Piece, degrees: number): Piece {
 export interface SceneItem {
 	id: string;
 	kind: 'board' | 'holder' | 'part' | 'jumper';
+	/** Of a holder: where its middle is on the table. */
+	at?: Vec2;
 	pieces: Piece[];
 }
 

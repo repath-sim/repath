@@ -320,6 +320,36 @@ impl Simulation {
         }
     }
 
+    /// Set aside, of each net, the newest `depth` edges folded into bursts from
+    /// now on, for `takeAside`.
+    #[wasm_bindgen(js_name = setEdgesAside)]
+    pub fn set_edges_aside(&mut self, depth: usize) {
+        if let Some(run) = self.running.as_mut() {
+            run.set_edges_aside(depth);
+        }
+    }
+
+    /// A net's edges set aside since the last call: each as its time, then 1
+    /// for high, 0 for low, 2 for unknown or 3 for high impedance.
+    #[wasm_bindgen(js_name = takeAside)]
+    pub fn take_aside(&mut self, signal: &str) -> Vec<f64> {
+        let (Some(net), Some(run)) = (self.circuit.net_id(signal), self.running.as_mut()) else {
+            return Vec::new();
+        };
+        run.take_aside(net)
+            .into_iter()
+            .flat_map(|(time, state)| {
+                let code = match state {
+                    Logic::Low => 0.0,
+                    Logic::High => 1.0,
+                    Logic::Unknown => 2.0,
+                    Logic::HighZ => 3.0,
+                };
+                [time, code]
+            })
+            .collect()
+    }
+
     /// The signals being looked at, by node or net name, from now on: an I²C
     /// bus among them is drawn on its wires. See `Circuit::watch`.
     pub fn watch(&mut self, signals: Vec<String>) {

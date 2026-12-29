@@ -77,6 +77,8 @@ export interface SymbolLabel {
 	 * around three pixels tall: unreadable, and paid for on every scrolled frame.
 	 */
 	fine?: boolean;
+	/** The least size on screen it is drawn at, in pixels, where it is not the usual 7. */
+	least?: number;
 	/**
 	 * Where the label goes instead once the part is turned on its side. A name
 	 * along the bottom edge of a box is drawn upright whichever way the box is
