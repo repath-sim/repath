@@ -22,7 +22,7 @@ then. Each group's date is the day its last entry reached `main`.
 A push button from D2 to 5 V with no pull-down reads whatever it reads on a real
 board. A run of an Uno, Nano, Mega or ATtiny85 now says so, names the pin and
 the button, and says which way to pull. The drawing and the scope show the node
-as floating instead of a voltage. [PR](PR_URL)
+as floating instead of a voltage. ([#370](https://github.com/repath-sim/repath/pull/370))
 
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
