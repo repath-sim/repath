@@ -1,6 +1,6 @@
 import { BLOCK_PREFIX, CATALOG, CHIP_PREFIX, chipOf, entryKey, keyParts, partChoice, SUBCIRCUIT_PREFIX, type Group } from '$lib/schematic/model';
 import { CHIP_ROLES, chipById, chipName, type ChipListing } from '$lib/schematic/chip-kinds';
-import { CHIP_LIST } from '$lib/schematic/chip-list';
+import { BOARD_LIST, CHIP_LIST } from '$lib/schematic/chip-list';
 import { EDITOR_BOARDS } from '$lib/schematic/editor-parts';
 import { tr } from '$lib/i18n';
 import { search, squash } from '$lib/search';
@@ -61,7 +61,7 @@ export const partName = (part: { kind: string; label: string }): string =>
 const OFF_SHELF = new Set(['port']);
 
 // The list of the chips and not their tables: see `board-loader.ts`.
-const EVERY_CHIP: readonly ChipListing[] = [...CHIP_LIST, ...EDITOR_BOARDS];
+const EVERY_CHIP: readonly ChipListing[] = [...CHIP_LIST, ...EDITOR_BOARDS, ...BOARD_LIST];
 
 export const BUILT_IN: readonly PartEntry[] = [
 	...CATALOG.filter((def) => !OFF_SHELF.has(def.kind)).map((def) => ({

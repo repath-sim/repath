@@ -24,6 +24,7 @@ declare const __ANALYZER_FILES__: readonly string[] | undefined;
 declare const __BENCH_FILES__: readonly string[] | undefined;
 declare const __PATTERN_FILES__: readonly string[] | undefined;
 declare const __TRACER_FILES__: readonly string[] | undefined;
+declare const __PICO_FILES__: readonly string[] | undefined;
 
 /** A family of parts, which is one download: see `families/`. */
 const family = <T>(files: () => readonly string[], load: () => Promise<T>) =>
@@ -37,6 +38,8 @@ const analyzers = family(() => (typeof __ANALYZER_FILES__ === 'undefined' ? [] :
 const bench = family(() => (typeof __BENCH_FILES__ === 'undefined' ? [] : __BENCH_FILES__), () => import('./families/bench'));
 const patterns = family(() => (typeof __PATTERN_FILES__ === 'undefined' ? [] : __PATTERN_FILES__), () => import('./families/patterns'));
 const tracers = family(() => (typeof __TRACER_FILES__ === 'undefined' ? [] : __TRACER_FILES__), () => import('./families/tracer'));
+/** The Raspberry Pi Pico: its legs, its drawing and its netlist. */
+const pico = family(() => (typeof __PICO_FILES__ === 'undefined' ? [] : __PICO_FILES__), () => import('./families/pico'));
 
 const BOARDS = {
 	ArduinoNano: async () => (await import('./board-nano')).ARDUINO_NANO,
@@ -91,7 +94,8 @@ export const CODE: Readonly<Record<string, (priority?: RequestPriority) => Promi
 	generator: bench,
 	psu: bench,
 	pattern: patterns,
-	tracer: tracers
+	tracer: tracers,
+	[`${CHIP_PREFIX}RaspberryPiPico`]: pico
 };
 
 let told = (): void => {};

@@ -345,6 +345,23 @@ fn a_uf2_file_is_loaded_as_the_flash_it_writes() {
     }
     let [out] = edges(&netlist(&file, r#""GP25":{"output":"led"}"#, ""), 1e-5, ["led"]);
     assert_eq!(out.last().map(|e| e.1), Some(Logic::High));
+    // As the app gives it, in base64.
+    let digits = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for chunk in file.chunks(3) {
+        let word = chunk.iter().enumerate().fold(0, |w, (i, &b)| w | u32::from(b) << (16 - 8 * i));
+        for i in 0..4 {
+            let digit = digits[(word >> (18 - 6 * i) & 63) as usize] as char;
+            text.push(if i <= chunk.len() { digit } else { '=' });
+        }
+    }
+    let given = r#"{"type":"pico","name":"U1","wake":"wake","firmware":"#;
+    let json = format!(
+        r#"{{"components":[],"devices":[{given}"{text}","pins":{{"GP25":{{"output":"led"}}}}}}]}}"#
+    );
+    let netlist_of_text: Netlist = serde_json::from_str(&json).unwrap();
+    let [out] = edges(&netlist_of_text, 1e-5, ["led"]);
+    assert_eq!(out.last().map(|e| e.1), Some(Logic::High));
     let cut = netlist(&file[..700], "", "").compile().map(|_| ()).unwrap_err();
     assert!(cut.to_string().contains("cut short"), "{cut}");
 }

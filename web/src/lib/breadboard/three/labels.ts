@@ -79,7 +79,7 @@ export function markLabel(mark: string): PieceTexture | null {
 /** The names that are printed on a package, by the chip's id, and their sheet: so many side by side. */
 export const PACKAGED: ReadonlyMap<string, string> = new Map(CHIP_LIST.map((chip) => [chip.id, chipName(chip)] as const));
 /** What else is printed in the same letters: what is on a TO-220 or a SOT-223 and its pins, a bridge rectifier and its, a transformer's two windings, and a DIP switch's positions. */
-const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'AMS1117', '3.3', 'IRF520', 'IRLZ44N', 'TIP120', 'TIP122', 'TIP127', 'W04M', 'KBP206', '+', '~', '−', 'IN', 'GND', 'OUT', 'ADJ', 'G', 'D', 'S', 'B', 'C', 'E', 'P', 'ON', '1', '2', '3', '4', '5', '6', '7', '8'];
+const WORDS = ['7805', '7809', '7812', '7815', '7905', '7912', '7915', 'LM317', 'AMS1117', '3.3', 'IRF520', 'IRLZ44N', 'TIP120', 'TIP122', 'TIP127', 'W04M', 'KBP206', 'RP2040', '+', '~', '−', 'IN', 'GND', 'OUT', 'ADJ', 'G', 'D', 'S', 'B', 'C', 'E', 'P', 'ON', '1', '2', '3', '4', '5', '6', '7', '8'];
 /** Everything on that sheet, in its order. */
 export const PRINTED: readonly string[] = [...PACKAGED.values(), ...WORDS];
 /** The size its letters are set in, in pixels, and the room one takes at the most. */

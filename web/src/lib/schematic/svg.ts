@@ -23,7 +23,7 @@ import {
 	printedLabels,
 	probeLabelPlace
 } from './draw';
-import { LABEL_TAG, clippedName, netNameOf, type Instance, type Schematic } from './model';
+import { LABEL_TAG, clippedName, labelAcross, narrowLabels, netNameOf, type Instance, type Schematic } from './model';
 import { junctionDots } from './nets';
 import { instanceBounds, wireBounds } from './scene';
 import { shapeToPathData, symbolGeometry, turnsApart } from './symbols';
@@ -97,6 +97,7 @@ function text(
 		align?: 'start' | 'middle' | 'end';
 		baseline?: 'bottom' | 'middle' | 'top';
 		weight?: number;
+		upwards?: boolean;
 	}
 ): string {
 	const anchor = options.align ?? 'middle';
@@ -111,15 +112,16 @@ function text(
 					? 'text-after-edge'
 					: 'auto';
 	const weight = options.weight ? ` font-weight="${options.weight}"` : '';
-	return `<text x="${n(at.x)}" y="${n(at.y)}" text-anchor="${anchor}" dominant-baseline="${baseline}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="${n(options.size)}"${weight} fill="${xml(options.ink)}">${xml(content)}</text>`;
+	const turn = options.upwards ? ` transform="rotate(-90 ${n(at.x)} ${n(at.y)})"` : '';
+	return `<text x="${n(at.x)}" y="${n(at.y)}"${turn} text-anchor="${anchor}" dominant-baseline="${baseline}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="${n(options.size)}"${weight} fill="${xml(options.ink)}">${xml(content)}</text>`;
 }
 
 /** The name a net label, a port or a probe wears, as text. */
-function named(instance: Instance, ink: string): string[] {
+function named(instance: Instance, ink: string, narrow: ReadonlySet<string>): string[] {
 	const size = 8;
 	if (instance.kind === 'label') {
 		const name = netNameOf(instance);
-		return [text(clippedName(name ?? instance.name, LABEL_TAG.chars), labelTagCentre(instance), { size, ink })];
+		return [text(clippedName(name ?? instance.name, LABEL_TAG.chars), labelTagCentre(instance, narrow), { size, ink, upwards: narrow.has(instance.id) })];
 	}
 	if (instance.kind === 'port') return [text(instance.name, portNameCentre(instance), { size, ink })];
 	if (instance.kind === 'probe') {
@@ -137,8 +139,8 @@ function named(instance: Instance, ink: string): string[] {
 }
 
 /** Every part's symbol, as paths in its own frame, and its printed labels. */
-function part(instance: Instance, options: Required<Pick<SvgOptions, 'ink' | 'labels'>>): string[] {
-	const geometry = symbolGeometry(instance.kind, instance.params);
+function part(instance: Instance, options: Required<Pick<SvgOptions, 'ink' | 'labels'>>, narrow: ReadonlySet<string>): string[] {
+	const geometry = symbolGeometry(instance.kind, labelAcross(instance, narrow) ? { ...instance.params, across: true } : instance.params);
 	// A part's turn and flip are carried by the group, except for the few symbols
 	// whose marks must stay level on the page — those are built against both,
 	// exactly as the canvas builds them, and the group places them again.
@@ -170,7 +172,7 @@ function part(instance: Instance, options: Required<Pick<SvgOptions, 'ink' | 'la
 	}
 	// The names the canvas writes in place of the printed labels: a net label's
 	// name in its tag, a port's in its flag, a probe's beyond its ring.
-	if (options.labels) out.push(...named(instance, options.ink));
+	if (options.labels) out.push(...named(instance, options.ink, narrow));
 	return out;
 }
 
@@ -206,8 +208,9 @@ export function toSVG(schematic: Schematic, options: SvgOptions = {}): string {
 		minY = Math.min(minY, y);
 		maxY = Math.max(maxY, y);
 	};
+	const narrow = narrowLabels(schematic.instances);
 	for (const instance of schematic.instances) {
-		const box = instanceBounds(instance);
+		const box = instanceBounds(instance, narrow);
 		grow(box.x, box.y);
 		grow(box.x + box.w, box.y + box.h);
 	}
@@ -277,7 +280,7 @@ export function toSVG(schematic: Schematic, options: SvgOptions = {}): string {
 	}
 
 	for (const instance of schematic.instances) {
-		body.push(...part(instance, { ink, labels: withLabels }));
+		body.push(...part(instance, { ink, labels: withLabels }, narrow));
 	}
 
 	if (withLabels) {

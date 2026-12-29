@@ -56,6 +56,8 @@ export interface McuFacts {
 	sda: string;
 	scl: string;
 	ss?: string;
+	/** Every pair of pins I²C can come out on, SDA first, where there is more than the one. */
+	i2c?: ReadonlyArray<readonly [string, string]>;
 	/** Active supply current at 5 V and 8 MHz, in amps, typical (datasheet, DC characteristics). */
 	active: number;
 }
@@ -63,7 +65,15 @@ export interface McuFacts {
 /** The clock an Uno runs its 328P at. */
 export const DEFAULT_CLOCK = 16e6;
 
+/** An RP2040 I²C controller takes any of its SDA pins with any of its SCL ones, which are the next ones up. */
+const picoI2c = [[4, 0, 8, 12, 16, 20], [2, 6, 10, 14, 18, 26]].flatMap((sdas) =>
+	sdas.flatMap((sda) => sdas.map((other) => [`GP${sda}`, `GP${other + 1}`] as const))
+);
+
 const FACTS: Readonly<Record<string, McuFacts>> = {
+	// A Pico's: see `pico-chip.ts`. The serial monitor is on UART0 alone, and the
+	// current is 25 mA at 125 MHz, put as the others are.
+	rp2040: { flash: 2 * 1024 * 1024, clock: 125e6, names: {}, compiles: false, serial: [{ rx: 'GP1', tx: 'GP0' }], sda: 'GP4', scl: 'GP5', i2c: picoI2c, active: 1.6e-3 },
 	atmega328p: { flash: FLASH_BYTES, clock: DEFAULT_CLOCK, names: ARDUINO_NAMES, compiles: true, serial: [{ rx: 'PD0', tx: 'PD1' }], sda: 'PC4', scl: 'PC5', ss: 'PB2', active: 5.2e-3 },
 	atmega2560: {
 		flash: 256 * 1024,
@@ -128,6 +138,7 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 		}),
 	'usi-clock': () => t('USI clock from Timer0 not simulated: nothing is shifted.'),
 	'timer2-crystal': () => t('Timer2 crystal mode (AS2) not simulated: Timer2 counts the CPU clock.'),
+	'i2c-stuck': () => t('SCL stays low. The I²C master waits for it, and the program can stop there.'),
 	'i2c-pico': () => t('The I²C master of a Pico does not reach this board: no address from it is answered.'),
 	'usart-clocked': () => t('USART synchronous and SPI modes not simulated: no clock on XCK.'),
 	'sleep-edge': () =>
@@ -139,12 +150,12 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 
 /**
  * Whether a notice is about the simulator leaving something out, rather than
- * about the circuit. An I²C address nobody answers is the second kind: the
- * bus is simulated, and what the notice reports is what a real board would
- * do — silently.
+ * about the circuit. An I²C address nobody answers is the second kind, and so
+ * is a clock held low: the bus is simulated, and what the notice reports is what
+ * a real board would do — silently.
  */
 export function isUnsimulated(peripheral: string): boolean {
-	return peripheral !== 'i2c';
+	return peripheral !== 'i2c' && peripheral !== 'i2c-stuck';
 }
 
 /** The message for a notice, from the engine's name for the peripheral and the chip it is of. */

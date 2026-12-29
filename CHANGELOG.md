@@ -28,6 +28,36 @@ way or the other. **Breadboard supply (MB102)** gives each side 5 V, 3.3 V or
 nothing, up to 700 mA. All three go on a breadboard.
 ([#365](https://github.com/repath-sim/repath/pull/365))
 
+### 29 December 2026 — Two boards on I²C work with pull-up resistors
+
+A board as an I²C slave stopped answering when SDA and SCL had resistors to 5 V,
+the ones on an OLED module included: the master read 255 and the slave got
+nothing. It now moves its data bit before it lets the clock go, as the chip does.
+A master that waits for a clock that stays low now says so.
+([#364](https://github.com/repath-sim/repath/pull/364))
+
+### 29 December 2026 — The Raspberry Pi Pico
+
+**A Pico runs your own UF2.** Put one in a circuit, open the file the Pico SDK
+built, and press Run: its pins drive and read the circuit, with their pulls, the
+ADC, PWM, both UARTs, SPI and I²C, and UART0 is in the serial monitor. Its pins
+are 3.3 V, and the editor says so before a run when the drawing puts 5 V on one,
+which on the bench damages the chip. USB, the second core, PIO and DMA are not
+simulated yet. The engine for it is a second one, which only a circuit with a
+Pico downloads.
+([#355](https://github.com/repath-sim/repath/pull/355))
+
+### 29 December 2026 — Net labels clear of one another
+
+Net labels on neighbouring pins no longer lie on one another. A label put down
+on a pin points away from the part; turn it with R as before. Upright labels
+side by side, as on the header of an Uno, are drawn narrow with the name
+reading upwards. A part with its pins on the right, such as the infrared
+receiver, has its name above it and not over its pins. Labels already on a
+drawing are not turned. An SVG file now draws an upright label as the screen
+does.
+([#362](https://github.com/repath-sim/repath/pull/362))
+
 ### 29 December 2026 — An LED dimmed by PWM looks dimmed
 
 An LED on an `analogWrite` pin showed fully lit or dark, by the instant at which

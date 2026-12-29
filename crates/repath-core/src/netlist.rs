@@ -475,6 +475,23 @@ fn one() -> usize {
     1
 }
 
+/// A program given as its bytes, or as base64 of them: an array of numbers is
+/// four times the file, and a UF2 runs to hundreds of kilobytes.
+#[cfg(feature = "rp2040")]
+fn program<'de, D: serde::Deserializer<'de>>(given: D) -> Result<Vec<u8>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Given {
+        Text(String),
+        Bytes(Vec<u8>),
+    }
+    match Given::deserialize(given)? {
+        Given::Text(text) => crate::rp2040::uf2::from_base64(&text)
+            .ok_or_else(|| serde::de::Error::custom("the program is not base64")),
+        Given::Bytes(bytes) => Ok(bytes),
+    }
+}
+
 /// The nets one microcontroller pin reaches. See `avr::PinNets`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct McuPinSpec {
@@ -595,7 +612,8 @@ pub enum Device {
     Pico {
         name: String,
         /// The flash image from its first byte, the second boot stage included,
-        /// or a UF2 file, whole.
+        /// or a UF2 file, whole: the bytes, or base64 of them.
+        #[serde(deserialize_with = "program")]
         firmware: Vec<u8>,
         /// Pins by name, `GP0` to `GP29`. A pin on an analog net names a net
         /// for each of its pulls, which the pad drives high while it pulls;

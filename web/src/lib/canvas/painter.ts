@@ -44,6 +44,8 @@ export interface TextStyle {
 	weight?: string;
 	/** Below this rendered size the text is skipped rather than drawn as mush. */
 	minSize?: number;
+	/** Turned a quarter, to read from the bottom to the top. */
+	upwards?: boolean;
 }
 
 export const DEFAULT_FAMILY =
@@ -247,7 +249,11 @@ export class Painter {
 		ctx.fillStyle = style.color;
 		ctx.textAlign = style.align ?? 'center';
 		ctx.textBaseline = style.baseline ?? 'alphabetic';
-		ctx.fillText(content, anchor.x, anchor.y);
+		if (style.upwards) {
+			ctx.translate(anchor.x, anchor.y);
+			ctx.rotate(-Math.PI / 2);
+			ctx.fillText(content, 0, 0);
+		} else ctx.fillText(content, anchor.x, anchor.y);
 		this.world();
 		return true;
 	}

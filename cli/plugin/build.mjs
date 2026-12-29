@@ -23,6 +23,7 @@ if (existsSync(out) && readdirSync(out).length > 0 && !existsSync(manifest)) {
 	throw new Error(`${out} is not empty and holds no plugin. Name another folder.`);
 }
 buildEngine({ released: true });
+buildEngine({ released: true, pico: true });
 rmSync(out, { recursive: true, force: true });
 cpSync(here('./files'), out, { recursive: true });
 cpSync(here('../../LICENSE'), join(out, 'LICENSE'));
