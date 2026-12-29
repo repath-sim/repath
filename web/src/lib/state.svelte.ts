@@ -122,6 +122,7 @@ import {
 	BLOCK_PORT_WIDTH,
 	BLOCK_PREFIX,
 	blockOf,
+	chipOf,
 	GRID,
 	entryKey,
 	keyParts,
@@ -388,6 +389,8 @@ interface HistoryEntry {
 	 * costs nothing more.
 	 */
 	levels?: Array<string | undefined>;
+	/** The window before a step that widened it, by putting the first board on the drawing. */
+	window?: number;
 }
 
 /** What goes with a drawing besides its parts: what is watched and how it is run. */
@@ -450,6 +453,9 @@ const CLEAR_OUTSIDE = later('Clear that place outside the block first.');
  * starts with.
  */
 const DEFAULT_STOP_TIME = 5e-3;
+/** The window a board's program is watched in, as the examples have it: it plays at real time. */
+const BOARD_STOP_TIME = 4;
+const isBoard = (kind: string) => chipOf(kind)?.role === 'microcontrollers';
 
 /**
  * What a part nobody has operated answers with: one list, not a new one per
@@ -721,6 +727,8 @@ class AppState {
 	 */
 	private heard = $state.raw<ReadonlySet<string>>(new Set());
 	stopTime = $state(DEFAULT_STOP_TIME);
+	/** Whether the window is one the person chose, which nothing else then changes. */
+	private windowChosen = false;
 	/**
 	 * What the whole circuit is sitting at, in degrees Celsius.
 	 *
@@ -1935,6 +1943,7 @@ class AppState {
 		const now = this.snapshot(previous.around !== undefined);
 		const boards = this.boardPlaces();
 		if (previous.levels) now.levels = this.swapLevels(previous.levels);
+		this.swapWindow(previous, now);
 		this.future.push(now);
 		this.historyChanged();
 		this.schematic = adopt(JSON.parse(previous.document) as Schematic);
@@ -1956,6 +1965,7 @@ class AppState {
 		const now = this.snapshot(next.around !== undefined);
 		const boards = this.boardPlaces();
 		if (next.levels) now.levels = this.swapLevels(next.levels);
+		this.swapWindow(next, now);
 		this.past.push(now);
 		this.historyChanged();
 		this.historyBytes += entryBytes(now);
@@ -1965,6 +1975,29 @@ class AppState {
 		if (next.around) this.restoreAround(next.around);
 		this.takeInBoards(boards);
 		this.selection = this.stillPresent(next.selection);
+	}
+
+	private swapWindow(step: HistoryEntry, now: HistoryEntry): void {
+		if (step.window === undefined || this.windowChosen) return;
+		now.window = this.stopTime;
+		this.stopTime = step.window;
+	}
+
+	/** Whether parts of these kinds are the first boards this drawing gets. */
+	private firstBoards(kinds: readonly string[]): boolean {
+		return kinds.some(isBoard) && !this.whole.instances.some((part) => isBoard(part.kind));
+	}
+
+	/**
+	 * A board blinks and talks in seconds: in a window of milliseconds, which
+	 * plays hundreds of times slower than that, it looks dead. Written on the step
+	 * just taken, so that one undo takes both back.
+	 */
+	private widenForBoard(): void {
+		const step = this.past[this.past.length - 1];
+		if (!step || this.windowChosen || this.stopTime >= BOARD_STOP_TIME) return;
+		step.window = this.stopTime;
+		this.stopTime = BOARD_STOP_TIME;
 	}
 
 	// -- editing ----------------------------------------------------------
@@ -1984,6 +2017,7 @@ class AppState {
 		// this port.
 		const was = kind === 'port' && this.outside.length > 0 ? this.snapshot() : null;
 		const landedBefore = was ? this.landedNames() : null;
+		const board = this.firstBoards([kind]);
 		this.checkpoint();
 		const instance: Instance = {
 			id: freshId(),
@@ -2012,6 +2046,7 @@ class AppState {
 		}
 		// Written down once placed: a replay stops at a step that is refused.
 		this.trace.record({ op: 'place', kind: entryKey({ kind, part }), x, y, rotation });
+		if (board) this.widenForBoard();
 		this.selection = [instance.id];
 		return instance;
 	}
@@ -3413,7 +3448,9 @@ class AppState {
 			if (refused) return refused;
 		}
 		this.trace.record({ op: 'add', kind: entryKey({ kind, part }), ends: placement ? this.legTokens(look, placement) : [], rotation });
+		const board = this.firstBoards([kind]);
 		this.checkpoint();
+		if (board) this.widenForBoard();
 		this.schematic.instances.push(instance);
 		if (placement) breadboard.placements.push($state.snapshot(placement) as Placement);
 		this.selection = [instance.id];
@@ -5178,6 +5215,7 @@ class AppState {
 		const landedBefore = ports ? this.landedNames() : null;
 
 		const was = this.snapshot();
+		const board = this.firstBoards(instances.map((i) => i.kind));
 		this.checkpoint();
 		let joined: [string, string] | null = null;
 		let landed: LandedPin | null = null;
@@ -5191,6 +5229,7 @@ class AppState {
 				(docNamed && bridgedByPaste(docNamed, flatConnectivity(this.whole)));
 			landed = !joined && landedBefore ? this.newlyLanded(landedBefore) : null;
 			if (!joined && !landed) {
+				if (board) this.widenForBoard();
 				this.recordPaste(at);
 				return;
 			}
@@ -5249,7 +5288,9 @@ class AppState {
 			this.sayOnBoard(later('No free place for the copy. Add a board.'));
 			return;
 		}
+		const board = this.firstBoards(clipboard.instances.map((i) => i.kind));
 		this.checkpoint();
+		if (board) this.widenForBoard();
 		const reached = reachedDefinitions(
 			clipboard.instances.map((i) => i.kind),
 			{ instances: [], wires: [], blocks: [...(this.whole.blocks ?? []), ...(clipboard.blocks ?? [])] }
@@ -5581,6 +5622,7 @@ class AppState {
 			this.breadboard = example.breadboard?.(schematic) ?? null;
 			this.tidyWires();
 			this.stopTime = example.stopTime;
+			this.windowChosen = false;
 			this.exampleId = example.id;
 			// Each example arrives in whichever analysis actually shows it off — a
 			// resonant filter has nothing to say in the time domain.
@@ -5621,6 +5663,7 @@ class AppState {
 			// with the editor put back, rather than on every read from then on.
 			this.mustHoldTogether();
 			this.stopTime = circuit.stopTime;
+			this.windowChosen = false;
 			this.exampleId = '';
 			this.applySettings(circuit.settings);
 			this.selection = [];
@@ -5832,6 +5875,7 @@ class AppState {
 		this.schematic = opened.schematic;
 		this.breadboard = opened.breadboard;
 		this.stopTime = opened.stopTime;
+		this.windowChosen = false;
 		this.exampleId = '';
 		this.applySettings(parsed.settings);
 		this.acResult = null;
@@ -5935,6 +5979,7 @@ class AppState {
 		this.probes = doc.probes;
 		this.exampleId = editor?.exampleId ?? '';
 		this.stopTime = doc.stopTime;
+		this.windowChosen = false;
 		this.applySettings(doc.settings);
 		this.channels = editor?.channels ?? {};
 		this.selection = [];
@@ -6050,6 +6095,7 @@ class AppState {
 		if (!(seconds > 0) || seconds === this.stopTime) return;
 		this.trace.record({ op: 'stop', seconds });
 		this.stopTime = seconds;
+		this.windowChosen = true;
 		// The timebase is the one setting a run can follow without starting over:
 		// the sweep keeps going and the step ceiling tracks the screen from here.
 		// Restarting for it, as a netlist change does, made zooming the screen

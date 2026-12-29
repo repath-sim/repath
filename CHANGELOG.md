@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A first board runs at real time
+
+**Put a board on an empty sheet and it can be seen to blink.** The window of the
+run was 5 ms, which plays 800 times slower than a clock, so an Uno or a Pico
+looked dead. The first board or microcontroller of a drawing now gets the 4 s
+window of the examples, unless you have chosen one, and one undo takes both
+back. A breadboard made of a board on its own has no jumper to an empty rail,
+which the board check then complained of.
+
 ### 29 December 2026 — The Raspberry Pi Pico
 
 **A Pico runs your own UF2.** Put one in a circuit, open the file the Pico SDK
