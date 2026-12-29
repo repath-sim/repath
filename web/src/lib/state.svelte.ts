@@ -27,7 +27,7 @@ import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
 import { tm1637Part } from './schematic/tm1637';
-import { STEPPER_STARTS_AT, STEPPER_TURNS_AT, stepperPart } from './schematic/stepper-motor';
+import { STEPPER_STARTS_AT, STEPPER_TURNS_AT, stepperPart, type StepperFrame } from './schematic/stepper-motor';
 import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
@@ -6785,7 +6785,8 @@ class AppState {
 			const state = acquiring.max7219State(name) ?? acquiring.tm1637State(name) ?? acquiring.stepperState(name);
 			if (!state) continue;
 			// Said once: what the motor does after is the shaft's to show.
-			if ('fast' in state && state.fast && !(name in this.stalls)) this.stalls = { ...this.stalls, [name]: state.fast };
+			const { fast } = state as Partial<StepperFrame>;
+			if (fast && !(name in this.stalls)) this.stalls = { ...this.stalls, [name]: fast };
 			const history = this.matrixHistory.get(name) ?? [];
 			const last = history[history.length - 1];
 			if (last && (last.version === state.version || sameMatrix(last, state))) continue;
