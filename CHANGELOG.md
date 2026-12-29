@@ -29,6 +29,45 @@ power-down, as people find that real chips do, and the run says that the data
 sheet promises only a low level.
 ([#273](https://github.com/repath-sim/repath/pull/273))
 
+### 28 December 2026 — DHT11, an active buzzer and a tilt switch
+
+**Three more parts from the starter kit.** The DHT11 is the humidity sensor's
+other part: it wants its own 18 ms start, and answers in whole percent. The
+buzzer can now be an active one, which sounds on plain DC, so a `digitalWrite`
+is enough. The tilt switch stands closed on the board and opens when a click
+tips it over.
+([#268](https://github.com/repath-sim/repath/pull/268))
+
+### 28 December 2026 — PWM to 255 and back without a lag
+
+**A phase-correct PWM set to 255 stayed low for one more period.** And brought
+down from 255, it stayed high too long. A sketch that writes `OCR0A` and its
+like now sees the pin change at the next TOP, as the data sheet draws it, on the
+Uno, Nano, Mega and ATtiny85. `analogWrite` was not affected: for 0 and 255 it
+does not use the timer.
+([#270](https://github.com/repath-sim/repath/pull/270))
+
+### 28 December 2026 — I²C and SPI masters
+
+Try a module before writing a sketch for it. Wire an **I²C master** or an
+**SPI master** to it, type the bytes in hexadecimal and press **Send** during a
+run; the panel lists each transfer with what came back and where it was not
+acknowledged. What the part's settings give is also sent as a run starts, so a
+shared link or an agent gets an answer with no button. That goes out 1 ms into
+the run: a module still starting then, as an LCD is for its first 10 ms, does
+not take it, so press **Send** again.
+([#272](https://github.com/repath-sim/repath/pull/272))
+
+### 28 December 2026 — Compile a sketch for the ATtiny85
+
+The inspector now compiles for the **ATtiny85**, as it does for the Uno: write
+`setup()` and `loop()`, number PB0 to PB4 as 0 to 4, and press **Compile**.
+`millis`, `delay`, `analogRead` (A1 to A3), `tone()` and `analogWrite` work at
+the chip's clock. `analogWrite` gives PWM on pins 0 and 1; on pin 4 too it only
+switches the pin. There is no `Serial` on this chip. Nothing more is downloaded
+for the other boards.
+([#271](https://github.com/repath-sim/repath/pull/271))
+
 ### 28 December 2026 — A board in 3D fetches the models it has
 
 **The first 3D board is a smaller download**: the models of modules, and of parts

@@ -41,6 +41,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'SPST contacts, clicked or timed, with bounce',
 		keywords: ['s', 'spst', 'slide', 'button', 'push-button', 'momentary', 'contact', 'bounce']
 	},
+	tilt: {
+		description: 'Ball switch: open when tipped past 45°',
+		keywords: ['sw-520d', 'sw520d', 'tilt', 'ball switch', 'vibration', 'angle', 'position', 'sensor']
+	},
 	pushbutton: {
 		description: 'Momentary contacts: they change while held',
 		keywords: ['button', 'push button', 'momentary', 'tactile', 'tact switch', 'no', 'nc', 'press']
@@ -74,8 +78,8 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		keywords: ['bulb', 'light', 'incandescent', 'filament', 'indicator', 'torch']
 	},
 	buzzer: {
-		description: 'Passive piezo: sounds at its drive frequency (tone())',
-		keywords: ['piezo', 'buzzer', 'speaker', 'beeper', 'sound', 'tone', 'notone', 'melody', 'audio', 'beep', 'transducer']
+		description: 'Piezo: passive for tone(), or active at 2.4 kHz',
+		keywords: ['piezo', 'buzzer', 'speaker', 'beeper', 'sound', 'tone', 'notone', 'melody', 'audio', 'beep', 'transducer', 'active', 'passive', 'alarm']
 	},
 	port: {
 		description: 'Block terminal: each port is a pin on the box',
@@ -174,6 +178,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'oled', 'ssd1306', '128x64', '0.96', 'i2c oled', 'oled i2c', 'adafruit ssd1306', 'gfx', 'graphic', 'graphics',
 			'display', 'screen', 'text', 'pixel'
 		]
+	},
+	i2c_master: {
+		description: 'Sends the I²C transfer you type and shows what comes back, with no program',
+		keywords: ['i2c', 'iic', 'twi', 'master', 'bus', 'debugger', 'aardvark', 'bus pirate', 'sda', 'scl', 'instrument']
+	},
+	spi_master: {
+		description: 'Sends the SPI bytes you type and shows what comes back, with no program',
+		keywords: ['spi', 'master', 'bus', 'debugger', 'aardvark', 'bus pirate', 'mosi', 'miso', 'sck', 'instrument']
 	},
 	max7219: {
 		description: '8×8 red LEDs over SPI: VCC, GND, DIN, CS, CLK. DOUT chains the next.',

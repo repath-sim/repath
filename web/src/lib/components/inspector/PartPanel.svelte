@@ -8,7 +8,7 @@
 	import { ledRating } from '$lib/schematic/led';
 	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { pinKey } from '$lib/schematic/nets';
-	import { DHT_KIND, DHT_SUPPLY } from '$lib/schematic/dht22';
+	import { DHT_KIND, DHT_SUPPLY, dhtModel } from '$lib/schematic/dht22';
 	import { DS18B20_KIND, DS_SUPPLY, dsAddress, dsSerial } from '$lib/schematic/ds18b20';
 	import { OLED_COLUMNS, OLED_KIND, OLED_ROWS, OLED_SUPPLY, oledCount } from '$lib/schematic/oled';
 	import { PIXELS_KIND, PIXEL_SUPPLY } from '$lib/schematic/ws2812';
@@ -28,7 +28,9 @@
 	import BlockPanel from './BlockPanel.svelte';
 	import NameField from './NameField.svelte';
 	import McuPanel from './McuPanel.svelte';
+	import BusPanel from './BusPanel.svelte';
 	import BuzzerPanel from './BuzzerPanel.svelte';
+	import { MASTER_KINDS } from '$lib/schematic/adapter';
 	import HandPanel from './HandPanel.svelte';
 	import InstrumentPanel from './InstrumentPanel.svelte';
 	import { HAND_KINDS } from '$lib/schematic/hands';
@@ -225,6 +227,10 @@
 		</section>
 	{/if}
 
+	{#if MASTER_KINDS.has(instance.kind)}
+		<BusPanel {instance} />
+	{/if}
+
 	<!--
 		What has been done to this part during the run that is going. The field
 		above says where it *starts*, which reads as a contradiction against a
@@ -312,7 +318,7 @@
 				{t('Asked too soon: {count}. Wait 2 s between reads, and 1 s after power-up.', { count: dht.soon })}
 			{/if}
 			{#if dht.short > 0}
-				{t('Start too short: {count}. Hold DATA low for 0.8 ms.', { count: dht.short })}
+				{t('Start too short: {count}. Hold DATA low for {ms} ms.', { count: dht.short, ms: dhtModel(instance.params).start })}
 			{/if}
 		</p>
 	{/if}

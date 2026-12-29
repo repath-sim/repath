@@ -42,6 +42,7 @@ pub use lcd::LcdModule;
 pub use pcf8574::Pcf8574;
 pub use ssd1306::Ssd1306;
 
+use crate::adapter::BusAdapter;
 use crate::avr::Mcu;
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
 
@@ -54,6 +55,10 @@ pub fn find_lcd<'a>(domain: &'a DigitalDomain, name: &str) -> Option<(&'a LcdMod
         return alone.target.as_lcd().map(|lcd| (lcd, None));
     }
     domain.devices().find_map(|device| {
+        if let Some(adapter) = device.as_any().downcast_ref::<BusAdapter>() {
+            let lcd = adapter.bus().get(name)?.as_lcd()?;
+            return Some((lcd, Some(domain.now())));
+        }
         let mcu = device.as_any().downcast_ref::<Mcu>()?;
         let lcd = mcu.i2c().get(name)?.as_lcd()?;
         Some((lcd, Some(mcu.committed_time())))
@@ -74,6 +79,9 @@ pub fn find_oled<'a>(
         return alone.target.as_oled().map(|oled| (oled, now));
     }
     domain.devices().find_map(|device| {
+        if let Some(adapter) = device.as_any().downcast_ref::<BusAdapter>() {
+            return Some((adapter.bus().get(name)?.as_oled()?, now));
+        }
         let mcu = device.as_any().downcast_ref::<Mcu>()?;
         let oled = mcu.i2c().get(name)?.as_oled()?;
         Some((oled, if mcu.is_idle() { now } else { mcu.committed_time() }))
