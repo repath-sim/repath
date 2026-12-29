@@ -23,6 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 `Wire.begin(address)` answered no master, and a USART set to synchronous or SPI
 mode sent asynchronous frames with no clock. Neither is simulated, and each now
 says so.
+([#294](https://github.com/repath-sim/repath/pull/294))
 
 ### 29 December 2026 — Knobs stay on the schematic during a run
 
