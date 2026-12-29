@@ -150,7 +150,14 @@ jobs:
         if: env.TESTS_MOUNTED == '1'
       # The command line is the app's own modules without the browser, so a
       # change to either can break it. Here, because this job has the engine
-      # built.
+      # built. Some of its tests compile sketches, and are skipped without the
+      # compiler, which this puts where they look for it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: web/.cache/avr
+          key: avr-${{ hashFiles('web/scripts/attiny.mjs', 'web/scripts/copy-avr.mjs') }}
+      - run: npm run avr -- production
+        working-directory: web
       - run: npm ci
         working-directory: cli
       - run: npm run check
@@ -293,6 +300,11 @@ jobs:
       - name: Run the browser checks
         if: env.TESTS_MOUNTED == '1'
         working-directory: web
+        # Shards are runs of files in order, and the first files are the slow
+        # ones, so the first shard takes fewer. Whatever the shares, between
+        # them the shards run every check.
+        env:
+          PWTEST_SHARD_WEIGHTS: '45:75:75'
         run: npx playwright test --shard=${{ matrix.shard }}/3
 
       # A trace and a screenshot of whatever failed, and nothing when nothing
