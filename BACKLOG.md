@@ -32,6 +32,8 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Sensor boards | What is sensed is a setting from 0 to 1, not light, sound or water with units of their own, and a sound is a level and not a wave. Sellers differ on which way the sound, Hall and reed boards switch: here they go high | A real board's threshold and polarity can be other |
 | Two-colour LED | It burns as one part: when one die goes, the whole LED is drawn burnt. A real one keeps the colour that did not burn | The other colour does not light after the burn |
 | TM1637 display | The current is steady and not scanned digit by digit, the keys are not read, and the least times of CLK and DIO are not checked. No maker's drawing was found for the board | A program that drives the two wires faster than the chip takes still works here |
+| 1088AS matrix | On its header, the columns and the rows R1 to R3 are where the data sheet has them (waveshare.com/w/upload/5/59/MATRIX.pdf, page 2). R4 to R8 (pins 12, 1, 7, 2 and 5) are from memory of the pinout in common use. No maker's drawing was found for the board | A real module may carry R4 to R8 on other pins |
+| Part drawings | The sensor boards have the size SunFounder gives and their parts placed by its pictures. The soil fork (60 by 20 mm) and the rain plate (54 by 40 mm) are the sizes shops list, and the can of the SW-420 is measured off a picture. The TCRT5000 is drawn on top, though it looks down from under the real board, and the underside of the gas board is not drawn. The distance between the legs of a capacitor 20 mm across or more is from memory | These drawings are not a mechanical reference |
 | MQ-2, water and touch | The MQ-2 does not warm up: it reads at once. Gas is a setting and not a concentration. The water board's S goes in a straight line with the level. The TTP223 answers at once, where a real one takes 60 to 220 ms | A sketch that waits for these still works; one that does not is not caught |
 | Numbered parts | No rating of a numbered transistor, MOSFET or regulator is checked: collector or drain current and voltage, package power, second breakdown, or the heat of a regulator. One pinout for each number: the P2N2222A, C-B-E, is not offered | A 2N3904 carries 5 A and nothing says so. An AMS1117 from 12 V at 800 mA runs for ever |
 | MOSFET | The IRF520 and IRLZ44N are fitted to typical curves at 25 °C with the level 1 law, and their output capacitance is the same 20 pF as a 2N7000's | Above threshold they are within about 20 %, and an IRLZ44N near 2.5 V carries more than its curve. A fast switching node rings higher and sooner than with the real 150 to 400 pF |
@@ -405,27 +407,6 @@ because each step is what makes the next one worth having:
       drawn, flat and in 3D, at the size of their data sheets. *What is left:* the parts
       themselves, which give each body its pins and its state. No maker's drawing
       was found for where things are on the ULN2003 board.
-- [ ] Optocouplers (4N35, PC817), TIP120, polarised electrolytic capacitors,
-      bridge rectifiers, the 1088AS matrix, the two-colour and the infrared LED,
-      ULN2803. What each needs to be seen is drawn, flat and in 3D, at the size
-      of its data sheet. *What is left:* the parts themselves. No maker's drawing
-      was found for the board that brings out the pins of the 1088AS, and the
-      distance between the legs of a capacitor 20 mm across or more is from
-      memory. Of the pins of the 1088AS, the columns C1 to C8 and the rows R1 to
-      R3 were read from its drawing (waveshare.com/w/upload/5/59/MATRIX.pdf, page
-      2). The rows R4 to R8 (pins 12, 1, 7, 2 and 5) are from memory of the pinout
-      in common use, and no drawing of them was read: check them before the part
-      is made.
-- [ ] The sensor modules of a kit: soil, rain, water level, flame, sound, Hall,
-      reed, line, obstacle, vibration, touch and gas. Their bodies are drawn, flat
-      and in 3D, with water, the blades of the reed switch, a touched pad and each
-      light as a run may set them (`sensors.ts`). *What is left:* the parts
-      themselves. The boards are the size SunFounder gives; where things are on
-      them is by its pictures, as no maker's drawing was found. The fork for soil
-      (60 by 20 mm) and the plate for rain (54 by 40 mm) are the size shops list,
-      and the can of the SW-420 is measured off a picture. The TCRT5000 of the line
-      sensor is under its board and looks down: it is drawn on top, to be seen.
-      What is under the board of the gas sensor is not drawn.
 - [ ] The names of the pins of the other modules are too small to read in the
       flat view until it is zoomed in. The sensors have theirs larger
       (`largeNames` in `modules.ts`): give it to the others where there is room.
