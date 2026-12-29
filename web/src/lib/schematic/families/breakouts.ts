@@ -1,11 +1,10 @@
 /**
- * The netlists of four modules with a chip of their own: the OLED, the pixel
- * strip, the DHT sensors and the ultrasonic ranger. See `../part-code.ts`.
- *
- * Fetched for a circuit that has one, by the editor too: they are not among
- * what `../editor-parts.ts` has from the start.
+ * The screens and the modules with a chip of their own: see `../part-code.ts`.
+ * The netlists of the OLED, the pixel strip, the DHT sensors and the ultrasonic
+ * ranger are here; those of the LCDs and the MAX7219 are in `../netlist.ts`.
  */
 
+import '$lib/breadboard/shapes/screens';
 import { later } from '$lib/i18n';
 import {
 	DHT_HIGH,

@@ -24,7 +24,10 @@ import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_SHAFT } from '../../../schema
 import { ULTRASONIC_KIND } from '../../../schematic/ultrasonic';
 import { PITCH } from '../../board';
 import { BOARD_COLOURS } from '../../colours';
-import { DHT_CASE_AT, MASTER_CASE, MOTOR_CASE, MOTOR_LEADS, OLED_PANEL, SERVO_CABLE, moduleOf, onFace, roundRect } from '../../modules';
+import { moduleOf, onFace, roundRect } from '../../modules';
+import { DHT_CASE_AT, OLED_PANEL } from '../../shapes/screens';
+import { MASTER_CASE } from '../../shapes/adapters';
+import { MOTOR_CASE, MOTOR_LEADS, SERVO_CABLE } from '../../shapes/kit';
 import { SKIN, moved, slab, turned, type Piece, type PieceMaterial } from '../pieces';
 import { INKS } from '../inks';
 import { MM, PCB_TOP } from '../space';
@@ -56,6 +59,7 @@ function screen(...of: Parameters<typeof block>): Standing {
 	return { ...made, pieces: made.pieces.map((piece) => ({ ...piece, role: 'screen' as const })) };
 }
 
+// Registered as the shape files are imported, above.
 const lcdFace = moduleOf(LCD_KIND)!.face!;
 const matrixFace = moduleOf(MATRIX_KIND)!.face!;
 const oledFace = moduleOf(OLED_KIND)!.face!;
