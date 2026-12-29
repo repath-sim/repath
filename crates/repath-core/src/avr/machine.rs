@@ -914,7 +914,7 @@ impl<C: Chip> Machine<C> {
 
     /// Apply new levels from outside, as they are from cycle `at` on,
     /// catching the edges the external and pin-change interrupts and the
-    /// receiver look for. Flags are raised only for an enabled interrupt.
+    /// receiver look for.
     ///
     /// `at` matters only to the receiver, which times a frame from its start
     /// edge. The machine can stand a few cycles past `at`, an instruction
@@ -955,9 +955,11 @@ impl<C: Chip> Machine<C> {
         if C::TINY {
             self.usi_edges(changed, after);
         }
+        // A flag goes up whether or not its interrupt is enabled: enabling it
+        // afterwards runs the vector at once, and a program may only poll.
         for (n, &pin) in C::EXTERNAL.iter().enumerate() {
             let bit = C::Pins::pin(pin);
-            if self.eimsk & (1 << n) == 0 || !(changed & bit).any() {
+            if !(changed & bit).any() {
                 continue;
             }
             let high = (after & bit).any();
@@ -974,6 +976,10 @@ impl<C: Chip> Machine<C> {
                 // what people report, not from the sheet: sketches rely on it,
                 // so the edge is taken, and said.
                 if self.io_stopped() && C::EDGES_WITHOUT_CLOCK & (1 << n) == 0 {
+                    // Unless it is to wake the chip, nothing sees it.
+                    if self.eimsk & (1 << n) == 0 {
+                        continue;
+                    }
                     self.note(Peripheral::SleepEdge);
                 }
                 self.eifr |= 1 << n;
@@ -981,7 +987,7 @@ impl<C: Chip> Machine<C> {
         }
         for group in 0..3 {
             let changed = C::pin_change(changed, group) & self.pcmsk[group];
-            if self.pcicr & (1 << group) != 0 && changed != 0 {
+            if changed != 0 {
                 self.pcifr |= 1 << group;
             }
         }
@@ -1004,8 +1010,10 @@ impl<C: Chip> Machine<C> {
         }
     }
 
+    /// Whether a pin moving could leave a mark: an interrupt is on, or a flag
+    /// would go up for it.
     fn pin_irqs_armed(&self) -> bool {
-        self.eimsk != 0 || self.pcicr != 0
+        self.eimsk != 0 || self.pcicr != 0 || self.eicr != 0 || self.pcmsk != [0; 3]
     }
 
     /// The RXD of every receiver that is on.
@@ -1118,8 +1126,10 @@ impl<C: Chip> Machine<C> {
         };
         // SBI and CBI touch their own bit of the USI's registers too: its
         // status keeps the counter and clears no other flag, and its control
-        // strobes nothing else.
+        // strobes nothing else. The converter's flag, which an ATtiny85 has
+        // within reach, is cleared by a one written, not by one read back.
         let kept = match address as u8 {
+            tiny::ADCSRA if C::TINY => Some(self.adc.status() & !adc::ADIF),
             tiny::USISR if C::TINY => Some(self.usi.counter()),
             tiny::USICR if C::TINY => Some(self.usi.stored_control()),
             _ => None,
@@ -2327,20 +2337,37 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_pin_change_raises_its_port_flag_only_when_enabled() {
+    fn a_pin_flag_goes_up_with_its_interrupt_still_disabled() {
+        // ATmega328P datasheet, PCIFR and EIFR: a change that "triggers an
+        // interrupt request" sets the flag; PCICR, EIMSK and the I bit only
+        // decide whether the vector is run.
         let mut m = machine(&[idle()]);
         let levels = |high: u32| PinLevels { high, floating: 0 };
         m.set_inputs(levels(0), 0);
         m.set_inputs(levels(1), 0);
-        assert_eq!(m.pcifr, 0, "nothing enabled");
+        assert_eq!(m.pcifr, 0, "nothing in PCMSK");
         m.write(0x6B, 0x01); // PCMSK0: PB0
-        m.write(0x68, 0x01); // PCICR: PCIE0
         m.set_inputs(levels(1 << 1), 0);
         assert_eq!(m.pcifr, 0x01, "PB0 fell");
+        assert_eq!(m.pending_interrupt(), None);
+        m.write(0x68, 0x01); // PCICR: PCIE0
         assert_eq!(m.pending_interrupt(), Some(Source::PinChange(0)));
         m.write(0x3B, 0x01);
         m.set_inputs(levels((1 << 1) | (1 << 8)), 0);
         assert_eq!(m.pcifr, 0, "PB1 and PC0 are not in the masks");
+
+        // INT0 on a falling edge, with EIMSK still clear. A run ahead of the
+        // pins has to be done again for it.
+        m.set_inputs(levels(1 << PD2), 0);
+        assert_eq!(m.eifr, 0, "low level mode raises no flag");
+        m.write(u16::from(EICRA), 0x02);
+        m.begin_speculation();
+        assert!(m.depends_on_inputs_from(0, 1 << PD2));
+        m.set_inputs(levels(0), 0);
+        assert_eq!(m.eifr, 0x01);
+        assert_eq!(m.pending_interrupt(), None);
+        m.write(0x3D, 0x01); // EIMSK: INT0
+        assert_eq!(m.pending_interrupt(), Some(Source::External(0)));
     }
 
     #[test]
