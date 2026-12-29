@@ -26,7 +26,7 @@ output from the motor supply. **Continuous rotation servo** turns without end:
 `servo.write(90)` stops it, and the further from 90 the faster it goes, one
 way or the other. **Breadboard supply (MB102)** gives each side 5 V, 3.3 V or
 nothing, up to 700 mA. All three go on a breadboard.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#365](https://github.com/repath-sim/repath/pull/365))
 
 ### 29 December 2026 — An LED dimmed by PWM looks dimmed
 
