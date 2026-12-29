@@ -283,12 +283,17 @@ export function drawFace(painter: Painter, view: FaceView, instance: Instance): 
 	else if (instance.kind === SERVO_KIND) drawServo(painter, view, instance);
 	else if (WORKED_KINDS.has(instance.kind)) drawHandFace(painter, { hands: view.hands, ink: view.selection.has(instance.id) ? view.selectionColour : view.ink, touch: SOUND, times: view.times }, instance);
 	else if (INSTRUMENT_KINDS.has(instance.kind)) drawInstrumentScreen(painter, instance, view.meters?.get(instance.name));
+	else {
+		const frame = frameAt(view.matrices?.get(instance.name) ?? [], view.time);
+		if (frame) faceOf(instance.kind)?.(painter, instance, frame);
+	}
 }
 
 /** The part of a display's symbol `drawFace` paints all of. */
 export const SCREENS: Readonly<Record<string, Rect>> = {
 	...Object.fromEntries(Object.entries(LCDS).map(([kind, { glass }]) => [kind, glass])),
 	[MATRIX_KIND]: MATRIX_FACE,
+	[TM1637_KIND]: TM1637_FACE,
 	[OLED_KIND]: OLED_GLASS,
 	[METER_KIND]: METER_SCREEN,
 	[GENERATOR_KIND]: GENERATOR_SCREEN,
@@ -320,7 +325,7 @@ export function screenKey(view: FaceView, { kind, name, params }: Instance): str
 		const blink = frame?.blink == null ? 0 : Math.floor(view.time / frame.blinkInterval) % 2;
 		return frame && `${frame.version}/${blink}/${frame.backlight}/${frame.contrast ?? 1}`;
 	}
-	if (kind === MATRIX_KIND) {
+	if (kind === MATRIX_KIND || faceOf(kind)) {
 		const frame = frameAt(view.matrices?.get(name) ?? [], view.time);
 		return frame && String(frame.version);
 	}
