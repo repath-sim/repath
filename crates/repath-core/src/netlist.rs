@@ -2300,6 +2300,54 @@ mod tests {
 
     /// Four bits of every net named `q0`..`q3` at a moment, or `None` while any
     /// of them is undecided.
+    /// Every chip pin is logic that reads volts, whose level is known only once
+    /// the analog side is solved.
+    #[test]
+    fn gates_that_read_volts_drive_their_levels_from_the_start() {
+        let run = run(
+            r#"{"components":[{"type":"voltage_source","name":"V1","plus":"in","minus":"0",
+                               "waveform":{"type":"dc","value":5}}],
+                "devices":[{"type":"gate","name":"N1","kind":"not","inputs":["a"],"output":"b"},
+                           {"type":"gate","name":"N2","kind":"not","inputs":["b"],"output":"c"}],
+                "bridges":[{"direction":"to_digital","name":"AD","node":"in","net":"a"}]}"#,
+            20e-9,
+        );
+        let c = &run.digital[run.net_names.iter().position(|n| n == "c").unwrap()];
+        assert!(c.iter().all(|(_, level)| *level != Logic::Unknown), "{c:?}");
+        assert_eq!(c.last(), Some(&(0.0, Logic::High)));
+    }
+
+    #[test]
+    fn a_preset_that_reads_volts_is_no_edge_to_what_its_output_clocks() {
+        let run = run(
+            r#"{"components":[{"type":"voltage_source","name":"V1","plus":"in","minus":"0",
+                               "waveform":{"type":"dc","value":5}}],
+                "devices":[{"type":"d_flip_flop","name":"F1","clock":"never","data":"never",
+                            "preset":"p","q":"q1","q_not":"n1"},
+                           {"type":"d_flip_flop","name":"F2","clock":"q1","data":"n2",
+                            "q":"q2","q_not":"n2"}],
+                "bridges":[{"direction":"to_digital","name":"AD","node":"in","net":"p"}]}"#,
+            20e-9,
+        );
+        let last = |net: &str| {
+            let net = run.net_names.iter().position(|n| n == net).unwrap();
+            run.digital[net].last().map(|(_, level)| *level)
+        };
+        assert_eq!(last("q1"), Some(Logic::High));
+        assert_eq!(last("q2"), Some(Logic::Low));
+    }
+
+    #[test]
+    fn the_operating_point_has_what_the_logic_comes_to() {
+        let point = resting(
+            r#"{"components":[{"type":"resistor","name":"RL","a":"y","b":"0","resistance":1e4}],
+                "devices":[{"type":"logic_source","name":"A","output":"a","state":"low"},
+                           {"type":"gate","name":"N","kind":"not","inputs":["a"],"output":"b"}],
+                "bridges":[{"direction":"to_analog","name":"DA","net":"b","node":"y"}]}"#,
+        );
+        assert!(volts_at(&point, "y") > 4.0, "{}", volts_at(&point, "y"));
+    }
+
     fn word_at(run: &crate::solver::TransientResult, t: f64) -> Option<u32> {
         (0..4).try_fold(0u32, |word, bit| {
             let net = run.net_names.iter().position(|n| *n == format!("q{bit}"))?;
