@@ -26,7 +26,7 @@ import { familiesLoaded, loadFamilies } from './family-loader.svelte';
 import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
-import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
+import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
@@ -2950,13 +2950,14 @@ class AppState {
 		if (typeof plugged === 'string') return plugged;
 		this.trace.record({ op: 'param', part: instance.name, key, value });
 		this.checkpoint();
+		const was = instance.params[key];
 		instance.params[key] = value;
 		if (plugged) this.breadboard = plugged;
 		// Choosing a preset fills the fields in rather than replacing what they
 		// mean. They stay editable afterwards: the preset is where a part starts,
 		// not what it is allowed to be.
 		if (key === partChoice(instance.kind)?.key) {
-			for (const [k, v] of Object.entries(presetOf(instance.kind, instance.params))) instance.params[k] = v;
+			for (const [k, v] of Object.entries(presetOf(instance.kind, instance.params, was))) instance.params[k] = v;
 		}
 		return null;
 	}
@@ -3059,6 +3060,7 @@ class AppState {
 	private operateAt(instance: Instance, at: number, control = ''): boolean {
 		const acquiring = this.acquiring;
 		if (!acquiring || this.analysis !== 'transient') return false;
+		at = inRun(at);
 		if (control) {
 			this.workAt(instance, at, control);
 			return true;

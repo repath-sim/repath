@@ -27,6 +27,82 @@ held.
 With two boards, **decode** says which board each bus is on; before, it did not open.
 ([#312](https://github.com/repath-sim/repath/pull/312))
 
+### 29 December 2026 — Gas, water and touch sensors
+
+The MQ-2 gas board, the water level board and the TTP223 touch key. Set the
+gas, the water or the finger on the part or in its settings.
+([#324](https://github.com/repath-sim/repath/pull/324))
+
+### 29 December 2026 — Nine sensor boards
+
+Soil moisture, rain, flame, sound, Hall, reed, line, obstacle and vibration:
+the boards with a comparator that come in a kit. Set what each one senses, on
+the part or in its settings, and its output and its LEDs answer.
+([#322](https://github.com/repath-sim/repath/pull/322))
+
+### 29 December 2026 — A bare 8×8 LED matrix
+
+The 1088AS of the kits: eight rows and eight columns of red LEDs with no driver,
+for you to scan from an Arduino. Each LED lights by its own current, and burns
+out on its own with no resistor. On a breadboard it is a board with two headers.
+([#318](https://github.com/repath-sim/repath/pull/318))
+
+### 29 December 2026 — A relay module you can wire, and plugs with room
+
+The relay module lies on its side: its pins on the left, its contacts on the
+right, as in the schematic. No jumper crosses the relay any more, so you see the
+arm printed on it move, and the names of its pins can be read. The COM label on
+the schematic is clear of the arm. In 3D, a transistor or an LED leans out of
+the way of a plug beside it. If the 3D view does not load, choosing 3D again
+asks for it again; before, only a reload did.
+([#300](https://github.com/repath-sim/repath/pull/300))
+
+### 29 December 2026 — A two-colour LED
+
+Two legs and two colours: red with the current one way, green with it the
+other, in a white lens, on the drawing and on the breadboard.
+([#315](https://github.com/repath-sim/repath/pull/315))
+
+### 29 December 2026 — An infrared LED
+
+The TSAL6200 of remote controls: pick Infrared as an LED's colour, or search
+its number. It drops 1.2 V, takes 100 mA, and shows the faint violet a camera
+sees. Nothing senses its light yet.
+([#314](https://github.com/repath-sim/repath/pull/314))
+
+### 29 December 2026 — ULN2803
+
+Eight darlington drivers in one chip, for the circuits where the seven of a
+ULN2003 are one short.
+([#313](https://github.com/repath-sim/repath/pull/313))
+
+### 29 December 2026 — Darlingtons: TIP120, TIP122 and TIP127
+
+The power transistors of motor and solenoid circuits: a gain in the
+thousands, the diode across them inside, and the TO-220 on the breadboard.
+([#310](https://github.com/repath-sim/repath/pull/310))
+
+### 29 December 2026 — Optocouplers
+
+A PC817 and a 4N35: current through the LED on one side switches the
+transistor on the other, with no wire between them. Too much current burns
+the LED.
+([#309](https://github.com/repath-sim/repath/pull/309))
+
+### 29 December 2026 — The bridge rectifier in one piece
+
+A W04M or a KBP206 where there were four diodes: AC in, DC out, and on the
+breadboard the round or the flat case with its legs marked.
+([#308](https://github.com/repath-sim/repath/pull/308))
+
+### 29 December 2026 — A capacitor with a plus and a minus
+
+**The electrolytic capacitor is a part of its own.** It goes on the breadboard
+as a can as large as its value and its voltage make it. Put it in the wrong way
+round, or over its rating, with little to hold the current back, and it opens at
+the top and says which of the two it was.
+([#305](https://github.com/repath-sim/repath/pull/305))
+
 ### 29 December 2026 — Logic has its levels from the first instant
 
 **No more glitch as a run starts.** A gate, a flip-flop or a memory had no
@@ -43,6 +119,14 @@ While a saved drawing, a link or a file is still loading its parts, the sheet
 waits and says so: what you drew in that time was replaced. If the parts do not
 come, **Try again** asks for them, and your saved work stays as it was.
 ([#330](https://github.com/repath-sim/repath/pull/330))
+
+### 29 December 2026 — A quick second press is not lost
+
+On the project's page, a press of S1 that came as the last one was let go was
+shown as pressed and not counted, and a click on the 3D board that was over at
+once did nothing. A switch worked before the run had moved, in the app or by that
+page for a reader who asked for no motion, was left the wrong way round.
+([#327](https://github.com/repath-sim/repath/pull/327))
 
 ### 29 December 2026 — The last change before a reload is kept
 

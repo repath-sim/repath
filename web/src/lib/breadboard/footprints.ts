@@ -19,6 +19,9 @@ import { carrierOf, isCarried, type Carrier } from './carriers';
 import { packageOf } from './dip';
 import { ACTIVE_BUZZER, BUZZER_KIND } from '../schematic/buzzer';
 import { DIP_KIND, DIP_MOST, dipCount } from '../schematic/dip-switch';
+import { BRIDGE_KIND, FLAT_BRIDGE } from '../schematic/bridge';
+import { ELECTROLYTIC_KIND } from '../schematic/electrolytic';
+import { electrolyticCase } from './cases';
 import { holderShape, lookOf } from './modules';
 
 /** One place on the hole lattice, in pitches from a part's first leg; `row` grows down the board. */
@@ -101,6 +104,7 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	diode: pair('anode', 'cathode', 3, 10),
 	// The anode is the long leg, the cathode the short one by the flat side.
 	led: pair('anode', 'cathode', 1, 5),
+	bicolour: pair('a', 'b', 1, 5),
 	// As an LED, with its collector the short leg by the flat side.
 	phototransistor: pair('emitter', 'collector', 1, 5),
 	// The common leg is the longest, and red is by the flat side.
@@ -112,6 +116,16 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	photodiode: pair('anode', 'cathode', 2, 3),
 	// A ceramic disc.
 	capacitor: pair('a', 'b', 1, 3),
+	// A round bridge's legs are a square of 5.1 mm, bent out to straddle the
+	// channel: two of them in one column of one side would be joined.
+	[BRIDGE_KIND]: {
+		legs: ['plus', 'ac1', 'minus', 'ac2'].map((pin) => ({ name: pin, pin })),
+		shape: { kind: 'rigid', long: true, at: [{ col: 0, row: 0 }, { col: 2, row: 0 }, { col: 2, row: -3 }, { col: 0, row: -3 }] }
+	},
+	darlington: to92('base', 'collector', 'emitter'),
+	darlingtonp: to92('base', 'collector', 'emitter'),
+	// A radial can: its leads are 2 to 12.5 mm apart by its width, and bend.
+	electrolytic: pair('plus', 'minus', 1, 5),
 	// Two flying leads, red and black, each end plugged in anywhere.
 	battery: pair('plus', 'minus', 1, Infinity),
 	// 0.3 in by 0.2 in, made to straddle the channel: legs 1 and 2 are one
@@ -261,12 +275,14 @@ export function footprintOf(look: string): Footprint | undefined {
 	const known = madeFootprints.get(look);
 	if (known) return known;
 	const [, regulator] = /^regulator-(.+)$/.exec(look) ?? [];
-	const [, kind, number] = /^(npn|pnp|nmos)-(.+)$/.exec(look) ?? [];
+	const [, kind, number] = /^(npn|pnp|nmos|darlington|darlingtonp)-(.+)$/.exec(look) ?? [];
 	const transistor = kind ? TRANSISTORS[kind][number] : undefined;
 	// The active buzzer's pins are 7.6 mm apart.
 	const active = look === `${BUZZER_KIND}-${ACTIVE_BUZZER.part}` ? row(3, 'plus', 'minus') : undefined;
 	const four = look === `${DIP_KIND}-4` ? dipSwitch(4) : undefined;
-	const made = regulator ? to220(regulator) : transistor ? to92(...transistor.legs) : (active ?? four ?? boardFootprint(look) ?? dipFootprint(look));
+	// The flat bridge's legs are in a row 3.85 mm apart, spread here to every other column.
+	const flat = look === `${BRIDGE_KIND}-${FLAT_BRIDGE}` ? row(2, 'plus', 'ac1', 'ac2', 'minus') : undefined;
+	const made = regulator ? to220(regulator) : transistor ? to92(...transistor.legs) : (active ?? four ?? flat ?? boardFootprint(look) ?? dipFootprint(look));
 	if (made) madeFootprints.set(look, made);
 	// Not kept by its look: a subcircuit imported again has other pins under the same one.
 	return made ?? carrierFootprint(look);
@@ -285,9 +301,11 @@ export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 	const { kind, params } = part;
 	if (kind === BUZZER_KIND && params.part === ACTIVE_BUZZER.part) return 'tmb12a05';
 	if (kind === DIP_KIND) return `dip${dipCount(part)}`;
+	if (kind === BRIDGE_KIND) return params.part === FLAT_BRIDGE ? 'kbpm' : 'wob';
+	if (kind === ELECTROLYTIC_KIND) return electrolyticCase(Number(params.capacitance), Number(params.rated_voltage));
 	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
 	if (kind === 'regulator' && String(params.part).startsWith('AMS1117')) return 'sot223';
-	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';
+	if (kind === 'npn' || kind === 'pnp' || kind === 'darlington' || kind === 'darlingtonp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';
 	return kind;
 }
 
