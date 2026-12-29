@@ -158,11 +158,11 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 		input: z.strictObject({
 			query: z.string().max(200).optional().describe('Leave out to list every type'),
 			limit: z.number().int().min(1).max(200).default(10),
-			offset: z.number().int().min(0).default(0).describe('Matches to pass over')
+			offset: z.number().int().min(0).default(0)
 		}),
 		output: z.object({
 			parts: z.array(z.object({ type: z.string(), name: z.string(), description: z.string() })),
-			total: z.number().describe('How many fit, shown or not'),
+			total: z.number().describe('All that match'),
 			note: z.string().optional()
 		}),
 		reads: true,
@@ -220,7 +220,7 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 						),
 						'Of each: name, unit, default, and choices or a range'
 					),
-					breadboard: z.string().describe('How it goes on a breadboard'),
+					breadboard: z.string(),
 					caveat: z.string().optional().describe('What the model leaves out')
 				})
 			)
@@ -241,7 +241,7 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 		input: z.strictObject({}),
 		output: z.object({
 			files: z.array(z.object({ file: z.string(), bytes: z.number() })),
-			more: z.boolean().describe('There are more than are listed')
+			more: z.boolean()
 		}),
 		reads: true,
 		run: () => files.list()
@@ -558,7 +558,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			url: z.string(),
 			characters: z.number(),
 			runs: z.string(),
-			note: z.string().describe('What the person finds on opening it: tell them')
+			note: z.string().describe('What the person finds: tell them')
 		}),
 		reads: true,
 		run: async ({ file, allow_long }) => {
