@@ -3,7 +3,7 @@
  * They come with the parts' own code: see `schematic/families/`.
  */
 
-import { box, boxOf, circle, curve, onFace, registerModule, row, type Cable, type Module, type Rectangle } from '../modules';
+import { box, boxOf, circle, curve, onFace, registerModule, row, SHAPES, type Cable, type Module, type Rectangle } from '../modules';
 import { matrix1088Module, relayModule } from '../kits';
 import { PITCH } from '../board';
 import {
@@ -254,3 +254,5 @@ registerModule(JOYSTICK_KIND, JOYSTICK);
 registerModule(ENCODER_KIND, ENCODER);
 registerModule(MOTION_KIND, MOTION);
 registerModule(SERVO_KIND, SERVO);
+
+Object.assign(SHAPES, { ENCODER_CAN, JOYSTICK_CASE, JOYSTICK_TRACKS, MOTOR_CASE, MOTOR_LEADS, SERVO_CABLE });

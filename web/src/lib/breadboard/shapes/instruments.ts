@@ -3,7 +3,7 @@
  * They come with the parts' own code: see `schematic/families/`.
  */
 
-import { box, boxOf, circle, closed, grown, JACK, MM, onFace, registerLook, registerModule, roundRect, row, type Module, type Rectangle } from '../modules';
+import { box, boxOf, circle, closed, grown, JACK, MM, onFace, registerLook, registerModule, roundRect, row, SHAPES, type Module, type Rectangle } from '../modules';
 import type { Vec2 } from '../../canvas/geometry';
 import type { Instance } from '../../schematic/model';
 import {
@@ -330,3 +330,22 @@ registerModule(SUPPLY_KIND, supplyModule(1));
 registerModule(COUNTER_KIND, COUNTER_MODULE);
 registerModule(WATTMETER_KIND, WATTMETER_MODULE);
 registerLook(`${SUPPLY_KIND}-2`, supplyModule(2));
+
+Object.assign(SHAPES, {
+	ADAPTER,
+	BNC,
+	GENERATOR_BEZEL,
+	GENERATOR_CASE,
+	GENERATOR_FRONT,
+	GENERATOR_KEYS,
+	GENERATOR_KNOB,
+	METER_BEZEL,
+	METER_DIAL,
+	METER_FRONT,
+	METER_GRIP,
+	METER_HOLSTER,
+	SUPPLY_BEZEL,
+	SUPPLY_CASE,
+	SUPPLY_FRONT,
+	SUPPLY_KNOB
+});
