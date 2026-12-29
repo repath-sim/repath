@@ -24,7 +24,7 @@ part with its value and how many, the parts inside blocks counted too. Boards,
 jumper wires and test equipment are apart. **Save CSV** puts it in a
 spreadsheet. `repath bom <file>` prints the same CSV, and the `read_circuit`
 tool of the MCP server gives it with `bom: true`.
-(PRNUMBER)
+([#377](https://github.com/repath-sim/repath/pull/377))
 
 ### 29 December 2026 — A link and a file open with their math traces
 
