@@ -2404,7 +2404,8 @@ mod tests {
 
     /// Two boards, A4 to A4 and A5 to A5: one writes a byte to the other and
     /// reads one back, and each sends what its TWI says out of its UART. The
-    /// one addressed is slow to answer, so the clock has to wait for it.
+    /// one addressed is slow to answer, so the clock has to wait for it. An
+    /// LCD on the same lines is then written to by the first.
     #[test]
     fn two_boards_talk_over_i2c() {
         use crate::avr::asm::*;
@@ -2460,6 +2461,12 @@ mod tests {
         act(&mut master, GO, &[TWSR]);
         act(&mut master, GO, &[TWDR]);
         put(&mut master, TWCR, GO | 0x10);
+        master.extend(lds(17, TWCR));
+        master.extend([sbrc(17, 4), rjmp(-4)]);
+        act(&mut master, GO | 0x20, &[]);
+        put(&mut master, TWDR, 0x27 << 1);
+        act(&mut master, GO, &[TWSR]);
+        put(&mut master, TWCR, GO | 0x10);
         master.push(rjmp(-1));
 
         let mut slave = Vec::new();
@@ -2483,8 +2490,9 @@ mod tests {
                 serde_json::to_string(&hex_of(words)).unwrap()
             )
         };
+        let lcd = r#"{"type":"i2c_lcd","name":"LCD","address":39,"sda":"sda","scl":"scl"}"#;
         let json = format!(
-            r#"{{"components":[],"devices":[{},{}]}}"#,
+            r#"{{"components":[],"devices":[{},{},{lcd}]}}"#,
             board("U1", &master),
             board("U2", &slave)
         );
@@ -2498,8 +2506,9 @@ mod tests {
             let mcu = device.downcast_ref::<Mcu>().unwrap();
             mcu.serial().iter().map(|sent| sent.byte).collect::<Vec<_>>()
         };
-        // Acknowledged: the address, the byte, the address again; then what was read.
-        assert_eq!(said("U1"), [0x18, 0x28, 0x40, 0xC3]);
+        // Acknowledged: the address, the byte, the address again; then what was
+        // read, and the LCD's address.
+        assert_eq!(said("U1"), [0x18, 0x28, 0x40, 0xC3, 0x18]);
         // Each status with what TWDR held: addressed to be written, the byte,
         // the STOP, addressed to be read, and the master not acknowledging.
         assert_eq!(said("U2"), [0x60, 0x10, 0x80, 0x5A, 0xA0, 0xC3, 0xA8, 0x11, 0xC0, 0xC3]);
