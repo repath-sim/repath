@@ -21,9 +21,26 @@ then. Each group's date is the day its last entry reached `main`.
 
 Two breadboard examples with their sketches: a keypad that types numbers onto
 a TM1637 display, and a stepper motor that turns a quarter turn and back. They
-use the Keypad, TM1637Display and Stepper libraries. A pin released by a sketch no longer
-reads 0 A for one sample while its wire is still low.
+use the Keypad, TM1637Display and Stepper libraries. A pin that a sketch
+releases no longer reads 0 A for one sample while its wire is still low.
 ([#358](https://github.com/repath-sim/repath/pull/358))
+
+### 29 December 2026 — A curve tracer
+
+**See what a transistor does.** Put the curve tracer's C, B and E on a
+transistor, a FET or a diode. It draws the family of curves, one for each base
+current or gate voltage, and reads hFE, with the collector current and voltage it
+was read at. It sweeps up to 12 V through 700 Ω, as a pocket analyzer does.
+([#319](https://github.com/repath-sim/repath/pull/319))
+
+### 29 December 2026 — A digital pattern generator
+
+**Feed a chip the inputs you choose.** The pattern generator has eight data
+lines and a clock. Tap the steps to draw a pattern, or type it as bytes in hex.
+It plays once or in a loop, at the rate you set, and can wait for an edge on
+TRG. Its lines take the levels of the drawing or of a logic family you choose.
+Data changes as CLK falls, so read it as CLK rises.
+([#301](https://github.com/repath-sim/repath/pull/301))
 
 ### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
 

@@ -22,6 +22,8 @@ declare const __BREAKOUT_FILES__: readonly string[] | undefined;
 declare const __ADAPTER_FILES__: readonly string[] | undefined;
 declare const __ANALYZER_FILES__: readonly string[] | undefined;
 declare const __BENCH_FILES__: readonly string[] | undefined;
+declare const __PATTERN_FILES__: readonly string[] | undefined;
+declare const __TRACER_FILES__: readonly string[] | undefined;
 
 /** A family of parts, which is one download: see `families/`. */
 const family = <T>(files: () => readonly string[], load: () => Promise<T>) =>
@@ -33,6 +35,8 @@ const breakouts = family(() => (typeof __BREAKOUT_FILES__ === 'undefined' ? [] :
 const adapters = family(() => (typeof __ADAPTER_FILES__ === 'undefined' ? [] : __ADAPTER_FILES__), () => import('./families/adapters'));
 const analyzers = family(() => (typeof __ANALYZER_FILES__ === 'undefined' ? [] : __ANALYZER_FILES__), () => import('./families/analyzers'));
 const bench = family(() => (typeof __BENCH_FILES__ === 'undefined' ? [] : __BENCH_FILES__), () => import('./families/bench'));
+const patterns = family(() => (typeof __PATTERN_FILES__ === 'undefined' ? [] : __PATTERN_FILES__), () => import('./families/patterns'));
+const tracers = family(() => (typeof __TRACER_FILES__ === 'undefined' ? [] : __TRACER_FILES__), () => import('./families/tracer'));
 
 const BOARDS = {
 	ArduinoNano: async () => (await import('./board-nano')).ARDUINO_NANO,
@@ -82,7 +86,9 @@ export const CODE: Readonly<Record<string, (priority?: RequestPriority) => Promi
 	wattmeter: analyzers,
 	multimeter: bench,
 	generator: bench,
-	psu: bench
+	psu: bench,
+	pattern: patterns,
+	tracer: tracers
 };
 
 let told = (): void => {};

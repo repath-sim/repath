@@ -54,7 +54,7 @@
 	);
 
 	const shown = $derived(
-		def.params.filter((param) => !param.hidden && isParamVisible(param, instance.params))
+		def.params.filter((param) => !param.hidden && !param.own && isParamVisible(param, instance.params))
 	);
 	const essential = $derived(shown.filter((param) => !isAdvanced(param)));
 	const advanced = $derived(shown.filter(isAdvanced));
