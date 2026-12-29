@@ -17,6 +17,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The analyzer reads sensors, pixels and servos
+
+**decode** now reads a part's wire as well as I²C, SPI and UART. A 1-Wire bus
+gives the reset, the presence, the ROM and function commands by name, the ROM
+code and the scratchpad with their CRC, and the temperature. A DHT22 or DHT11
+gives the humidity, the temperature and the checksum. WS2812 pixels give each
+colour with its number, and the reset. A servo gives each pulse's width and
+angle. A time outside the data sheet is an error that says what was measured.
+The command line and the MCP server give the same text.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — Two boards talk over I²C
 
 **`Wire.begin(address)` now answers.** Wire two boards SDA to SDA and SCL to SCL:
