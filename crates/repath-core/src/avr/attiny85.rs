@@ -324,6 +324,19 @@ fn sleep_takes_mcucrs_enable_bit() {
 }
 
 #[test]
+fn sbi_on_adcsra_leaves_a_waiting_flag_alone() {
+    // Datasheet, I/O memory: SBI and CBI "will only operate on the specified
+    // bit, and can therefore be used on registers containing such Status
+    // Flags". ADCSRA is at I/O 0x06 here, within their reach.
+    let mut words = set(ADCSRA, 0x87).to_vec(); // ADEN
+    words.extend([sbi(ADCSRA, 6), sbic(ADCSRA, 6), rjmp(-2)]); // wait for ADSC
+    words.extend([sbi(ADCSRA, 3), idle()]); // ADIE, with ADIF up
+    let mut m = tiny(&words);
+    run_converting(&mut m, 10_000);
+    assert_eq!(m.into_data()[0x26] & 0x18, 0x18, "ADIF and ADIE");
+}
+
+#[test]
 fn power_down_stops_timer0_and_idle_does_not() {
     // MCUCR's SE, then SM1:0: 00 idle, 10 power-down.
     for (mcucr, woke) in [(0x20, true), (0x30, false)] {

@@ -35,6 +35,15 @@ an LCD or a servo ran jumpers to rails that had nothing on them, and then
 reported them as mistakes. Those jumpers are gone.
 ([#276](https://github.com/repath-sim/repath/pull/276))
 
+### 28 December 2026 — Interrupt flags as the chip keeps them
+
+**A sketch that polled `EIFR` or `PCIFR` saw nothing.** A change on a pin raised
+its flag only while the interrupt was enabled. It now raises it either way, as on
+a real chip, so an edge that came before `attachInterrupt` runs the handler as
+soon as it is attached. On an ATtiny85, `sbi` or `cbi` on `ADCSRA` no longer
+clears a conversion flag that was waiting.
+([#279](https://github.com/repath-sim/repath/pull/279))
+
 ### 28 December 2026 — Debug an ATtiny85 sketch by its lines
 
 A sketch compiled for the **ATtiny85** now has the debugger of the other boards:
