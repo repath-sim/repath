@@ -49,7 +49,15 @@ export interface SupplyReading {
 	channels: readonly SupplyChannelReading[];
 }
 
-export type InstrumentReading = MeterReading | SupplyReading;
+/** What a frequency counter or a wattmeter shows: see `schematic/readout.ts`. */
+export interface ShownReadout {
+	mode: 'readout';
+	/** All of it in a line. */
+	text: string;
+	rows: ReadonlyArray<readonly [label: string, value: string, unit: string]>;
+}
+
+export type InstrumentReading = MeterReading | SupplyReading | ShownReadout;
 
 /** A supply's figures as it shows them: 10 mV and 1 mA, the readback of a DP832. */
 export function supplyText({ volts, amps }: { volts: number; amps: number }): { volts: string; amps: string } {

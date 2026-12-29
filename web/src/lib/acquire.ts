@@ -54,6 +54,8 @@ export interface AcquisitionHost {
 	watched?(): readonly string[];
 	/** The nets a protocol is being read from, by name: every edge of them is kept. */
 	decoded?(): readonly string[];
+	/** The nets a frequency counter reads, by name: every edge of them is recorded. */
+	counted?(): readonly string[];
 	/** Asked where a debugger has stopped the run: true to go on through it. */
 	passes?(): boolean;
 }
@@ -218,9 +220,11 @@ export class Acquisition {
 	/** Tell the engine what the scope looks at, if that changed: a probe goes in mid-run. */
 	private follow(): void {
 		const decoded = this.host.decoded?.() ?? [];
-		if (decoded.join() !== this.keptNets) {
-			this.keptNets = decoded.join();
-			this.run.keepEdges(decoded);
+		// Every edge of what a counter reads is asked for too; the scope keeps none of it.
+		const edges = [...decoded, ...(this.host.counted?.() ?? [])];
+		if (edges.join() !== this.keptNets) {
+			this.keptNets = edges.join();
+			this.run.keepEdges(edges);
 			this.capture.keep(decoded);
 		}
 		// Within rounding of the step: a window of 10 ms is one.

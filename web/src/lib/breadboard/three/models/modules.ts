@@ -10,7 +10,7 @@ import { RELAY_MODULE_KIND } from '../../../schematic/relay-module';
 import { dht11Standing, lcdStanding, relayStanding } from './kits';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../../../schematic/adapter';
 import { DHT_KIND, dhtSlots } from '../../../schematic/dht22';
-import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from '../../../schematic/instruments';
+import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, METER_KIND, SUPPLY_KIND, WATTMETER_KIND, WATTMETER_SCREEN } from '../../../schematic/instruments';
 import { LCD_KIND, LCD2004_KIND, LCD_PARALLEL_KIND, LCD2004_PARALLEL_KIND, LCDS } from '../../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND } from '../../../schematic/max7219';
 import { MOTOR_KIND } from '../../../schematic/motor';
@@ -24,7 +24,7 @@ import { SKIN, moved, slab, turned, type Piece, type PieceMaterial } from '../pi
 import { INKS } from '../inks';
 import { MM, PCB_TOP } from '../space';
 import { HAND_STANDING } from './hands';
-import { generator, meter, supply } from './instruments';
+import { bench, generator, meter, supply } from './instruments';
 import { cable, usbSocket, type Standing } from './soldered';
 
 export { capPieces, handMarks } from './hands';
@@ -163,6 +163,8 @@ export const MODULE_STANDING: Readonly<Record<string, readonly Standing[]>> = {
 	[GENERATOR_KIND]: generator(),
 	[SUPPLY_KIND]: supply(1),
 	[`${SUPPLY_KIND}-2`]: supply(2),
+	[COUNTER_KIND]: bench(COUNTER_KIND, COUNTER_SCREEN),
+	[WATTMETER_KIND]: bench(WATTMETER_KIND, WATTMETER_SCREEN),
 	[LCD_KIND]: [
 		block('bezel', onFace(lcdFace, LCDS[LCD_KIND].bezel), 0, 7 * MM, BOARD_COLOURS.chip),
 		screen('glass', onFace(lcdFace, LCDS[LCD_KIND].glass), 7 * MM, 7.2 * MM, '#22408f', 'gloss')

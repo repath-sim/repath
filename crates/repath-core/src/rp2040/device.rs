@@ -1,0 +1,327 @@
+//! A Pico in the digital domain, on the plan of the AVR's device (see `avr`):
+//! a committed machine, and a copy of it run ahead to the next change of a
+//! pin, thrown away if an input the program could have read changes first.
+
+use std::sync::Arc;
+
+use super::{CONVERSION, FLASH_BASE, GPIOS, Machine, Stop};
+use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
+
+/// The clock the SDK and MicroPython set.
+pub const FREQUENCY: f64 = 125e6;
+/// How far ahead a copy runs at most, and at least.
+const MAX_CHUNK: u64 = 125_000;
+const MIN_CHUNK: u64 = 256;
+/// Instructions of the program that weigh as one event in a frame's budget.
+const INSTRUCTIONS_PER_EVENT: u64 = 2;
+/// A wake-up pulse's width: shorter than a cycle.
+const WAKE_PULSE: f64 = 1e-12;
+
+/// Count the program's work against the frame's budget. Cycles spent asleep
+/// cost nothing and are not counted.
+fn spend(ctx: &mut EvalCtx, instructions: u64) {
+    ctx.spend((instructions / INSTRUCTIONS_PER_EVENT) as usize);
+}
+
+/// The first pin the ADC has an input on.
+pub const FIRST_ANALOG: u8 = 26;
+
+/// What the circuit gave the conversions, by the cycle each started at and its
+/// input.
+type Samples = Vec<((u64, usize), f64)>;
+
+/// [`Machine::run`], giving a conversion its voltage when it is known. One still
+/// unknown when it ends has no analog side to measure it, and reads 0 V.
+fn run(samples: &Samples, machine: &mut Machine, limit: u64, watch: u32, now: u64) -> Stop {
+    loop {
+        match machine.run(limit, watch) {
+            Stop::Sample(at, input) => {
+                let known = samples.iter().find(|s| s.0 == (at, input)).map(|s| s.1);
+                match known.or((at + CONVERSION <= now).then_some(0.0)) {
+                    Some(volts) => machine.give_sample(volts),
+                    None => return Stop::Sample(at, input),
+                }
+            }
+            stop => return stop,
+        }
+    }
+}
+
+/// The nets a pin reaches.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PinNets {
+    pub input: Option<NetId>,
+    pub output: Option<NetId>,
+}
+
+#[derive(Debug, Clone)]
+struct Speculation {
+    machine: Machine,
+    stop: u64,
+    /// It ran as far as it was let, with nothing changing.
+    horizon: bool,
+}
+
+#[derive(Debug)]
+pub struct Pico {
+    name: String,
+    image: Arc<[u8]>,
+    pins: Vec<(u8, PinNets)>,
+    wake: NetId,
+    inputs: Vec<NetId>,
+    outputs: Vec<NetId>,
+    /// The output slot and the pin it is driven by.
+    drives: Vec<(usize, u8)>,
+    published: Vec<Logic>,
+    watch: u32,
+    /// The analog nodes of the ADC's pins, and the input each is.
+    nodes: Vec<usize>,
+    channels: Vec<usize>,
+    temperature: f64,
+    samples: Samples,
+    committed: Machine,
+    speculation: Option<Speculation>,
+    /// The levels of the input nets, a bit for each pin.
+    sampled: u32,
+    chunk: u64,
+}
+
+impl Pico {
+    /// A Pico with `image` in its flash from [`FLASH_BASE`], `pins` by GPIO
+    /// number, and `analog` the node each of the ADC's pins is on. `wake` is a
+    /// net of the device's own, and `temperature` the circuit's, in kelvin.
+    pub fn new(
+        name: &str,
+        image: Arc<[u8]>,
+        pins: &[(u8, PinNets)],
+        analog: &[(u8, usize)],
+        temperature: f64,
+        wake: NetId,
+    ) -> Self {
+        let pins: Vec<_> =
+            pins.iter().copied().filter(|&(pin, _)| usize::from(pin) < GPIOS).collect();
+        let mut inputs: Vec<NetId> = pins.iter().filter_map(|(_, nets)| nets.input).collect();
+        inputs.push(wake);
+        let (mut outputs, mut drives, mut watch) = (Vec::new(), Vec::new(), 0);
+        for &(pin, nets) in &pins {
+            // Every pin with a net, not only those that drive one: a copy must
+            // stop where a pin turns into an input, to read what is outside.
+            watch |= 1 << pin;
+            if let Some(net) = nets.output {
+                drives.push((outputs.len(), pin));
+                outputs.push(net);
+            }
+        }
+        outputs.push(wake);
+        let nodes = analog.iter().map(|&(_, node)| node).collect();
+        let channels: Vec<usize> =
+            analog.iter().map(|&(pin, _)| usize::from(pin - FIRST_ANALOG)).collect();
+        let mut pico = Self {
+            name: name.to_owned(),
+            committed: Machine::new(image.clone()),
+            image,
+            pins,
+            wake,
+            inputs,
+            published: vec![Logic::Unknown; outputs.len()],
+            outputs,
+            drives,
+            watch,
+            nodes,
+            channels,
+            temperature,
+            samples: Samples::new(),
+            speculation: None,
+            sampled: 0,
+            chunk: MIN_CHUNK,
+        };
+        pico.connect();
+        pico
+    }
+
+    fn connect(&mut self) {
+        let wired = self.channels.iter().fold(0, |wired, &input| wired | 1 << input);
+        self.committed.connect_adc(wired, self.temperature);
+    }
+
+    /// The conversion the program has got to and nothing has been measured for:
+    /// the cycle it started at and its input.
+    fn owed_sample(&self) -> Option<(u64, usize)> {
+        let machine = self.speculation.as_ref().map_or(&self.committed, |s| &s.machine);
+        machine.sample_wanted().filter(|&key| !self.samples.iter().any(|s| s.0 == key))
+    }
+
+    /// The core's last fault, if it locked up.
+    pub fn fault(&self) -> Option<super::Fault> {
+        self.committed.fault()
+    }
+
+    /// The cycle the committed machine is at, and where the flash begins.
+    pub fn progress(&self) -> (u64, u32) {
+        (self.committed.cycle(), FLASH_BASE)
+    }
+
+    fn cycle_at(t: f64) -> u64 {
+        // A wake-up for cycle n arrives as n / f give or take a rounding error.
+        let x = t * FREQUENCY;
+        (x + (x.abs() * 1e-12).max(1e-6)).floor().max(0.0) as u64
+    }
+
+    fn time_of(cycle: u64) -> f64 {
+        cycle as f64 / FREQUENCY
+    }
+
+    fn levels(&self, ctx: &EvalCtx) -> u32 {
+        self.pins.iter().fold(0, |levels, &(pin, nets)| {
+            let high = nets.input.is_some_and(|net| ctx.read(net) == Logic::High);
+            levels | u32::from(high) << pin
+        })
+    }
+
+    /// Drive what differs from what was last driven, as of cycle `at`.
+    fn publish(&mut self, ctx: &mut EvalCtx, at: u64) {
+        let pins = self.committed.pins();
+        for &(slot, pin) in &self.drives {
+            let level = if pins.driven >> pin & 1 == 0 {
+                Logic::HighZ
+            } else {
+                Logic::from_bool(pins.high >> pin & 1 != 0)
+            };
+            if self.published[slot] != level {
+                self.published[slot] = level;
+                ctx.drive_at(slot, self.outputs[slot], level, Self::time_of(at));
+            }
+        }
+    }
+
+    fn wake_at(&self, ctx: &mut EvalCtx, cycle: u64) {
+        let slot = self.outputs.len() - 1;
+        let time = Self::time_of(cycle).max(ctx.now);
+        ctx.drive_at(slot, self.wake, Logic::High, time);
+        ctx.drive_at(slot, self.wake, Logic::Low, time + WAKE_PULSE);
+    }
+
+    /// Run the committed machine up to `now` with the inputs it has.
+    fn catch_up(&mut self, ctx: &mut EvalCtx, now: u64) {
+        let before = self.committed.instructions();
+        while let Stop::Changed(at) = run(&self.samples, &mut self.committed, now, self.watch, now)
+        {
+            self.publish(ctx, at);
+        }
+        spend(ctx, self.committed.instructions() - before);
+    }
+
+    fn adopt(&mut self, ctx: &mut EvalCtx, speculation: Speculation) {
+        self.committed = speculation.machine;
+        self.committed.set_inputs(self.sampled);
+        let oldest = self.committed.cycle().saturating_sub(CONVERSION);
+        self.samples.retain(|s| s.0.0 >= oldest);
+        self.publish(ctx, speculation.stop);
+        if speculation.horizon {
+            self.chunk = (self.chunk * 2).min(MAX_CHUNK);
+        }
+    }
+
+    /// Run a copy ahead and ask to be woken where it stopped, or adopt it at
+    /// once if that is already now.
+    fn speculate(&mut self, ctx: &mut EvalCtx, now: u64) {
+        loop {
+            let mut machine = self.committed.clone();
+            let before = machine.cycle();
+            let limit = before.max(now) + self.chunk;
+            let (stop, horizon) = match run(&self.samples, &mut machine, limit, self.watch, now) {
+                Stop::Changed(at) => (at, false),
+                Stop::Reached => (machine.cycle(), true),
+                Stop::Fault(at) => (at, false),
+                // Woken where the conversion ends, by when it has been measured.
+                Stop::Sample(at, _) => (at + CONVERSION, false),
+            };
+            let ran = machine.cycle() - before;
+            spend(ctx, machine.instructions() - self.committed.instructions());
+            // Locked up: nothing more will come of it.
+            if ran == 0 && machine.fault().is_some() {
+                return;
+            }
+            let speculation = Speculation { machine, stop, horizon };
+            if speculation.stop <= now {
+                self.adopt(ctx, speculation);
+                continue;
+            }
+            self.wake_at(ctx, speculation.stop);
+            self.speculation = Some(speculation);
+            return;
+        }
+    }
+}
+
+impl DigitalDevice for Pico {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn kind(&self) -> &'static str {
+        "pico"
+    }
+
+    fn input_nets(&self) -> &[NetId] {
+        &self.inputs
+    }
+
+    fn output_nets(&self) -> &[NetId] {
+        &self.outputs
+    }
+
+    fn analog_nodes(&self) -> &[usize] {
+        &self.nodes
+    }
+
+    fn sample_due(&self) -> Option<f64> {
+        self.owed_sample().map(|(cycle, _)| Self::time_of(cycle))
+    }
+
+    fn take_sample(&mut self, voltages: &[f64]) {
+        let Some((cycle, input)) = self.owed_sample() else { return };
+        let node = self.channels.iter().position(|&c| c == input);
+        let volts = node.and_then(|n| voltages.get(n)).copied().unwrap_or(0.0);
+        self.samples.push(((cycle, input), volts));
+    }
+
+    fn initialize(&mut self, ctx: &mut EvalCtx) {
+        self.reset();
+        let slot = self.outputs.len() - 1;
+        ctx.drive(slot, self.wake, Logic::Low, 0.0);
+        self.publish(ctx, 0);
+        self.evaluate(ctx);
+    }
+
+    fn evaluate(&mut self, ctx: &mut EvalCtx) {
+        let now = Self::cycle_at(ctx.now);
+        let levels = self.levels(ctx);
+        if let Some(due) = self.speculation.take_if(|s| s.stop <= now) {
+            self.adopt(ctx, due);
+        }
+        // A pin the chip drives is read back as it drives it, so what its net
+        // does cannot have been seen by the copy run ahead.
+        let seen = (levels ^ self.sampled) & !self.committed.pins().driven;
+        self.sampled = levels;
+        if seen != 0 {
+            self.speculation = None;
+            self.chunk = MIN_CHUNK;
+            self.catch_up(ctx, now);
+            self.committed.set_inputs(levels);
+        }
+        if self.speculation.is_none() {
+            self.speculate(ctx, now);
+        }
+    }
+
+    fn reset(&mut self) {
+        self.committed = Machine::new(self.image.clone());
+        self.connect();
+        self.samples.clear();
+        self.speculation = None;
+        self.sampled = 0;
+        self.published.fill(Logic::Unknown);
+        self.chunk = MIN_CHUNK;
+    }
+}

@@ -10,6 +10,7 @@
 	import { ChartLine, ExternalLink, Pause, Play, RotateCcw, Volume2, VolumeX } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import { embedOptions } from '$lib/embed';
 	import { ensureEngine } from '$lib/engine';
@@ -74,6 +75,10 @@
 		};
 		window.addEventListener('hashchange', followed);
 		return () => window.removeEventListener('hashchange', followed);
+	});
+
+	$effect(() => {
+		if (opened && app.breadboard) void untrack(() => flatBoard.open());
 	});
 
 	let page = $state<HTMLElement | null>(null);
@@ -192,11 +197,12 @@
 		<div class="stage" bind:this={stage}>
 			{#if app.breadboard}
 				<!-- Fetched for a circuit on a board. -->
-				{#await import('$lib/components/Breadboard.svelte') then { default: Breadboard }}
+				{#if flatBoard.view}
+					{@const Breadboard = flatBoard.view}
 					<Breadboard />
-				{:catch}
+				{:else if flatBoard.failed}
 					<p class="problem" role="alert">{t('Cannot load the board. Reload the page.')}</p>
-				{/await}
+				{/if}
 			{:else}
 				<Schematic />
 			{/if}

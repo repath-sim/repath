@@ -284,7 +284,8 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			});
 			for (const key of state?.down ?? []) look.lit.set(`${instance.name}.${key}`, 1);
 			look.extras.push(...modules.handMarks(instance, state, SOUND).map((piece) => moved(piece, [x, PCB_TOP, z])));
-			continue;
+			// A sensor that is set by hand has lights too.
+			if (!moduleOf(instance.kind)?.lights.length) continue;
 		}
 
 		if (item.kind === 'part' && instance.kind === 'pushbutton') {

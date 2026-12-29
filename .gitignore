@@ -4,6 +4,7 @@
 **/build
 **/dist
 /web/src/lib/wasm
+/web/src/lib/wasm-pico
 *.log
 .DS_Store
 .env

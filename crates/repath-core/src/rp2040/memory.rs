@@ -3,9 +3,13 @@
 //!
 //! The chip is copied every time the circuit lets it run ahead (see `avr`), and
 //! copying 264 kB each time would cost more than running it. So the SRAM is in
-//! pages that two copies share until one of them writes.
+//! pages that two copies share until one of them writes. The flash is shared
+//! whole: a program writes it seldom, through the functions of the ROM, and it is
+//! read for every instruction, which pages would slow.
 
 use std::sync::Arc;
+
+use super::rom::ROM;
 
 /// Where the flash reads from. The three windows above it are the same flash
 /// again, with the cache used differently, which makes no difference here.
@@ -18,6 +22,8 @@ pub const SRAM_SIZE: u32 = 264 * 1024;
 
 const PAGE: usize = 4096;
 const PAGES: usize = SRAM_SIZE as usize / PAGE;
+/// The flash's smallest sector: what erasing takes.
+const SECTOR: usize = 4096;
 
 type Page = [u8; PAGE];
 
@@ -41,19 +47,43 @@ pub trait Bus {
     }
 }
 
-/// Flash and SRAM. There is no boot ROM: an access to it faults.
+/// The ROM, flash and SRAM.
 #[derive(Clone)]
 pub struct Memory {
-    /// The program's image. Flash past its end reads as erased.
     flash: Arc<[u8]>,
     sram: Arc<[Arc<Page>; PAGES]>,
 }
 
 impl Memory {
-    /// Flash holding `image` from its first byte, and SRAM full of zeros.
+    /// Flash holding `image` from its first byte, erased past its end, and SRAM
+    /// full of zeros. What does not fit the flash is left out.
     pub fn new(image: Arc<[u8]>) -> Self {
         let zeros: Arc<Page> = Arc::new([0; PAGE]);
-        Self { flash: image, sram: Arc::new(std::array::from_fn(|_| zeros.clone())) }
+        let mut flash = vec![0xFF; FLASH_SIZE as usize];
+        let length = image.len().min(flash.len());
+        flash[..length].copy_from_slice(&image[..length]);
+        Self { flash: flash.into(), sram: Arc::new(std::array::from_fn(|_| zeros.clone())) }
+    }
+
+    /// Erase `count` bytes of the flash from `offset`, whole sectors of 4 kB.
+    pub fn erase_flash(&mut self, offset: u32, count: u32) -> Result<(), BusFault> {
+        let (offset, count) = (offset as usize, count as usize);
+        let whole = offset.is_multiple_of(SECTOR) && count.is_multiple_of(SECTOR);
+        if !whole || offset + count > FLASH_SIZE as usize {
+            return Err(BusFault);
+        }
+        Arc::make_mut(&mut self.flash)[offset..offset + count].fill(0xFF);
+        Ok(())
+    }
+
+    /// Program a byte of the flash, which can only clear bits.
+    pub fn program_flash(&mut self, offset: u32, byte: u8) -> Result<(), BusFault> {
+        let offset = offset as usize;
+        if offset >= FLASH_SIZE as usize {
+            return Err(BusFault);
+        }
+        Arc::make_mut(&mut self.flash)[offset] &= byte;
+        Ok(())
     }
 
     /// The `N` bytes at `address`, which is aligned to `N`.
@@ -62,13 +92,12 @@ impl Memory {
         match address >> 24 {
             0x10..=0x13 => {
                 let at = (address & 0x00FF_FFFF) as usize;
-                match self.flash.get(at..at + N) {
-                    Some(bytes) => Ok(bytes.try_into().expect("N bytes")),
-                    None if at + N <= FLASH_SIZE as usize => {
-                        Ok(std::array::from_fn(|i| *self.flash.get(at + i).unwrap_or(&0xFF)))
-                    }
-                    None => Err(BusFault),
-                }
+                let bytes = self.flash.get(at..at + N).ok_or(BusFault)?;
+                Ok(bytes.try_into().expect("N bytes"))
+            }
+            0x00 => {
+                let bytes = ROM.get(address as usize..address as usize + N).ok_or(BusFault)?;
+                Ok(bytes.try_into().expect("N bytes"))
             }
             0x20 => {
                 let at = (address - SRAM_BASE) as usize;
@@ -120,7 +149,7 @@ impl Bus for Memory {
 
 impl std::fmt::Debug for Memory {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Memory").field("flash", &self.flash.len()).finish_non_exhaustive()
+        f.debug_struct("Memory").finish_non_exhaustive()
     }
 }
 
@@ -148,11 +177,28 @@ mod tests {
     }
 
     #[test]
-    fn flash_and_the_rom_cannot_be_written_or_the_rom_read() {
+    fn flash_and_the_rom_cannot_be_written_by_a_store() {
         let mut memory = memory();
         assert_eq!(memory.write32(FLASH_BASE, 0), Err(BusFault));
         assert_eq!(memory.write8(0, 0), Err(BusFault));
-        assert_eq!(memory.read32(0), Err(BusFault));
+        assert_eq!(memory.read8(0x10), Ok(b'M'));
+        assert_eq!(memory.read8(super::ROM.len() as u32), Err(BusFault));
+    }
+
+    #[test]
+    fn flash_is_erased_in_sectors_and_programmed_by_clearing_bits() {
+        let mut memory = memory();
+        let original = memory.clone();
+        assert_eq!(memory.erase_flash(1, 4096), Err(BusFault));
+        assert_eq!(memory.erase_flash(0, FLASH_SIZE + 4096), Err(BusFault));
+        memory.erase_flash(0, 4096).unwrap();
+        assert_eq!(memory.read32(FLASH_BASE), Ok(u32::MAX));
+        memory.program_flash(0, 0x3C).unwrap();
+        memory.program_flash(0, 0x0F).unwrap();
+        assert_eq!(memory.read8(FLASH_BASE), Ok(0x0C));
+        assert_eq!(memory.program_flash(FLASH_SIZE, 0), Err(BusFault));
+        // A copy taken before has the flash it had.
+        assert_eq!(original.read::<1>(FLASH_BASE), Ok([1]));
     }
 
     #[test]

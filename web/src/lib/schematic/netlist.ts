@@ -82,6 +82,8 @@ import {
 import { DIP_KIND } from './dip-switch';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
+import type { Readout } from './readout';
+import { CODE } from './board-loader';
 import {
 	OLED_ASLEEP,
 	OLED_KIND,
@@ -211,6 +213,10 @@ export interface CompileResult {
 	portFlow: Map<string, PortInjection[]>;
 	/** The multimeters, and where each reads. */
 	meters: MeterSpec[];
+	/** The frequency counters and wattmeters. */
+	readouts: Readout[];
+	/** Kinds whose code was not loaded, so that their parts are not in the netlist. */
+	pending: string[];
 	/** The bench supplies, and where each channel's readings are taken. */
 	supplies: SupplySpec[];
 	/** The LCDs whose backlight and contrast are the circuit's, and where each takes its contrast from. */
@@ -780,6 +786,8 @@ export interface Netlisting {
 	devices: unknown[];
 	/** Crossings between the analog side and the digital one that the part makes itself. */
 	bridges: unknown[];
+	/** The instruments that work out their own reading of a run. */
+	readouts: Readout[];
 	warnings: string[];
 	/** The node a leg is on. */
 	analogOf: (instance: Instance, pin: string) => string;
@@ -823,7 +831,8 @@ export function compileSchematic(
 		compileSignature(sheet, unfolded.schematic, connectivity, temperature, seed, family) +
 		(runs ? `\nruns|${supplies.map((i) => runs.netOfPin.get(pinKey(i.id, 'v'))).join(',')}` : '') +
 		(heard.size > 0 ? `\nheard|${[...heard].sort().join(',')}` : '');
-	if (lastCompile?.signature === signature) return { ...lastCompile.result, connectivity };
+	// Not one that left a part out for want of its code, which may be in by now.
+	if (lastCompile?.signature === signature && lastCompile.result.pending.length === 0) return { ...lastCompile.result, connectivity };
 	const result = compileFresh(sheet, temperature, seed, family, unfolded, connectivity, runs, heard);
 	lastCompile = { signature, result };
 	return result;
@@ -1085,6 +1094,9 @@ function compileFresh(
 	const meters: MeterSpec[] = [];
 	const glasses: GlassSpec[] = [];
 	const devices: unknown[] = [];
+	const readouts: Readout[] = [];
+	/** Kinds whose code has still to be loaded: their parts are left out until it is. */
+	const pending: string[] = [];
 	/** Crossings between the domains inside a chip, joined to the automatic ones below. */
 	const chipBridges: unknown[] = [];
 	const portFlow = new Map<string, PortInjection[]>(
@@ -3337,7 +3349,11 @@ function compileFresh(
 				if (build) {
 					const leftDead = () => unpoweredChips++;
 					const at = { instance, name, schematic, connectivity, family, components, devices, warnings, leftDead };
-					build({ ...at, bridges: chipBridges, analogOf, digitalOf, restingVolts, closeSupply });
+					build({ ...at, bridges: chipBridges, readouts, analogOf, digitalOf, restingVolts, closeSupply });
+					break;
+				}
+				if (Object.hasOwn(CODE, instance.kind)) {
+					pending.push(instance.kind);
 					break;
 				}
 				// An imported subcircuit is flattened here rather than handed to the
@@ -3580,7 +3596,7 @@ function compileFresh(
 	// probe waiting for a circuit.
 	// A chip set aside for want of a supply has been told why already, and is not
 	// a drawing with nothing on it.
-	if (components.length === 0 && devices.length === 0 && schematic.instances.length > 0 && !unpoweredChips) {
+	if (components.length === 0 && devices.length === 0 && schematic.instances.length > 0 && !unpoweredChips && pending.length === 0) {
 		errors.push(later('Nothing to simulate. Add a part.'));
 	}
 
@@ -3598,7 +3614,9 @@ function compileFresh(
 		portFlow,
 		meters,
 		supplies: benches,
-		glasses
+		glasses,
+		readouts,
+		pending
 	};
 }
 

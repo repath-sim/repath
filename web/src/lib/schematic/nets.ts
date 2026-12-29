@@ -1218,6 +1218,7 @@ const NO_DC_PATH = new Set([
 	'max7219',
 	'i2c_master',
 	'spi_master',
+	'counter',
 	'servo',
 	'temperature',
 	'ultrasonic',
