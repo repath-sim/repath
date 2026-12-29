@@ -28,7 +28,7 @@ high, which is less than a CMOS input on 5 V needs.
 
 **A counter clocked at the very start counts.** A flip-flop could get a clock
 edge before its data had a level, and then stayed unknown.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#286](https://github.com/repath-sim/repath/pull/286))
 ### 28 December 2026 — Two agents on one folder lose nothing
 
 **Two processes editing a circuit at the same moment could both be told they had
