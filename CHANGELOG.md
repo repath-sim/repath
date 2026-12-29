@@ -26,6 +26,33 @@ window of the examples, unless you have chosen one, and one undo takes both
 back. A breadboard made of a board on its own has no jumper to an empty rail,
 which the board check then complained of.
 
+### 29 December 2026 — A motor driver, a continuous rotation servo and a breadboard supply
+
+Three more parts of the kits. **Motor driver (L298N)** is the red board of the
+kits: two H-bridges for two DC motors or a stepper, with the drop a real L298
+has, enable jumpers that a wire to ENA or ENB takes the place of, and a 5 V
+output from the motor supply. **Continuous rotation servo** turns without end:
+`servo.write(90)` stops it, and the further from 90 the faster it goes, one
+way or the other. **Breadboard supply (MB102)** gives each side 5 V, 3.3 V or
+nothing, up to 700 mA. All three go on a breadboard.
+([#365](https://github.com/repath-sim/repath/pull/365))
+
+### 29 December 2026 — Two boards on I²C work with pull-up resistors
+
+A board as an I²C slave stopped answering when SDA and SCL had resistors to 5 V,
+the ones on an OLED module included: the master read 255 and the slave got
+nothing. It now moves its data bit before it lets the clock go, as the chip does.
+A master that waits for a clock that stays low now says so.
+([#364](https://github.com/repath-sim/repath/pull/364))
+
+### 29 December 2026 — A dead connection does not leave an empty panel
+
+On a connection that is up but carries nothing, the board or a panel could stay
+empty with no message. repath now gives up after 30 seconds with no data and says
+so. **Try again** asks for it once more, and so does repath by itself when the
+connection comes back.
+([#360](https://github.com/repath-sim/repath/pull/360))
+
 ### 29 December 2026 — The Raspberry Pi Pico
 
 **A Pico runs your own UF2.** Put one in a circuit, open the file the Pico SDK

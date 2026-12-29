@@ -35,7 +35,8 @@ import {
 	stickAt
 } from './hands';
 import {
-	SERVO_KIND
+	SERVO_KIND,
+	SERVO360_KIND
 } from './servo';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
@@ -209,7 +210,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 		case SUPPLY_KIND:
 			return `${kind}:${supplyChannels(params)}`;
 		case SERVO_KIND:
-			return `servo:${params.horn === 'live' ? 'live' : 'rest'}`;
+		case SERVO360_KIND:
+			return `${kind}:${params.horn === 'live' ? 'live' : 'rest'}`;
 		case ENCODER_KIND:
 			return `${kind}:${params.horn === 'live' ? 'live' : 'rest'}`;
 		case JOYSTICK_KIND: {

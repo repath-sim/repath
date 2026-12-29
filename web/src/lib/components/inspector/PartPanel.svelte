@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ChevronRight, RotateCw, Trash2 } from '@lucide/svelte';
 	import { untrack } from 'svelte';
+	import NotLoaded from '$lib/components/NotLoaded.svelte';
 	import { t, tn } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { partName } from '$lib/parts/library';
@@ -13,7 +14,7 @@
 	import { DS18B20_KIND, DS_SUPPLY, dsAddress, dsSerial } from '$lib/schematic/ds18b20';
 	import { OLED_COLUMNS, OLED_KIND, OLED_ROWS, OLED_SUPPLY, oledCount } from '$lib/schematic/oled';
 	import { PIXELS_KIND, PIXEL_SUPPLY } from '$lib/schematic/ws2812';
-	import { MAX_PULSE_US, MIN_PULSE_US, SERVO_KIND } from '$lib/schematic/servo';
+	import { isServo, MAX_PULSE_US, MIN_PULSE_US } from '$lib/schematic/servo';
 	import {
 		chipOf,
 		definitionFor,
@@ -118,7 +119,7 @@
 	 * pulse the servo ignored leaves it looking as if nothing had been sent.
 	 */
 	const servo = $derived.by(() => {
-		if (instance.kind !== SERVO_KIND) return null;
+		if (!isServo(instance.kind)) return null;
 		const frame = app.servoAt(instance.name);
 		if (!frame) return null;
 		return { ...frame, current: app.currentThrough(instance.name) };
@@ -287,7 +288,16 @@
 	{#if servo}
 		<p class="{hint} rounded-md border border-border bg-canvas px-2 py-1.5">
 			{#snippet angle()}<strong class="text-fg">{servo.angle.toFixed(1)}°</strong>{/snippet}
-			{#if Math.abs(servo.angle - servo.target) > 0.05}
+			{#if servo.speed !== null}
+				{@const speed = `${Math.round(Math.abs(servo.speed) / 6)} r/min`}
+				{#if servo.speed > 0}
+					{t('Turning counterclockwise at {speed}.', { speed })}
+				{:else if servo.speed < 0}
+					{t('Turning clockwise at {speed}.', { speed })}
+				{:else}
+					{t('Stopped.')}
+				{/if}
+			{:else if Math.abs(servo.angle - servo.target) > 0.05}
 				<Message text={'Horn at {angle}, moving to {target}.'} {angle} target="{servo.target.toFixed(1)}°" />
 			{:else}
 				<Message text={'Horn at {angle}.'} {angle} />
@@ -401,7 +411,7 @@
 				{@const McuPanel = mcuPanel.view}
 				<McuPanel {instance} />
 			{:else if mcuPanel.failed}
-				<p role="alert">{t('Cannot load this view. Reload the page.')}</p>
+				<p role="alert"><NotLoaded view={mcuPanel} said={t('Cannot load this view. Reload the page.')} /></p>
 			{/if}
 		{/key}
 	{/if}

@@ -955,7 +955,8 @@ impl Simulation {
     ///
     /// `angle` is in degrees from the 0° end at `time`, the instant the
     /// digital side has reached; `target` is where the last pulse taken
-    /// asked it to go. `pulse` is the last pulse measured, taken or not, as
+    /// asked it to go. A continuous rotation one has `speed`, in degrees a
+    /// second, `null` for any other. `pulse` is the last pulse measured, taken or not, as
     /// `{ at, width, taken }` in seconds, or `null` before the first.
     /// `version` changes whenever a pulse is measured.
     #[wasm_bindgen(js_name = servoState)]
@@ -971,6 +972,7 @@ impl Simulation {
             time: f64,
             angle: f64,
             target: f64,
+            speed: Option<f64>,
             version: u64,
             pulse: Option<Pulse>,
         }
@@ -984,6 +986,7 @@ impl Simulation {
                 time,
                 angle: servo.angle(time),
                 target: servo.target(),
+                speed: servo.speed(time),
                 version: servo.version(),
                 pulse: servo.last_pulse().map(|p| Pulse {
                     at: p.at,

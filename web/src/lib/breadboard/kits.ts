@@ -189,6 +189,98 @@ export function relayModule(input: readonly string[], contacts: readonly string[
 	};
 }
 
+// ---- MB102 ---------------------------------------------------------------
+
+/**
+ * The breadboard power supply: 53 by 33 mm (components101), with a barrel jack
+ * and a USB socket for what feeds it, a switch and two jumpers. Where those are
+ * is from no drawing.
+ */
+export const MB102_KIT = {
+	board: about(53, 33),
+	jack: mm(-26.5, -12, 14, 9),
+	usb: mm(-26.5, 2, 14, 13),
+	switch: mm(-9, -13, 7, 7)
+};
+
+export function mb102Module(legs: readonly string[]): Module {
+	const { board, jack, usb, switch: button } = MB102_KIT;
+	return {
+		pins: pins(legs, 0, 5 * PITCH, 2 * PITCH),
+		lead: 0,
+		silkscreen: printed(legs),
+		body: board,
+		lights: [{ name: 'PWR', x: 1 * MM, y: -9.5 * MM, colour: 'green' }],
+		tops: [
+			{ rect: inner(jack, 0.6), height: 11 * MM },
+			{ rect: inner(usb, 0.6), height: 8 * MM }
+		],
+		colour: '#1b2433',
+		art: {
+			strokes: [box(board), box(jack), box(usb), box(button), ...corners(48, 28, 1.4)],
+			fills: [],
+			print: [{ x: 10 * MM, y: -5 * MM, text: 'MB102', size: 14 }]
+		}
+	};
+}
+
+// ---- L298N ---------------------------------------------------------------
+
+/**
+ * The red motor driver board: 43 by 43 mm and 27 mm high with its heat sink
+ * (as shops list it). A screw terminal at each side for a motor, one at the
+ * front for the supplies, and a header for the logic. The heat sink's size is
+ * from no data sheet.
+ */
+export const L298N_KIT = {
+	board: about(43, 43),
+	sink: about(23, 15, -8),
+	height: 25 * MM,
+	/** The terminals: the motors' two, and the supplies'. */
+	motors: [mm(-21.5, -5.2, 6.8, 10.4), mm(14.7, -5.2, 6.8, 10.4)],
+	supply: mm(-20.3, 14.4, 15.4, 6.8)
+};
+
+/** `supply` and `header` along the front, `left` and `right` down the sides. */
+export function l298nModule(supply: readonly string[], header: readonly string[], left: readonly string[], right: readonly string[]): Module {
+	const { board, sink, motors, supply: terminal } = L298N_KIT;
+	const front = 7 * PITCH;
+	const sides = {
+		...Object.fromEntries(left.map((name, i) => [name, { x: -front, y: (2 * i - 1) * PITCH }])),
+		...Object.fromEntries(right.map((name, i) => [name, { x: front, y: (2 * i - 1) * PITCH }]))
+	};
+	const names = [...supply, ...header, ...left, ...right];
+	return {
+		pins: { ...pins(supply, -front, front, 2 * PITCH), ...pins(header, 0, front), ...sides },
+		lead: 0,
+		// The terminals stand over where a name by its pin would be: theirs are printed beside them.
+		silkscreen: { ...printed(header), ...Object.fromEntries([...supply, ...left, ...right].map((name) => [name, ''])) },
+		body: board,
+		lights: [{ name: 'PWR', x: -6 * MM, y: 10 * MM, colour: 'red' }],
+		bare: [...supply, ...left, ...right],
+		tops: [{ rect: inner(sink, 0.6), height: L298N_KIT.height }],
+		colour: '#8f2323',
+		tints: [{ path: box(sink), colour: BOARD_COLOURS.chip }],
+		art: {
+			strokes: [
+				box(board),
+				box(sink),
+				...[...motors, terminal].map(box),
+				// The fins.
+				...[-7, -3.5, 0, 3.5, 7].map((x) => line([x, -15.5], [x, -0.5])),
+				...corners(37, 37, 1.6)
+			],
+			fills: [],
+			print: [
+				{ x: 0, y: 4.5 * MM, text: 'L298N', size: 14 },
+				...supply.map((text, i) => ({ x: (2 * i - 7) * PITCH, y: 12.6 * MM, text, size: 10 })),
+				...left.map((text, i) => ({ x: -12.9 * MM, y: (2 * i - 1) * PITCH, text, size: 8 })),
+				...right.map((text, i) => ({ x: 12.9 * MM, y: (2 * i - 1) * PITCH, text, size: 8 }))
+			]
+		}
+	};
+}
+
 // ---- TM1637 --------------------------------------------------------------
 
 /**
