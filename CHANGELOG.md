@@ -22,6 +22,7 @@ then. Each group's date is the day its last entry reached `main`.
 The four-digit display module of the kits, on CLK and DIO. Run a sketch that
 uses it and the digits and the colon light on the drawing and on the
 breadboard, at the brightness the program sets.
+([#331](https://github.com/repath-sim/repath/pull/331))
 
 ### 29 December 2026 — Gas, water and touch sensors
 
