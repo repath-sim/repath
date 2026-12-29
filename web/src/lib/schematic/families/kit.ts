@@ -133,18 +133,15 @@ function stepperMotor(part: Netlisting): void {
 	// Behind a source of 0 V, which reads all the board takes from its supply.
 	const vcc = `${name}__vcc`;
 	components.push({ type: 'voltage_source', name, plus: supply, minus: vcc, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 });
-	const { coil, input, first, second, led } = STEPPER_PARTS;
-	const npn = (bf: number, is: number) => ({ polarity: 'npn', is, bf, br: 4, vaf: 100, cje: 1e-10, cjc: 1e-10, tf: 5e-8, temp: 300.15 });
+	const { coil, input, on, led } = STEPPER_PARTS;
+	const [v_on, v_off] = STEPPER_PARTS.threshold;
 	const coils = STEPPER_LIGHTS.map((light, i) => {
 		const n = i + 1;
-		const [base, mid, out, sense] = [`${name}__base${n}`, `${name}__mid${n}`, `${name}__out${n}`, `sense${n}_${instance.id}`];
+		const [drive, out, sense] = [analogOf(instance, `IN${n}`), `${name}__out${n}`, `sense${n}_${instance.id}`];
 		components.push(
-			{ type: 'resistor', name: `${name}:in${n}`, a: analogOf(instance, `IN${n}`), b: base, resistance: input },
-			{ type: 'resistor', name: `${name}:be${n}`, a: base, b: gnd, resistance: first },
-			{ type: 'bjt', name: `${name}:qa${n}`, collector: out, base, emitter: mid, model: npn(50, 1e-13) },
-			{ type: 'resistor', name: `${name}:mid${n}`, a: mid, b: gnd, resistance: second },
-			{ type: 'bjt', name: `${name}:qb${n}`, collector: out, base: mid, emitter: gnd, model: npn(60, 1e-12) },
-			{ type: 'diode', name: `${name}:clamp${n}`, anode: out, cathode: vcc, model: JUNCTION },
+			// A channel of the ULN2003 is a switch here: as two transistors, a run of steps was solved slower than real time.
+			{ type: 'resistor', name: `${name}:in${n}`, a: drive, b: gnd, resistance: input },
+			{ type: 'switch', name: `${name}:q${n}`, a: out, b: gnd, control_plus: drive, control_minus: gnd, model: { v_on, v_off, r_on: on, r_off: 1e7, latch: true } },
 			{ type: 'resistor', name: `${name}:coil${n}`, a: vcc, b: out, resistance: coil },
 			{ type: 'resistor', name: `${name}:${light}`, a: vcc, b: out, resistance: led }
 		);
