@@ -8,7 +8,7 @@ import type { ParamDef } from './model';
 export type ChipFamily = 'HC' | 'HCT' | 'LS' | 'CD4000B';
 
 /** Made as LS and, of the families here, no other. */
-export const LS_ONLY = new Set(['7406', '7407', '7447', '7448', '7490', '7492', '7493', '74155', '74189']);
+export const LS_ONLY = new Set(['7406', '7407', '7447', '7448', '7490', '7492', '7493', '74123', '74155', '74189']);
 /** CD4000-series numbers also made as 74HC4000 parts. */
 const ALSO_HC = new Set(['4002', '4017', '4040', '4049', '4050', '4060', '4094', '4511']);
 
