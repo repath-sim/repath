@@ -25,6 +25,20 @@ opened. Both now open as they were left. A link made before this still opens,
 without them.
 ([#373](https://github.com/repath-sim/repath/pull/373))
 
+### 29 December 2026 — The 3D board on a phone
+
+**The 3D board no longer flashes.** When the view changed size, one frame was
+shown with nothing in it. On a phone that was each time the note about the
+speed of a run came or went. Now the board is drawn in the same frame, and the
+note leaves the view its size.
+([#368](https://github.com/repath-sim/repath/pull/368))
+
+**A probe's flag goes through nothing.** In 3D the flag with a probe's name
+could stand inside an LED or across a jumper. It now stands to the left or the
+right, further up, or in front of the wires, where it touches nothing and its
+name can be read: ten probes on ten pins side by side too.
+([#368](https://github.com/repath-sim/repath/pull/368))
+
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
 On a phone, the decoder no longer squeezes the plot to nothing: the plot, what
