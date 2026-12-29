@@ -2,9 +2,10 @@
 	/** How low and how high a result goes within the tolerances of the parts, and which values take it there. */
 	import { untrack } from 'svelte';
 	import { Button, Dialog, UnitField } from '$lib/ui';
-	import { sentences, t, tc, tn } from '$lib/i18n';
+	import { say, sentences, t, tc, tn } from '$lib/i18n';
 	import { app } from '$lib/state.svelte';
 	import { tolerancedParts } from '$lib/schematic/netlist';
+	import { failureReason } from '$lib/schematic/culprits';
 	import { formatValue, formatWithUnit, parseValue } from '$lib/units';
 	import { pinKey } from '$lib/schematic/nets';
 	import { knobsOf, searchWorstCase, spreadNetlist, valueAtTolerance, type Knob, type Range, type Search } from '$lib/worst-case';
@@ -68,7 +69,6 @@
 	let busy = $state(false);
 	let runs = $state(0);
 	let found = $state.raw<Found | null>(null);
-	let problem = $state('');
 	let cancelled = false;
 
 	const parts = $derived(app.worstCaseOpen ? tolerancedParts(app.schematic) : []);
@@ -85,8 +85,9 @@
 	});
 
 	async function find(): Promise<void> {
-		const netlist = marked?.netlist;
-		if (!netlist || !signal || !kind) return;
+		const compiled = marked;
+		if (!compiled?.netlist || !signal || !kind) return;
+		const netlist = compiled.netlist;
 		const of = subject;
 		const knobs = knobsOf(parts);
 		const setting = {
@@ -103,7 +104,6 @@
 		cancelled = false;
 		runs = 0;
 		found = null;
-		problem = '';
 		let painted = performance.now();
 		try {
 			const search = await searchWorstCase(
@@ -117,11 +117,9 @@
 					}
 					runs++;
 					try {
-						return [await readResult(spreadNetlist(netlist, knobs, where), setting)];
+						return [await readResult(spreadNetlist(netlist, knobs, where), setting, () => cancelled)];
 					} catch (cause) {
-						// The first is the run at marked values: without it there is nothing to say.
-						if (runs === 1) problem = (cause as Error).message;
-						return null;
+						throw new Error(failureReason(cause, compiled, app.schematic));
 					}
 				},
 				() => cancelled
@@ -133,6 +131,9 @@
 			busy = false;
 		}
 	}
+
+	const ran = ({ runs, failed }: Search) =>
+		tn(runs, '{ran} of {count} run gave a result.', '{ran} of {count} runs gave a result.', { ran: runs - failed });
 
 	const figure = (value: number, unit: string) => (unit === 'dB' ? `${value.toFixed(3)} dB` : formatWithUnit(value, unit));
 	const UNITS = { resistance: 'Ω', capacitance: 'F', inductance: 'H' } as const;
@@ -259,12 +260,14 @@
 				<p>{t('* The result does not go one way with this part. The true range can be wider.')}</p>
 			{/if}
 			{#if range.missing}
-				<p>{t('Some values give no result. The worst case can be one of them.')}</p>
+				<p>{ran(current.search)} {t('The worst case can be one of the others.')} {say(current.search.reason)}</p>
 			{/if}
 		{:else if current?.search.stopped}
 			<p class="text-muted">{t('Stopped before the end.')}</p>
+		{:else if current && current.search.failed > 0 && current.search.runs > 1}
+			<p>{ran(current.search)} {say(current.search.reason)}</p>
 		{:else if current}
-			<p>{problem || t('The result has no value at nominal values.')}</p>
+			<p>{say(current.search.reason) || t('The result has no value at nominal values.')}</p>
 		{/if}
 
 		{#if app.analysis === 'transient' && parts.length > 0}

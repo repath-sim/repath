@@ -112,7 +112,8 @@ impl<C: Chip> Machine<C> {
     /// is what the pins read when the edges were last looked at.
     pub(super) fn settle_tiny(&mut self, seen: C::Pins) {
         self.usi.settle();
-        if !self.twi.bus.is_empty() {
+        // On a bus another chip is on, the modules hear the lines instead.
+        if !self.twi.bus.is_empty() && !self.twi.bus.is_shared() {
             let out = self.own_outputs();
             let low = out.driven & !out.level;
             let up = |n| !(low & C::Pins::pin(n)).any();
