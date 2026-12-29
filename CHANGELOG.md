@@ -17,6 +17,23 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Try again for every view
+
+The XY display, the decoder, the serial plot and the panels of the pattern
+generator, the curve tracer, the math channels and the cursors come when they are
+first opened. One that does not come now says so and offers to try again, with no
+reload; so does the scope of an embed.
+([#375](https://github.com/repath-sim/repath/pull/375))
+
+### 29 December 2026 — A parts list
+
+**File → Parts list** says what to have on the bench to build the circuit: each
+part with its value and how many, the parts inside blocks counted too. Boards,
+jumper wires and test equipment are apart. **Save CSV** puts it in a
+spreadsheet. `repath bom <file>` prints the same CSV, and the `read_circuit`
+tool of the MCP server gives it with `bom: true`.
+([#377](https://github.com/repath-sim/repath/pull/377))
+
 ### 29 December 2026 — A link and a file open with their math traces
 
 A share link and a saved file lost the math channels and the XY display on the
@@ -82,7 +99,8 @@ to save data.
 A push button from D2 to 5 V with no pull-down reads whatever it reads on a real
 board. A run of an Uno, Nano, Mega or ATtiny85 now says so, names the pin and
 the button, and says which way to pull. The drawing and the scope show the node
-as floating instead of a voltage. ([#370](https://github.com/repath-sim/repath/pull/370))
+as floating instead of a voltage. ([#370](https://github.com/repath-sim/repath/pull/370),
+[#376](https://github.com/repath-sim/repath/pull/376) for a Nano's A6 and A7)
 
 ### 29 December 2026 — Math traces say what they do not know
 

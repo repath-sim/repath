@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CircuitBoard, CodeXml, Eraser, FileDown, FileImage, FolderOpen, Grid3x3, ListOrdered, Plus, Redo2, Share2, Undo2, Workflow } from '@lucide/svelte';
+	import { CircuitBoard, ClipboardList, CodeXml, Eraser, FileDown, FileImage, FolderOpen, Grid3x3, ListOrdered, Plus, Redo2, Share2, Undo2, Workflow } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
 	import { Button, Menu, MenuItem, MenuSeparator, Select, ToolbarSeparator } from '$lib/ui';
 	import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
@@ -96,6 +96,7 @@
 	<MenuItem onAction={() => saveSvgToFile(app)} title={t('Save the drawing as an SVG file, readable as text')}>
 		<FileImage /> {t('Export as SVG')}
 	</MenuItem>
+	<MenuItem onAction={() => (app.partsListOpen = true)}><ClipboardList /> {t('Parts list')}</MenuItem>
 	<MenuSeparator />
 	<MenuItem
 		onAction={() => copyStepsAndReport(app)}

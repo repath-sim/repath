@@ -213,6 +213,7 @@ import { bridgedByPaste, joinedByPaste, mergeSubcircuits, reachedDefinitions, re
 import {
 	buildConnectivity,
 	netLabel,
+	onlyMeasured,
 	openForPins,
 	pinKey,
 	pinPartition,
@@ -1499,6 +1500,9 @@ class AppState {
 
 	/** Whether the worst-case panel is open. */
 	worstCaseOpen = $state(false);
+
+	/** Whether the parts list is open. */
+	partsListOpen = $state(false);
 
 	/** The drawing compiled with every part at its marked value, whatever sample is on. */
 	compileMarked(): CompileResult {
@@ -6936,7 +6940,9 @@ class AppState {
 		const { schematic, compiled } = this.ran;
 		const loose = new Set<string>();
 		const reads: { key: string; device: string; port: string; analog: boolean }[] = [];
-		for (const device of this.ran.compiled.mcus.keys()) {
+		for (const [device, { instance }] of this.ran.compiled.mcus) {
+			// A converter input on no port never drives anything.
+			for (const leg of onlyMeasured(instance)) loose.add(pinKey(instance.id, leg));
 			const pins = acquiring.loosePins(device);
 			if (!pins) continue;
 			for (const port of pins.loose) {
