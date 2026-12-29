@@ -2,6 +2,7 @@
  * The app's part catalog as data: what there is, and what one part takes.
  */
 
+import { LIBRARIES } from '$lib/arduino/messages';
 import { entryRefusal } from '$lib/entry';
 import { searchParts, BUILT_IN } from '$lib/parts/library';
 import {
@@ -267,8 +268,12 @@ export interface PartDetail extends PartSummary {
 	/** What the model leaves out. */
 	/** How it goes on a breadboard, in words. */
 	breadboard: string;
+	/** What a sketch can include, for a part that takes one. */
+	sketch_libraries?: string[];
 	caveat?: string;
 }
+
+const takesSketch = (kind: string): boolean => definitionOf(kind).params.some(({ key }) => key === 'sketch');
 
 /** Everything needed to use one type of part. `kind` comes from `resolveType`. */
 export function describeType(kind: string): PartDetail {
@@ -311,6 +316,8 @@ export function describeType(kind: string): PartDetail {
 			...(isAdvanced(param) ? { advanced: true as const } : {})
 		})),
 		breadboard: sitting(kind),
+		// Here and not in the tool list, which would grow with every library.
+		...(takesSketch(kind) ? { sketch_libraries: LIBRARIES } : {}),
 		...(entry?.caveat ? { caveat: entry.caveat } : {})
 	};
 }

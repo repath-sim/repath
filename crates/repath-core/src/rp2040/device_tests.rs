@@ -1,5 +1,6 @@
 //! A Pico in a netlist: its pins against the circuit's clock, and its own.
 
+use super::Pico;
 use super::asm::*;
 use super::memory::{FLASH_BASE, SRAM_BASE, SRAM_SIZE};
 use crate::digital::Logic;
@@ -173,4 +174,177 @@ fn the_pwm_drives_its_net_at_the_frequency_and_duty_set() {
         let fall = out.iter().find(|e| e.0 > rise).unwrap();
         assert!((fall.0 - rise - 250e-6).abs() < 2e-8, "{out:?}");
     }
+}
+
+#[test]
+fn bytes_go_from_one_uart_to_the_other_through_their_nets() {
+    // UART0 sends "Hi" out of GP0, UART1 reads GP5 and sends it back out of GP4.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(1, 0, 32),
+        str_imm(1, 2, 0),
+        // Both: a divisor of 68, 8N1 with FIFOs, enabled.
+        str_imm(5, 3, 0x24),
+        str_imm(5, 4, 0x24),
+        str_imm(6, 3, 0x2C),
+        str_imm(6, 4, 0x2C),
+        str_imm(7, 3, 0x30),
+        str_imm(7, 4, 0x30),
+        movs(0, b'H'.into()),
+        str_imm(0, 3, 0),
+        movs(0, b'i'.into()),
+        str_imm(0, 3, 0),
+        // While `RXFE`, wait; then from UART1's `DR` to its `DR`.
+        ldr_imm(0, 4, 0x18),
+        movs(1, 0x10),
+        tst(0, 1),
+        b_if(1, -6),
+        ldr_imm(0, 4, 0),
+        str_imm(0, 4, 0),
+        b(-12),
+    ];
+    let literals = [ctrl(0), 2, ctrl(5), 0x4003_4000, 0x4003_8000, 68, 0x70, 0x301];
+    let image = image(&literals, &body, &[]);
+    let pins = r#""GP0":{"output":"a"},"GP5":{"input":"a"},"GP4":{"output":"b"}"#;
+    let netlist = netlist(&image, pins, "");
+    let mut circuit = netlist.compile().unwrap();
+    Simulator::default().transient(&mut circuit, TransientConfig::new(6e-4)).unwrap();
+    let pico = circuit.digital.device("U1").unwrap().as_any().downcast_ref::<Pico>().unwrap();
+    let said = |port| -> Vec<u8> {
+        pico.serial_from(0).iter().filter(|b| b.port == port).map(|b| b.byte).collect()
+    };
+    assert_eq!((said(0), said(1)), (b"Hi".to_vec(), b"Hi".to_vec()));
+}
+
+#[test]
+fn what_spi_sends_comes_back_along_a_wire() {
+    // SPI0 sends `O` from GP3 to GP0; what it reads back goes out of UART1.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(1, 0, 24),
+        str_imm(7, 2, 0),
+        // SPI: 8 bits, a prescale of 8, enabled. UART1: 8N1, a divisor of 68.
+        str_imm(5, 3, 0x10),
+        movs(0, 7),
+        str_imm(0, 3, 0),
+        movs(0, 2),
+        str_imm(0, 3, 4),
+        movs(0, 68),
+        str_imm(0, 4, 0x24),
+        movs(0, 0x70),
+        str_imm(0, 4, 0x2C),
+        str_imm(6, 4, 0x30),
+        movs(0, b'O'.into()),
+        str_imm(0, 3, 8),
+        // While `RNE` is clear, wait.
+        ldr_imm(0, 3, 0x0C),
+        movs(1, 4),
+        tst(0, 1),
+        b_if(0, -6),
+        ldr_imm(0, 3, 8),
+        str_imm(0, 4, 0),
+        wfi(),
+        b(-2),
+    ];
+    let literals = [ctrl(0), 1, ctrl(4), 0x4003_C000, 0x4003_8000, 8, 0x301, 2];
+    let image = image(&literals, &body, &[]);
+    let pins = r#""GP3":{"output":"m"},"GP0":{"input":"m"},"GP4":{"output":"tx"}"#;
+    let mut circuit = netlist(&image, pins, "").compile().unwrap();
+    Simulator::default().transient(&mut circuit, TransientConfig::new(2e-4)).unwrap();
+    let pico = circuit.digital.device("U1").unwrap().as_any().downcast_ref::<Pico>().unwrap();
+    let said: Vec<u8> = pico.serial_from(0).iter().map(|b| b.byte).collect();
+    assert_eq!(said, b"O");
+}
+
+#[test]
+fn a_module_on_the_pins_of_an_i2c_controller_answers() {
+    // I2C0 on GP4 and GP5 writes a byte to 0x27; with it acknowledged, GP25
+    // goes high.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(1, 2, 0),
+        movs(0, 5),
+        str_imm(0, 6, 0),
+        str_imm(4, 3, 4),
+        movs(0, 1),
+        str_imm(0, 3, 0x6C),
+        str_imm(5, 3, 0x10),
+        // Until `STOP_DET`, and then `TX_ABRT` says whether it was refused.
+        ldr_imm(0, 3, 0x34),
+        lsls(0, 0, 22),
+        b_if(5, -4),
+        ldr_imm(0, 3, 0x34),
+        lsls(0, 0, 25),
+        b_if(4, 10),
+        movs(0, 1),
+        lsls(0, 0, 25),
+        str_imm(0, 7, 0x24),
+        str_imm(0, 7, 0x14),
+        wfi(),
+        b(-2),
+    ];
+    let literals = [ctrl(4), 3, ctrl(5), 0x4004_4000, 0x27, 0x208, ctrl(25), SIO];
+    let image = image(&literals, &body, &[]);
+    let pins = r#""GP4":{"input":"sda","output":"sda"},"GP5":{"input":"scl","output":"scl"},
+                  "GP25":{"output":"led"}"#;
+    for (sda, answered) in [("sda", true), ("elsewhere", false)] {
+        let lcd = format!(
+            r#",{{"type":"i2c_lcd","name":"LCD1","address":39,"sda":"{sda}","scl":"scl"}}"#
+        );
+        let mut circuit = netlist(&image, pins, &lcd).compile().unwrap();
+        let config = TransientConfig::new(1e-4);
+        let run = Simulator::default().transient(&mut circuit, config).unwrap();
+        let led = run.net_names.iter().position(|n| n == "led").unwrap();
+        let lit = run.digital[led].iter().any(|e| e.1 == Logic::High);
+        assert_eq!(lit, answered, "SDA on {sda}");
+        assert!(crate::i2c::find_lcd(&circuit.digital, "LCD1").is_some());
+    }
+}
+
+#[test]
+fn a_pad_s_pulls_close_their_nets_and_are_read_where_nothing_drives() {
+    // GP2, which nothing drives, is pulled up, and GP3 puts out what it reads.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(3, 2, 0x24),
+        str_imm(5, 4, 0),
+        movs(6, 100),
+        subs8(6, 1),
+        b_if(1, -2),
+        ldr_imm(6, 2, 4),
+        lsls(6, 6, 29),
+        lsrs(6, 6, 31),
+        lsls(6, 6, 3),
+        str_imm(6, 2, 0x10),
+        b(-10),
+    ];
+    // GP2's pad with its pull-up, not its pull-down.
+    let image = image(&[ctrl(3), 5, SIO, 1 << 3, 0x4001_C00C, 0x4A], &body, &[]);
+    let pins = r#""GP2":{"input":"in","pullup":"up","pulldown":"down"},"GP3":{"output":"out"}"#;
+    let [up, down, out] = edges(&netlist(&image, pins, ""), 2e-5, ["up", "down", "out"]);
+    let levels = |edges: &[(f64, Logic)]| edges.iter().map(|e| e.1).collect::<Vec<_>>();
+    assert_eq!(levels(&up), [Logic::Low, Logic::High]);
+    assert_eq!(levels(&down), [Logic::High, Logic::Low]);
+    assert_eq!(out.last().map(|e| e.1), Some(Logic::High), "{out:?}");
+}
+
+#[test]
+fn a_uf2_file_is_loaded_as_the_flash_it_writes() {
+    // GP25 an output, set high.
+    let body = [str_imm(1, 0, 0), str_imm(3, 2, 0x24), str_imm(3, 2, 0x14), b(-2)];
+    let image = image(&[ctrl(25), 5, SIO, 1 << 25], &body, &[]);
+    let mut file = Vec::new();
+    for (number, chunk) in image.chunks(256).enumerate() {
+        let address = FLASH_BASE + 256 * number as u32;
+        let header = [0x0A32_4655, 0x9E5D_5157, 0, address, chunk.len() as u32, 0, 0, 0];
+        let mut block: Vec<u8> = header.iter().flat_map(|word| word.to_le_bytes()).collect();
+        block.extend(chunk);
+        block.resize(508, 0);
+        block.extend(0x0AB1_6F30u32.to_le_bytes());
+        file.extend(block);
+    }
+    let [out] = edges(&netlist(&file, r#""GP25":{"output":"led"}"#, ""), 1e-5, ["led"]);
+    assert_eq!(out.last().map(|e| e.1), Some(Logic::High));
+    let cut = netlist(&file[..700], "", "").compile().map(|_| ()).unwrap_err();
+    assert!(cut.to_string().contains("cut short"), "{cut}");
 }
