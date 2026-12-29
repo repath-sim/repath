@@ -99,7 +99,7 @@ export function pickPart(app: App, kind: string, part?: string): void {
 			if (mine === picks && app.tool === held) arm();
 		},
 		(cause) => {
-			app.notice = t('Could not load the chips. Reload the page. {reason}', {
+			app.notice = t('Could not load the chips. Pick the part again. {reason}', {
 				reason: cause instanceof Error ? cause.message : String(cause)
 			});
 		}
