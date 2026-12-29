@@ -28,6 +28,7 @@
 import { snapTo, type Vec2 } from '$lib/canvas';
 import {
 	definitionFor,
+	narrowLabels,
 	pinFacing,
 	pointKey,
 	transformPoint,
@@ -252,8 +253,9 @@ function buildObstacles(schematic: Schematic, options: RouteOptions, region?: Re
 	const minY = region ? (region.lo.y - 1) * grid : -Infinity;
 	const maxY = region ? (region.hi.y + 1) * grid : Infinity;
 
+	const narrow = narrowLabels(schematic.instances);
 	for (const instance of schematic.instances) {
-		const def = definitionFor(instance);
+		const def = definitionFor(instance, narrow);
 		if (region) {
 			// The body's farthest reach in any rotation, which contains its pins.
 			const reach = Math.max(

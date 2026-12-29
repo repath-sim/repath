@@ -160,8 +160,8 @@ export function placeSchematic(
 /** What a reader counts against a drawing, each the less the better. */
 function measures({ instances, wires }: Schematic) {
 	const runs = wires.flatMap((w) => w.points.slice(1).map((to, i) => [w.points[i], to] as const));
-	const area = around([...instances.map(instanceBounds), ...runs.map(([a, b]) => box(a, b))]);
-	const tags = instances.filter((i) => i.kind === 'label').map(instanceBounds);
+	const area = around([...instances.map((i) => instanceBounds(i)), ...runs.map(([a, b]) => box(a, b))]);
+	const tags = instances.filter((i) => i.kind === 'label').map((i) => instanceBounds(i));
 	const parts = instances.filter((i) => i.kind !== 'label');
 	const texts = parts.filter((i) => i.kind !== 'ground').flatMap(print);
 	const bodies = parts.map(drawn);
@@ -195,7 +195,7 @@ function detours(a: Point, b: Point): Point[][] {
 /** What makes a drawing hard to read, as one number: less is better. */
 function untidiness({ instances, wires }: Schematic): number {
 	const runs = wires.flatMap((w) => w.points.slice(1).map((to, i) => [w.points[i], to] as const));
-	const area = around([...instances.map(instanceBounds), ...runs.map(([a, b]) => box(a, b))]);
+	const area = around([...instances.map((i) => instanceBounds(i)), ...runs.map(([a, b]) => box(a, b))]);
 	const texts = instances.filter((i) => i.kind !== 'label' && i.kind !== 'ground').flatMap(print);
 	let total = 0;
 	for (const [i, [a, b]] of runs.entries()) {
@@ -203,7 +203,7 @@ function untidiness({ instances, wires }: Schematic): number {
 		total += 150 * texts.filter((text) => through(a, b, text)).length;
 		for (const [c, d] of runs.slice(i + 1)) if (cross(a, b, c, d)) total += 120;
 	}
-	const tags = instances.filter((i) => i.kind === 'label').map(instanceBounds);
+	const tags = instances.filter((i) => i.kind === 'label').map((i) => instanceBounds(i));
 	const under = [...instances.filter((i) => i.kind !== 'label').map(drawn), ...texts];
 	total += 60 * tags.length + 150 * tags.filter((tag) => under.some((b) => meet(tag, b, 0))).length;
 	// The page is about 700 by 420: what has to shrink to fit it loses its names.
@@ -348,7 +348,7 @@ function lay(
 	};
 
 	const placed: Instance[] = [];
-	const filled: Box[] = column ? column.instances.map(instanceBounds) : [];
+	const filled: Box[] = column ? column.instances.map((i) => instanceBounds(i)) : [];
 	let bounds: Box | null = column ? around([...filled, ...column.wires.flatMap((w) => w.points.map((p) => box(p, p)))]) : null;
 	/** Nothing goes left of the boards. */
 	const margin = bounds ? (bounds as Box).x + (bounds as Box).w + GAP : -Infinity;
@@ -513,7 +513,7 @@ function lay(
 	const solid = [...(column?.instances ?? []).map(drawn), ...placed.flatMap((part) => [drawn(part), ...print(part)])];
 	const covered = (tag: Instance, own: ReadonlySet<string>) => {
 		const area = instanceBounds(tag);
-		const others = [...solid, ...instances.slice((column?.instances.length ?? 0) + placed.length).map(instanceBounds)];
+		const others = [...solid, ...instances.slice((column?.instances.length ?? 0) + placed.length).map((i) => instanceBounds(i))];
 		// Its own wire may end at it, not run under it.
 		const crossed = wires.filter((w) => w.points.slice(1).some((p, i) => meet(area, box(w.points[i], p), own.has(w.id) ? -2 : 0)));
 		return crossed.length + others.filter((b) => meet(area, b, 0)).length;
@@ -533,7 +533,7 @@ function lay(
 	const standOff = (from: Point[], net: number, own: ReadonlySet<string>): Instance | null => {
 		const taken = placed.flatMap(spots);
 		// Not past the edges of the drawing: the whole of it would be shown smaller for one name.
-		const edges = around([...instances.map(instanceBounds), ...wires.flatMap((w) => w.points.map((p) => box(p, p)))]);
+		const edges = around([...instances.map((i) => instanceBounds(i)), ...wires.flatMap((w) => w.points.map((p) => box(p, p)))]);
 		const inside = (b: Box) => b.x >= edges.x && b.y >= edges.y && b.x + b.w <= edges.x + edges.w && b.y + b.h <= edges.y + edges.h;
 		for (const reach of [2 * GRID, 3 * GRID]) {
 			for (const at of from) {
@@ -629,7 +629,7 @@ function lay(
 	};
 	const length = (path: Point[]) => path.slice(1).reduce((sum, p, i) => sum + distance(path[i], p), 0);
 
-	const words = [...[...(column?.instances ?? []), ...placed].flatMap(print), ...instances.filter((i) => i.kind === 'label').map(instanceBounds)];
+	const words = [...[...(column?.instances ?? []), ...placed].flatMap(print), ...instances.filter((i) => i.kind === 'label').map((i) => instanceBounds(i))];
 	/** The pieces each net is in once the wires are drawn: one, unless a wire would not go. */
 	const pieces: Array<{ net: number; groups: Array<{ pins: typeof nets[number]['pins']; wires: Wire[] }> }> = [];
 	for (const { net, pins } of nets) {

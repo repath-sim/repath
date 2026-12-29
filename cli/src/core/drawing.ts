@@ -11,6 +11,7 @@ import { rectFromBounds, type Rect } from '$lib/canvas/geometry';
 import { Painter } from '$lib/canvas/painter';
 import { Viewport } from '$lib/canvas/viewport';
 import { drawSchematic } from '$lib/schematic/draw';
+import { narrowLabels } from '$lib/schematic/model';
 import { junctionDots } from '$lib/schematic/nets';
 import { instanceBounds, wireBounds } from '$lib/schematic/scene';
 import { CANVAS_PALETTE } from '$lib/theme';
@@ -33,7 +34,8 @@ export interface Page {
 export function pictureOf(circuit: Circuit, size: { width: number; height: number }): Page {
 	const { schematic, breadboard } = circuit.opened;
 	const table = breadboard && layTable(schematic, breadboard);
-	const area = table ? boardArea(circuit, table.areas) : union([...schematic.instances.map(instanceBounds), ...schematic.wires.map(wireBounds)]);
+	const narrow = narrowLabels(schematic.instances);
+	const area = table ? boardArea(circuit, table.areas) : union([...schematic.instances.map((i) => instanceBounds(i, narrow)), ...schematic.wires.map(wireBounds)]);
 	const box = rectFromBounds(area.x - MARGIN, area.y - MARGIN, area.x + area.w + MARGIN, area.y + area.h + MARGIN);
 	const scale = Math.min(size.width / box.w, size.height / box.h, CLOSEST);
 	const [width, height] = [Math.ceil(box.w * scale), Math.ceil(box.h * scale)];
