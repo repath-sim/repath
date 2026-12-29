@@ -90,7 +90,9 @@ export const BOARD_COLOURS = {
 	die: '#232a3f',
 	/** The iron of a transformer, and the tape round its coil. */
 	iron: '#8c9199',
-	tape: '#d8b548'
+	tape: '#d8b548',
+	/** Water on a sensor. */
+	water: '#5aa9e6'
 } as const;
 
 export const JUMPER_INK: Readonly<Record<JumperColour, string>> = {

@@ -1272,8 +1272,11 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 	};
 	for (const [id, at] of view.table.holders) {
 		lightBoard(id, at, 0);
-		const instance = live.sending?.has(id) && instances.get(id);
-		for (const { x, y, colour } of (instance && moduleOf(instance.kind)?.lights) || []) drawLight(painter, { x: at.x + x, y: at.y + y }, ledColour(colour).rgb, 1, [8, 22], [1.8, 2.5]);
+		const instance = instances.get(id);
+		for (const { name, x, y, colour } of (instance && moduleOf(instance.kind)?.lights) || []) {
+			const lit = live.sending?.has(id) ? 1 : lightLevel(live.segmentCurrent.get(`${id}:${name}`) ?? 0);
+			if (lit > 0) drawLight(painter, { x: at.x + x, y: at.y + y }, ledColour(colour).rgb, lit, [8, 22], [1.8, 2.5]);
+		}
 	}
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);
