@@ -23,8 +23,15 @@ then. Each group's date is the day its last entry reached `main`.
 level for its first nanoseconds, and then could be half the supply for a
 moment. That was enough to count a clock, fire a one-shot or short the output
 of a 555. The logic now starts settled. A ring of inverters, or a latch that
-nothing has set, starts as before.
+nothing has set, starts as before. A capacitor on an output that is high from
+the start now begins charged, as one on a supply does.
 ([#323](https://github.com/repath-sim/repath/pull/323))
+
+### 29 December 2026 — Monostables
+
+**The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor
+you wire to them. The 4047 also runs as an oscillator.
+([#317](https://github.com/repath-sim/repath/pull/317))
 
 ### 29 December 2026 — Twenty more chips
 
