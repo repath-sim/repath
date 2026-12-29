@@ -128,6 +128,12 @@ impl Machine {
         first.chain(second.sent.drain(..).map(|(cycle, byte)| (cycle, 1, byte)))
     }
 
+    /// The baud rate the receiver of UART `n` is set to, or `None` while it is off.
+    pub fn listening(&self, n: usize) -> Option<f64> {
+        let quarters = self.chip.uarts.get(n)?.listening()?;
+        Some(super::FREQUENCY * 4.0 / quarters as f64)
+    }
+
     /// The input a conversion is waiting for, and the cycle it started at.
     pub fn sample_wanted(&self) -> Option<(u64, usize)> {
         self.chip.adc.wanted()

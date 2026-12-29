@@ -414,6 +414,10 @@ because each step is what makes the next one worth having:
       the multiplexers are still read off the supply once; the regulator has no thermal shutdown.
 - [x] Schmitt-trigger inputs (7414, 74132, 40106, 4093), as inputs read against
       two thresholds by the bridge rather than hysteresis in the gate.
+- [ ] The Raspberry Pi Pico runs a UF2. *What is left:* USB (so MicroPython), the
+      second core, PIO and DMA; a UF2 built by the Pico SDK has not been run, and
+      nothing is compared with a board. The half holes at its edge are not cut, and
+      its pin names are on top, to be read: the real board has them underneath.
 - [ ] The names of the pins of the other modules are too small to read in the
       flat view until it is zoomed in. The sensors have theirs larger
       (`largeNames` in `modules.ts`): give it to the others where there is room.

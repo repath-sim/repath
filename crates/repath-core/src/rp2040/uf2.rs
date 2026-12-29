@@ -18,6 +18,33 @@ pub fn is_uf2(file: &[u8]) -> bool {
     file.starts_with(&START[0].to_le_bytes()) && file[4..].starts_with(&START[1].to_le_bytes())
 }
 
+/// The bytes of base64 text, the form a netlist gives a program in, or `None`
+/// if it is not base64.
+pub fn from_base64(text: &str) -> Option<Vec<u8>> {
+    let digits = text.trim_end_matches('=');
+    if !text.len().is_multiple_of(4) || text.len() - digits.len() > 2 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(digits.len() * 3 / 4);
+    let (mut held, mut bits) = (0u32, 0);
+    for digit in digits.bytes() {
+        let value = match digit {
+            b'A'..=b'Z' => digit - b'A',
+            b'a'..=b'z' => digit - b'a' + 26,
+            b'0'..=b'9' => digit - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        (held, bits) = (held << 6 | u32::from(value), bits + 6);
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((held >> bits) as u8);
+        }
+    }
+    Some(bytes)
+}
+
 /// The flash a UF2 file writes, from its start to the last byte written, with
 /// 0xFF where nothing is. Blocks for other chips are passed over.
 pub fn unpack(file: &[u8]) -> Result<Vec<u8>, String> {
@@ -80,6 +107,17 @@ mod tests {
         .concat();
         assert!(is_uf2(&file));
         assert_eq!(unpack(&file), Ok(vec![1, 2, 0xFF, 0xFF, 5, 6]));
+    }
+
+    #[test]
+    fn base64_is_read_and_what_is_not_is_refused() {
+        assert_eq!(from_base64(""), Some(vec![]));
+        for (text, bytes) in [("AQ==", &[1][..]), ("AQI=", &[1, 2]), ("+/8A", &[251, 255, 0])] {
+            assert_eq!(from_base64(text).as_deref(), Some(bytes), "{text}");
+        }
+        for wrong in ["AQ=", "A===", "AQ!=", "AQ=A"] {
+            assert_eq!(from_base64(wrong), None, "{wrong}");
+        }
     }
 
     #[test]
