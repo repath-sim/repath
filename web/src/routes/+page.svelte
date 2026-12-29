@@ -183,26 +183,23 @@
 		if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
 	}
 
-	/** The last circuit asked for: one that comes after another was asked for is left. */
-	let asked = 0;
-
 	function offerRetry(notice: string, run: () => void) {
 		app.notice = notice;
 		app.retry = { notice, run };
 	}
 
 	async function openLink(hash: string): Promise<boolean> {
-		const mine = ++asked;
+		const latest = app.ask();
 		const release = app.hold();
 		try {
-			const circuit = await decodeCircuit(hash, () => mine === asked);
+			const circuit = await decodeCircuit(hash, latest);
 			release();
 			arrivingFrom = hash;
 			app.loadShared(circuit);
 			return true;
 		} catch (cause) {
 			release();
-			if (mine !== asked) return false;
+			if (!latest()) return false;
 			arrivingFrom = '';
 			// A notice, not an error: someone who followed a link needs to be told
 			// that what they are looking at is not what they were sent.
@@ -217,7 +214,7 @@
 	/** Open what was left, with the sheet held until it has landed or will not: `release` lets go of it. */
 	async function start(store: DraftStore | null, families: Promise<unknown>, release: () => void) {
 		// A link followed while the rest is on its way is what gets opened.
-		const mine = ++asked;
+		const latest = app.ask();
 		const records: DraftRecord[] = store ? await store.all().catch(() => []) : [];
 		const hash = location.hash.length > 2 ? location.hash : '';
 		const choice = chooseStart(records, tabDraft(), hash);
@@ -233,7 +230,7 @@
 			try {
 				await loadBoards(choice.record.doc);
 				release();
-				if (mine === asked) {
+				if (latest()) {
 					app.restoreDraft(JSON.parse(choice.record.doc));
 					resumed = choice.record;
 					if (choice.over) {
@@ -250,9 +247,9 @@
 			}
 		}
 		release();
-		let origin = resumed?.origin ?? (mine === asked ? '' : arrivingFrom);
+		let origin = resumed?.origin ?? (latest() ? '' : arrivingFrom);
 		// Not the link in place of a draft that only has to be asked for again.
-		if (!resumed && !unfetched && hash && mine === asked) origin = (await openLink(hash)) ? hash : '';
+		if (!resumed && !unfetched && hash && latest()) origin = (await openLink(hash)) ? hash : '';
 		if (unfetched) {
 			const { record, cause } = unfetched;
 			offerRetry(t('Could not open your saved work. {reason}', { reason: cause.message }), () => void reopen(record.id));

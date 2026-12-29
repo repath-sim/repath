@@ -44,5 +44,5 @@
 		disabled:pointer-events-none disabled:opacity-40"
 >
 	{@render icon()}
-	<span class="line-clamp-2 break-words">{label}</span>
+	<span class="break-words">{label}</span>
 </Pressable>

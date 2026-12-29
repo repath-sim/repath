@@ -879,7 +879,6 @@
 		"The sketch changed since the last compile.": "تغيّرت الشيفرة منذ آخر ترجمة.",
 		"The solver did not converge at {where}. Look for a part value far out of range, or feedback with no resistance.": "لم تتقارب خوارزمية الحل عند {where}. ابحث عن قيمة مكوّن بعيدة جدًا عن المعقول، أو تغذية راجعة بلا مقاومة.",
 		"The solver did not converge. Look for a part value far out of range, or feedback with no resistance.": "لم تتقارب خوارزمية الحل. ابحث عن قيمة مكوّن بعيدة جدًا عن المعقول، أو تغذية راجعة بلا مقاومة.",
-		"The solver is slower than the selected speed": "خوارزمية الحل أبطأ من السرعة المختارة",
 		"The step cannot be zero.": "لا يمكن أن تكون الخطوة صفرًا.",
 		"The time step became too small at {where}: the solver did not converge.": "صارت الخطوة الزمنية صغيرة جدًا عند {where}: لم تتقارب خوارزمية الحل.",
 		"The time step became too small: the solver did not converge.": "صارت الخطوة الزمنية صغيرة جدًا: لم تتقارب خوارزمية الحل.",

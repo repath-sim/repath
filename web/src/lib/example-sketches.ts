@@ -432,3 +432,57 @@ void loop() {
   display.display();
   delay(20);
 }`;
+
+/** A number typed on a keypad, on a TM1637, by repath's two libraries for them. */
+export const KEYPAD_DISPLAY_SKETCH = `// Keypad and display: type a number, and it comes in from the right. * clears.
+// Keypad rows on pins 9 to 6, columns on 5 to 2; TM1637 CLK on 10, DIO on 11.
+#include <Keypad.h>
+#include <TM1637Display.h>
+
+char keys[4][4] = {
+  {'1', '2', '3', 'A'},
+  {'4', '5', '6', 'B'},
+  {'7', '8', '9', 'C'},
+  {'*', '0', '#', 'D'}
+};
+byte rows[] = {9, 8, 7, 6};
+byte columns[] = {5, 4, 3, 2};
+Keypad keypad(makeKeymap(keys), rows, columns, 4, 4);
+TM1637Display display(10, 11);
+byte shown[4] = {0, 0, 0, 0};
+
+void setup() {
+  display.setBrightness(3);
+  display.setSegments(shown);
+}
+
+void loop() {
+  char key = keypad.getKey();
+  if (key >= '0' && key <= '9') {
+    memmove(shown, shown + 1, 3);
+    shown[3] = display.encodeDigit(key - '0');
+    display.setSegments(shown);
+  }
+  if (key == '*') {
+    memset(shown, 0, 4);
+    display.setSegments(shown);
+  }
+}`;
+
+export const STEPPER_SKETCH = `// Stepper: the 28BYJ-48 turns a quarter turn one way, then back.
+// IN1 to IN4 of its board on pins 8 to 11.
+#include <Stepper.h>
+
+const int TURN = 2048;              // steps in one turn of the shaft
+Stepper motor(TURN, 8, 10, 9, 11);  // IN1, IN3, IN2, IN4: the order its windings want
+
+void setup() {
+  motor.setSpeed(10);               // turns a minute
+}
+
+void loop() {
+  motor.step(TURN / 4);
+  delay(500);
+  motor.step(-TURN / 4);
+  delay(500);
+}`;
