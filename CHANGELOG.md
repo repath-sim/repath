@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — ULN2003 and ULN2803 circuits run faster
+
+A drawing that steps coils or switches a relay through a ULN2003 or ULN2803 ran
+at under half of real time. It is now several times faster. A channel is a
+switch with a diode under its output, which drops what the data sheet says, in
+place of two transistors.
+([#0](https://github.com/repath-sim/repath/pull/0))
+
 ### 29 December 2026 — Making a breadboard can be cancelled
 
 "Make a breadboard" now shows how many parts it has placed. Cancel or Escape
