@@ -48,6 +48,24 @@ maker's function table, on a schematic and on a breadboard, and answers after
 about the delay on its data sheet rather than after a nanosecond.
 ([#257](https://github.com/repath-sim/repath/pull/257))
 
+### 28 December 2026 — A gate fed from a voltage ends on the right level
+
+**A gate fed from an analog node could end on the wrong level.** If another of
+its inputs changed just after a voltage crossed its threshold, the output could
+take the older answer and stay there. Gates, three-state buffers, memories and a
+flip-flop's reset and preset now end where their inputs say.
+([#267](https://github.com/repath-sim/repath/pull/267))
+
+### 28 December 2026 — Debug a .hex without its sketch
+
+A program that came as a `.hex`, or with a file, now has a debugger too, on the
+Uno, the Nano, the Mega and the ATtiny85: **Debug .hex** shows its instructions
+by address, with the registers and vectors by name. Click an address to stop
+there, step one instruction or over a call, or run to an instruction, and see
+the pins, registers and memory as they are. With a sketch compiled here, the
+debugger shows the sketch as before.
+([#264](https://github.com/repath-sim/repath/pull/264))
+
 ## 0.8.0 — 28 December 2026
 
 ### 28 December 2026 — Type a number, get that part

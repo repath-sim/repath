@@ -279,11 +279,26 @@ until a Compile; a shared link should not stop in the reader's hands; and the fi
 format stays as it is. They last as long as the tab, for each chip, whatever is
 selected, across runs and compiles.
 
+## A program without its source
+
+A `.hex` another tool built, or one that came with a file, has no lines and no
+names. It is debugged by its instructions (`bare.ts`), which is the same
+debugger with an address where a line was: the breakpoints are addresses, a step
+ends at whatever instruction comes next, or after the call for a step over one,
+and there is nothing to say of variables, watches or the call stack.
+
+The listing is a sweep over the flash from address zero (`disasm.ts`), so no
+instruction depends on where the list is scrolled to. A word that is no
+instruction of that chip is a `.dw`. A sweep can read data as the first half of
+an instruction and take the word after it for the second: an address the chip
+is seen at is always listed as the start of one. Its text is checked against
+what `avr-objdump` says of the same words.
+
 ## Where it lives
 
 ```text
 crates/repath-core   the address check, the stop, a copy of the chip's memory
-web/src/lib/debugger ELF, DWARF, line map, stepping, values, the panel
+web/src/lib/debugger ELF, DWARF, line map, stepping, values, disassembly, the panel
 ```
 
 The panel and everything under `lib/debugger` load on demand, when somebody opens
