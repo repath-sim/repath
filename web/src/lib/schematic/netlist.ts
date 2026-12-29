@@ -889,7 +889,11 @@ function compileFresh(
 	}
 	if (schematic.instances.length === 0) {
 		errors.push(later('The circuit is empty. Add a part or open an example.'));
-	} else if (!grounded && connectivity.nets.some((n) => n.hasAnalog)) {
+	} else if (
+		!grounded &&
+		// A pattern generator's ground lead left open asks for no 0 V of a circuit of logic alone.
+		connectivity.nets.some((n) => n.hasAnalog && !n.pins.every((ref) => ref.instance.kind === PATTERN_KIND && ref.pin.name === 'GND'))
+	) {
 		errors.push(NO_GROUND);
 	}
 
@@ -908,8 +912,9 @@ function compileFresh(
 			// Nor is a matrix module's DOUT: it is there to chain the next
 			// module on, and the last one in a chain, or the only one, has it open.
 			if (instance.kind === MATRIX_KIND && pin.name === 'DOUT') continue;
-			// Nor a pattern generator's trigger: it warns itself where it waits for one.
-			if (instance.kind === PATTERN_KIND && pin.name === 'TRG') continue;
+			// Nor a pattern generator's trigger, which warns itself where it waits for one,
+			// nor its ground lead: its lines are from 0 V with it or without.
+			if (instance.kind === PATTERN_KIND && (pin.name === 'TRG' || pin.name === 'GND')) continue;
 			// Nor is an SPI master's MISO: many a part is only written to.
 			if (instance.kind === SPI_MASTER_KIND && pin.name === 'MISO') continue;
 			// Nor is the contact of a relay that a circuit has no use for.

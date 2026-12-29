@@ -10,7 +10,7 @@
  */
 
 import type { Painter } from '$lib/canvas';
-import { later, tr } from '$lib/i18n';
+import { later, t } from '$lib/i18n';
 import { formatWithUnit } from '$lib/units';
 import { PATTERN_KIND, PATTERN_LEGS, PATTERN_SCREEN } from '../instruments';
 import { logicFamily } from '../logic';
@@ -107,7 +107,7 @@ registerScreen(PATTERN_KIND, (painter: Painter, instance: Instance) => {
 			if (k > 0 && ((shown[k - 1] >> bit) & 1) !== high) painter.rect({ x: x + 3 + k * wide - 0.4, y: top + 0.5, w: 0.8, h: lane - 1.2 }, { color: GREEN });
 		});
 	});
-	const count = `${steps.length} · ${tr(instance.params.mode === 'once' ? 'Once' : 'Loop')}`;
+	const count = `${steps.length} · ${instance.params.mode === 'once' ? t('Once') : t('Loop')}`;
 	const line = { size: 5, color: GREEN, family: 'ui-monospace, Consolas, monospace', weight: '600', align: 'left' as const };
 	painter.print(formatWithUnit(Number(instance.params.rate), 'Hz'), { x: x + 3, y: y + h - 3 }, line, w / 2 - 3);
 	painter.print(count, { x: x + w - 3, y: y + h - 3 }, { ...line, align: 'right' }, w / 2 - 3);

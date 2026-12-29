@@ -1529,9 +1529,9 @@ function patternSymbol(): SymbolGeometry {
 			path('M-60 80 H-50')
 		],
 		labels: [
-			...rows.map(({ leg, y }) => ({ x: 46, y, text: leg as string, size: 7, anchor: 'end' as const })),
-			{ x: -46, y: 60, text: 'TRG', size: 7, anchor: 'start' as const },
-			{ x: -46, y: 80, text: 'GND', size: 7, anchor: 'start' as const }
+			...rows.map(({ leg, y }) => ({ x: 46, y, text: leg as string, size: 7, anchor: 'end' as const, fine: true })),
+			{ x: -46, y: 60, text: 'TRG', size: 7, anchor: 'start' as const, fine: true },
+			{ x: -46, y: 80, text: 'GND', size: 7, anchor: 'start' as const, fine: true }
 		]
 	};
 }

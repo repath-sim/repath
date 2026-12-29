@@ -3,7 +3,7 @@
 	import type { Instance } from '$lib/schematic/model';
 	import { DATA_LEGS, MOST_STEPS, formatSteps, parseSteps } from '$lib/schematic/families/patterns';
 	import { app } from '$lib/state.svelte';
-	import { Button, TextArea } from '$lib/ui';
+	import { Button, Pressable, TextArea, TextInput } from '$lib/ui';
 	import { fieldLabel, hint, problem, sectionTitle } from './styles';
 
 	/** The pattern of a pattern generator, drawn a step at a time or typed as bytes. */
@@ -47,14 +47,13 @@
 			<span class="pe-1 font-mono text-3xs text-muted">{leg}</span>
 			{#each shown as byte, k (at + k)}
 				{@const high = (byte >> bit) & 1}
-				<button
-					type="button"
+				<Pressable
 					class="h-6 cursor-pointer rounded-xs border border-border p-0 {high ? 'bg-accent' : 'bg-canvas'} disabled:cursor-default"
 					aria-label={t('{line}, step {step}', { line: leg, step: at + k + 1 })}
 					aria-pressed={high === 1}
 					disabled={!editable}
 					onclick={() => toggle(at + k, bit)}
-				></button>
+				/>
 			{/each}
 		{/each}
 		<span></span>
@@ -65,11 +64,11 @@
 
 	<label class="flex items-center gap-2">
 		<span class="{fieldLabel} flex-1">{t('Steps')}</span>
-		<input
+		<TextInput
 			type="number"
 			min="1"
 			max={MOST_STEPS}
-			value={steps.length}
+			value={String(steps.length)}
 			disabled={!editable}
 			onchange={(e) => resize(e.currentTarget.valueAsNumber)}
 			class="h-7 w-20 rounded-control border border-border bg-control px-2 font-mono text-ui text-fg field"
