@@ -23,7 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 a leg wired to a supply or to ground, was not read there, nor by the frequency
 and noise analyses, so its outputs had no level. They are read as at the start
 of a run. A DC sweep still does not read them.
-([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+([#340](https://github.com/repath-sim/repath/pull/340))
 
 ### 29 December 2026 — Modules and big parts laid out clear of each other
 
