@@ -2091,7 +2091,14 @@ impl Simulator {
         self.hand_over_crossings(circuit, 0.0, &mut stats);
         // A chip stopped before its first instruction is found stopped by the
         // first piece of the run.
-        let _ = self.settle_to(circuit, 0.0, &mut result, &mut stats, &mut ledger, cfg.max_step);
+        let settled =
+            self.settle_to(circuit, 0.0, &mut result, &mut stats, &mut ledger, cfg.max_step);
+        // Logic that reads an analog voltage has its inputs only now, and takes
+        // its starting levels from them as the rest did.
+        if settled.is_ok() && !circuit.adcs().is_empty() && circuit.digital.drive_start_levels() {
+            let _ =
+                self.settle_to(circuit, 0.0, &mut result, &mut stats, &mut ledger, cfg.max_step);
+        }
         unsettled(circuit)?;
 
         // Measured against the step ceiling rather than the run length, because a
