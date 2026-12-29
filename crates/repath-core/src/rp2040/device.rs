@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use super::{CONVERSION, FLASH_BASE, GPIOS, Machine, Stop};
+use crate::avr::SerialByte;
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
 
 /// The clock the SDK and MicroPython set.
@@ -47,6 +48,9 @@ fn run(samples: &Samples, machine: &mut Machine, limit: u64, watch: u32, now: u6
     }
 }
 
+/// The newest bytes kept of what the UARTs sent.
+const SERIAL_KEPT: usize = 1 << 16;
+
 /// The nets a pin reaches.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PinNets {
@@ -79,6 +83,9 @@ pub struct Pico {
     channels: Vec<usize>,
     temperature: f64,
     samples: Samples,
+    /// The newest bytes out of the UARTs, and how many have been in all.
+    serial: Vec<SerialByte>,
+    serial_sent: usize,
     committed: Machine,
     speculation: Option<Speculation>,
     /// The levels of the input nets, a bit for each pin.
@@ -131,12 +138,42 @@ impl Pico {
             channels,
             temperature,
             samples: Samples::new(),
+            serial: Vec::new(),
+            serial_sent: 0,
             speculation: None,
             sampled: 0,
             chunk: MIN_CHUNK,
         };
         pico.connect();
         pico
+    }
+
+    /// The bytes out of the UARTs from the `from`-th sent on, as far back as
+    /// they are kept.
+    pub fn serial_from(&self, from: usize) -> &[SerialByte] {
+        let dropped = self.serial_sent - self.serial.len();
+        &self.serial[from.saturating_sub(dropped).min(self.serial.len())..]
+    }
+
+    /// How many bytes have gone out of the UARTs.
+    pub fn serial_sent(&self) -> usize {
+        self.serial_sent
+    }
+
+    fn collect_serial(&mut self) {
+        let held = self.serial.len();
+        let sent = self.committed.take_serial().map(|(cycle, port, byte)| SerialByte {
+            time: Self::time_of(cycle),
+            port,
+            byte,
+        });
+        self.serial.extend(sent);
+        // The two UARTs come one after the other.
+        self.serial[held..].sort_by(|a, b| a.time.total_cmp(&b.time));
+        self.serial_sent += self.serial.len() - held;
+        if self.serial.len() > 2 * SERIAL_KEPT {
+            self.serial.drain(..self.serial.len() - SERIAL_KEPT);
+        }
     }
 
     fn connect(&mut self) {
@@ -209,6 +246,7 @@ impl Pico {
             self.publish(ctx, at);
         }
         spend(ctx, self.committed.instructions() - before);
+        self.collect_serial();
     }
 
     fn adopt(&mut self, ctx: &mut EvalCtx, speculation: Speculation) {
@@ -217,6 +255,7 @@ impl Pico {
         let oldest = self.committed.cycle().saturating_sub(CONVERSION);
         self.samples.retain(|s| s.0.0 >= oldest);
         self.publish(ctx, speculation.stop);
+        self.collect_serial();
         if speculation.horizon {
             self.chunk = (self.chunk * 2).min(MAX_CHUNK);
         }
@@ -319,6 +358,8 @@ impl DigitalDevice for Pico {
         self.committed = Machine::new(self.image.clone());
         self.connect();
         self.samples.clear();
+        self.serial.clear();
+        self.serial_sent = 0;
         self.speculation = None;
         self.sampled = 0;
         self.published.fill(Logic::Unknown);

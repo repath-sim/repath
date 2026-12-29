@@ -1,5 +1,6 @@
 //! A Pico in a netlist: its pins against the circuit's clock, and its own.
 
+use super::Pico;
 use super::asm::*;
 use super::memory::{FLASH_BASE, SRAM_BASE, SRAM_SIZE};
 use crate::digital::Logic;
@@ -173,4 +174,84 @@ fn the_pwm_drives_its_net_at_the_frequency_and_duty_set() {
         let fall = out.iter().find(|e| e.0 > rise).unwrap();
         assert!((fall.0 - rise - 250e-6).abs() < 2e-8, "{out:?}");
     }
+}
+
+#[test]
+fn bytes_go_from_one_uart_to_the_other_through_their_nets() {
+    // UART0 sends "Hi" out of GP0, UART1 reads GP5 and sends it back out of GP4.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(1, 0, 32),
+        str_imm(1, 2, 0),
+        // Both: a divisor of 68, 8N1 with FIFOs, enabled.
+        str_imm(5, 3, 0x24),
+        str_imm(5, 4, 0x24),
+        str_imm(6, 3, 0x2C),
+        str_imm(6, 4, 0x2C),
+        str_imm(7, 3, 0x30),
+        str_imm(7, 4, 0x30),
+        movs(0, b'H'.into()),
+        str_imm(0, 3, 0),
+        movs(0, b'i'.into()),
+        str_imm(0, 3, 0),
+        // While `RXFE`, wait; then from UART1's `DR` to its `DR`.
+        ldr_imm(0, 4, 0x18),
+        movs(1, 0x10),
+        tst(0, 1),
+        b_if(1, -6),
+        ldr_imm(0, 4, 0),
+        str_imm(0, 4, 0),
+        b(-12),
+    ];
+    let literals = [ctrl(0), 2, ctrl(5), 0x4003_4000, 0x4003_8000, 68, 0x70, 0x301];
+    let image = image(&literals, &body, &[]);
+    let pins = r#""GP0":{"output":"a"},"GP5":{"input":"a"},"GP4":{"output":"b"}"#;
+    let netlist = netlist(&image, pins, "");
+    let mut circuit = netlist.compile().unwrap();
+    Simulator::default().transient(&mut circuit, TransientConfig::new(6e-4)).unwrap();
+    let pico = circuit.digital.device("U1").unwrap().as_any().downcast_ref::<Pico>().unwrap();
+    let said = |port| -> Vec<u8> {
+        pico.serial_from(0).iter().filter(|b| b.port == port).map(|b| b.byte).collect()
+    };
+    assert_eq!((said(0), said(1)), (b"Hi".to_vec(), b"Hi".to_vec()));
+}
+
+#[test]
+fn what_spi_sends_comes_back_along_a_wire() {
+    // SPI0 sends `O` from GP3 to GP0; what it reads back goes out of UART1.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(1, 0, 24),
+        str_imm(7, 2, 0),
+        // SPI: 8 bits, a prescale of 8, enabled. UART1: 8N1, a divisor of 68.
+        str_imm(5, 3, 0x10),
+        movs(0, 7),
+        str_imm(0, 3, 0),
+        movs(0, 2),
+        str_imm(0, 3, 4),
+        movs(0, 68),
+        str_imm(0, 4, 0x24),
+        movs(0, 0x70),
+        str_imm(0, 4, 0x2C),
+        str_imm(6, 4, 0x30),
+        movs(0, b'O'.into()),
+        str_imm(0, 3, 8),
+        // While `RNE` is clear, wait.
+        ldr_imm(0, 3, 0x0C),
+        movs(1, 4),
+        tst(0, 1),
+        b_if(0, -6),
+        ldr_imm(0, 3, 8),
+        str_imm(0, 4, 0),
+        wfi(),
+        b(-2),
+    ];
+    let literals = [ctrl(0), 1, ctrl(4), 0x4003_C000, 0x4003_8000, 8, 0x301, 2];
+    let image = image(&literals, &body, &[]);
+    let pins = r#""GP3":{"output":"m"},"GP0":{"input":"m"},"GP4":{"output":"tx"}"#;
+    let mut circuit = netlist(&image, pins, "").compile().unwrap();
+    Simulator::default().transient(&mut circuit, TransientConfig::new(2e-4)).unwrap();
+    let pico = circuit.digital.device("U1").unwrap().as_any().downcast_ref::<Pico>().unwrap();
+    let said: Vec<u8> = pico.serial_from(0).iter().map(|b| b.byte).collect();
+    assert_eq!(said, b"O");
 }

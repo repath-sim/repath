@@ -173,8 +173,8 @@ fn a_spinlock_is_taken_once_until_it_is_released() {
 #[test]
 fn what_is_not_simulated_faults_the_program_that_reaches_for_it() {
     let mut machine = boot(&[ldr_imm(1, 0, 0), b(-2)], &[(3, &[movs(7, 9), b(0)])]);
-    // UART0.
-    set(&mut machine, &[(0, 0x4003_4000)]);
+    // The DMA controller.
+    set(&mut machine, &[(0, 0x5000_0000)]);
     machine.run(100, 0);
     assert_eq!(machine.cpu.register(7), 9);
     assert_eq!(machine.fault(), None);

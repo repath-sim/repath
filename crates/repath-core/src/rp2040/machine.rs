@@ -93,6 +93,14 @@ impl Machine {
         self.chip.adc.connect(wired, temperature);
     }
 
+    /// Take what has gone out of the UARTs since the last call: the cycle each
+    /// byte's frame ended, the UART and the byte.
+    pub fn take_serial(&mut self) -> impl Iterator<Item = (u64, u8, u8)> {
+        let [first, second] = &mut self.chip.uarts;
+        let first = first.sent.drain(..).map(|(cycle, byte)| (cycle, 0, byte));
+        first.chain(second.sent.drain(..).map(|(cycle, byte)| (cycle, 1, byte)))
+    }
+
     /// The input a conversion is waiting for, and the cycle it started at.
     pub fn sample_wanted(&self) -> Option<(u64, usize)> {
         self.chip.adc.wanted()
