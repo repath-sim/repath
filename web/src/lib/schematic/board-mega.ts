@@ -3,7 +3,7 @@
  * digital pins along the top.
  *
  * In a module of its own, as each board but the Uno is: the editor and the
- * command line have it from the start (`every-board.ts`), an embed only for a
+ * command line have it from the start (`editor-parts.ts`), an embed only for a
  * circuit that has one (`board-loader.ts`).
  *
  * Everything is where the pinout drawing has it, at a fifth of a unit to the

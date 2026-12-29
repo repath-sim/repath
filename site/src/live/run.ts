@@ -12,7 +12,7 @@ import { Acquisition } from '$lib/acquire';
 import type { Capture } from '$lib/capture';
 import { ensureEngine, type TransientRun } from '$lib/engine';
 import { liveChanges } from '$lib/retune';
-import { contactControlFrom, keptOperations } from '$lib/schematic/contacts';
+import { contactControlFrom, inRun, keptOperations } from '$lib/schematic/contacts';
 import type { Instance, Schematic } from '$lib/schematic/model';
 import { pinKey } from '$lib/schematic/nets';
 import { analogSignalName, compileSchematic, type CompileResult } from '$lib/schematic/netlist';
@@ -207,7 +207,10 @@ export class PageRun {
 			this.wanted = acquisition.time;
 			this.again = acquisition.time + PAUSE;
 		} else if (this.again === null) {
-			this.close();
+			// Let go only just now, C1 is still charged: closed again at once, the gate would see nothing.
+			const up = this.presses[this.presses.length - 1]?.up ?? -Infinity;
+			if (acquisition.time < up + PAUSE) this.again = up + PAUSE;
+			else this.close();
 		}
 		this.stir();
 		this.onChange();
@@ -233,7 +236,7 @@ export class PageRun {
 		const acquisition = this.acquisition;
 		if (!acquisition) return;
 		const s1 = this.part('S1');
-		this.flips = keptOperations(s1, [...this.flips, at], acquisition.capture.earliest);
+		this.flips = keptOperations(s1, [...this.flips, inRun(at)], acquisition.capture.earliest);
 		acquisition.setWaveform(`${s1.name}__actuator`, {
 			type: 'pwl',
 			points: contactControlFrom(s1, this.flips, acquisition.time)

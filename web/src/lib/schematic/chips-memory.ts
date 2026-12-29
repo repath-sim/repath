@@ -14,7 +14,7 @@
  * circuit can write them too, at the pace the real parts write.
  */
 
-import type { ChipBlock, ChipDef } from './chips';
+import type { ChipBlock, ChipTable } from './chips';
 
 const DATA = [0, 1, 2, 3, 4, 5, 6, 7].map((bit) => `IO${bit}`);
 
@@ -80,12 +80,9 @@ const EEPROM_CAVEAT =
 const RAM_CAVEAT =
 	'Contents are undetermined at power-up until each byte is written.';
 
-export const MEMORY_CHIPS: ChipDef[] = [
+export const MEMORY_CHIPS: ChipTable[] = [
 	{
 		id: '6116',
-		role: 'memory',
-		description: '2K × 8 static RAM',
-		aliases: ['hm6116', 'sram', 'ram', '2k'],
 		layout: DIP24,
 		wide: true,
 		blocks: byteWide(11, 150e-9),
@@ -93,9 +90,6 @@ export const MEMORY_CHIPS: ChipDef[] = [
 	},
 	{
 		id: '62256',
-		role: 'memory',
-		description: '32K × 8 static RAM',
-		aliases: ['as6c62256', 'hm62256', 'sram', 'ram', '32k'],
 		layout: DIP28,
 		wide: true,
 		blocks: byteWide(15, 70e-9),
@@ -103,9 +97,6 @@ export const MEMORY_CHIPS: ChipDef[] = [
 	},
 	{
 		id: '28C16',
-		role: 'memory',
-		description: '2K × 8 EEPROM, programmed from the inspector',
-		aliases: ['at28c16', 'eeprom', 'rom', 'eprom', '2716', 'lookup table'],
 		layout: DIP24,
 		wide: true,
 		// A byte at a time, a millisecond each.
@@ -115,9 +106,6 @@ export const MEMORY_CHIPS: ChipDef[] = [
 	},
 	{
 		id: '28C256',
-		role: 'memory',
-		description: '32K × 8 EEPROM, programmed from the inspector',
-		aliases: ['at28c256', 'eeprom', 'rom', 'eprom', '27256', 'lookup table'],
 		layout: DIP28,
 		wide: true,
 		// Up to 64 bytes of one page, each loaded within 150 µs of the last, then
@@ -125,5 +113,35 @@ export const MEMORY_CHIPS: ChipDef[] = [
 		blocks: byteWide(15, 150e-9, { writeTime: 10e-3, page: 64, loadWindow: 150e-6 }),
 		contents: { erased: 0xff },
 		caveat: EEPROM_CAVEAT
+	},
+	{
+		id: '74189',
+		// Sixteen words of four bits. CS and WE low write D; CS low and WE high
+		// put the word on the outputs, inverted. Fairchild 74F189, DS009493: 18.5
+		// ns from an address to the outputs.
+		layout: [
+			'A0', 'CS', 'WE', 'D0', 'O0', 'D1', 'O1', 'GND',
+			'O2', 'D2', 'O3', 'D3', 'A3', 'A2', 'A1', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['CS'], output: 'selected' },
+			{ kind: 'not', inputs: ['WE'], output: 'writing' },
+			{ kind: 'and', inputs: ['selected', 'writing'], output: 'store' },
+			{ kind: 'and', inputs: ['selected', 'WE'], output: 'drive' },
+			{
+				kind: 'memory',
+				address: ['A0', 'A1', 'A2', 'A3'],
+				dataIn: ['D0', 'D1', 'D2', 'D3'],
+				dataOut: ['cell0', 'cell1', 'cell2', 'cell3'],
+				write: 'store',
+				delay: 18.5e-9
+			},
+			...[0, 1, 2, 3].flatMap((n): ChipBlock[] => [
+				{ kind: 'not', inputs: [`cell${n}`], output: `inverse${n}` },
+				{ kind: 'tristate', inputs: [`inverse${n}`], enable: 'drive', output: `O${n}` }
+			])
+		],
+		caveat:
+			'The outputs give the stored word inverted. Contents are undetermined at power-up until each word is written.'
 	}
 ];

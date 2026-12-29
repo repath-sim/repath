@@ -133,6 +133,12 @@ export const CHIP_ROLES = [
 
 export type ChipRole = (typeof CHIP_ROLES)[number]['id'];
 
+/** What a chip is called and filed under: what `chip-list.ts` has of it. */
+export type ChipListing = Pick<ChipDef, 'id' | 'role' | 'description' | 'aliases' | 'name'>;
+
+/** A chip as its table has it: its legs and what is inside. */
+export type ChipTable = Omit<ChipDef, 'role' | 'description' | 'aliases' | 'name'>;
+
 export interface ChipDef {
 	/** What is printed on the part, and the id it is placed by. */
 	id: string;
@@ -319,6 +325,12 @@ export type AnalogBlock =
 	 */
 	| { kind: 'led'; anode: string; cathode: string; colour: string; light: string }
 	| { kind: 'npn' | 'pnp'; collector: string; base: string; emitter: string; beta?: number }
+	/**
+	 * An LED that lights a phototransistor, with nothing electrical between them.
+	 * The collector takes `ratio` times the LED's current. The LED drops `vf` at
+	 * 20 mA and fails above `rated`.
+	 */
+	| { kind: 'coupler'; anode: string; cathode: string; collector: string; base: string; emitter: string; ratio: number; vf: number; rated: number }
 	| { kind: 'opamp'; plus: string; minus: string; out: string; spec: OpAmpSpec }
 	| {
 			kind: 'switch';
@@ -352,6 +364,8 @@ export function analogTerminals(block: AnalogBlock): string[] {
 		case 'npn':
 		case 'pnp':
 			return [block.collector, block.base, block.emitter];
+		case 'coupler':
+			return [block.anode, block.cathode, block.collector, block.base, block.emitter];
 		case 'opamp':
 			return [block.plus, block.minus, block.out];
 		case 'switch':
@@ -398,7 +412,7 @@ export function chipById(id: string): ChipDef | undefined {
  * the family's — RCA's CD for the 4000 series, TI's SN for the 74 — and the
  * family is what the first digit already says.
  */
-export function chipName(chip: ChipDef, family = ''): string {
+export function chipName(chip: Pick<ChipDef, 'id' | 'name'>, family = ''): string {
 	// A chip of one family is printed with its number.
 	if (family === 'HCT' || family === 'LS') return `SN74${family}${chip.id.slice(2)}`;
 	if (family === 'HC' && /^4/.test(chip.id)) return `CD74HC${chip.id}`;

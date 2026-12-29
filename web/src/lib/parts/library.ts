@@ -1,6 +1,7 @@
-import { BLOCK_PREFIX, CATALOG, chipDefinition, entryKey, keyParts, partChoice, SUBCIRCUIT_PREFIX, type Group } from '$lib/schematic/model';
-import { CHIP_ROLES, CHIPS } from '$lib/schematic/chips';
-import { MORE_BOARDS } from '$lib/schematic/every-board';
+import { BLOCK_PREFIX, CATALOG, CHIP_PREFIX, chipOf, entryKey, keyParts, partChoice, SUBCIRCUIT_PREFIX, type Group } from '$lib/schematic/model';
+import { CHIP_ROLES, chipById, chipName, type ChipListing } from '$lib/schematic/chip-kinds';
+import { BOARD_LIST, CHIP_LIST } from '$lib/schematic/chip-list';
+import { EDITOR_BOARDS } from '$lib/schematic/editor-parts';
 import { tr } from '$lib/i18n';
 import { search, squash } from '$lib/search';
 import { PART_INFO } from './info';
@@ -59,7 +60,8 @@ export const partName = (part: { kind: string; label: string }): string =>
  */
 const OFF_SHELF = new Set(['port']);
 
-const EVERY_CHIP = [...CHIPS, ...MORE_BOARDS];
+// The list of the chips and not their tables: see `board-loader.ts`.
+const EVERY_CHIP: readonly ChipListing[] = [...CHIP_LIST, ...EDITOR_BOARDS, ...BOARD_LIST];
 
 export const BUILT_IN: readonly PartEntry[] = [
 	...CATALOG.filter((def) => !OFF_SHELF.has(def.kind)).map((def) => ({
@@ -77,11 +79,10 @@ export const BUILT_IN: readonly PartEntry[] = [
 	})),
 	// Filed by job, in the order the roles are listed, and by number within one.
 	...CHIP_ROLES.flatMap((role) => EVERY_CHIP.filter((chip) => chip.role === role.id)).map((chip) => {
-		const def = chipDefinition(chip);
 		const role = CHIP_ROLES.find((r) => r.id === chip.role)!;
 		return {
-			kind: def.kind,
-			label: def.label,
+			kind: CHIP_PREFIX + chip.id,
+			label: chipName(chip),
 			section: 'ic' as const,
 			description: chip.description,
 			// The bare number is how these are spoken of, and the family is how they
@@ -98,7 +99,10 @@ export const BUILT_IN: readonly PartEntry[] = [
 				'chip',
 				'dip'
 			],
-			caveat: chip.caveat,
+			// In the table, so there is none to say until that has come.
+			get caveat() {
+				return chipById(chip.id)?.caveat;
+			},
 			shelf: role.label
 		};
 	})
@@ -108,6 +112,8 @@ const numbered = new WeakMap<PartEntry, PartEntry[]>();
 
 /** The parts of a kind that are bought by a number, each as a thing to place. */
 function numbersOf(entry: PartEntry): PartEntry[] {
+	// A chip whose table has not come has none to say yet: asked again once it has.
+	if (entry.kind.startsWith(CHIP_PREFIX) && !chipOf(entry.kind)) return [];
 	let parts = numbered.get(entry);
 	if (!parts) {
 		parts = (partChoice(entry.kind)?.choices ?? []).flatMap(({ value, number, aliases = [] }) =>

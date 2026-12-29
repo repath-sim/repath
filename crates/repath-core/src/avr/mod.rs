@@ -63,6 +63,7 @@ mod atmega2560;
 mod attiny85;
 mod baud;
 mod chip;
+mod clock;
 mod cpu;
 mod debug;
 mod eeprom;
@@ -86,6 +87,7 @@ use crate::i2c::{Bus, Ssd1306};
 use adc::AnalogLevels;
 use chip::{Atmega328p, Atmega2560, Attiny85, Bits, Chip};
 pub use chip::{Model, Pin};
+use clock::Clock;
 use debug::Traps;
 pub use debug::{Check, Compare, Operand, Snapshot, Step, Watchpoint};
 pub use machine::{Fault, Peripheral};
@@ -541,17 +543,19 @@ impl<C: Chip> Device<C> {
         }
     }
 
-    /// The cycle an instant falls in. A wake-up meant for cycle n arrives as
-    /// n / f give or take a rounding error, so an instant within a hair of a
-    /// boundary counts as on it.
+    /// Cycles against time as far as the program has got. A run ahead that
+    /// divided the clock ends there, so its clock agrees with the committed
+    /// one up to that cycle and is the right one past it.
+    fn clock(&self) -> Clock {
+        self.speculation.as_ref().map_or(self.committed.clock, |s| s.machine.clock)
+    }
+
     fn cycle_at(&self, t: f64) -> u64 {
-        let x = t * self.frequency;
-        let slack = (x.abs() * 1e-12).max(1e-6);
-        (x + slack).floor().max(0.0) as u64
+        self.clock().cycle_at(t)
     }
 
     fn time_of(&self, cycle: u64) -> f64 {
-        cycle as f64 / self.frequency
+        self.clock().time_of(cycle)
     }
 
     fn sample(&self, ctx: &EvalCtx) -> (PinLevels<C::Pins>, bool) {
@@ -609,9 +613,9 @@ impl<C: Chip> Device<C> {
     /// Take over what the committed machine sent, what it used that is not
     /// simulated, and whether it faulted.
     fn absorb(&mut self) {
-        let f = self.frequency;
+        let clock = self.committed.clock;
         self.serial.extend(self.committed.serial.drain(..).map(|(cycle, port, byte)| SerialByte {
-            time: cycle as f64 / f,
+            time: clock.time_of(cycle),
             port,
             byte,
         }));
@@ -624,7 +628,7 @@ impl<C: Chip> Device<C> {
         }
         for (cycle, peripheral) in self.committed.notices.drain(..) {
             if !self.notices.iter().any(|n| n.peripheral == peripheral) {
-                self.notices.push(Notice { time: cycle as f64 / f, peripheral });
+                self.notices.push(Notice { time: clock.time_of(cycle), peripheral });
             }
         }
         if self.fault.is_none() {
@@ -701,7 +705,7 @@ impl<C: Chip> Device<C> {
 
     /// Run a copy ahead from the committed machine and schedule waking at
     /// where it stopped — or adopt it at once if that is already now.
-    fn speculate(&mut self, ctx: &mut EvalCtx, now: u64) {
+    fn speculate(&mut self, ctx: &mut EvalCtx, mut now: u64) {
         loop {
             let mut machine = self.committed.clone();
             machine.begin_speculation();
@@ -725,6 +729,8 @@ impl<C: Chip> Device<C> {
                 if self.stopped.is_some() {
                     return;
                 }
+                // What was adopted may have divided the clock.
+                now = self.cycle_at(ctx.now);
                 continue;
             }
             self.wake_at(ctx, speculation.stop);
@@ -868,7 +874,7 @@ impl<C: Chip> Device<C> {
         let (pc, sp, sreg) = machine.registers();
         let stopped = self.stopped.is_some();
         Snapshot {
-            time: self.time_of(machine.cycle),
+            time: machine.clock.time_of(machine.cycle),
             pc,
             sp,
             sreg,
@@ -1110,6 +1116,11 @@ impl Mcu {
         on!(&self.0, d => d.speculation.is_none() && d.stopped.is_none())
     }
 
+    /// When the CPU faulted.
+    pub fn fault_time(&self) -> Option<f64> {
+        on!(&self.0, d => d.fault.map(|fault| d.committed.clock.time_of(fault.cycle)))
+    }
+
     /// The instant everything this chip reports is up to.
     pub fn committed_time(&self) -> f64 {
         on!(&self.0, d => d.time_of(d.committed.cycle))
@@ -1158,8 +1169,10 @@ impl Mcu {
     /// The baud rate the receiver of USART `port` is set to, as of the last
     /// instant the device was brought up to, or `None` while it is off.
     pub fn listening(&self, port: usize) -> Option<f64> {
-        let cycles = on!(&self.0, d => d.committed.receive_bit_cycles(port))?;
-        Some(self.frequency() / cycles as f64)
+        on!(&self.0, d => {
+            let cycles = d.committed.receive_bit_cycles(port)?;
+            Some(d.committed.clock.hz() / cycles as f64)
+        })
     }
 
     /// Stop before each of these instructions, given by word address.
@@ -1702,6 +1715,72 @@ mod tests {
         assert_eq!(edges(&log, pb5), vec![(2, Logic::Low), (4, Logic::High)]);
         let fault = bench.mcu_state().fault().expect("the CPU should have stopped");
         assert_eq!((fault.pc, fault.cycle), (2, 4));
+    }
+
+    /// The edge comes while the program is busy with the counter, long before it
+    /// first looks at what was captured: the count is the edge's all the same.
+    #[test]
+    fn a_capture_is_of_the_edge_s_cycle_however_late_it_is_read() {
+        // The falling edge, which nothing has to ask for.
+        let mut program = vec![ldi(16, 0x01)]; // clk/1
+        program.extend(sts(0x81, 16)); // TCCR1B
+        // The loop reads TCNT1L, which counts the timer up to where the run is.
+        program.extend([ldi(24, 0x00), ldi(25, 0x20)]);
+        program.extend(lds(18, 0x84));
+        program.extend([sbiw(24, 1), brne(-4)]);
+        for (register, to) in [(0x86, 0x0100), (0x87, 0x0101)] {
+            program.extend(lds(17, register)); // ICR1L, then ICR1H
+            program.extend(sts(to, 17));
+        }
+        program.push(idle());
+        let captured = |edge: u64| {
+            let mut bench = Bench::new();
+            let pb0 = bench.net("pb0");
+            let source = LogicSource::new("SW", pb0, Logic::High).operated_at([edge as f64 / F]);
+            bench.domain.add_device(Box::new(source));
+            let pb0_nets = PinNets { input: Some(pb0), ..Default::default() };
+            bench.mcu(&program, &[("PB0", pb0_nets)], None);
+            bench.run(200_000);
+            let Which::Atmega328p(device) = &bench.mcu_state().0 else { unreachable!() };
+            let data = &device.committed.data;
+            u64::from(data[0x100]) | u64::from(data[0x101]) << 8
+        };
+        let first = captured(1_600);
+        assert!((1_600..=1_603).contains(&first), "{first}");
+        assert_eq!(captured(21_600) - first, 20_000);
+    }
+
+    /// CLKPR dividing by eight: the pin, the byte sent and the rate listened at
+    /// all slow down, with inputs changing under the run all along.
+    #[test]
+    fn a_divided_clock_slows_everything_that_counts_cycles() {
+        let mut program = vec![sbi(0x04, 5), ldi(16, 0x80), ldi(17, 3)];
+        program.extend(sts(0x61, 16)); // CLKPR
+        program.extend(sts(0x61, 17));
+        program.push(ldi(18, 0x18)); // RXEN0 | TXEN0
+        program.extend(sts(0xC1, 18));
+        program.push(ldi(19, 0x41));
+        program.extend(sts(0xC6, 19)); // UDR0, at UBRR0 = 0: 16 cycles a bit
+        program.extend([sbi(0x03, 5), rjmp(-2)]);
+        let mut bench = Bench::new();
+        let pd2 = bench.net("pd2");
+        let pb5 = bench.net("pb5");
+        let flips: Vec<f64> = (1..40).map(|i| f64::from(i) * 2.37e-6).collect();
+        bench
+            .domain
+            .add_device(Box::new(LogicSource::new("SW", pd2, Logic::Low).operated_at(flips)));
+        let pd2_nets = PinNets { input: Some(pd2), ..Default::default() };
+        bench.mcu(&program, &[("PB5", output(pb5)), ("PD2", pd2_nets)], None);
+        let log = bench.run(4_000);
+        let toggles: Vec<u64> = edges(&log, pb5).iter().skip(1).map(|e| e.0).collect();
+        assert!(toggles.len() > 100, "{toggles:?}");
+        // `sbi` and `rjmp`, four cycles of 2 MHz.
+        assert!(toggles.windows(2).all(|w| w[1] - w[0] == 32), "{toggles:?}");
+        let mcu = bench.mcu_state();
+        // Ten bits of 16 cycles, each cycle eight of the source's.
+        let sent = mcu.serial()[0].time * F;
+        assert!((1_280.0..1_500.0).contains(&sent), "{sent}");
+        assert_eq!(mcu.listening(0), Some(125_000.0));
     }
 
     #[test]

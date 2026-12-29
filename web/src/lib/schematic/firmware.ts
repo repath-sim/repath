@@ -113,3 +113,17 @@ export function intelHex(words: readonly number[]): string {
 	}
 	return text + ':00000001FF\n';
 }
+
+/** The flash on a Pico's board. */
+export const PICO_FLASH_SIZE = 2 * 1024 * 1024;
+
+/** What the program a Pico holds is: its bytes of flash, or why it cannot be loaded. */
+export function readPicoProgram(text: string): FirmwareSummary {
+	let bytes: number;
+	try {
+		bytes = atob(text.trim()).length;
+	} catch {
+		return { bytes: 0, problem: later('it is not a program from a UF2 file') };
+	}
+	return { bytes, problem: bytes > PICO_FLASH_SIZE ? later('the program does not fit in the 2 MB of flash') : null };
+}

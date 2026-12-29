@@ -42,7 +42,7 @@ export interface PartSite {
 	ground?: (x: number, z: number) => number;
 	/** Where jumpers are plugged in: a bare leg that passes over one is pushed to its side. */
 	plugs?: readonly Point[];
-	/** How far a case on three legs is leaned from its place over them. */
+	/** How far a case that stands on its legs is leaned from its place over them. */
 	lean?: Point;
 	/** How a probe's flag stands. */
 	plate?: Plate;
@@ -389,13 +389,16 @@ function ledFrame(centre: Vec3, base: number, way: { x: number; z: number }): Pi
 	];
 }
 
-function led(instance: Instance, legs: readonly LegPoint[]): Piece[] {
+/** A place over the legs, and where a case that is leaned has it. */
+const leaned = ([x, y, z]: Vec3, lean: Point = { x: 0, y: 0 }): Vec3 => [x + lean.x, y, z + lean.y];
+
+function led(instance: Instance, legs: readonly LegPoint[], lean?: Point): Piece[] {
 	const [anode, cathode] = legs;
 	const way = along(anode.at, cathode.at);
 	const plugged = legs.filter((l) => l.plugged);
 	const stands = Math.max(...(plugged.length > 0 ? plugged : legs).map((l) => l.at[1]));
 	const base = stands + LED.clear;
-	const centre = mid(anode.at, cathode.at);
+	const centre = leaned(mid(anode.at, cathode.at), lean);
 	// Straight up out of its hole, then over to where it goes into the flange.
 	const post = (end: Vec3, side: number, capped: boolean): Piece => {
 		const [x, z] = [centre[0] + side * way.x * LED.legs, centre[2] + side * way.z * LED.legs];
@@ -410,14 +413,14 @@ function led(instance: Instance, legs: readonly LegPoint[]): Piece[] {
 }
 
 /** Four legs, of which the common one is the longest: each up out of its hole, then in to where it goes into the flange. */
-function rgbLed(legs: readonly LegPoint[]): Piece[] {
+function rgbLed(legs: readonly LegPoint[], lean?: Point): Piece[] {
 	const [first, last] = [legs[0].at, legs[legs.length - 1].at];
 	// Flat by its red leg.
 	const way = along(last, first);
 	const plugged = legs.filter((l) => l.plugged);
 	const stands = Math.max(...(plugged.length > 0 ? plugged : legs).map((l) => l.at[1]));
 	const base = stands + LED.clear;
-	const centre = mid(first, last);
+	const centre = leaned(mid(first, last), lean);
 	const posts = legs.map(({ at: [x, y, z], plugged }, i) => {
 		const into = (from: number, to: number) => to + (from - to) * 0.4;
 		const end: Vec3 = plugged ? [x, y, z] : [x, Math.min(y + LED.shorter * RGB_SHORT[i], base - LED.shorter), z];
@@ -791,13 +794,12 @@ function battery(instance: Instance, legs: readonly LegPoint[], site: PartSite):
 const MARK = { width: 3.9 * MM, height: 3.9 * MM * MARK_ASPECT };
 
 /** A small transistor's case. Seen from its flat side, its legs are 1, 2 and 3 from the left. */
-function to92(legs: readonly LegPoint[], marks: readonly string[], lean: Point = { x: 0, y: 0 }): Piece[] {
+function to92(legs: readonly LegPoint[], marks: readonly string[], lean?: Point): Piece[] {
 	const [first, last] = [legs[0].at, legs[legs.length - 1].at];
 	const way = along(first, last);
 	const stands = Math.max(...legs.map((l) => l.at[1]));
 	const base = stands + TO92.clear;
-	const middle = mid(first, last);
-	const centre: Vec3 = [middle[0] + lean.x, middle[1], middle[2] + lean.y];
+	const centre = leaned(mid(first, last), lean);
 	const { radius, height } = TO92;
 	// The flat face looks this way.
 	const face = { x: -way.z, z: way.x };
@@ -856,10 +858,11 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'diode':
 			return diode(instance, legs);
 		case 'led':
+		case 'bicolour':
 		case 'phototransistor':
-			return led(instance, legs);
+			return led(instance, legs, site.lean);
 		case 'rgbled':
-			return rgbLed(legs);
+			return rgbLed(legs, site.lean);
 		case 'capacitor':
 			return capacitor(instance, legs);
 		case 'pushbutton':

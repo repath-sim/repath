@@ -28,8 +28,7 @@
 	import { Button, Select, TextArea, TextInput } from '$lib/ui';
 	import { isUnsimulated, mcuFacts, mcuModel, mcuPin, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 	import type { Model } from '$lib/debugger/chips';
-	import { readFirmware } from '$lib/schematic/firmware';
-	import { readPicoProgram, readUf2, toBase64 } from '$lib/schematic/uf2';
+	import { readFirmware, readPicoProgram } from '$lib/schematic/firmware';
 	import { chipOf, type Instance } from '$lib/schematic/model';
 	import {
 		BAUD_RATES,
@@ -108,6 +107,7 @@
 				app.setParam(id, 'firmware', await file.text());
 				return;
 			}
+			const { readUf2, toBase64 } = await import('$lib/schematic/uf2');
 			const read = readUf2(new Uint8Array(await file.arrayBuffer()));
 			if (read.problem !== undefined) {
 				unreadable = t('{file} could not be read: {reason}', { file: file.name, reason: tr(read.problem) });

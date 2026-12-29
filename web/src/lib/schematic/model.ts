@@ -9,7 +9,7 @@
 
 import { t, tr } from '../i18n';
 import { parseWritten } from '../units';
-import { BARS, DIGITS, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
+import { BARS, DIGITS, INFRARED_LED, INFRARED_RATED, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
 import {
 	addChip,
 	analogTerminals,
@@ -83,7 +83,10 @@ import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_
 import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { LEDMATRIX_KIND, LEDMATRIX_RATED } from './led-matrix';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
+import { ELECTROLYTIC_KIND } from './electrolytic';
+import { BRIDGE_KIND, FLAT_BRIDGE } from './bridge';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -779,6 +782,7 @@ export interface NumberedTransistor {
 const EBC = ['emitter', 'base', 'collector'] as const;
 const CBE = ['collector', 'base', 'emitter'] as const;
 const GDS = ['gate', 'drain', 'source'] as const;
+const BCE = ['base', 'collector', 'emitter'] as const;
 
 /**
  * The numbers each kind of transistor can be given, a line each. A field a line
@@ -804,6 +808,14 @@ export const TRANSISTORS: Readonly<Record<string, Readonly<Record<string, Number
 		BC557: { legs: CBE, aliases: ['BC557B'], figures: { bf: 290, is: 6e-14, cjc: 7e-12, tf: 570e-12 } },
 		// MCC S8550: hFE 200 and VBE 0.67 V at 10 mA, fT 150 MHz.
 		S8550: { legs: EBC, aliases: ['SS8550'], figures: { bf: 200, is: 5e-14, tf: 1.06e-9 } }
+	},
+	// Each is one model whatever its number, which only says the volts it stands.
+	darlington: {
+		TIP120: { legs: BCE, tab: true, figures: {} },
+		TIP122: { legs: BCE, tab: true, figures: {} }
+	},
+	darlingtonp: {
+		TIP127: { legs: BCE, tab: true, figures: {} }
 	},
 	nmos: {
 		// Vishay IRF520, fitted to its typical curves at 25 °C. Ciss 360 pF, Crss 34 pF.
@@ -833,6 +845,12 @@ export function transistorPreset(kind: string, number: string): Record<string, n
 	const params = definitionOf(kind).params;
 	return Object.fromEntries([...keys].map((key) => [key, own[key] ?? Number(params.find((p) => p.key === key)!.default)]));
 }
+
+/** The number of a darlington, which has no generic one. */
+const darlingtonNumber = (kind: string): ParamDef => {
+	const choices = Object.keys(TRANSISTORS[kind]).map((value) => ({ value, label: value, number: value }));
+	return { key: 'part', label: 'Part', unit: '', default: choices[0].value, choices };
+};
 
 /** The number of a transistor, the first of its fields. A part with none is `generic`. */
 const numbered = (kind: string, generic: { value: 'generic'; label: string }): ParamDef => ({
@@ -1442,6 +1460,37 @@ export const CATALOG: ComponentDef[] = [
 		]
 	},
 	{
+		/** See `electrolytic.ts`. */
+		kind: ELECTROLYTIC_KIND,
+		box: { x: -30, y: -16, w: 60, h: 32 },
+		label: 'Electrolytic capacitor',
+		group: 'passive',
+		prefix: 'C',
+		pins: [analog('plus', -30, 0), analog('minus', 30, 0)],
+		params: [
+			{ key: 'capacitance', label: 'Capacitance', unit: 'F', default: 100e-6, min: 0, nonZero: true },
+			{
+				key: 'rated_voltage',
+				label: 'Rated voltage',
+				unit: 'V',
+				default: 16,
+				min: 1,
+				plain: true,
+				description: 'The value on the case. It fails reversed, or above 1.15 times this voltage.'
+			},
+			{
+				key: 'initial_voltage',
+				label: 'Initial voltage',
+				unit: 'V',
+				default: 0,
+				description:
+					'Voltage from plus to minus when the run starts, as though it were already charged. Zero leaves the start to the operating point.'
+			},
+			tolerance(20),
+			MATCHED
+		]
+	},
+	{
 		kind: 'inductor',
 		box: { x: -30, y: -8, w: 60, h: 16 },
 		label: 'Inductor',
@@ -2030,6 +2079,246 @@ export const CATALOG: ComponentDef[] = [
 		],
 		params: []
 	},
+	// The boards with an LM393: see `comparator-sensors.ts`.
+	{
+		kind: 'gassensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Gas sensor (MQ-2)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'gas',
+				label: 'Gas',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'watersensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Water level sensor',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('S', 40, -20)],
+		params: [
+			{
+				key: 'wetness',
+				label: 'Water level',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			}
+		]
+	},
+	{
+		kind: 'touchsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Touch sensor (TTP223)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('IO', 40, -20)],
+		params: [
+			{
+				key: 'touched',
+				label: 'Touch',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			}
+		]
+	},
+	{
+		kind: 'soilsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Soil moisture sensor',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'wetness',
+				label: 'Wetness',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'rainsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Rain sensor',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'wetness',
+				label: 'Wetness',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'flamesensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Flame sensor (KY-026)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'flame',
+				label: 'Flame',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'soundsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Sound sensor (KY-037)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'sound',
+				label: 'Sound',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'hallsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Hall sensor (KY-024)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'field',
+				label: 'Magnetic field',
+				unit: '',
+				default: 0,
+				min: -1,
+				max: 1,
+				description: 'Positive is a south pole in front of it.',
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.67, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'reedsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Reed switch module (KY-025)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'magnet',
+				label: 'Magnet',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'linesensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Line sensor (TCRT5000)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'reflection',
+				label: 'Reflection',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'obstaclesensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Obstacle sensor (FC-51)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('OUT', 40, -20)],
+		params: [
+			{
+				key: 'nearness',
+				label: 'Nearness',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'vibrationsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Vibration sensor (SW-420)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20)],
+		params: [
+			{
+				key: 'shaking',
+				label: 'Shaking',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
 	{
 		/** Four or eight switches in one package: see `dip-switch.ts`. */
 		kind: DIP_KIND,
@@ -2534,6 +2823,47 @@ export const CATALOG: ComponentDef[] = [
 		]
 	},
 	{
+		/** Two LEDs in one lens, back to back: red from `a` to `b`, green the other way. */
+		kind: 'bicolour',
+		box: { x: -30, y: -24, w: 60, h: 48 },
+		label: 'Two-colour LED',
+		group: 'semiconductor',
+		prefix: 'D',
+		pins: [analog('a', -30, 0), analog('b', 30, 0)],
+		params: [
+			{
+				key: 'imax',
+				label: 'Rated current',
+				unit: 'A',
+				default: RATED,
+				min: 0,
+				nonZero: true,
+				description: 'Above this, it burns out.'
+			}
+		]
+	},
+	{
+		/** See `bridge.ts`. */
+		kind: BRIDGE_KIND,
+		box: { x: -40, y: -40, w: 80, h: 80 },
+		label: 'Bridge rectifier',
+		group: 'semiconductor',
+		prefix: 'BR',
+		pins: [analog('ac1', -40, 0), analog('ac2', 40, 0), analog('plus', 0, -40), analog('minus', 0, 40)],
+		params: [
+			{
+				key: 'part',
+				label: 'Part',
+				unit: '',
+				default: 'W04M',
+				choices: [
+					{ value: 'W04M', label: 'W04M (round, 1.5 A)', number: 'W04M' },
+					{ value: FLAT_BRIDGE, label: 'KBP206 (flat, 2 A)', number: FLAT_BRIDGE }
+				]
+			}
+		]
+	},
+	{
 		kind: 'diode',
 		box: { x: -30, y: -11, w: 60, h: 22 },
 		label: 'Diode',
@@ -2645,7 +2975,10 @@ export const CATALOG: ComponentDef[] = [
 				label: 'Colour',
 				unit: '',
 				default: LED_COLOURS[0].value,
-				choices: LED_COLOURS.map(({ value, label }) => ({ value, label })),
+				choices: [
+					...LED_COLOURS.map(({ value, label }) => ({ value, label })),
+					{ value: INFRARED_LED.value, label: INFRARED_LED.label, number: 'TSAL6200', aliases: ['TSAL6100', 'TSAL6400'] }
+				],
 				description: 'Also sets the forward voltage.'
 			},
 			{
@@ -2861,6 +3194,19 @@ export const CATALOG: ComponentDef[] = [
 				description: 'Per bar.'
 			}
 		]
+	},
+	{
+		/** Sixty-four LEDs on their rows and columns: see `led-matrix.ts`. */
+		kind: LEDMATRIX_KIND,
+		box: { x: -90, y: -90, w: 180, h: 180 },
+		label: '8×8 LED matrix (1088AS)',
+		group: 'modules',
+		prefix: 'DS',
+		pins: [
+			...Array.from({ length: 8 }, (_, i) => analog(`R${i + 1}`, -90, -70 + 20 * i)),
+			...Array.from({ length: 8 }, (_, i) => analog(`C${i + 1}`, -70 + 20 * i, -90))
+		],
+		params: [{ key: 'imax', label: 'Rated current', unit: 'A', default: LEDMATRIX_RATED, min: 0, nonZero: true, description: 'Per LED.' }]
 	},
 	// The character LCDs of nearly every Arduino tutorial, 16×2 and 20×4. A
 	// module rather than a chip: the HD44780 controller and, on a backpack, the
@@ -3451,6 +3797,24 @@ export const CATALOG: ComponentDef[] = [
 		]
 	},
 	{
+		kind: 'darlington',
+		box: { x: -30, y: -30, w: 42, h: 60 },
+		label: 'Darlington NPN',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('base', -30, 0), analog('collector', 10, -30), analog('emitter', 10, 30)],
+		params: [darlingtonNumber('darlington')]
+	},
+	{
+		kind: 'darlingtonp',
+		box: { x: -30, y: -30, w: 42, h: 60 },
+		label: 'Darlington PNP',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('base', -30, 0), analog('collector', 10, 30), analog('emitter', 10, -30)],
+		params: [darlingtonNumber('darlingtonp')]
+	},
+	{
 		/**
 		 * A three-terminal linear regulator: the 78xx and 79xx families, the
 		 * LM317, the AMS1117 and the 78L05.
@@ -3999,9 +4363,9 @@ const BY_KIND = new Map(
 );
 
 /**
- * Add a chip to the catalog. The chips are not in every page: the editor
- * registers them all at once (`every-board.ts`), an embed only for a circuit
- * that has one (`board-loader.ts`).
+ * Add a chip to the catalog. The chips are not in the first load: the table is
+ * registered at once when it comes (`board-loader.ts`), and the command line
+ * has it from the start (`every-board.ts`).
  */
 export function registerChip(chip: ChipDef): void {
 	addChip(chip);
@@ -4400,8 +4764,10 @@ export const partChoice = (kind: string): ParamDef | undefined =>
 	BY_KIND.get(kind)?.params.find((param) => param.choices?.some((choice) => choice.number));
 
 /** What a choice fills in besides itself, as picking a 1N5819 does. */
-export function presetOf(kind: string, params: Readonly<Record<string, number | string>>): Record<string, number> {
+export function presetOf(kind: string, params: Readonly<Record<string, number | string>>, was?: number | string): Record<string, number> {
 	if (kind === 'diode') return DIODE_PRESETS[String(params.model)] ?? {};
+	// An infrared one takes over three times an indicator's current; leaving it gives that back.
+	if (kind === 'led') return params.colour === INFRARED_LED.value ? { imax: INFRARED_RATED } : (was === undefined || was === INFRARED_LED.value) && Number(params.imax) === INFRARED_RATED ? { imax: RATED } : {};
 	if (kind === 'regulator') return REGULATOR_PRESETS[String(params.part)] ?? {};
 	if (Object.hasOwn(TRANSISTORS, kind)) return transistorPreset(kind, String(params.part));
 	return {};

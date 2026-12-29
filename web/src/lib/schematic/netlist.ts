@@ -53,26 +53,11 @@ import { ENCODER_KIND, HAND_KINDS, handComponents, JOYSTICK_KIND, KEYPAD_KIND, M
 import { MOTOR_KIND, motorComponents } from './motor';
 import {
 	PIXEL_HIGH,
-	PIXEL_LEGS,
 	PIXEL_LOW,
-	PIXEL_QUIESCENT,
-	PIXEL_SUPPLY,
-	PIXELS_KIND,
-	pixelCount,
-	pixelsDevice
+	PIXELS_KIND
 } from './ws2812';
 import {
-	DHT_HIGH,
-	DHT_KIND,
-	DHT_LEGS,
-	DHT_LOW,
-	DHT_OWN_PULL_UP,
-	DHT_PULL_UP,
-	dhtModel,
-	DHT_SUPPLY,
-	DHT_SUPPLY_SLACK,
-	DHT_VOLTS_PER_UNIT,
-	dhtDevice
+	DHT_KIND
 } from './dht22';
 import {
 	DS18B20_KIND,
@@ -80,21 +65,19 @@ import {
 	dsSerial
 } from './ds18b20';
 import { DIP_KIND } from './dip-switch';
+import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
+import { ELECTROLYTIC_KIND, FAULT_CURRENT, FAULT_HEATING, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
+import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
+import { LEDMATRIX_KIND } from './led-matrix';
 import type { Readout } from './readout';
 import { CODE } from './board-loader';
 import {
-	OLED_ASLEEP,
-	OLED_KIND,
-	OLED_LEGS,
-	OLED_PULL_UP,
-	OLED_SUPPLY,
-	OLED_SUPPLY_SLACK,
-	oledAddress,
-	oledDevice
+	OLED_KIND
 } from './oled';
-import { ULTRASONIC_KIND, ULTRASONIC_SUPPLY_CURRENT, ultrasonicDeviceName, VOLTS_PER_CM } from './ultrasonic';
+import { ULTRASONIC_KIND } from './ultrasonic';
 import {
 	analogTerminals,
 	mcuBlock,
@@ -114,7 +97,7 @@ import { pinLabel } from './nets';
 import { parseContents } from './memory';
 import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
 import type { FamilyPlan } from './chip-levels';
-import { definitionFor, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
+import { definitionFor, DIODE_PRESETS, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
 import {
 	buildConnectivity,
 	floatingLogicInputs,
@@ -230,7 +213,7 @@ export function num(instance: Instance, key: string, fallback = 0): number {
 	return Number.isFinite(value) ? value : fallback;
 }
 
-function str(instance: Instance, key: string, fallback = ''): string {
+export function str(instance: Instance, key: string, fallback = ''): string {
 	const raw = instance.params[key];
 	return raw === undefined ? fallback : String(raw);
 }
@@ -377,6 +360,7 @@ function matchedSet(instance: Instance): string | null {
 const TOLERANCED = {
 	resistor: ['resistance', 1000],
 	capacitor: ['capacitance', 1e-6],
+	electrolytic: ['capacitance', 100e-6],
 	inductor: ['inductance', 1e-3],
 	potentiometer: ['resistance', 10e3]
 } as const;
@@ -458,7 +442,7 @@ function openLeg(connectivity: Connectivity, instance: Instance, pin: string): b
 		seen.add(net.index);
 		return net.pins.some(({ instance: other, pin: leg }) => {
 			if (other.id === instance.id || ['probe', 'label', 'port'].includes(other.kind)) return false;
-			if (other.kind !== 'capacitor') return true;
+			if (other.kind !== 'capacitor' && other.kind !== ELECTROLYTIC_KIND) return true;
 			return definitionFor(other).pins.some(
 				(next) => next.name !== leg.name && reaches(pinKey(other.id, next.name))
 			);
@@ -633,6 +617,7 @@ function dcGraph(schematic: Schematic, connectivity: Connectivity) {
  */
 const NO_DC_PATH = new Set([
 	'capacitor',
+	ELECTROLYTIC_KIND,
 	'varcap',
 	'crystal',
 	'isource',
@@ -654,6 +639,10 @@ const NO_DC_PATH = new Set([
 	OLED_KIND,
 	...HAND_KINDS,
 	DIP_KIND,
+	// The sensor boards are a load across their supply too.
+	...Object.keys(COMPARATOR_SENSORS),
+	WATER_KIND,
+	TOUCH_KIND,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
@@ -754,6 +743,9 @@ export const onlyPoint = (name: string, net: string) =>
 
 const NONE_HEARD: ReadonlySet<string> = new Set();
 
+/** The gain of the phototransistor in an optocoupler. */
+const COUPLER_BETA = 200;
+
 /**
  * The two contacts of a relay, moved by the voltage across `coil`, which is the
  * coil's current. The one that rests closed reads it negated.
@@ -794,6 +786,10 @@ export interface Netlisting {
 	analogOf: (instance: Instance, pin: string) => string;
 	/** The digital net a leg is on. */
 	digitalOf: (instance: Instance, pin: string) => string;
+	/** The same, or null where the leg is on no digital net. */
+	logicNet: (instance: Instance, pin: string) => string | null;
+	/** Says why a display is on no I²C bus, if it is on none. */
+	warnOffBus: (instance: Instance) => void;
 	/** The voltage a net is held at with nothing running, where that is known. */
 	restingVolts: (net: number | undefined) => number | undefined;
 	/** What the package draws from its supply legs, and by what. */
@@ -957,6 +953,14 @@ function compileFresh(
 			if (instance.kind === 'bargraph') {
 				const other = `${pin.name[0] === 'a' ? 'k' : 'a'}${pin.name.slice(1)}`;
 				if (lone(connectivity, instance, other)) continue;
+			}
+			// Or the output of a sensor's board that the circuit does not read.
+			if ((pin.name === 'AO' || pin.name === 'DO' || pin.name === 'OUT') && comparatorSensor(instance.kind)) continue;
+			if ((instance.kind === WATER_KIND && pin.name === 'S') || (instance.kind === TOUCH_KIND && pin.name === 'IO')) continue;
+			// Or a row or a column of a matrix that nothing drives: a dark line of it.
+			if (instance.kind === LEDMATRIX_KIND) {
+				const wired = (first: string) => Array.from({ length: 8 }, (_, i) => `${first}${i + 1}`).some((other) => !lone(connectivity, instance, other));
+				if (wired('R') && wired('C')) continue;
 			}
 			// Or a channel of a supply with neither of its terminals wired.
 			if (instance.kind === SUPPLY_KIND) {
@@ -1388,6 +1392,27 @@ function compileFresh(
 						}
 					});
 					break;
+				case 'coupler': {
+					// The LED's current, read by a source of 0 V in its cathode, drives the base.
+					const inside = `${instance.id}_an_${part}`;
+					const collector = node(block.collector);
+					const base = node(block.base);
+					components.push(
+						{ type: 'diode', name: part, anode: node(block.anode), cathode: inside, model: ledModelAt(block.vf, block.rated) },
+						{ type: 'voltage_source', name: `${part}:sense`, plus: inside, minus: node(block.cathode), waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
+						{ type: 'cccs', name: `${part}:light`, plus: collector, minus: base, control: `${part}:sense`, gain: block.ratio / COUPLER_BETA },
+						{
+							type: 'bjt',
+							name: `${part}:q`,
+							collector,
+							base,
+							emitter: node(block.emitter),
+							// The capacitances and transit time give a PC817's 4 µs rise into 100 Ω.
+							model: { polarity: 'npn', is: 6.73e-15, bf: COUPLER_BETA, br: 4, vaf: 100, cje: 2e-11, cjc: 2e-11, tf: 7e-9, temp: 300.15 }
+						}
+					);
+					break;
+				}
 				case 'opamp': {
 					const swing = block.spec.swing;
 					const [bottom, top] = Array.isArray(swing)
@@ -2012,6 +2037,33 @@ function compileFresh(
 				});
 				break;
 			}
+			case ELECTROLYTIC_KIND: {
+				const initial = num(instance, 'initial_voltage', 0);
+				const rated = Math.max(num(instance, 'rated_voltage', 16), 1);
+				const [plus, minus, surge] = [analogOf(instance, 'plus'), analogOf(instance, 'minus'), `${name}.surge`];
+				components.push(
+					{
+						type: 'capacitor',
+						name,
+						a: plus,
+						b: minus,
+						capacitance: drawn(instance, 'capacitance', num(instance, 'capacitance', 100e-6), seed),
+						...(initial !== 0 ? { initial_voltage: initial } : {})
+					},
+					{ type: 'diode', name: `${name}:reverse`, anode: minus, cathode: plus, model: { ...ledModelAt(REVERSE_VOLTS, FAULT_CURRENT), heating_time: FAULT_HEATING } },
+					{ type: 'diode', name: `${name}:surge`, anode: plus, cathode: surge, model: { ...ledModelAt(SURGE_DROP, FAULT_CURRENT), heating_time: FAULT_HEATING } },
+					{
+						type: 'voltage_source',
+						name: `${name}:surge_level`,
+						plus: surge,
+						minus,
+						waveform: { type: 'dc', value: SURGE_RATIO * rated - SURGE_DROP },
+						ac_magnitude: 0,
+						ac_phase: 0
+					}
+				);
+				break;
+			}
 			case 'inductor': {
 				const initial = num(instance, 'initial_current', 0);
 				components.push({
@@ -2533,6 +2585,21 @@ function compileFresh(
 				}
 				break;
 			}
+			case BRIDGE_KIND: {
+				// What it gives at plus is read by a source of 0 V behind that leg.
+				const inner = `${name}__plus`;
+				const node = (pin: string) => (pin === 'plus' ? inner : analogOf(instance, pin));
+				for (const [element, anode, cathode] of BRIDGE_DIODES)
+					components.push({
+						type: 'diode',
+						name: `${name}:${element}`,
+						anode: node(anode),
+						cathode: node(cathode),
+						model: { ...DIODE_PRESETS.rectifier, bv: null, temp: 300.15 }
+					});
+				components.push({ type: 'voltage_source', name, plus: inner, minus: analogOf(instance, 'plus'), waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 });
+				break;
+			}
 			case 'diode':
 				components.push({
 					type: 'diode',
@@ -2561,6 +2628,19 @@ function compileFresh(
 					)
 				});
 				break;
+			// The part's own current is read by a source of 0 V, signed: the drawing
+			// colours it by which way it goes.
+			case 'bicolour': {
+				const middle = `${name}__mid`;
+				const b = analogOf(instance, 'b');
+				const rated = ledRating(instance);
+				components.push(
+					{ type: 'voltage_source', name, plus: analogOf(instance, 'a'), minus: middle, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
+					{ type: 'diode', name: `${name}:red`, anode: middle, cathode: b, model: ledDiodeModel('red', rated) },
+					{ type: 'diode', name: `${name}:green`, anode: b, cathode: middle, model: ledDiodeModel('green', rated) }
+				);
+				break;
+			}
 			case RGB_KIND: {
 				const common = analogOf(instance, 'common');
 				const anodeCommon = instance.params.polarity === 'anode';
@@ -2680,84 +2760,6 @@ function compileFresh(
 				closeSupply(instance, LCD_PARALLEL_LEGS, 'VDD', 'VSS', LCD_PARALLEL_SUPPLY_CURRENT, before, lcdDevice);
 				break;
 			}
-			// The engine's `i2c_oled`, on the microcontroller's bus as the LCD is. It
-			// answers with a supply inside its limits, which two nets tell it, and with
-			// lines that something holds high: here the pull-ups on the module. What it
-			// draws is under the part's own name, by how many dots are lit.
-			case OLED_KIND: {
-				const legNet = (leg: string) => connectivity.netOfPin.get(pinKey(instance.id, leg));
-				const [high, low] = [restingVolts(legNet('VCC')), restingVolts(legNet('GND'))];
-				const plus = analogOf(instance, 'VCC');
-				const pullUps = () => {
-					if (str(instance, 'pull_up', 'module') === 'none') return;
-					for (const line of ['SDA', 'SCL']) {
-						components.push({ type: 'resistor', name: `${name}:${line}`, a: plus, b: analogOf(instance, line), resistance: OLED_PULL_UP });
-					}
-				};
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(
-						later('{name} is not powered: {reason} The screen stays dark and it does not answer on the bus.', { name, reason: unpowered })
-					);
-					// With only GND off, the lines are still pulled up, and with VCC on ground they are pulled down.
-					if (high !== undefined) {
-						const [firstComponent, firstDevice] = [components.length, devices.length];
-						pullUps();
-						// What the pull-ups carry still comes in at the module's legs.
-						closeSupply(instance, OLED_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
-					}
-					break;
-				}
-				if (high !== undefined && low !== undefined) {
-					const volts = high - low;
-					if (volts < OLED_SUPPLY.least - OLED_SUPPLY_SLACK || volts > OLED_SUPPLY.most) {
-						warnings.push(
-							later('{name} has a {volts} V supply and needs {least} V to {most} V. It does not answer.', {
-								name,
-								volts: Number(volts.toPrecision(3)),
-								...OLED_SUPPLY
-							})
-						);
-					}
-				}
-				const [firstComponent, firstDevice] = [components.length, devices.length];
-				const minus = analogOf(instance, 'GND');
-				components.push({ type: 'supply_current', name, plus, minus, current: OLED_ASLEEP });
-				pullUps();
-				// Volts, and not shares of a supply: this is what is measured. They are to
-				// ground, so a module with its GND on another voltage has its supply copied there.
-				let measured = plus;
-				if (minus !== 'gnd') {
-					measured = `${name}__supply`;
-					components.push({ type: 'vcvs', name: `${name}:supply`, plus: measured, minus: 'gnd', control_plus: plus, control_minus: minus, gain: 1 });
-				}
-				const above = (limit: string, volts: number) => {
-					const net = `${limit}_${instance.id}`;
-					chipBridges.push({
-						direction: 'to_digital',
-						name: `${name}:${limit}`,
-						node: measured,
-						net,
-						delay: 0,
-						family: { ...logicFamily(family), v_ih: volts, v_il: volts - 0.05 }
-					});
-					return net;
-				};
-				devices.push({
-					type: 'i2c_oled',
-					name: oledDevice(name),
-					address: oledAddress(instance.params.address),
-					sda: logicNet(instance, 'SDA'),
-					scl: logicNet(instance, 'SCL'),
-					enough: above('enough', OLED_SUPPLY.least - OLED_SUPPLY_SLACK),
-					over: above('over', OLED_SUPPLY.most + 0.05),
-					draws: name
-				});
-				closeSupply(instance, OLED_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
-				warnOffBus(instance);
-				break;
-			}
 			// The engine's `max7219`: an ordinary device on its three nets, so
 			// whatever drives them — the SPI, or shiftOut() on any pins — reaches it.
 			case MATRIX_KIND: {
@@ -2785,131 +2787,6 @@ function compileFresh(
 					components.length,
 					matrixDevice
 				);
-				break;
-			}
-			// The engine's `ws2812` on DIN and DOUT, and what it draws from its supply
-			// under the part's own name: how much is for the colours it is sent.
-			case PIXELS_KIND: {
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(later('{name} is not powered: {reason} Its LEDs stay dark.', { name, reason: unpowered }));
-					break;
-				}
-				const legNet = (leg: string) => connectivity.netOfPin.get(pinKey(instance.id, leg));
-				const [high, low] = [restingVolts(legNet('VCC')), restingVolts(legNet('GND'))];
-				if (high !== undefined && low !== undefined) {
-					const volts = high - low;
-					if (volts < PIXEL_SUPPLY.least || volts > PIXEL_SUPPLY.most) {
-						warnings.push(
-							later('{name} has a {volts} V supply and needs {least} V to {most} V. Its LEDs stay dark.', {
-								name,
-								volts: Number(volts.toPrecision(3)),
-								least: PIXEL_SUPPLY.least,
-								most: PIXEL_SUPPLY.most
-							})
-						);
-					}
-				}
-				const [firstComponent, firstDevice] = [components.length, devices.length];
-				const [plus, minus] = [analogOf(instance, 'VCC'), analogOf(instance, 'GND')];
-				const count = pixelCount(instance.params);
-				components.push({ type: 'supply_current', name, plus, minus, current: count * PIXEL_QUIESCENT });
-				devices.push({
-					type: 'ws2812',
-					name: pixelsDevice(name),
-					count,
-					din: digitalOf(instance, 'DIN'),
-					dout: digitalOf(instance, 'DOUT'),
-					plus,
-					minus,
-					draws: name,
-					wake: `wake_${instance.id}`
-				});
-				closeSupply(instance, [...PIXEL_LEGS, 'DOUT'], 'VCC', 'GND', null, firstComponent, firstDevice);
-				break;
-			}
-			// The engine's `dht22` on DATA, which it reads with thresholds of its own
-			// whatever else is on the net, and pulls low or lets go of: its highs are
-			// the pull-ups'. What it draws is under the part's own name, and the air is
-			// two sources' levels, which a hand can move during a run.
-			case DHT_KIND: {
-				const legNet = (leg: string) => connectivity.netOfPin.get(pinKey(instance.id, leg));
-				const [high, low] = [restingVolts(legNet('VCC')), restingVolts(legNet('GND'))];
-				const pullUps = () => {
-					const [a, b] = [analogOf(instance, 'VCC'), analogOf(instance, 'DATA')];
-					const resistor = (part: string, resistance: number) =>
-						components.push({ type: 'resistor', name: `${name}:${part}`, a, b, resistance });
-					resistor('own_pullup', DHT_OWN_PULL_UP);
-					if (str(instance, 'pull_up', 'module') === 'module') resistor('pullup', DHT_PULL_UP);
-				};
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(later('{name} is not powered: {reason} It does not answer.', { name, reason: unpowered }));
-					// With only GND off, DATA is still pulled up, and with VCC on ground it is pulled down.
-					if (high !== undefined) {
-						const [firstComponent, firstDevice] = [components.length, devices.length];
-						pullUps();
-						closeSupply(instance, DHT_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
-					}
-					break;
-				}
-				if (high !== undefined && low !== undefined) {
-					const volts = high - low;
-					if (volts < DHT_SUPPLY.least - DHT_SUPPLY_SLACK || volts > DHT_SUPPLY.most) {
-						warnings.push(
-							later('{name} has a {volts} V supply and needs {least} V to {most} V. It does not answer.', {
-								name,
-								volts: Number(volts.toPrecision(3)),
-								...DHT_SUPPLY
-							})
-						);
-					}
-				}
-				const [firstComponent, firstDevice] = [components.length, devices.length];
-				const [plus, minus, data] = ['VCC', 'GND', 'DATA'].map((leg) => analogOf(instance, leg));
-				const sensor = dhtModel(instance.params);
-				components.push({ type: 'supply_current', name, plus, minus, current: sensor.standby });
-				pullUps();
-				const air = (quantity: string, value: number) => {
-					const node = `${name}__${quantity}`;
-					components.push({
-						type: 'voltage_source',
-						name: `${name}:${quantity}`,
-						plus: node,
-						minus: 'gnd',
-						waveform: { type: 'dc', value: value * DHT_VOLTS_PER_UNIT },
-						ac_magnitude: 0,
-						ac_phase: 0
-					});
-					return node;
-				};
-				const sense = `sense_${instance.id}`;
-				chipBridges.push({
-					direction: 'to_digital',
-					name: `${name}:sense`,
-					node: data,
-					net: sense,
-					delay: 0,
-					family: { ...logicFamily(family), v_ih: DHT_HIGH, v_il: DHT_LOW },
-					reference: [plus, minus]
-				});
-				devices.push({
-					type: 'dht22',
-					name: dhtDevice(name),
-					sense,
-					data: digitalOf(instance, 'DATA'),
-					humidity: air('humidity', num(instance, 'humidity', 50)),
-					temperature: air('temperature', num(instance, 'celsius', 24)),
-					plus,
-					minus,
-					draws: name,
-					wake: `wake_${instance.id}`,
-					// The engine's default is the DHT22.
-					...(sensor.model === 'dht22' ? {} : { model: sensor.model })
-				});
-				closeSupply(instance, DHT_LEGS, 'VCC', 'GND', null, firstComponent, firstDevice);
 				break;
 			}
 			// The engine's `servo`, reading the pulses on SIG, and its load on the
@@ -2970,42 +2847,6 @@ function compileFresh(
 			case ENCODER_KIND:
 				components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
 				break;
-			case ULTRASONIC_KIND: {
-				const unpowered = chipUnpowered(instance, schematic, connectivity);
-				if (unpowered) {
-					unpoweredChips++;
-					warnings.push(later('{name} is not powered: {reason} There is no echo.', { name, reason: unpowered }));
-					break;
-				}
-				const distance = `${name}__distance`;
-				components.push(
-					{
-						type: 'supply_current',
-						name,
-						plus: analogOf(instance, 'VCC'),
-						minus: analogOf(instance, 'GND'),
-						current: ULTRASONIC_SUPPLY_CURRENT
-					},
-					{
-						type: 'voltage_source',
-						name: `${name}:distance`,
-						plus: distance,
-						minus: 'gnd',
-						waveform: { type: 'dc', value: num(instance, 'distance', 50) * VOLTS_PER_CM },
-						ac_magnitude: 0,
-						ac_phase: 0
-					}
-				);
-				devices.push({
-					type: 'ultrasonic',
-					name: ultrasonicDeviceName(name),
-					trigger: digitalOf(instance, 'TRIG'),
-					echo: digitalOf(instance, 'ECHO'),
-					distance,
-					wake: `wake_${instance.id}`
-				});
-				break;
-			}
 			// An amplifier holding OUT at the voltage of the temperature, within what
 			// the supply allows. It pushes through an element that saturates at the
 			// datasheet's short-circuit current, inside the loop: a light load is
@@ -3162,6 +3003,41 @@ function compileFresh(
 						(m) => warnings.push(m)
 					))
 				});
+				break;
+			}
+			// Two transistors with their collectors together, the resistors across
+			// their bases and emitters, and the diode back across the pair: a
+			// TIP120's sheet draws 8 kΩ and 120 Ω. Gain is about 2000 at 3 A.
+			case 'darlington':
+			case 'darlingtonp': {
+				const pnp = instance.kind === 'darlingtonp';
+				const [base, collector, emitter] = ['base', 'collector', 'emitter'].map((pin) => analogOf(instance, pin));
+				const middle = `${name}__mid`;
+				// Behind a source of 0 V, which reads what the collector leg carries, the diode's share too.
+				const inner = `${name}__c`;
+				const stage = (n: number, from: string, to: string, bf: number, is: number) => ({
+					type: 'bjt',
+					name: `${name}:q${n}`,
+					collector: inner,
+					base: from,
+					emitter: to,
+					model: { polarity: pnp ? 'pnp' : 'npn', is, bf, br: 4, vaf: 100, cje: 1e-10, cjc: 1e-10, tf: 5e-8, temp: 300.15 }
+				});
+				components.push(
+					{ type: 'voltage_source', name, plus: collector, minus: inner, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
+					stage(1, base, middle, 50, 1e-13),
+					stage(2, middle, emitter, 60, 1e-12),
+					{ type: 'resistor', name: `${name}:r1`, a: base, b: middle, resistance: 8e3 },
+					{ type: 'resistor', name: `${name}:r2`, a: middle, b: emitter, resistance: 120 },
+					// Named apart, since the two point opposite ways and the drawing's currents go by name.
+					{
+						type: 'diode',
+						name: `${name}:${pnp ? 'dp' : 'd'}`,
+						anode: pnp ? inner : emitter,
+						cathode: pnp ? emitter : inner,
+						model: { ...DIODE_PRESETS.rectifier, bv: null, temp: 300.15 }
+					}
+				);
 				break;
 			}
 			case 'npn':
@@ -3397,7 +3273,7 @@ function compileFresh(
 				if (build) {
 					const leftDead = () => unpoweredChips++;
 					const at = { instance, name, schematic, connectivity, family, components, devices, warnings, leftDead };
-					build({ ...at, bridges: chipBridges, readouts, analogOf, digitalOf, restingVolts, closeSupply });
+					build({ ...at, bridges: chipBridges, readouts, analogOf, digitalOf, restingVolts, closeSupply, logicNet, warnOffBus });
 					break;
 				}
 				if (Object.hasOwn(CODE, instance.kind)) {

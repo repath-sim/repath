@@ -1,10 +1,18 @@
-import { BLOCK_PREFIX, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
+import { BLOCK_PREFIX, CHIP_PREFIX, chipOf, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
 import { blockPorts } from '$lib/schematic/blocks';
 import { listed, t } from '$lib/i18n';
 import type { App } from '$lib/state.svelte';
 import { idealNote } from '$lib/breadboard/carriers';
 import { onBoard } from '$lib/breadboard/edit';
+import { CODE, loadParts } from '$lib/schematic/board-loader';
+import { chipsIn, needChips } from './chips-in.svelte';
 import { BUILT_IN, partName, searchParts, type PartEntry } from './library';
+
+/** A chip whose table has not come: listed, and no more known yet. */
+const toCome = (kind: string): boolean => kind.startsWith(CHIP_PREFIX) && !chipOf(kind);
+
+/** Whether a part goes on a breadboard: every chip in the list is a DIP, which does. */
+const plugsIn = (kind: string): boolean => onBoard(kind) || toCome(kind);
 
 /**
  * The parts this drawing brings with it: blocks boxed up from a piece of it,
@@ -48,7 +56,9 @@ export function drawingParts(app: App): PartEntry[] {
  * block has none: it is a piece of a drawing.
  */
 export function allParts(app: App): PartEntry[] {
-	if (app.onBoard) return [...BUILT_IN, ...drawingParts(app)].filter((part) => onBoard(part.kind));
+	// Made again when the chips' table comes, which has more to say of each.
+	chipsIn();
+	if (app.onBoard) return [...BUILT_IN, ...drawingParts(app)].filter((part) => plugsIn(part.kind));
 	return [...BUILT_IN, ...drawingParts(app)];
 }
 
@@ -61,7 +71,7 @@ export const behindReal =
 /** What a list of parts says of a search that found none: on a breadboard, the part it is that has no shape for one. */
 export function noMatch(app: App, query: string): string {
 	const text = query.trim();
-	const beside = app.onBoard ? searchParts(BUILT_IN, text).filter((part) => !onBoard(part.kind)).slice(0, 3) : [];
+	const beside = app.onBoard ? searchParts(BUILT_IN, text).filter((part) => !plugsIn(part.kind)).slice(0, 3) : [];
 	if (beside.length > 0) return t('Not on a breadboard: {parts}.', { parts: listed(beside.map(partName)) });
 	return t('No match for “{query}”.', { query: text });
 }
@@ -73,8 +83,32 @@ export function noMatch(app: App, query: string): string {
  * toggles rather than re-arming.
  */
 export function pickPart(app: App, kind: string, part?: string): void {
-	app.tool = isArmed(app, kind, part) ? { mode: 'select' } : { mode: 'place', kind, part };
+	const mine = ++picks;
+	if (isArmed(app, kind, part)) {
+		app.tool = { mode: 'select' };
+		return;
+	}
+	const arm = () => (app.tool = { mode: 'place', kind, part });
+	if (!toCome(kind)) {
+		arm();
+		return;
+	}
+	const held = app.tool;
+	// A board that is listed only brings its own code; the chips share a table.
+	const own = Object.hasOwn(CODE, kind);
+	(own ? loadParts([kind]) : needChips()).then(
+		() => {
+			// Unless something else was picked up while the table was on its way.
+			if (mine === picks && app.tool === held) arm();
+		},
+		(cause) => {
+			const reason = cause instanceof Error ? cause.message : String(cause);
+			app.notice = own ? t('Could not load the part. Pick it again. {reason}', { reason }) : t('Could not load the chips. Pick the part again. {reason}', { reason });
+		}
+	);
 }
+
+let picks = 0;
 
 export const isArmed = (app: App, kind: string, part?: string): boolean =>
 	app.tool.mode === 'place' && app.tool.kind === kind && app.tool.part === part;

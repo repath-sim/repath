@@ -4,6 +4,8 @@ import { Painter } from '$lib/canvas/painter';
 import { Viewport } from '$lib/canvas/viewport';
 import { drawSchematic, readTheme } from '$lib/schematic/draw';
 import { BUILT_IN } from '$lib/parts/library';
+// The list names the chips; drawing them takes their tables.
+import '$lib/schematic/every-board';
 import { defaultParams, type Instance, type Schematic } from '$lib/schematic/model';
 import { instanceBounds } from '$lib/schematic/scene';
 import { NO_COLOURS, NOTHING } from './moving';

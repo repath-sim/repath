@@ -13,11 +13,11 @@
 import { later } from '$lib/i18n';
 import { positiveSupply } from '../chip-kinds';
 import { logicFamily } from '../logic';
-import { chipOf, CHIP_PREFIX } from '../model';
+import { chipOf, CHIP_PREFIX, registerChip } from '../model';
 import { mcuPortOf, type Netlisting } from '../netlist';
 import { pinKey, type PinRef } from '../nets';
 import { registerNetlist } from '../part-code';
-import { PICO_ID, PICO_LED } from '../pico-chip';
+import { PICO_ID, PICO_LED, RASPBERRY_PI_PICO } from '../pico-chip';
 
 const PULL_OHMS = 65e3;
 /** A junction with next to no leakage: at 1 mA it drops 0.7 V, and reverse it passes a femtoamp. */
@@ -164,4 +164,6 @@ function checkVolts(part: Netlisting): void {
 	}
 }
 
+// The part comes with its code: the list has only its name.
+registerChip(RASPBERRY_PI_PICO);
 registerNetlist(CHIP_PREFIX + PICO_ID, pico);

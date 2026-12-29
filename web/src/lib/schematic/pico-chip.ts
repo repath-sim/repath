@@ -7,20 +7,18 @@
  */
 
 import { PICO_PINS, PICO_SHAPE } from './board-pico';
-import type { ChipDef } from './chips';
+import type { ChipDef } from './chip-kinds';
+import { BOARD_LIST } from './chip-list';
 
 /** The GPIOs that come out on a header pin. */
 const GPIO = [...Array.from({ length: 23 }, (_, n) => `GP${n}`), 'GP26', 'GP27', 'GP28'];
 /** The GPIO the board's LED is on, which comes out nowhere. */
 export const PICO_LED = 'GP25';
-export const PICO_ID = 'RaspberryPiPico';
+const [listing] = BOARD_LIST;
+export const PICO_ID = listing.id;
 
 export const RASPBERRY_PI_PICO: ChipDef = {
-	id: PICO_ID,
-	name: 'Raspberry Pi Pico',
-	role: 'microcontrollers',
-	description: 'RP2040 board on USB power that plugs into a breadboard; runs a UF2',
-	aliases: ['pico', 'rp2040', 'raspberry', 'uf2', 'mcu', 'microcontroller', 'board', 'dev board'],
+	...listing,
 	layout: PICO_PINS,
 	blocks: [{ kind: 'mcu', model: 'rp2040', ports: [...GPIO, PICO_LED], unmodelled: ['3V3_EN', 'RUN', 'ADC_VREF'] }],
 	analog: [

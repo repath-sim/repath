@@ -57,6 +57,9 @@ pub struct Watchdog {
     start: u64,
     /// CPU cycles per oscillator tick.
     cycles_per_tick: f64,
+    /// Oscillator ticks counted ahead of `start`, when the CPU's clock changed
+    /// under the count.
+    carried: f64,
 }
 
 impl Watchdog {
@@ -72,7 +75,21 @@ impl Watchdog {
             armed_at: None,
             start: cycle,
             cycles_per_tick: frequency / OSCILLATOR,
+            carried: 0.0,
         }
+    }
+
+    /// The CPU runs at `frequency` from `cycle` on. The watchdog has its own
+    /// oscillator, so what it has counted stays counted.
+    pub fn set_clock(&mut self, frequency: f64, cycle: u64) {
+        self.carried += (cycle - self.start) as f64 / self.cycles_per_tick;
+        self.start = cycle;
+        self.cycles_per_tick = frequency / OSCILLATOR;
+    }
+
+    fn count_from(&mut self, cycle: u64) {
+        self.start = cycle;
+        self.carried = 0.0;
     }
 
     fn armed(&self, cycle: u64) -> bool {
@@ -92,8 +109,10 @@ impl Watchdog {
     /// doubling up to 1024K (8 s) at 9. The datasheet marks 10 to 15
     /// reserved; they time nothing here rather than guess.
     fn period(&self) -> Option<u64> {
-        (self.prescaler <= 9)
-            .then(|| ((2048u64 << self.prescaler) as f64 * self.cycles_per_tick).ceil() as u64)
+        (self.prescaler <= 9).then(|| {
+            let ticks = ((2048u64 << self.prescaler) as f64 - self.carried).max(0.0);
+            (ticks * self.cycles_per_tick).ceil() as u64
+        })
     }
 
     /// WDTCSR as read at `cycle`.
@@ -143,7 +162,7 @@ impl Watchdog {
             }
         }
         if !was_running && self.running() {
-            self.start = cycle;
+            self.count_from(cycle);
         }
     }
 
@@ -152,13 +171,13 @@ impl Watchdog {
         let was_running = self.running();
         self.forced = forced;
         if !was_running && self.running() {
-            self.start = cycle;
+            self.count_from(cycle);
         }
     }
 
     /// `wdr`: the count starts again.
     pub fn restart(&mut self, cycle: u64) {
-        self.start = cycle;
+        self.count_from(cycle);
     }
 
     /// The cycle of the next time-out, `u64::MAX` while it is off. A
@@ -179,7 +198,7 @@ impl Watchdog {
     /// one that comes with the first still not served resets too, since an
     /// interrupt nobody took is what this mode is there to catch.
     pub fn event(&mut self, at: u64) -> Option<Timeout> {
-        self.start = at;
+        self.count_from(at);
         if self.interrupt {
             if self.resets() && self.flag {
                 return Some(Timeout::Reset);
@@ -240,6 +259,19 @@ mod tests {
             assert_eq!(w.control(110), WDE | bits);
             assert_eq!(w.next_event(110), 100 + (MS16 << p), "WDP {p}");
         }
+    }
+
+    /// The watchdog runs on its own oscillator: 16 ms stays 16 ms when the
+    /// CPU's clock is divided by eight half way.
+    #[test]
+    fn a_divided_cpu_clock_does_not_stretch_the_time_out() {
+        let mut w = watchdog();
+        timed(&mut w, WDE, 0);
+        w.set_clock(2e6, MS16 / 2);
+        assert_eq!(w.next_event(MS16 / 2), MS16 / 2 + 16_000);
+        // And from the next `wdr` on it is all counted at the new clock.
+        w.restart(200_000);
+        assert_eq!(w.next_event(200_000), 200_000 + MS16 / 8);
     }
 
     #[test]

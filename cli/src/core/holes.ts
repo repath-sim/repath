@@ -23,6 +23,7 @@ import { turnStep } from '$lib/breadboard/edit';
 import { FOOTPRINTS, caseKind, footprintFor, footprintOf, type Footprint } from '$lib/breadboard/footprints';
 import { circuitBoard } from '$lib/breadboard/modules';
 import { BUILT_IN } from '$lib/parts/library';
+import '$lib/schematic/every-board';
 import { CHIP_PREFIX, TRANSISTORS, type Instance, type Point, type Rotation } from '$lib/schematic/model';
 import type { Fault } from './faults';
 

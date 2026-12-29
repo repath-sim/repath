@@ -28,6 +28,140 @@ simulated yet. The engine for it is a second one, which only a circuit with a
 Pico downloads.
 ([#000](https://github.com/repath-sim/repath/pull/000))
 
+### 29 December 2026 — Gas, water and touch sensors
+
+The MQ-2 gas board, the water level board and the TTP223 touch key. Set the
+gas, the water or the finger on the part or in its settings.
+([#324](https://github.com/repath-sim/repath/pull/324))
+
+### 29 December 2026 — Nine sensor boards
+
+Soil moisture, rain, flame, sound, Hall, reed, line, obstacle and vibration:
+the boards with a comparator that come in a kit. Set what each one senses, on
+the part or in its settings, and its output and its LEDs answer.
+([#322](https://github.com/repath-sim/repath/pull/322))
+
+### 29 December 2026 — A bare 8×8 LED matrix
+
+The 1088AS of the kits: eight rows and eight columns of red LEDs with no driver,
+for you to scan from an Arduino. Each LED lights by its own current, and burns
+out on its own with no resistor. On a breadboard it is a board with two headers.
+([#318](https://github.com/repath-sim/repath/pull/318))
+
+### 29 December 2026 — A relay module you can wire, and plugs with room
+
+The relay module lies on its side: its pins on the left, its contacts on the
+right, as in the schematic. No jumper crosses the relay any more, so you see the
+arm printed on it move, and the names of its pins can be read. The COM label on
+the schematic is clear of the arm. In 3D, a transistor or an LED leans out of
+the way of a plug beside it. If the 3D view does not load, choosing 3D again
+asks for it again; before, only a reload did.
+([#300](https://github.com/repath-sim/repath/pull/300))
+
+### 29 December 2026 — A two-colour LED
+
+Two legs and two colours: red with the current one way, green with it the
+other, in a white lens, on the drawing and on the breadboard.
+([#315](https://github.com/repath-sim/repath/pull/315))
+
+### 29 December 2026 — An infrared LED
+
+The TSAL6200 of remote controls: pick Infrared as an LED's colour, or search
+its number. It drops 1.2 V, takes 100 mA, and shows the faint violet a camera
+sees. Nothing senses its light yet.
+([#314](https://github.com/repath-sim/repath/pull/314))
+
+### 29 December 2026 — ULN2803
+
+Eight darlington drivers in one chip, for the circuits where the seven of a
+ULN2003 are one short.
+([#313](https://github.com/repath-sim/repath/pull/313))
+
+### 29 December 2026 — Darlingtons: TIP120, TIP122 and TIP127
+
+The power transistors of motor and solenoid circuits: a gain in the
+thousands, the diode across them inside, and the TO-220 on the breadboard.
+([#310](https://github.com/repath-sim/repath/pull/310))
+
+### 29 December 2026 — Optocouplers
+
+A PC817 and a 4N35: current through the LED on one side switches the
+transistor on the other, with no wire between them. Too much current burns
+the LED.
+([#309](https://github.com/repath-sim/repath/pull/309))
+
+### 29 December 2026 — The bridge rectifier in one piece
+
+A W04M or a KBP206 where there were four diodes: AC in, DC out, and on the
+breadboard the round or the flat case with its legs marked.
+([#308](https://github.com/repath-sim/repath/pull/308))
+
+### 29 December 2026 — A capacitor with a plus and a minus
+
+**The electrolytic capacitor is a part of its own.** It goes on the breadboard
+as a can as large as its value and its voltage make it. Put it in the wrong way
+round, or over its rating, with little to hold the current back, and it opens at
+the top and says which of the two it was.
+([#305](https://github.com/repath-sim/repath/pull/305))
+
+### 29 December 2026 — Logic has its levels from the first instant
+
+**No more glitch as a run starts.** A gate, a flip-flop or a memory had no
+level for its first nanoseconds, and then could be half the supply for a
+moment. That was enough to count a clock, fire a one-shot or short the output
+of a 555. The logic now starts settled. A ring of inverters, or a latch that
+nothing has set, starts as before. A capacitor on an output that is high from
+the start now begins charged, as one on a supply does.
+([#323](https://github.com/repath-sim/repath/pull/323))
+
+### 29 December 2026 — Nothing is drawn under a drawing on its way
+
+While a saved drawing, a link or a file is still loading its parts, the sheet
+waits and says so: what you drew in that time was replaced. If the parts do not
+come, **Try again** asks for them, and your saved work stays as it was.
+([#330](https://github.com/repath-sim/repath/pull/330))
+
+### 29 December 2026 — A quick second press is not lost
+
+On the project's page, a press of S1 that came as the last one was let go was
+shown as pressed and not counted, and a click on the 3D board that was over at
+once did nothing. A switch worked before the run had moved, in the app or by that
+page for a reader who asked for no motion, was left the wrong way round.
+([#327](https://github.com/repath-sim/repath/pull/327))
+
+### 29 December 2026 — The last change before a reload is kept
+
+A change made just before a reload, or before the tab was closed, could be lost.
+([#326](https://github.com/repath-sim/repath/pull/326))
+
+### 29 December 2026 — A burnt LED in a tangle no longer stops the run
+
+An LED that burned next to wires joined only by other LEDs, as in a matrix with
+rows left open, could end the run with "time step became too small". The run now
+goes on.
+
+### 29 December 2026 — Monostables
+
+**The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor
+you wire to them. The 4047 also runs as an oscillator.
+([#317](https://github.com/repath-sim/repath/pull/317))
+
+### 29 December 2026 — Twenty more chips
+
+**An ALU, a small RAM and the rest of the second shelf.** The 74181 and the
+74189, which homemade CPUs are built around; the 7442, 74147 and 74155
+decoders and encoder; the 7492, 74160, 74162, 74190, 4022 and 4033 counters;
+the 74173 and 4035 registers; the 4043 and 4044 latches; the 74241 and 4503
+buffers; the 4008 adder, the 4063 comparator and the 4078 gate.
+([#316](https://github.com/repath-sim/repath/pull/316))
+
+### 29 December 2026 — A lighter first visit
+
+The editor no longer waits for the tables of the chips before it works, only for
+their names, so more chips do not make the page slower to open. The tables come
+once it has started, or with a circuit that has a chip.
+([#306](https://github.com/repath-sim/repath/pull/306))
+
 ### 29 December 2026 — The starter kit's LCD, and a 20×4
 
 **Three more character displays.** The 1602 the kits come with, on its own
@@ -37,6 +171,17 @@ with, writes to it. The voltage on VO sets how well it shows, so a screen left
 with VO open is as blank as on your desk, and the backlight is the LEDs between
 A and K. The editor says when VO or RW is left open.
 ([#302](https://github.com/repath-sim/repath/pull/302))
+
+### 29 December 2026 — Input capture and CLKPR
+
+**An ATmega sketch can time pulses with input capture, and any sketch can
+divide its own clock.** An edge on ICPn now copies the timer into ICRn, with
+the noise canceller, and CLKPR slows the chip: the timers, the serial ports and
+`delay()` with it, while the watchdog and the EEPROM keep their own time. Both
+were said to be missing, and are now there. CLKPR divides the clock set in the
+inspector; a part set to 1 MHz is taken for a chip as bought, 8 MHz behind the
+CKDIV8 fuse.
+([#303](https://github.com/repath-sim/repath/pull/303))
 
 ### 29 December 2026 — Two more modes that said nothing
 

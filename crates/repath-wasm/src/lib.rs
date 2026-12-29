@@ -474,7 +474,7 @@ impl Simulation {
                 .map(|n| Notice { peripheral: n.peripheral.id(), time: n.time })
                 .collect(),
             fault: mcu.fault().map(|f| f.to_string()),
-            fault_time: mcu.fault().map(|f| f.cycle as f64 / mcu.frequency()),
+            fault_time: mcu.fault_time(),
             listening: (0..mcu.usarts()).map(|port| mcu.listening(port)).collect(),
         });
         #[cfg(feature = "rp2040")]

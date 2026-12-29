@@ -5,6 +5,7 @@ import { toasts } from '$lib/ui/toast/toasts.svelte';
 import { embedCode } from '$lib/embed';
 import { layout } from '$lib/layout.svelte';
 import { linkWarning, shareUrl } from '$lib/share';
+import { loadBoards, loadChips } from '$lib/schematic/board-loader';
 import { toSVG } from '$lib/schematic/svg';
 
 /**
@@ -73,6 +74,7 @@ export function saveSvgToFile(app: App): void {
  * anything can offer Open without owning a hidden element for it.
  */
 export function openFromFile(app: App): void {
+	if (app.opening) return;
 	const input = document.createElement('input');
 	input.type = 'file';
 	input.accept = '.repath,.json,application/json';
@@ -80,13 +82,35 @@ export function openFromFile(app: App): void {
 		const file = input.files?.[0];
 		if (!file) return;
 		try {
-			app.fromJSON(await file.text());
-			app.run();
+			await openText(app, await file.text());
 		} catch (cause) {
 			app.notice = cause instanceof Error ? cause.message : String(cause);
 		}
 	};
 	input.click();
+}
+
+/** Open a saved circuit's text, with the sheet held while the code of its parts comes. */
+async function openText(app: App, text: string): Promise<void> {
+	const release = app.hold();
+	try {
+		await loadBoards(text);
+	} catch (cause) {
+		const notice = t('Could not open the file. {reason}', {
+			reason: cause instanceof Error ? cause.message : String(cause)
+		});
+		app.notice = notice;
+		app.retry = { notice, run: () => void openText(app, text) };
+		return;
+	} finally {
+		release();
+	}
+	try {
+		app.fromJSON(text);
+		app.run();
+	} catch (cause) {
+		app.notice = cause instanceof Error ? cause.message : String(cause);
+	}
 }
 
 /**
@@ -172,6 +196,7 @@ export async function copyEmbedAndReport(app: App): Promise<void> {
 
 /** Empty the drawing, and say how to get it back. */
 export function clearAndReport(app: App): void {
+	if (app.opening) return;
 	app.clear();
 	toasts.show(t('Circuit cleared. Ctrl+Z to undo.'));
 }
@@ -201,6 +226,8 @@ export async function makeBreadboardAndReport(app: App): Promise<void> {
 	const asked = app.arrivals;
 	let placer: typeof import('$lib/breadboard/from-schematic');
 	try {
+		// The placing imports the chips' table: see `examples-loader.svelte.ts`.
+		await loadChips();
 		placer = await import('$lib/breadboard/from-schematic');
 	} catch (cause) {
 		app.notice = t('Could not load the breadboard code. Reload the page. {reason}', {

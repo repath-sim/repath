@@ -2156,6 +2156,43 @@ mod tests {
         )
     }
 
+    /// An LED matrix with one row and one column wired: the other lines are held
+    /// by LEDs alone, which have no capacitance, so no step is short enough to
+    /// make the jump out of the burn an easy one. Three lines each way is the
+    /// smallest that does not solve in one go.
+    #[test]
+    fn an_led_burns_beside_nodes_that_only_leds_hold() {
+        // The 1088AS's LED: 2.2 V and rated for 20 mA.
+        let model = r#"{"is":8.4e-21,"n":2,"rs":0.568,"eg":2.72,"temp":300.15,"rated":0.02}"#;
+        for (rows, columns) in [(3, 3), (8, 8)] {
+            let size = format!("{rows} by {columns}");
+            let mut parts = vec![
+                r#"{"type":"voltage_source","name":"V1","plus":"in","minus":"0","waveform":{"type":"dc","value":5}}"#
+                    .to_string(),
+                r#"{"type":"resistor","name":"R1","a":"in","b":"c1","resistance":100}"#.to_string(),
+            ];
+            for row in 1..=rows {
+                for column in 1..=columns {
+                    let cathode = if row == 1 { "0".to_string() } else { format!("r{row}") };
+                    parts.push(format!(
+                        r#"{{"type":"diode","name":"D{row}{column}","anode":"c{column}","cathode":"{cathode}","model":{model}}}"#
+                    ));
+                }
+            }
+            let json = format!(r#"{{"components":[{}]}}"#, parts.join(","));
+            let netlist: Netlist = serde_json::from_str(&json).unwrap();
+            let mut circuit = netlist.compile().unwrap();
+            let run = crate::solver::Simulator::default()
+                .transient(&mut circuit, crate::solver::TransientConfig::new(40e-3))
+                .unwrap_or_else(|e| panic!("{size}: {e}"));
+            let burnt: Vec<&str> = run.failures.iter().map(|f| f.name.as_str()).collect();
+            assert_eq!(burnt, ["D11"], "{size}");
+            let column = run.unknown_names.iter().position(|n| n == "v(c1)").unwrap();
+            let after = run.solution.last().unwrap()[column];
+            assert!((after - 5.0).abs() < 1e-3, "{size}: {after} V with the LED open");
+        }
+    }
+
     #[test]
     fn a_fuse_carries_its_rating_for_ever() {
         let run = fused(0.99);
@@ -2318,6 +2355,54 @@ mod tests {
 
     /// Four bits of every net named `q0`..`q3` at a moment, or `None` while any
     /// of them is undecided.
+    /// Every chip pin is logic that reads volts, whose level is known only once
+    /// the analog side is solved.
+    #[test]
+    fn gates_that_read_volts_drive_their_levels_from_the_start() {
+        let run = run(
+            r#"{"components":[{"type":"voltage_source","name":"V1","plus":"in","minus":"0",
+                               "waveform":{"type":"dc","value":5}}],
+                "devices":[{"type":"gate","name":"N1","kind":"not","inputs":["a"],"output":"b"},
+                           {"type":"gate","name":"N2","kind":"not","inputs":["b"],"output":"c"}],
+                "bridges":[{"direction":"to_digital","name":"AD","node":"in","net":"a"}]}"#,
+            20e-9,
+        );
+        let c = &run.digital[run.net_names.iter().position(|n| n == "c").unwrap()];
+        assert!(c.iter().all(|(_, level)| *level != Logic::Unknown), "{c:?}");
+        assert_eq!(c.last(), Some(&(0.0, Logic::High)));
+    }
+
+    #[test]
+    fn a_preset_that_reads_volts_is_no_edge_to_what_its_output_clocks() {
+        let run = run(
+            r#"{"components":[{"type":"voltage_source","name":"V1","plus":"in","minus":"0",
+                               "waveform":{"type":"dc","value":5}}],
+                "devices":[{"type":"d_flip_flop","name":"F1","clock":"never","data":"never",
+                            "preset":"p","q":"q1","q_not":"n1"},
+                           {"type":"d_flip_flop","name":"F2","clock":"q1","data":"n2",
+                            "q":"q2","q_not":"n2"}],
+                "bridges":[{"direction":"to_digital","name":"AD","node":"in","net":"p"}]}"#,
+            20e-9,
+        );
+        let last = |net: &str| {
+            let net = run.net_names.iter().position(|n| n == net).unwrap();
+            run.digital[net].last().map(|(_, level)| *level)
+        };
+        assert_eq!(last("q1"), Some(Logic::High));
+        assert_eq!(last("q2"), Some(Logic::Low));
+    }
+
+    #[test]
+    fn the_operating_point_has_what_the_logic_comes_to() {
+        let point = resting(
+            r#"{"components":[{"type":"resistor","name":"RL","a":"y","b":"0","resistance":1e4}],
+                "devices":[{"type":"logic_source","name":"A","output":"a","state":"low"},
+                           {"type":"gate","name":"N","kind":"not","inputs":["a"],"output":"b"}],
+                "bridges":[{"direction":"to_analog","name":"DA","net":"b","node":"y"}]}"#,
+        );
+        assert!(volts_at(&point, "y") > 4.0, "{}", volts_at(&point, "y"));
+    }
+
     fn word_at(run: &crate::solver::TransientResult, t: f64) -> Option<u32> {
         (0..4).try_fold(0u32, |word, bit| {
             let net = run.net_names.iter().position(|n| *n == format!("q{bit}"))?;

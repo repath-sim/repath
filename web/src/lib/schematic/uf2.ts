@@ -6,7 +6,7 @@
  */
 
 import { later } from '../i18n';
-import type { FirmwareSummary } from './firmware';
+import { PICO_FLASH_SIZE as FLASH_SIZE } from './firmware';
 
 const BLOCK = 512;
 /** The two numbers a block begins with, and the one it ends with. */
@@ -17,7 +17,6 @@ const NOT_FLASH = 1;
 const HAS_FAMILY = 1 << 13;
 const RP2040 = 0xe48bff56;
 const FLASH_BASE = 0x10000000;
-const FLASH_SIZE = 2 * 1024 * 1024;
 
 export type Uf2 = { image: Uint8Array; problem?: never } | { problem: string; image?: never };
 
@@ -56,15 +55,4 @@ export function toBase64(bytes: Uint8Array): string {
 		text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
 	}
 	return btoa(text);
-}
-
-/** What the program a Pico holds is: its bytes of flash, or why it cannot be loaded. */
-export function readPicoProgram(text: string): FirmwareSummary {
-	let bytes: number;
-	try {
-		bytes = atob(text.trim()).length;
-	} catch {
-		return { bytes: 0, problem: later('it is not a program from a UF2 file') };
-	}
-	return { bytes, problem: bytes > FLASH_SIZE ? later('the program does not fit in the 2 MB of flash') : null };
 }
