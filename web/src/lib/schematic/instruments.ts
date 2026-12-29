@@ -1,6 +1,7 @@
 /**
  * The instruments that are parts of a circuit: a handheld multimeter, a bench
- * signal generator and a bench power supply. A voltmeter loads what it
+ * signal generator, a bench power supply, a frequency counter and a wattmeter
+ * (the last two read in `families/analyzers.ts`). A voltmeter loads what it
  * measures, a generator has an output resistance and a supply a current limit,
  * so all are in the netlist like anything else.
  *
@@ -14,7 +15,9 @@ import type { Rect } from '$lib/canvas';
 export const METER_KIND = 'multimeter';
 export const GENERATOR_KIND = 'generator';
 export const SUPPLY_KIND = 'psu';
-export const INSTRUMENT_KINDS: ReadonlySet<string> = new Set([METER_KIND, GENERATOR_KIND, SUPPLY_KIND]);
+export const COUNTER_KIND = 'counter';
+export const WATTMETER_KIND = 'wattmeter';
+export const INSTRUMENT_KINDS: ReadonlySet<string> = new Set([METER_KIND, GENERATOR_KIND, SUPPLY_KIND, COUNTER_KIND, WATTMETER_KIND]);
 
 /** The three jacks, left to right. */
 export const METER_LEGS = ['A', 'COM', 'V'] as const;
@@ -58,6 +61,11 @@ export const METER_SCREEN: Rect = { x: -32, y: -50, w: 64, h: 36 };
 export const GENERATOR_SCREEN: Rect = { x: -34, y: -17.5, w: 60, h: 35 };
 /** Wide and low, for a channel to be beside the other as its posts are. */
 export const SUPPLY_SCREEN: Rect = { x: -36, y: -20, w: 72, h: 24 };
+
+export const COUNTER_SCREEN: Rect = { x: -36, y: -28, w: 72, h: 28 };
+export const WATTMETER_SCREEN: Rect = { x: -36, y: -44, w: 72, h: 44 };
+export const COUNTER_LEGS = ['in', 'gnd'] as const;
+export const WATTMETER_LEGS = ['v_plus', 'v_minus', 'a_plus', 'a_minus'] as const;
 
 /** The colours of a pair of binding posts. */
 export const POST_INK = { plus: '#c8281e', minus: '#15171b' };

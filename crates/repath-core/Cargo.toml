@@ -7,6 +7,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# The Raspberry Pi Pico. It is in an engine of its own, so that a circuit without
+# one downloads nothing more.
+rp2040 = []
+
 [dependencies]
 serde = { workspace = true }
 

@@ -547,6 +547,19 @@ pub enum Device {
         #[serde(default)]
         flips: Vec<f64>,
     },
+    /// A Raspberry Pi Pico. See `rp2040::Pico`. Only in an engine built with it.
+    #[cfg(feature = "rp2040")]
+    Pico {
+        name: String,
+        /// The flash image from its first byte, the second boot stage included.
+        firmware: Vec<u8>,
+        /// Pins by name, `GP0` to `GP29`. Pulls are not carried to the nets yet.
+        /// GP26 to GP29 may name an analog node, for the ADC.
+        #[serde(default)]
+        pins: BTreeMap<String, McuPinSpec>,
+        /// A net of its own, for the device to wake itself with.
+        wake: String,
+    },
     /// A microcontroller running a program. See `avr::Mcu`.
     Mcu {
         name: String,
@@ -818,6 +831,8 @@ impl Device {
             | Device::Ws2812 { name, .. }
             | Device::Dht22 { name, .. }
             | Device::Ds18b20 { name, .. } => name,
+            #[cfg(feature = "rp2040")]
+            Device::Pico { name, .. } => name,
         }
     }
 }
@@ -1478,6 +1493,50 @@ impl Netlist {
                 for (part, (.., draws)) in supplies.iter().enumerate() {
                     drawn_by(c, name, (device, part), draws)?;
                 }
+            }
+            #[cfg(feature = "rp2040")]
+            Device::Pico { name, firmware, pins, wake } => {
+                let mut connected = Vec::with_capacity(pins.len());
+                let mut analog = Vec::new();
+                for (pin_name, spec) in pins {
+                    let number = pin_name
+                        .strip_prefix("GP")
+                        .and_then(|n| n.parse().ok())
+                        .filter(|&n| usize::from(n) < crate::rp2040::GPIOS);
+                    let Some(number) = number else {
+                        return Err(NetlistError::BadTerminals {
+                            component: name.clone(),
+                            reason: format!(
+                                "a Pico has no pin '{pin_name}'; its pins are GP0 to GP29"
+                            ),
+                        });
+                    };
+                    let nets = crate::rp2040::PinNets {
+                        input: spec.input.as_ref().map(|n| c.net(n)),
+                        output: spec.output.as_ref().map(|n| c.net(n)),
+                    };
+                    connected.push((number, nets));
+                    if let Some(node) = &spec.analog {
+                        if number < crate::rp2040::FIRST_ANALOG {
+                            return Err(NetlistError::BadTerminals {
+                                component: name.clone(),
+                                reason: format!("GP{number} of a Pico has no analog input"),
+                            });
+                        }
+                        analog.push((number, self.node(c, node)));
+                    }
+                }
+                let wake = c.net(wake);
+                let image = firmware.as_slice().into();
+                let pico = crate::rp2040::Pico::new(
+                    name,
+                    image,
+                    &connected,
+                    &analog,
+                    self.temperature,
+                    wake,
+                );
+                c.add_device(Box::new(pico));
             }
             Device::UsbSerial { name, output } => {
                 let out = c.net(output);

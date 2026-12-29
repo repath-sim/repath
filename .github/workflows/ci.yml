@@ -76,6 +76,12 @@ jobs:
       # A failure is still reported in full.
       - run: cargo test --workspace --quiet
         if: env.TESTS_MOUNTED == '1'
+      # The engine with a Pico is a build of its own, behind a feature.
+      - run: cargo clippy -p repath-wasm --features rp2040 -- -D warnings
+      - run: cargo clippy -p repath-core --all-targets --features rp2040 -- -D warnings
+        if: env.TESTS_MOUNTED == '1'
+      - run: cargo test -p repath-core --lib --features rp2040 --quiet rp2040
+        if: env.TESTS_MOUNTED == '1'
 
   web:
     name: Web
@@ -144,6 +150,10 @@ jobs:
       # tests, which build the package, find it built already.
       - name: Build the engine for the browser
         run: node web/scripts/wasm.mjs
+      # Nothing fetches it yet. Built here so that it goes on building, and both
+      # builds check which of them holds the Pico.
+      - name: Build the engine with the Pico
+        run: node web/scripts/wasm.mjs --pico
 
       - run: npm ci
         working-directory: web
