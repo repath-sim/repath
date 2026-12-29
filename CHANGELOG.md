@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Whole names on the packages in 3D
+
+The name printed on a chip, a regulator or a bridge rectifier had its top edge
+cut off, and a thin line of another name under it. It is whole again.
+([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+
 ### 29 December 2026 — Gas, water and touch sensors
 
 The MQ-2 gas board, the water level board and the TTP223 touch key. Set the
