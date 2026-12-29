@@ -25,6 +25,15 @@ opened. Both now open as they were left. A link made before this still opens,
 without them.
 ([#373](https://github.com/repath-sim/repath/pull/373))
 
+### 29 December 2026 — The pattern generator and the curve tracer have their screens on a breadboard
+
+On a breadboard their cases said only PATTERN and TRACER. Both now have the
+screen of the symbol, in 3D and flat: the steps, the rate and the mode of the
+pattern, and the curves with their scales. It is there with no run too, and
+follows the settings. The curve tracer's case is as wide as the other, to make
+room for it, and the name of an adapter is clear of its USB socket.
+([#374](https://github.com/repath-sim/repath/pull/374))
+
 ### 29 December 2026 — The 3D board on a phone
 
 **The 3D board no longer flashes.** When the view changed size, one frame was

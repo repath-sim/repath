@@ -108,7 +108,7 @@ function front(kind: string, outline: readonly Vec2[], from: number, to: number,
 }
 
 /** The glass, which a run paints on, and the frame round it. */
-function display(module: Module, glass: Parameters<typeof onFace>[1], bezel: readonly Vec2[], on: number, colour: string): Standing[] {
+export function display(module: Module, glass: Parameters<typeof onFace>[1], bezel: readonly Vec2[], on: number, colour: string): Standing[] {
 	const { x, y, w, h } = onFace(module.face!, glass);
 	const mouth = [
 		{ x, y },
