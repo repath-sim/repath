@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 Eight darlington drivers in one chip, for the circuits where the seven of a
 ULN2003 are one short.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#313](https://github.com/repath-sim/repath/pull/313))
 
 ### 29 December 2026 — Darlingtons: TIP120, TIP122 and TIP127
 
