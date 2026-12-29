@@ -36,6 +36,17 @@ with VO open is as blank as on your desk, and the backlight is the LEDs between
 A and K. The editor says when VO or RW is left open.
 ([#302](https://github.com/repath-sim/repath/pull/302))
 
+### 29 December 2026 — Input capture and CLKPR
+
+**An ATmega sketch can time pulses with input capture, and any sketch can
+divide its own clock.** An edge on ICPn now copies the timer into ICRn, with
+the noise canceller, and CLKPR slows the chip: the timers, the serial ports and
+`delay()` with it, while the watchdog and the EEPROM keep their own time. Both
+were said to be missing, and are now there. CLKPR divides the clock set in the
+inspector; a part set to 1 MHz is taken for a chip as bought, 8 MHz behind the
+CKDIV8 fuse.
+([#303](https://github.com/repath-sim/repath/pull/303))
+
 ### 29 December 2026 — Two more modes that said nothing
 
 **An ATmega sketch that is an I²C slave, or clocks its USART, is now told.**

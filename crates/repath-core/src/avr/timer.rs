@@ -486,6 +486,19 @@ impl<C: Chip> Timer<C> {
         self.icr = v;
     }
 
+    /// Whether ICPn is connected: not while ICRn is TOP.
+    pub fn icp_connected(&self) -> bool {
+        !matches!(self.mode().top, Top::Icr)
+    }
+
+    /// An edge on ICPn: the count goes to ICRn.
+    pub fn capture_count(&mut self) {
+        if self.icp_connected() {
+            self.icr = self.count;
+            self.flags |= ICF;
+        }
+    }
+
     pub fn flags(&self) -> u8 {
         self.flags
     }

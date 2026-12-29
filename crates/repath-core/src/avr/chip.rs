@@ -154,6 +154,8 @@ pub trait Chip: Copy + Debug + 'static {
     const USARTS: &'static [(u32, u32)];
     /// INT0 and on.
     const EXTERNAL: &'static [u32];
+    /// The input capture pins, ICPn: (timer, pin).
+    const CAPTURES: &'static [(usize, u32)];
     /// Which compare output drives which pin: (timer, channel, pin).
     const COMPARE_PINS: &'static [(usize, usize, u32)];
     const VECTORS: Vectors;
@@ -253,6 +255,7 @@ impl Chip for Atmega328p {
     const SCL: u32 = at(Self::C, 5);
     const USARTS: &'static [(u32, u32)] = &[(at(Self::D, 0), at(Self::D, 1))];
     const EXTERNAL: &'static [u32] = &[at(Self::D, 2), at(Self::D, 3)];
+    const CAPTURES: &'static [(usize, u32)] = &[(1, at(Self::B, 0))];
     const COMPARE_PINS: &'static [(usize, usize, u32)] = &[
         (0, 0, at(Self::D, 6)),
         (0, 1, at(Self::D, 5)),
@@ -316,6 +319,7 @@ impl Chip for Attiny85 {
     const SCL: u32 = 2;
     const USARTS: &'static [(u32, u32)] = &[];
     const EXTERNAL: &'static [u32] = &[2];
+    const CAPTURES: &'static [(usize, u32)] = &[];
     const COMPARE_PINS: &'static [(usize, usize, u32)] = &[(0, 0, 0), (0, 1, 1)];
     /// Unused: [`Chip::vector`] is its own, the vectors of one kind not
     /// following each other here.
@@ -419,6 +423,8 @@ impl Chip for Atmega2560 {
         at(Self::E, 6),
         at(Self::E, 7),
     ];
+    const CAPTURES: &'static [(usize, u32)] =
+        &[(1, at(Self::D, 4)), (3, at(Self::E, 7)), (4, at(Self::L, 0)), (5, at(Self::L, 1))];
     /// INT3:0; INT7:4 need the clock.
     const EDGES_WITHOUT_CLOCK: u8 = 0x0F;
     /// OC0A and OC1C are both on PB7: see `Machine::outputs`.
