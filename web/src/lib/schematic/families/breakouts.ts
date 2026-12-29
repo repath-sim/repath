@@ -1,7 +1,5 @@
 /**
  * The screens and the modules with a chip of their own: see `../part-code.ts`.
- * The netlists of the OLED, the pixel strip, the DHT sensors and the ultrasonic
- * ranger are here; those of the LCDs and the MAX7219 are in `../netlist.ts`.
  */
 
 import '$lib/breadboard/shapes/screens';
@@ -20,13 +18,15 @@ import {
 	dhtModel, DHT_BOARD, DHT_CASE, DHT_COLDEST, DHT_HOTTEST, DHT_LEG_Y, dhtLegX, dhtSlots
 } from '../dht22';
 import { logicFamily } from '../logic';
-import { chipUnpowered, num, str, type Netlisting } from '../netlist';
+import { chipUnpowered, lone, num, str, type Netlisting } from '../netlist';
 import { pinKey } from '../nets';
 import { OLED_ASLEEP, OLED_KIND, OLED_LEGS, OLED_PULL_UP, OLED_SUPPLY, OLED_SUPPLY_SLACK, oledAddress, oledDevice, OLED_ADDRESSES, OLED_BOARD, OLED_COLOURS, OLED_DOTS, OLED_GLASS, OLED_LEG_Y, oledLegX } from '../oled';
 import { registerNetlist } from '../part-code';
 import { ULTRASONIC_KIND, ULTRASONIC_SUPPLY_CURRENT, ultrasonicDeviceName, VOLTS_PER_CM, DISTANCE_MOST_CM, NEAREST_CM, TRANSDUCERS, TRANSDUCER_RADIUS, ULTRASONIC_BOARD, ULTRASONIC_LEGS, ULTRASONIC_LEG_Y, ultrasonicLegX } from '../ultrasonic';
 import { PIXEL_LEGS, PIXEL_QUIESCENT, PIXEL_SUPPLY, PIXELS_KIND, pixelCount, pixelsDevice, PIXELS_MOST, PIXEL_BOARD, PIXEL_LEG_X, PIXEL_OUT_X, type PixelParams, pixelLegY, symbolPixels } from '../ws2812';
-import { DEFAULT_LCD_ADDRESS, LCD2004_KIND, LCD2004_PARALLEL_KIND, LCDS, LCD_ADDRESSES, LCD_KIND, LCD_LEGS, LCD_PARALLEL_KIND, LCD_PARALLEL_LEGS, type LcdModel, dotAt, lcdLegY, lcdParallelLegX } from '../lcd';
+import { DEFAULT_LCD_ADDRESS, LCD2004_KIND, LCD2004_PARALLEL_KIND, LCDS, LCD_ADDRESSES, LCD_BACKLIGHT_SERIES, LCD_BIAS, LCD_KIND, LCD_LEGS, LCD_PARALLEL_KIND, LCD_PARALLEL_LEGS, LCD_PULL_UP, type LcdModel, dotAt, lcdAddress, lcdLegY, lcdParallelLegX } from '../lcd';
+import { ledDiodeModel } from '../led';
+import { LCD_PARALLEL_SUPPLY_CURRENT, LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT } from '../supply';
 import { DHT_PARTS, type Part, analog, digitalBoth, digitalIn, digitalOut, registerPart } from '../model';
 import { DOT_RADIUS, MATRIX_BOARD, MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS, MATRIX_LEG_X, MATRIX_OUT_X, MATRIX_SIZE, matrixDot, matrixLegY } from '../max7219';
 import { type Shape, type SymbolGeometry, path, rectShape, registerSymbol, staggered } from '../symbols';
@@ -280,10 +280,126 @@ function ultrasonicSensor(part: Netlisting): void {
 	});
 }
 
+// The engine's `i2c_lcd`, built into the microcontroller whose TWI it is
+// on. Which one that is the engine works out from the nets, so all this
+// passes on is where SDA and SCL go; the drawing is what can say why a
+// module is on no bus, so that is said here.
+function backpackLcd(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, devices, warnings, analogOf, logicNet, solvedNode, warnOffBus, closeSupply } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(
+			later('{name} is not powered: {reason} The screen stays dark and it does not answer on the bus.', { name, reason: unpowered })
+		);
+		return;
+	}
+	const lcdDevice = devices.length;
+	const before = components.length;
+	// The backpack's pull-ups, where a line is solved anyway. On a net with
+	// logic alone there is nothing to solve: the engine holds it high itself.
+	for (const line of ['SDA', 'SCL']) {
+		const node = solvedNode(instance, line);
+		if (node) {
+			components.push({ type: 'resistor', name: `${name}:${line}`, a: analogOf(instance, 'VCC'), b: node, resistance: LCD_PULL_UP });
+		}
+	}
+	devices.push({
+		type: 'i2c_lcd',
+		name,
+		columns: LCDS[instance.kind].columns,
+		lines: LCDS[instance.kind].lines,
+		address: lcdAddress(instance.params.address),
+		sda: logicNet(instance, 'SDA'),
+		scl: logicNet(instance, 'SCL')
+	});
+	closeSupply(
+		instance,
+		LCD_LEGS,
+		'VCC',
+		'GND',
+		LCD_SUPPLY_CURRENT,
+		before,
+		lcdDevice
+	);
+	warnOffBus(instance);
+}
+
+// The engine's `char_lcd`, on the nets of its own bus. The rest of the
+// module is in the circuit: the ladder that biases the glass, from VDD
+// down to VO, and the backlight's LEDs between A and K.
+function parallelLcd(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, devices, warnings, glasses, analogOf, digitalOf, closeSupply } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} The screen stays dark.', { name, reason: unpowered }));
+		return;
+	}
+	// The two mistakes a blank screen is made of.
+	if (lone(connectivity, instance, 'VO')) warnings.push(later('{name}: VO is open, so nothing shows. Connect VO to a potentiometer between VDD and VSS.', { name }));
+	if (lone(connectivity, instance, 'RW')) warnings.push(later('{name}: RW is open and reads high, so nothing is written. Connect RW to VSS.', { name }));
+	const lcdDevice = devices.length;
+	const before = components.length;
+	const inside = `${name}.backlight`;
+	components.push(
+		{ type: 'resistor', name: `${name}:bias`, a: analogOf(instance, 'VDD'), b: analogOf(instance, 'VO'), resistance: LCD_BIAS },
+		{ type: 'diode', name: `${name}:backlight`, anode: analogOf(instance, 'A'), cathode: inside, model: ledDiodeModel('white', Number.MAX_VALUE) },
+		{ type: 'resistor', name: `${name}:series`, a: inside, b: analogOf(instance, 'K'), resistance: LCD_BACKLIGHT_SERIES }
+	);
+	glasses.push({ name, vdd: analogOf(instance, 'VDD'), vo: analogOf(instance, 'VO') });
+	devices.push({
+		type: 'char_lcd',
+		name,
+		columns: LCDS[instance.kind].columns,
+		lines: LCDS[instance.kind].lines,
+		rs: digitalOf(instance, 'RS'),
+		rw: digitalOf(instance, 'RW'),
+		e: digitalOf(instance, 'E'),
+		data: Array.from({ length: 8 }, (_, bit) => digitalOf(instance, `D${bit}`))
+	});
+	closeSupply(instance, LCD_PARALLEL_LEGS, 'VDD', 'VSS', LCD_PARALLEL_SUPPLY_CURRENT, before, lcdDevice);
+}
+
+// The engine's `max7219`: an ordinary device on its three nets, so
+// whatever drives them — the SPI, or shiftOut() on any pins — reaches it.
+function matrixModule(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, devices, warnings, digitalOf, closeSupply } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} Its LEDs stay dark.', { name, reason: unpowered }));
+		return;
+	}
+	const matrixDevice = devices.length;
+	devices.push({
+		type: 'max7219',
+		name,
+		din: digitalOf(instance, 'DIN'),
+		clk: digitalOf(instance, 'CLK'),
+		load: digitalOf(instance, 'CS'),
+		dout: digitalOf(instance, 'DOUT')
+	});
+	closeSupply(
+		instance,
+		MATRIX_LEGS,
+		'VCC',
+		'GND',
+		MATRIX_SUPPLY_CURRENT,
+		components.length,
+		matrixDevice
+	);
+}
+
 registerNetlist(OLED_KIND, oledModule);
 registerNetlist(PIXELS_KIND, pixelStrip);
 registerNetlist(DHT_KIND, dhtSensor);
 registerNetlist(ULTRASONIC_KIND, ultrasonicSensor);
+registerNetlist(LCD_KIND, backpackLcd);
+registerNetlist(LCD2004_KIND, backpackLcd);
+registerNetlist(LCD_PARALLEL_KIND, parallelLcd);
+registerNetlist(LCD2004_PARALLEL_KIND, parallelLcd);
+registerNetlist(MATRIX_KIND, matrixModule);
 
 /** A character LCD behind an I²C backpack, its four legs on the left. */
 function lcdBackpack(kind: string): Part {
