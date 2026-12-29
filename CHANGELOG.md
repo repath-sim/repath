@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 The name printed on a chip, a regulator or a bridge rectifier had its top edge
 cut off, and a thin line of another name under it. It is whole again.
-([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+([#339](https://github.com/repath-sim/repath/pull/339))
 
 ### 29 December 2026 — Gas, water and touch sensors
 
