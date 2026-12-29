@@ -27,6 +27,21 @@ the way of a plug beside it. If the 3D view does not load, choosing 3D again
 asks for it again; before, only a reload did.
 ([#300](https://github.com/repath-sim/repath/pull/300))
 
+### 29 December 2026 — Monostables
+
+**The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor
+you wire to them. The 4047 also runs as an oscillator.
+([#317](https://github.com/repath-sim/repath/pull/317))
+
+### 29 December 2026 — Twenty more chips
+
+**An ALU, a small RAM and the rest of the second shelf.** The 74181 and the
+74189, which homemade CPUs are built around; the 7442, 74147 and 74155
+decoders and encoder; the 7492, 74160, 74162, 74190, 4022 and 4033 counters;
+the 74173 and 4035 registers; the 4043 and 4044 latches; the 74241 and 4503
+buffers; the 4008 adder, the 4063 comparator and the 4078 gate.
+([#316](https://github.com/repath-sim/repath/pull/316))
+
 ### 29 December 2026 — A lighter first visit
 
 The editor no longer waits for the tables of the chips before it works, only for
