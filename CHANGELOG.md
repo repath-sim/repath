@@ -21,6 +21,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 The percentage of a run that falls behind now counts the time that a page too
 slow to draw lets go, below 20 frames a second. It showed 100% there.
+([#351](https://github.com/repath-sim/repath/pull/351))
+
+### 29 December 2026 — Making a breadboard can be cancelled
+
+"Make a breadboard" now shows how many parts it has placed. Cancel or Escape
+stops it and leaves the drawing as it was. A change to the drawing also stops it
+at once, not at the end.
+([#345](https://github.com/repath-sim/repath/pull/345))
 
 ### 29 December 2026 — A smaller first visit
 
