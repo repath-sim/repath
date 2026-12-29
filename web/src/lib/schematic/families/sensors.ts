@@ -4,6 +4,7 @@
  */
 
 import { later } from '$lib/i18n';
+import { COMPARATOR, COMPARATOR_SENSORS, CONTACT_AT, sensedShare, thresholdOf } from '../comparator-sensors';
 import { DS18B20_KIND, DS_HIGH, DS_LEGS, DS_LOW, DS_STANDBY, DS_SUPPLY, DS_SUPPLY_SLACK, DS_VOLTS_PER_DEGREE, dsDevice, dsSerial } from '../ds18b20';
 import { logicFamily } from '../logic';
 import { chipUnpowered, fed, lone, num, type Netlisting } from '../netlist';
@@ -85,3 +86,47 @@ function ds18b20(part: Netlisting): void {
 }
 
 registerNetlist(DS18B20_KIND, ds18b20);
+
+// The nine boards with an LM393: see `../comparator-sensors.ts`.
+function comparatorModule(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, warnings, analogOf } = part;
+	const sensor = COMPARATOR_SENSORS[instance.kind];
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} Its output is not driven.', { name, reason: unpowered }));
+		return;
+	}
+	const [vcc, gnd, out] = ['VCC', 'GND', sensor.output].map((pin) => analogOf(instance, pin));
+	const [sensed, trim] = [sensor.legs.includes('AO') ? analogOf(instance, 'AO') : `${name}__sensed`, `${name}__trim`];
+	const value = num(instance, sensor.key, 0);
+	const contact = sensor.input === 'closes' || sensor.input === 'opens';
+	const share = contact ? 0 : sensedShare(sensor, value);
+	const closed = (value >= CONTACT_AT) === (sensor.input === 'closes');
+	const over = contact ? COMPARATOR.top : COMPARATOR.top * (1 - share);
+	const under = contact ? (closed ? COMPARATOR.closed : COMPARATOR.open) : COMPARATOR.top * share;
+	const wiper = Math.min(Math.max(num(instance, 'threshold', thresholdOf(sensor)), 0.01), 0.99);
+	const { hysteresis, on: r_on, off: r_off, led } = COMPARATOR;
+	// The transistor is on while the first of these is over the second.
+	const [plus, minus] = sensor.released === 'above' ? [trim, sensed] : [sensed, trim];
+	components.push(
+		{ type: 'resistor', name, a: vcc, b: out, resistance: COMPARATOR.pull },
+		{ type: 'switch', name: `${name}:q`, a: out, b: gnd, control_plus: plus, control_minus: minus, model: { v_on: hysteresis, v_off: -hysteresis, r_on, r_off, latch: true } },
+		{ type: 'resistor', name: `${name}:over`, a: vcc, b: sensed, resistance: over },
+		{ type: 'resistor', name: `${name}:under`, a: sensed, b: gnd, resistance: under },
+		{ type: 'resistor', name: `${name}:pot1`, a: vcc, b: trim, resistance: COMPARATOR.pot * (1 - wiper) },
+		{ type: 'resistor', name: `${name}:pot2`, a: trim, b: gnd, resistance: COMPARATOR.pot * wiper },
+		// The LEDs are named for what the drawing and the boards ask after.
+		{ type: 'resistor', name: `${name}:PWR`, a: vcc, b: gnd, resistance: led }
+	);
+	if (sensor.lit === 'low') components.push({ type: 'resistor', name: `${name}:DO`, a: vcc, b: out, resistance: led });
+	else {
+		// Lit while the output is high, and no load on it.
+		const lamp = `${name}__lamp`;
+		components.push(
+			{ type: 'switch', name: `${name}:lamp`, a: vcc, b: lamp, control_plus: out, control_minus: gnd, model: { v_on: 2, v_off: 1.5, r_on: 1, r_off, latch: true } },
+			{ type: 'resistor', name: `${name}:DO`, a: lamp, b: gnd, resistance: led }
+		);
+	}
+}
+for (const kind of Object.keys(COMPARATOR_SENSORS)) registerNetlist(kind, comparatorModule);

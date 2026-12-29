@@ -38,6 +38,7 @@ import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './le
 import { CURRENT_FLOOR } from './animate';
 import { HAND_FLOW, WORKED_KINDS } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { COMPARATOR_SENSORS, comparatorFlow, comparatorSensor } from './comparator-sensors';
 import { LEDMATRIX_KIND, MATRIX_LEDS, matrixElement } from './led-matrix';
 import { BRIDGE_DIODES } from './bridge';
 import { MOTOR_KIND, isSpeed } from './motor';
@@ -132,6 +133,7 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		['COM', -1, ':nc'],
 		['NC', 1, ':nc']
 	],
+	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, sensor]) => [kind, comparatorFlow(sensor)])),
 	// Each LED is a path of its own, from its column to its row.
 	[LEDMATRIX_KIND]: MATRIX_LEDS.flatMap(({ key, row, column }) => [
 		[column, -1, `:${key}`],
@@ -289,6 +291,8 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	display7: [],
 	display7x4: [],
 	[LEDMATRIX_KIND]: [],
+	// A board with more on it than a line from pin to pin would say.
+	...Object.fromEntries(Object.keys(COMPARATOR_SENSORS).map((kind) => [kind, []])),
 	[RGB_KIND]: [],
 	...Object.fromEntries([...WORKED_KINDS].map((kind) => [kind, []]))
 };
@@ -512,9 +516,9 @@ export function prepareFlow(
 				if (at !== undefined) segmentElement.set(`${instance.id}:${segment}`, at);
 			}
 		}
-		// A relay module's two LEDs, named as they are printed.
-		if (instance.kind === RELAY_MODULE_KIND) {
-			for (const light of ['PWR', 'IN']) {
+		// The two LEDs of a relay module, named as they are printed, and of a sensor's board.
+		if (instance.kind === RELAY_MODULE_KIND || comparatorSensor(instance.kind)) {
+			for (const light of ['PWR', instance.kind === RELAY_MODULE_KIND ? 'IN' : 'DO']) {
 				const at = elementByName.get(`${instance.name}:${light}`);
 				if (at !== undefined) segmentElement.set(`${instance.id}:${light}`, at);
 			}

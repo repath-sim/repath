@@ -69,6 +69,8 @@ import { PITCH } from './board';
 import { gateLook } from './carriers';
 import { LCD_SIZES, dht11Module, lcdModule, matrix1088Module, relayModule } from './kits';
 import { LEDMATRIX_KIND } from '../schematic/led-matrix';
+import { COMPARATOR_SENSORS } from '../schematic/comparator-sensors';
+import { sensorModule } from './sensors';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -859,6 +861,7 @@ const MODULES: Readonly<Record<string, Module>> = {
 	relay: RELAY,
 	[RELAY_MODULE_KIND]: relayModule(['VCC', 'GND', 'IN'], ['NO', 'COM', 'NC']),
 	[LEDMATRIX_KIND]: matrix1088Module(),
+	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, { head, legs }]) => [kind, sensorModule(head, legs)])),
 	[ULTRASONIC_KIND]: ULTRASONIC,
 	[DHT_KIND]: DHT,
 	[KEYPAD_KIND]: KEYPAD,

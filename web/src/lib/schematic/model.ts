@@ -2079,6 +2079,188 @@ export const CATALOG: ComponentDef[] = [
 		],
 		params: []
 	},
+	// The boards with an LM393: see `comparator-sensors.ts`.
+	{
+		kind: 'soilsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Soil moisture sensor',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'wetness',
+				label: 'Wetness',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'rainsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Rain sensor',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'wetness',
+				label: 'Wetness',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'flamesensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Flame sensor (KY-026)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'flame',
+				label: 'Flame',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'soundsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Sound sensor (KY-037)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'sound',
+				label: 'Sound',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'hallsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Hall sensor (KY-024)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'field',
+				label: 'Magnetic field',
+				unit: '',
+				default: 0,
+				min: -1,
+				max: 1,
+				description: 'Positive is a south pole in front of it.',
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.67, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'reedsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Reed switch module (KY-025)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'magnet',
+				label: 'Magnet',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'linesensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Line sensor (TCRT5000)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+		params: [
+			{
+				key: 'reflection',
+				label: 'Reflection',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'obstaclesensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Obstacle sensor (FC-51)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('OUT', 40, -20)],
+		params: [
+			{
+				key: 'nearness',
+				label: 'Nearness',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
+	{
+		kind: 'vibrationsensor',
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Vibration sensor (SW-420)',
+		group: 'modules',
+		prefix: 'U',
+		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20)],
+		params: [
+			{
+				key: 'shaking',
+				label: 'Shaking',
+				unit: '',
+				default: 0,
+				min: 0,
+				max: 1,
+				knob: true
+			},
+			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+		]
+	},
 	{
 		/** Four or eight switches in one package: see `dip-switch.ts`. */
 		kind: DIP_KIND,

@@ -24,6 +24,15 @@ const BOARDS = {
 /** The module each kind's own code is in: see `part-code.ts`. */
 export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 	ds18b20: () => import('./families/sensors'),
+	soilsensor: () => import('./families/sensors'),
+	rainsensor: () => import('./families/sensors'),
+	flamesensor: () => import('./families/sensors'),
+	soundsensor: () => import('./families/sensors'),
+	hallsensor: () => import('./families/sensors'),
+	reedsensor: () => import('./families/sensors'),
+	linesensor: () => import('./families/sensors'),
+	obstaclesensor: () => import('./families/sensors'),
+	vibrationsensor: () => import('./families/sensors'),
 	relaymodule: () => import('./families/kit'),
 	ledmatrix: () => import('./families/kit'),
 	i2c_master: () => import('./families/adapters'),

@@ -21,6 +21,7 @@ import { DIP_KIND, dipRest } from '../../schematic/dip-switch';
 import { ELECTROLYTIC_KIND } from '../../schematic/electrolytic';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../../schematic/relay-module';
 import { LEDMATRIX_KIND } from '../../schematic/led-matrix';
+import { CONTACT_AT, comparatorSensor } from '../../schematic/comparator-sensors';
 import { moduleOf } from '../modules';
 import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
 import { chipOf, type Schematic } from '../../schematic/model';
@@ -468,6 +469,22 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 				paint: (painter) => drawFace(painter, faces, uprightOf(instance))
 			});
 			continue;
+		}
+
+		const sensed = comparatorSensor(instance.kind);
+		if (modules && sensed && item.kind === 'holder') {
+			const value = Number(instance.params[sensed.key] ?? 0);
+			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
+			const placed = (piece: Piece) => moved(piece, [x, PCB_TOP, z]);
+			if (sensed.head === 'soil' || sensed.head === 'rain') look.extras.push(...modules.wetPieces(sensed.head, value, sensed.legs.length).map(placed));
+			if (sensed.head === 'reed' && value >= CONTACT_AT) {
+				const blades = modules.reedPieces(true, sensed.legs.length).map(placed);
+				const colour = blades[0].colour;
+				item.pieces.forEach((piece, i) => {
+					const blade = piece.role === 'cap' && piece.colour === colour && blades.shift();
+					if (blade) change(item.id, i, blade);
+				});
+			}
 		}
 
 		if (modules && item.kind === 'holder' && instance.kind === RELAY_MODULE_KIND && (live.segmentCurrent.get(`${instance.id}:IN`) ?? 0) > RELAY_LED_ON) {

@@ -89,6 +89,42 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'One relay with its driver: a high on IN pulls it in',
 		keywords: ['relay', 'module', 'ky-019', 'srd-05vdc', 'switch', 'driver']
 	},
+	soilsensor: {
+		description: 'Soil moisture probe on an LM393 board: DO goes low when wet, AO falls',
+		keywords: ['soil', 'moisture', 'humidity', 'fc-28', 'yl-69', 'lm393', 'plant', 'irrigation']
+	},
+	rainsensor: {
+		description: 'Rain plate on an LM393 board: DO goes low when wet, AO falls',
+		keywords: ['rain', 'water', 'drop', 'yl-83', 'fc-37', 'lm393', 'weather']
+	},
+	flamesensor: {
+		description: 'Infrared flame detector on an LM393 board: DO goes high on a flame',
+		keywords: ['flame', 'fire', 'infrared', 'ky-026', 'lm393']
+	},
+	soundsensor: {
+		description: 'Microphone on an LM393 board: DO goes high on a sound',
+		keywords: ['sound', 'microphone', 'mic', 'noise', 'clap', 'ky-037', 'ky-038', 'lm393']
+	},
+	hallsensor: {
+		description: 'Linear Hall sensor on an LM393 board: DO goes high near a south pole',
+		keywords: ['hall', 'magnet', 'magnetic', '49e', 'ss49e', 'ky-024', 'lm393']
+	},
+	reedsensor: {
+		description: 'Reed switch on an LM393 board: DO goes high near a magnet',
+		keywords: ['reed', 'magnet', 'door', 'ky-025', 'lm393']
+	},
+	linesensor: {
+		description: 'Reflective sensor on an LM393 board: DO goes low on a surface that reflects',
+		keywords: ['line', 'follower', 'tracking', 'tcrt5000', 'infrared', 'reflective', 'lm393', 'robot']
+	},
+	obstaclesensor: {
+		description: 'Infrared obstacle detector: OUT goes low with something close',
+		keywords: ['obstacle', 'proximity', 'infrared', 'avoidance', 'fc-51', 'ky-032', 'lm393', 'robot']
+	},
+	vibrationsensor: {
+		description: 'Vibration switch on an LM393 board: DO goes high while shaken',
+		keywords: ['vibration', 'shake', 'shock', 'knock', 'sw-420', 'lm393']
+	},
 	ledmatrix: {
 		description: 'Bare 8×8 red LED matrix: eight rows, eight columns, no driver',
 		keywords: ['1088as', 'led matrix', 'matrix', '8x8', 'dot matrix', 'rows', 'columns', 'multiplex', 'display']

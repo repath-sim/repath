@@ -104,6 +104,7 @@ import {
 } from './ultrasonic';
 import { OLED_BOARD, OLED_DOTS, OLED_GLASS, OLED_KIND, OLED_LEG_Y, OLED_LEGS, oledLegX } from './oled';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { comparatorSensor, type ComparatorSensor } from './comparator-sensors';
 import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
 import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
@@ -1368,6 +1369,7 @@ export function symbolGeometry(
 	else if (kind === 'pushbutton') geometry = switchSymbol('momentary', String(params.start ?? 'open'));
 	else if (kind === 'relay') geometry = relaySymbol(String(params.start ?? 'open'));
 	else if (kind === RELAY_MODULE_KIND) geometry = relayModuleSymbol(String(params.start ?? 'open'));
+	else if (comparatorSensor(kind)) geometry = comparatorSensorSymbol(comparatorSensor(kind)!);
 	else if (kind === DIP_KIND) geometry = dipSymbol(params);
 	else if (kind === 'spdt') geometry = changeoverSymbol(String(params.start ?? 'open'));
 	else if (kind === 'toggle') geometry = toggleSymbol(String(params.state ?? 'low'));
@@ -1723,6 +1725,30 @@ function relayModuleSymbol(start: string): SymbolGeometry {
 		labels: [
 			...(['VCC', 'IN', 'GND'] as const).map((text, i) => ({ x: -27, y: -20 + 20 * i + 2.5, text, anchor: 'start' as const, size: 7, fine: true })),
 			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 27, y: -20 + 20 * i + (i === 1 ? -3 : 2.5), text, anchor: 'end' as const, size: 7, fine: true }))
+		]
+	};
+}
+
+/** What a sensor's board senses, as short as its box takes. */
+const SENSOR_WORDS: Record<ComparatorSensor['head'], string> = { soil: 'SOIL', rain: 'RAIN', flame: 'FLAME', sound: 'SOUND', hall: 'HALL', reed: 'REED', line: 'LINE', obstacle: 'OBST', vibration: 'VIB' };
+
+/** A sensor's board: its comparator, what it senses and its two LEDs. */
+function comparatorSensorSymbol({ head, legs, output }: ComparatorSensor): SymbolGeometry {
+	const ao = legs.includes('AO');
+	return {
+		shapes: [
+			{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
+			path(`M-40 -20 H-30 M-40 20 H-30 M30 -20 H40${ao ? ' M30 20 H40' : ''}`),
+			path('M-7 -22 L9 -14 L-7 -6 Z'),
+			{ kind: 'circle', cx: -5, cy: 22, r: 3 },
+			{ kind: 'circle', cx: 5, cy: 22, r: 3 }
+		],
+		labels: [
+			{ x: -27, y: -17.5, text: 'VCC', anchor: 'start', size: 7, fine: true },
+			{ x: -27, y: 22.5, text: 'GND', anchor: 'start', size: 7, fine: true },
+			{ x: 27, y: -17.5, text: output, anchor: 'end', size: 7, fine: true },
+			...(ao ? [{ x: 27, y: 22.5, text: 'AO', anchor: 'end' as const, size: 7, fine: true }] : []),
+			{ x: 0, y: 8, text: SENSOR_WORDS[head], anchor: 'middle', size: 9, fine: true }
 		]
 	};
 }

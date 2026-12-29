@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Nine sensor boards
+
+Soil moisture, rain, flame, sound, Hall, reed, line, obstacle and vibration:
+the boards with a comparator that come in a kit. Set what each one senses, on
+the part or in its settings, and its output and its LEDs answer.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — A bare 8×8 LED matrix
 
 The 1088AS of the kits: eight rows and eight columns of red LEDs with no driver,
