@@ -376,6 +376,9 @@ function relayModuleSymbol(start: string): SymbolGeometry {
 	};
 }
 
+/** How large the name of a remote's key is, by its letters: as large as its ring takes. */
+const REMOTE_PRINT = [10, 9, 7.4, 6];
+
 /** A module that a hand works, from the front, with its header at the bottom. What moves is left off while a run draws it. */
 function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeometry {
 	const { body, legs, legY } = HAND_SHAPES[kind];
@@ -400,8 +403,8 @@ function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeomet
 	} else if (kind === IR_REMOTE_KIND) {
 		for (const [i, [, print]] of remote.keys.entries()) {
 			const { x, y } = remote.keyAt(i);
-			shapes.push(ring(x, y, remote.keyRadius));
-			labels.push({ x, y: y + 0.5, text: print, size: print.length > 3 ? 4.5 : print.length > 1 ? 6 : 9, anchor: 'middle', fine: true });
+			shapes.push(ring(x, y, remote.ring));
+			labels.push({ x, y: y + 0.5, text: print, size: REMOTE_PRINT[Math.min(print.length, 4) - 1], anchor: 'middle', fine: true, least: 5 });
 		}
 	} else if (kind === JOYSTICK_KIND) {
 		shapes.push(ring(STICK.x, STICK.y, STICK.well));
@@ -740,7 +743,8 @@ registerPart({
 	kind: STEPPER_KIND,
 	box: { x: STEPPER_LEG_X, y: STEPPER_BOARD.y, w: STEPPER_BOARD.x + STEPPER_BOARD.w - STEPPER_LEG_X, h: STEPPER_BOARD.h },
 	body: STEPPER_BOARD,
-	pins: STEPPER_LEGS.map((leg, i) => analog(leg, STEPPER_LEG_X, stepperLegY(i))),
+	// All on the left side, the top and bottom ones too.
+	pins: STEPPER_LEGS.map((leg, i) => ({ ...analog(leg, STEPPER_LEG_X, stepperLegY(i)), faces: 'x' as const })),
 	params: []
 });
 

@@ -36,7 +36,8 @@
 	import { screenOf } from '$lib/reference';
 	import { cursorNear, cursorTags, newCursors, pixelOf, sampleAt, valueOfPixel, type Band, type CursorHandle, type Cursors } from '$lib/scope-cursors';
 	import { TRACE_COLOURS } from '$lib/theme';
-	import { Button } from '$lib/ui';
+	import { Button, Menu, MenuGroup, MenuItem } from '$lib/ui';
+	import { toasts } from '$lib/ui/toast/toasts.svelte';
 	import { CANVAS_PALETTE } from '$lib/theme';
 
 	/** `bare`: the plot alone, for the embedded page, which has no room for the panel beside it. */
@@ -207,6 +208,32 @@
 		}
 		return out;
 	});
+
+	/** The plotted signals as a file: what is on the screen, or all that is kept of the run. */
+	async function exportWaves(format: 'csv' | 'vcd', whole: boolean) {
+		const { csvText, vcdText, keptStretch, saveWaves } = await import('$lib/waves');
+		// A file takes every edge there is, not the bands of the lanes.
+		app.unfoldLines(digitalTraces.map((trace) => trace.index));
+		// Read once the code is in: a run that goes on has moved.
+		const run = app.result;
+		if (!run || run.time.length === 0) return;
+		const waves = {
+			time: run.time,
+			analog: traces.map((trace) => ({ name: trace.label, unit: trace.unit, values: trace.samples })),
+			logic: digitalTraces.map(({ label, events, bursts, opening, since }) => ({ name: label, events, bursts, opening, since }))
+		};
+		const now = run.time[run.time.length - 1];
+		const asked = whole ? { from: -Infinity, to: now } : { from: span.from, to: Math.min(span.to, now) };
+		const name = `waves.${format}`;
+		saveWaves(name, (format === 'csv' ? csvText : vcdText)(waves, asked));
+		// Older than the samples there is only the scope's minimum and maximum, which is no record.
+		const early = waves.analog.length > 0 && keptStretch(waves, asked).from < run.time[0];
+		toasts.show(
+			early
+				? t('Saved {name}. Voltages and currents start at {time}.', { name, time: formatWithUnit(run.time[0], 's', 3) })
+				: t('Saved {name}', { name })
+		);
+	}
 
 	/**
 	 * The lanes of the logic analyzer, once it is open and has read something.
@@ -1709,6 +1736,16 @@
 				>
 					{tc('button', 'ref')}
 				</Button>
+				{#if app.result && traces.length + digitalTraces.length > 0}
+					<Menu label={tc('button', 'export')} bare size="sm" class="h-5 px-1.5 text-3xs" title={t('Save the signals as CSV or VCD')}>
+						{#each [['csv', 'CSV'], ['vcd', 'VCD']] as const as [format, heading] (format)}
+							<MenuGroup label={heading}>
+								<MenuItem onAction={() => exportWaves(format, false)}>{t('{format}: shown span', { format: heading })}</MenuItem>
+								<MenuItem onAction={() => exportWaves(format, true)}>{t('{format}: whole record', { format: heading })}</MenuItem>
+							</MenuGroup>
+						{/each}
+					</Menu>
+				{/if}
 			{/if}
 		{/snippet}
 		{#snippet measures()}

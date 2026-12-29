@@ -518,6 +518,9 @@ node dist/repath.mjs run circuit.repath --ac --signal "V(out)" --at 1kHz
 node dist/repath.mjs run circuit.repath --noise --signal "V(out)"
 ```
 
+`--csv out.csv` and `--vcd out.vcd` save the signals of a run in time: CSV for a
+spreadsheet, VCD for GTKWave or PulseView.
+
 `--question` asks more, from a JSON file: buttons and knobs worked during the
 run, a sweep of a source, and limits the circuit must keep. The exit code is 1
 when it does not, so a script can test a circuit. With `"worst_case": true` a

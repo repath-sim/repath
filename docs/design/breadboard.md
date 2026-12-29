@@ -743,11 +743,12 @@ the minus of the first battery or source: a circuit with only a negative source 
 strips. Parts go in along the signal from left to right, each where it costs
 least: a leg in a strip its net already has costs nothing, a jumper by its
 length, a body or a wire in another's way most. A wire over a part that is
-operated or read (switch, button, potentiometer, trimmer, LED, lamp, display)
-costs four times one over another body, and passing close to it costs too,
-since an arch leans over what is beside it. A circuit that fits one board with
-twelve columns or more to spare is placed again with room between its parts. It
-is a function of the drawing, so the same drawing gives the same board.
+operated or read (switch, button, potentiometer, trimmer, LED, lamp, display,
+light sensor, infrared receiver) costs four times one over another body, and
+passing close to it costs too, since an arch leans over what is beside it. A
+circuit that fits one board with twelve columns or more to spare is placed
+again with room between its parts. It is a function of the drawing, so the same
+drawing gives the same board.
 
 **A large drawing.** Placing is a generator that stops before each part.
 `boardFromSchematic` runs it through at once, for a trace's replay and the

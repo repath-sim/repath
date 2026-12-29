@@ -75,7 +75,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	for (const [id, at] of table.holders) {
 		const instance = instances.get(id);
 		if (!instance) continue;
-		items.push({ id, kind: 'holder', pieces: holderPieces(instance, at) });
+		items.push({ id, kind: 'holder', at, pieces: holderPieces(instance, at) });
 		holes.push(holderHoles(instance, at));
 	}
 	// The holes on the boards with a jumper in them.

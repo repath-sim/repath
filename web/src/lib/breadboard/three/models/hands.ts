@@ -5,7 +5,7 @@
  */
 
 import { IR_REMOTE_KIND, remote } from '../../../schematic/infrared';
-import { remoteMarks } from './kits';
+import { remoteKeys, remoteMarks } from './kits';
 import { MOTION_SWEEP, MOTION_WAVES } from '../../../schematic/hand-face';
 import { ENCODER_DETENTS, ENCODER_KIND, JOYSTICK_KIND, KEY_SIDE, KEYPAD_KIND, keyMiddle, MOTION_KIND, MOTION_LENS, STICK, stickAt, TURN_KNOB, type HandState } from '../../../schematic/hands';
 import type { Rect } from '../../../canvas/geometry';
@@ -121,8 +121,12 @@ export function capPieces(instance: Instance, state?: HandState): Piece[] {
 			].map((piece) => moved(turned(piece, degrees), [x, 0, y]))
 		);
 	}
+	if (instance.kind === IR_REMOTE_KIND) return remoteKeys(remote.keys.length, heldKeys(state));
 	return [];
 }
+
+/** Which keys of a remote are held. */
+const heldKeys = (state?: HandState): number[] => remote.keys.flatMap(([key], i) => (state?.down.has(key) ? [i] : []));
 
 /** What a run draws besides on one: a frame round each key held, and the waves off a motion sensor that has seen motion. */
 export function handMarks(instance: Instance, state: HandState | undefined, colour: string): Piece[] {
@@ -138,7 +142,7 @@ export function handMarks(instance: Instance, state: HandState | undefined, colo
 			].map(([left, top, w, d]) => ({ ...slab(left, top, w, d, 0, 0.3 * MM, colour), material: 'mark' as const }));
 		});
 	}
-	if (instance.kind === IR_REMOTE_KIND) return remoteMarks(remote.keys.flatMap(([key], i) => (state?.down.has(key) ? [i] : [])), colour);
+	if (instance.kind === IR_REMOTE_KIND) return remoteMarks(heldKeys(state), colour);
 	if (instance.kind !== MOTION_KIND || !state?.down.has('motion')) return [];
 	const { x, y, scale } = onModule(MOTION_KIND, MOTION_LENS);
 	return MOTION_WAVES.flatMap((radius) =>

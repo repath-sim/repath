@@ -59,6 +59,7 @@ use crate::element::{
 use crate::elements::{Failure, VoltageSource, Waveform};
 use crate::linalg::{Factorizations, LinearSystem, SolveError, coupled_entries};
 use crate::tap::{AcCurrent, AcTap, Tapped};
+use std::collections::VecDeque;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SolverConfig {
@@ -361,6 +362,26 @@ struct Tracing {
     burst: Option<Burst>,
     /// Whether every edge is recorded, however close: somebody reads them.
     every: bool,
+    /// The newest edges folded into bursts, their times and their levels, for
+    /// a reader who comes later. Two queues take 9 bytes an edge and not 16.
+    aside_times: VecDeque<f64>,
+    aside_levels: VecDeque<Logic>,
+    /// How many of them are held, at most.
+    aside_depth: usize,
+}
+
+impl Tracing {
+    fn set_aside(&mut self, time: f64, state: Logic) {
+        if self.aside_depth == 0 {
+            return;
+        }
+        if self.aside_times.len() >= self.aside_depth {
+            self.aside_times.pop_front();
+            self.aside_levels.pop_front();
+        }
+        self.aside_times.push_back(time);
+        self.aside_levels.push_back(state);
+    }
 }
 
 /// A change on a bridged net, with what the bridge is to do about it.
@@ -775,6 +796,24 @@ impl Running {
         for (net, tracing) in self.ledger.tracing.iter_mut().enumerate() {
             tracing.every = nets.contains(&net);
         }
+    }
+
+    /// Set aside, of each net, the newest `depth` edges that are folded into
+    /// bursts from here on. The traces stay as they are; a decoder opened later
+    /// takes the edges with [`Running::take_aside`].
+    pub fn set_edges_aside(&mut self, depth: usize) {
+        for tracing in &mut self.ledger.tracing {
+            tracing.aside_depth = depth;
+        }
+    }
+
+    /// The edges of a net set aside since the last time they were taken,
+    /// oldest first.
+    pub fn take_aside(&mut self, net: NetId) -> Vec<(f64, Logic)> {
+        let Some(tracing) = self.ledger.tracing.get_mut(net) else {
+            return Vec::new();
+        };
+        tracing.aside_times.drain(..).zip(tracing.aside_levels.drain(..)).collect()
     }
 
     pub fn stats(&self) -> &Stats {
@@ -2154,7 +2193,9 @@ impl Simulator {
 
         self.accept_timepoint(circuit, start_mode, Integration::BackwardEuler, 0.0, 0.0);
         self.x_accepted.copy_from_slice(&self.x);
-        self.record(&mut result, circuit, 0.0);
+        let mut currents = Vec::new();
+        circuit.collect_currents(&self.x, 0.0, &mut currents);
+        self.record(&mut result, 0.0, currents);
 
         let mut ledger = Ledger {
             last: (0..circuit.digital.net_count()).map(|n| circuit.digital.state(n)).collect(),
@@ -2604,6 +2645,11 @@ impl Simulator {
             self.deliver_samples(circuit, from, t);
             self.x_accepted.copy_from_slice(&self.x);
             stats.accepted_steps += 1;
+            // Read before the edges of this instant reach the bridges: what is
+            // recorded is what this solution was solved with. A pin let go
+            // exactly here reported nothing, over a node it still held low.
+            let mut currents = Vec::new();
+            circuit.collect_currents(&self.x, t, &mut currents);
             let reached = self.reach_changes(circuit, &mut run.ledger.pacing, t);
             if run.ledger.pacing.iter().any(|p| p.averageable.is_none()) {
                 self.learn_coupling(&run.coupling, circuit, &mut run.ledger.pacing);
@@ -2647,7 +2693,7 @@ impl Simulator {
                 corner_at_latest(circuit, run, &corner);
             }
 
-            self.record(&mut result, circuit, t);
+            self.record(&mut result, t, currents);
             self.hand_over_crossings(circuit, t, &mut stats);
             stopped = self.finish_timepoint(circuit, run, &mut result, &mut stats, t, reached);
             if let Err(e) = unsettled(circuit) {
@@ -3285,12 +3331,9 @@ impl Simulator {
         }
     }
 
-    fn record(&self, result: &mut TransientResult, circuit: &Circuit, t: f64) {
+    fn record(&self, result: &mut TransientResult, t: f64, currents: Vec<f64>) {
         result.time.push(t);
         result.solution.push(self.x.clone());
-
-        let mut currents = Vec::new();
-        circuit.collect_currents(&self.x, t, &mut currents);
         result.currents.push(currents);
     }
 
@@ -3366,6 +3409,7 @@ fn record(
             if before == Logic::High {
                 burst.high += gap;
             }
+            tracing.set_aside(time, state);
             return;
         }
         if burst.edges > 0 {
@@ -3375,6 +3419,7 @@ fn record(
         tracing.burst = None;
     } else if tracing.fast_run >= UNRESOLVED_RUN {
         tracing.burst = Some(Burst { from: time, to: time, edges: 1, high: 0.0 });
+        tracing.set_aside(time, state);
         return;
     }
     trace.push((time, state));

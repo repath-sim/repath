@@ -247,8 +247,8 @@ function modelled(instance: Instance, state: CaseState = atRest(instance)): Piec
 			const axis = clear + lens.axis;
 			return [
 				gloss(block([-width / 2, width / 2], [back, face], [clear, clear + height], BOARD_COLOURS.receiver, 0.2)),
-				gloss({ ...raised(halfDisc(lens.radius), clear, axis, BOARD_COLOURS.receiver), at: { position: [0, clear * MM, face * MM] } }),
-				{ shape: 'sphere', geometry: { radius: lens.radius * MM, dome: true }, at: { position: [0, axis * MM, face * MM] }, material: 'gloss', colour: BOARD_COLOURS.receiver }
+				gloss({ ...raised(halfDisc(lens.radius), clear, axis, BOARD_COLOURS.receiverLens), at: { position: [0, clear * MM, face * MM] } }),
+				{ shape: 'sphere', geometry: { radius: lens.radius * MM, dome: true }, at: { position: [0, axis * MM, face * MM] }, material: 'gloss', colour: BOARD_COLOURS.receiverLens }
 			];
 		}
 		case 'dip4':

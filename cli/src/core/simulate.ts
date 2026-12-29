@@ -12,7 +12,7 @@ import { analysisOf, type Analysis } from './language';
 import type { Held } from './limits';
 import { simulateNoise, type NoiseAnswer } from './noise';
 import type { Asked } from './question';
-import { simulateTransient, type Stop, type TransientAnswer } from './transient';
+import { simulateTransient, type Keep, type Stop, type TransientAnswer } from './transient';
 import { simulateWorstCase } from './worst';
 
 export type Answer = (Held<TransientAnswer> | Held<AcAnswer> | Held<NoiseAnswer> | Held<DcAnswer>) & {
@@ -21,10 +21,10 @@ export type Answer = (Held<TransientAnswer> | Held<AcAnswer> | Held<NoiseAnswer>
 };
 
 /** Run a circuit the way it was asked to be, or the way its file says. The engine has to be loaded. */
-export async function simulate(circuit: Circuit, asked: Asked, shouldStop?: Stop): Promise<Answer> {
+export async function simulate(circuit: Circuit, asked: Asked, shouldStop?: Stop, keep?: Keep): Promise<Answer> {
 	const answer = await (asked.worst_case
 		? simulateWorstCase(circuit, asked, simulateOnce, shouldStop)
-		: simulateOnce(circuit, asked, shouldStop));
+		: simulateOnce(circuit, asked, shouldStop, keep));
 	const note = notKept(circuit, asked);
 	return note ? { ...answer, note } : answer;
 }
@@ -87,7 +87,7 @@ function notKept(circuit: Circuit, asked: Asked): string | null {
 	return `The file holds ${runsAs(circuit)}, and a share link opens that, not this run. ${keep}, call edit_circuit with "changes": ${JSON.stringify({ run })}.`;
 }
 
-async function simulateOnce(circuit: Circuit, asked: Asked, shouldStop?: Stop): Promise<Answer> {
+async function simulateOnce(circuit: Circuit, asked: Asked, shouldStop?: Stop, keep?: Keep): Promise<Answer> {
 	switch (asked.analysis ?? analysisOf(circuit.settings.analysis)) {
 		case 'ac':
 			return simulateAc(circuit, asked);
@@ -96,6 +96,6 @@ async function simulateOnce(circuit: Circuit, asked: Asked, shouldStop?: Stop): 
 		case 'dc':
 			return simulateDc(circuit, asked);
 		case 'transient':
-			return simulateTransient(circuit, asked, shouldStop);
+			return simulateTransient(circuit, asked, shouldStop, keep);
 	}
 }
