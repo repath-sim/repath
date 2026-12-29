@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Three clocks that ran wrong without a word
+
+**An ATmega sketch is now told when it asks for a part of the chip that is not
+simulated.** CLKPR set to divide the clock ran at full speed, Timer2 set to
+count a watch crystal (AS2) counted the CPU clock, and an input capture
+interrupt never ran; the ATmega328P and 2560 said nothing about any of them.
+
 ### 29 December 2026 — “1,000” is not taken as one
 
 **The command line and the MCP server refuse a number such as `"1,000"`.** An
