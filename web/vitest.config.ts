@@ -24,7 +24,7 @@ export default defineConfig({
 		environment: 'node',
 		// Every page of the editor has the examples, and so does every test. A board in 3D waits for
 		// the models it needs, and a chip with a logic family for its code: a test has them all.
-		setupFiles: ['./src/lib/examples.ts', './src/lib/breadboard/three/every-model.ts', './src/lib/schematic/chip-levels.ts'],
+		setupFiles: ['./src/lib/examples.ts', './src/lib/breadboard/three/every-model.ts', './src/lib/schematic/chip-levels.ts', ...(process.env.PROBE_RECORD ? ['../tests/probe/record.ts'] : [])],
 		// A timeout here catches a hang, not a slow test. The microcontroller tests
 		// emulate seconds of a sketch — millions of instructions — and take four to
 		// six seconds each on an idle machine, so vitest's 5 s default failed them

@@ -1,51 +1,28 @@
-name: CI
+name: Probe
 
+# Temporary, never merged: every example run on this branch's engine and on main's.
 on:
-  push:
-    branches: [main]
   pull_request:
 
-# What a job needs beyond reading the code, it asks for itself.
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
-  # Pinned rather than floating: a toolchain that moves under you turns an
-  # unrelated pull request red, and this is the version the README asks for.
   WASM_PACK_VERSION: v0.15.0
-  # Of the archive for x86_64 Linux. Goes with the version: raise both.
   WASM_PACK_SHA256: c09f971ecaed9a2efc80fdcea7a00ef6b53c7fadc8c57d1f61b53a6aa66b668a
-  # Same reasoning, and the case that proved it. This tracked `stable` until
-  # 1.98 shipped `clippy::manual_slice_fill`, and a loop nobody had touched
-  # since it was written became an error under `-D warnings`. Two days of red
-  # on `main` with no commit responsible for it. Raise this deliberately, and
-  # take whatever the new release has to say in its own pull request.
   RUST_VERSION: 1.98.0
-  # Same again. The deploy is the last thing that should surprise anybody.
-  VERCEL_CLI_VERSION: 58.4.4
 
 jobs:
-  engine:
-    name: Engine
+  probe:
+    name: Probe
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # The suite is a private repository mounted at `tests/`, and a checkout
-      # of this one does not bring it: the deploy key that can read it is a
-      # secret, and a pull request from a fork has no secrets. Without the
-      # mount the job still checks everything it can — formatting, lints and
-      # the build — and skips the tests rather than failing on a missing file.
       - name: Mount the test suite
         env:
           TESTS_DEPLOY_KEY: ${{ secrets.TESTS_DEPLOY_KEY }}
         run: |
-          if [ -z "$TESTS_DEPLOY_KEY" ]; then
-            echo "::warning::No access to the test suite from here; running without it."
-            exit 0
-          fi
-          # The key goes as soon as the suite is here. What runs next in this job is
-          # other people's code — packages, actions — and none of it needs the key.
           trap 'rm -f ~/.ssh/tests_deploy_key' EXIT
           mkdir -p ~/.ssh
           printf '%s\n' "$TESTS_DEPLOY_KEY" > ~/.ssh/tests_deploy_key
@@ -53,70 +30,10 @@ jobs:
           ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/tests_deploy_key -o IdentitiesOnly=yes"
           git -c url."git@github.com:".insteadOf="https://github.com/" submodule update --init tests
-          echo "TESTS_MOUNTED=1" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: ${{ env.RUST_VERSION }}
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: cargo fmt --all --check
-        if: env.TESTS_MOUNTED == '1'
-      # Without the mount, `cargo fmt` stops at the test targets whose files are
-      # in it. The crates' own files are checked one by one instead.
-      - run: git ls-files 'crates/*.rs' | xargs rustfmt --check --edition 2024
-        if: env.TESTS_MOUNTED != '1'
-      # `--all-targets` names the integration test, which is a file in the
-      # mount; without it clippy can still look at everything else.
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-        if: env.TESTS_MOUNTED == '1'
-      - run: cargo clippy --workspace -- -D warnings
-        if: env.TESTS_MOUNTED != '1'
-      # Quiet on purpose: the log of a public repository is public, and the
-      # verbose reporter prints the name of every test in a private suite.
-      # A failure is still reported in full.
-      - run: cargo test --workspace --quiet
-        if: env.TESTS_MOUNTED == '1'
-      # The engine with a Pico is a build of its own, behind a feature.
-      - run: cargo clippy -p repath-wasm --features rp2040 -- -D warnings
-      - run: cargo clippy -p repath-core --all-targets --features rp2040 -- -D warnings
-        if: env.TESTS_MOUNTED == '1'
-      - run: cargo test -p repath-core --lib --features rp2040 --quiet rp2040
-        if: env.TESTS_MOUNTED == '1'
-
-  web:
-    name: Web
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # The suite is a private repository mounted at `tests/`, and a checkout
-      # of this one does not bring it: the deploy key that can read it is a
-      # secret, and a pull request from a fork has no secrets. Without the
-      # mount the job still checks everything it can — formatting, lints and
-      # the build — and skips the tests rather than failing on a missing file.
-      - name: Mount the test suite
-        env:
-          TESTS_DEPLOY_KEY: ${{ secrets.TESTS_DEPLOY_KEY }}
-        run: |
-          if [ -z "$TESTS_DEPLOY_KEY" ]; then
-            echo "::warning::No access to the test suite from here; running without it."
-            exit 0
-          fi
-          # The key goes as soon as the suite is here. What runs next in this job is
-          # other people's code — packages, actions — and none of it needs the key.
-          trap 'rm -f ~/.ssh/tests_deploy_key' EXIT
-          mkdir -p ~/.ssh
-          printf '%s\n' "$TESTS_DEPLOY_KEY" > ~/.ssh/tests_deploy_key
-          chmod 600 ~/.ssh/tests_deploy_key
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tests_deploy_key -o IdentitiesOnly=yes"
-          git -c url."git@github.com:".insteadOf="https://github.com/" submodule update --init tests
-          echo "TESTS_MOUNTED=1" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: ${{ env.RUST_VERSION }}
           targets: wasm32-unknown-unknown
-      # A key of its own for the engine built with its paths rewritten, or the
-      # cache from before would be restored and never saved over.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: remapped
@@ -124,403 +41,32 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            web/package-lock.json
-            cli/package-lock.json
-
-      # One version for the whole project: a release that bumped some of the
-      # files and not the rest is caught here, before anybody tags it.
-      # Ahead of the engine's build, which would rewrite a stale Cargo.lock.
-      - run: npm run check:version
-        working-directory: web
-
-      # The released binary rather than a third-party action: the maintained
-      # ones are still on a runtime GitHub has deprecated, and a pinned tarball
-      # is faster than building from source and one fewer thing to trust.
+          cache-dependency-path: web/package-lock.json
       - name: Install wasm-pack
         run: |
           archive="$RUNNER_TEMP/wasm-pack.tar.gz"
           curl -sSfL -o "$archive" "https://github.com/rustwasm/wasm-pack/releases/download/${WASM_PACK_VERSION}/wasm-pack-${WASM_PACK_VERSION}-x86_64-unknown-linux-musl.tar.gz"
           echo "$WASM_PACK_SHA256  $archive" | sha256sum --check --strict
           sudo tar -xzf "$archive" --strip-components=1 -C /usr/local/bin --wildcards '*/wasm-pack'
-          wasm-pack --version
-
-      # The web app cannot type-check without the generated bindings.
-      # The same script the package is built with, so that the command line's
-      # tests, which build the package, find it built already.
-      - name: Build the engine for the browser
-        run: node web/scripts/wasm.mjs
-      # Nothing fetches it yet. Built here so that it goes on building, and both
-      # builds check which of them holds the Pico.
-      - name: Build the engine with the Pico
-        run: node web/scripts/wasm.mjs --pico
-
+      - name: Build this branch's engine and main's
+        run: |
+          node web/scripts/wasm.mjs
+          git fetch --depth=1 origin main
+          git worktree add --detach "$RUNNER_TEMP/base" FETCH_HEAD
+          (cd "$RUNNER_TEMP/base" && node web/scripts/wasm.mjs)
+          cp -r "$RUNNER_TEMP/base/web/src/lib/wasm" web/src/lib/wasm-base
       - run: npm ci
         working-directory: web
-      # What the build fetches to compile sketches: the compiler's release, and the
-      # ATtiny85's files out of Arduino's 37.6 MB archive. Once for each version of
-      # the scripts that name them. Only what they keep is here, not that archive.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: web/.cache/avr
-          key: avr-${{ hashFiles('web/scripts/attiny.mjs', 'web/scripts/copy-avr.mjs') }}
-      - run: npm run check
+      # Output to files: the log is public, and vitest names the tests of a private suite.
+      - name: Run the examples
         working-directory: web
-      # Fails for a broken translation, never for a text nobody has translated:
-      # that one is shown in English, and listed in the summary of the run.
-      - run: npm run i18n
-        working-directory: web
-      # Quiet for the same reason as `cargo test` above.
-      - run: npm test -- --reporter=dot
-        working-directory: web
-        if: env.TESTS_MOUNTED == '1'
-      # The app shows the commit it was built from. On a pull request
-      # `GITHUB_SHA` is a merge commit that exists nowhere else, so it is the
-      # branch's head that gets named; on a push to `main` it is the commit
-      # being deployed, because this is the build the deploy publishes.
-      - run: npm run build
-        working-directory: web
-        env:
-          BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-      # The 3D board and three.js are a download of their own. This reads the
-      # build and fails if a first visit would fetch any of it, or if it has
-      # grown past its budget.
-      - run: npm run check:bundle
-        working-directory: web
-
-      # The command line is the app's own modules without the browser, so a
-      # change to either can break it. Here, because this job has the engine
-      # built and is one a pull request has to pass.
-      - run: npm ci
-        working-directory: cli
-      - run: npm run check
-        working-directory: cli
-      - run: npm run build
-        working-directory: cli
-      - run: npm test -- --reporter=dot
-        working-directory: cli
-        if: env.TESTS_MOUNTED == '1'
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: site
-          path: web/build
-
-  # The built site in a real browser: every example opened and run, the editing
-  # gestures, sharing and saving, and the layout at three widths. Its own job,
-  # after the build rather than inside it, so it checks the very artifact the
-  # deploy publishes — served by `vite preview` over that `build/` — and starts
-  # without compiling the engine a second time.
-  browser:
-    name: Browser
-    needs: web
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # See the engine job. The checks are in the private mount too, so without
-      # it there is nothing to run and the job says so rather than failing.
-      - name: Mount the test suite
-        env:
-          TESTS_DEPLOY_KEY: ${{ secrets.TESTS_DEPLOY_KEY }}
         run: |
-          if [ -z "$TESTS_DEPLOY_KEY" ]; then
-            echo "::warning::No access to the test suite from here; skipping the browser checks."
-            exit 0
-          fi
-          # The key goes as soon as the suite is here. What runs next in this job is
-          # other people's code — packages, actions — and none of it needs the key.
-          trap 'rm -f ~/.ssh/tests_deploy_key' EXIT
-          mkdir -p ~/.ssh
-          printf '%s\n' "$TESTS_DEPLOY_KEY" > ~/.ssh/tests_deploy_key
-          chmod 600 ~/.ssh/tests_deploy_key
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tests_deploy_key -o IdentitiesOnly=yes"
-          git -c url."git@github.com:".insteadOf="https://github.com/" submodule update --init tests
-          echo "TESTS_MOUNTED=1" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: env.TESTS_MOUNTED == '1'
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-        if: env.TESTS_MOUNTED == '1'
+          npx vitest run zz-start-compare --reporter=dot --no-file-parallelism > vitest-examples.log 2>&1 || echo "examples run failed"
+          grep -E "Test Files|Tests  |no base engine" vitest-examples.log || true
+          cat probe-examples.txt
+      - name: Run the chip circuits
         working-directory: web
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        if: env.TESTS_MOUNTED == '1'
-        with:
-          name: site
-          path: web/build
-
-      # The browser is a download of its own, keyed on the Playwright version
-      # that wants it, so a bump fetches the matching build and nothing else does.
-      - name: Read the Playwright version
-        if: env.TESTS_MOUNTED == '1'
-        id: playwright
-        working-directory: web
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: env.TESTS_MOUNTED == '1'
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium
-        if: env.TESTS_MOUNTED == '1' && steps.browsers.outputs.cache-hit != 'true'
-        working-directory: web
-        run: npx playwright install --with-deps --only-shell chromium
-      # A cached browser still needs the system libraries it links against,
-      # which live outside the cache.
-      - name: Install Chromium's system libraries
-        if: env.TESTS_MOUNTED == '1' && steps.browsers.outputs.cache-hit == 'true'
-        working-directory: web
-        run: npx playwright install-deps chromium
-
-      - name: Run the browser checks
-        if: env.TESTS_MOUNTED == '1'
-        working-directory: web
-        run: npx playwright test
-
-      # A trace and a screenshot of whatever failed, and nothing when nothing
-      # did. The traces are recorded without the specs' sources, which are
-      # private; a week is long enough to look at a red run.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: failure() && env.TESTS_MOUNTED == '1'
-        with:
-          name: browser-failures
-          path: web/test-results
-          retention-days: 7
-          if-no-files-found: ignore
-
-  # Production is a prebuilt upload rather than a build Vercel runs itself, and
-  # that is not a shortcut: `web/src/lib/wasm` is generated by wasm-pack and is
-  # not in the repository, so a build from a checkout would find no engine and
-  # fail. The site that goes up is the one the tests above ran against, taken
-  # from the artifact rather than built a second time — building it again would
-  # publish something nothing has checked.
-  deploy:
-    name: Deploy
-    needs: [engine, web, browser]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: https://repath-lake.vercel.app
-    # One deploy at a time. That alone does not keep the order of the pushes:
-    # the older run's tests can finish last, so its deploy asks first whether a
-    # newer commit is out already. Not cancelled: a deploy stopped halfway is
-    # worse than one that is superseded a minute later.
-    concurrency:
-      group: production
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      deployments: read
-    steps:
-      # Two quick merges, and the first one's tests end last: publishing it
-      # would put the older build back.
-      - name: See whether a newer commit is in production
-        id: order
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          api="repos/$GITHUB_REPOSITORY"
-          gh api "$api/deployments?environment=production&per_page=5" --jq '.[] | "\(.id) \(.sha)"' > deployments.txt
-          while read -r id sha; do
-            [ "$(gh api "$api/deployments/$id/statuses?per_page=1" --jq '.[0].state')" = success ] || continue
-            if [ "$(gh api "$api/compare/$GITHUB_SHA...$sha" --jq .status)" = ahead ]; then
-              echo "superseded=1" >> "$GITHUB_OUTPUT"
-              echo "$sha is newer and in production: not deployed" >> "$GITHUB_STEP_SUMMARY"
-              break
-            fi
-          done < deployments.txt
-
-      - if: steps.order.outputs.superseded != '1'
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: site
-          path: site
-
-      - name: Lay out the prebuilt deployment
-        if: steps.order.outputs.superseded != '1'
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          mkdir -p .vercel/output/static
-          cp -r site/. .vercel/output/static/
-          # Writing the link by hand rather than running `vercel link`. Creating
-          # `.vercel/output` creates `.vercel`, and the CLI reads an unlinked
-          # `.vercel` as a project it cannot resolve — "Could not retrieve
-          # Project Settings" — whatever the environment says. This is the same
-          # file `vercel link` would leave behind.
-          printf '{"projectId":"%s","orgId":"%s"}'             "$VERCEL_PROJECT_ID" "$VERCEL_ORG_ID" > .vercel/project.json
-          # Everything that is not a file on disk is the app's own route, which
-          # is what adapter-static's fallback page is for. Not under the two
-          # folders of files named by their contents: a missing one there is a
-          # 404, never the page, and one that is there is kept for good.
-          cat > .vercel/output/config.json <<'JSON'
-          {"version":3,"routes":[
-            {"handle":"filesystem"},
-            {"src":"/(_app|avr)/.*","status":404},
-            {"src":"/.*","dest":"/index.html"},
-            {"handle":"hit"},
-            {"src":"/(_app/immutable|avr/[0-9a-f]{12})/.*","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true}
-          ]}
-          JSON
-
-      # Vercel's own answer to a token that cannot reach the project is "Could
-      # not retrieve Project Settings. To link your Project, remove the
-      # `.vercel` directory and deploy again", which sends you after the link
-      # rather than after the token. Ask the API first, where the answer is
-      # plain, and say what to do about it.
-      - name: Check the token can reach the project
-        if: steps.order.outputs.superseded != '1'
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "VERCEL_TOKEN is not set. Create one at https://vercel.com/account/tokens" >&2
-            echo "as the account that owns the project, then: gh secret set VERCEL_TOKEN" >&2
-            exit 1
-          fi
-          code=$(curl -s -o /dev/null -w '%{http_code}'             -H "Authorization: Bearer $VERCEL_TOKEN"             "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
-          if [ "$code" != "200" ]; then
-            echo "the token cannot see this project (HTTP $code)." >&2
-            echo "A 403 means it belongs to a different Vercel account: the CLI's own" >&2
-            echo "token in auth.json is not the one that owns this project, and is not" >&2
-            echo "an API token either. Create one at https://vercel.com/account/tokens" >&2
-            echo "signed in as the owner of team $VERCEL_ORG_ID." >&2
-            exit 1
-          fi
-          echo "token reaches the project"
-
-      - name: Deploy to production
-        if: steps.order.outputs.superseded != '1'
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          npx --yes "vercel@${VERCEL_CLI_VERSION}" deploy             --prebuilt --prod --yes --token "$VERCEL_TOKEN" > deployment.txt
-          echo "Deployed $(cat deployment.txt)" >> "$GITHUB_STEP_SUMMARY"
-
-      # A deploy that reports success while the alias still serves the previous
-      # bundle is the failure worth catching, and a 200 does not catch it: the
-      # old site answers 200 perfectly well. The entry script's name carries a
-      # hash of its contents, so asking the live page which one it loads says
-      # whether this build is the one being served.
-      - name: Check the alias is serving this build
-        if: steps.order.outputs.superseded != '1'
-        run: |
-          entry=$(grep -oE '_app/immutable/entry/start\.[A-Za-z0-9_-]+\.js' site/index.html | head -1)
-          if [ -z "$entry" ]; then
-            echo "no entry script in the built index.html, so there is nothing to compare" >&2
-            exit 1
-          fi
-          echo "looking for $entry"
-          for attempt in $(seq 1 10); do
-            if curl -sf https://repath-lake.vercel.app/ | grep -qF "$entry"; then
-              echo "the alias is serving this build" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "attempt $attempt: not yet"
-            sleep 6
-          done
-          echo "the alias never came to serve $entry" >&2
-          exit 1
-
-  # A pull request with the `preview` label gets its own copy of the site, so a
-  # change can be looked at before it is merged rather than after it is live. Not
-  # every one: Vercel allows a hundred deployments a day, production included.
-  #
-  # The label is read at the next push, or on closing and reopening. Listening to
-  # `labeled` would run this workflow for any label, and a required check skipped
-  # in that run would count as passed.
-  #
-  # Same prebuilt upload as
-  # production and the same artifact the tests ran against, but without
-  # `--prod`: Vercel gives it a URL of its own and the production alias does not
-  # move. Vercel cannot build a preview from the branch by itself, for the same
-  # reason it cannot build production — the engine is not in the repository.
-  #
-  # Only for branches of this repository. A pull request from a fork gets no
-  # secrets, and a job that fails for want of a token it could never have had
-  # is noise on somebody else's contribution.
-  preview:
-    name: Preview
-    needs: [engine, web, browser]
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'preview')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-    environment:
-      name: preview
-      url: ${{ steps.deploy.outputs.url }}
-    # A newer push to the same pull request makes this one's preview stale.
-    concurrency:
-      group: preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: site
-          path: site
-
-      - name: Lay out the prebuilt deployment
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          mkdir -p .vercel/output/static
-          cp -r site/. .vercel/output/static/
-          # See the deploy job for why the link is written by hand.
-          printf '{"projectId":"%s","orgId":"%s"}' "$VERCEL_PROJECT_ID" "$VERCEL_ORG_ID" > .vercel/project.json
-          cat > .vercel/output/config.json <<'JSON'
-          {"version":3,"routes":[
-            {"handle":"filesystem"},
-            {"src":"/(_app|avr)/.*","status":404},
-            {"src":"/.*","dest":"/index.html"},
-            {"handle":"hit"},
-            {"src":"/(_app/immutable|avr/[0-9a-f]{12})/.*","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true}
-          ]}
-          JSON
-
-      - name: Deploy a preview
-        id: deploy
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          url=$(npx --yes "vercel@${VERCEL_CLI_VERSION}" deploy --prebuilt --yes --token "$VERCEL_TOKEN")
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
-
-      # One comment per pull request, edited on every push, rather than a new
-      # one each time: the thread is for the review, not for a log of deploys.
-      - name: Put the link on the pull request
-        env:
-          GH_TOKEN: ${{ github.token }}
-          URL: ${{ steps.deploy.outputs.url }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          marker='<!-- repath-preview -->'
-          body="$marker
-          **Preview:** $URL
-
-          Built from ${SHA:0:7}, the same build the tests ran against. Production is untouched."
-          existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" --paginate \
-            -q ".[] | select(.body | startswith(\"$marker\")) | .id" | head -1)
-          if [ -n "$existing" ]; then
-            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -f body="$body" > /dev/null
-          else
-            gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -f body="$body" > /dev/null
-          fi
+          PROBE_RECORD=1 npx vitest run schematic/ --reporter=dot > vitest-circuits.log 2>&1 || echo "circuit run failed"
+          grep -E "Test Files|Tests  " vitest-circuits.log || true
+          sort probe-circuits.txt
