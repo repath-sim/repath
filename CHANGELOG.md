@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — "Make a breadboard" works offline
+
+After a first visit, "Make a breadboard" no longer needs the network. If its
+code does not come, you can ask again without a reload.
+([#352](https://github.com/repath-sim/repath/pull/352))
+
+
 ### 29 December 2026 — The infrared remote
 
 An IR receiver and the 21-key remote of the kits. Press a key during a run and
