@@ -27,6 +27,52 @@ the way of a plug beside it. If the 3D view does not load, choosing 3D again
 asks for it again; before, only a reload did.
 ([#300](https://github.com/repath-sim/repath/pull/300))
 
+### 29 December 2026 — A two-colour LED
+
+Two legs and two colours: red with the current one way, green with it the
+other, in a white lens, on the drawing and on the breadboard.
+([#315](https://github.com/repath-sim/repath/pull/315))
+
+### 29 December 2026 — An infrared LED
+
+The TSAL6200 of remote controls: pick Infrared as an LED's colour, or search
+its number. It drops 1.2 V, takes 100 mA, and shows the faint violet a camera
+sees. Nothing senses its light yet.
+([#314](https://github.com/repath-sim/repath/pull/314))
+
+### 29 December 2026 — ULN2803
+
+Eight darlington drivers in one chip, for the circuits where the seven of a
+ULN2003 are one short.
+([#313](https://github.com/repath-sim/repath/pull/313))
+
+### 29 December 2026 — Darlingtons: TIP120, TIP122 and TIP127
+
+The power transistors of motor and solenoid circuits: a gain in the
+thousands, the diode across them inside, and the TO-220 on the breadboard.
+([#310](https://github.com/repath-sim/repath/pull/310))
+
+### 29 December 2026 — Optocouplers
+
+A PC817 and a 4N35: current through the LED on one side switches the
+transistor on the other, with no wire between them. Too much current burns
+the LED.
+([#309](https://github.com/repath-sim/repath/pull/309))
+
+### 29 December 2026 — The bridge rectifier in one piece
+
+A W04M or a KBP206 where there were four diodes: AC in, DC out, and on the
+breadboard the round or the flat case with its legs marked.
+([#308](https://github.com/repath-sim/repath/pull/308))
+
+### 29 December 2026 — A capacitor with a plus and a minus
+
+**The electrolytic capacitor is a part of its own.** It goes on the breadboard
+as a can as large as its value and its voltage make it. Put it in the wrong way
+round, or over its rating, with little to hold the current back, and it opens at
+the top and says which of the two it was.
+([#305](https://github.com/repath-sim/repath/pull/305))
+
 ### 29 December 2026 — Monostables
 
 **The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor

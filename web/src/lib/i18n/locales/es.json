@@ -1959,7 +1959,30 @@
 		"20×4 characters on their own 16 pins: HD44780, with contrast and backlight": "20×4 caracteres en sus 16 pines: HD44780, con contraste y luz de fondo",
 		"{name} is not powered: {reason} The screen stays dark.": "{name} no tiene alimentación: {reason} La pantalla queda apagada.",
 		"{name}: RW is open and reads high, so nothing is written. Connect RW to VSS.": "{name}: RW está al aire y lee alto, así que no se escribe nada. Conecte RW a VSS.",
-		"{name}: VO is open, so nothing shows. Connect VO to a potentiometer between VDD and VSS.": "{name}: VO está al aire y no se ve nada. Conecte VO a un potenciómetro entre VDD y VSS."
+		"{name}: VO is open, so nothing shows. Connect VO to a potentiometer between VDD and VSS.": "{name}: VO está al aire y no se ve nada. Conecte VO a un potenciómetro entre VDD y VSS.",
+		"Electrolytic capacitor": "Capacitor electrolítico",
+		"The value on the case. It fails reversed, or above 1.15 times this voltage.": "El valor impreso en el cuerpo. Falla invertido o por encima de 1,15 veces esta tensión.",
+		"Voltage from plus to minus when the run starts, as though it were already charged. Zero leaves the start to the operating point.": "Voltaje del positivo al negativo al comenzar la simulación, como si ya estuviera cargado. Cero deja el inicio al punto de operación.",
+		"Polarised capacitor. It fails reversed or above its voltage rating": "Capacitor polarizado. Falla invertido o por encima de su voltaje nominal",
+		"Wrong way round. Failed at {time}.": "Conectado al revés. Falló a los {time}.",
+		"Over its surge voltage. Failed at {time}.": "Superó su sobretensión. Falló a los {time}.",
+		"Connect its plus to the higher voltage.": "Conecta su positivo al voltaje más alto.",
+		"Fit a higher voltage rating.": "Usa uno de mayor voltaje nominal.",
+		"The run keeps it as a capacitor.": "La simulación lo mantiene como capacitor.",
+		"Bridge rectifier": "Puente rectificador",
+		"Four diodes in one case: AC in at the two ~, DC out at plus and minus": "Cuatro diodos en un encapsulado: entra alterna por los dos ~ y sale continua por positivo y negativo",
+		"W04M (round, 1.5 A)": "W04M (redondo, 1,5 A)",
+		"KBP206 (flat, 2 A)": "KBP206 (plano, 2 A)",
+		"Optocoupler: an LED and a phototransistor with no connection between them": "Optoacoplador: un LED y un fototransistor sin conexión entre sí",
+		"Optocoupler with the base of its phototransistor on a pin": "Optoacoplador con la base del fototransistor en un pin",
+		"The current transfer ratio is 100 % at all currents. Real parts give 50 % to 600 %.": "La relación de transferencia de corriente es 100 % a cualquier corriente. Las piezas reales dan de 50 % a 600 %.",
+		"The current transfer ratio is 100 %, the least a 4N35 gives, at all currents.": "La relación de transferencia de corriente es 100 %, la mínima de un 4N35, a cualquier corriente.",
+		"Power darlington: two transistors in one, with a diode across them": "Darlington de potencia: dos transistores en uno, con un diodo en paralelo",
+		"Power darlington, PNP, with a diode across it": "Darlington de potencia PNP, con un diodo en paralelo",
+		"Eight Darlington drivers, open collector, with flyback diodes": "Ocho drivers Darlington, colector abierto, con diodos de rueda libre",
+		"Infrared": "Infrarrojo",
+		"Two-colour LED": "LED bicolor",
+		"Red with the current one way, green with it the other; burns out above its rating": "Rojo con la corriente en un sentido, verde en el otro; se quema por encima de su corriente nominal"
 	},
 	"search": {
 		"128×64 OLED (SSD1306)": "pantalla, gráfica, display",
@@ -1991,6 +2014,11 @@
 		"Temperature sensor": "termómetro, sensor de calor",
 		"Thermistor (NTC)": "sensor de temperatura, termómetro",
 		"Tilt switch (SW-520D)": "inclinación, bola, vibración, sensor, ángulo",
-		"Voltage source": "tensión, generador"
+		"Voltage source": "tensión, generador",
+		"Electrolytic capacitor": "condensador, electrolítico, polarizado, filtro, fuente",
+		"Bridge rectifier": "rectificador, puente de diodos, graetz, onda completa, fuente",
+		"Darlington NPN": "transistor de potencia, alta ganancia, tip121",
+		"Darlington PNP": "transistor de potencia, alta ganancia, lado alto",
+		"Two-colour LED": "diodo bicolor, dos colores"
 	}
 }

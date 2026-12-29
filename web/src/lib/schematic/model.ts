@@ -9,7 +9,7 @@
 
 import { t, tr } from '../i18n';
 import { parseWritten } from '../units';
-import { BARS, DIGITS, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
+import { BARS, DIGITS, INFRARED_LED, INFRARED_RATED, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
 import {
 	addChip,
 	analogTerminals,
@@ -84,6 +84,8 @@ import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } 
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
+import { ELECTROLYTIC_KIND } from './electrolytic';
+import { BRIDGE_KIND, FLAT_BRIDGE } from './bridge';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -779,6 +781,7 @@ export interface NumberedTransistor {
 const EBC = ['emitter', 'base', 'collector'] as const;
 const CBE = ['collector', 'base', 'emitter'] as const;
 const GDS = ['gate', 'drain', 'source'] as const;
+const BCE = ['base', 'collector', 'emitter'] as const;
 
 /**
  * The numbers each kind of transistor can be given, a line each. A field a line
@@ -804,6 +807,14 @@ export const TRANSISTORS: Readonly<Record<string, Readonly<Record<string, Number
 		BC557: { legs: CBE, aliases: ['BC557B'], figures: { bf: 290, is: 6e-14, cjc: 7e-12, tf: 570e-12 } },
 		// MCC S8550: hFE 200 and VBE 0.67 V at 10 mA, fT 150 MHz.
 		S8550: { legs: EBC, aliases: ['SS8550'], figures: { bf: 200, is: 5e-14, tf: 1.06e-9 } }
+	},
+	// Each is one model whatever its number, which only says the volts it stands.
+	darlington: {
+		TIP120: { legs: BCE, tab: true, figures: {} },
+		TIP122: { legs: BCE, tab: true, figures: {} }
+	},
+	darlingtonp: {
+		TIP127: { legs: BCE, tab: true, figures: {} }
 	},
 	nmos: {
 		// Vishay IRF520, fitted to its typical curves at 25 °C. Ciss 360 pF, Crss 34 pF.
@@ -833,6 +844,12 @@ export function transistorPreset(kind: string, number: string): Record<string, n
 	const params = definitionOf(kind).params;
 	return Object.fromEntries([...keys].map((key) => [key, own[key] ?? Number(params.find((p) => p.key === key)!.default)]));
 }
+
+/** The number of a darlington, which has no generic one. */
+const darlingtonNumber = (kind: string): ParamDef => {
+	const choices = Object.keys(TRANSISTORS[kind]).map((value) => ({ value, label: value, number: value }));
+	return { key: 'part', label: 'Part', unit: '', default: choices[0].value, choices };
+};
 
 /** The number of a transistor, the first of its fields. A part with none is `generic`. */
 const numbered = (kind: string, generic: { value: 'generic'; label: string }): ParamDef => ({
@@ -1438,6 +1455,37 @@ export const CATALOG: ComponentDef[] = [
 					'Voltage from pin a to pin b when the run starts, as though it were already charged. Zero leaves the start to the operating point.'
 			},
 			tolerance(10),
+			MATCHED
+		]
+	},
+	{
+		/** See `electrolytic.ts`. */
+		kind: ELECTROLYTIC_KIND,
+		box: { x: -30, y: -16, w: 60, h: 32 },
+		label: 'Electrolytic capacitor',
+		group: 'passive',
+		prefix: 'C',
+		pins: [analog('plus', -30, 0), analog('minus', 30, 0)],
+		params: [
+			{ key: 'capacitance', label: 'Capacitance', unit: 'F', default: 100e-6, min: 0, nonZero: true },
+			{
+				key: 'rated_voltage',
+				label: 'Rated voltage',
+				unit: 'V',
+				default: 16,
+				min: 1,
+				plain: true,
+				description: 'The value on the case. It fails reversed, or above 1.15 times this voltage.'
+			},
+			{
+				key: 'initial_voltage',
+				label: 'Initial voltage',
+				unit: 'V',
+				default: 0,
+				description:
+					'Voltage from plus to minus when the run starts, as though it were already charged. Zero leaves the start to the operating point.'
+			},
+			tolerance(20),
 			MATCHED
 		]
 	},
@@ -2534,6 +2582,47 @@ export const CATALOG: ComponentDef[] = [
 		]
 	},
 	{
+		/** Two LEDs in one lens, back to back: red from `a` to `b`, green the other way. */
+		kind: 'bicolour',
+		box: { x: -30, y: -24, w: 60, h: 48 },
+		label: 'Two-colour LED',
+		group: 'semiconductor',
+		prefix: 'D',
+		pins: [analog('a', -30, 0), analog('b', 30, 0)],
+		params: [
+			{
+				key: 'imax',
+				label: 'Rated current',
+				unit: 'A',
+				default: RATED,
+				min: 0,
+				nonZero: true,
+				description: 'Above this, it burns out.'
+			}
+		]
+	},
+	{
+		/** See `bridge.ts`. */
+		kind: BRIDGE_KIND,
+		box: { x: -40, y: -40, w: 80, h: 80 },
+		label: 'Bridge rectifier',
+		group: 'semiconductor',
+		prefix: 'BR',
+		pins: [analog('ac1', -40, 0), analog('ac2', 40, 0), analog('plus', 0, -40), analog('minus', 0, 40)],
+		params: [
+			{
+				key: 'part',
+				label: 'Part',
+				unit: '',
+				default: 'W04M',
+				choices: [
+					{ value: 'W04M', label: 'W04M (round, 1.5 A)', number: 'W04M' },
+					{ value: FLAT_BRIDGE, label: 'KBP206 (flat, 2 A)', number: FLAT_BRIDGE }
+				]
+			}
+		]
+	},
+	{
 		kind: 'diode',
 		box: { x: -30, y: -11, w: 60, h: 22 },
 		label: 'Diode',
@@ -2645,7 +2734,10 @@ export const CATALOG: ComponentDef[] = [
 				label: 'Colour',
 				unit: '',
 				default: LED_COLOURS[0].value,
-				choices: LED_COLOURS.map(({ value, label }) => ({ value, label })),
+				choices: [
+					...LED_COLOURS.map(({ value, label }) => ({ value, label })),
+					{ value: INFRARED_LED.value, label: INFRARED_LED.label, number: 'TSAL6200', aliases: ['TSAL6100', 'TSAL6400'] }
+				],
 				description: 'Also sets the forward voltage.'
 			},
 			{
@@ -3449,6 +3541,24 @@ export const CATALOG: ComponentDef[] = [
 			...FLICKER,
 			...SPICE_CARD
 		]
+	},
+	{
+		kind: 'darlington',
+		box: { x: -30, y: -30, w: 42, h: 60 },
+		label: 'Darlington NPN',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('base', -30, 0), analog('collector', 10, -30), analog('emitter', 10, 30)],
+		params: [darlingtonNumber('darlington')]
+	},
+	{
+		kind: 'darlingtonp',
+		box: { x: -30, y: -30, w: 42, h: 60 },
+		label: 'Darlington PNP',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('base', -30, 0), analog('collector', 10, 30), analog('emitter', 10, -30)],
+		params: [darlingtonNumber('darlingtonp')]
 	},
 	{
 		/**
@@ -4399,6 +4509,8 @@ export const partChoice = (kind: string): ParamDef | undefined =>
 /** What a choice fills in besides itself, as picking a 1N5819 does. */
 export function presetOf(kind: string, params: Readonly<Record<string, number | string>>): Record<string, number> {
 	if (kind === 'diode') return DIODE_PRESETS[String(params.model)] ?? {};
+	// An infrared one takes over three times an indicator's current; leaving it gives that back.
+	if (kind === 'led') return params.colour === INFRARED_LED.value ? { imax: INFRARED_RATED } : Number(params.imax) === INFRARED_RATED ? { imax: RATED } : {};
 	if (kind === 'regulator') return REGULATOR_PRESETS[String(params.part)] ?? {};
 	if (Object.hasOwn(TRANSISTORS, kind)) return transistorPreset(kind, String(params.part));
 	return {};

@@ -443,6 +443,32 @@ const STATIC: Record<string, SymbolGeometry> = {
 		labels: []
 	},
 
+	// Four diodes round a square, all pointing to the plus at the top.
+	bridge: {
+		shapes: [
+			path('M-40 0 H-24 M24 0 H40 M0 -40 V-24 M0 24 V40 M-24 0 L0 -24 L24 0 L0 24 Z'),
+			path('M-9.2 -14.8 L-11.3 -5.6 L-18.4 -12.7 Z M9.2 -14.8 L11.3 -5.6 L18.4 -12.7 Z', true),
+			path('M-14.8 9.2 L-5.6 11.3 L-12.7 18.4 Z M14.8 9.2 L5.6 11.3 L12.7 18.4 Z', true),
+			path('M-5.6 -11.3 L-12.7 -18.4 M5.6 -11.3 L12.7 -18.4 M-11.3 5.6 L-18.4 12.7 M11.3 5.6 L18.4 12.7'),
+			sign(10, -34, true),
+			sign(10, 34, false)
+		],
+		labels: [
+			{ x: -33, y: -5, text: '~', anchor: 'middle', size: 9, fine: true },
+			{ x: 33, y: -5, text: '~', anchor: 'middle', size: 9, fine: true }
+		]
+	},
+
+	// The plus by the plate it belongs to; the other plate is curved in ANSI.
+	electrolytic: {
+		shapes: [path('M-30 0 H-5 M-5 -12 V12 M5 -12 V12 M5 0 H30 M-17 -10 H-9 M-13 -14 V-6')],
+		labels: []
+	},
+	'electrolytic@ansi': {
+		shapes: [path('M-30 0 H-5 M-5 -12 V12 M8 -12 Q2 0 8 12 M5 0 H30 M-17 -10 H-9 M-13 -14 V-6')],
+		labels: []
+	},
+
 	inductor: {
 		shapes: [
 			path('M-30 0 H-18'),
@@ -502,6 +528,19 @@ const STATIC: Record<string, SymbolGeometry> = {
 		// Ground's mirror image: a stem up to an arrow, saying which way the
 		// potential goes, in one line with nothing across it.
 		shapes: [path('M0 10 V-16 M-7 -9 L0 -16 L7 -9')],
+		labels: []
+	},
+
+	// Two LEDs back to back between the same two leads.
+	bicolour: {
+		shapes: [
+			path('M-30 0 H-16 M16 0 H30 M-16 -9 V9 M16 -9 V9'),
+			path('M-16 -9 H-6 M6 -9 H16 M16 9 H6 M-6 9 H-16'),
+			path('M-6 -15 L-6 -3 L6 -9 Z M6 3 L6 15 L-6 9 Z', true),
+			path('M6 -15 V-3 M-6 3 V15'),
+			path('M-4 -18 L1 -23 M-3 -23 H1 V-19'),
+			path('M5 -16 L10 -21 M6 -21 H10 V-17')
+		],
 		labels: []
 	},
 
@@ -745,6 +784,26 @@ const STATIC: Record<string, SymbolGeometry> = {
 			path('M-12 -7 L10 -20 M10 -20 V-30'),
 			path('M-12 7 L10 20 M10 20 V30'),
 			path('M-12 -7 L-3 -9 L-7 -16 Z', true)
+		],
+		labels: []
+	},
+
+	// Two transistors in one: the first's emitter is the second's base.
+	darlington: {
+		shapes: [
+			path('M-30 0 H-14 M-14 -12 V12 M0 -10 V10'),
+			path('M-14 -6 L-6 -14 H10 M0 -4 L10 -14 V-30'),
+			path('M-14 6 L-4 0 H0 M0 4 L10 14 V30'),
+			path('M-6 1.2 L-9.6 6.9 L-12.7 1.7 Z M8 12 L1.6 9.9 L5.9 5.6 Z', true)
+		],
+		labels: []
+	},
+	darlingtonp: {
+		shapes: [
+			path('M-30 0 H-14 M-14 -12 V12 M0 -10 V10'),
+			path('M-14 -6 L-4 0 H0 M0 -4 L10 -14 V-30'),
+			path('M-14 6 L-6 14 H10 M0 4 L10 14 V30'),
+			path('M-11.5 -4.5 L-4.9 -4 L-7.9 1.2 Z M2 -6 L8.3 -8.1 L4.1 -12.3 Z', true)
 		],
 		labels: []
 	},

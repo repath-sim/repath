@@ -21,6 +21,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Stores charge; blocks DC, passes AC',
 		keywords: ['c', 'cap', 'farad', 'filter', 'decoupling', 'bypass', 'timing']
 	},
+	bridge: {
+		description: 'Four diodes in one case: AC in at the two ~, DC out at plus and minus',
+		keywords: ['rectifier', 'diode bridge', 'graetz', 'full wave', 'ac to dc', 'power supply']
+	},
+	electrolytic: {
+		description: 'Polarised capacitor. It fails reversed or above its voltage rating',
+		keywords: ['c', 'cap', 'polarised capacitor', 'polarized capacitor', 'radial', 'can', 'filter', 'smoothing', 'reservoir']
+	},
 	inductor: {
 		description: 'Stores energy in a magnetic field; resists changes in current',
 		keywords: ['l', 'coil', 'henry', 'choke', 'filter']
@@ -147,7 +155,11 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	led: {
 		description: 'Lights with its current; burns out above its rating',
-		keywords: ['light', 'indicator', 'lamp', 'diode', 'red', 'green', 'blue']
+		keywords: ['light', 'indicator', 'lamp', 'diode', 'red', 'green', 'blue', 'infrared', 'ir']
+	},
+	bicolour: {
+		description: 'Red with the current one way, green with it the other; burns out above its rating',
+		keywords: ['light', 'indicator', 'diode', 'bicolour', 'bicolor', 'dual', 'two colour']
 	},
 	rgbled: {
 		description: 'Red, green and blue LEDs in one 5 mm lens, common cathode or anode',
@@ -290,6 +302,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	pnp: {
 		description: 'PNP bipolar transistor, Gummel-Poon',
 		keywords: ['bjt', 'transistor', 'high side']
+	},
+	darlington: {
+		description: 'Power darlington: two transistors in one, with a diode across them',
+		keywords: ['bjt', 'transistor', 'high gain', 'motor driver', 'tip121']
+	},
+	darlingtonp: {
+		description: 'Power darlington, PNP, with a diode across it',
+		keywords: ['bjt', 'transistor', 'high gain', 'high side', 'tip125', 'tip126']
 	},
 	opamp: {
 		description: 'Operational amplifier with finite gain, bandwidth and slew rate',

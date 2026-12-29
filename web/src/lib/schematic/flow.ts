@@ -38,6 +38,7 @@ import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './le
 import { CURRENT_FLOOR } from './animate';
 import { HAND_FLOW, WORKED_KINDS } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { BRIDGE_DIODES } from './bridge';
 import { MOTOR_KIND, isSpeed } from './motor';
 import { LineIndex, type Connectivity } from './nets';
 import type { NetNames } from './netlist';
@@ -62,6 +63,13 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	...HAND_FLOW,
 	resistor: [['a', -1], ['b', 1]],
 	capacitor: [['a', -1], ['b', 1]],
+	electrolytic: [['plus', -1], ['minus', 1]],
+	bicolour: [['a', -1], ['b', 1]],
+	// Each diode drains its anode and feeds its cathode.
+	bridge: BRIDGE_DIODES.flatMap(([element, anode, cathode]): Array<[pin: string, sign: number, series?: string]> => [
+		[anode, -1, `:${element}`],
+		[cathode, 1, `:${element}`]
+	]),
 	inductor: [['a', -1], ['b', 1]],
 	varcap: [['a', -1], ['b', 1]],
 	ldr: [['a', -1], ['b', 1]],
@@ -160,6 +168,31 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	pmos: [['drain', -1], ['source', -1, ':s'], ['gate', -1, ':g']],
 	npn: [['collector', -1], ['emitter', -1, ':e'], ['base', -1, ':b']],
 	pnp: [['collector', -1], ['emitter', -1, ':e'], ['base', -1, ':b']],
+	// Its two transistors, the resistors and the diode, seen from the three legs.
+	darlington: [
+		['collector', -1, ':q1'],
+		['collector', -1, ':q2'],
+		['base', -1, ':q1:b'],
+		['base', -1, ':r1'],
+		['emitter', -1, ':q2:e'],
+		['emitter', 1, ':r2'],
+		['emitter', -1, ':d'],
+		['collector', 1, ':d'],
+		['collector', -1, ':dp'],
+		['emitter', 1, ':dp']
+	],
+	darlingtonp: [
+		['collector', -1, ':q1'],
+		['collector', -1, ':q2'],
+		['base', -1, ':q1:b'],
+		['base', -1, ':r1'],
+		['emitter', -1, ':q2:e'],
+		['emitter', 1, ':r2'],
+		['emitter', -1, ':d'],
+		['collector', 1, ':d'],
+		['collector', -1, ':dp'],
+		['emitter', 1, ':dp']
+	],
 	opamp: [['out', -1]],
 	// The pass transistor's collector carries the input; the output is fed
 	// through the sense resistor, less what the current limiter's emitter takes

@@ -858,6 +858,7 @@ function modelled(instance: Instance, legs: readonly LegPoint[], site: PartSite)
 		case 'diode':
 			return diode(instance, legs);
 		case 'led':
+		case 'bicolour':
 		case 'phototransistor':
 			return led(instance, legs, site.lean);
 		case 'rgbled':

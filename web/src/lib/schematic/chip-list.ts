@@ -151,6 +151,9 @@ export const CHIP_LIST: readonly ChipListing[] = [
 	{ id: '74HC4067', role: 'analog', description: '16-channel analog multiplexer/demultiplexer', aliases: ['4067', 'cd4067', 'cd74hc4067', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'] },
 	{ id: 'L293D', role: 'analog', description: 'Quadruple half-H driver with clamp diodes, for motors and relays', aliases: ['l293', 'h-bridge', 'h bridge', 'motor driver', 'sn754410'] },
 	{ id: 'ULN2003', role: 'analog', description: 'Seven Darlington drivers, open collector, with flyback diodes', aliases: ['uln2003a', 'darlington', 'relay driver', 'stepper'] },
+	{ id: 'ULN2803', role: 'analog', description: 'Eight Darlington drivers, open collector, with flyback diodes', aliases: ['uln2803a', 'darlington', 'relay driver', 'led driver'] },
+	{ id: 'PC817', role: 'analog', description: 'Optocoupler: an LED and a phototransistor with no connection between them', aliases: ['optocoupler', 'opto-isolator', 'pc817c', 'ltv817', 'el817'] },
+	{ id: '4N35', role: 'analog', description: 'Optocoupler with the base of its phototransistor on a pin', aliases: ['optocoupler', 'opto-isolator', '4n25', '4n28', '4n36', '4n37'] },
 	{ id: 'ATmega328P', role: 'microcontrollers', description: 'Arduino Uno microcontroller; runs a sketch compiled in the inspector, or a .hex', aliases: [ 'arduino', 'uno', 'nano', 'avr', 'atmega', 'atmega328', '328p', '328', 'mcu', 'microcontroller', 'micro', 'sketch' ] },
 	{ id: 'ATtiny85', role: 'microcontrollers', description: '8-pin microcontroller; runs a sketch compiled in the inspector, or a .hex', aliases: ['attiny', 'tiny85', 'avr', 'mcu', 'microcontroller', 'micro', 'digispark'] }
 ];
