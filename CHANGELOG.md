@@ -22,7 +22,7 @@ then. Each group's date is the day its last entry reached `main`.
 **Make a breadboard** from a bench supply, or another supply, and modules such as
 an LCD or a servo ran jumpers to rails that had nothing on them, and then
 reported them as mistakes. Those jumpers are gone.
-([#275](https://github.com/repath-sim/repath/pull/275))
+([#276](https://github.com/repath-sim/repath/pull/276))
 
 ### 28 December 2026 — I²C and SPI masters
 
