@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The page shows before the app
+
+Until the app loads, the page shows its bars and panels where they will be, in
+place of a blank screen. On a slow phone line that is after less than a second.
+If the app does not load, the page says so and offers to reload, and if nothing
+arrives for 30 seconds it says that it is still loading. With 3D chosen before,
+the 3D board is fetched ahead, so it opens sooner; not on a connection that asks
+to save data.
+([#369](https://github.com/repath-sim/repath/pull/369))
+
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
 On a phone, the decoder no longer squeezes the plot to nothing: the plot, what
