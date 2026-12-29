@@ -17,6 +17,19 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Chips with a family take their time
+
+**A chip with a logic family is as slow as its family.** A CD4069 takes 125 ns
+on 5 V and 45 ns on 15 V, a 74HC04 9 ns. Its outputs also follow its supply
+while the circuit runs: a battery that sags takes them down with it.
+
+**A TTL output into a CMOS input gets a warning.** It guarantees 2.7 V for a
+high, which is less than a CMOS input on 5 V needs.
+
+**A counter clocked at the very start counts.** A flip-flop could get a clock
+edge before its data had a level, and then stayed unknown.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 28 December 2026 — A logic family for each chip
 
 **A new CD4000 chip follows its supply.** On 12 V a CD4069 gives 12 V, switches
