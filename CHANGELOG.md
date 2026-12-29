@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Large drawings go to a breadboard sooner
+
+"Make a breadboard" takes about half as long for most drawings of 60 parts or
+more, and the page stops for a shorter time while it works.
+([#343](https://github.com/repath-sim/repath/pull/343))
+
 ### 29 December 2026 — A sweep says when a sample did not run
 
 **The band no longer hides what it left out.** A tolerance sweep dropped each
