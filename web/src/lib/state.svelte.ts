@@ -72,7 +72,7 @@ import { DEFAULT_AC_START, DEFAULT_AC_STOP, DEFAULT_TEMPERATURE, openCircuit, re
 import { parseSubcircuits } from './spice';
 import { findBurnouts, type Burnout } from './schematic/led';
 import { beyondSupplies, beyondWarning } from './schematic/beyond';
-import { LCD_HISTORY, frameAt, sameGlass, type LcdFrame } from './schematic/lcd';
+import { BACKLIGHT_ON, LCD_HISTORY, frameAt, lcdContrast, sameGlass, type GlassSpec, type LcdFrame } from './schematic/lcd';
 import { MATRIX_HISTORY, sameMatrix, type MatrixFrame } from './schematic/max7219';
 import { OLED_HISTORY, oledDevice, oledPart, type OledFrame } from './schematic/oled';
 import { DHT_HISTORY, dhtDevice, dhtPart, type DhtFrame } from './schematic/dht22';
@@ -892,6 +892,7 @@ class AppState {
 	 */
 	lcdHistory = new Map<string, LcdFrame[]>();
 	private lcdNames: string[] = [];
+	private glasses: GlassSpec[] = [];
 	/** The same for each LED matrix, each frame timed at the change itself. */
 	matrixHistory = new Map<string, MatrixFrame[]>();
 	private matrixNames: string[] = [];
@@ -6566,7 +6567,8 @@ class AppState {
 				this.mcuNames = devicesOfType(compiled.netlist, 'mcu');
 				this.busNames = devicesOfType(compiled.netlist, 'bus_adapter');
 				this.busLogs = {};
-				this.lcdNames = devicesOfType(compiled.netlist, 'i2c_lcd');
+				this.lcdNames = [...devicesOfType(compiled.netlist, 'i2c_lcd'), ...devicesOfType(compiled.netlist, 'char_lcd')];
+				this.glasses = compiled.glasses;
 				this.lcdHistory = new Map();
 				this.matrixNames = devicesOfType(compiled.netlist, 'max7219');
 				this.matrixHistory = new Map();
@@ -6722,11 +6724,18 @@ class AppState {
 		for (const name of this.lcdNames) {
 			const state = acquiring.lcdState(name);
 			if (!state) continue;
+			const glass = this.glasses.find((g) => g.name === name);
+			if (glass) {
+				const volts = (node: string) => acquiring.capture.latest(`v(${node})`);
+				state.backlight = acquiring.capture.latestCurrent(`${name}:backlight`) > BACKLIGHT_ON;
+				state.contrast = lcdContrast(volts(glass.vdd) - volts(glass.vo));
+			}
 			const history = this.lcdHistory.get(name) ?? [];
 			const last = history[history.length - 1];
 			// A sketch rewriting the same text ten times a second changes nothing
 			// worth a frame.
-			if (last && (last.version === state.version || sameGlass(last, state))) continue;
+			// The backlight and the contrast are the circuit's, and change with no write.
+			if (last && ((last.version === state.version && last.backlight === state.backlight && last.contrast === state.contrast) || sameGlass(last, state))) continue;
 			history.push(state);
 			if (history.length > LCD_HISTORY) history.splice(0, history.length - LCD_HISTORY);
 			this.lcdHistory.set(name, history);

@@ -573,15 +573,17 @@ impl Simulation {
     /// that name: `{ time, version, backlight, cells, cursor, blink,
     /// overdriven, blink_interval }`.
     ///
-    /// `cells` is the 32 character positions, line by line, each eight rows of
-    /// five dots with the leftmost as bit 4. `cursor` and `blink` are the
+    /// `cells` is the character positions, 32 of a 1602 or 80 of a 2004, line by
+    /// line, each eight rows of five dots with the leftmost as bit 4. `cursor` and `blink` are the
     /// cell index of the underline and of the blinking block, which
     /// alternates with the character every `blink_interval` seconds.
-    /// `overdriven` is a controller still in 1-line mode, whose first line's
+    /// `overdriven` is a controller still in 1-line mode, whose driven lines'
     /// unlit dots show dark. `time` is the instant this is as of — the
     /// microcontroller driving it is up to a millisecond behind the run —
     /// or `null` for a module on no bus, which never changes. `version`
-    /// changes whenever anything was written to it.
+    /// changes whenever anything was written to it. `backlight` is the bit a
+    /// backpack switches it with; a module with no backpack has an LED on two
+    /// pins, which is in the circuit, and is reported as off.
     #[wasm_bindgen(js_name = lcdState)]
     pub fn lcd_state(&self, name: &str) -> Result<String, JsError> {
         #[derive(Serialize)]
@@ -595,18 +597,23 @@ impl Simulation {
             overdriven: bool,
             blink_interval: f64,
         }
-        let state = repath_core::i2c::find_lcd(&self.circuit.digital, name).map(|(lcd, time)| {
-            let screen = lcd.screen();
-            State {
-                time,
-                version: lcd.version(),
-                backlight: lcd.backlight(),
-                cells: screen.cells.to_vec(),
-                cursor: screen.cursor,
-                blink: screen.blink,
-                overdriven: screen.overdriven,
-                blink_interval: repath_core::i2c::hd44780::BLINK_INTERVAL,
-            }
+        let domain = &self.circuit.digital;
+        let found = repath_core::i2c::find_lcd(domain, name)
+            .map(|(lcd, time)| (lcd.screen(), lcd.version(), lcd.backlight(), time))
+            .or_else(|| {
+                let device = domain.device(name)?.as_any();
+                let lcd = device.downcast_ref::<repath_core::char_lcd::CharLcd>()?;
+                Some((lcd.controller().screen(), lcd.version(), false, Some(domain.now())))
+            });
+        let state = found.map(|(screen, version, backlight, time)| State {
+            time,
+            version,
+            backlight,
+            cells: screen.cells,
+            cursor: screen.cursor,
+            blink: screen.blink,
+            overdriven: screen.overdriven,
+            blink_interval: repath_core::i2c::hd44780::BLINK_INTERVAL,
         });
         serde_json::to_string(&state).map_err(to_js_error)
     }

@@ -52,7 +52,7 @@ export const QuestionShape = {
 	noise_input: z.string().max(100).optional(),
 	dc_source: z.string().max(100).optional().describe('Source to sweep, if there is more than one'),
 	dc_start: Value.optional().describe('First value of it. Example: "0 V"'),
-	dc_stop: Value.optional().describe('Last value of it'),
+	dc_stop: Value.optional(),
 	dc_step: Value.optional(),
 	limits: z.array(LimitShape).max(SIGNAL_LIMIT).optional().describe('What to hold signals to; the answer says which passed'),
 	worst_case: z.boolean().optional().describe('Hold limits at the worst of part tolerances; min, max optional')

@@ -30,15 +30,15 @@ import { chipIcon } from './chip-icon';
 import type { Rect } from '$lib/canvas';
 import { COUNTER_KIND, COUNTER_LEGS, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_LEGS, WATTMETER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels } from './instruments';
 import {
-	DOT_SIZE,
-	LCD_BEZEL,
-	LCD_BOARD,
-	LCD_COLUMNS,
-	LCD_GLASS,
 	LCD_KIND,
-	LCD_LEG_X,
+	LCD2004_KIND,
+	LCD_PARALLEL_KIND,
+	LCD2004_PARALLEL_KIND,
+	LCD_PARALLEL_LEGS,
+	LCDS,
+	lcdParallelLegX,
+	type LcdModel,
 	LCD_LEGS,
-	LCD_LINES,
 	dotAt,
 	lcdLegY
 } from './lcd';
@@ -185,6 +185,54 @@ const rectShape = (r: { x: number; y: number; w: number; h: number }): Shape => 
  */
 const staggered = (labels: SymbolLabel[], deeper: number): SymbolLabel[] =>
 	labels.map((label, i) => ({ ...label, onSide: { x: label.x + (i % 2) * deeper, y: label.y } }));
+
+/**
+ * A character LCD as it sits on a bench: the board with its four mounting
+ * holes, the bezel and the glass, and its header, on the left for a backpack's
+ * and along the bottom for the module's own. Each character position is
+ * outlined so that, unpowered, it still reads as a character display; what
+ * lights them is painted on the live layer.
+ */
+const lcdSymbol = (lcd: LcdModel): SymbolGeometry => {
+	const { board, bezel, glass, legs, columns, lines } = lcd;
+	const inset = 6;
+	// The icon has two or four rows of characters, too few to close up into a white bar.
+	const rows = lines === 2 ? [-5, 5] : [-9, -3, 3, 9];
+	const height = lines === 2 ? 6 : 4;
+	return {
+		shapes: [
+			rectShape(board),
+			rectShape(bezel),
+			rectShape(glass),
+			...[board.x + inset, board.x + board.w - inset].flatMap((cx) =>
+				[board.y + inset, board.y + board.h - inset].map((cy) => ({ kind: 'circle' as const, cx, cy, r: 2.5 }))
+			),
+			...Array.from({ length: columns * lines }, (_, cell) => {
+				const corner = dotAt(lcd, cell, 0, 0);
+				const far = dotAt(lcd, cell, 7, 4);
+				return { kind: 'rect' as const, x: corner.x, y: corner.y, w: far.x + lcd.size.x - corner.x, h: far.y + lcd.size.y - corner.y };
+			}),
+			...(lcd.parallel
+				? LCD_PARALLEL_LEGS.map((_, i) => path(`M${lcdParallelLegX(i)} ${legs} V${board.y + board.h}`))
+				: LCD_LEGS.map((_, i) => path(`M${legs} ${lcdLegY(i)} H${board.x}`)))
+		],
+		labels: lcd.parallel
+			? LCD_PARALLEL_LEGS.map((leg, i) => ({ x: lcdParallelLegX(i), y: board.y + board.h - 9, text: leg, size: 5, anchor: 'middle' as const, fine: true }))
+			: staggered(
+					LCD_LEGS.map((leg, i) => ({ x: board.x + 4, y: lcdLegY(i) + 0.5, text: leg, size: 6.5, anchor: 'start' as const, fine: true })),
+					7
+				),
+		icon: {
+			shapes: [
+				{ kind: 'rect', x: -34, y: -22, w: 74, h: 44 },
+				{ kind: 'rect', x: -26, y: -14, w: 58, h: 28 },
+				...rows.flatMap((y) => [-20, -12, -4, 4, 12, 20].map((x) => ({ kind: 'rect' as const, x, y: y - height / 2, w: 4, h: height, fill: true }))),
+				path(lcd.parallel ? 'M-24 22 V30 M-10 22 V30 M4 22 V30 M18 22 V30 M32 22 V30' : 'M-42 -15 H-34 M-42 -5 H-34 M-42 5 H-34 M-42 15 H-34')
+			],
+			labels: []
+		}
+	};
+};
 
 /** A master of a bus: a box with a USB socket at one end, and its lines named where they leave the other. */
 const masterSymbol = (name: string, legs: readonly string[]) => {
@@ -511,60 +559,10 @@ const STATIC: Record<string, SymbolGeometry> = {
 		}))
 	},
 
-	// The module as it sits on a bench: the board with its four mounting holes,
-	// the bezel and the glass, and the backpack's header on the left. Each
-	// character position is outlined so that, unpowered, it still reads as a
-	// character display; what lights them is painted on the live layer.
-	[LCD_KIND]: {
-		shapes: [
-			rectShape(LCD_BOARD),
-			rectShape(LCD_BEZEL),
-			rectShape(LCD_GLASS),
-			...[-1, 1].flatMap((sx) =>
-				[-1, 1].map((sy) => ({
-					kind: 'circle' as const,
-					cx: LCD_BOARD.x + LCD_BOARD.w / 2 + sx * (LCD_BOARD.w / 2 - 6),
-					cy: sy * (LCD_BOARD.h / 2 - 6),
-					r: 2.5
-				}))
-			),
-			...Array.from({ length: LCD_COLUMNS * LCD_LINES }, (_, cell) => {
-				const corner = dotAt(cell, 0, 0);
-				const far = dotAt(cell, 7, 4);
-				return {
-					kind: 'rect' as const,
-					x: corner.x,
-					y: corner.y,
-					w: far.x + DOT_SIZE - corner.x,
-					h: far.y + DOT_SIZE - corner.y
-				};
-			}),
-			...LCD_LEGS.map((_, i) => path(`M${LCD_LEG_X} ${lcdLegY(i)} H${LCD_BOARD.x}`))
-		],
-		labels: staggered(
-			LCD_LEGS.map((leg, i) => ({
-				x: LCD_BOARD.x + 4,
-				y: lcdLegY(i) + 0.5,
-				text: leg,
-				size: 6.5,
-				anchor: 'start' as const,
-				fine: true
-			})),
-			7
-		),
-		// Thirty-two outlined cells close up into one white bar in the palette.
-		icon: {
-			shapes: [
-				{ kind: 'rect', x: -34, y: -22, w: 74, h: 44 },
-				{ kind: 'rect', x: -26, y: -12, w: 58, h: 24 },
-				...[-5, 5].flatMap((y) =>
-					[-20, -12, -4, 4, 12, 20].map((x) => ({ kind: 'rect' as const, x, y: y - 3, w: 4, h: 6, fill: true }))
-				),
-				path('M-42 -15 H-34 M-42 -5 H-34 M-42 5 H-34 M-42 15 H-34')
-			],
-			labels: []
-		}
-	},
+	[LCD_KIND]: lcdSymbol(LCDS[LCD_KIND]),
+	[LCD2004_KIND]: lcdSymbol(LCDS[LCD2004_KIND]),
+	[LCD_PARALLEL_KIND]: lcdSymbol(LCDS[LCD_PARALLEL_KIND]),
+	[LCD2004_PARALLEL_KIND]: lcdSymbol(LCDS[LCD2004_PARALLEL_KIND]),
 
 	[I2C_MASTER_KIND]: masterSymbol('I²C', I2C_MASTER_LEGS),
 	[SPI_MASTER_KIND]: masterSymbol('SPI', SPI_MASTER_LEGS),
