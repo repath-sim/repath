@@ -5,7 +5,7 @@ import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_CLOCK } from '$lib/schematic/chips-mcu';
 import { shareUrl } from '$lib/share';
-import { csvText, vcdText } from '$lib/waves';
+import { csvText, hasUnseen, vcdText } from '$lib/waves';
 import { describe, readCircuit, writeCircuit, type Check } from './core/circuit';
 import { Refusal, sentence } from './core/faults';
 import { Description, readAs } from './core/language';
@@ -149,6 +149,8 @@ async function main(args: string[]): Promise<number> {
 			if (saved) {
 				if (!record) throw new UsageError('Only a run in time is saved as CSV or VCD.');
 				for (const [path, , written] of files) if (path !== undefined) writeFileSync(path, written(...record));
+				// Beside the answer, which may be JSON.
+				if (hasUnseen(...record)) console.error('I²C that was not drawn is marked x in the file. A max_step of 50 µs or less draws it.');
 			}
 			console.log(values.json ? JSON.stringify(answer, null, 2) : table(answer));
 			return answer.limits?.passed === false ? EXIT.wrong : EXIT.fine;

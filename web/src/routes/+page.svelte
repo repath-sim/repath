@@ -1091,4 +1091,11 @@
 			grid-template-rows: auto auto minmax(0, 1fr) auto auto;
 		}
 	}
+
+	/* The plot and what was decoded are one under the other: see `Scope.svelte`. */
+	@media (max-width: 700px) {
+		.scope-host:has(:global(.scope.decoding)) {
+			height: min(420px, 50dvh);
+		}
+	}
 </style>

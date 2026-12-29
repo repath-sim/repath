@@ -27,6 +27,18 @@ back. A breadboard made of a board on its own has no jumper to an empty rail,
 which the board check then complained of.
 ([#367](https://github.com/repath-sim/repath/pull/367))
 
+### 29 December 2026 — The decoder on a phone, and files that say what they do not know
+
+On a phone, the decoder no longer squeezes the plot to nothing: the plot, what
+was decoded and the signals are one under the other, each the width of the
+screen. A CSV or VCD file marks an I²C line x over the transfers that a long
+window does not draw, instead of saying that it stayed high, and says so. A
+file written during a run no longer takes old frames from a decoder opened
+later. A curve tracer's glass shows its curves out of a run, the labels of the
+curves no longer print over each other, and a link or a file that leaves a
+value out opens with the value a new part has.
+([#363](https://github.com/repath-sim/repath/pull/363))
+
 ### 29 December 2026 — A motor driver, a continuous rotation servo and a breadboard supply
 
 Three more parts of the kits. **Motor driver (L298N)** is the red board of the

@@ -136,6 +136,10 @@ pub struct Twi {
     period: u64,
     /// Whether SDA and SCL show the transfer.
     drawn: bool,
+    /// The cycle a transfer that they do not show began, while it lasts.
+    unseen_since: Option<u64>,
+    /// Those that have ended, until they are taken.
+    unseen: Vec<(u64, u64)>,
     /// The next change on them in the action under way, counted from its start.
     change: u8,
     /// What is pulled low, kept up between actions whether drawn or not.
@@ -187,6 +191,8 @@ impl Twi {
             began: 0,
             period: 0,
             drawn: false,
+            unseen_since: None,
+            unseen: Vec::new(),
             change: 0,
             low: Lines::default(),
             bus: Bus::default(),
@@ -326,9 +332,53 @@ impl Twi {
         self.drawn || self.bus.is_shared()
     }
 
+    /// Note whether, from cycle `now`, the bus is held for a transfer that the
+    /// lines do not show.
+    fn follow_unseen(&mut self, now: u64) {
+        let unseen = !self.drawn() && (self.phase != Phase::Idle || self.action.is_some());
+        match self.unseen_since {
+            None if unseen => self.unseen_since = Some(now),
+            Some(since) if !unseen => {
+                self.unseen_since = None;
+                if now > since {
+                    self.unseen.push((since, now));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The stretches, in cycles, of transfers not drawn that have ended and
+    /// have not been taken.
+    pub fn unseen(&self) -> &[(u64, u64)] {
+        &self.unseen
+    }
+
+    pub fn take_unseen(&mut self) -> std::vec::Drain<'_, (u64, u64)> {
+        self.unseen.drain(..)
+    }
+
+    /// The cycle the one under way began.
+    pub fn unseen_since(&self) -> Option<u64> {
+        self.unseen_since
+    }
+
+    /// Take over what `old` had not shown: its chip is reset at cycle `now`.
+    pub fn keep_unseen(&mut self, old: &mut Twi, now: u64) {
+        self.unseen = std::mem::take(&mut old.unseen);
+        if let Some(since) = old.unseen_since.filter(|&since| now > since) {
+            self.unseen.push((since, now));
+        }
+    }
+
     /// Show the transfers on SDA and SCL from cycle `now` on, or stop. Nothing
     /// else changes: what the program sees and what the devices get is the same.
     pub fn draw(&mut self, on: bool, now: u64) {
+        self.switch_drawing(on, now);
+        self.follow_unseen(now);
+    }
+
+    fn switch_drawing(&mut self, on: bool, now: u64) {
         let was = self.drawn();
         self.drawn = on;
         // On a shared bus they were on the lines already, and still are.
@@ -437,6 +487,11 @@ impl Twi {
     /// sets the bus going on whatever TWSTA, TWSTO and TWDR ask for; a write
     /// with TWINT zero only changes the enables.
     pub fn write_control(&mut self, v: u8, at: u64) {
+        self.take_control(v, at);
+        self.follow_unseen(at);
+    }
+
+    fn take_control(&mut self, v: u8, at: u64) {
         let mut flags = self.control & (TWINT | TWWC);
         if v & TWINT != 0 {
             flags &= !TWINT;
@@ -508,6 +563,12 @@ impl Twi {
     /// anything.
     pub fn event(&mut self, time: f64) -> Option<Trouble> {
         let now = self.next_event();
+        let trouble = self.happen(now, time);
+        self.follow_unseen(now);
+        trouble
+    }
+
+    fn happen(&mut self, now: u64, time: f64) -> Option<Trouble> {
         if self.answer_due <= now {
             self.answer_now(now);
             return None;
@@ -853,6 +914,26 @@ mod tests {
         }
         finished.push((u64::from(twi.data), 0));
         (finished, lines)
+    }
+
+    #[test]
+    fn what_is_not_drawn_is_noted_from_its_start_to_its_stop() {
+        let mut twi = Twi::new();
+        twi.bit_rate = 72;
+        let go = TWINT | TWEN;
+        let (started, ..) = step(&mut twi, go | TWSTA, 100);
+        twi.write_data(0x27 << 1);
+        let (sent, ..) = step(&mut twi, go, started + 40);
+        // Between two bytes the bus is held: the lines are not at rest there.
+        assert_eq!((twi.unseen(), twi.unseen_since()), (&[][..], Some(100)));
+        let (stopped, ..) = step(&mut twi, go | TWSTO, sent + 40);
+        assert_eq!((twi.unseen(), twi.unseen_since()), (&[(100, stopped)][..], None));
+
+        twi.take_unseen();
+        twi.draw(true, stopped);
+        let (started, ..) = step(&mut twi, go | TWSTA, stopped + 100);
+        step(&mut twi, go | TWSTO, started + 40);
+        assert_eq!((twi.unseen(), twi.unseen_since()), (&[][..], None));
     }
 
     /// What a decoder reads off the two lines: `S`, `P`, and each byte with
