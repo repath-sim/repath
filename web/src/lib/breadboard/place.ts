@@ -418,14 +418,27 @@ function bestLink(state: State, from: readonly Spot[], to: readonly string[], ta
 	return best;
 }
 
+/** How many ways to put a part are looked at between two chances to give the placing up. */
+const WAYS_A_STEP = 512;
+
 /** The boards, the parts in them and the jumpers, or how many parts found no room. */
-/** How far a placing has got: the part it is about to place, of how many. */
+/**
+ * How far a placing has got: the parts placed, of how many, in one count over
+ * every pass it takes, which never goes back. It is yielded often enough, inside
+ * a part too, for a caller to keep a page alive and give the placing up.
+ */
 export interface Placing {
 	done: number;
 	total: number;
 	/** What it has looked at in the usual places and past them, in the pass it is on. */
 	usual: number;
 	farther: number;
+}
+
+/** A placing's progress in one pass over the parts. */
+interface PassProgress extends Placing {
+	/** The parts have gone too far along for a pass that leaves room between them to follow. */
+	full: boolean;
 }
 
 /** Run a task that yields between its steps to its end, at once. */
@@ -435,19 +448,33 @@ export function drain<T>(task: Generator<unknown, T>): T {
 	return next.value;
 }
 
-/** Place the parts and lay the jumpers, yielding before each part, so a caller can keep a page alive. */
+/** Place the parts and lay the jumpers, yielding as it goes. */
 export function* layOut(input: PlaceInput): Generator<Placing, Layout | { unplaced: number }> {
 	const battery = input.schematic.instances.some((part) => part.kind === 'battery');
+	let passed = 0;
+	let shown = 0;
+	/** The passes share the one count: nobody waiting has a use for their number. */
+	function* counted(pass: Generator<PassProgress, Layout | { unplaced: number }>): Generator<Placing, Layout | { unplaced: number }> {
+		const index = passed++;
+		for (let next = pass.next(); ; next = pass.next()) {
+			if (next.done) return next.value;
+			const { done, total, usual, farther, full } = next.value;
+			// A battery's circuit is as a rule gone over twice, and any other while it may yet be spread out.
+			const passes = Math.max(index + 1, battery || !full ? 2 : 1);
+			shown = Math.max(shown, Math.floor((index * total + done) / passes));
+			yield { done: shown, total, usual, farther };
+		}
+	}
 	// Past the battery first; a circuit that needs those columns, or another board for them, takes them.
-	let best: Layout | { unplaced: number } = yield* layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN);
+	let best: Layout | { unplaced: number } = yield* counted(layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN));
 	if (battery && ('unplaced' in best || best.boards.length > 1)) {
-		const again: Layout | { unplaced: number } = yield* layOnto(input, FIRST_COLUMN);
+		const again: Layout | { unplaced: number } = yield* counted(layOnto(input, FIRST_COLUMN));
 		if (!('unplaced' in again) && ('unplaced' in best || again.boards.length < best.boards.length)) best = again;
 		else if ('unplaced' in again && 'unplaced' in best && again.unplaced < best.unplaced) best = again;
 	}
 	// A circuit that leaves columns free on its one board is placed again with room between its parts.
 	if (!('unplaced' in best) && best.boards.length === 1 && lastColumn(best) <= COLUMNS - SPARE) {
-		const spread: Layout | { unplaced: number } = yield* layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN, true);
+		const spread: Layout | { unplaced: number } = yield* counted(layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN, true));
 		if (!('unplaced' in spread) && spread.boards.length === 1) best = spread;
 	}
 	return best;
@@ -463,7 +490,7 @@ function lastColumn({ placements }: Layout): number {
  * One pass over the parts, with every board there may be; those nothing came
  * to are left off. `loose` keeps parts further from one another.
  */
-function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Placing, Layout | { unplaced: number }> {
+function* layOnto(input: PlaceInput, start: number, loose = false): Generator<PassProgress, Layout | { unplaced: number }> {
 	const count = MAX_BOARDS;
 	const { schematic, netOf, ground, supplies } = input;
 	const main = supplies[0] ?? null;
@@ -675,9 +702,18 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 	const table = layTable(schematic, { boards, placements: [], jumpers: [] });
 	const moduleNets = new Set(wanted.filter((s) => moduleOf(lookOf(s.holder))).map((s) => s.net));
 
+	let placing = 0;
+	const progress = (): PassProgress => ({
+		done: placing,
+		total: queue.length,
+		usual,
+		farther,
+		full: state.frontier.some((col, board) => col > (board === 0 ? COLUMNS - SPARE : start - 1))
+	});
 	for (const [i, item] of queue.entries()) {
-		yield { done: i, total: queue.length, usual, farther };
-		const put = bestPlace(item, false) ?? bestPlace(item, true);
+		placing = i;
+		yield progress();
+		const put = (yield* bestPlace(item, false)) ?? (yield* bestPlace(item, true));
 		if (!put) return { unplaced: queue.length - i };
 		commit(item, put);
 	}
@@ -946,7 +982,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		return cost;
 	}
 
-	function bestPlace(item: Plugged, anywhere: boolean): Choice | null {
+	function* bestPlace(item: Plugged, anywhere: boolean): Generator<PassProgress, Choice | null> {
 		// A board nothing is on yet is looked at once those before it have no room near what they hold.
 		const used = state.frontier.reduce((highest, col, board) => (col >= start ? board : highest), 0);
 		const last = (board: number) =>
@@ -962,7 +998,9 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 			kept = kept.slice(0, KEEP);
 			if (kept.length === KEEP) worst = kept[KEEP - 1].cost;
 		};
+		let looked = 0;
 		for (const way of ways(item, last)) {
+			if (++looked % WAYS_A_STEP === 0) yield progress();
 			if (!allowed(item, way.spots)) continue;
 			const cost = roughCost(item, way.spots, way.rotation);
 			if (cost >= worst) continue;
@@ -975,6 +1013,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 		for (const [i, choice] of kept.entries()) {
 			// What is still to add only raises the cost.
 			if (best && (choice.cost >= best.cost || (i >= FIRST && !(crowded && mayLookFarther())))) break;
+			yield progress();
 			const before = state.work;
 			const cost = fullCost(item, choice.spots, choice.cost);
 			// Past the first few, only a place clear of the rest is worth trying its jumpers, which is most of the work.
@@ -987,11 +1026,13 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 			crowded = cost - choice.cost >= OVER_BODY;
 		}
 		// All of the cheapest were refused for room: the rest may still fit.
-		return best ?? (anywhere ? firstThatFits(item) : null);
+		return best ?? (anywhere ? yield* firstThatFits(item) : null);
 	}
 
-	function firstThatFits(item: Plugged): Choice | null {
+	function* firstThatFits(item: Plugged): Generator<PassProgress, Choice | null> {
+		let looked = 0;
 		for (const way of ways(item, () => COLUMNS)) {
+			if (++looked % WAYS_A_STEP === 0) yield progress();
 			if (allowed(item, way.spots) && fullCost(item, way.spots, 0) !== null) return { ...way, cost: 0 };
 		}
 		return null;
