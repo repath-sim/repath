@@ -1732,14 +1732,17 @@ function relayModuleSymbol(start: string): SymbolGeometry {
 /** What a sensor's board senses, as short as its box takes. */
 const SENSOR_WORDS: Record<ComparatorSensor['head'], string> = { soil: 'SOIL', rain: 'RAIN', flame: 'FLAME', sound: 'SOUND', hall: 'HALL', reed: 'REED', line: 'LINE', obstacle: 'OBST', vibration: 'VIB' };
 
-/** A sensor's board: its comparator, what it senses and its two LEDs. */
+/** A sensor's board: its comparator, what it senses and its two LEDs. The word is all that tells one icon from the next. */
 function comparatorSensorSymbol({ head, legs, output }: ComparatorSensor): SymbolGeometry {
 	const ao = legs.includes('AO');
+	const box: Shape = { kind: 'rect', x: -30, y: -30, w: 60, h: 60 };
+	const leads = path(`M-40 -20 H-30 M-40 20 H-30 M30 -20 H40${ao ? ' M30 20 H40' : ''}`);
 	return {
+		icon: { shapes: [box, leads], labels: [{ x: 0, y: 5, text: SENSOR_WORDS[head], anchor: 'middle', size: 14 }] },
 		shapes: [
-			{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
-			path(`M-40 -20 H-30 M-40 20 H-30 M30 -20 H40${ao ? ' M30 20 H40' : ''}`),
-			path('M-7 -22 L9 -14 L-7 -6 Z'),
+			box,
+			leads,
+			path('M-5 -27 L6 -21.5 L-5 -16 Z'),
 			{ kind: 'circle', cx: -5, cy: 22, r: 3 },
 			{ kind: 'circle', cx: 5, cy: 22, r: 3 }
 		],
@@ -1748,7 +1751,8 @@ function comparatorSensorSymbol({ head, legs, output }: ComparatorSensor): Symbo
 			{ x: -27, y: 22.5, text: 'GND', anchor: 'start', size: 7, fine: true },
 			{ x: 27, y: -17.5, text: output, anchor: 'end', size: 7, fine: true },
 			...(ao ? [{ x: 27, y: 22.5, text: 'AO', anchor: 'end' as const, size: 7, fine: true }] : []),
-			{ x: 0, y: 8, text: SENSOR_WORDS[head], anchor: 'middle', size: 9, fine: true }
+			// In the middle, where however the part is turned it stays.
+			{ x: 0, y: 3, text: SENSOR_WORDS[head], anchor: 'middle', size: 9, fine: true }
 		]
 	};
 }

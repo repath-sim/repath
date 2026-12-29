@@ -63,21 +63,26 @@ function comparator(rect: Rect): Standing {
 }
 
 /** A 5 mm LED on its side, out over the end of the board, its legs soldered on it. */
-function lyingLed(name: string, x: number, top: number, colour: string, clear: boolean): Standing {
+function lyingLed(name: string, x: number, top: number, colour: string, clear: boolean): Standing[] {
 	const { rim, radius: r, length, axis } = HEADS.led;
 	const base = top - 0.4;
 	const dome = [0.4, 0.8, 1.2, 1.57].map((a) => [r * Math.cos(a), length - r + r * Math.sin(a)] as const);
-	return standing(name, [(x - rim) * MM, (base - length) * MM, (x + rim) * MM, (top + 3.2) * MM], (axis - rim) * MM, (axis + rim) * MM, [
-		{ ...lathe([x, axis, base], [[0, 0], [rim, 0], [rim, 1], [r, 1], [r, length - r], ...dome.slice(0, -1), [0, length]], colour, clear ? 'lens' : 'gloss', OUTWARD), ...(clear && { role: 'lens', clear: true } as const) },
-		...[-1.27, 1.27].map((dx) => leg([x + dx, axis, base + 0.2], [x + dx, axis, top + 1.6], [x + dx, axis * 0.6, top + 2.3], [x + dx, 0, top + 2.9]))
-	]);
+	// The case hangs over the end of the board and its legs come down on it: two things, as only the first reaches under the board's top.
+	return [
+		standing(name, [(x - rim) * MM, (base - length) * MM, (x + rim) * MM, base * MM], (axis - rim) * MM, (axis + rim) * MM, [
+			{ ...lathe([x, axis, base], [[0, 0], [rim, 0], [rim, 1], [r, 1], [r, length - r], ...dome.slice(0, -1), [0, length]], colour, clear ? 'lens' : 'gloss', OUTWARD), ...(clear && { role: 'lens', clear: true } as const) }
+		]),
+		standing(`${name}-legs`, [(x - rim) * MM, base * MM, (x + rim) * MM, (top + 3.2) * MM], 0, (axis + 0.25) * MM, [
+			...[-1.27, 1.27].map((dx) => leg([x + dx, axis, base], [x + dx, axis, top + 1.6], [x + dx, axis * 0.6, top + 2.3], [x + dx, 0.25, top + 2.9]))
+		])
+	];
 }
 
 function heads(head: SensorHead, middle: number, top: number): Standing[] {
-	if (head === 'flame') return [lyingLed('receiver', middle, top, '#17181b', false)];
+	if (head === 'flame') return lyingLed('receiver', middle, top, '#17181b', false);
 	if (head === 'obstacle') {
 		const half = HEADS.led.apart / 2;
-		return [lyingLed('receiver', middle - half, top, '#17181b', false), lyingLed('emitter', middle + half, top, '#8b96a3', true)];
+		return [...lyingLed('receiver', middle - half, top, '#17181b', false), ...lyingLed('emitter', middle + half, top, '#8b96a3', true)];
 	}
 	if (head === 'sound') {
 		const { radius: r, height, y } = HEADS.can;
