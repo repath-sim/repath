@@ -3535,35 +3535,46 @@ class AppState {
 		return null;
 	}
 
-	/** A breadboard is being made of the drawing, and has taken long enough to say so. */
-	converting = $state(false);
+	/** A breadboard is being made of the drawing, and has taken long enough to say so: how far it has got. */
+	converting = $state.raw<{ done: number; total: number } | null>(null);
+	private givenUp = false;
+
+	/** Give up the breadboard being made: the drawing stays as it is. */
+	cancelConversion(): void {
+		this.givenUp = true;
+	}
 
 	/**
 	 * `makeBreadboard`, placing a part at a time with the page let in between,
-	 * so a large circuit shows how far it has got and the page stays alive.
+	 * so a large circuit shows how far it has got and the page stays alive. It
+	 * stops when it is cancelled, and as soon as the drawing changes.
 	 */
-	async makeBreadboardInSteps(steps: typeof conversionSteps): Promise<{ refused: string } | { changes: string[] }> {
+	async makeBreadboardInSteps(steps: typeof conversionSteps): Promise<{ refused: string } | { changes: string[] } | { cancelled: true }> {
 		if (this.dragging) return { refused: MID_DRAG };
 		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
 		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
 		const drawn = JSON.stringify($state.snapshot(this.schematic));
 		const run = steps(JSON.parse(drawn) as Schematic, [...this.probes], freshId, this.logicFamily);
+		const changed = () => JSON.stringify($state.snapshot(this.schematic)) !== drawn;
+		this.givenUp = false;
 		let since = performance.now();
 		let next = run.next();
 		try {
 			while (!next.done) {
 				if (performance.now() - since > CONVERTING_SLICE) {
-					this.converting = true;
+					this.converting = { done: next.value.done, total: next.value.total };
 					await new Promise((resume) => setTimeout(resume));
+					if (this.givenUp) return { cancelled: true };
+					if (changed()) return { refused: later('The drawing changed. Try again.') };
 					since = performance.now();
 				}
 				next = run.next();
 			}
 		} finally {
-			this.converting = false;
+			this.converting = null;
 		}
 		const built = next.value;
-		if (JSON.stringify($state.snapshot(this.schematic)) !== drawn) return { refused: later('The drawing changed. Try again.') };
+		if (changed()) return { refused: later('The drawing changed. Try again.') };
 		return this.makeBreadboard(() => built);
 	}
 
