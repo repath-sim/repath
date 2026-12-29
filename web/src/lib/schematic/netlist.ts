@@ -3181,6 +3181,38 @@ function compileFresh(
 				});
 				break;
 			}
+			// Two transistors with their collectors together, the resistors across
+			// their bases and emitters, and the diode back across the pair: a
+			// TIP120's sheet draws 8 kΩ and 120 Ω. Gain is about 2000 at 3 A.
+			case 'darlington':
+			case 'darlingtonp': {
+				const pnp = instance.kind === 'darlingtonp';
+				const [base, collector, emitter] = ['base', 'collector', 'emitter'].map((pin) => analogOf(instance, pin));
+				const middle = `${name}__mid`;
+				const stage = (n: number, from: string, to: string, bf: number, is: number) => ({
+					type: 'bjt',
+					name: `${name}:q${n}`,
+					collector,
+					base: from,
+					emitter: to,
+					model: { polarity: pnp ? 'pnp' : 'npn', is, bf, br: 4, vaf: 100, cje: 1e-10, cjc: 1e-10, tf: 5e-8, temp: 300.15 }
+				});
+				components.push(
+					stage(1, base, middle, 50, 1e-13),
+					stage(2, middle, emitter, 60, 1e-12),
+					{ type: 'resistor', name: `${name}:r1`, a: base, b: middle, resistance: 8e3 },
+					{ type: 'resistor', name: `${name}:r2`, a: middle, b: emitter, resistance: 120 },
+					// Named apart, since the two point opposite ways and the drawing's currents go by name.
+					{
+						type: 'diode',
+						name: `${name}:${pnp ? 'dp' : 'd'}`,
+						anode: pnp ? collector : emitter,
+						cathode: pnp ? emitter : collector,
+						model: { ...DIODE_PRESETS.rectifier, bv: null, temp: 300.15 }
+					}
+				);
+				break;
+			}
 			case 'npn':
 			case 'pnp':
 				components.push({

@@ -1948,7 +1948,9 @@
 		"Optocoupler: an LED and a phototransistor with no connection between them": "Optoacoplador: un LED y un fototransistor sin conexión entre sí",
 		"Optocoupler with the base of its phototransistor on a pin": "Optoacoplador con la base del fototransistor en un pin",
 		"The current transfer ratio is 100 % at all currents. Real parts give 50 % to 600 %.": "La relación de transferencia de corriente es 100 % a cualquier corriente. Las piezas reales dan de 50 % a 600 %.",
-		"The current transfer ratio is 100 %, the least a 4N35 gives, at all currents.": "La relación de transferencia de corriente es 100 %, la mínima de un 4N35, a cualquier corriente."
+		"The current transfer ratio is 100 %, the least a 4N35 gives, at all currents.": "La relación de transferencia de corriente es 100 %, la mínima de un 4N35, a cualquier corriente.",
+		"Power darlington: two transistors in one, with a diode across them": "Darlington de potencia: dos transistores en uno, con un diodo en paralelo",
+		"Power darlington, PNP, with a diode across it": "Darlington de potencia PNP, con un diodo en paralelo"
 	},
 	"search": {
 		"128×64 OLED (SSD1306)": "pantalla, gráfica, display",
@@ -1982,6 +1984,8 @@
 		"Tilt switch (SW-520D)": "inclinación, bola, vibración, sensor, ángulo",
 		"Voltage source": "tensión, generador",
 		"Electrolytic capacitor": "condensador, electrolítico, polarizado, filtro, fuente",
-		"Bridge rectifier": "rectificador, puente de diodos, graetz, onda completa, fuente"
+		"Bridge rectifier": "rectificador, puente de diodos, graetz, onda completa, fuente",
+		"Darlington NPN": "transistor de potencia, alta ganancia, tip121",
+		"Darlington PNP": "transistor de potencia, alta ganancia, lado alto"
 	}
 }

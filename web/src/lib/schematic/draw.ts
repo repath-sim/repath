@@ -410,6 +410,8 @@ function valueLabel(instance: Instance): string | null {
 		case BUZZER_KIND:
 		case 'npn':
 		case 'pnp':
+		case 'darlington':
+		case 'darlingtonp':
 		case 'nmos':
 		case 'bridge':
 			return partNumberOf(instance);

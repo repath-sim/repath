@@ -98,7 +98,7 @@ function turns(part: Instance): Turn[] {
 	// A source keeps its plus on top.
 	if (['vsource', 'isource', 'battery', 'generator'].includes(part.kind)) return [upright(0)];
 	if (pins.length === 2 && pins[0].x === -pins[1].x && pins[0].y === -pins[1].y) return [upright(0), upright(90), upright(180), upright(270)];
-	if (['npn', 'pnp', 'nmos', 'pmos'].includes(part.kind) || chipOf(part.kind)) return [upright(0), upright(0, true)];
+	if (['npn', 'pnp', 'darlington', 'darlingtonp', 'nmos', 'pmos'].includes(part.kind) || chipOf(part.kind)) return [upright(0), upright(0, true)];
 	return [upright(0)];
 }
 

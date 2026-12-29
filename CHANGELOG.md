@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Darlingtons: TIP120, TIP122 and TIP127
+
+The power transistors of motor and solenoid circuits: a gain in the
+thousands, the diode across them inside, and the TO-220 on the breadboard.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — Optocouplers
 
 A PC817 and a 4N35: current through the LED on one side switches the

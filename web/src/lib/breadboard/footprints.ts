@@ -121,6 +121,8 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 		legs: ['plus', 'ac1', 'minus', 'ac2'].map((pin) => ({ name: pin, pin })),
 		shape: { kind: 'rigid', long: true, at: [{ col: 0, row: 0 }, { col: 2, row: 0 }, { col: 2, row: -3 }, { col: 0, row: -3 }] }
 	},
+	darlington: to92('base', 'collector', 'emitter'),
+	darlingtonp: to92('base', 'collector', 'emitter'),
 	// A radial can: its leads are 2 to 12.5 mm apart by its width, and bend.
 	electrolytic: pair('plus', 'minus', 1, 5),
 	// Two flying leads, red and black, each end plugged in anywhere.
@@ -272,7 +274,7 @@ export function footprintOf(look: string): Footprint | undefined {
 	const known = madeFootprints.get(look);
 	if (known) return known;
 	const [, regulator] = /^regulator-(.+)$/.exec(look) ?? [];
-	const [, kind, number] = /^(npn|pnp|nmos)-(.+)$/.exec(look) ?? [];
+	const [, kind, number] = /^(npn|pnp|nmos|darlington|darlingtonp)-(.+)$/.exec(look) ?? [];
 	const transistor = kind ? TRANSISTORS[kind][number] : undefined;
 	// The active buzzer's pins are 7.6 mm apart.
 	const active = look === `${BUZZER_KIND}-${ACTIVE_BUZZER.part}` ? row(3, 'plus', 'minus') : undefined;
@@ -302,7 +304,7 @@ export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 	if (kind === ELECTROLYTIC_KIND) return electrolyticCase(Number(params.capacitance), Number(params.rated_voltage));
 	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
 	if (kind === 'regulator' && String(params.part).startsWith('AMS1117')) return 'sot223';
-	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';
+	if (kind === 'npn' || kind === 'pnp' || kind === 'darlington' || kind === 'darlingtonp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';
 	return kind;
 }
 

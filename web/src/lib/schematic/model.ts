@@ -781,6 +781,7 @@ export interface NumberedTransistor {
 const EBC = ['emitter', 'base', 'collector'] as const;
 const CBE = ['collector', 'base', 'emitter'] as const;
 const GDS = ['gate', 'drain', 'source'] as const;
+const BCE = ['base', 'collector', 'emitter'] as const;
 
 /**
  * The numbers each kind of transistor can be given, a line each. A field a line
@@ -806,6 +807,14 @@ export const TRANSISTORS: Readonly<Record<string, Readonly<Record<string, Number
 		BC557: { legs: CBE, aliases: ['BC557B'], figures: { bf: 290, is: 6e-14, cjc: 7e-12, tf: 570e-12 } },
 		// MCC S8550: hFE 200 and VBE 0.67 V at 10 mA, fT 150 MHz.
 		S8550: { legs: EBC, aliases: ['SS8550'], figures: { bf: 200, is: 5e-14, tf: 1.06e-9 } }
+	},
+	// Each is one model whatever its number, which only says the volts it stands.
+	darlington: {
+		TIP120: { legs: BCE, tab: true, figures: {} },
+		TIP122: { legs: BCE, tab: true, figures: {} }
+	},
+	darlingtonp: {
+		TIP127: { legs: BCE, tab: true, figures: {} }
 	},
 	nmos: {
 		// Vishay IRF520, fitted to its typical curves at 25 °C. Ciss 360 pF, Crss 34 pF.
@@ -835,6 +844,12 @@ export function transistorPreset(kind: string, number: string): Record<string, n
 	const params = definitionOf(kind).params;
 	return Object.fromEntries([...keys].map((key) => [key, own[key] ?? Number(params.find((p) => p.key === key)!.default)]));
 }
+
+/** The number of a darlington, which has no generic one. */
+const darlingtonNumber = (kind: string): ParamDef => {
+	const choices = Object.keys(TRANSISTORS[kind]).map((value) => ({ value, label: value, number: value }));
+	return { key: 'part', label: 'Part', unit: '', default: choices[0].value, choices };
+};
 
 /** The number of a transistor, the first of its fields. A part with none is `generic`. */
 const numbered = (kind: string, generic: { value: 'generic'; label: string }): ParamDef => ({
@@ -3472,6 +3487,24 @@ export const CATALOG: ComponentDef[] = [
 			...FLICKER,
 			...SPICE_CARD
 		]
+	},
+	{
+		kind: 'darlington',
+		box: { x: -30, y: -30, w: 42, h: 60 },
+		label: 'Darlington NPN',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('base', -30, 0), analog('collector', 10, -30), analog('emitter', 10, 30)],
+		params: [darlingtonNumber('darlington')]
+	},
+	{
+		kind: 'darlingtonp',
+		box: { x: -30, y: -30, w: 42, h: 60 },
+		label: 'Darlington PNP',
+		group: 'semiconductor',
+		prefix: 'Q',
+		pins: [analog('base', -30, 0), analog('collector', 10, 30), analog('emitter', 10, -30)],
+		params: [darlingtonNumber('darlingtonp')]
 	},
 	{
 		kind: 'pnp',

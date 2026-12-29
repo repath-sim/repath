@@ -775,6 +775,26 @@ const STATIC: Record<string, SymbolGeometry> = {
 		labels: []
 	},
 
+	// Two transistors in one: the first's emitter is the second's base.
+	darlington: {
+		shapes: [
+			path('M-30 0 H-14 M-14 -12 V12 M0 -10 V10'),
+			path('M-14 -6 L-6 -14 H10 M0 -4 L10 -14 V-30'),
+			path('M-14 6 L-4 0 H0 M0 4 L10 14 V30'),
+			path('M-6 1.2 L-9.6 6.9 L-12.7 1.7 Z M8 12 L1.6 9.9 L5.9 5.6 Z', true)
+		],
+		labels: []
+	},
+	darlingtonp: {
+		shapes: [
+			path('M-30 0 H-14 M-14 -12 V12 M0 -10 V10'),
+			path('M-14 -6 L-4 0 H0 M0 -4 L10 -14 V-30'),
+			path('M-14 6 L-6 14 H10 M0 4 L10 14 V30'),
+			path('M-11.5 -4.5 L-4.9 -4 L-7.9 1.2 Z M2 -6 L8.3 -8.1 L4.1 -12.3 Z', true)
+		],
+		labels: []
+	},
+
 	regulator: {
 		shapes: [
 			{ kind: 'rect', x: -22, y: -16, w: 44, h: 32 },

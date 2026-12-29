@@ -299,6 +299,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'PNP bipolar transistor, Gummel-Poon',
 		keywords: ['bjt', 'transistor', 'high side']
 	},
+	darlington: {
+		description: 'Power darlington: two transistors in one, with a diode across them',
+		keywords: ['bjt', 'transistor', 'high gain', 'motor driver', 'tip121']
+	},
+	darlingtonp: {
+		description: 'Power darlington, PNP, with a diode across it',
+		keywords: ['bjt', 'transistor', 'high gain', 'high side', 'tip125', 'tip126']
+	},
 	opamp: {
 		description: 'Operational amplifier with finite gain, bandwidth and slew rate',
 		keywords: ['op amp', 'amplifier', 'comparator', 'integrator']
