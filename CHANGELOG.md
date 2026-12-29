@@ -24,6 +24,7 @@ its flag only while the interrupt was enabled. It now raises it either way, as o
 a real chip, so an edge that came before `attachInterrupt` runs the handler as
 soon as it is attached. On an ATtiny85, `sbi` or `cbi` on `ADCSRA` no longer
 clears a conversion flag that was waiting.
+([#279](https://github.com/repath-sim/repath/pull/279))
 
 ### 28 December 2026 — Debug an ATtiny85 sketch by its lines
 
