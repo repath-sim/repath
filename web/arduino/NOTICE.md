@@ -31,4 +31,5 @@ https://github.com/arduino/toolchain-avr.
 | File | Version | Licence | From |
 | --- | --- | --- | --- |
 | `variants/tinyx5/pins_arduino.h`, in `arduino-attiny85.tar`: the pins of an ATtiny85 | repath's own | MIT | https://github.com/repath-sim/repath |
+| `cores/arduino/Tone.cpp`, in `arduino-attiny85.tar`: `tone()` on Timer1, in place of the core's for this chip | repath's own | MIT | https://github.com/repath-sim/repath |
 | `variants/eightanaloginputs/pins_arduino.h`, the pins of a Nano | Arduino AVR Boards 1.8.8, unmodified | LGPL-2.1-or-later, as the Arduino core in the release | https://github.com/arduino/ArduinoCore-avr/tree/1.8.8/variants/eightanaloginputs |

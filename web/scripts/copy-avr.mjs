@@ -296,8 +296,9 @@ async function main() {
 
 	// The ATtiny85's own files, fetched only to compile for it: see attiny.mjs.
 	writeFileSync(join(out, 'install-attiny85.tar'), attiny);
-	const pins = 'variants/tinyx5/pins_arduino.h';
-	writeFileSync(join(out, 'arduino-attiny85.tar'), tarOf([[pins, readFileSync(join(web, 'arduino', 'attiny85', ...pins.split('/')))]]));
+	// The second is repath's own: the pins, and a tone() in place of the core's.
+	const own = ['variants/tinyx5/pins_arduino.h', 'cores/arduino/Tone.cpp'];
+	writeFileSync(join(out, 'arduino-attiny85.tar'), tarOf(own.map((path) => [path, readFileSync(join(web, 'arduino', 'attiny85', ...path.split('/')))])));
 
 	// The pins_arduino.h of each board whose variant the release leaves out, under variants/<name>/.
 	const variants = readdirSync(join(web, 'arduino', 'variants'))

@@ -225,6 +225,6 @@ export const MCU_CHIPS: readonly ChipDef[] = [
 		optional: [...TINY_PORTS, 'RESET'],
 		boardNames: { RESET: 'PB5' },
 		caveat:
-			"Runs a sketch compiled in the inspector with the Arduino core, or a .hex. A sketch numbers PB0 to PB4 as 0 to 4: analogRead takes A1 to A3, analogWrite gives PWM on 0 and 1, and there is no Serial, Wire or SPI, and tone() makes no sound. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C reaches only the LCD and OLED modules wired to PB0 (SDA) and PB2 (SCL). There is no serial monitor: the chip has no USART. The clock is set in the inspector: the fuses and CLKPR are not simulated, and RESET is not a pin."
+			"Runs a sketch compiled in the inspector with the Arduino core, or a .hex. A sketch numbers PB0 to PB4 as 0 to 4: analogRead takes A1 to A3, analogWrite gives PWM on 0 and 1 only (on pin 4 too it only switches the pin), tone() plays one pin at a time on Timer1, and there is no Serial, Wire or SPI. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C reaches only the LCD and OLED modules wired to PB0 (SDA) and PB2 (SCL). There is no serial monitor: the chip has no USART. The clock is set in the inspector: the fuses and CLKPR are not simulated, and RESET is not a pin."
 	}
 ];
