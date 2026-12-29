@@ -1643,7 +1643,7 @@ function relayModuleSymbol(start: string): SymbolGeometry {
 		labels: [
 			...(['VCC', 'IN', 'GND'] as const).map((text, i) => ({ x: -27, y: -20 + 20 * i + 2.5, text, anchor: 'start' as const, size: 7, fine: true })),
 			// Each clear of its lead, and COM of the arm on either side.
-			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 28.5, y: [-23, -3.5, 27][i], text, anchor: 'end' as const, size: 7, fine: true }))
+			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 28.5, y: [-23, -3.5, 25][i], text, anchor: 'end' as const, size: 7, fine: true }))
 		]
 	};
 }
