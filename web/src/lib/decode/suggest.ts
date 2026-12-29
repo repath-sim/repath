@@ -9,7 +9,7 @@ import { chipOf, type Instance } from '../schematic/model';
 import { pinKey, probePin, type Connectivity } from '../schematic/nets';
 import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../schematic/adapter';
 import { MATRIX_KIND } from '../schematic/max7219';
-import type { Protocol, Role } from './settings';
+import type { DecodeSettings, Protocol, Role } from './settings';
 
 export interface Suggestion {
 	protocol: Protocol;
@@ -18,6 +18,8 @@ export interface Suggestion {
 	pins: string;
 	/** Whether anything is wired to them. */
 	wired: boolean;
+	/** What else taking it sets. */
+	settings?: Partial<DecodeSettings>;
 }
 
 /** SPI's SCK, MOSI and MISO, by port. */
@@ -109,6 +111,10 @@ export function suggest(instances: readonly Instance[], connectivity: Connectivi
 	}
 
 	// What is wired first, and of those the buses that are wired to be one.
-	const order: Protocol[] = ['i2c', 'spi', 'uart'];
-	return out.sort((a, b) => Number(b.wired) - Number(a.wired) || order.indexOf(a.protocol) - order.indexOf(b.protocol));
+	return out.sort(wiredFirst);
 }
+
+const ORDER: Protocol[] = ['i2c', 'spi', 'uart', 'onewire', 'dht', 'ws2812', 'servo'];
+
+export const wiredFirst = (a: Suggestion, b: Suggestion) =>
+	Number(b.wired) - Number(a.wired) || ORDER.indexOf(a.protocol) - ORDER.indexOf(b.protocol);

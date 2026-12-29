@@ -45,10 +45,12 @@
 	import { probePin } from '$lib/schematic/nets';
 	import { formatWithUnit } from '$lib/units';
 	import { BAUD_RATES, type Decoded } from '$lib/decode/decode';
+	import { suggestDevices } from '$lib/decode/devices-suggest';
+	import { allowed, colour, measured } from '$lib/decode/devices-text';
 	import { drawBoxes } from '$lib/decode/draw';
 	import { Reader } from '$lib/decode/reader';
 	import { DEFAULT_DECODE, ROLES, type DecodeSettings, type Protocol, type Role } from '$lib/decode/settings';
-	import { suggest, type Suggestion } from '$lib/decode/suggest';
+	import { suggest, wiredFirst, type Suggestion } from '$lib/decode/suggest';
 	import { listText, listTimes } from '$lib/decode/text';
 
 	type Props = {
@@ -60,8 +62,8 @@
 
 	let { layer = $bindable(), onjump }: Props = $props();
 
-	const names: Record<Protocol, string> = { i2c: 'I²C', spi: 'SPI', uart: 'UART' };
-	const required: Partial<Record<Role, true>> = { scl: true, sda: true, sck: true };
+	const names = $derived<Record<Protocol, string>>({ i2c: 'I²C', spi: 'SPI', uart: 'UART', onewire: '1-Wire', dht: 'DHT', ws2812: 'WS2812', servo: t('Servo') });
+	const required: Partial<Record<Role, true>> = { scl: true, sda: true, sck: true, dq: true, data: true, din: true, sig: true };
 
 	const settings = $derived(app.decoder ?? DEFAULT_DECODE);
 	const protocol = $derived(settings.protocol);
@@ -91,20 +93,23 @@
 		return nets.find((n) => levelSignal(app.compiled.names.get(n.net)) === signal)?.value ?? '';
 	}
 
-	const suggestions = $derived(suggest(app.schematic.instances, app.compiled.connectivity));
+	const suggestions = $derived(
+		[...suggest(app.schematic.instances, app.compiled.connectivity), ...suggestDevices(app.schematic.instances, app.compiled.connectivity)].sort(wiredFirst)
+	);
 
 	/** Read these lines, and put them on the scope so their edges are under what is read. */
-	function read(chosen: Protocol, lines: DecodeSettings['lines']) {
+	function read(chosen: Protocol, lines: DecodeSettings['lines'], rest: Partial<DecodeSettings> = {}) {
 		app.plot(Object.values(lines));
-		change({ protocol: chosen, lines });
+		change({ ...rest, protocol: chosen, lines });
 	}
 
-	const take = (s: Suggestion) => read(s.protocol, s.lines);
+	const take = (s: Suggestion) => read(s.protocol, s.lines, s.settings);
 
 	/** A protocol picked by name takes the lines suggested for it, where there are any. */
 	function pick(chosen: Protocol) {
 		if (chosen === protocol) return;
-		read(chosen, suggestions.find((s) => s.protocol === chosen)?.lines ?? {});
+		const found = suggestions.find((s) => s.protocol === chosen);
+		read(chosen, found?.lines ?? {}, found?.settings);
 	}
 
 	function setLine(role: Role, value: string) {
@@ -288,6 +293,15 @@
 		if (list) list.scrollTop = Math.min(at * rowHeight, Math.max(list.scrollTop, (at + 1) * rowHeight - list.clientHeight));
 	}
 
+	const sensors = [
+		{ value: 'dht22', label: 'DHT22' },
+		{ value: 'dht11', label: 'DHT11' }
+	];
+	/** What was out of time in the frame picked: the data sheet's limits, under the list. */
+	const picked = $derived(
+		selected && shown.find((e) => e.row === selected!.row && e.frame.from === selected!.from)?.frame.measured
+	);
+
 	const modes = [0, 1, 2, 3].map((m) => ({ value: String(m), label: t('Mode {mode}', { mode: m }) }));
 	const orders = $derived([
 		{ value: 'msb', label: t('MSB first') },
@@ -313,8 +327,8 @@
 	class="flex min-h-0 w-64 flex-col gap-1.5 border-s border-border p-2 text-2xs"
 	aria-label={t('Decoder')}
 >
-	<div class="flex items-center gap-1">
-		{#each ['i2c', 'spi', 'uart'] as const as p (p)}
+	<div class="flex flex-wrap items-center gap-1">
+		{#each ['i2c', 'spi', 'uart', 'onewire', 'dht', 'ws2812', 'servo'] as const as p (p)}
 			<Button size="sm" class="h-6 px-1.5" active={protocol === p} aria-pressed={protocol === p} onclick={() => pick(p)}>
 				{names[p]}
 			</Button>
@@ -351,6 +365,9 @@
 					/>
 				</span>
 			{/each}
+			{#if protocol === 'dht'}
+				<Select size="sm" class="h-6 px-1.5" items={sensors} value={settings.sensor ?? 'dht22'} onChange={(v) => change({ sensor: v as DecodeSettings['sensor'] })} aria-label={t('Sensor')} />
+			{/if}
 		</div>
 		{#if protocol === 'spi'}
 			<div class="flex flex-wrap items-center gap-1">
@@ -410,12 +427,20 @@
 						>
 							<span class="text-muted">{times[first + index]}</span>
 							{#if two}<span class="text-muted">{entry.row}</span>{/if}
+							{#if entry.frame.item?.is === 'pixel'}
+								<span class="size-2.5 shrink-0 self-center rounded-xs border border-border" style:background={colour(entry.frame.item.rgb)} aria-hidden="true"></span>
+							{/if}
 							<span>{listText(entry.frame, protocol)}</span>
 						</Pressable>
 					</li>
 				{/each}
 				<li aria-hidden="true" style:height="{(shown.length - first - drawn.length) * rowHeight}px"></li>
 			</ol>
+			{#if picked}
+				<p class="m-0 text-3xs text-danger" role="status">
+					{t('{measured}. Permitted: {range}.', { measured: measured(picked), range: allowed(picked) })}
+				</p>
+			{/if}
 		{/if}
 	{/if}
 </section>
