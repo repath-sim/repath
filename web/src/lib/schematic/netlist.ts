@@ -30,10 +30,10 @@ import {
 	spareJack
 } from './instruments';
 import { powered } from './powered';
-import { later } from '../i18n';
+import { later, tr } from '../i18n';
 import { contactControl, restingContact } from './contacts';
 import { BARS, DIGITS, ledDiodeModel, ledModelAt, ledRating, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS, spareColour } from './led';
-import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey, ZENERS } from './model';
+import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, notNumbers, PMOS_KP, pointKey, ZENERS, type ParamDef } from './model';
 import { LCD_KIND, LCD_LEGS, LCD_PULL_UP, lcdAddress } from './lcd';
 import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
 import { LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
@@ -161,7 +161,18 @@ export interface NetNames {
  */
 export const levelSignal = (names: NetNames | undefined): string | undefined => names?.level ?? names?.digital;
 
+/** A field that takes a number and holds something else. */
+export interface Unread {
+	name: string;
+	param: ParamDef;
+	value: unknown;
+	/** The warning that says so, to tell it from the others. */
+	said: string;
+}
+
 export interface CompileResult {
+	/** What the run does not use as written. Each is in `warnings` too. */
+	unread?: Unread[];
 	/** JSON accepted by the engine. `null` when `errors` is non-empty. */
 	netlist: unknown | null;
 	/** Net index -> the names it was given. */
@@ -1689,6 +1700,20 @@ function compileFresh(
 	};
 	warnings.push(...families.warnings);
 	const { levels, netRead, extra } = families;
+
+	// The drawing opens as it is, and whoever opens it is told: the part takes
+	// another value in that one's place.
+	const unread = schematic.instances.flatMap((instance) =>
+		notNumbers(instance).map((param): Unread => {
+			const value: unknown = instance.params[param.key];
+			const values = { name: instance.name, field: tr(param.label), value: JSON.stringify(value) };
+			const said = param.unit
+				? later('{name}: {field} is {value}, and it takes a number in {unit}. Set it again.', { ...values, unit: param.unit })
+				: later('{name}: {field} is {value}, and it takes a number. Set it again.', values);
+			return { name: instance.name, param, value, said };
+		})
+	);
+	warnings.push(...unread.map((one) => one.said));
 
 	for (const instance of schematic.instances) {
 		const name = instance.name;
@@ -3504,6 +3529,7 @@ function compileFresh(
 		floatingAt: floatingWith,
 		errors,
 		warnings,
+		unread,
 		connectivity,
 		portFlow,
 		meters,

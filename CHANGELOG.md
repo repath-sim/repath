@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A damaged file says so
+
+**A file edited by hand could run as another circuit.** A resistance written as
+`"4k7"` in the file ran as the default 1 kΩ, with nothing said. The app now
+opens such a file as it is and warns on the part; the command line and the MCP
+server refuse to run it, and name the part, the field and what it takes. A file
+with a part that has no place or no parameters is refused as damaged, a
+temperature outside -273 to 1000 °C is refused, and `repath draw` no longer
+writes a picture over a circuit.
+
 ### 28 December 2026 — Two agents on one folder lose nothing
 
 **Two processes editing a circuit at the same moment could both be told they had

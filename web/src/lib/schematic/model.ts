@@ -247,6 +247,19 @@ export function paramValue(instance: Instance, param: ParamDef): number | string
 	return instance.params[param.key] ?? param.absent ?? param.default;
 }
 
+/**
+ * The fields of a part that take a number and hold something else, as only a
+ * file edited by hand does. A number written as text is read as one.
+ */
+export function notNumbers(instance: Instance): ParamDef[] {
+	return definitionFor(instance).params.filter((param) => {
+		const value: unknown = instance.params[param.key];
+		if (typeof param.default !== 'number' || value === undefined) return false;
+		const read = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+		return !Number.isFinite(read);
+	});
+}
+
 /** The parameter a part is turned by, if it has a knob. A module with controls of its own is not turned as a whole. */
 export function knobOf(instance: Instance): ParamDef | undefined {
 	if (HAND_KINDS.has(instance.kind)) return undefined;
