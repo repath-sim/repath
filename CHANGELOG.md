@@ -26,7 +26,7 @@ acknowledged. What the part's settings give is also sent as a run starts, so a
 shared link or an agent gets an answer with no button. That goes out 1 ms into
 the run: a module still starting then, as an LCD is for its first 10 ms, does
 not take it, so press **Send** again.
-([#271](https://github.com/repath-sim/repath/pull/271))
+([#272](https://github.com/repath-sim/repath/pull/272))
 
 ### 28 December 2026 — Analog multiplexers
 
