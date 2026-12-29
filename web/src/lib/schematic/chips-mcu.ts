@@ -128,7 +128,7 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 		}),
 	'usi-clock': () => t('USI clock from Timer0 not simulated: nothing is shifted.'),
 	'timer2-crystal': () => t('Timer2 crystal mode (AS2) not simulated: Timer2 counts the CPU clock.'),
-	'i2c-slave': () => t('TWI slave mode not simulated: this chip answers no I²C address.'),
+	'i2c-pico': () => t('The I²C master of a Pico does not reach this board: no address from it is answered.'),
 	'usart-clocked': () => t('USART synchronous and SPI modes not simulated: no clock on XCK.'),
 	'sleep-edge': () =>
 		t(
@@ -201,7 +201,7 @@ export const MCU_CHIPS: readonly ChipTable[] = [
 		optional: [...PORTS, 'RESET', 'AREF'],
 		boardNames: ARDUINO_NAMES,
 		caveat:
-			"Runs a sketch compiled in the inspector, or the .hex the Arduino IDE exports: the CPU, the pins and their pull-ups, interrupts, the three timers, serial in and out — type to it in the inspector — the EEPROM, erased at the start of every run, the watchdog, which resets the chip or wakes it from sleep, and analogRead(), which measures A0 to A5 against AVCC, AREF or the internal 1.1 V when its conversion samples. I²C reaches only the LCD and OLED modules wired to A4 and A5; SPI is a master on the pins, clocking D13 and D11 and reading D12, so a scope or a shift register sees every bit; a sketch that uses SPI as a slave is told so while it runs. AVCC is the converter's supply and reference, so analogRead() needs it wired, as on the real chip; the clock is set in the inspector rather than by a crystal on PB6 and PB7."
+			"Runs a sketch compiled in the inspector, or the .hex the Arduino IDE exports: the CPU, the pins and their pull-ups, interrupts, the three timers, serial in and out — type to it in the inspector — the EEPROM, erased at the start of every run, the watchdog, which resets the chip or wakes it from sleep, and analogRead(), which measures A0 to A5 against AVCC, AREF or the internal 1.1 V when its conversion samples. I²C on A4 and A5 reaches the LCD and OLED modules and other boards, as master or slave; SPI is a master on the pins, clocking D13 and D11 and reading D12, so a scope or a shift register sees every bit; a sketch that uses SPI as a slave is told so while it runs. AVCC is the converter's supply and reference, so analogRead() needs it wired, as on the real chip; the clock is set in the inspector rather than by a crystal on PB6 and PB7."
 	},
 	{
 		id: 'ATtiny85',
@@ -222,6 +222,6 @@ export const MCU_CHIPS: readonly ChipTable[] = [
 		optional: [...TINY_PORTS, 'RESET'],
 		boardNames: { RESET: 'PB5' },
 		caveat:
-			"Runs a sketch compiled in the inspector with the Arduino core, or a .hex. A sketch numbers PB0 to PB4 as 0 to 4: analogRead takes A1 to A3, analogWrite gives PWM on 0 and 1 only (on pin 4 too it only switches the pin), tone() plays one pin at a time on Timer1, and there is no Serial, Wire or SPI. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C reaches only the LCD and OLED modules wired to PB0 (SDA) and PB2 (SCL). There is no serial monitor: the chip has no USART. CLKPR divides the clock set in the inspector. At 1 MHz the chip has the CKDIV8 fuse: an 8 MHz clock, with CLKPR at 8. No other fuse is simulated, and RESET is not a pin."
+			"Runs a sketch compiled in the inspector with the Arduino core, or a .hex. A sketch numbers PB0 to PB4 as 0 to 4: analogRead takes A1 to A3, analogWrite gives PWM on 0 and 1 only (on pin 4 too it only switches the pin), tone() plays one pin at a time on Timer1, and there is no Serial, Wire or SPI. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C on PB0 (SDA) and PB2 (SCL) reaches the LCD and OLED modules and other boards. There is no serial monitor: the chip has no USART. CLKPR divides the clock set in the inspector. At 1 MHz the chip has the CKDIV8 fuse: an 8 MHz clock, with CLKPR at 8. No other fuse is simulated, and RESET is not a pin."
 	}
 ];

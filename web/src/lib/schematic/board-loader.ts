@@ -104,6 +104,15 @@ export async function loadChips(priority?: RequestPriority): Promise<void> {
 	for (const chip of (await chipTable(priority)).CHIPS) registerChip(chip);
 }
 
+/**
+ * The table and every family, before an `import()` of what imports
+ * `every-board.ts`: a family that one asks for and does not get is spoiled
+ * until a reload, and these can be asked for again.
+ */
+export async function loadEverything(priority?: RequestPriority): Promise<void> {
+	await Promise.all([loadChips(priority), loadParts(Object.keys(CODE), priority)]);
+}
+
 /** The code a circuit needs did not come: the circuit is as good as it was, and can be asked for again. */
 export class PartsNotLoaded extends Error {}
 

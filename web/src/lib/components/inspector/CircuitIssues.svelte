@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { say, t } from '$lib/i18n';
+	import { say, t, tn } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { Pressable } from '$lib/ui';
 	import { CircleX, Cpu, Flame, Info, TriangleAlert } from '@lucide/svelte';
@@ -203,6 +203,20 @@
 				<li class="text-muted">{t('+{count} more', { count: warnings.length - SHOWN })}</li>
 			{/if}
 		</ul>
+	</section>
+{/if}
+
+{#if app.sweepShort}
+	{@const { ran, of, reason } = app.sweepShort}
+	<section class="flex flex-col gap-1.5 rounded-md border border-warn/30 bg-warn/5 p-2" aria-label={t('Tolerance sweep')}>
+		<h3 class="m-0 flex items-center gap-1.5 text-2xs font-semibold text-warn">
+			<TriangleAlert class="size-3.5" /> {t('Tolerance sweep')}
+		</h3>
+		<p class="m-0 text-2xs leading-snug text-strong">
+			{tn(of, '{ran} of {count} sample ran.', '{ran} of {count} samples ran.', { ran })}
+			{#if !app.envelope && of > 1}{t('A band needs two samples.')}{/if}
+		</p>
+		<p class="m-0 text-2xs text-muted">{say(reason)}</p>
 	</section>
 {/if}
 
