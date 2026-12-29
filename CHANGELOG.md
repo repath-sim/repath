@@ -25,6 +25,14 @@ the board already. The DIP switch has four positions or eight; set which are
 closed, or click one during a run.
 ([#282](https://github.com/repath-sim/repath/pull/282))
 
+### 28 December 2026 — Two agents on one folder lose nothing
+
+**Two processes editing a circuit at the same moment could both be told they had
+written it**, and one change was gone without a word: two agents on one folder,
+or an agent and the command line. Now one of them writes, and the other is told
+that its revision is old.
+([#281](https://github.com/repath-sim/repath/pull/281))
+
 ### 28 December 2026 — repath opens with less to download
 
 Opening repath, or a page with a circuit embedded in it, now fetches about 20 kB

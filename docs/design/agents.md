@@ -350,10 +350,13 @@ revision and says to read again. Writes go to a temporary file which is then
 renamed, so nobody ever reads half of one.
 
 Calls that write the same file wait for each other, and the revision is read
-again just before the rename. That covers every agent on this server. It does
-not cover a save by another program in the instant between that read and the
-rename: a file has no conditional write, and the app would not honour a lock.
-The window is well under a millisecond, and is accepted.
+again just before the rename. Another repath on the same folder, a second
+server or the command line, has no such queue, so that read and the rename are
+made under a lock file beside the circuit, `<name>.repath.lock`. One left by a
+process that died is taken over after ten seconds. What is not covered is a
+save by another program in the instant between the two: a file has no
+conditional write, and the app would not honour a lock. The window is well
+under a millisecond, and is accepted.
 
 Rejected: documents in memory with a save tool. It loses work when the client
 restarts the server, and invents a second place where the truth can be.
