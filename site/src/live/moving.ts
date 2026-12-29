@@ -46,8 +46,8 @@ export class Moving {
 		const { schematic, compiled, junctions, running } = subject;
 		if (this.planned !== compiled.connectivity || !this.flow) {
 			this.planned = compiled.connectivity;
-			const { connectivity, names, portFlow, netlist } = compiled;
-			this.flow = prepareFlow(schematic, connectivity, names, result, undefined, portFlow, netlist);
+			const { connectivity, names, portFlow } = compiled;
+			this.flow = prepareFlow(schematic, connectivity, names, result, undefined, portFlow);
 			this.player.rest();
 			this.player.restart();
 		} else if (now < this.last) {

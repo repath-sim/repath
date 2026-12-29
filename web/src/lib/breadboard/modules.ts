@@ -83,6 +83,10 @@ export interface Module extends BoardShape {
 	colour: string;
 	/** What is printed on it in 3D, where the white of silkscreen would not show. */
 	ink?: string;
+	/** Pins in a screw terminal: no header is over these. */
+	bare?: readonly string[];
+	/** Where its print is on top of what stands on it, and how high that is over the circuit board. */
+	tops?: ReadonlyArray<{ rect: Rectangle; height: number }>;
 }
 
 /** Sockets in a row along the bottom, a pitch apart, about the middle and level with the board's columns. */

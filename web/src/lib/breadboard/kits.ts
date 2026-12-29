@@ -1,0 +1,346 @@
+/**
+ * The modules of an Arduino kit that lie beside a breadboard: how each is seen
+ * from above, and the sizes both views draw it with.
+ *
+ * Every size is from a data sheet or from who sells the module, named beside
+ * it. Shops sell the same module in other sizes. Millimetres are turned into
+ * table units here, from the middle of the module and down the screen. A
+ * module is made with the names of its pins: which part it is, and what a run
+ * says of it, is said where it is registered.
+ */
+
+import type { Rect, Vec2 } from '../canvas/geometry';
+import { PITCH } from './board';
+import { BOARD_COLOURS } from './colours';
+import { digit, type Lamp } from './displays';
+import type { Cable, Module } from './modules';
+
+const MM = PITCH / 2.54;
+const mm = (x: number, y: number, w: number, h: number): Rect => ({ x: x * MM, y: y * MM, w: w * MM, h: h * MM });
+/** A rectangle about the middle, or about a place on the line down the middle. */
+const about = (w: number, h: number, y = 0): Rect => mm(-w / 2, y - h / 2, w, h);
+
+/** What of a rectangle is so many millimetres in from each side. */
+const inner = ({ x, y, w, h }: Rect, by = 0.4): Rect => ({ x: x + by * MM, y: y + by * MM, w: w - 2 * by * MM, h: h - 2 * by * MM });
+
+const box = ({ x, y, w, h }: Rect) => `M${x} ${y} H${x + w} V${y + h} H${x} Z`;
+const circle = (x: number, y: number, r: number) => `M${x - r} ${y} A${r} ${r} 0 0 0 ${x + r} ${y} A${r} ${r} 0 0 0 ${x - r} ${y}`;
+/** A line through places in millimetres. */
+const line = (...points: ReadonlyArray<readonly [number, number]>) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${x * MM} ${y * MM}`).join(' ');
+/** The four screw holes of a board, so far apart each way. */
+const corners = (across: number, down: number, radius: number, y = 0) =>
+	[-1, 1].flatMap((i) => [-1, 1].map((j) => circle((i * across * MM) / 2, (y + (j * down) / 2) * MM, radius * MM)));
+
+/** Sockets in a row, from the first one's place. */
+const pins = (names: readonly string[], x: number, y: number, step = PITCH) => Object.fromEntries(names.map((name, i) => [name, { x: x + i * step, y }]));
+/** A row about the middle, level with the board's columns. */
+const row = (names: readonly string[], y: number) => pins(names, -Math.floor(names.length / 2) * PITCH, y);
+const printed = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, name]));
+
+// ---- DHT11 ---------------------------------------------------------------
+
+/**
+ * A DHT11 on its board. The case is 12.5 by 16 mm and 6 mm high (Aosong, DHT11
+ * manual, figure 1); the board is 16 by 27 mm (joy-it.net, SEN-KY015TF).
+ */
+export const DHT11 = { board: about(16, 27), case: about(12.5, 16, -4.9), height: 6 * MM };
+
+/** The openings in the face of its case: three columns of six, and three more in each side. */
+export function dht11Slots(): Rect[] {
+	const { x, y, w } = DHT11.case;
+	const side = 1.6 * MM;
+	const down = (i: number) => y + (0.2 + 2.5 * i) * MM;
+	const face = [0, 1, 2, 3, 4, 5].flatMap((i) => [-1, 0, 1].map((j) => ({ x: x + w / 2 + j * 2.45 * MM - side / 2, y: down(i), w: side, h: side })));
+	const sides = [2, 3, 4].flatMap((i) => [x, x + w - side].map((left) => ({ x: left, y: down(i), w: side, h: side })));
+	return [...face, ...sides];
+}
+
+export function dht11Module(legs: readonly string[]): Module {
+	return {
+		pins: row(legs, 11.2 * MM),
+		lead: 0,
+		faces: 'y',
+		silkscreen: printed(legs),
+		body: DHT11.board,
+		lights: [],
+		colour: '#1f4f9a',
+		art: { strokes: [box(DHT11.board), box(DHT11.case), ...dht11Slots().map(box)], fills: [], print: [{ x: 0, y: 4.9 * MM, text: 'DHT11', size: 9 }] }
+	};
+}
+
+// ---- character LCDs ------------------------------------------------------
+
+/** A character LCD: its board, what frames the glass, the glass that is seen, and the characters on it, in millimetres. */
+export interface LcdSize {
+	columns: number;
+	lines: number;
+	board: readonly [number, number];
+	/** Between the middles of its screw holes, and how wide one is. */
+	screws: readonly [number, number, number];
+	bezel: readonly [number, number];
+	view: readonly [number, number];
+	/** One dot. A character is five by eight of them, 0.05 mm apart. */
+	dot: readonly [number, number];
+	/** From one character to the next, and from one line to the next. */
+	step: readonly [number, number];
+	/** Its first pin, from the middle of the board. */
+	first: number;
+}
+
+/**
+ * - 1602: board, screws, frame and pins from Hantronix, HDM16216H-5
+ *   (mouser.com/datasheet/2/178/16216h5-18812.pdf); the view from
+ *   pololu.com/product/773; the characters from vishay.com/docs/37301/37301.pdf.
+ *   Its first pin is a millimetre out of place, in line with the board's columns.
+ * - 2004: board, screws, view and characters from page 1 of
+ *   vishay.com/docs/37268/020m004b.pdf. The frame and the first pin are measured
+ *   off its picture: the drawing on page 2 is of another module. The gaps
+ *   between its characters are those of a 1602.
+ */
+export const LCD_SIZES: Readonly<Record<'1602' | '2004', LcdSize>> = {
+	'1602': { columns: 16, lines: 2, board: [80, 36], screws: [75, 31, 2.5], bezel: [73, 27.1], view: [64.5, 16.4], dot: [0.55, 0.65], step: [3.55, 5.95], first: -33.02 },
+	'2004': { columns: 20, lines: 4, board: [98, 60], screws: [93, 55, 3.5], bezel: [96.2, 38.7], view: [77, 25.2], dot: [0.55, 0.55], step: [3.55, 5.15], first: -38.1 }
+};
+
+/** How far a frame stands over its board, with an LED backlight: 8.6 mm less the board (vishay.com/docs/37301/37301.pdf). */
+export const LCD_HEIGHT = 7 * MM;
+
+/** The glass of an LCD that is seen in its frame. */
+export const lcdView = ({ view }: LcdSize): Rect => about(...view);
+export const lcdBezel = ({ bezel }: LcdSize): Rect => about(...bezel);
+
+/** An LCD with its pins along the bottom: all 16 from the left end, or the four of an I2C board about the middle. */
+export function lcdModule(part: keyof typeof LCD_SIZES, legs: readonly string[]): Module {
+	const size = LCD_SIZES[part];
+	const [w, h] = size.board;
+	const y = (h / 2 - 2.5) * MM;
+	return {
+		pins: legs.length > 4 ? pins(legs, size.first * MM, y) : row(legs, y),
+		lead: 0,
+		faces: 'y',
+		silkscreen: printed(legs),
+		// Between the frame and the header of a 1602 there is room for no more.
+		...(part === '1602' ? { inset: 9, printSize: 6 } : {}),
+		body: about(w, h),
+		lights: [],
+		colour: '#1f7a4a',
+		art: { strokes: [box(about(w, h)), box(lcdBezel(size)), box(lcdView(size)), ...corners(size.screws[0], size.screws[1], size.screws[2] / 2)], fills: [], print: [] }
+	};
+}
+
+// ---- relay ---------------------------------------------------------------
+
+/**
+ * A relay on its board, 26 by 38 mm (joy-it.net, COM-KY019RM). The relay is at
+ * most 15.6 by 19.2 mm and 15.8 mm high (Songle, SRD series); the screw
+ * terminal has its three ways 5.08 mm apart.
+ */
+export const RELAY_KIT = {
+	board: about(26, 38),
+	case: about(15.6, 19.2, -1.1),
+	height: 15.8 * MM,
+	terminal: about(15.24, 7.6, -14.8),
+	/** The rows of its wires and of its screws. */
+	wires: -16.6 * MM,
+	screws: -13.1 * MM
+};
+
+/** The contact as it is printed on the relay, in millimetres: where its arm turns, and its end on NO and on NC. */
+export const RELAY_ARM = { from: [0, -6.6], open: [2.5, -2.4], closed: [-2.5, -2.4] } as const;
+
+/** `input` along the bottom, and `contacts` at the terminal, from the left. */
+export function relayModule(input: readonly string[], contacts: readonly string[]): Module {
+	const { board, case: relay, terminal, wires, screws } = RELAY_KIT;
+	const ways = pins(contacts, -2 * PITCH, wires, 2 * PITCH);
+	return {
+		pins: { ...row(input, 16.6 * MM), ...ways },
+		lead: 0,
+		faces: 'y',
+		silkscreen: { ...printed(input), ...Object.fromEntries(contacts.map((name) => [name, ''])) },
+		body: board,
+		lights: [
+			{ name: 'PWR', x: -9.5 * MM, y: 11 * MM, colour: 'red' },
+			{ name: 'IN', x: 9.5 * MM, y: 11 * MM, colour: 'green' }
+		],
+		bare: contacts,
+		tops: [{ rect: inner(relay, 0.6), height: RELAY_KIT.height }],
+		colour: '#1b2433',
+		tints: [{ path: box(relay), colour: '#2459a8' }],
+		art: {
+			strokes: [
+				box(board),
+				box(relay),
+				box(terminal),
+				...Object.values(ways).map(({ x }) => circle(x, screws, 1.7 * MM)),
+				line([-5.08, -7.9], [-5.08, -2.4], [-3, -2.4]),
+				line([5.08, -7.9], [5.08, -2.4], [3, -2.4]),
+				line([0, -7.9], RELAY_ARM.from),
+				box(about(7, 3, 1.6)),
+				line([-3.5, 1.6], [-5.5, 1.6], [-5.5, 4]),
+				line([3.5, 1.6], [5.5, 1.6], [5.5, 4]),
+				...corners(21, 33, 1.5)
+			],
+			fills: [],
+			print: [...contacts.map((text, i) => ({ x: (i - 1) * 2 * PITCH, y: -9.2 * MM, text, size: 9 })), { x: 0, y: 6.2 * MM, text: 'SRD-05VDC', size: 9 }]
+		}
+	};
+}
+
+// ---- TM1637 --------------------------------------------------------------
+
+/**
+ * Four digits of 0.36 in on a TM1637's board. The board is 42 by 24 mm with
+ * holes 38 by 20 mm apart (as shops list it); the display is 30 by 14 mm and
+ * 7.2 mm high (LCSC C132660, ARKLED SR410361N).
+ */
+export const TM1637 = { board: about(42, 24), display: about(30, 14, -2.6), height: 7.2 * MM, step: 7.5 };
+
+/** Each light of it: a digit's segment, `1a` to `4g`, or `colon`, twice. In table units from the middle of the module. */
+export function tm1637Lamps(): Lamp[] {
+	// The digits of the larger display, as much smaller as these are.
+	const small = 0.36 / 0.56;
+	const middle = TM1637.display.y + TM1637.display.h / 2;
+	const digits = [1, 2, 3, 4].flatMap((n) =>
+		digit(0, String(n))
+			.filter(({ key }) => !key.endsWith('dp'))
+			.map((lamp) => ({ ...lamp, outline: lamp.outline.map(({ x, y }) => ({ x: (x * small + (n - 2.5) * TM1637.step) * MM, y: y * small * MM + middle })) }))
+	);
+	const dots = [-1, 1].map((side) => ({
+		key: 'colon',
+		group: 'colon',
+		outline: Array.from({ length: 12 }, (_, i) => ({ x: 0.55 * MM * Math.cos((i * Math.PI) / 6), y: middle + (side * 1.9 + 0.55 * Math.sin((i * Math.PI) / 6)) * MM }))
+	}));
+	return [...digits, ...dots];
+}
+
+/** What a TM1637 shows: a byte a digit with segment a as its lowest bit, and how bright, 0 to 7. */
+export interface Tm1637Shown {
+	segments: readonly number[];
+	colon: boolean;
+	brightness: number;
+}
+
+/** How lit a light of it is, 0 for one that is not. Even at its lowest it is plain to see. */
+export function tm1637Level({ segments, colon, brightness }: Tm1637Shown, key: string): number {
+	const lit = key === 'colon' ? colon : ((segments[Number(key[0]) - 1] ?? 0) >> 'abcdefg'.indexOf(key[1])) & 1;
+	return lit ? 0.4 + (0.6 * brightness) / 7 : 0;
+}
+
+export function tm1637Module(legs: readonly string[]): Module {
+	const { board, display } = TM1637;
+	return {
+		pins: row(legs, 9.5 * MM),
+		lead: 0,
+		faces: 'y',
+		silkscreen: printed(legs),
+		// Between the display and the header.
+		inset: 11,
+		printSize: 6.5,
+		body: board,
+		lights: [],
+		colour: '#1f4f9a',
+		art: { strokes: [box(board), box(display), ...corners(38, 20, 1.1)], fills: [], print: [{ x: 12 * MM, y: 7.4 * MM, text: 'TM1637', size: 8 }] }
+	};
+}
+
+// ---- stepper -------------------------------------------------------------
+
+/**
+ * A 28BYJ-48 and its ULN2003 board. The motor is 28 mm across and 19 mm high,
+ * its shaft 8 mm out of the middle, its ears 35 mm apart, the box of its cable
+ * 14.6 mm wide and 17 mm out (Kiatronics, 28BYJ-48). The board is 32 mm square
+ * (joy-it.net, SBC-MOTO1). The connector and the chip are as they are drawn on
+ * such boards; no drawing gives their places.
+ */
+export const STEPPER = {
+	board: mm(-16, 4.5, 32, 32),
+	motor: { x: 0, y: -22.5 * MM, radius: 14 * MM, height: 19 * MM },
+	shaft: { x: 0, y: -30.5 * MM, radius: 2.5 * MM, flat: 1.5 * MM, boss: 4.5 * MM },
+	ears: { apart: 35 * MM, radius: 3.5 * MM, hole: 2.1 * MM },
+	lid: mm(-7.3, -14.5, 14.6, 9),
+	socket: mm(-7.5, 6, 15, 5.8),
+	chip: mm(-9.7, 15.3, 19.4, 6.4),
+	chipTop: 4.5 * MM,
+	/** A flag on the shaft, so that it is seen to turn: how long, and how wide. */
+	flag: [12 * MM, 2 * MM]
+} as const;
+
+/** Its five wires, from the motor to the board, in the colours of the sheet. */
+export const STEPPER_WIRES = ['#3b6fc9', '#e58ab0', '#e3c433', '#e8861f', '#c8342b'].map((colour, i) => {
+	const [from, to] = [(i - 2) * 2 * MM, (i - 2) * 2.5 * MM];
+	const [top, bottom] = [-5.5 * MM, 8.5 * MM];
+	const way: Cable = [
+		[from, top],
+		[from * 1.3, top + 5 * MM],
+		[to * 1.25, bottom - 6 * MM],
+		[to, bottom]
+	];
+	return { colour, way };
+});
+
+/** Where the flag's end is for an angle, clockwise in degrees from straight up. */
+export function stepperFlag(degrees: number): Vec2 {
+	const angle = (degrees * Math.PI) / 180;
+	return { x: STEPPER.shaft.x + STEPPER.flag[0] * Math.sin(angle), y: STEPPER.shaft.y - STEPPER.flag[0] * Math.cos(angle) };
+}
+
+export function stepperModule(legs: readonly string[]): Module {
+	const { board, motor, shaft, ears, lid, socket, chip } = STEPPER;
+	const ear = ears.apart / 2 + ears.radius;
+	return {
+		pins: row(legs, 33.8 * MM),
+		lead: 0,
+		faces: 'y',
+		silkscreen: printed(legs),
+		body: { x: -ear, y: motor.y - motor.radius, w: 2 * ear, h: board.y + board.h - motor.y + motor.radius },
+		covers: [board, { x: -motor.radius, y: motor.y - motor.radius, w: 2 * motor.radius, h: 2 * motor.radius }],
+		lights: ['A', 'B', 'C', 'D'].map((name, i) => ({ name, x: (-11.5 + i * 7) * MM, y: 26.5 * MM, colour: 'red' })),
+		colour: '#1f6b46',
+		tints: [{ path: box(chip), colour: BOARD_COLOURS.chip }],
+		tops: [{ rect: inner(chip), height: STEPPER.chipTop }],
+		art: {
+			// The board first: it is what the sockets are in.
+			strokes: [
+				box(board),
+				circle(motor.x, motor.y, motor.radius),
+				...[-1, 1].map((side) => circle((side * ears.apart) / 2, motor.y, ears.hole)),
+				circle(shaft.x, shaft.y, shaft.boss),
+				circle(shaft.x, shaft.y, shaft.radius),
+				box(lid),
+				box(socket),
+				box(chip),
+				...STEPPER_WIRES.map(({ way: [a, b, c, d] }) => `M${a} C${b} ${c} ${d}`)
+			],
+			fills: [],
+			print: [{ x: 0, y: chip.y + chip.h / 2, text: 'ULN2003', size: 9 }]
+		}
+	};
+}
+
+// ---- infrared remote -----------------------------------------------------
+
+/** A remote of 21 keys, 40 by 86 mm and 7 mm thick (thepihut.com, Mini IR Remote Control). It lies on the table and has no pins. */
+export const REMOTE = { body: about(40, 86), height: 7 * MM, columns: 3, key: 3.7 * MM };
+
+/** The middle of a key, from the first at the top left, row by row. */
+export const remoteKey = (index: number): Vec2 => ({ x: ((index % REMOTE.columns) - 1) * 11.5 * MM, y: (-31 + Math.floor(index / REMOTE.columns) * 10.2) * MM });
+
+/** `keys` as they are printed, from the top left. */
+export function remoteModule(keys: readonly string[]): Module {
+	const { body, height, key } = REMOTE;
+	const places = keys.map((text, i) => ({ text, ...remoteKey(i) }));
+	return {
+		pins: {},
+		lead: 0,
+		silkscreen: {},
+		body,
+		lights: [],
+		casing: { face: height, sockets: height },
+		colour: '#1d2026',
+		ink: '#e9ecf0',
+		// From the table, and not from the top of a circuit board.
+		tops: [{ rect: inner(body, 1), height: height - 1.6 * MM }],
+		tints: places.map(({ x, y }) => ({ path: circle(x, y, key), colour: '#3d434d' })),
+		art: { strokes: [box(body), ...places.map(({ x, y }) => circle(x, y, key))], fills: [], print: places.map(({ text, x, y }) => ({ x, y, text, size: text.length > 3 ? 7 : text.length > 1 ? 9 : 14 })) }
+	};
+}

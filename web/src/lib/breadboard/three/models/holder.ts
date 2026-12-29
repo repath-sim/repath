@@ -100,10 +100,11 @@ function sockets(instance: Instance): Array<{ name: string; at: Point }> {
 	});
 }
 
-/** The runs of sockets along the board: one line each, a pitch apart, with no gap. */
+/** The runs of sockets along the board that are in a header: one line each, a pitch apart, with no gap. */
 export function headerRuns(instance: Instance): Array<{ x: number; y: number; count: number }> {
+	const bare = moduleOf(lookOf(instance))?.bare ?? [];
 	const rows = new Map<number, number[]>();
-	for (const { at } of sockets(instance)) rows.set(at.y, [...(rows.get(at.y) ?? []), at.x]);
+	for (const { name, at } of sockets(instance)) if (!bare.includes(name)) rows.set(at.y, [...(rows.get(at.y) ?? []), at.x]);
 	const runs: Array<{ x: number; y: number; count: number }> = [];
 	for (const [y, xs] of rows) {
 		xs.sort((a, b) => a - b);
@@ -287,6 +288,20 @@ function bareBoard(instance: Instance, shape: BoardShape): Piece[] {
 		});
 	}
 	for (const thing of standingOn(lookOf(instance))) for (const piece of thing.pieces) pieces.push(moved(piece, [0, PCB_TOP, 0]));
+	for (const { rect, height } of module?.tops ?? []) {
+		const { top, height: whole } = holderSheet(lookOf(instance));
+		pieces.push({
+			shape: 'quad',
+			geometry: {
+				width: rect.w,
+				depth: rect.h,
+				texture: { name: holderPrint(lookOf(instance)), region: [(rect.x - top.x) / top.w, (rect.y - top.y) / whole, (rect.x + rect.w - top.x) / top.w, (rect.y + rect.h - top.y) / whole] }
+			},
+			at: { position: [rect.x + rect.w / 2, PCB_TOP + height + SKIN / 2, rect.y + rect.h / 2] },
+			material: 'print',
+			colour: module!.colour
+		});
+	}
 	pieces.push(...[...dialPieces(instance), ...capPieces(instance)].map((piece) => moved(piece, [0, PCB_TOP, 0])));
 	for (const light of shape.lights) {
 		pieces.push({

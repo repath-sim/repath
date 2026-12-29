@@ -244,9 +244,16 @@ it takes, the flat drawing and the 3D model all read from there.
 | Variable capacitor | Film trimmer, 10 mm across | a and a2 the rotor, b three rows from them |
 | Transformer | EI-14 audio, 15 × 15 mm | 1 to 3 primary, 4 to 6 secondary, across the channel; 1 and 4 have the dots |
 | Regulator | TO-220, 10.2 mm wide | 1 2 3 from the left, print to the reader |
-| AMS1117 | SOT-223 on an upright board, 9 mm wide, on three pins | GND, OUT, IN, print to the reader |
+| AMS1117 | SOT-223 on an upright board, 8.6 mm wide, on three pins | GND, OUT, IN, print to the reader |
 | PMOS | TO-92 | source, gate, drain, as the 2N7000 |
 | DS18B20 | TO-92 | GND, DQ, VDD, print to the reader |
+| Active buzzer | TMB12A05, 12 mm across, 9.5 mm high | plus, minus, 3 holes apart |
+| Tilt switch | SW-520D, 5.2 mm across, 11.5 mm high | 1 hole apart |
+| Infrared receiver | TSOP382, 5 × 4.8 mm, 6.95 mm high | OUT, GND, VCC, lens to the reader |
+| DIP switch | 4 or 8 positions, 11.7 or 21.8 × 10.2 mm | across the channel, numbered as a chip |
+
+The last four have a case only: `caseKind` does not give them until their parts
+are in the catalogue. The same is so of the modules in `kits.ts`.
 
 - **A leg can be on no pin** (`NO_PIN`): the tap of a transformer, the third leg
   of the plain switch. It has a strip to itself. Nothing asks for a wire on it,
