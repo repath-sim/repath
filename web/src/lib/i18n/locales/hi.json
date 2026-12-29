@@ -863,7 +863,6 @@
 		"The sketch changed since the last compile.": "पिछले कम्पाइल के बाद स्केच बदल गया है।",
 		"The solver did not converge at {where}. Look for a part value far out of range, or feedback with no resistance.": "{where} पर सॉल्वर कन्वर्ज नहीं हुआ। सीमा से बहुत बाहर की कोई कंपोनेंट वैल्यू, या बिना रेसिस्टेंस वाला फ़ीडबैक खोजें।",
 		"The solver did not converge. Look for a part value far out of range, or feedback with no resistance.": "सॉल्वर कन्वर्ज नहीं हुआ। सीमा से बहुत बाहर की कोई कंपोनेंट वैल्यू, या बिना रेसिस्टेंस वाला फ़ीडबैक खोजें।",
-		"The solver is slower than the selected speed": "सॉल्वर चुनी हुई स्पीड से धीमा है",
 		"The step cannot be zero.": "स्टेप शून्य नहीं हो सकता।",
 		"The time step became too small at {where}: the solver did not converge.": "{where} पर टाइम स्टेप बहुत छोटा हो गया: सॉल्वर कन्वर्ज नहीं हुआ।",
 		"The time step became too small: the solver did not converge.": "टाइम स्टेप बहुत छोटा हो गया: सॉल्वर कन्वर्ज नहीं हुआ।",
