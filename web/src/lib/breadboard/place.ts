@@ -646,7 +646,8 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 		const inZero = (end: LegEnd) => {
 			const board = 'on' in end ? boards.findIndex((b) => b.id === end.on) : -1;
 			const strip = `${board}/${'on' in end ? stripOf(end.hole) : ''}`;
-			return board >= 0 && railsOf(ground!, board).includes(strip) ? { board, strip } : null;
+			const rails: string[] = board >= 0 ? railsOf(ground!, board) : [];
+			return rails.includes(strip) ? { board, strip } : null;
 		};
 		return kept.filter((jumper) => ![jumper.from, jumper.to].some((end) => {
 			const rail = inZero(end);
