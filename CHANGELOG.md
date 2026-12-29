@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Math traces say what they do not know
+
+In a CSV file, a math trace or a current that comes from an I²C line is empty
+over the transfers that a long window does not draw, as the voltages are.
+(PRNUMBER)
+
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
 On a phone, the decoder no longer squeezes the plot to nothing: the plot, what

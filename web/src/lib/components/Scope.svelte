@@ -84,8 +84,8 @@
 		gain: number;
 		offset: number;
 		key: string;
-		/** The signal of the run a voltage is of. */
-		signal?: string;
+		/** The signals of the run it is of: a math channel has those of both its sources. */
+		signals: readonly string[];
 		/**
 		 * Whether the node is being driven with a time average at the moment: it
 		 * hangs off a logic net switching faster than this timebase shows, and the
@@ -127,7 +127,7 @@
 				gain: knobs.gain,
 				offset: knobs.offset,
 				key: probe.key,
-				signal: probe.digital ?? probe.analog,
+				signals: [probe.digital ?? probe.analog!],
 				averaged: averaged(probe.digital)
 			});
 		}
@@ -145,6 +145,7 @@
 				gain: knobs.gain,
 				offset: knobs.offset,
 				key: probe.key,
+				signals: probe.digital ? [probe.digital] : [],
 				averaged: averaged(probe.digital)
 			});
 		}
@@ -165,6 +166,7 @@
 				gain: knobs.gain,
 				offset: knobs.offset,
 				key,
+				signals: [...a.signals, ...b.signals],
 				averaged: a.averaged || b.averaged
 			});
 		}
@@ -215,13 +217,13 @@
 
 	/** The plotted signals as a file: what is on the screen, or all that is kept of the run. */
 	async function exportWaves(format: 'csv' | 'vcd', whole: boolean) {
-		const { csvText, vcdText, hasUnseen, keptStretch, saveWaves } = await import('$lib/waves');
+		const { csvText, vcdText, either, hasUnseen, keptStretch, saveWaves } = await import('$lib/waves');
 		// Read once the code is in: a run that goes on has moved.
 		const run = app.result;
 		if (!run || run.time.length === 0) return;
 		const waves = {
 			time: run.time,
-			analog: traces.map((trace) => ({ name: trace.label, unit: trace.unit, values: trace.samples, unseen: trace.signal ? app.unseenOf(trace.signal) : undefined })),
+			analog: traces.map((trace) => ({ name: trace.label, unit: trace.unit, values: trace.samples, unseen: either(trace.signals.map((signal) => app.unseenOf(signal))) })),
 			// A file takes every edge there is, not the bands of the lanes.
 			logic: digitalTraces.map(({ label, index, events, bursts, opening, since }) => ({ name: label, opening, since, events, bursts, ...app.filedLine(index), unseen: app.unseenOf(run.netNames[index]) }))
 		};
