@@ -221,14 +221,14 @@ jobs:
   # publishes — served by `vite preview` over that `build/` — and starts without
   # compiling the engine. In shards, which between them run every check once.
   browser-shards:
-    name: Browser shard ${{ matrix.shard }} of 2
+    name: Browser shard ${{ matrix.shard }} of 3
     needs: build
     runs-on: ubuntu-latest
     strategy:
       # One that fails leaves the other to say what it finds.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # See the engine job. The checks are in the private mount too, so without
@@ -293,7 +293,7 @@ jobs:
       - name: Run the browser checks
         if: env.TESTS_MOUNTED == '1'
         working-directory: web
-        run: npx playwright test --shard=${{ matrix.shard }}/2
+        run: npx playwright test --shard=${{ matrix.shard }}/3
 
       # A trace and a screenshot of whatever failed, and nothing when nothing
       # did. The traces are recorded without the specs' sources, which are
