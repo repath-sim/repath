@@ -25,6 +25,7 @@ the noise canceller, and CLKPR slows the chip: the timers, the serial ports and
 `delay()` with it, while the watchdog and the EEPROM keep their own time. Both
 were said to be missing, and are now there. The clock set in the inspector is
 the one ahead of CLKPR.
+([#303](https://github.com/repath-sim/repath/pull/303))
 
 ### 29 December 2026 — Two more modes that said nothing
 
