@@ -29,6 +29,8 @@
 		type DraftStore
 	} from '$lib/draft';
 	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
+	import { mcuPanel } from '$lib/components/inspector/mcu-panel.svelte';
+	import { analysisPlots } from '$lib/components/scope/analysis-plots-in.svelte';
 	import { board3d, wants3d } from '$lib/breadboard/render.svelte';
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
 	import { loadBoards, PartsNotLoaded } from '$lib/schematic/board-loader';
@@ -77,6 +79,8 @@
 		if (asksFlat) void untrack(() => flatBoard.open());
 	});
 	$effect(() => flatBoard.prepare());
+	$effect(() => mcuPanel.prepare());
+	$effect(() => analysisPlots.prepare());
 	// On the window: a press that began on the canvas can end anywhere.
 	$effect(() => {
 		const released = () => (pressing = false);

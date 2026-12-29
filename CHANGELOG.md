@@ -25,12 +25,57 @@ read "Nothing decoded" after Stop. The engine now keeps the newest 60,000 of
 those edges for each line, and opening the decoder puts them back.
 ([#359](https://github.com/repath-sim/repath/pull/359))
 
+### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
+
+A sketch from a kit's tutorial for the keypad, the stepper motor or the
+four-digit display now compiles: `#include <Keypad.h>`, `<Stepper.h>` and
+`<TM1637Display.h>` work. They are repath's own libraries with the same names,
+and they cover what those tutorials use.
+([#353](https://github.com/repath-sim/repath/pull/353))
+
+### 29 December 2026 — ULN2003 and ULN2803 circuits run faster
+
+A drawing that steps coils or switches a relay through a ULN2003 or ULN2803 ran
+at under half of real time. It is now several times faster. A channel is a
+switch with a diode under its output, which drops what the data sheet says, in
+place of two transistors.
+([#356](https://github.com/repath-sim/repath/pull/356))
+
+### 29 December 2026 — The infrared remote
+
+An IR receiver and the 21-key remote of the kits. Press a key during a run and
+the receiver puts out its NEC frame, with repeats while the key is held. A
+sketch reads the pin itself: the IRremote library cannot be compiled here yet.
+([#333](https://github.com/repath-sim/repath/pull/333))
+
+### 29 December 2026 — The stepper motor
+
+The 28BYJ-48 with its ULN2003 board, as in the kits. Run a sketch that steps it
+and the shaft turns on the drawing and on the breadboard. As the real one, it
+hums and does not turn when the steps come too fast, and the app says the rate
+it got and the rates the motor can follow.
+([#332](https://github.com/repath-sim/repath/pull/332))
+
+### 29 December 2026 — The TM1637 display
+
+The four-digit display module of the kits, on CLK and DIO. Run a sketch that
+uses it and the digits and the colon light on the drawing and on the
+breadboard, at the brightness the program sets.
+([#331](https://github.com/repath-sim/repath/pull/331))
+
 ### 29 December 2026 — Making a breadboard can be cancelled
 
 "Make a breadboard" now shows how many parts it has placed. Cancel or Escape
 stops it and leaves the drawing as it was. A change to the drawing also stops it
 at once, not at the end.
 ([#345](https://github.com/repath-sim/repath/pull/345))
+
+### 29 December 2026 — Less to download before the first circuit
+
+The panel of a microcontroller, the plots of the frequency, noise and DC sweep
+analyses and the spectrum now come when you want one, or just after the page
+opens.
+([#344](https://github.com/repath-sim/repath/pull/344))
 
 ### 29 December 2026 — A smaller first visit
 

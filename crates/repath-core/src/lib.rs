@@ -48,7 +48,9 @@ pub mod rp2040;
 pub mod servo;
 pub mod solver;
 pub mod spi;
+pub mod stepper;
 pub mod tap;
+pub mod tm1637;
 pub mod ultrasonic;
 pub mod ws2812;
 
