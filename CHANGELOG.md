@@ -23,7 +23,7 @@ The scope saves what it plots: "export", then CSV for a spreadsheet or VCD for
 GTKWave and PulseView, and the shown span or the whole record. The names are the
 ones on the scope. `repath run` does the same with `--csv` and `--vcd`. On a
 phone, the protocols of the decoder are one selector.
-(PRNUM)
+([#350](https://github.com/repath-sim/repath/pull/350))
 
 ### 29 December 2026 — A smaller first visit
 
