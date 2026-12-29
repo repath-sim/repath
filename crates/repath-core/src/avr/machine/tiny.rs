@@ -129,7 +129,7 @@ impl<C: Chip> Machine<C> {
         }
         let now = self.pin_bits();
         if now != seen {
-            self.pin_edges(now ^ seen, now);
+            self.pin_edges(now ^ seen, now, self.cycle);
             self.outputs_dirty = true;
         }
         self.refresh_next_event();

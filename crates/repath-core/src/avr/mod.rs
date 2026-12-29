@@ -1704,6 +1704,39 @@ mod tests {
         assert_eq!((fault.pc, fault.cycle), (2, 4));
     }
 
+    /// The edge comes while the program is busy with the counter, long before it
+    /// first looks at what was captured: the count is the edge's all the same.
+    #[test]
+    fn a_capture_is_of_the_edge_s_cycle_however_late_it_is_read() {
+        // The falling edge, which nothing has to ask for.
+        let mut program = vec![ldi(16, 0x01)]; // clk/1
+        program.extend(sts(0x81, 16)); // TCCR1B
+        // The loop reads TCNT1L, which counts the timer up to where the run is.
+        program.extend([ldi(24, 0x00), ldi(25, 0x20)]);
+        program.extend(lds(18, 0x84));
+        program.extend([sbiw(24, 1), brne(-4)]);
+        for (register, to) in [(0x86, 0x0100), (0x87, 0x0101)] {
+            program.extend(lds(17, register)); // ICR1L, then ICR1H
+            program.extend(sts(to, 17));
+        }
+        program.push(idle());
+        let captured = |edge: u64| {
+            let mut bench = Bench::new();
+            let pb0 = bench.net("pb0");
+            let source = LogicSource::new("SW", pb0, Logic::High).operated_at([edge as f64 / F]);
+            bench.domain.add_device(Box::new(source));
+            let pb0_nets = PinNets { input: Some(pb0), ..Default::default() };
+            bench.mcu(&program, &[("PB0", pb0_nets)], None);
+            bench.run(200_000);
+            let Which::Atmega328p(device) = &bench.mcu_state().0 else { unreachable!() };
+            let data = &device.committed.data;
+            u64::from(data[0x100]) | u64::from(data[0x101]) << 8
+        };
+        let first = captured(1_600);
+        assert!((1_600..=1_603).contains(&first), "{first}");
+        assert_eq!(captured(21_600) - first, 20_000);
+    }
+
     #[test]
     fn a_program_that_ignores_its_pins_keeps_its_speculation_through_input_changes() {
         // The blink loop never reads a pin, so a PD2 changing under it must

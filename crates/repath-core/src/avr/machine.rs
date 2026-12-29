@@ -257,8 +257,6 @@ pub enum Peripheral {
     /// Timer2 set to count a watch crystal (ASSR's AS2): it goes on counting
     /// the CPU's clock.
     Timer2Crystal,
-    /// A 16-bit timer's input capture interrupt enabled: nothing is captured.
-    InputCapture,
     /// The TWI given an address of its own, as `Wire.begin(address)` does: it
     /// is a master only, and answers none.
     I2cSlave,
@@ -290,7 +288,6 @@ impl Peripheral {
             Self::ClockPrescaler => "clock-prescaler",
             Self::SleepEdge => "sleep-edge",
             Self::Timer2Crystal => "timer2-crystal",
-            Self::InputCapture => "input-capture",
             Self::I2cSlave => "i2c-slave",
             Self::UsartClocked => "usart-clocked",
         }
@@ -571,6 +568,11 @@ pub struct Machine<C: Chip> {
     pcicr: u8,
     pcifr: u8,
     pcmsk: [u8; 3],
+    /// The cycle each of the chip's input captures is due at, in
+    /// [`Chip::CAPTURES`]'s order, or `u64::MAX`.
+    capture_due: [u64; 4],
+    /// The capture pins whose edges the run under way could tell apart.
+    captures_seen: C::Pins,
     /// The earliest cycle at which a peripheral has something to do.
     next_event: u64,
     /// The next cycle a receiver samples its pin at.
@@ -689,6 +691,8 @@ impl<C: Chip> Machine<C> {
             pcicr: 0,
             pcifr: 0,
             pcmsk: [0; 3],
+            capture_due: [u64::MAX; 4],
+            captures_seen: C::Pins::default(),
             next_event: u64::MAX,
             next_sample: u64::MAX,
             none_asking: false,
@@ -747,6 +751,7 @@ impl<C: Chip> Machine<C> {
         (fresh.twi_unpulled, fresh.twi_held) = (self.twi_unpulled, self.twi_held);
         fresh.ss_seen = self.ss_seen;
         fresh.irq_armed_seen = self.irq_armed_seen;
+        fresh.captures_seen = self.captures_seen;
         fresh.rx_seen = self.rx_seen;
         fresh.bootloader = self.bootloader;
         fresh.refresh_next_event();
@@ -952,12 +957,12 @@ impl<C: Chip> Machine<C> {
                 usart.receiver.falling_edge(first, usart.format());
             }
         }
-        self.pin_edges(changed, after);
+        self.pin_edges(changed, after, at);
         if C::TINY {
             self.settle_tiny(after);
         }
-        self.none_asking = false;
-        self.next_sample = self.sample_due();
+        // An edge on a capture pin is an event to come.
+        self.refresh_next_event();
         if (changed & C::Pins::pin(C::SPI.ss)).any() {
             self.check_ss(at);
         }
@@ -969,10 +974,11 @@ impl<C: Chip> Machine<C> {
     /// interrupts trigger alike: "even if the INT0 and INT1 or PCINT23..0
     /// pins are configured as outputs. This feature provides a way of
     /// generating a software interrupt."
-    fn pin_edges(&mut self, changed: C::Pins, after: C::Pins) {
+    fn pin_edges(&mut self, changed: C::Pins, after: C::Pins, at: u64) {
         if C::TINY {
             self.usi_edges(changed, after);
         }
+        self.capture_edges(changed, after, at);
         // A flag goes up whether or not its interrupt is enabled: enabling it
         // afterwards runs the vector at once, and a program may only poll.
         for (n, &pin) in C::EXTERNAL.iter().enumerate() {
@@ -1009,6 +1015,41 @@ impl<C: Chip> Machine<C> {
                 self.pcifr |= 1 << group;
             }
         }
+    }
+
+    /// The input capture's side of an edge: the one ICESn asks for is taken
+    /// three cycles later, through the pin's synchroniser, or seven with the
+    /// noise canceller, which drops a level that did not last its four samples.
+    fn capture_edges(&mut self, changed: C::Pins, after: C::Pins, at: u64) {
+        // Its clock is the I/O one, and with ACIC the comparator takes the pin's place.
+        if self.io_stopped() || self.data.as_ref()[usize::from(ACSR)] & 0x04 != 0 && !C::TINY {
+            return;
+        }
+        for (k, &(t, pin)) in C::CAPTURES.iter().enumerate() {
+            let bit = C::Pins::pin(pin);
+            if !(changed & bit).any() {
+                continue;
+            }
+            let control = self.timers[t].control_b();
+            let quiet = control & 0x80 != 0;
+            if quiet && at + 3 < self.capture_due[k] {
+                self.capture_due[k] = u64::MAX;
+            }
+            if (after & bit).any() == (control & 0x40 != 0) {
+                self.capture_due[k] = at + if quiet { 7 } else { 3 };
+            }
+        }
+    }
+
+    /// The capture pins that are connected. An edge on one moves ICRn and ICFn
+    /// whether or not the program has asked for anything, so a run ahead
+    /// cannot be kept past it.
+    fn capturing(&self) -> C::Pins {
+        let mut pins = C::Pins::default();
+        for &(t, pin) in C::CAPTURES {
+            pins |= C::Pins::pin(pin).when(self.timers[t].icp_connected());
+        }
+        pins
     }
 
     /// What each external interrupt senses, as EICRA and EICRB have it. A
@@ -1063,11 +1104,12 @@ impl<C: Chip> Machine<C> {
         self.ss_seen = self.ss_listening();
         self.irq_armed_seen = self.pin_irqs_armed() || C::TINY && self.usi.active();
         self.rx_seen = self.receiving();
+        self.captures_seen = self.capturing();
     }
 
     /// Whether this run would have gone differently had the pins in
     /// `changed` changed at `cycle`: it read a pin at or after it, a pin
-    /// could have interrupted, the receiver was listening to RXD, the SPI
+    /// could have interrupted or been captured, the receiver was listening to RXD, the SPI
     /// sampled MISO, SS could have stopped the SPI's master, or the TWI looked at
     /// what holds its lines high.
     pub fn depends_on_inputs_from(&self, cycle: u64, changed: C::Pins) -> bool {
@@ -1076,6 +1118,7 @@ impl<C: Chip> Machine<C> {
             || (self.watched.pins & changed).any()
             || self.last_input_read.is_some_and(|at| at >= cycle)
             || (self.rx_seen & changed).any()
+            || (self.captures_seen & changed).any()
             || self.last_miso_read.is_some_and(|at| at >= cycle)
                 && (changed & pin(C::SPI.miso)).any()
             || self.ss_seen && (changed & pin(C::SPI.ss)).any()
@@ -1111,7 +1154,9 @@ impl<C: Chip> Machine<C> {
                 // A pin no net drives reads the chip's own output, so a write
                 // that moves that output is an edge on it like any other.
                 // Pins on a net see the change when the net answers.
-                let watching = self.pin_irqs_armed() || C::TINY && self.wired(address);
+                let watching = self.pin_irqs_armed()
+                    || (self.ddr & self.capturing()).any()
+                    || C::TINY && self.wired(address);
                 let before = if watching { self.pin_bits() } else { C::Pins::default() };
                 if C::TINY {
                     self.write_tiny(address as u8, value);
@@ -1125,7 +1170,7 @@ impl<C: Chip> Machine<C> {
                 if watching {
                     let after = self.pin_bits();
                     if before != after {
-                        self.pin_edges(before ^ after, after);
+                        self.pin_edges(before ^ after, after, self.cycle);
                         self.refresh_next_event();
                     }
                     if C::TINY && self.wired(address) {
@@ -1423,8 +1468,8 @@ impl<C: Chip> Machine<C> {
             }
             EICRB if C::EXTENDED => self.set_sense((self.eicr & 0x00FF) | u16::from(v) << 8),
             PCMSK0..=PCMSK2 => self.pcmsk[usize::from(a - PCMSK0)] = v,
-            TIMSK0..=TIMSK2 => self.write_timer_mask(usize::from(a - TIMSK0), v),
-            0x71..=TIMSK5 if C::EXTENDED => self.write_timer_mask(usize::from(a - TIMSK0), v),
+            TIMSK0..=TIMSK2 => self.timers[usize::from(a - TIMSK0)].set_mask(v),
+            0x71..=TIMSK5 if C::EXTENDED => self.timers[usize::from(a - TIMSK0)].set_mask(v),
             CLKPR => {
                 // CLKPCE, bit 7, only unlocks: the divisor comes without it.
                 if v & 0x80 == 0 && v & 0x0F != 0 {
@@ -1490,14 +1535,6 @@ impl<C: Chip> Machine<C> {
             TWCR => self.twi.write_control(v, self.cycle + 2),
             _ => self.data[usize::from(a)] = v,
         }
-    }
-
-    /// TIMSKn. Timers 0 and 2 have no ICIEn, bit 5.
-    fn write_timer_mask(&mut self, t: usize, v: u8) {
-        if matches!(t, 1 | 3..) && v & 0x20 != 0 {
-            self.note(Peripheral::InputCapture);
-        }
-        self.timers[t].set_mask(v);
     }
 
     /// The I/O above 0xFF, on a chip that has any.
@@ -1589,6 +1626,7 @@ impl<C: Chip> Machine<C> {
             self.irq_armed_seen = true;
         }
         self.rx_seen |= self.receiving();
+        self.captures_seen |= self.capturing();
         if self.ss_listening() {
             self.ss_seen = true;
             self.check_ss(self.cycle);
@@ -1629,6 +1667,7 @@ impl<C: Chip> Machine<C> {
         self.next_event = timers
             .filter(|_| !stopped)
             .chain(self.usarts.as_ref().iter().map(Usart::next_event))
+            .chain(self.capture_due.iter().copied().filter(|_| !stopped))
             .chain([
                 self.twi.next_event(),
                 self.spi.next_event(),
@@ -1651,6 +1690,13 @@ impl<C: Chip> Machine<C> {
             }
             if C::TINY && self.timer1.next_event() <= at {
                 self.timer1.sync(at);
+            }
+            for (k, &(t, _)) in C::CAPTURES.iter().enumerate() {
+                if self.capture_due[k] <= at {
+                    self.capture_due[k] = u64::MAX;
+                    self.timers[t].sync(at);
+                    self.timers[t].capture_count();
+                }
             }
         }
         for (n, usart) in self.usarts.as_mut().iter_mut().enumerate() {
@@ -2335,7 +2381,6 @@ pub(super) mod tests {
         assert_eq!(said(&ordinary), []);
         assert_eq!(said(&[(CLKPR, 0x80), (CLKPR, 0x03)]), [Peripheral::ClockPrescaler]);
         assert_eq!(said(&[(ASSR, 0x20)]), [Peripheral::Timer2Crystal]);
-        assert_eq!(said(&[(TIMSK1, 0x20)]), [Peripheral::InputCapture]);
     }
 
     #[test]
@@ -2373,6 +2418,97 @@ pub(super) mod tests {
         // the rest float with nothing to pull them.
         assert_eq!(m.data[17], 0x09);
         assert_eq!(m.outputs().pullup, 0x08);
+    }
+
+    /// Run the idle chip on to `cycle`, put `high` on ICP1 (PB0) there, and
+    /// run past what that takes to be captured.
+    fn icp1(m: &mut Machine, high: bool, cycle: u64) {
+        let all = Watch { drive: !0, pullup: !0 };
+        while m.cycle < cycle {
+            let _ = m.run(cycle, &all);
+        }
+        m.set_inputs(PinLevels { high: u32::from(high), floating: !1 }, cycle);
+    }
+
+    fn icr1(m: &mut Machine, after: u64) -> u16 {
+        let all = Watch { drive: !0, pullup: !0 };
+        while m.cycle < after {
+            let _ = m.run(after, &all);
+        }
+        u16::from(m.read(0x86)) | u16::from(m.read(0x87)) << 8
+    }
+
+    const TCCR1B: u16 = 0x81;
+    const TIFR1: u16 = 0x36;
+
+    #[test]
+    fn an_edge_on_icp1_copies_the_count_three_cycles_later() {
+        let mut m = machine(&[idle()]);
+        // ICES1, a rising edge, and no prescaler.
+        m.write(TCCR1B, 0x41);
+        icp1(&mut m, true, 100);
+        assert_eq!(icr1(&mut m, 200), 103);
+        assert_ne!(m.read(TIFR1) & ICF, 0);
+        m.write(TIFR1, ICF);
+        // The other edge was not asked for.
+        icp1(&mut m, false, 300);
+        assert_eq!((icr1(&mut m, 400), m.read(TIFR1) & ICF), (103, 0));
+        // Falling now: two captures are a pulse's width apart, to the count.
+        icp1(&mut m, true, 500);
+        let rise = icr1(&mut m, 600);
+        m.write(TCCR1B, 0x01);
+        icp1(&mut m, false, 500 + 1234);
+        assert_eq!(icr1(&mut m, 2000) - rise, 1234);
+    }
+
+    #[test]
+    fn the_noise_canceller_drops_a_short_pulse_and_takes_four_cycles_more() {
+        let mut m = machine(&[idle()]);
+        m.write(TCCR1B, 0xC1);
+        icp1(&mut m, true, 100);
+        icp1(&mut m, false, 102);
+        assert_eq!((icr1(&mut m, 200), m.read(TIFR1) & ICF), (0, 0));
+        icp1(&mut m, true, 300);
+        assert_eq!(icr1(&mut m, 400), 307);
+    }
+
+    #[test]
+    fn icr1_as_top_leaves_icp1_disconnected() {
+        let mut m = machine(&[idle()]);
+        // Mode 12, CTC to ICR1.
+        m.write(TCCR1B, 0x59);
+        m.write(0x87, 0x12);
+        m.write(0x86, 0x34);
+        icp1(&mut m, true, 100);
+        assert_eq!(icr1(&mut m, 200), 0x1234);
+    }
+
+    #[test]
+    fn a_capture_interrupts_and_a_write_to_the_port_triggers_one() {
+        let mut m = machine(&[idle()]);
+        m.write(TCCR1B, 0x41);
+        m.write(0x6F, 0x20); // TIMSK1, ICIE1
+        assert_eq!(m.pending_interrupt(), None);
+        // PB0 an output: the program's own edge is one.
+        m.write(0x24, 0x01);
+        icr1(&mut m, 50);
+        m.write(0x25, 0x01);
+        icr1(&mut m, 90);
+        assert_eq!(m.pending_interrupt(), Some(Source::Timer(1, ICF)));
+    }
+
+    /// A run ahead does not outlive an edge on a connected capture pin, asked
+    /// for or not.
+    #[test]
+    fn a_run_depends_on_icp1_unless_icr1_is_top() {
+        let mut m = machine(&[idle()]);
+        m.begin_speculation();
+        assert!(m.depends_on_inputs_from(0, 1));
+        assert!(!m.depends_on_inputs_from(0, 2), "another pin");
+        // Mode 12, CTC to ICR1: the pin is disconnected.
+        m.write(TCCR1B, 0x19);
+        m.begin_speculation();
+        assert!(!m.depends_on_inputs_from(0, 1));
     }
 
     #[test]

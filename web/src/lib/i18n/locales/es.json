@@ -63,7 +63,6 @@
 		"Bytes to send": "Bytes a enviar",
 		"CLKPR not simulated: the chip stays at the clock set here.": "CLKPR sin simular: el chip sigue con el reloj indicado aquí.",
 		"Timer2 crystal mode (AS2) not simulated: Timer2 counts the CPU clock.": "Modo de cristal del Timer2 (AS2) sin simular: el Timer2 cuenta el reloj de la CPU.",
-		"Input capture not simulated: its interrupt never runs.": "Captura de entrada sin simular: su interrupción no salta nunca.",
 		"Counts whole periods in the last gate time. A longer gate gives more digits.": "Cuenta períodos enteros en el último tiempo de puerta. Una puerta más larga da más dígitos.",
 		"Current input": "Entrada de corriente",
 		"Frequency counter": "Frecuencímetro",
