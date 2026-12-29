@@ -96,7 +96,7 @@ import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame }
 import { PIXELS_KIND, pixelLight, symbolPixels, type PixelFrame } from './ws2812';
 import { drawHandFace } from './hand-face';
 import { WORKED_KINDS, type HandState } from './hands';
-import { SERVO_KIND, SERVO_START_ANGLE, hornPath, servoAt, type ServoFrame } from './servo';
+import { isServo, SERVO_START_ANGLE, hornPath, servoAt, type ServoFrame } from './servo';
 
 export interface DynamicView {
 	schematic: Schematic;
@@ -252,7 +252,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 	// scope trace that steps at the moment it failed.
 	for (const instance of schematic.instances) {
 		const lights = chipOf(instance.kind)?.board?.lights ?? (comparatorSensor(instance.kind) ? SENSOR_LIGHTS : PAD_SENSOR_LIGHTS[instance.kind]);
-		if (!LIT.has(instance.kind) && !lights && instance.kind !== SERVO_KIND && !WORKED_KINDS.has(instance.kind)) continue;
+		if (!LIT.has(instance.kind) && !lights && !isServo(instance.kind) && !WORKED_KINDS.has(instance.kind)) continue;
 		if (!instanceVisible(instance, region, 0)) continue;
 		if (lights) {
 			if (view.showLight) drawBoardLights(painter, view.frame.segmentCurrent, instance, lights);
@@ -284,7 +284,7 @@ export function drawFace(painter: Painter, view: FaceView, instance: Instance): 
 	else if (instance.kind === MATRIX_KIND) drawMatrix(painter, view, instance);
 	else if (instance.kind === OLED_KIND) drawOled(painter, view, instance);
 	else if (instance.kind === PIXELS_KIND) drawPixels(painter, view, instance);
-	else if (instance.kind === SERVO_KIND) drawServo(painter, view, instance);
+	else if (isServo(instance.kind)) drawServo(painter, view, instance);
 	else if (WORKED_KINDS.has(instance.kind)) drawHandFace(painter, { hands: view.hands, ink: view.selection.has(instance.id) ? view.selectionColour : view.ink, touch: SOUND, times: view.times }, instance);
 	else if (INSTRUMENT_KINDS.has(instance.kind)) drawInstrumentScreen(painter, instance, view.meters?.get(instance.name));
 	else {

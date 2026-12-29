@@ -8,7 +8,7 @@ import type { Rect } from '../../../canvas/geometry';
 import { IR_REMOTE_KIND } from '../../../schematic/infrared';
 import { BOARD_COLOURS } from '../../colours';
 import type { Lamp } from '../../displays';
-import { DHT11, LCD_HEIGHT, LCD_SIZES, MATRIX_1088, RELAY_ARM, RELAY_KIT, REMOTE, STEPPER, STEPPER_WIRES, TM1637, dht11Slots, lcdBezel, lcdView, matrix1088Lamps, remoteKey, tm1637Lamps, tm1637Level, type Tm1637Shown } from '../../kits';
+import { DHT11, L298N_KIT, MB102_KIT, LCD_HEIGHT, LCD_SIZES, MATRIX_1088, RELAY_ARM, RELAY_KIT, REMOTE, STEPPER, STEPPER_WIRES, TM1637, dht11Slots, lcdBezel, lcdView, matrix1088Lamps, remoteKey, tm1637Lamps, tm1637Level, type Tm1637Shown } from '../../kits';
 import { PITCH } from '../../board';
 import { INKS } from '../inks';
 import { holderPrint, litPrint } from '../labels';
@@ -80,6 +80,27 @@ export function lcdStanding(part: keyof typeof LCD_SIZES): Standing[] {
 
 /** The terminal's top is level with a header's, so that jumpers go into both the same way. */
 const TERMINAL_TOP = SOCKET_TOP - PCB_TOP;
+
+/** What stands on the breadboard supply: its two sockets and its switch. */
+export function mb102Standing(): Standing[] {
+	const { jack, usb, switch: button } = MB102_KIT;
+	return [
+		standing('jack', boxOf(jack), 0, 11 * MM, [block(jack, 0, 11 * MM, BOARD_COLOURS.chip, 'plastic', 0.8 * MM)]),
+		standing('usb', boxOf(usb), 0, 8 * MM, [block(usb, 0, 8 * MM, INKS.steel, 'metal')]),
+		standing('switch', boxOf(button), 0, 6 * MM, [block(button, 0, 6 * MM, '#e8eaee')])
+	];
+}
+
+/** The L298N's heat sink, fin by fin, and its three screw terminals. */
+export function l298nStanding(): Standing[] {
+	const { sink, height, motors, supply } = L298N_KIT;
+	const base = { ...sink, h: 3 * MM };
+	const fins = [0, 1, 2, 3, 4].map((i) => ({ x: sink.x + (i * (sink.w - 2 * MM)) / 4, y: sink.y, w: 2 * MM, h: sink.h }));
+	return [
+		standing('sink', boxOf(sink), 0, height, [block(base, 0, height, BOARD_COLOURS.chip), ...fins.map((fin) => block(fin, 0, height, BOARD_COLOURS.chip))]),
+		...[...motors, supply].map((terminal, i) => standing(`terminal-${i}`, boxOf(terminal), 0, TERMINAL_TOP, [block(terminal, 0, TERMINAL_TOP, '#2f7d5a')]))
+	];
+}
 
 /** The relay and the screw terminal. What is printed on the relay is the module's own print, on its top. */
 export function relayStanding(): Standing[] {

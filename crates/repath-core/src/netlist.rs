@@ -797,6 +797,9 @@ pub enum Device {
         name: String,
         #[serde(default)]
         signal: Option<String>,
+        /// One made for continuous rotation.
+        #[serde(default)]
+        continuous: bool,
     },
     /// An HC-SR04 distance sensor. See `ultrasonic::Ultrasonic`.
     ///
@@ -1914,10 +1917,10 @@ impl Netlist {
                 let minus = minus.as_ref().map(|n| c.net(n));
                 c.add_device(Box::new(Buzzer::new(name, plus, minus).with_oscillator(*oscillator)));
             }
-            Device::Servo { name, signal } => {
+            Device::Servo { name, signal, continuous } => {
                 // Unwired, its signal is a net of its own that nothing drives.
                 let net = c.net(signal.as_deref().unwrap_or(&format!("{name}__signal")));
-                c.add_device(Box::new(Servo::new(name, net)));
+                c.add_device(Box::new(Servo::new(name, net).with_continuous(*continuous)));
             }
             Device::Ultrasonic { name, trigger, echo, distance, wake } => {
                 let distance = self.node(c, distance);
