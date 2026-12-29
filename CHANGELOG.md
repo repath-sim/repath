@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Two more modes that said nothing
+
+**An ATmega sketch that is an I²C slave, or clocks its USART, is now told.**
+`Wire.begin(address)` answered no master, and a USART set to synchronous or SPI
+mode sent asynchronous frames with no clock. Neither is simulated, and each now
+says so.
+
 ### 29 December 2026 — Knobs stay on the schematic during a run
 
 A joystick, a rotary encoder and a DIP switch lost their knobs on the schematic
