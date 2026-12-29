@@ -6,7 +6,7 @@ let loaded = $state(false);
 
 export const chipsIn = (): boolean => loaded;
 
-export async function needChips(): Promise<void> {
-	await loadChips();
+export async function needChips(priority?: RequestPriority): Promise<void> {
+	await loadChips(priority);
 	loaded = true;
 }
