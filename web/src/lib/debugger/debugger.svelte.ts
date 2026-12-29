@@ -1,8 +1,11 @@
 // The debugger: breakpoints and steps on one side, a stopped chip on the other.
-// Loaded the first time somebody opens it on a sketch. See docs/design/debugger.md.
+// Loaded the first time somebody opens it. It works on a compiled sketch by its
+// lines, and on a .hex alone by its instructions. See docs/design/debugger.md.
 
 import type { Acquisition, DebugListener } from '../acquire';
 import { later } from '../i18n';
+import { Bare } from './bare';
+import type { Model } from './chips';
 import { app } from '../state.svelte';
 import { ExpressionError, namesIn, parse } from './expression';
 import { layout, type Layout, type Usage, usage } from './memory';
@@ -49,16 +52,20 @@ export type Watching = Watch & ({ variable: Variable } | { said: string });
 export interface Chip {
 	id: string;
 	compiled: Compiled;
-	program: Program;
-	values: Values;
+	/** A compiled sketch, or the instructions of a .hex that came without one. */
+	program: Program | Bare;
+	values: Pick<Values, 'globals' | 'locals'>;
 	/** The lines to stop at, each with code of its own. */
 	breakpoints: number[];
-	/** Where the RAM's statics and the heap's pointer are. */
-	layout: Layout;
+	/** Where the RAM's statics and the heap's pointer are; a .hex does not say. */
+	layout: Layout | null;
 	/** By line, for those of them that do not stop every time. */
 	options: ReadonlyMap<number, Option>;
 	watches: readonly Watch[];
 }
+
+/** What a .hex has of a sketch's variables. */
+const NO_VALUES: Chip['values'] = { globals: () => [], locals: () => [] };
 
 /** How long a pause waits for the chip to run an instruction: one that has failed, or sleeps, does not. */
 const PATIENCE = 250;
@@ -91,8 +98,10 @@ class Debugger implements DebugListener {
 
 	/** Opens the debugger on a chip's sketch. Throws when the program cannot be read. */
 	show(id: string, compiled: Compiled): void {
-		const known = this.chips.get(id);
-		if (known?.compiled !== compiled) {
+		const had = this.chips.get(id);
+		// Stops set by address say nothing of the lines of a sketch.
+		const known = had?.program instanceof Bare ? undefined : had;
+		if (had?.compiled !== compiled) {
 			const program = new Program(compiled.elf, compiled.sketch);
 			const before = known ? follow(known.compiled.sketch, compiled.sketch, known.breakpoints) : [];
 			const breakpoints = [...new Set(before.map((line) => program.breakable(line)).filter((line) => line > 0))];
@@ -119,6 +128,51 @@ class Debugger implements DebugListener {
 			this.turn++;
 		}
 		this.open = new Set([...this.open, id]);
+	}
+
+	/** Opens the debugger on a chip's program without its source. */
+	showBare(id: string, model: Model, firmware: string): void {
+		const had = this.chips.get(id);
+		const known = had?.program instanceof Bare && had.program.model === model ? had : undefined;
+		if (!known || !sameHex(known.compiled.firmware, firmware)) {
+			const program = new Bare(model, firmware);
+			// A stop stays at its address while an instruction still begins there.
+			const breakpoints = (known?.breakpoints ?? []).filter((line) => program.breakable(line));
+			const chip: Chip = {
+				id,
+				compiled: { sketch: '', firmware, elf: new Uint8Array() },
+				program,
+				values: NO_VALUES,
+				layout: null,
+				breakpoints,
+				options: new Map(),
+				watches: []
+			};
+			this.chips = new Map([...this.chips, [id, chip]]);
+			if (this.at?.id === id) this.at = null;
+			if (this.run) this.arm(this.run, chip);
+			this.turn++;
+		}
+		this.open = new Set([...this.open, id]);
+	}
+
+	/** A chip's program, if it is debugged without source. */
+	bare(id: string): Bare | null {
+		const program = this.chips.get(id)?.program;
+		return program instanceof Bare ? program : null;
+	}
+
+	/** The chip a program being debugged is for. */
+	model(id: string): Model {
+		return this.bare(id)?.model ?? (this.mega(id) ? 'atmega2560' : 'atmega328p');
+	}
+
+	/** Goes on until the chip comes to the instruction on `line`. */
+	runTo(id: string, line: number): void {
+		const chip = this.chips.get(id);
+		const name = chip && this.nameOf(chip);
+		if (!chip || !name || !this.run) return;
+		this.send(name, id, chip.program.stopsOn(line).map((s) => ({ address: s.address, floor: 0, copy: null })), true);
 	}
 
 	hide(id: string): void {
@@ -428,7 +482,7 @@ class Debugger implements DebugListener {
 	/** How the program of a chip at rest is using its RAM. */
 	memory(id: string, view: View): Usage | null {
 		const chip = this.chips.get(id);
-		return chip ? usage(view.snapshot, chip.layout, chip.program.unwinder.ram) : null;
+		return chip?.layout ? usage(view.snapshot, chip.layout, chip.program.unwinder.ram) : null;
 	}
 
 	/** What the chip's EEPROM holds where the run is at rest. */

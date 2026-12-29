@@ -73,13 +73,13 @@ export interface Target {
 
 export type StepKind = 'over' | 'into' | 'out';
 
-const VECTORS = [
+export const VECTORS = [
 	'INT0', 'INT1', 'PCINT0', 'PCINT1', 'PCINT2', 'WDT', 'TIMER2_COMPA', 'TIMER2_COMPB', 'TIMER2_OVF', 'TIMER1_CAPT',
 	'TIMER1_COMPA', 'TIMER1_COMPB', 'TIMER1_OVF', 'TIMER0_COMPA', 'TIMER0_COMPB', 'TIMER0_OVF', 'SPI_STC', 'USART_RX',
 	'USART_UDRE', 'USART_TX', 'ADC', 'EE_READY', 'ANALOG_COMP', 'TWI', 'SPM_READY'
 ];
 /** The same of an ATmega2560. */
-const MEGA_VECTORS = [
+export const MEGA_VECTORS = [
 	...Array.from({ length: 8 }, (_, n) => `INT${n}`), 'PCINT0', 'PCINT1', 'PCINT2', 'WDT', 'TIMER2_COMPA', 'TIMER2_COMPB',
 	'TIMER2_OVF', ...wideTimer(1), 'TIMER0_COMPA', 'TIMER0_COMPB', 'TIMER0_OVF', 'SPI_STC', ...usart(0), 'ANALOG_COMP', 'ADC',
 	'EE_READY', ...wideTimer(3), ...usart(1), 'TWI', 'SPM_READY', ...wideTimer(4), ...wideTimer(5), ...usart(2), ...usart(3)

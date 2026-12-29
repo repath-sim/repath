@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
+	import { debugged } from '$lib/debugger/chips';
 	import { sketches, type View } from '$lib/debugger/debugger.svelte';
-	import { group, registers } from '$lib/debugger/registers';
+	import { group, registersOf } from '$lib/debugger/registers';
 	import { t } from '$lib/i18n';
 	import { Button, Disclosure, Select, TextInput } from '$lib/ui';
 	import { fieldBox, fieldInput, hint } from './styles';
@@ -21,8 +22,8 @@
 	const toggle = (key: string, open: boolean) => (shown = open ? [...shown, key] : shown.filter((k) => k !== key));
 
 	const groups = $derived.by(() => {
-		const found = new Map<string, ReturnType<typeof registers>>();
-		for (const register of registers(sketches.mega(id))) {
+		const found = new Map<string, ReturnType<typeof registersOf>>();
+		for (const register of registersOf(sketches.model(id))) {
 			const name = group(register.name);
 			found.set(name, [...(found.get(name) ?? []), register]);
 		}
@@ -38,7 +39,7 @@
 	let space = $state<'ram' | 'eeprom'>('ram');
 	let from = $state<number | null>(null);
 	const eeprom = $derived(space === 'eeprom' && shown.includes('memory') ? (view.time, sketches.eeprom(id)) : null);
-	const ramStart = $derived(sketches.mega(id) ? 0x200 : 0x100);
+	const ramStart = $derived(debugged(sketches.model(id)).ram);
 	const bounds = $derived(space === 'ram' ? [ramStart, data.length] : [0, eeprom?.length ?? 0]);
 	const start = $derived(Math.max(bounds[0], Math.min(from ?? bounds[0], bounds[1] - PAGE)));
 	const bytes = $derived(space === 'ram' ? data : (eeprom ?? []));
