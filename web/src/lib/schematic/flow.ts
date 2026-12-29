@@ -36,7 +36,7 @@ import {
 import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
 import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './led';
 import { CURRENT_FLOOR } from './animate';
-import { HAND_FLOW, HAND_KINDS } from './hands';
+import { HAND_FLOW, WORKED_KINDS } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { MOTOR_KIND, isSpeed } from './motor';
 import { LineIndex, type Connectivity } from './nets';
@@ -250,7 +250,7 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	display7: [],
 	display7x4: [],
 	[RGB_KIND]: [],
-	...Object.fromEntries([...HAND_KINDS].map((kind) => [kind, []]))
+	...Object.fromEntries([...WORKED_KINDS].map((kind) => [kind, []]))
 };
 
 /**

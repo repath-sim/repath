@@ -93,6 +93,7 @@ import {
 } from './ultrasonic';
 import { OLED_BOARD, OLED_DOTS, OLED_GLASS, OLED_KIND, OLED_LEG_Y, OLED_LEGS, oledLegX } from './oled';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
 	PIXEL_BOARD,
@@ -245,6 +246,8 @@ function variantWithin(kind: string, params: Record<string, unknown>): string {
 			return `switch:${String(params.action ?? 'manual')}:${String(params.start ?? 'open')}`;
 		case 'tilt':
 			return `tilt:${String(params.start ?? 'closed')}`;
+		case DIP_KIND:
+			return `dip:${String(params.positions ?? '8')}:${params.horn === 'live' ? 'live' : String(params.on ?? '')}`;
 		case 'pushbutton':
 			return `pushbutton:${String(params.start ?? 'open')}`;
 		case 'relay':
@@ -1256,6 +1259,7 @@ export function symbolGeometry(
 	else if (kind === 'pushbutton') geometry = switchSymbol('momentary', String(params.start ?? 'open'));
 	else if (kind === 'relay') geometry = relaySymbol(String(params.start ?? 'open'));
 	else if (kind === RELAY_MODULE_KIND) geometry = relayModuleSymbol();
+	else if (kind === DIP_KIND) geometry = dipSymbol(params);
 	else if (kind === 'spdt') geometry = changeoverSymbol(String(params.start ?? 'open'));
 	else if (kind === 'toggle') geometry = toggleSymbol(String(params.state ?? 'low'));
 	else if (kind === 'port') geometry = portSymbol(String(params.flow ?? 'in'));
@@ -1336,6 +1340,23 @@ function ultrasonicSymbol(): SymbolGeometry {
 			}))
 		]
 	};
+}
+
+/** A DIP switch from above: a slot for each position, its knob at the right when closed, between its two legs. */
+function dipSymbol(params: Record<string, unknown>): SymbolGeometry {
+	const count = dipCount({ params: params as Instance['params'] });
+	const on = dipRest({ params: params as Instance['params'] });
+	const half = (count * DIP_PITCH) / 2;
+	const shapes: Shape[] = [{ kind: 'rect', x: -20, y: -half, w: 40, h: half * 2 }];
+	const labels: SymbolLabel[] = [];
+	for (const [i, key] of dipKeys(count).entries()) {
+		const y = dipRow(i, count);
+		const knob = dipKnob(i, count, on.has(key));
+		shapes.push(path(`M${-DIP_REACH} ${y} H-20 M20 ${y} H${DIP_REACH}`), rectShape({ x: -DIP_SLOT.w / 2, y: y - DIP_SLOT.h / 2, w: DIP_SLOT.w, h: DIP_SLOT.h }));
+		if (params.horn !== 'live') shapes.push({ kind: 'rect', ...knob, fill: on.has(key) });
+		labels.push({ x: -15, y: y + 2.5, text: key, anchor: 'middle', size: 7, fine: true });
+	}
+	return { shapes, labels };
 }
 
 /** A module that a hand works, from the front, with its header at the bottom. What moves is left off while a run draws it. */

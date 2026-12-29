@@ -79,6 +79,7 @@ import {
 	DS_LEGS,
 	dsSerial
 } from './ds18b20';
+import { DIP_KIND } from './dip-switch';
 import { netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
 import {
@@ -623,6 +624,7 @@ const NO_DC_PATH = new Set([
 	DS18B20_KIND,
 	OLED_KIND,
 	...HAND_KINDS,
+	DIP_KIND,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
@@ -872,6 +874,8 @@ function compileFresh(
 		for (const pin of def.pins) {
 			// A microcontroller's spare pins are left open on every board there is.
 			if (optional.has(pin.name)) continue;
+			// Nor is a position of a DIP switch that a circuit has no use for.
+			if (instance.kind === DIP_KIND) continue;
 			// Nor is a matrix module's DOUT: it is there to chain the next
 			// module on, and the last one in a chain, or the only one, has it open.
 			if (instance.kind === MATRIX_KIND && pin.name === 'DOUT') continue;
@@ -2785,6 +2789,7 @@ function compileFresh(
 				components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
 				break;
 			}
+			case DIP_KIND:
 			case KEYPAD_KIND:
 			case JOYSTICK_KIND:
 			case ENCODER_KIND:

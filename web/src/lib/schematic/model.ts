@@ -60,6 +60,7 @@ import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_
 import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -604,6 +605,11 @@ export function snap(value: number): number {
 // ---------------------------------------------------------------------------
 // Catalog
 // ---------------------------------------------------------------------------
+
+/** The pins of a DIP switch: `A` down the left, `B` down the right. */
+function dipPins(count: number): PinDef[] {
+	return dipKeys(count).flatMap((key, i) => [analog(`A${key}`, -DIP_REACH, dipRow(i, count)), analog(`B${key}`, DIP_REACH, dipRow(i, count))]);
+}
 
 const analog = (name: string, x: number, y: number): PinDef => ({
 	name,
@@ -1916,6 +1922,42 @@ export const CATALOG: ComponentDef[] = [
 			analog('NC', 40, 20)
 		],
 		params: []
+	},
+	{
+		/** Four or eight switches in one package: see `dip-switch.ts`. */
+		kind: DIP_KIND,
+		box: { x: -30, y: -80, w: 60, h: 160 },
+		label: 'DIP switch',
+		group: 'passive',
+		prefix: 'S',
+		pins: dipPins(8),
+		params: [
+			{
+				key: 'positions',
+				label: 'Positions',
+				unit: '',
+				default: '8',
+				choices: [
+					{ value: '8', label: '8' },
+					{ value: '4', label: '4' }
+				]
+			},
+			{
+				key: 'on',
+				label: 'Closed positions',
+				unit: '',
+				default: '',
+				description: 'Their numbers, for example 1 3. A click on one during a run moves it.'
+			},
+			{
+				key: 'bounce',
+				label: 'Contact bounce',
+				unit: 's',
+				default: 0,
+				min: 0,
+				advanced: true
+			}
+		]
 	},
 	{
 		/**
@@ -3817,12 +3859,15 @@ const LABEL_ACROSS: ComponentDef = {
  */
 let twoChannels: ComponentDef | undefined;
 
+let fourSwitches: ComponentDef | undefined;
+
 export function definitionFor(instance: Instance): ComponentDef {
 	const base = definitionOf(instance.kind);
 	// A port's flag hangs off whichever side of its pin the signal comes from.
 	if (instance.kind === 'port') return portFlow(instance) === 'out' ? PORT_OUT : base;
 	if (instance.kind === 'label') return labelAcross(instance) ? LABEL_ACROSS : base;
 	if (instance.kind === SUPPLY_KIND) return supplyChannels(instance.params) === 2 ? (twoChannels ??= { ...base, pins: supplyPins(2) }) : base;
+	if (instance.kind === DIP_KIND && dipCount(instance) === 4) return (fourSwitches ??= { ...base, pins: dipPins(4), box: { x: -30, y: -40, w: 60, h: 80 } });
 	if (!WIDE_GATES.has(instance.kind)) return base;
 
 	const count = gateInputCount(instance.params);
