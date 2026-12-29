@@ -133,7 +133,7 @@
 			<MenuItem onAction={() => app.undo()}><Undo2 /> {t('Undo')}</MenuItem>
 			<MenuItem onAction={() => app.redo()}><Redo2 /> {t('Redo')}</MenuItem>
 			<MenuItem
-				disabled={app.schematic.instances.length === 0 && app.schematic.wires.length === 0}
+				disabled={app.opening || (app.schematic.instances.length === 0 && app.schematic.wires.length === 0)}
 				onAction={() => clearAndReport(app)}
 			>
 				<Eraser /> {t('Clear circuit')}
