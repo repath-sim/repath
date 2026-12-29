@@ -1,30 +1,16 @@
 /**
  * The flat board, which is not in the first download: it is fetched when a
- * board is opened, or before that once the page has nothing to do.
- *
- * A browser that could not fetch a module says so again at each `import()` of
- * it until the page is reloaded; Chromium and WebKit both do. So the files are
- * fetched first, as plain files, and imported when all of them are here: what
- * did not come can then be asked for again.
+ * board is opened, or before that once the page has nothing to do. What did not
+ * come is asked for again: see `fetched.ts`.
  */
 
 import type { Component } from 'svelte';
+import { importFetched } from '../fetched';
 
 export type FlatBoardView = Component<Record<string, never>, { fitToContent(): void; viewCentre(): { x: number; y: number } | undefined }>;
 
 /** The scripts and the styles that only the flat board needs, from where this one is: `vite.config.ts` writes them in the build. */
 declare const __FLAT_BOARD_FILES__: readonly string[];
-
-/** Fetch each file into the browser's cache. */
-async function fetchAll(files: readonly string[], priority: RequestPriority): Promise<void> {
-	await Promise.all(
-		files.map(async (file) => {
-			const answer = await fetch(new URL(file, import.meta.url), { priority });
-			if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
-			await answer.arrayBuffer();
-		})
-	);
-}
 
 export class FlatBoard {
 	/** The view, once it has arrived. */
@@ -39,8 +25,7 @@ export class FlatBoard {
 	) {}
 
 	private fetch(priority: RequestPriority): Promise<void> {
-		this.loading ??= fetchAll(this.files(), priority)
-			.then(this.load)
+		this.loading ??= importFetched(this.files(), import.meta.url, this.load, priority)
 			.then((module) => {
 				this.view = module.default as FlatBoardView;
 			})
