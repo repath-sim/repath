@@ -175,7 +175,7 @@ impl Servo {
     /// How fast a continuous one turns at `time`, in degrees a second, or
     /// `None` for one that goes to an angle.
     pub fn speed(&self, time: f64) -> Option<f64> {
-        self.continuous.then(|| if time < self.driven_until { self.speed } else { 0.0 })
+        self.continuous.then_some(if time < self.driven_until { self.speed } else { 0.0 })
     }
 
     pub fn last_pulse(&self) -> Option<Pulse> {
@@ -344,7 +344,7 @@ mod tests {
         let mut edges = frames(1700e-6, 50);
         // Then a second of the other way.
         edges.extend((51..=100).flat_map(|i| [i as f64 * 0.02, i as f64 * 0.02 + 1300e-6]));
-        domain.add_device(Box::new(LogicSource::new("SRC", net, Logic::Low).operated_at(edges.into_iter())));
+        domain.add_device(Box::new(LogicSource::new("SRC", net, Logic::Low).operated_at(edges)));
         domain.add_device(Box::new(Servo::new("M1", net).with_continuous(true)));
         domain.initialize();
         let first = 0.02 + 1700e-6;
