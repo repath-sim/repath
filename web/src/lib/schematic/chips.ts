@@ -529,6 +529,192 @@ function cmosCounterHalf(n: number, decade: boolean): ChipBlock[] {
 	];
 }
 
+/**
+ * The four bits of a 74160 to 74163: they load on the edge, and count only with
+ * both enables up. Clear waits for the edge on the 74162 and 74163, and not on
+ * the other two.
+ */
+function presettable(clear: 'async' | 'sync', decade: boolean): ChipBlock[] {
+	const how = clear === 'async' ? { async: 'clear' } : { sync: 'CLR' };
+	return [
+		...(clear === 'async' ? [{ kind: 'not' as const, inputs: ['CLR'], output: 'clear' }] : []),
+		{ kind: 'not', inputs: ['LOAD'], output: 'load' },
+		{ kind: 'and', inputs: ['ENP', 'ENT', 'LOAD'], output: 'count' },
+		// Each bit flips when every bit below it is high; a decade counter skips
+		// from nine back to zero, so B stays down there and D turns.
+		{ kind: 'and', inputs: decade ? ['count', 'QA', 'Dqn'] : ['count', 'QA'], output: 'tb' },
+		{ kind: 'and', inputs: ['count', 'QA', 'QB'], output: 'tc' },
+		...(decade
+			? [
+					{ kind: 'and' as const, inputs: ['count', 'QA', 'QB', 'QC'], output: 'seven' },
+					{ kind: 'and' as const, inputs: ['count', 'QA', 'QD'], output: 'ninth' },
+					{ kind: 'or' as const, inputs: ['seven', 'ninth'], output: 'td' }
+				]
+			: [{ kind: 'and' as const, inputs: ['count', 'QA', 'QB', 'QC'], output: 'td' }]),
+		...counterBit('A', 'load', 'LOAD', 'count', how),
+		...counterBit('B', 'load', 'LOAD', 'tb', how),
+		...counterBit('C', 'load', 'LOAD', 'tc', how),
+		...counterBit('D', 'load', 'LOAD', 'td', how),
+		// Ripple carry out: the last count, and enabled. Five terms is one more
+		// than an AND takes, so it arrives in two.
+		{ kind: 'and', inputs: decade ? ['QA', 'Bqn', 'Cqn', 'QD'] : ['QA', 'QB', 'QC', 'QD'], output: 'last' },
+		{ kind: 'and', inputs: ['last', 'ENT'], output: 'RCO' }
+	];
+}
+
+/** The inside of a 74190 or 74191: one clock, a pin for the direction and one to hold it. */
+function oneClockUpDown(decade: boolean, delay: { q: number; maxmin: number; rco: number }): ChipBlock[] {
+	const and = (output: string, ...inputs: string[]): ChipBlock => ({ kind: 'and', inputs, output });
+	const or = (output: string, ...inputs: string[]): ChipBlock => ({ kind: 'or', inputs, output });
+	// What turns each bit above the first, going up and going down. In tens,
+	// going up B skips nine and D turns at seven and at nine; going down, nothing
+	// but A and D turns at zero.
+	const turns: ChipBlock[] = decade
+		? [
+				and('up_b', 'up', 'QA', 'QDn'),
+				and('up_c', 'up', 'QA', 'QB'),
+				and('seven', 'up', 'QA', 'QB', 'QC'),
+				and('ninth', 'up', 'QA', 'QD'),
+				or('up_d', 'seven', 'ninth'),
+				or('above', 'QB', 'QC', 'QD'),
+				and('down_b', 'DU', 'QAn', 'above'),
+				or('high', 'QC', 'QD'),
+				and('down_c', 'DU', 'QAn', 'QBn', 'high'),
+				and('down_d', 'DU', 'QAn', 'QBn', 'QCn'),
+				and('top', 'up', 'QA', 'QD')
+			]
+		: [
+				and('up_b', 'up', 'QA'),
+				and('down_b', 'DU', 'QAn'),
+				and('up_c', 'up', 'QA', 'QB'),
+				and('down_c', 'DU', 'QAn', 'QBn'),
+				and('up_d', 'up', 'QA', 'QB', 'QC'),
+				and('down_d', 'DU', 'QAn', 'QBn', 'QCn'),
+				and('top', 'up_d', 'QD')
+			];
+	return [
+		{ kind: 'not', inputs: ['DU'], output: 'up' },
+		{ kind: 'not', inputs: ['CTEN'], output: 'count' },
+		{ kind: 'not', inputs: ['LOAD'], output: 'load' },
+		...turns,
+		{ kind: 'xor', inputs: ['QA', 'count'], output: 'next_a' },
+		...(['b', 'c', 'd'] as const).flatMap((bit): ChipBlock[] => [
+			or(`end_${bit}`, `up_${bit}`, `down_${bit}`),
+			and(`turn_${bit}`, `end_${bit}`, 'count'),
+			{ kind: 'xor', inputs: [`Q${bit.toUpperCase()}`, `turn_${bit}`], output: `next_${bit}` }
+		]),
+		...(['A', 'B', 'C', 'D'] as const).flatMap((bit): ChipBlock[] => [
+			...asyncLoad(`ld${bit}`, 'load', bit),
+			{
+				kind: 'dff',
+				clock: 'CLK',
+				data: `next_${bit.toLowerCase()}`,
+				reset: `ld${bit}_rst`,
+				preset: `ld${bit}_pre`,
+				q: `Q${bit}`,
+				qn: `Q${bit}n`,
+				delay: delay.q
+			}
+		]),
+		// MAX/MIN is high at the end it is counting towards, and RCO a low pulse
+		// with the clock's there, to clock the next counter.
+		and('bottom', 'down_d', 'QDn'),
+		or('ended', 'top', 'bottom'),
+		{ kind: 'buffer', inputs: ['ended'], output: 'MAXMIN', delay: delay.maxmin },
+		{ kind: 'not', inputs: ['CLK'], output: 'clock_low' },
+		{ kind: 'nand', inputs: ['ended', 'count', 'clock_low'], output: 'RCO', delay: delay.rco }
+	];
+}
+
+/** Four bits added, the carry rippling from `carryIn` to `carryOut`. */
+function adder(carryIn: string, carryOut: string): ChipBlock[] {
+	return [1, 2, 3, 4].flatMap((n): ChipBlock[] => {
+		const into = n === 1 ? carryIn : `c${n - 1}`;
+		return [
+			{ kind: 'xor', inputs: [`A${n}`, `B${n}`], output: `x${n}` },
+			{ kind: 'xor', inputs: [`x${n}`, into], output: `S${n}` },
+			{ kind: 'and', inputs: [`A${n}`, `B${n}`], output: `g${n}` },
+			{ kind: 'and', inputs: [`x${n}`, into], output: `p${n}` },
+			{ kind: 'or', inputs: [`g${n}`, `p${n}`], output: n === 4 ? carryOut : `c${n}` }
+		];
+	});
+}
+
+/** A Johnson decade counter and the gates that decode it: ten lines, one high at a time, named by `line`. */
+function johnsonDecade(line: (n: number) => string): ChipBlock[] {
+	return [
+		// Clock inhibit high freezes it. Gating the clock rather than the data is
+		// what the part does, so a falling inhibit with the clock high counts too.
+		{ kind: 'not', inputs: ['INH'], output: 'enabled' },
+		{ kind: 'and', inputs: ['CLK', 'enabled'], output: 'tick' },
+		...shiftChain(['j0', 'j1', 'j2', 'j3', 'j4'], 'j4n', 'tick', () => ({ reset: 'RST' })),
+		...(
+			[
+				['j0n', 'j4n'], ['j0', 'j1n'], ['j1', 'j2n'], ['j2', 'j3n'], ['j3', 'j4n'],
+				['j0', 'j4'], ['j0n', 'j1'], ['j1n', 'j2'], ['j2n', 'j3'], ['j3n', 'j4']
+			] as const
+		).map((inputs, n): ChipBlock => ({ kind: 'and', inputs, output: line(n) }))
+	];
+}
+
+/**
+ * The counter of a 4026 or a 4033, and `sa` to `sg`: the bars of its count, for
+ * a common-cathode digit. Each bar is by the counts that leave it dark, but e
+ * by the four that light it.
+ */
+function johnsonDigit(): ChipBlock[] {
+	return [
+		...johnsonDecade((n) => `n${n}`),
+		{ kind: 'nor', inputs: ['n1', 'n4'], output: 'sa' },
+		{ kind: 'nor', inputs: ['n5', 'n6'], output: 'sb' },
+		{ kind: 'not', inputs: ['n2'], output: 'sc' },
+		{ kind: 'nor', inputs: ['n1', 'n4', 'n7'], output: 'sd' },
+		{ kind: 'or', inputs: ['n0', 'n2', 'n6', 'n8'], output: 'se' },
+		{ kind: 'nor', inputs: ['n1', 'n2', 'n3', 'n7'], output: 'sf' },
+		{ kind: 'nor', inputs: ['n0', 'n1', 'n7'], output: 'sg' }
+	];
+}
+
+/**
+ * A set-reset latch on a flip-flop's preset and reset, both high to act, and
+ * `wins` the one that does while both are. A pair of cross-coupled gates would
+ * start in neither state; this starts with `q` low.
+ */
+function setReset(tag: string, set: string, reset: string, q: string, wins: 'set' | 'reset'): ChipBlock[] {
+	const [winner, loser] = wins === 'set' ? [set, reset] : [reset, set];
+	const held = `${tag}held`;
+	const [preset, clear] = wins === 'set' ? [set, held] : [held, reset];
+	return [
+		{ kind: 'not', inputs: [winner], output: `${tag}free` },
+		{ kind: 'and', inputs: [loser, `${tag}free`], output: held },
+		{ kind: 'dff', clock: preset, data: q, preset, reset: clear, q, qn: `${tag}qn` }
+	];
+}
+
+/** `greater`, `less` and `same`: how the four bits of A3 to A0 stand to those of B3 to B0. */
+function magnitude(): ChipBlock[] {
+	return [
+		...[0, 1, 2, 3].flatMap((n): ChipBlock[] => [
+			{ kind: 'not', inputs: [`A${n}`], output: `an${n}` },
+			{ kind: 'not', inputs: [`B${n}`], output: `bn${n}` },
+			{ kind: 'and', inputs: [`A${n}`, `bn${n}`], output: `gt${n}` },
+			{ kind: 'and', inputs: [`an${n}`, `B${n}`], output: `lt${n}` },
+			{ kind: 'xnor', inputs: [`A${n}`, `B${n}`], output: `eq${n}` }
+		]),
+		// The most significant bit that differs decides, so each term asks that
+		// every bit above it was equal.
+		{ kind: 'and', inputs: ['eq3', 'gt2'], output: 'gt_2' },
+		{ kind: 'and', inputs: ['eq3', 'eq2', 'gt1'], output: 'gt_1' },
+		{ kind: 'and', inputs: ['eq3', 'eq2', 'eq1', 'gt0'], output: 'gt_0' },
+		{ kind: 'or', inputs: ['gt3', 'gt_2', 'gt_1', 'gt_0'], output: 'greater' },
+		{ kind: 'and', inputs: ['eq3', 'lt2'], output: 'lt_2' },
+		{ kind: 'and', inputs: ['eq3', 'eq2', 'lt1'], output: 'lt_1' },
+		{ kind: 'and', inputs: ['eq3', 'eq2', 'eq1', 'lt0'], output: 'lt_0' },
+		{ kind: 'or', inputs: ['lt3', 'lt_2', 'lt_1', 'lt_0'], output: 'less' },
+		{ kind: 'and', inputs: ['eq0', 'eq1', 'eq2', 'eq3'], output: 'same' }
+	];
+}
+
 const DUAL_COUNTER = [
 	'1CLK', '1EN', '1Q1', '1Q2', '1Q3', '1Q4', '1RST', 'VSS',
 	'2CLK', '2EN', '2Q1', '2Q2', '2Q3', '2Q4', '2RST', 'VDD'
@@ -878,26 +1064,7 @@ const LOGIC_CHIPS: readonly ChipTable[] = [
 			'CLR', 'CLK', 'A', 'B', 'C', 'D', 'ENP', 'GND',
 			'LOAD', 'ENT', 'QD', 'QC', 'QB', 'QA', 'RCO', 'VCC'
 		],
-		blocks: [
-			// Clear and load are active low; both enables are active high and both
-			// have to be up for it to count, which is what lets one of these gate the
-			// next along in a chain.
-			{ kind: 'not', inputs: ['CLR'], output: 'clear' },
-			{ kind: 'not', inputs: ['LOAD'], output: 'load' },
-			{ kind: 'and', inputs: ['ENP', 'ENT', 'LOAD'], output: 'count' },
-			// Each bit flips when every bit below it is high.
-			{ kind: 'and', inputs: ['count', 'QA'], output: 'tb' },
-			{ kind: 'and', inputs: ['count', 'QA', 'QB'], output: 'tc' },
-			{ kind: 'and', inputs: ['count', 'QA', 'QB', 'QC'], output: 'td' },
-			...counterBit('A', 'load', 'LOAD', 'count', { async: 'clear' }),
-			...counterBit('B', 'load', 'LOAD', 'tb', { async: 'clear' }),
-			...counterBit('C', 'load', 'LOAD', 'tc', { async: 'clear' }),
-			...counterBit('D', 'load', 'LOAD', 'td', { async: 'clear' }),
-			// Ripple carry out: fifteen, and enabled. Five terms is one more than an
-			// AND takes, so it arrives in two.
-			{ kind: 'and', inputs: ['QA', 'QB', 'QC', 'QD'], output: 'fifteen' },
-			{ kind: 'and', inputs: ['fifteen', 'ENT'], output: 'RCO' }
-		],
+		blocks: presettable('async', false),
 		caveat:
 			'Clear is asynchronous, as on the 74161. The 74163 has a synchronous clear.'
 	},
@@ -978,24 +1145,7 @@ const LOGIC_CHIPS: readonly ChipTable[] = [
 			'd', 'a', 'e', 'b', 'c', 'UCS', 'RST', 'VDD'
 		],
 		blocks: [
-			{ kind: 'not', inputs: ['INH'], output: 'enabled' },
-			{ kind: 'and', inputs: ['CLK', 'enabled'], output: 'tick' },
-			...shiftChain(['j0', 'j1', 'j2', 'j3', 'j4'], 'j4n', 'tick', () => ({ reset: 'RST' })),
-			// n0 to n9 are the counts, decoded as on the 4017.
-			...(
-				[
-					['j0n', 'j4n'], ['j0', 'j1n'], ['j1', 'j2n'], ['j2', 'j3n'], ['j3', 'j4n'],
-					['j0', 'j4'], ['j0n', 'j1'], ['j1n', 'j2'], ['j2n', 'j3'], ['j3n', 'j4']
-				] as const
-			).map((inputs, n): ChipBlock => ({ kind: 'and', inputs, output: `n${n}` })),
-			// Each bar by the counts that leave it dark, but e by the four that light it.
-			{ kind: 'nor', inputs: ['n1', 'n4'], output: 'sa' },
-			{ kind: 'nor', inputs: ['n5', 'n6'], output: 'sb' },
-			{ kind: 'not', inputs: ['n2'], output: 'sc' },
-			{ kind: 'nor', inputs: ['n1', 'n4', 'n7'], output: 'sd' },
-			{ kind: 'or', inputs: ['n0', 'n2', 'n6', 'n8'], output: 'se' },
-			{ kind: 'nor', inputs: ['n1', 'n2', 'n3', 'n7'], output: 'sf' },
-			{ kind: 'nor', inputs: ['n0', 'n1', 'n7'], output: 'sg' },
+			...johnsonDigit(),
 			...SEGMENTS.map((seg): ChipBlock => ({ kind: 'and', inputs: ['DEI', `s${seg}`], output: seg, delay: 350e-9 })),
 			{ kind: 'buffer', inputs: ['DEI'], output: 'DEO' },
 			// The c bar whatever DEI says, which is what a divide-by-twelve decodes.
@@ -1135,16 +1285,7 @@ const LOGIC_CHIPS: readonly ChipTable[] = [
 			'S2', 'B2', 'A2', 'S1', 'A1', 'B1', 'C0', 'GND',
 			'C4', 'S4', 'B4', 'A4', 'S3', 'A3', 'B3', 'VCC'
 		],
-		blocks: [1, 2, 3, 4].flatMap((n) => {
-			const carryIn = n === 1 ? 'C0' : `c${n - 1}`;
-			return [
-				{ kind: 'xor' as const, inputs: [`A${n}`, `B${n}`], output: `x${n}` },
-				{ kind: 'xor' as const, inputs: [`x${n}`, carryIn], output: `S${n}` },
-				{ kind: 'and' as const, inputs: [`A${n}`, `B${n}`], output: `g${n}` },
-				{ kind: 'and' as const, inputs: [`x${n}`, carryIn], output: `p${n}` },
-				{ kind: 'or' as const, inputs: [`g${n}`, `p${n}`], output: n === 4 ? 'C4' : `c${n}` }
-			];
-		}),
+		blocks: adder('C0', 'C4'),
 		caveat:
 			'The carry ripples here. The real part has look-ahead carry, so its carry out is faster.'
 	},
@@ -1158,24 +1299,7 @@ const LOGIC_CHIPS: readonly ChipTable[] = [
 			'B0', 'A0', 'B1', 'A1', 'A2', 'B2', 'A3', 'VCC'
 		],
 		blocks: [
-			...[0, 1, 2, 3].flatMap((n) => [
-				{ kind: 'not' as const, inputs: [`A${n}`], output: `an${n}` },
-				{ kind: 'not' as const, inputs: [`B${n}`], output: `bn${n}` },
-				{ kind: 'and' as const, inputs: [`A${n}`, `bn${n}`], output: `gt${n}` },
-				{ kind: 'and' as const, inputs: [`an${n}`, `B${n}`], output: `lt${n}` },
-				{ kind: 'xnor' as const, inputs: [`A${n}`, `B${n}`], output: `eq${n}` }
-			]),
-			// The most significant bit that differs decides, so each term asks that
-			// every bit above it was equal.
-			{ kind: 'and', inputs: ['eq3', 'gt2'], output: 'gt_2' },
-			{ kind: 'and', inputs: ['eq3', 'eq2', 'gt1'], output: 'gt_1' },
-			{ kind: 'and', inputs: ['eq3', 'eq2', 'eq1', 'gt0'], output: 'gt_0' },
-			{ kind: 'or', inputs: ['gt3', 'gt_2', 'gt_1', 'gt_0'], output: 'greater' },
-			{ kind: 'and', inputs: ['eq3', 'lt2'], output: 'lt_2' },
-			{ kind: 'and', inputs: ['eq3', 'eq2', 'lt1'], output: 'lt_1' },
-			{ kind: 'and', inputs: ['eq3', 'eq2', 'eq1', 'lt0'], output: 'lt_0' },
-			{ kind: 'or', inputs: ['lt3', 'lt_2', 'lt_1', 'lt_0'], output: 'less' },
-			{ kind: 'and', inputs: ['eq0', 'eq1', 'eq2', 'eq3'], output: 'same' },
+			...magnitude(),
 			// Equal here hands the question to the cascade inputs. The datasheet's
 			// table is followed row for row, including its two odd ones: both cascade
 			// inputs high with equality low reads as neither, and all three low reads
@@ -1317,19 +1441,7 @@ const LOGIC_CHIPS: readonly ChipTable[] = [
 			'CLR', 'CLK', 'A', 'B', 'C', 'D', 'ENP', 'GND',
 			'LOAD', 'ENT', 'QD', 'QC', 'QB', 'QA', 'RCO', 'VCC'
 		],
-		blocks: [
-			{ kind: 'not', inputs: ['LOAD'], output: 'load' },
-			{ kind: 'and', inputs: ['ENP', 'ENT', 'LOAD'], output: 'count' },
-			{ kind: 'and', inputs: ['count', 'QA'], output: 'tb' },
-			{ kind: 'and', inputs: ['count', 'QA', 'QB'], output: 'tc' },
-			{ kind: 'and', inputs: ['count', 'QA', 'QB', 'QC'], output: 'td' },
-			...counterBit('A', 'load', 'LOAD', 'count', { sync: 'CLR' }),
-			...counterBit('B', 'load', 'LOAD', 'tb', { sync: 'CLR' }),
-			...counterBit('C', 'load', 'LOAD', 'tc', { sync: 'CLR' }),
-			...counterBit('D', 'load', 'LOAD', 'td', { sync: 'CLR' }),
-			{ kind: 'and', inputs: ['QA', 'QB', 'QC', 'QD'], output: 'fifteen' },
-			{ kind: 'and', inputs: ['fifteen', 'ENT'], output: 'RCO' }
-		]
+		blocks: presettable('sync', false)
 	},
 	{
 		id: '74193',
@@ -1396,21 +1508,7 @@ const LOGIC_CHIPS: readonly ChipTable[] = [
 			'Q8', 'Q4', 'Q9', 'CO', 'INH', 'CLK', 'RST', 'VDD'
 		],
 		blocks: [
-			// Clock inhibit high freezes it. Gating the clock rather than the data is
-			// what the part does, so a falling inhibit with the clock high counts too.
-			{ kind: 'not', inputs: ['INH'], output: 'enabled' },
-			{ kind: 'and', inputs: ['CLK', 'enabled'], output: 'tick' },
-			...shiftChain(['j0', 'j1', 'j2', 'j3', 'j4'], 'j4n', 'tick', () => ({ reset: 'RST' })),
-			{ kind: 'and', inputs: ['j0n', 'j4n'], output: 'Q0' },
-			{ kind: 'and', inputs: ['j0', 'j1n'], output: 'Q1' },
-			{ kind: 'and', inputs: ['j1', 'j2n'], output: 'Q2' },
-			{ kind: 'and', inputs: ['j2', 'j3n'], output: 'Q3' },
-			{ kind: 'and', inputs: ['j3', 'j4n'], output: 'Q4' },
-			{ kind: 'and', inputs: ['j0', 'j4'], output: 'Q5' },
-			{ kind: 'and', inputs: ['j0n', 'j1'], output: 'Q6' },
-			{ kind: 'and', inputs: ['j1n', 'j2'], output: 'Q7' },
-			{ kind: 'and', inputs: ['j2n', 'j3'], output: 'Q8' },
-			{ kind: 'and', inputs: ['j3n', 'j4'], output: 'Q9' },
+			...johnsonDecade((n) => `Q${n}`),
 			// Carry out is high for counts 0 to 4 and low for 5 to 9: a square wave at
 			// a tenth of the clock, which is what clocks the next 4017 along.
 			{ kind: 'buffer', inputs: ['j4n'], output: 'CO' }
@@ -1853,44 +1951,7 @@ const LOGIC_CHIPS: readonly ChipTable[] = [
 			'B', 'QB', 'QA', 'CTEN', 'DU', 'QC', 'QD', 'GND',
 			'D', 'C', 'LOAD', 'MAXMIN', 'RCO', 'CLK', 'A', 'VCC'
 		],
-		blocks: [
-			{ kind: 'not', inputs: ['DU'], output: 'up' },
-			{ kind: 'not', inputs: ['CTEN'], output: 'count' },
-			{ kind: 'not', inputs: ['LOAD'], output: 'load' },
-			{ kind: 'and', inputs: ['up', 'QA'], output: 'up_b' },
-			{ kind: 'and', inputs: ['DU', 'QAn'], output: 'down_b' },
-			{ kind: 'and', inputs: ['up', 'QA', 'QB'], output: 'up_c' },
-			{ kind: 'and', inputs: ['DU', 'QAn', 'QBn'], output: 'down_c' },
-			{ kind: 'and', inputs: ['up', 'QA', 'QB', 'QC'], output: 'up_d' },
-			{ kind: 'and', inputs: ['DU', 'QAn', 'QBn', 'QCn'], output: 'down_d' },
-			{ kind: 'xor', inputs: ['QA', 'count'], output: 'next_a' },
-			...(['b', 'c', 'd'] as const).flatMap((bit): ChipBlock[] => [
-				{ kind: 'or', inputs: [`up_${bit}`, `down_${bit}`], output: `end_${bit}` },
-				{ kind: 'and', inputs: [`end_${bit}`, 'count'], output: `turn_${bit}` },
-				{ kind: 'xor', inputs: [`Q${bit.toUpperCase()}`, `turn_${bit}`], output: `next_${bit}` }
-			]),
-			...(['A', 'B', 'C', 'D'] as const).flatMap((bit): ChipBlock[] => [
-				...asyncLoad(`ld${bit}`, 'load', bit),
-				{
-					kind: 'dff',
-					clock: 'CLK',
-					data: `next_${bit.toLowerCase()}`,
-					reset: `ld${bit}_rst`,
-					preset: `ld${bit}_pre`,
-					q: `Q${bit}`,
-					qn: `Q${bit}n`,
-					delay: 31e-9
-				}
-			]),
-			// MAX/MIN is high at the end it is counting towards, and RCO a low pulse
-			// with the clock's there, to clock the next counter.
-			{ kind: 'and', inputs: ['up_d', 'QD'], output: 'top' },
-			{ kind: 'and', inputs: ['down_d', 'QDn'], output: 'bottom' },
-			{ kind: 'or', inputs: ['top', 'bottom'], output: 'ended' },
-			{ kind: 'buffer', inputs: ['ended'], output: 'MAXMIN', delay: 8e-9 },
-			{ kind: 'not', inputs: ['CLK'], output: 'clock_low' },
-			{ kind: 'nand', inputs: ['ended', 'count', 'clock_low'], output: 'RCO', delay: 17e-9 }
-		]
+		blocks: oneClockUpDown(false, { q: 31e-9, maxmin: 8e-9, rco: 17e-9 })
 	},
 	{
 		id: '74192',
@@ -2130,6 +2191,383 @@ const LOGIC_CHIPS: readonly ChipTable[] = [
 				},
 				{ kind: 'xor', inputs: [`k${seg}`, 'PH'], output: seg, delay: 550e-9 }
 			])
+		]
+	},
+	{
+		id: '7442',
+		// The output D to A name goes low; the six codes past nine leave all high.
+		// TI SN74LS42, SDLS109.
+		layout: [
+			'Y0', 'Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6', 'GND',
+			'Y7', 'Y8', 'Y9', 'D', 'C', 'B', 'A', 'VCC'
+		],
+		blocks: [
+			...['A', 'B', 'C', 'D'].map((pin): ChipBlock => ({ kind: 'not', inputs: [pin], output: `${pin}n` })),
+			...Array.from({ length: 10 }, (_, n): ChipBlock => ({
+				kind: 'nand',
+				inputs: ['A', 'B', 'C', 'D'].map((pin, bit) => ((n >> bit) & 1 ? pin : `${pin}n`)),
+				output: `Y${n}`
+			}))
+		]
+	},
+	{
+		id: '7492',
+		// The 7493's legs, with QB to QD counting to six: B and C go round three
+		// states and D halves them. Falling edges, as on the 7490. TI SN74LS92,
+		// SDLS940A: about 11 ns a stage.
+		layout: [
+			'CKB', 'NC1', 'NC2', 'NC3', 'VCC', 'R01', 'R02',
+			'QD', 'QC', 'GND', 'QB', 'QA', 'NC4', 'CKA'
+		],
+		blocks: [
+			{ kind: 'and', inputs: ['R01', 'R02'], output: 'zero' },
+			{ kind: 'not', inputs: ['CKA'], output: 'cka_fall' },
+			{ kind: 'not', inputs: ['CKB'], output: 'ckb_fall' },
+			{ kind: 'dff', clock: 'cka_fall', data: 'qan', reset: 'zero', q: 'QA', qn: 'qan', delay: 11e-9 },
+			{ kind: 'and', inputs: ['qbn', 'qcn'], output: 'db' },
+			{ kind: 'dff', clock: 'ckb_fall', data: 'db', reset: 'zero', q: 'QB', qn: 'qbn', delay: 11e-9 },
+			{ kind: 'dff', clock: 'ckb_fall', data: 'QB', reset: 'zero', q: 'QC', qn: 'qcn', delay: 11e-9 },
+			// C falling is C-bar rising.
+			{ kind: 'dff', clock: 'qcn', data: 'qdn', reset: 'zero', q: 'QD', qn: 'qdn', delay: 11e-9 }
+		]
+	},
+	{
+		id: '74147',
+		// Inputs and outputs are active low, and the highest input held wins: nine
+		// down reads 0110. With none held all four outputs are high, which is zero.
+		// TI CD74HC147, SCHS149G.
+		layout: [
+			'I4', 'I5', 'I6', 'I7', 'I8', 'A2', 'A1', 'GND',
+			'A0', 'I9', 'I1', 'I2', 'I3', 'A3', 'NC1', 'VCC'
+		],
+		blocks: [
+			...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): ChipBlock => ({ kind: 'not', inputs: [`I${n}`], output: `on${n}` })),
+			{ kind: 'nor', inputs: ['on9', 'on8'], output: 'A3' },
+			// An input that is not held reads high, so "not held" is the pin itself.
+			{ kind: 'or', inputs: ['on7', 'on6', 'on5', 'on4'], output: 'upper' },
+			{ kind: 'nand', inputs: ['I8', 'I9', 'upper'], output: 'A2' },
+			{ kind: 'or', inputs: ['on3', 'on2'], output: 'two_three' },
+			{ kind: 'and', inputs: ['I5', 'I4', 'two_three'], output: 'under' },
+			{ kind: 'or', inputs: ['on7', 'on6', 'under'], output: 'twos' },
+			{ kind: 'nand', inputs: ['I8', 'I9', 'twos'], output: 'A1' },
+			// The odd inputs, each only while no even one above it is held.
+			{ kind: 'and', inputs: ['I2', 'on1'], output: 'k1' },
+			{ kind: 'or', inputs: ['on3', 'k1'], output: 'k3' },
+			{ kind: 'and', inputs: ['I4', 'k3'], output: 'k4' },
+			{ kind: 'or', inputs: ['on5', 'k4'], output: 'k5' },
+			{ kind: 'and', inputs: ['I6', 'k5'], output: 'k6' },
+			{ kind: 'or', inputs: ['on7', 'k6'], output: 'k7' },
+			{ kind: 'and', inputs: ['I8', 'k7'], output: 'k8' },
+			{ kind: 'nor', inputs: ['on9', 'k8'], output: 'A0' }
+		]
+	},
+	{
+		id: '74155',
+		// Two 2-to-4 decoders on one address. The first is picked by 1C high and
+		// 1G low, the second by 2C and 2G both low, so tying 1C to 2C and 1G to 2G
+		// makes one 3-to-8. TI SN74LS155A, SDLS057.
+		layout: [
+			'1C', '1G', 'B', '1Y3', '1Y2', '1Y1', '1Y0', 'GND',
+			'2Y0', '2Y1', '2Y2', '2Y3', 'A', '2G', '2C', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['A'], output: 'an' },
+			{ kind: 'not', inputs: ['B'], output: 'bn' },
+			{ kind: 'not', inputs: ['1G'], output: '1gn' },
+			{ kind: 'and', inputs: ['1C', '1gn'], output: 'en1' },
+			{ kind: 'nor', inputs: ['2C', '2G'], output: 'en2' },
+			...[1, 2].flatMap((half) =>
+				[0, 1, 2, 3].map((n): ChipBlock => ({
+					kind: 'nand',
+					inputs: [`en${half}`, n & 1 ? 'A' : 'an', n & 2 ? 'B' : 'bn'],
+					output: `${half}Y${n}`
+				}))
+			)
+		]
+	},
+	{
+		id: '74160',
+		// The 74161 counting to nine. TI SN74LS160A, SDLS060.
+		layout: [
+			'CLR', 'CLK', 'A', 'B', 'C', 'D', 'ENP', 'GND',
+			'LOAD', 'ENT', 'QD', 'QC', 'QB', 'QA', 'RCO', 'VCC'
+		],
+		blocks: presettable('async', true),
+		caveat:
+			'Clear is asynchronous, as on the 74160. The 74162 has a synchronous clear.'
+	},
+	{
+		id: '74162',
+		// The 74163 counting to nine. TI SN74LS162A, SDLS060.
+		layout: [
+			'CLR', 'CLK', 'A', 'B', 'C', 'D', 'ENP', 'GND',
+			'LOAD', 'ENT', 'QD', 'QC', 'QB', 'QA', 'RCO', 'VCC'
+		],
+		blocks: presettable('sync', true)
+	},
+	{
+		id: '74173',
+		// Four bits that take D on the edge while both E pins are low, and hold
+		// otherwise. MR high clears them whatever the clock does, and either OE
+		// high lets go of the outputs. TI CD74HC173, SCHS158F.
+		layout: [
+			'OE1', 'OE2', 'Q0', 'Q1', 'Q2', 'Q3', 'CLK', 'GND',
+			'E1', 'E2', 'D3', 'D2', 'D1', 'D0', 'MR', 'VCC'
+		],
+		blocks: [
+			{ kind: 'nor', inputs: ['E1', 'E2'], output: 'load' },
+			{ kind: 'not', inputs: ['load'], output: 'keep' },
+			{ kind: 'nor', inputs: ['OE1', 'OE2'], output: 'on' },
+			...[0, 1, 2, 3].flatMap((n): ChipBlock[] => [
+				{ kind: 'and', inputs: ['load', `D${n}`], output: `new${n}` },
+				{ kind: 'and', inputs: ['keep', `s${n}`], output: `old${n}` },
+				{ kind: 'or', inputs: [`new${n}`, `old${n}`], output: `d${n}` },
+				{ kind: 'dff', clock: 'CLK', data: `d${n}`, reset: 'MR', q: `s${n}`, qn: `s${n}n` },
+				{ kind: 'tristate', inputs: [`s${n}`], enable: 'on', output: `Q${n}` }
+			])
+		]
+	},
+	{
+		id: '74181',
+		// M high picks one of sixteen logic functions of A and B, and M low one of
+		// sixteen arithmetic ones, both by S3 to S0. In the sheet's terms for each
+		// bit, E and D are the two halves of the function: their XOR is the sum
+		// without the carry, and the carry into the next bit is E, or D with the
+		// carry into this one. G and P are the same for all four, for a 74182.
+		// TI SN74LS181, SDLS136.
+		wide: true,
+		layout: [
+			'B0', 'A0', 'S3', 'S2', 'S1', 'S0', 'Cn', 'M', 'F0', 'F1', 'F2', 'GND',
+			'F3', 'AEQB', 'P', 'Cn4', 'G', 'B3', 'A3', 'B2', 'A2', 'B1', 'A1', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['M'], output: 'arithmetic' },
+			...[0, 1, 2, 3].flatMap((n): ChipBlock[] => {
+				const carry = n === 0 ? 'Cn' : `c${n}`;
+				return [
+					{ kind: 'not', inputs: [`B${n}`], output: `bn${n}` },
+					{ kind: 'and', inputs: [`B${n}`, 'S0'], output: `e1_${n}` },
+					{ kind: 'and', inputs: [`bn${n}`, 'S1'], output: `e2_${n}` },
+					{ kind: 'nor', inputs: [`A${n}`, `e1_${n}`, `e2_${n}`], output: `E${n}` },
+					{ kind: 'and', inputs: [`A${n}`, `bn${n}`, 'S2'], output: `d1_${n}` },
+					{ kind: 'and', inputs: [`A${n}`, `B${n}`, 'S3'], output: `d2_${n}` },
+					{ kind: 'nor', inputs: [`d1_${n}`, `d2_${n}`], output: `D${n}` },
+					{ kind: 'xor', inputs: [`E${n}`, `D${n}`], output: `x${n}` },
+					{ kind: 'and', inputs: ['arithmetic', carry], output: `k${n}` },
+					{ kind: 'xnor', inputs: [`x${n}`, `k${n}`], output: `F${n}` },
+					...(n < 3
+						? [
+								{ kind: 'and' as const, inputs: [`D${n}`, carry], output: `dc${n}` },
+								{ kind: 'or' as const, inputs: [`E${n}`, `dc${n}`], output: `c${n + 1}` }
+							]
+						: [])
+				];
+			}),
+			{ kind: 'and', inputs: ['D3', 'E2'], output: 'g2' },
+			{ kind: 'and', inputs: ['D3', 'D2', 'E1'], output: 'g1' },
+			{ kind: 'and', inputs: ['D3', 'D2', 'D1', 'E0'], output: 'g0' },
+			{ kind: 'or', inputs: ['E3', 'g2', 'g1', 'g0'], output: 'generate' },
+			{ kind: 'not', inputs: ['generate'], output: 'G' },
+			{ kind: 'and', inputs: ['D3', 'D2', 'D1', 'D0'], output: 'propagate' },
+			{ kind: 'not', inputs: ['propagate'], output: 'P' },
+			{ kind: 'and', inputs: ['propagate', 'Cn'], output: 'through' },
+			{ kind: 'or', inputs: ['generate', 'through'], output: 'Cn4' },
+			// Open collector: let go while all four F are high, pulled low otherwise.
+			{ kind: 'and', inputs: ['F0', 'F1', 'F2', 'F3'], output: 'ones' },
+			{ kind: 'not', inputs: ['ones'], output: 'differ' },
+			{ kind: 'tristate', inputs: ['ones'], enable: 'differ', output: 'AEQB' }
+		],
+		optional: ['AEQB', 'P', 'G', 'Cn4'],
+		caveat:
+			'A = B is open collector: give it a pull-up resistor. With active-high data, Cn high means no carry in.'
+	},
+	{
+		id: '74190',
+		// The 74191 counting in tens. TI SN74LS190, SDLS072: at 5 V, 20 ns from
+		// CLK to Q, 32 to MAX/MIN and 15 to RCO.
+		layout: [
+			'B', 'QB', 'QA', 'CTEN', 'DU', 'QC', 'QD', 'GND',
+			'D', 'C', 'LOAD', 'MAXMIN', 'RCO', 'CLK', 'A', 'VCC'
+		],
+		blocks: oneClockUpDown(true, { q: 20e-9, maxmin: 12e-9, rco: 15e-9 })
+	},
+	{
+		id: '74241',
+		// The 74244's legs, but the second bank is on while pin 19 is high: tie it
+		// to pin 1 and the chip passes one bank or the other. TI SN74LS241,
+		// SDLS144D.
+		layout: [
+			'1G', '1A1', '2Y4', '1A2', '2Y3', '1A3', '2Y2', '1A4', '2Y1', 'GND',
+			'2A1', '1Y4', '2A2', '1Y3', '2A3', '1Y2', '2A4', '1Y1', '2G', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['1G'], output: '1on' },
+			...[1, 2].flatMap((bank) =>
+				[1, 2, 3, 4].map((n): ChipBlock => ({
+					kind: 'tristate',
+					inputs: [`${bank}A${n}`],
+					enable: bank === 1 ? '1on' : '2G',
+					output: `${bank}Y${n}`
+				}))
+			)
+		]
+	},
+	{
+		id: '4008',
+		// onsemi MC14008B, pin for pin the CD4008B.
+		layout: [
+			'A4', 'B3', 'A3', 'B2', 'A2', 'B1', 'A1', 'VSS',
+			'CIN', 'S1', 'S2', 'S3', 'S4', 'COUT', 'B4', 'VDD'
+		],
+		blocks: adder('CIN', 'COUT'),
+		caveat:
+			'The carry ripples here. The real part has look-ahead carry, so its carry out is faster.'
+	},
+	{
+		id: '4022',
+		// The 4017 with four stages: one of eight outputs high at a time, and CO
+		// high for counts 0 to 3. TI CD4022B, SCHS027C.
+		layout: [
+			'Q1', 'Q0', 'Q2', 'Q5', 'Q6', 'NC1', 'Q3', 'VSS',
+			'NC2', 'Q7', 'Q4', 'CO', 'INH', 'CLK', 'RST', 'VDD'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['INH'], output: 'enabled' },
+			{ kind: 'and', inputs: ['CLK', 'enabled'], output: 'tick' },
+			...shiftChain(['j0', 'j1', 'j2', 'j3'], 'j3n', 'tick', () => ({ reset: 'RST' })),
+			...(
+				[
+					['j0n', 'j3n'], ['j0', 'j1n'], ['j1', 'j2n'], ['j2', 'j3n'],
+					['j0', 'j3'], ['j0n', 'j1'], ['j1n', 'j2'], ['j2n', 'j3']
+				] as const
+			).map((inputs, n): ChipBlock => ({ kind: 'and', inputs, output: `Q${n}` })),
+			{ kind: 'buffer', inputs: ['j3n'], output: 'CO' }
+		],
+		caveat:
+			'The real part returns to the eight-state sequence from any start state. This model starts at zero and stays in the sequence.'
+	},
+	{
+		id: '4033',
+		// The 4026 with ripple blanking in place of its display enable: with RBI
+		// low a zero is dark and pulls RBO low, so chained from the leftmost digit
+		// down, leading zeros stay off. LT high lights all seven bars. TI CD4033B,
+		// SCHS031B.
+		layout: [
+			'CLK', 'INH', 'RBI', 'RBO', 'CO', 'f', 'g', 'VSS',
+			'd', 'a', 'e', 'b', 'c', 'LT', 'RST', 'VDD'
+		],
+		blocks: [
+			...johnsonDigit(),
+			{ kind: 'not', inputs: ['RBI'], output: 'blanking' },
+			{ kind: 'nand', inputs: ['blanking', 'n0'], output: 'RBO' },
+			...SEGMENTS.flatMap((seg): ChipBlock[] => [
+				{ kind: 'and', inputs: ['RBO', `s${seg}`], output: `k${seg}` },
+				{ kind: 'or', inputs: [`k${seg}`, 'LT'], output: seg, delay: 350e-9 }
+			]),
+			{ kind: 'buffer', inputs: ['j4n'], output: 'CO', delay: 250e-9 }
+		],
+		optional: ['RBO', 'CO'],
+		caveat:
+			'The real part returns to the ten-state sequence from any start state. This model starts at zero and stays in the sequence.'
+	},
+	{
+		id: '4035',
+		// PS high takes P1 to P4 on the edge; low shifts, with J and K-bar (KN)
+		// into the first stage, which tied together are a D input. TC low gives the
+		// outputs inverted, at once. TI CD4035B, SCHS038C.
+		layout: [
+			'Q1', 'TC', 'KN', 'J', 'RST', 'CLK', 'PS', 'VSS',
+			'P1', 'P2', 'P3', 'P4', 'Q4', 'Q3', 'Q2', 'VDD'
+		],
+		blocks: [
+			{ kind: 'and', inputs: ['J', 's1n'], output: 'set' },
+			{ kind: 'and', inputs: ['KN', 's1'], output: 'stay' },
+			{ kind: 'or', inputs: ['set', 'stay'], output: 'serial' },
+			{ kind: 'not', inputs: ['PS'], output: 'shift' },
+			...[1, 2, 3, 4].flatMap((n): ChipBlock[] => [
+				{ kind: 'and', inputs: ['shift', n === 1 ? 'serial' : `s${n - 1}`], output: `next${n}` },
+				{ kind: 'and', inputs: ['PS', `P${n}`], output: `load${n}` },
+				{ kind: 'or', inputs: [`next${n}`, `load${n}`], output: `d${n}` },
+				{ kind: 'dff', clock: 'CLK', data: `d${n}`, reset: 'RST', q: `s${n}`, qn: `s${n}n` },
+				{ kind: 'xnor', inputs: [`s${n}`, 'TC'], output: `Q${n}` }
+			])
+		]
+	},
+	{
+		id: '4043',
+		// Four set-reset latches, set and reset high, and set winning. The outputs
+		// are let go while EN is low. TI CD4043B, SCHS041D.
+		layout: [
+			'Q4', 'Q1', 'R1', 'S1', 'EN', 'S2', 'R2', 'VSS',
+			'Q2', 'Q3', 'R3', 'S3', 'NC1', 'S4', 'R4', 'VDD'
+		],
+		blocks: [1, 2, 3, 4].flatMap((n): ChipBlock[] => [
+			...setReset(`l${n}`, `S${n}`, `R${n}`, `l${n}q`, 'set'),
+			{ kind: 'tristate', inputs: [`l${n}q`], enable: 'EN', output: `Q${n}` }
+		])
+	},
+	{
+		id: '4044',
+		// The 4043 with set and reset low, reset winning, and other legs. TI
+		// CD4044B, SCHS041D.
+		layout: [
+			'Q4', 'NC1', 'S1', 'R1', 'EN', 'R2', 'S2', 'VSS',
+			'Q2', 'Q3', 'S3', 'R3', 'Q1', 'R4', 'S4', 'VDD'
+		],
+		blocks: [1, 2, 3, 4].flatMap((n): ChipBlock[] => [
+			{ kind: 'not', inputs: [`S${n}`], output: `set${n}` },
+			{ kind: 'not', inputs: [`R${n}`], output: `clr${n}` },
+			...setReset(`l${n}`, `set${n}`, `clr${n}`, `l${n}q`, 'reset'),
+			{ kind: 'tristate', inputs: [`l${n}q`], enable: 'EN', output: `Q${n}` }
+		])
+	},
+	{
+		id: '4063',
+		// The 7485's legs. Equal words pass the cascade inputs through: tie EQin
+		// high and the other two low for one chip. TI CD4063B, SCHS050C.
+		layout: [
+			'B3', 'LTin', 'EQin', 'GTin', 'GTout', 'EQout', 'LTout', 'VSS',
+			'B0', 'A0', 'B1', 'A1', 'A2', 'B2', 'A3', 'VDD'
+		],
+		blocks: [
+			...magnitude(),
+			{ kind: 'and', inputs: ['same', 'GTin'], output: 'cascade_gt' },
+			{ kind: 'and', inputs: ['same', 'LTin'], output: 'cascade_lt' },
+			{ kind: 'or', inputs: ['greater', 'cascade_gt'], output: 'GTout' },
+			{ kind: 'or', inputs: ['less', 'cascade_lt'], output: 'LTout' },
+			{ kind: 'and', inputs: ['same', 'EQin'], output: 'EQout' }
+		]
+	},
+	{
+		id: '4078',
+		// One gate of eight, out both ways: K is the OR and J the NOR. TI CD4078B,
+		// SCHS059C.
+		layout: ['K', 'A', 'B', 'C', 'D', 'NC1', 'VSS', 'NC2', 'E', 'F', 'G', 'H', 'J', 'VDD'],
+		blocks: [
+			{ kind: 'or', inputs: ['A', 'B', 'C', 'D'], output: 'lo' },
+			{ kind: 'or', inputs: ['E', 'F', 'G', 'H'], output: 'hi' },
+			{ kind: 'or', inputs: ['lo', 'hi'], output: 'K' },
+			{ kind: 'nor', inputs: ['lo', 'hi'], output: 'J' }
+		],
+		optional: ['J', 'K']
+	},
+	{
+		id: '4503',
+		// Six buffers: DISA high lets go of the first four and DISB of the last
+		// two. TI CD4503B, SCHS068C.
+		layout: [
+			'DISA', 'D1', 'Q1', 'D2', 'Q2', 'D3', 'Q3', 'VSS',
+			'Q4', 'D4', 'Q5', 'D5', 'Q6', 'D6', 'DISB', 'VDD'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['DISA'], output: 'onA' },
+			{ kind: 'not', inputs: ['DISB'], output: 'onB' },
+			...[1, 2, 3, 4, 5, 6].map((n): ChipBlock => ({
+				kind: 'tristate',
+				inputs: [`D${n}`],
+				enable: n <= 4 ? 'onA' : 'onB',
+				output: `Q${n}`
+			}))
 		]
 	}
 ];
