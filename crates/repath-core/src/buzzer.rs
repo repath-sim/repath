@@ -125,10 +125,16 @@ impl Buzzer {
     fn switched(&mut self, time: f64, on: bool) {
         let Some(frequency) = self.oscillator else { return };
         if on {
-            self.open = Some(Tone { start: time, last: time + 1.0 / frequency, cycles: 1, end: f64::MAX });
+            self.open =
+                Some(Tone { start: time, last: time + 1.0 / frequency, cycles: 1, end: f64::MAX });
         } else if let Some(tone) = self.open.as_mut() {
             let cycles = ((time - tone.start) * frequency).round().max(1.0) as u32;
-            *tone = Tone { start: tone.start, last: tone.start + f64::from(cycles) / frequency, cycles, end: time };
+            *tone = Tone {
+                start: tone.start,
+                last: tone.start + f64::from(cycles) / frequency,
+                cycles,
+                end: time,
+            };
             self.finish();
         }
     }

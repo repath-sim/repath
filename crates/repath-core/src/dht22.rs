@@ -338,7 +338,10 @@ impl Dht22 {
         pulse(figures.answer_low, figures.answer_high);
         for byte in reading.bytes(self.model) {
             for bit in (0..8).rev() {
-                pulse(figures.bit_low, if byte >> bit & 1 == 1 { figures.one_high } else { figures.zero_high });
+                pulse(
+                    figures.bit_low,
+                    if byte >> bit & 1 == 1 { figures.one_high } else { figures.zero_high },
+                );
             }
         }
         pulse(figures.bit_low, 0.0);
