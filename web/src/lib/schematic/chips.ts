@@ -27,7 +27,8 @@ import { ANALOG_CHIPS } from './chips-analog';
 import { MEMORY_CHIPS } from './chips-memory';
 import { MCU_CHIPS } from './chips-mcu';
 import { BOARDS } from './boards';
-import { analogTerminals, type AnalogBlock, type ChipBlock, type ChipDef } from './chip-kinds';
+import { described } from './chip-list';
+import { analogTerminals, type AnalogBlock, type ChipBlock, type ChipDef, type ChipTable } from './chip-kinds';
 
 export * from './chip-kinds';
 
@@ -533,12 +534,10 @@ const DUAL_COUNTER = [
 	'2CLK', '2EN', '2Q1', '2Q2', '2Q3', '2Q4', '2RST', 'VDD'
 ];
 
-const LOGIC_CHIPS: readonly ChipDef[] = [
-	{ id: '7400', role: 'gates', description: 'Quad 2-input NAND', ...quad2('nand') },
+const LOGIC_CHIPS: readonly ChipTable[] = [
+	{ id: '7400', ...quad2('nand') },
 	{
 		id: '7402',
-		role: 'gates',
-		description: 'Quad 2-input NOR',
 		// The output comes first on this one, and it is not a slip: the 7402 is the
 		// chip everybody wires as though it were a 7400 and then spends an evening
 		// on. The package is what is being modelled, so the trap is modelled too.
@@ -549,18 +548,16 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 			output: `${n}Y`
 		}))
 	},
-	{ id: '7404', role: 'gates', description: 'Hex inverter', ...hexInverter() },
-	{ id: '7408', role: 'gates', description: 'Quad 2-input AND', ...quad2('and') },
-	{ id: '7410', role: 'gates', description: 'Triple 3-input NAND', ...triple3('nand') },
-	{ id: '7420', role: 'gates', description: 'Dual 4-input NAND', ...dual4('nand') },
-	{ id: '7421', role: 'gates', description: 'Dual 4-input AND', ...dual4('and') },
-	{ id: '7427', role: 'gates', description: 'Triple 3-input NOR', ...triple3('nor') },
-	{ id: '7432', role: 'gates', description: 'Quad 2-input OR', ...quad2('or') },
-	{ id: '7486', role: 'gates', description: 'Quad 2-input XOR', ...quad2('xor') },
+	{ id: '7404', ...hexInverter() },
+	{ id: '7408', ...quad2('and') },
+	{ id: '7410', ...triple3('nand') },
+	{ id: '7420', ...dual4('nand') },
+	{ id: '7421', ...dual4('and') },
+	{ id: '7427', ...triple3('nor') },
+	{ id: '7432', ...quad2('or') },
+	{ id: '7486', ...quad2('xor') },
 	{
 		id: '74266',
-		role: 'gates',
-		description: 'Quad 2-input XNOR',
 		// Not the 7400 legs: this one has its outputs paired in the middle, 3 with
 		// 4 and 10 with 11, the way the 4000 family lays a quad out.
 		...quad2('xnor', ['1A', '1B', '1Y', '2Y', '2A', '2B', 'GND', '3A', '3B', '3Y', '4Y', '4A', '4B', 'VCC']),
@@ -572,11 +569,9 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	// both families are here rather than one standing in for the other. A 4011 is
 	// four NANDs like a 7400 and its pinout is nothing like it: swap the chip
 	// without redrawing and every wire lands on the wrong pin.
-	{ id: '4001', role: 'gates', description: 'Quad 2-input NOR (CMOS)', ...quad2('nor', CMOS_QUAD) },
+	{ id: '4001', ...quad2('nor', CMOS_QUAD) },
 	{
 		id: '4002',
-		role: 'gates',
-		description: 'Dual 4-input NOR (CMOS)',
 		layout: ['1Y', '1A', '1B', '1C', '1D', 'NC1', 'VSS', 'NC2', '2A', '2B', '2C', '2D', '2Y', 'VDD'],
 		blocks: [1, 2].map((n) => ({
 			kind: 'nor' as const,
@@ -584,11 +579,9 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 			output: `${n}Y`
 		}))
 	},
-	{ id: '4011', role: 'gates', description: 'Quad 2-input NAND (CMOS)', ...quad2('nand', CMOS_QUAD) },
+	{ id: '4011', ...quad2('nand', CMOS_QUAD) },
 	{
 		id: '4012',
-		role: 'gates',
-		description: 'Dual 4-input NAND (CMOS)',
 		layout: ['1Y', '1A', '1B', '1C', '1D', 'NC1', 'VSS', 'NC2', '2A', '2B', '2C', '2D', '2Y', 'VDD'],
 		blocks: [1, 2].map((n) => ({
 			kind: 'nand' as const,
@@ -596,12 +589,10 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 			output: `${n}Y`
 		}))
 	},
-	{ id: '4023', role: 'gates', description: 'Triple 3-input NAND (CMOS)', ...cmosTriple3('nand') },
-	{ id: '4025', role: 'gates', description: 'Triple 3-input NOR (CMOS)', ...cmosTriple3('nor') },
+	{ id: '4023', ...cmosTriple3('nand') },
+	{ id: '4025', ...cmosTriple3('nor') },
 	{
 		id: '4069',
-		role: 'gates',
-		description: 'Hex inverter (CMOS)',
 		layout: ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'VSS', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VDD'],
 		blocks: [1, 2, 3, 4, 5, 6].map((n) => ({
 			kind: 'not' as const,
@@ -609,17 +600,15 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 			output: `${n}Y`
 		}))
 	},
-	{ id: '4070', role: 'gates', description: 'Quad 2-input XOR (CMOS)', ...quad2('xor', CMOS_QUAD) },
-	{ id: '4071', role: 'gates', description: 'Quad 2-input OR (CMOS)', ...quad2('or', CMOS_QUAD) },
-	{ id: '4077', role: 'gates', description: 'Quad 2-input XNOR (CMOS)', ...quad2('xnor', CMOS_QUAD) },
-	{ id: '4081', role: 'gates', description: 'Quad 2-input AND (CMOS)', ...quad2('and', CMOS_QUAD) },
+	{ id: '4070', ...quad2('xor', CMOS_QUAD) },
+	{ id: '4071', ...quad2('or', CMOS_QUAD) },
+	{ id: '4077', ...quad2('xnor', CMOS_QUAD) },
+	{ id: '4081', ...quad2('and', CMOS_QUAD) },
 
 	// Flip-flops. The D parts map straight onto the engine's; the JK ones are
 	// built out of one, which is what `jk` below is for.
 	{
 		id: '7474',
-		role: 'flip-flops',
-		description: 'Dual D flip-flop with preset and clear',
 		// Preset and clear are active low on this part, so each one arrives through
 		// an inverter: the engine's asynchronous inputs act on a high, and the leg
 		// on the drawing has to behave the way the bar over its name says.
@@ -643,8 +632,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4013',
-		role: 'flip-flops',
-		description: 'Dual D flip-flop with set and reset (CMOS)',
 		// Active high on this one, so they go straight in.
 		layout: [
 			'1Q', '1QN', '1CLK', '1RST', '1D', '1SET', 'VSS',
@@ -662,8 +649,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '7476',
-		role: 'flip-flops',
-		description: 'Dual JK flip-flop with preset and clear',
 		layout: [
 			'1CLK', '1PRE', '1CLR', '1J', 'VCC', '2CLK', '2PRE', '2CLR',
 			'2J', '2QN', '2Q', '2K', 'GND', '1QN', '1Q', '1K'
@@ -678,8 +663,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74138',
-		role: 'decoders',
-		description: '3-to-8 line decoder',
 		// Eight outputs, one of them low at a time, chosen by three address pins —
 		// and three enables, because this part exists to be stacked: one 74138 can
 		// drive the enables of the next and address sixty-four lines.
@@ -713,8 +696,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74154',
-		role: 'decoders',
-		description: '4-to-16 line decoder/demultiplexer',
 		// The 74138 with a fourth address bit: one of sixteen outputs low, the one
 		// D to A name, while both enables are low. A wide package, 0.6 in between
 		// its rows. TI CD74HC154: about 14 ns, at 5 V.
@@ -744,8 +725,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4511',
-		role: 'display',
-		description: 'BCD to 7-segment latch/decoder/driver (CMOS)',
 		// Outputs go high for a lit segment, which is a common-cathode digit — the
 		// polarity the seven-segment part defaults to, so the two go together.
 		layout: [
@@ -783,8 +762,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '7447',
-		role: 'display',
-		description: 'BCD to 7-segment decoder/driver, open collector',
 		// The 4511's opposite number: outputs pull *down* for a lit segment, which
 		// is a common-anode digit. Same seven equations, inverted on the way out.
 		layout: [
@@ -817,8 +794,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '7448',
-		role: 'display',
-		description: 'BCD to 7-segment decoder/driver with pull-ups, for common cathode',
 		// The 7447's legs and digits, the other way up on the way out: a lit
 		// segment is high, through 2 kΩ inside the chip, which is all the current a
 		// segment gets. A common-cathode digit goes straight on.
@@ -865,8 +840,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74151',
-		role: 'decoders',
-		description: '8-to-1 multiplexer',
 		// Three address pins pick one of eight inputs. Y is the choice and W is its
 		// complement, which is on the package because half the circuits that use one
 		// of these want the inverse and an inverter is a whole other chip.
@@ -901,8 +874,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74161',
-		role: 'counters',
-		description: '4-bit synchronous binary counter with parallel load',
 		layout: [
 			'CLR', 'CLK', 'A', 'B', 'C', 'D', 'ENP', 'GND',
 			'LOAD', 'ENT', 'QD', 'QC', 'QB', 'QA', 'RCO', 'VCC'
@@ -932,8 +903,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '7490',
-		role: 'counters',
-		description: 'Decade counter, divide-by-two and divide-by-five',
 		// The supply is not on the corners of this one: VCC is pin 5 and GND is pin
 		// 10. Wiring it like every other 14-pin part puts five volts across two
 		// outputs, which is the kind of thing a drawing should be able to show.
@@ -976,8 +945,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '7493',
-		role: 'counters',
-		description: '4-bit ripple binary counter, divide-by-two and divide-by-eight',
 		// The 7490's legs less the set-to-nine pair: VCC on 5, GND on 10. QA on
 		// its own, and QB to QD on a second clock: tie QA to CKB to count to
 		// sixteen. Each stage clocks the next, so the bits change one after
@@ -1000,8 +967,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4026',
-		role: 'counters',
-		description: 'Decade counter with 7-segment outputs (CMOS)',
 		// A 4017's counter with a digit's seven segments on the way out: clock it
 		// and a common-cathode digit counts. DEI low darkens the digit without
 		// losing the count; CO rises once every ten, for the next one along. Its 6
@@ -1043,8 +1008,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4060',
-		role: 'counters',
-		description: '14-stage ripple binary counter with oscillator (CMOS)',
 		// Two inverters and a counter. Wire a resistor from PHI_ON and a capacitor
 		// from PHI_O to one point, and a larger resistor from there to PHI_I, and
 		// it oscillates on its own at about 1 / (2.2 R C); or drive PHI_I with a
@@ -1088,8 +1051,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74157',
-		role: 'decoders',
-		description: 'Quad 2-to-1 multiplexer',
 		// Four switches worked by one pin: low picks the A side of every channel,
 		// high picks B. The strobe blanks all four at once.
 		layout: [
@@ -1108,8 +1069,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4027',
-		role: 'flip-flops',
-		description: 'Dual JK flip-flop with set and reset (CMOS)',
 		// Flip-flop 2 is the one at pin 1, and 1 is up the right-hand side — the
 		// opposite of the 4013, whose first flip-flop starts at pin 1. Same
 		// datasheet family, and no rule that says which half comes first.
@@ -1121,11 +1080,9 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 
 	// More gates, for the jobs a quad does not cover.
-	{ id: '7411', role: 'gates', description: 'Triple 3-input AND', ...triple3('and') },
+	{ id: '7411', ...triple3('and') },
 	{
 		id: '7430',
-		role: 'gates',
-		description: '8-input NAND',
 		// One gate in a fourteen-leg case, so three legs go nowhere. What it is for
 		// is spotting one address on an eight-bit bus: every line high, and only
 		// then does the output fall.
@@ -1138,8 +1095,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4049',
-		role: 'gates',
-		description: 'Hex inverting buffer (CMOS)',
 		// The oddest supply in the family: VDD on pin 1 rather than 16, and 13 and
 		// 16 go nowhere. A drawing that assumes the corners puts the supply on an
 		// output.
@@ -1157,8 +1112,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4050',
-		role: 'gates',
-		description: 'Hex non-inverting buffer (CMOS)',
 		// The 4049's pinout without the inversion.
 		layout: [
 			'VDD', '1Y', '1A', '2Y', '2A', '3Y', '3A', 'VSS',
@@ -1176,8 +1129,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	// Arithmetic.
 	{
 		id: '74283',
-		role: 'arithmetic',
-		description: '4-bit binary full adder with fast carry',
 		// The sum pins are not in order down the package — Σ1 is pin 4, Σ2 pin 1 —
 		// which is the thing to check before wiring one.
 		layout: [
@@ -1199,8 +1150,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '7485',
-		role: 'arithmetic',
-		description: '4-bit magnitude comparator',
 		// Three answers out and the same three in, so a pair of these compares
 		// eight bits: the low one's outputs go into the high one's inputs, and the
 		// high one only asks them when its own four bits are equal.
@@ -1245,8 +1194,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	// Decoders, encoders and multiplexers.
 	{
 		id: '74139',
-		role: 'decoders',
-		description: 'Dual 2-to-4 line decoder',
 		// Two independent halves, each with its own enable; the second half's
 		// outputs count back up the right-hand side from pin 12.
 		layout: [
@@ -1267,8 +1214,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74148',
-		role: 'decoders',
-		description: '8-to-3 line priority encoder',
 		// Everything on this part is active low, inputs and outputs both: pull
 		// input 5 down and A2 A1 A0 read low-high-low, which is 5 inverted. The
 		// highest input held wins, which is what makes it a priority encoder and
@@ -1310,8 +1255,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4028',
-		role: 'decoders',
-		description: 'BCD to decimal decoder (CMOS)',
 		// Active high, one line per digit, and codes past nine light nothing: each
 		// output is decoded from all four bits, not from the fewest that would do.
 		layout: [
@@ -1337,8 +1280,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74153',
-		role: 'decoders',
-		description: 'Dual 4-to-1 multiplexer',
 		// Two four-way switches sharing one pair of select pins, each with its own
 		// strobe. Pins 2 and 14 are the selects, which puts B before A on the
 		// package.
@@ -1368,8 +1309,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	// Counters.
 	{
 		id: '74163',
-		role: 'counters',
-		description: '4-bit synchronous binary counter, synchronous clear',
 		// The 74161 with one difference: clear waits for the clock. That is what
 		// makes it the part for a counter that stops short of sixteen — decode the
 		// last count onto CLR and the next edge takes it to zero, with no glitch of
@@ -1394,8 +1333,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74193',
-		role: 'counters',
-		description: '4-bit synchronous up/down binary counter, dual clock',
 		// Two clock pins, one for each direction, and the one not in use is held
 		// high. Counting happens on the rising edge of whichever one pulsed.
 		layout: [
@@ -1450,8 +1387,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4017',
-		role: 'counters',
-		description: 'Decade counter with ten decoded outputs (CMOS)',
 		// The chaser: one of ten outputs high at a time, stepping on each clock. It
 		// is a five-stage Johnson counter inside, which is why every output needs
 		// only a two-input gate to decode — and why it cannot show a count that it
@@ -1485,8 +1420,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4040',
-		role: 'counters',
-		description: '12-stage ripple binary counter (CMOS)',
 		// Twelve flip-flops each clocked by the one before: Q12 is the input
 		// divided by 4096. Ripple means the bits settle one after another, so a
 		// decode of these outputs glitches — that is the price of one pin per bit.
@@ -1513,8 +1446,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	// Shift registers.
 	{
 		id: '74164',
-		role: 'shift-registers',
-		description: '8-bit serial-in, parallel-out shift register',
 		// Two serial inputs ANDed together, so one can gate the other; tie them
 		// together to use it as one. Clear is asynchronous and active low.
 		layout: [
@@ -1531,8 +1462,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74165',
-		role: 'shift-registers',
-		description: '8-bit parallel-in, serial-out shift register',
 		// The 74164 backwards: load eight bits at once, clock them out of QH one at
 		// a time. The usual way to read eight buttons over three wires.
 		layout: [
@@ -1565,8 +1494,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74194',
-		role: 'shift-registers',
-		description: '4-bit bidirectional universal shift register',
 		// Two mode pins choose between hold, shift towards QD, shift towards QA and
 		// load, all on the clock. Right is towards QD, which is the datasheet's word
 		// for it and not necessarily the drawing's.
@@ -1613,8 +1540,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74595',
-		role: 'shift-registers',
-		description: '8-bit shift register with output latches, 3-state',
 		// Shift eight bits in on SRCLK, then copy them to the outputs all at once
 		// on RCLK: the outputs never show the bits passing through. QHS is the last
 		// shift stage (QH′ on the datasheet), for chaining the next one.
@@ -1653,8 +1578,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4094',
-		role: 'shift-registers',
-		description: '8-stage shift-and-store bus register, 3-state (CMOS)',
 		// Data moves on each rising edge of CLK; while STR is high the outputs'
 		// latches follow the stages, and OE high puts them on the legs. QS is the
 		// last stage, for a chain; QS2 (Q'S on the data sheet) is the same bit
@@ -1691,8 +1614,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	// JK flip-flops that act on the falling edge.
 	{
 		id: '7473',
-		role: 'flip-flops',
-		description: 'Dual JK flip-flop with clear',
 		// No preset, and the supply on pins 4 and 11 rather than the corners.
 		layout: [
 			'1CLK', '1CLR', '1K', 'VCC', '2CLK', '2CLR', '2J',
@@ -1704,8 +1625,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74107',
-		role: 'flip-flops',
-		description: 'Dual JK flip-flop with clear',
 		// The 7473's flip-flops with the supply moved back to the corners.
 		layout: [
 			'1J', '1QN', '1Q', '1K', '2Q', '2QN', 'GND',
@@ -1717,8 +1636,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74112',
-		role: 'flip-flops',
-		description: 'Dual JK flip-flop with preset and clear',
 		layout: [
 			'1CLK', '1K', '1J', '1PRE', '1Q', '1QN', '2QN', 'GND',
 			'2Q', '2PRE', '2J', '2K', '2CLK', '2CLR', '1CLR', 'VCC'
@@ -1727,8 +1644,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74273',
-		role: 'flip-flops',
-		description: 'Octal D flip-flop with clear',
 		// One clock and one clear for all eight. CLR low clears at once. TI
 		// SN74HC273: 15 ns from CLK or CLR to an output, at 4.5 V.
 		layout: [
@@ -1753,8 +1668,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	// output, so that several of them can share one wire.
 	{
 		id: '74125',
-		role: 'bus',
-		description: 'Quad buffer, 3-state, enable low',
 		layout: ['1OE', '1A', '1Y', '2OE', '2A', '2Y', 'GND', '3Y', '3A', '3OE', '4Y', '4A', '4OE', 'VCC'],
 		blocks: [1, 2, 3, 4].flatMap((n) => [
 			{ kind: 'not' as const, inputs: [`${n}OE`], output: `${n}on` },
@@ -1763,8 +1676,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74126',
-		role: 'bus',
-		description: 'Quad buffer, 3-state, enable high',
 		// The 74125's legs with the enable the other way up.
 		layout: ['1OE', '1A', '1Y', '2OE', '2A', '2Y', 'GND', '3Y', '3A', '3OE', '4Y', '4A', '4OE', 'VCC'],
 		blocks: [1, 2, 3, 4].map((n) => ({
@@ -1776,8 +1687,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74244',
-		role: 'bus',
-		description: 'Octal buffer/line driver, 3-state',
 		// Two banks of four, interleaved so that every input sits opposite its
 		// output across the package — which makes the numbering look scrambled and
 		// the board layout easy.
@@ -1797,8 +1706,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74245',
-		role: 'bus',
-		description: 'Octal bus transceiver, 3-state',
 		// Both sides are inputs and outputs: DIR picks which way the eight lines
 		// carry, and OE high lets go of both sides at once.
 		layout: [
@@ -1818,8 +1725,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74373',
-		role: 'bus',
-		description: 'Octal transparent D latch, 3-state',
 		// Latch enable high lets the inputs straight through; low holds what was
 		// there. The latches keep working while the outputs are off the bus.
 		layout: [
@@ -1836,8 +1741,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74374',
-		role: 'bus',
-		description: 'Octal D flip-flop, 3-state',
 		// The 74373's legs with an edge in place of the latch: pin 11 is a clock,
 		// and the outputs change only on its rising edge.
 		layout: [
@@ -1860,8 +1763,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74573',
-		role: 'bus',
-		description: 'Octal transparent D latch, 3-state, inputs opposite outputs',
 		// The 74373 with every input on one side of the package and its output
 		// across from it, which is what a board wants. TI SN74HC573A: about 26 ns
 		// from D or LE to an output, 24 ns from OE, at 4.5 V.
@@ -1880,20 +1781,14 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	// TI SN7406, SDLS031A: 10 ns rising and 15 ns falling. SN7407, SDLS032H: 6 and 20 ns.
 	{
 		id: '7406',
-		role: 'gates',
-		description: 'Hex inverter buffer, open collector',
 		...openCollector(true, 12e-9)
 	},
 	{
 		id: '7407',
-		role: 'gates',
-		description: 'Hex non-inverting buffer, open collector',
 		...openCollector(false, 13e-9)
 	},
 	{
 		id: '7475',
-		role: 'flip-flops',
-		description: '4-bit D latch, two enables',
 		// Two latches to an enable, open while it is high, and the supply on 5
 		// and 12 rather than at the corners. TI SN74LS75, SDLS120: about 15 ns.
 		layout: [
@@ -1908,8 +1803,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74174',
-		role: 'flip-flops',
-		description: 'Hex D flip-flop with clear',
 		// TI SN74HC174, SCLS119E: 17 ns from CLK or CLR, at 4.5 V.
 		layout: [
 			'CLR', '1Q', '1D', '2D', '2Q', '3D', '3Q', 'GND',
@@ -1932,8 +1825,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74175',
-		role: 'flip-flops',
-		description: 'Quad D flip-flop with clear, both outputs',
 		// TI SN74HC175, SCLS299F: 16 ns from CLK or CLR, at 4.5 V.
 		layout: [
 			'CLR', '1Q', '1QN', '1D', '2D', '2QN', '2Q', 'GND',
@@ -1956,8 +1847,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74191',
-		role: 'counters',
-		description: '4-bit synchronous up/down binary counter, one clock',
 		// One clock, a pin for the direction and one to hold it. TI SN74HC191,
 		// SCLS121D: at 4.5 V, 31 ns from CLK to Q, 39 to MAX/MIN and 17 to RCO.
 		layout: [
@@ -2005,8 +1894,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74192',
-		role: 'counters',
-		description: 'Synchronous up/down decade counter, dual clock',
 		// The 74193's legs, counting to nine. TI CD74HC192: 18 ns from a clock to
 		// Q and 10 to a carry or borrow, typical at 5 V into 15 pF.
 		layout: [
@@ -2060,8 +1947,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74240',
-		role: 'bus',
-		description: 'Octal inverting buffer/line driver, 3-state',
 		// The 74244's legs, turning each bit over. TI SN74HC240, SCLS128H: 10 ns at 4.5 V.
 		layout: [
 			'1OE', '1A1', '2Y4', '1A2', '2Y3', '1A3', '2Y2', '1A4', '2Y1', 'GND',
@@ -2077,8 +1962,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74257',
-		role: 'decoders',
-		description: 'Quad 2-to-1 multiplexer, 3-state',
 		// The 74157 that lets go of its outputs while G is high. TI SN74HC257,
 		// SCLS224C: 10 ns at 4.5 V.
 		layout: [
@@ -2098,8 +1981,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74574',
-		role: 'bus',
-		description: 'Octal D flip-flop, 3-state, inputs opposite outputs',
 		// The 74374 with every input across from its output. TI SN74HC574,
 		// SCLS148H: 28 ns from CLK at 4.5 V.
 		layout: [
@@ -2115,14 +1996,12 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 		]
 	},
 	// TI CD4072B and CD4075B, SCHS056D; CD4073B and CD4082B, SCHS057C.
-	{ id: '4072', role: 'gates', description: 'Dual 4-input OR (CMOS)', ...cmosDual4('or') },
-	{ id: '4073', role: 'gates', description: 'Triple 3-input AND (CMOS)', ...cmosTriple3('and') },
-	{ id: '4075', role: 'gates', description: 'Triple 3-input OR (CMOS)', ...cmosTriple3('or') },
-	{ id: '4082', role: 'gates', description: 'Dual 4-input AND (CMOS)', ...cmosDual4('and') },
+	{ id: '4072', ...cmosDual4('or') },
+	{ id: '4073', ...cmosTriple3('and') },
+	{ id: '4075', ...cmosTriple3('or') },
+	{ id: '4082', ...cmosDual4('and') },
 	{
 		id: '4015',
-		role: 'shift-registers',
-		description: 'Dual 4-stage shift register, parallel out (CMOS)',
 		// Two of them, each with its own clock and reset. TI CD4015B, SCHS025D:
 		// 160 ns from the clock and 200 from reset, at 5 V.
 		layout: [
@@ -2140,8 +2019,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4020',
-		role: 'counters',
-		description: '14-stage ripple binary counter (CMOS)',
 		// Q2 and Q3 have no leg. TI CD4020B, SCHS030D: 180 ns to Q1, then 100 a stage.
 		layout: [
 			'Q12', 'Q13', 'Q14', 'Q6', 'Q5', 'Q7', 'Q4', 'VSS',
@@ -2151,16 +2028,12 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4024',
-		role: 'counters',
-		description: '7-stage ripple binary counter (CMOS)',
 		// TI CD4024B, SCHS030D.
 		layout: ['CLK', 'RST', 'Q7', 'Q6', 'Q5', 'Q4', 'VSS', 'NC1', 'Q3', 'NC2', 'Q2', 'Q1', 'NC3', 'VDD'],
 		blocks: ripple(7, 180e-9, 100e-9)
 	},
 	{
 		id: '4029',
-		role: 'counters',
-		description: 'Presettable up/down counter, binary or decade (CMOS)',
 		// BD high counts to fifteen and low to nine; UD high counts up. TI
 		// CD4029B, SCHS034C: 250 ns to Q and 280 to carry out, at 5 V.
 		layout: [
@@ -2171,8 +2044,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4510',
-		role: 'counters',
-		description: 'Presettable up/down decade counter (CMOS)',
 		// TI CD4510B, SCHS071B: 200 ns to Q and 240 to carry out, at 5 V.
 		layout: [
 			'PE', 'Q4', 'P4', 'P1', 'CI', 'Q1', 'CO', 'VSS',
@@ -2182,8 +2053,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4516',
-		role: 'counters',
-		description: 'Presettable up/down binary counter (CMOS)',
 		// TI CD4516B, SCHS071B.
 		layout: [
 			'PE', 'Q4', 'P4', 'P1', 'CI', 'Q1', 'CO', 'VSS',
@@ -2193,22 +2062,16 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4518',
-		role: 'counters',
-		description: 'Dual decade up counter (CMOS)',
 		layout: DUAL_COUNTER,
 		blocks: [1, 2].flatMap((n) => cmosCounterHalf(n, true))
 	},
 	{
 		id: '4520',
-		role: 'counters',
-		description: 'Dual binary up counter (CMOS)',
 		layout: DUAL_COUNTER,
 		blocks: [1, 2].flatMap((n) => cmosCounterHalf(n, false))
 	},
 	{
 		id: '4514',
-		role: 'decoders',
-		description: '4-to-16 line decoder with input latch (CMOS)',
 		// The selected output is high. The latches follow D1 to D4 while STB is
 		// high and hold as it falls; INH takes every output low. TI CD4514B,
 		// SCHS074A: 485 ns from data and 250 from INH, at 5 V.
@@ -2238,8 +2101,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4543',
-		role: 'display',
-		description: 'BCD to 7-segment latch/decoder/driver, for LCD or LED (CMOS)',
 		// The latches follow while LD is high. PH turns every segment over: low
 		// for a common cathode, high for a common anode, and the backplane's
 		// square wave for a liquid crystal. Unlike the 4511, its 6 has a top bar
@@ -2274,9 +2135,6 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 ];
 
 export const CHIPS: readonly ChipDef[] = [
-	...LOGIC_CHIPS,
-	...MEMORY_CHIPS,
-	...ANALOG_CHIPS,
-	...MCU_CHIPS,
+	...described([...LOGIC_CHIPS, ...MEMORY_CHIPS, ...ANALOG_CHIPS, ...MCU_CHIPS]),
 	...BOARDS
 ];
