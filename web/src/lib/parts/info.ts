@@ -289,6 +289,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'display', 'max7221'
 		]
 	},
+	irreceiver: {
+		description: 'A 38 kHz infrared receiver: OUT, GND, VCC. OUT goes low while it sees the remote. NEC frames.',
+		keywords: ['vs1838b', 'vs1838', 'tsop38238', 'tsop', 'hx1838', 'ky-022', 'infrared', 'ir', 'irremote', 'receiver']
+	},
+	irremote: {
+		description: 'The 21-key remote of the kits. Press its keys during a run. Every IR receiver hears it.',
+		keywords: ['remote control', 'infrared', 'ir', 'nec', 'hx1838', 'car mp3', 'irremote', 'keys']
+	},
 	stepper: {
 		description: 'A 5 V stepper motor on its ULN2003 board: IN1 to IN4, VCC, GND. 4096 half steps a turn.',
 		keywords: ['28byj-48', '28byj48', 'uln2003', 'stepper', 'step motor', 'unipolar', 'stepper library', 'accelstepper', 'motor']

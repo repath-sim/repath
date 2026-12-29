@@ -17,6 +17,11 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The infrared remote
+
+An IR receiver and the 21-key remote of the kits. Press a key during a run and
+the receiver puts out the frames a library such as IRremote decodes.
+
 ### 29 December 2026 — The stepper motor
 
 The 28BYJ-48 with its ULN2003 board, as in the kits. Run a sketch that steps it

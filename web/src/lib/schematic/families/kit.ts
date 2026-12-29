@@ -5,13 +5,15 @@
 
 import { later } from '$lib/i18n';
 import type { Painter } from '$lib/canvas';
-import { stepperModule, tm1637Module } from '$lib/breadboard/kits';
+import { remoteModule, stepperModule, tm1637Module } from '$lib/breadboard/kits';
 import { registerModule } from '$lib/breadboard/modules';
 import { DIGITS, digitSegment, ledModelAt, ledRating, SEGMENTS } from '../led';
 import { logicFamily } from '../logic';
 import type { MatrixFrame } from '../max7219';
 import type { Instance } from '../model';
 import { onScreen } from '../screen';
+import { infraredPoints } from '../hands';
+import { IR_LEGS, IR_RECEIVER, IR_RECEIVER_KIND, IR_REMOTE_KIND, REMOTE_KEYS } from '../infrared';
 import { TM1637_FACE, TM1637_KIND, TM1637_LEGS, TM1637_PULL_UP, TM1637_RAISE, tm1637Device } from '../tm1637';
 import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement } from '../led-matrix';
 import { changeover, chipUnpowered, lone, type Netlisting } from '../netlist';
@@ -168,6 +170,28 @@ function stepperFace(painter: Painter, instance: Instance, frame: MatrixFrame): 
 	});
 }
 
+/** A receiver: its output transistor follows what the remotes send. See `../infrared.ts`. */
+function irReceiver(part: Netlisting): void {
+	const { instance, name, components, warnings, schematic, connectivity, analogOf } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} It receives nothing.', { name, reason: unpowered }));
+		return;
+	}
+	const [out, gnd, vcc] = IR_LEGS.map((pin) => analogOf(instance, pin));
+	const points = infraredPoints(schematic.instances);
+	components.push(
+		{ type: 'supply_current', name, plus: vcc, minus: gnd, current: IR_RECEIVER.current },
+		{ type: 'resistor', name: `${name}:pull`, a: vcc, b: out, resistance: IR_RECEIVER.pullUp },
+		{ type: 'contact', name: `${name}:rx`, a: out, b: gnd, waveform: points.length > 1 ? { type: 'pwl', points } : { type: 'dc', value: 0 }, r_on: IR_RECEIVER.on, r_off: 1e9 }
+	);
+}
+
+registerNetlist(IR_RECEIVER_KIND, irReceiver);
+// A remote has no wires, and so nothing to add.
+registerNetlist(IR_REMOTE_KIND, () => {});
+registerModule(IR_REMOTE_KIND, remoteModule(REMOTE_KEYS.map(([, print]) => print)));
 registerNetlist(STEPPER_KIND, stepperMotor);
 registerFace(STEPPER_KIND, stepperFace);
 registerModule(STEPPER_KIND, stepperModule(STEPPER_LEGS));

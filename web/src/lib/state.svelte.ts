@@ -28,8 +28,9 @@ import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
 import { tm1637Part } from './schematic/tm1637';
 import { stepperPart } from './schematic/stepper-motor';
+import { IR_RECEIVER_KIND, IR_REMOTE_KIND } from './schematic/infrared';
 import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
-import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
+import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, infraredPoints, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
 import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading } from './meter';
@@ -3103,6 +3104,13 @@ class AppState {
 			const from = Math.max(points.findLastIndex(([t]) => t <= acquiring.time), 0);
 			const high = engineLevel(instance.kind);
 			acquiring.setWaveform(contactElement(instance.name, key), { type: 'pwl', points: points.slice(from).map(([t, v]) => [t, v * high]) });
+		}
+		if (instance.kind !== IR_REMOTE_KIND) return;
+		// Every receiver hears it: theirs are the contacts that move.
+		const points = infraredPoints(this.schematic.instances, (id) => this.workedOn(id));
+		const heard = points.slice(Math.max(points.findLastIndex(([t]) => t <= acquiring.time), 0));
+		for (const { kind, name } of this.schematic.instances) {
+			if (kind === IR_RECEIVER_KIND) acquiring.setWaveform(contactElement(name, 'rx'), { type: 'pwl', points: heard });
 		}
 	}
 

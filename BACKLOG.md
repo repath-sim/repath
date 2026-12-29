@@ -33,6 +33,7 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Two-colour LED | It burns as one part: when one die goes, the whole LED is drawn burnt. A real one keeps the colour that did not burn | The other colour does not light after the burn |
 | TM1637 display | The current is steady and not scanned digit by digit, the keys are not read, and the least times of CLK and DIO are not checked. No maker's drawing was found for the board | A program that drives the two wires faster than the chip takes still works here |
 | Stepper motor | The rotor follows the coils at once, so no step rate is too fast for it and no load holds it back. The gearbox is taken as 64 to 1, as the sheet says; the real one is 63.68 to 1. The coils have resistance and no inductance. Clockwise is as the maker's table gives it, which some tutorials state the other way round. No maker's drawing was found for where things are on the board | A sketch that steps too fast, or a motor that would stall, still turns here |
+| Infrared remote | Every receiver hears every remote: light, distance, aim and interference are not modelled, nor the receiver's delay. The remote sends NEC only, one address, and its codes are those of the "car MP3" remote. A key held for more than 10 s stops repeating | A sketch that depends on a weak or noisy signal works here |
 | 1088AS matrix | On its header, the columns and the rows R1 to R3 are where the data sheet has them (waveshare.com/w/upload/5/59/MATRIX.pdf, page 2). R4 to R8 (pins 12, 1, 7, 2 and 5) are from memory of the pinout in common use. No maker's drawing was found for the board | A real module may carry R4 to R8 on other pins |
 | Part drawings | The sensor boards have the size SunFounder gives and their parts placed by its pictures. The soil fork (60 by 20 mm) and the rain plate (54 by 40 mm) are the sizes shops list, and the can of the SW-420 is measured off a picture. The TCRT5000 is drawn on top, though it looks down from under the real board, and the underside of the gas board is not drawn. The distance between the legs of a capacitor 20 mm across or more is from memory | These drawings are not a mechanical reference |
 | MQ-2, water and touch | The MQ-2 does not warm up: it reads at once. Gas is a setting and not a concentration. The water board's S goes in a straight line with the level. The TTP223 answers at once, where a real one takes 60 to 220 ms | A sketch that waits for these still works; one that does not is not caught |
@@ -403,9 +404,6 @@ because each step is what makes the next one worth having:
       the multiplexers are still read off the supply once; the regulator has no thermal shutdown.
 - [x] Schmitt-trigger inputs (7414, 74132, 40106, 4093), as inputs read against
       two thresholds by the bridge rather than hysteresis in the gate.
-- [ ] The rest of an Arduino kit: the infrared receiver and remote. Their bodies are
-      drawn, flat and in 3D, at the size of their data sheets. *What is left:* the parts
-      themselves, which give each body its pins and its state.
 - [ ] The names of the pins of the other modules are too small to read in the
       flat view until it is zoomed in. The sensors have theirs larger
       (`largeNames` in `modules.ts`): give it to the others where there is room.

@@ -137,6 +137,14 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	],
 	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, sensor]) => [kind, comparatorFlow(sensor)])),
 	...PAD_FLOWS,
+	irreceiver: [
+		['VCC', -1],
+		['GND', 1],
+		['VCC', -1, ':pull'],
+		['OUT', 1, ':pull'],
+		['OUT', -1, ':rx'],
+		['GND', 1, ':rx']
+	],
 	// All it takes from VCC, then what each channel returns to GND and takes at its input.
 	stepper: [
 		['VCC', -1],

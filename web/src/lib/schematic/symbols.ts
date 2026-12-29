@@ -108,6 +108,7 @@ import { comparatorSensor, type ComparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
 import { TM1637_BOARD, TM1637_FACE, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, tm1637LegX } from './tm1637';
+import { IR_RECEIVER_BODY, IR_RECEIVER_KIND, IR_REMOTE_KIND, REMOTE_KEY_RADIUS, REMOTE_KEYS, remoteKeyAt } from './infrared';
 import { STEPPER_BOARD, STEPPER_KIND, STEPPER_LEG_X, STEPPER_LEGS, STEPPER_SHAFT, stepperLegY } from './stepper-motor';
 import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
@@ -623,6 +624,21 @@ const STATIC: Record<string, SymbolGeometry> = {
 		labels: [
 			...STEPPER_LEGS.map((leg, i) => ({ x: STEPPER_BOARD.x + 3, y: stepperLegY(i) + 0.5, text: leg, size: 6.5, anchor: 'start' as const, fine: true })),
 			{ x: STEPPER_SHAFT.x, y: STEPPER_BOARD.y + 12, text: '28BYJ-48', size: 7, anchor: 'middle' as const, fine: true }
+		]
+	},
+
+	// A receiver from the front: its lens, and its three legs at the side.
+	[IR_RECEIVER_KIND]: {
+		shapes: [
+			rectShape(IR_RECEIVER_BODY),
+			{ kind: 'circle', cx: -7, cy: 0, r: 9 },
+			...[-20, 0, 20].map((y) => path(`M20 ${y} H30`))
+		],
+		labels: [
+			{ x: 18, y: -19.5, text: 'VCC', size: 6.5, anchor: 'end', fine: true },
+			{ x: 18, y: 0.5, text: 'OUT', size: 6.5, anchor: 'end', fine: true },
+			{ x: 18, y: 20.5, text: 'GND', size: 6.5, anchor: 'end', fine: true },
+			{ x: -7, y: 20.5, text: 'IR', size: 7, anchor: 'middle', fine: true }
 		]
 	},
 
@@ -1528,6 +1544,12 @@ function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeomet
 			const { x, y } = keyMiddle(key);
 			shapes.push(rectShape({ x: x - KEY_SIDE / 2, y: y - KEY_SIDE / 2, w: KEY_SIDE, h: KEY_SIDE }));
 			labels.push({ x, y: y + 0.5, text: key, size: 13, anchor: 'middle', fine: true });
+		}
+	} else if (kind === IR_REMOTE_KIND) {
+		for (const [i, [, print]] of REMOTE_KEYS.entries()) {
+			const { x, y } = remoteKeyAt(i);
+			shapes.push(ring(x, y, REMOTE_KEY_RADIUS));
+			labels.push({ x, y: y + 0.5, text: print, size: print.length > 3 ? 4.5 : print.length > 1 ? 6 : 9, anchor: 'middle', fine: true });
 		}
 	} else if (kind === JOYSTICK_KIND) {
 		shapes.push(ring(STICK.x, STICK.y, STICK.well));

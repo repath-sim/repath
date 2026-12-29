@@ -85,6 +85,7 @@ import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_
 import { RELAY_MODULE_KIND } from './relay-module';
 import { LEDMATRIX_KIND, LEDMATRIX_RATED } from './led-matrix';
 import { TM1637_BOARD, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, tm1637LegX } from './tm1637';
+import { IR_RECEIVER_BODY, IR_RECEIVER_KIND, IR_REMOTE_KIND, REMOTE_BODY } from './infrared';
 import { STEPPER_BOARD, STEPPER_KIND, STEPPER_LEG_X, STEPPER_LEGS, stepperLegY } from './stepper-motor';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { ELECTROLYTIC_KIND } from './electrolytic';
@@ -3291,6 +3292,35 @@ export const CATALOG: ComponentDef[] = [
 			digitalOut('DOUT', MATRIX_OUT_X, 0)
 		],
 		params: []
+	},
+	{
+		/** A 38 kHz receiver of a remote's frames (`infrared.ts`). */
+		kind: IR_RECEIVER_KIND,
+		box: { x: IR_RECEIVER_BODY.x, y: IR_RECEIVER_BODY.y, w: IR_RECEIVER_BODY.w + 10, h: IR_RECEIVER_BODY.h },
+		body: IR_RECEIVER_BODY,
+		label: 'IR receiver (38 kHz)',
+		group: 'modules',
+		prefix: 'IR',
+		pins: [analog('VCC', 30, -20), analog('OUT', 30, 0), analog('GND', 30, 20)],
+		params: []
+	},
+	{
+		/** The remote of the kits, which every receiver hears. See `hands.ts`. */
+		...handDef(IR_REMOTE_KIND),
+		box: REMOTE_BODY,
+		label: 'IR remote (21 keys)',
+		prefix: 'RC',
+		params: [
+			{
+				key: 'typed',
+				label: 'Keys pressed in a run',
+				unit: '',
+				default: '',
+				description: 'Names with spaces between: 1 2 VOL+ PLAY. Empty: only by hand.'
+			},
+			{ key: 'at', label: 'First key at', unit: 's', default: 0.1, min: 0, advanced: true },
+			{ key: 'hold', label: 'Held for', unit: 's', default: 0.1, min: 1e-3, advanced: true, description: 'And as long between two keys.' }
+		]
 	},
 	{
 		/** A 28BYJ-48 on its ULN2003 board (`stepper-motor.ts`). */

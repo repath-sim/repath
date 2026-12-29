@@ -16,6 +16,7 @@ import { ELECTROLYTIC_KIND } from './electrolytic';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { TM1637_KIND } from './tm1637';
 import { STEPPER_KIND } from './stepper-motor';
+import { IR_RECEIVER_KIND } from './infrared';
 import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from './instruments';
 import {
 	SINGLE_CONTACTS,
@@ -1215,6 +1216,7 @@ const NO_DC_PATH = new Set([
 	TOUCH_KIND,
 	TM1637_KIND,
 	STEPPER_KIND,
+	IR_RECEIVER_KIND,
 	'varcap',
 	'crystal',
 	'isource',
@@ -1349,7 +1351,7 @@ export function floatingLogicInputs(
 		}
 		// So does a powered sensor board each of its outputs, one way too.
 		const sensed = comparatorSensor(instance.kind);
-		const outputs = sensed ? [sensed.output, 'AO'] : instance.kind === WATER_KIND ? ['S'] : instance.kind === TOUCH_KIND ? ['IO'] : [];
+		const outputs = sensed ? [sensed.output, 'AO'] : instance.kind === WATER_KIND ? ['S'] : instance.kind === TOUCH_KIND ? ['IO'] : instance.kind === IR_RECEIVER_KIND ? ['OUT'] : [];
 		for (const pin of outputs) {
 			const [from, to] = [netOf(instance, 'VCC'), netOf(instance, pin)];
 			if (from !== undefined && to !== undefined) edges.set(from, [...(edges.get(from) ?? []), { to }]);

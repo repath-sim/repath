@@ -89,6 +89,7 @@ import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND } from './led-matrix';
 import { TM1637_KIND } from './tm1637';
 import { STEPPER_KIND } from './stepper-motor';
+import { IR_RECEIVER_KIND } from './infrared';
 import type { Readout } from './readout';
 import { CODE } from './board-loader';
 import {
@@ -668,6 +669,7 @@ const NO_DC_PATH = new Set([
 	TOUCH_KIND,
 	TM1637_KIND,
 	STEPPER_KIND,
+	IR_RECEIVER_KIND,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
