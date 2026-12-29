@@ -345,6 +345,8 @@ export interface Burnout {
 	 * `b`, `3g`, `7`. Absent for a part that is one LED, or a fuse.
 	 */
 	segment?: string;
+	/** The die that went, of a part with two of different colours. */
+	colour?: string;
 	/** An LED burns out; a fuse blows, and was meant to; an electrolytic opens at its top. */
 	kind: 'led' | 'fuse' | 'capacitor';
 	/** What ruined a capacitor: it was the wrong way round, or over its rating. */
@@ -423,6 +425,7 @@ export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[]
 		if (instance.kind === 'bicolour') {
 			if (out.some((other) => other.instanceId === instance.id)) continue;
 			burnout.name = instance.name;
+			burnout.colour = failure.name.endsWith(':green') ? 'green' : 'red';
 		}
 		// The LED inside a chip goes by the chip's name, not by the name of its device.
 		if (coupled(instance.kind)) burnout.name = instance.name;

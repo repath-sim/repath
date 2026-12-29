@@ -2932,13 +2932,14 @@ class AppState {
 		if (typeof plugged === 'string') return plugged;
 		this.trace.record({ op: 'param', part: instance.name, key, value });
 		this.checkpoint();
+		const was = instance.params[key];
 		instance.params[key] = value;
 		if (plugged) this.breadboard = plugged;
 		// Choosing a preset fills the fields in rather than replacing what they
 		// mean. They stay editable afterwards: the preset is where a part starts,
 		// not what it is allowed to be.
 		if (key === partChoice(instance.kind)?.key) {
-			for (const [k, v] of Object.entries(presetOf(instance.kind, instance.params))) instance.params[k] = v;
+			for (const [k, v] of Object.entries(presetOf(instance.kind, instance.params, was))) instance.params[k] = v;
 		}
 		return null;
 	}
