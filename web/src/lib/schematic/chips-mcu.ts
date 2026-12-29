@@ -82,7 +82,7 @@ const FACTS: Readonly<Record<string, McuFacts>> = {
 		active: 10e-3
 	},
 	// Its internal oscillator, and no USART: a sketch's Serial there is software.
-	attiny85: { flash: 8 * 1024, clock: 8e6, names: {}, compiles: false, serial: [], sda: 'PB0', scl: 'PB2', active: 5e-3 }
+	attiny85: { flash: 8 * 1024, clock: 8e6, names: {}, compiles: true, serial: [], sda: 'PB0', scl: 'PB2', active: 5e-3 }
 };
 
 const programmed = (chip: ChipDef | undefined) => chip?.blocks.find(({ kind }) => kind === 'mcu');
@@ -206,7 +206,7 @@ export const MCU_CHIPS: readonly ChipDef[] = [
 	{
 		id: 'ATtiny85',
 		role: 'microcontrollers',
-		description: '8-pin microcontroller; runs a .hex',
+		description: '8-pin microcontroller; runs a sketch compiled in the inspector, or a .hex',
 		aliases: ['attiny', 'tiny85', 'avr', 'mcu', 'microcontroller', 'micro', 'digispark'],
 		layout: ['RESET', 'PB3', 'PB4', 'GND', 'PB0', 'PB1', 'PB2', 'VCC'],
 		blocks: [
@@ -217,13 +217,14 @@ export const MCU_CHIPS: readonly ChipDef[] = [
 				reset: 'RESET',
 				// ADC1 to ADC3; ADC0 is on RESET. AREF shares PB0, and the
 				// converter's supply is the chip's own.
-				converter: { inputs: ['PB2', 'PB4', 'PB3'], aref: 'PB0', avcc: 'VCC', agnd: 'GND' }
+				converter: { inputs: ['PB2', 'PB4', 'PB3'], aref: 'PB0', avcc: 'VCC', agnd: 'GND' },
+				target: { name: 'ATtiny85', mcu: 'attiny85', board: 'AVR_ATTINYX5', variant: 'tinyx5' }
 			}
 		],
 		pullUps: { RESET: RESET_PULL_UP_OHMS },
 		optional: [...TINY_PORTS, 'RESET'],
 		boardNames: { RESET: 'PB5' },
 		caveat:
-			"Runs the .hex another tool builds, for example the Arduino IDE with ATTinyCore; the inspector does not compile for it. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C reaches only the LCD and OLED modules wired to PB0 (SDA) and PB2 (SCL). There is no serial monitor: the chip has no USART. The clock is set in the inspector: the fuses and CLKPR are not simulated, and RESET is not a pin."
+			"Runs a sketch compiled in the inspector with the Arduino core, or a .hex. A sketch numbers PB0 to PB4 as 0 to 4: analogRead takes A1 to A3, analogWrite gives PWM on 0 and 1, and there is no Serial, Wire or SPI, and tone() makes no sound. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C reaches only the LCD and OLED modules wired to PB0 (SDA) and PB2 (SCL). There is no serial monitor: the chip has no USART. The clock is set in the inspector: the fuses and CLKPR are not simulated, and RESET is not a pin."
 	}
 ];

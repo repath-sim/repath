@@ -27,7 +27,8 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { loadEnv } from 'vite';
-import { prebuild } from './prebuild-avr.mjs';
+import { attinyInstall, WrongArchive } from './attiny.mjs';
+import { prebuild, tarOf } from './prebuild-avr.mjs';
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -58,9 +59,6 @@ const root = join(web, 'static', 'avr');
  * so a build and a test run at once do not take each other's files away.
  */
 const out = join(root, `.staging-${process.pid}`);
-
-/** An archive that is not the pinned one: never something to go on without. */
-class WrongArchive extends Error {}
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
@@ -255,16 +253,17 @@ function withPublishLock(fn) {
 }
 
 async function main() {
-	let archive;
+	let archive, attiny;
 	try {
 		archive = await loadArchive();
+		attiny = await attinyInstall(cacheDir, download);
 	} catch (error) {
 		if (!dev || error instanceof WrongArchive) throw error;
 		// Offline, say: the dev server can start without the compiler, and keeps one staged before.
 		const next = existsSync(join(root, 'manifest.json'))
 			? 'Using the compiler already in static/avr.'
 			: 'Compile will not work until this succeeds.';
-		console.warn(`Could not get ${ARCHIVE_NAME}: ${error.message}\n${next}`);
+		console.warn(`Could not get the compiler: ${error.message}\n${next}`);
 		return;
 	}
 	rmSync(out, { recursive: true, force: true });
@@ -294,6 +293,11 @@ async function main() {
 			}
 		}
 	}
+
+	// The ATtiny85's own files, fetched only to compile for it: see attiny.mjs.
+	writeFileSync(join(out, 'install-attiny85.tar'), attiny);
+	const pins = 'variants/tinyx5/pins_arduino.h';
+	writeFileSync(join(out, 'arduino-attiny85.tar'), tarOf([[pins, readFileSync(join(web, 'arduino', 'attiny85', ...pins.split('/')))]]));
 
 	// The pins_arduino.h of each board whose variant the release leaves out, under variants/<name>/.
 	const variants = readdirSync(join(web, 'arduino', 'variants'))
