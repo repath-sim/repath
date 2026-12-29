@@ -30,6 +30,7 @@ void loop() {
 	import { Bug } from '@lucide/svelte';
 	import { onMount, tick } from 'svelte';
 	import { compilerLoaded, compilerSupported, compileSketch, prepareCompiler, TOOLCHAIN_RELEASE_URL } from '$lib/arduino/compile';
+	import { mcuDebug } from '$lib/components/views.svelte';
 	import { say, t } from '$lib/i18n';
 	import { Button, TextArea } from '$lib/ui';
 	import { mcuBlock } from '$lib/schematic/chip-kinds';
@@ -194,7 +195,7 @@ void loop() {
 		if (app.debugger && !loadedDebugger) void loadDebugger();
 	});
 	async function loadDebugger() {
-		loadedDebugger = await import('./McuDebug.svelte');
+		loadedDebugger = await mcuDebug();
 		return loadedDebugger;
 	}
 	async function debug() {

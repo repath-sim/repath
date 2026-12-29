@@ -1,5 +1,7 @@
 <script lang="ts">
+	import Deferred from '$lib/components/Deferred.svelte';
 	import NotLoaded from '$lib/components/NotLoaded.svelte';
+	import { cursorPanel, decoderPanel, mathPanel, xyPlot } from '$lib/components/views.svelte';
 	import { t, tc, tn } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { measureBurst, measureLogic } from '$lib/measure';
@@ -1644,28 +1646,26 @@
 	{/if}
 	{#if app.xy && !bare}
 		<!-- Fetched when it is turned on, as the cursors' and the math channels' panels are. -->
-		{#await import('./scope/XyPlot.svelte') then { default: XyPlot }}
-			<XyPlot
-				time={app.result?.time ?? null}
-				x={xyTraces?.x ?? null}
-				y={xyTraces?.y ?? null}
-				from={span.from}
-				to={span.to}
-				now={beamAt}
-				mark={cursor?.time ?? null}
-				sources={traces.map((t) => ({ value: t.key, label: t.label }))}
-			/>
-		{:catch}
-			<p class="problem" role="alert">{t('Cannot load this view. Reload the page.')}</p>
-		{/await}
+		<Deferred view={xyPlot} class="problem" said={t('Cannot load this view. Reload the page.')}>
+			{#snippet children(XyPlot)}
+				<XyPlot
+					time={app.result?.time ?? null}
+					x={xyTraces?.x ?? null}
+					y={xyTraces?.y ?? null}
+					from={span.from}
+					to={span.to}
+					now={beamAt}
+					mark={cursor?.time ?? null}
+					sources={traces.map((t) => ({ value: t.key, label: t.label }))}
+				/>
+			{/snippet}
+		</Deferred>
 	{/if}
 	{#if app.decoder && !bare}
 		<!-- Fetched when it is opened: nothing of the analyzer is in the first download. -->
-		{#await import('./scope/DecoderPanel.svelte') then { default: DecoderPanel }}
-			<DecoderPanel bind:layer={decodeLayer} onjump={goTo} />
-		{:catch}
-			<p class="problem" role="alert">{t('Cannot load the decoder. Reload the page.')}</p>
-		{/await}
+		<Deferred view={decoderPanel} class="problem" said={t('Cannot load the decoder. Reload the page.')}>
+			{#snippet children(DecoderPanel)}<DecoderPanel bind:layer={decodeLayer} onjump={goTo} />{/snippet}
+		</Deferred>
 	{/if}
 	</div>
 	{/if}
@@ -1753,19 +1753,23 @@
 		{#snippet measures()}
 		{#if app.analysis === 'transient'}
 			{#if app.math.length > 0}
-				{#await import('./scope/MathPanel.svelte') then { default: MathPanel }}
-					<MathPanel traces={traces.map((t) => ({ key: t.key, label: t.label, unit: t.unit, colour: t.colour }))} />
-				{/await}
+				<Deferred view={mathPanel} said={t('Cannot load this view. Reload the page.')}>
+					{#snippet children(MathPanel)}
+						<MathPanel traces={traces.map((t) => ({ key: t.key, label: t.label, unit: t.unit, colour: t.colour }))} />
+					{/snippet}
+				</Deferred>
 			{/if}
 			{#if cursors && cursorReading}
-				{#await import('./scope/CursorPanel.svelte') then { default: CursorPanel }}
-					<CursorPanel
-						reading={cursorReading}
-						sources={sourceItems}
-						source={cursorSource}
-						onsource={(index) => cursors && (cursors.source = index)}
-					/>
-				{/await}
+				<Deferred view={cursorPanel} said={t('Cannot load this view. Reload the page.')}>
+					{#snippet children(CursorPanel)}
+						<CursorPanel
+							reading={cursorReading!}
+							sources={sourceItems}
+							source={cursorSource}
+							onsource={(index) => cursors && (cursors.source = index)}
+						/>
+					{/snippet}
+				</Deferred>
 			{/if}
 			<TriggerPanel
 				sources={sourceItems}
