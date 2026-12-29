@@ -92,6 +92,13 @@ function insideOf(chip: ChipDef): Inside {
 				link(block.base, block.collector);
 				link(block.base, block.emitter);
 				break;
+			case 'coupler':
+				for (const input of [block.anode, block.cathode]) {
+					takes.add(input);
+					link(input, block.collector);
+					link(input, block.emitter);
+				}
+				break;
 			case 'resistor':
 				link(block.a, block.b);
 				link(block.b, block.a);

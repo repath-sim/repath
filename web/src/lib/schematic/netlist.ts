@@ -757,6 +757,9 @@ export const onlyPoint = (name: string, net: string) =>
 
 const NONE_HEARD: ReadonlySet<string> = new Set();
 
+/** The gain of the phototransistor in an optocoupler. */
+const COUPLER_BETA = 200;
+
 /**
  * The two contacts of a relay, moved by the voltage across `coil`, which is the
  * coil's current. The one that rests closed reads it negated.
@@ -1369,6 +1372,27 @@ function compileFresh(
 						}
 					});
 					break;
+				case 'coupler': {
+					// The LED's current, read by a source of 0 V in its cathode, drives the base.
+					const inside = `${instance.id}_an_${part}`;
+					const collector = node(block.collector);
+					const base = node(block.base);
+					components.push(
+						{ type: 'diode', name: part, anode: node(block.anode), cathode: inside, model: ledModelAt(block.vf, block.rated) },
+						{ type: 'voltage_source', name: `${part}:sense`, plus: inside, minus: node(block.cathode), waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
+						{ type: 'cccs', name: `${part}:light`, plus: collector, minus: base, control: `${part}:sense`, gain: block.ratio / COUPLER_BETA },
+						{
+							type: 'bjt',
+							name: `${part}:q`,
+							collector,
+							base,
+							emitter: node(block.emitter),
+							// The capacitances and transit time give a PC817's 4 µs rise into 100 Ω.
+							model: { polarity: 'npn', is: 6.73e-15, bf: COUPLER_BETA, br: 4, vaf: 100, cje: 2e-11, cjc: 2e-11, tf: 7e-9, temp: 300.15 }
+						}
+					);
+					break;
+				}
 				case 'opamp': {
 					const swing = block.spec.swing;
 					const [bottom, top] = Array.isArray(swing)

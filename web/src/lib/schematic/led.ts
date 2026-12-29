@@ -26,7 +26,7 @@
 
 import type { TransientRun } from '$lib/engine';
 import { ELECTROLYTIC_KIND } from './electrolytic';
-import type { Instance, Schematic } from './model';
+import { chipOf, type Instance, type Schematic } from './model';
 
 export interface LedColour {
 	value: string;
@@ -378,10 +378,13 @@ const PACKAGES: Readonly<Record<string, { first: string; describe: (key: string)
  * reported against nothing: results outlive edits, so a run can be describing a
  * component that has since been deleted or renamed.
  */
+/** A chip with an LED inside that lights a transistor: it burns as an LED does. */
+const coupled = (kind: string): boolean => !!chipOf(kind)?.analog?.some((block) => block.kind === 'coupler');
+
 export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[] {
 	const byName = new Map(
 		schematic.instances
-			.filter((i) => i.kind === 'led' || i.kind === 'fuse' || i.kind === ELECTROLYTIC_KIND || i.kind in PACKAGES)
+			.filter((i) => i.kind === 'led' || i.kind === 'fuse' || i.kind === ELECTROLYTIC_KIND || i.kind in PACKAGES || coupled(i.kind))
 			.map((i) => [i.name, i] as const)
 	);
 

@@ -578,5 +578,35 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 			{ kind: 'npn', collector: `${n}C`, base: `${n}mid`, emitter: 'GND' },
 			{ kind: 'diode', anode: `${n}C`, cathode: 'COM' }
 		])
+	},
+	{
+		id: 'PC817',
+		role: 'analog',
+		description: 'Optocoupler: an LED and a phototransistor with no connection between them',
+		aliases: ['optocoupler', 'opto-isolator', 'pc817c', 'ltv817', 'el817'],
+		layout: ['A', 'K', 'E', 'C'],
+		blocks: [],
+		analog: [
+			{ kind: 'coupler', anode: 'A', cathode: 'K', collector: 'C', base: 'base', emitter: 'E', ratio: 1, vf: 1.2, rated: 50e-3 },
+			// Its isolation resistance, which also holds a side left floating.
+			{ kind: 'resistor', a: 'K', b: 'E', ohms: 5e10 }
+		],
+		caveat: 'The current transfer ratio is 100 % at all currents. Real parts give 50 % to 600 %.'
+	},
+	{
+		id: '4N35',
+		role: 'analog',
+		description: 'Optocoupler with the base of its phototransistor on a pin',
+		aliases: ['optocoupler', 'opto-isolator', '4n25', '4n28', '4n36', '4n37'],
+		// Pin 3 is not connected inside, and pin 6 is mostly left open.
+		layout: ['A', 'K', 'NC', 'E', 'C', 'B'],
+		optional: ['B'],
+		blocks: [],
+		analog: [
+			// 1.2 V at 10 mA on its sheet.
+			{ kind: 'coupler', anode: 'A', cathode: 'K', collector: 'C', base: 'B', emitter: 'E', ratio: 1, vf: 1.25, rated: 60e-3 },
+			{ kind: 'resistor', a: 'K', b: 'E', ohms: 5e10 }
+		],
+		caveat: 'The current transfer ratio is 100 %, the least a 4N35 gives, at all currents.'
 	}
 ];
