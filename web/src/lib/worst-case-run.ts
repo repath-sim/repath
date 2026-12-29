@@ -1,7 +1,7 @@
 /** One result of a circuit, read from a run of its netlist: what a worst case is searched on. */
 
 import { sumTerms, type Term } from './current';
-import { runFrequencySweep, runNoise, runTransient, type AcTap } from './engine';
+import { runFrequencySweep, runInSlices, runNoise, type AcTap } from './engine';
 import { cornersOf, measure } from './measure';
 import { withoutInitialConditions } from './schematic/netlist';
 import type { Instance } from './schematic/model';
@@ -46,8 +46,26 @@ export function stepFor(parts: readonly Instance[], stop: number): number {
 
 const POINTS_PER_DECADE = 100;
 
-/** The result in a run of `netlist`, or null where that run has no such figure. */
-export async function readResult(netlist: unknown, setting: Setting): Promise<number | null> {
+/** The pieces of a series, end to end. */
+function joined(pieces: readonly Float64Array[]): Float64Array {
+	const out = new Float64Array(pieces.reduce((length, piece) => length + piece.length, 0));
+	let at = 0;
+	for (const piece of pieces) {
+		out.set(piece, at);
+		at += piece.length;
+	}
+	return out;
+}
+
+/**
+ * The result in a run of `netlist`, or null where that run has no such figure.
+ * A run in time that `halted` cuts short has none.
+ */
+export async function readResult(
+	netlist: unknown,
+	setting: Setting,
+	halted: () => boolean = () => false
+): Promise<number | null> {
 	const { kind, signal, band } = setting;
 	if (kind === 'noise') {
 		const run = await runNoise(withoutInitialConditions(netlist), band[0], band[1], signal.analog!, setting.input);
@@ -69,11 +87,24 @@ export async function readResult(netlist: unknown, setting: Setting): Promise<nu
 		if (kind === 'upper_cutoff') return corners.find((f) => f > peak) ?? null;
 		return corners.findLast((f) => f < peak) ?? null;
 	}
-	const run = await runTransient(netlist, setting.stop, setting.step);
-	const samples = signal.terms
-		? sumTerms(signal.terms, run.elementNames, run.currents, run.time.length)
-		: run.signals.get(`v(${signal.analog})`);
-	const read = samples && measure(run.time, samples);
+	const times: Float64Array[] = [];
+	const values: Float64Array[] = [];
+	const ran = await runInSlices(
+		netlist,
+		setting.stop,
+		setting.step,
+		[],
+		(chunk, run) => {
+			const samples = signal.terms
+				? sumTerms(signal.terms, run.elementNames, chunk.currents, chunk.time.length)
+				: chunk.signalsByIndex[run.unknownNames.indexOf(`v(${signal.analog})`)];
+			if (!samples) return;
+			times.push(chunk.time);
+			values.push(samples);
+		},
+		halted
+	);
+	const read = ran ? measure(joined(times), joined(values)) : null;
 	if (!read) return null;
 	const of = { average: read.mean, peak_to_peak: read.peakToPeak, max: read.max, min: read.min, rms: read.rms, frequency: read.frequency };
 	return of[kind];
