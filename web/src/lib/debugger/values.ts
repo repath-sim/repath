@@ -26,6 +26,9 @@ export interface Variable {
 	/** What it is to an expression, for one that is a number. */
 	number?: number;
 	float?: boolean;
+	signed?: boolean;
+	/** It is at that address all through the run: a global or a `static`. */
+	fixed?: boolean;
 	/** The bytes of text, whose characters are no `parts`. */
 	chars?: number[];
 	/** Where in RAM it is kept, for one that is there. */
@@ -174,7 +177,9 @@ export class Values {
 			place = this.place(location.expression, size, snapshot, activation, die);
 		}
 		if (typeof place === 'string') return none(place);
-		return this.read(name, type, place, snapshot, frames, { ...about, framed: !isStatic(die) });
+		const read = this.read(name, type, place, snapshot, frames, { ...about, framed: !isStatic(die) });
+		if (isStatic(die)) settle(read);
+		return read;
 	}
 
 	/**
@@ -609,12 +614,19 @@ function scalar(program: Program, type: Die, bytes: number[], snapshot: Snapshot
 }
 
 /** A value that `scalar` has words for, as a number. */
-function numeric(type: Die, bytes: number[]): { number: number; float: boolean } {
+function numeric(type: Die, bytes: number[]): { number: number; float: boolean; signed?: boolean } {
 	const encoding = type.tag === TAG.base || type.tag === TAG.enumeration ? (numberOf(type, AT.encoding) ?? 0) : 7;
 	if (encoding === 4) return { number: new DataView(new Uint8Array(bytes).buffer).getFloat32(0, true), float: true };
 	const whole = bytes.reduceRight((value, byte) => value * 256n + BigInt(byte), 0n);
-	const value = [5, 6].includes(encoding) ? BigInt.asIntN(bytes.length * 8, whole) : whole;
-	return { number: Number(value), float: false };
+	const signed = [5, 6].includes(encoding);
+	const value = signed ? BigInt.asIntN(bytes.length * 8, whole) : whole;
+	return { number: Number(value), float: false, signed };
+}
+
+/** Marks a variable and its parts as staying where they are. */
+function settle(variable: Variable): void {
+	if (variable.address !== undefined) variable.fixed = true;
+	variable.parts.forEach(settle);
 }
 
 /** The shortest number that is this one among those of 32 bits: 0.1, not 0.10000000149. */

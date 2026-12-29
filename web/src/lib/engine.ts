@@ -566,6 +566,14 @@ export class LiveRun {
 		if (!this.freed) this.simulation.setBreakpoints(name, words);
 	}
 
+	/**
+	 * Have a chip stop at a breakpoint only where a comparison holds: eight numbers to
+	 * each, the word address and what `simple` in the debugger's watches makes.
+	 */
+	setChecks(name: string, checks: Float64Array): void {
+		if (!this.freed) this.simulation.setChecks(name, checks);
+	}
+
 	/** Stop the run after a chip changes one of these: a data address and a mask, in pairs. */
 	setWatches(name: string, watches: Uint32Array): void {
 		if (!this.freed) this.simulation.setWatches(name, watches);

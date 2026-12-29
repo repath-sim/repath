@@ -211,16 +211,31 @@ pointers, arrays and structures a level at a time.
 
 ## Conditions and counts
 
-A breakpoint can have a condition and a hit number. The engine knows neither: it
-stops as at any breakpoint, and the page asks the debugger whether to stay. One
-that is not to stay is gone through by the same path as "continue", inside the
-frame, so the results are those of a run with no stop, and a frame that runs out
-of time between two of them leaves the rest of its slices for the next. A step
-that was under way ended with that stop, and is sent again.
+A breakpoint can have a condition and a hit number. The engine stops as at any
+breakpoint, and the page asks the debugger whether to stay. One that is not to
+stay is gone through by the same path as "continue", inside the frame, so the
+results are those of a run with no stop, and a frame that runs out of time
+between two of them leaves the rest of its slices for the next. A step that was
+under way ended with that stop, and is sent again.
 
-The cost is that of a stop each time the line runs: a condition on a line that
-runs thousands of times a second makes the run slower than real time while it is
-set. A line with no condition set costs nothing more than before.
+That costs a stop each time the line runs, which hands the whole chip to the
+page: some 600 times slower for a line in a bare `loop()`. So a simple condition
+is given to the engine the first time the page finds it false, as a comparison of
+two sides, and the engine stops only where it holds (`Check` in `avr/debug.rs`).
+Simple is one comparison, or one thing true or false, of numbers, pins, port
+registers and variables that stay at one address: a global or a `static`, their
+members and elements by a constant index. The first stop is where the names are
+resolved, from the frame that is there, and it is why the page need not know the
+address of a line ahead of time.
+
+Everything else, and every hit number, stays with the page: a sum, `&&`, a local,
+a timer's registers (the program reads those with side effects), and a line with
+two breakpoint lines at one address. A check on a pin makes a run ahead of the
+circuit depend on that pin, as a read by the program does. A step ends where it
+ends whether or not a check there holds. Setting breakpoints drops the checks,
+and so does a change of a condition.
+
+A line with no condition set costs nothing more than before.
 
 A condition that cannot be worked out stops the run and says why: it is never
 taken to be false.

@@ -13,6 +13,7 @@
 //!   before an instruction boundary is seen at that boundary, so an interrupt
 //!   whose flag rises there is taken before the next instruction.
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use super::adc::{self, Adc, AnalogLevels};
@@ -1907,7 +1908,24 @@ impl<C: Chip> Machine<C> {
                 return false;
             }
         }
-        changed || traps.hit(self.pc, self.sp, || self.interrupted_at.is_some())
+        if changed {
+            return true;
+        }
+        let pin_looked = Cell::new(false);
+        let hit = traps.hit(
+            self.pc,
+            self.sp,
+            || self.interrupted_at.is_some(),
+            |at| {
+                pin_looked.set(pin_looked.get() || matches!(Self::port_register(at), Some((_, 0))));
+                self.peek(at)
+            },
+        );
+        // A check that looks at a pin makes the run depend on it, as a read does.
+        if pin_looked.get() {
+            self.last_input_read = Some(self.cycle);
+        }
+        hit
     }
 
     /// Look at the watched bytes, ahead of an instruction. True if one is not

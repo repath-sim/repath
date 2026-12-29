@@ -332,8 +332,6 @@ export interface FlowContext {
 	instanceFlow: Map<string, { from: string; to: string }>;
 	/** The paths the dots travel. */
 	runs: Run[];
-	/** Elements whose samples are each the mean of the step that ends at it. */
-	stepMeans: ReadonlySet<number>;
 	/**
 	 * What the colour ramp is stretched over. Grows to fit what has been seen and
 	 * never shrinks, so a wire does not change colour because something else left
@@ -412,22 +410,13 @@ export function prepareFlow(
 	 * Per placed subcircuit, which reported series arrives at each of its
 	 * terminals. Empty for a drawing with none, which is most of them.
 	 */
-	portFlow: ReadonlyMap<string, PortInjection[]> = new Map(),
-	/** As compiled, what the engine was given. */
-	netlist: unknown = null
+	portFlow: ReadonlyMap<string, PortInjection[]> = new Map()
 ): FlowContext {
 	const elementByName = new Map(run.elementNames.map((name, index) => [name, index] as const));
 
 	const instanceElement = new Map<string, number>();
 	const segmentElement = new Map<string, number>();
 	const instanceFlow = new Map<string, { from: string; to: string }>();
-	// A capacitor reports the mean of a step rather than its end. Asked of the
-	// netlist, which has the ones inside blocks and subcircuits too.
-	const stepMeans = new Set<number>();
-	for (const component of (netlist as { components?: { type: string; name: string }[] } | null)?.components ?? []) {
-		const at = component.type === 'capacitor' ? elementByName.get(component.name) : undefined;
-		if (at !== undefined) stepMeans.add(at);
-	}
 	for (const instance of schematic.instances) {
 		if (instance.kind === 'bargraph') {
 			for (const [i, bar] of BARS.entries()) {
@@ -778,7 +767,6 @@ export function prepareFlow(
 		segmentElement,
 		instanceFlow,
 		runs,
-		stepMeans,
 		// A circuit with no analog side at all would otherwise scale its colours to
 		// a range of ±1 V and paint every logic high the same saturated end of it.
 		voltageRange: netLogic.size > 0 ? { lo: Math.min(0, levels.low), hi: levels.high } : { lo: 0, hi: 0 },
@@ -1019,14 +1007,11 @@ export function sampleFlow(
 		if (from >= at || span <= 0) return series[at] ?? 0;
 		// Trapezoidal, on the solver's own grid: the samples are not evenly
 		// spaced, and the gap around a burst is exactly where the step control
-		// puts its shortest steps. A capacitor's sample is already the mean of
-		// the step it ends; averaged again it lagged half a step behind the
-		// resistor in series with it, and the two did not add up.
-		const whole = context.stepMeans.has(element);
+		// puts its shortest steps. Every current is the value at its sample, a
+		// capacitor's too, so parts in series are integrated alike and add up.
 		let charge = 0;
 		for (let k = from; k < at; k++) {
-			const next = series[k + 1] ?? 0;
-			charge += (whole ? next : 0.5 * ((series[k] ?? 0) + next)) * (run.time[k + 1] - run.time[k]);
+			charge += 0.5 * ((series[k] ?? 0) + (series[k + 1] ?? 0)) * (run.time[k + 1] - run.time[k]);
 		}
 		return charge / span;
 	};

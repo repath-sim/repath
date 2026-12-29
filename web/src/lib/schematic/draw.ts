@@ -19,6 +19,7 @@ import { reading } from '$lib/ui/knob/knob';
 import { drawWreck, type Wreck } from './burnout';
 import { ledInk, ledRating } from './led';
 import {
+	partNumberOf,
 	clippedName,
 	definitionFor,
 	definitionOf,
@@ -401,6 +402,12 @@ export function sourceLabel(p: Record<string, unknown>, unit: 'V' | 'A'): string
 function valueLabel(instance: Instance): string | null {
 	const p = instance.params;
 	switch (instance.kind) {
+		case 'diode':
+		case 'regulator':
+		case 'npn':
+		case 'pnp':
+		case 'nmos':
+			return partNumberOf(instance);
 		case 'resistor':
 			return formatWithUnit(Number(p.resistance), 'Ω');
 		case 'capacitor':
@@ -430,8 +437,9 @@ function valueLabel(instance: Instance): string | null {
 		case PHOTOTRANSISTOR_KIND:
 			return reading(luxOf(p.lux), 'lx', true);
 		case THERMISTOR_KIND: {
-			const ohms = formatWithUnit(thermistorOf(p).r25, 'Ω');
-			return p.at === 'circuit' ? ohms : `${ohms} ${reading(Number(p.celsius ?? 25), '°C')}`;
+			// A part by its number says it; one set by hand, its resistance.
+			const name = partNumberOf(instance) ?? formatWithUnit(thermistorOf(p).r25, 'Ω');
+			return p.at === 'circuit' ? name : `${name} ${reading(Number(p.celsius ?? 25), '°C')}`;
 		}
 		case TEMPERATURE_KIND:
 			return `${p.part} ${Math.round(Number(p.celsius) * 10) / 10} °C`;
