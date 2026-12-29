@@ -66,6 +66,7 @@ const SPDR: u8 = 0x4E;
 const ACSR: u8 = 0x50;
 const CLKPR: u8 = 0x61;
 const ASSR: u8 = 0xB6;
+const TWAR: u8 = 0xBA;
 const MCUSR: u8 = 0x54;
 /// MCUSR's reset flags: power-on, external, watchdog.
 const PORF: u8 = 1 << 0;
@@ -258,6 +259,12 @@ pub enum Peripheral {
     Timer2Crystal,
     /// A 16-bit timer's input capture interrupt enabled: nothing is captured.
     InputCapture,
+    /// The TWI given an address of its own, as `Wire.begin(address)` does: it
+    /// is a master only, and answers none.
+    I2cSlave,
+    /// A USART set to clock XCK, synchronous or as an SPI master: it goes on
+    /// sending as an asynchronous one.
+    UsartClocked,
 }
 
 /// What of the chip a sleep mode stops.
@@ -284,6 +291,8 @@ impl Peripheral {
             Self::SleepEdge => "sleep-edge",
             Self::Timer2Crystal => "timer2-crystal",
             Self::InputCapture => "input-capture",
+            Self::I2cSlave => "i2c-slave",
+            Self::UsartClocked => "usart-clocked",
         }
     }
 }
@@ -1470,6 +1479,13 @@ impl<C: Chip> Machine<C> {
             TWBR => self.twi.bit_rate = v,
             TWSR => self.twi.set_status(v),
             TWDR => self.twi.write_data(v),
+            TWAR => {
+                // 0xFE is what it holds at reset.
+                if v != 0xFE {
+                    self.note(Peripheral::I2cSlave);
+                }
+                self.data[usize::from(a)] = v;
+            }
             // Extended I/O again: the bus starts as the store ends.
             TWCR => self.twi.write_control(v, self.cycle + 2),
             _ => self.data[usize::from(a)] = v,
@@ -1550,7 +1566,13 @@ impl<C: Chip> Machine<C> {
                 // RXB8n is the receiver's to set.
                 usart.control_b = v & !0x02;
             }
-            UCSRC => usart.control_c = v,
+            UCSRC => {
+                usart.control_c = v;
+                // UMSELn1:0, asynchronous at 0.
+                if v & 0xC0 != 0 {
+                    self.note(Peripheral::UsartClocked);
+                }
+            }
             UBRRL => usart.generator.write_low(v, self.cycle + self.store_lands),
             UBRRH => usart.generator.write_high(v, self.cycle + self.store_lands),
             // Extended I/O is reached only by the two-cycle stores, and a
@@ -2273,6 +2295,22 @@ pub(super) mod tests {
             assert!(m.fault.is_none(), "{m:?}");
         }
         m.cycle
+    }
+
+    #[test]
+    fn a_slave_address_and_a_clocked_usart_are_said() {
+        let said = |writes: &[(u8, u8)]| {
+            let mut m = machine(&[0xCFFF]);
+            for &(register, v) in writes {
+                m.write(u16::from(register), v);
+            }
+            m.notices.iter().map(|n| n.1).collect::<Vec<_>>()
+        };
+        // A master's Wire.begin() and Serial.begin() with each frame it has.
+        assert_eq!(said(&[(TWAR, 0xFE), (UCSR0C, 0x06), (UCSR0C, 0x3E)]), []);
+        assert_eq!(said(&[(TWAR, 8 << 1)]), [Peripheral::I2cSlave]);
+        assert_eq!(said(&[(UCSR0C, 0x46)]), [Peripheral::UsartClocked], "synchronous");
+        assert_eq!(said(&[(UCSR0C, 0xC0)]), [Peripheral::UsartClocked], "SPI master");
     }
 
     #[test]
