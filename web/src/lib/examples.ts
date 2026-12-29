@@ -4940,21 +4940,19 @@ export const EXAMPLES: Example[] = [
 				[]
 			),
 		breadboard: (schematic) =>
-			// The display's wires go along the near half of the board and then up to it: one
-			// straight from the Uno would arch across the keys and the digits.
+			// The display's wires go by way of the board: one straight from the Uno would arch
+			// across the keys and the digits.
 			plugged(schematic, {}, [
 				// Every other wire first: the ones between go over them, and no wire over more than that.
 				...[9, 7, 5, 3, 8, 6, 4, 2].map(
 					(pin): [string, string, JumperColour, Point[]] => [`U1.D${pin}`, `KP1.${pin > 5 ? `R${10 - pin}` : `C${6 - pin}`}`, pin > 5 ? 'yellow' : 'blue', overToKey(pin)]
 				),
-				['U1.5V', 'bottom+8', 'red', UNDER_5V],
-				['U1.GND', 'bottom-6', 'black', UNDER_GND],
-				['bottom+49', 'top+49', 'red'],
-				['bottom-50', 'top-50', 'black'],
-				['U1.D10', 'e2', 'green'],
-				['U1.D11', 'e3', 'white'],
-				['b2', 'b36', 'green'],
-				['a3', 'a37', 'white'],
+				// Power goes round to the far rail, which is by the display.
+				['U1.5V', 'top+3', 'red', [{ x: -360, y: 420 }, { x: -60, y: 420 }, { x: -60, y: 20 }]],
+				['U1.GND', 'top-4', 'black', [{ x: -340, y: 400 }, { x: -80, y: 400 }, { x: -80, y: 0 }]],
+				// South first, then along the near half, where the arch of a long wire is over the board.
+				['U1.D10', 'b36', 'green', [{ x: -380, y: 260 }]],
+				['U1.D11', 'a37', 'white', [{ x: -400, y: 280 }]],
 				['d36', 'DS1.CLK', 'green'],
 				['d37', 'DS1.DIO', 'white'],
 				['top+31', 'DS1.VCC', 'red'],

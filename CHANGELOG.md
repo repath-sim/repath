@@ -21,7 +21,8 @@ then. Each group's date is the day its last entry reached `main`.
 
 Two breadboard examples with their sketches: a keypad that types numbers onto
 a TM1637 display, and a stepper motor that turns a quarter turn and back. They
-use the Keypad, TM1637Display and Stepper libraries.
+use the Keypad, TM1637Display and Stepper libraries. A pin released by a sketch no longer
+reads 0 A for one sample while its wire is still low.
 ([#358](https://github.com/repath-sim/repath/pull/358))
 
 ### 29 December 2026 — Keypad, Stepper and TM1637Display sketches

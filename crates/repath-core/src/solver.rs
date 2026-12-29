@@ -2154,7 +2154,9 @@ impl Simulator {
 
         self.accept_timepoint(circuit, start_mode, Integration::BackwardEuler, 0.0, 0.0);
         self.x_accepted.copy_from_slice(&self.x);
-        self.record(&mut result, circuit, 0.0);
+        let mut currents = Vec::new();
+        circuit.collect_currents(&self.x, 0.0, &mut currents);
+        self.record(&mut result, 0.0, currents);
 
         let mut ledger = Ledger {
             last: (0..circuit.digital.net_count()).map(|n| circuit.digital.state(n)).collect(),
@@ -2604,6 +2606,11 @@ impl Simulator {
             self.deliver_samples(circuit, from, t);
             self.x_accepted.copy_from_slice(&self.x);
             stats.accepted_steps += 1;
+            // Read before the edges of this instant reach the bridges: what is
+            // recorded is what this solution was solved with. A pin let go
+            // exactly here reported nothing, over a node it still held low.
+            let mut currents = Vec::new();
+            circuit.collect_currents(&self.x, t, &mut currents);
             let reached = self.reach_changes(circuit, &mut run.ledger.pacing, t);
             if run.ledger.pacing.iter().any(|p| p.averageable.is_none()) {
                 self.learn_coupling(&run.coupling, circuit, &mut run.ledger.pacing);
@@ -2647,7 +2654,7 @@ impl Simulator {
                 corner_at_latest(circuit, run, &corner);
             }
 
-            self.record(&mut result, circuit, t);
+            self.record(&mut result, t, currents);
             self.hand_over_crossings(circuit, t, &mut stats);
             stopped = self.finish_timepoint(circuit, run, &mut result, &mut stats, t, reached);
             if let Err(e) = unsettled(circuit) {
@@ -3285,12 +3292,9 @@ impl Simulator {
         }
     }
 
-    fn record(&self, result: &mut TransientResult, circuit: &Circuit, t: f64) {
+    fn record(&self, result: &mut TransientResult, t: f64, currents: Vec<f64>) {
         result.time.push(t);
         result.solution.push(self.x.clone());
-
-        let mut currents = Vec::new();
-        circuit.collect_currents(&self.x, t, &mut currents);
         result.currents.push(currents);
     }
 
