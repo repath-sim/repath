@@ -40,6 +40,16 @@ had read down to their last edges. On a phone, the note that an I²C bus is not
 drawn has a line of its own over the plot and hides no trace.
 ([#366](https://github.com/repath-sim/repath/pull/366))
 
+### 29 December 2026 — A first board runs at real time
+
+**Put a board on an empty sheet and it can be seen to blink.** The window of the
+run was 5 ms, which plays 800 times slower than a clock, so an Uno or a Pico
+looked dead. The first board or microcontroller of a drawing now gets the 4 s
+window of the examples, unless you have chosen one, and one undo takes both
+back. A breadboard made of a board on its own has no jumper to an empty rail,
+which the board check then complained of.
+([#367](https://github.com/repath-sim/repath/pull/367))
+
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
 On a phone, the decoder no longer squeezes the plot to nothing: the plot, what
@@ -86,9 +96,12 @@ built, and press Run: its pins drive and read the circuit, with their pulls, the
 ADC, PWM, both UARTs, SPI and I²C, and UART0 is in the serial monitor. Its pins
 are 3.3 V, and the editor says so before a run when the drawing puts 5 V on one,
 which on the bench damages the chip. USB, the second core, PIO and DMA are not
-simulated yet. The engine for it is a second one, which only a circuit with a
+simulated yet: a program that starts USB runs on, with no computer on the port,
+and the panel says so. **Raspberry Pi Pico: blink** in the examples tries the
+part with no toolchain. The engine for it is a second one, which only a circuit with a
 Pico downloads.
-([#355](https://github.com/repath-sim/repath/pull/355))
+([#355](https://github.com/repath-sim/repath/pull/355),
+[#367](https://github.com/repath-sim/repath/pull/367))
 
 ### 29 December 2026 — Net labels clear of one another
 

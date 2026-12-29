@@ -532,7 +532,12 @@ impl Simulation {
                     })
                     .collect(),
                 sent: pico.serial_sent(),
-                notices: Vec::new(),
+                // A sketch that prints on USB would otherwise show nothing at all.
+                notices: pico
+                    .usb_since()
+                    .map(|time| Notice { peripheral: "USB", time })
+                    .into_iter()
+                    .collect(),
                 fault: fault.map(|f| format!("the CPU locked up on a fault at 0x{:08X}", f.pc)),
                 fault_time: fault.map(|f| f.cycle as f64 / repath_core::rp2040::FREQUENCY),
                 // UART0 is the one the serial monitor is on.

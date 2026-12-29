@@ -168,6 +168,12 @@ impl Machine {
         self.chip.settle();
     }
 
+    /// The cycle at which the program turned the USB controller on, which is not
+    /// simulated past its registers.
+    pub fn usb_since(&self) -> Option<u64> {
+        self.chip.usb_since
+    }
+
     pub fn fault(&self) -> Option<Fault> {
         match self.state {
             State::Locked(fault) => Some(fault),
