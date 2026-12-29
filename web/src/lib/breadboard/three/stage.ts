@@ -341,6 +341,7 @@ export class Stage {
 		this.invalidate();
 	}
 
+	/** The view has this size now. It clears the canvas: `drawNow` before the frame ends, or an empty one is shown. */
 	resize(width: number, height: number, pixelRatio: number): void {
 		if (width <= 0 || height <= 0) return;
 		this.renderer.setPixelRatio(Math.min(pixelRatio, MAX_PIXEL_RATIO));
@@ -697,6 +698,14 @@ export class Stage {
 			this.queued = 0;
 			this.render();
 		});
+	}
+
+	/** Draw at once what waits for the next frame. */
+	drawNow(): void {
+		if (!this.queued) return;
+		cancelAnimationFrame(this.queued);
+		this.queued = 0;
+		this.render();
 	}
 
 	/**

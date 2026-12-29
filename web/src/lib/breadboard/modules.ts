@@ -52,6 +52,8 @@ export interface Module extends BoardShape {
 	covers?: readonly Rectangle[];
 	/** What is printed on it in a colour of its own, in 3D: under the rest of the print. */
 	tints?: ReadonlyArray<{ path: string; colour: string }>;
+	/** How far a socket stands out past the edge away from the board: its name is clear of it. */
+	out?: number;
 	/** The colour of its circuit board, of its plug, or of its face, in 3D. */
 	colour: string;
 	/** What is printed on it in 3D, where the white of silkscreen would not show. */

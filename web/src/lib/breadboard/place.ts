@@ -554,6 +554,14 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	for (const { groups } of plugged) groups.forEach((g) => sighted(g.net));
 	sockets.forEach((s) => sighted(s.net));
 	const wanted = sockets.filter((s) => places.get(s.net)! > 1);
+	/**
+	 * Whether 0 V is on one part alone, which holds it itself, as a board on USB
+	 * does: a jumper from it to an empty rail would be a loose end.
+	 */
+	const ownZero =
+		ground !== null &&
+		places.get(ground) === 1 &&
+		plugged.some(({ part }) => definitionFor(part).pins.some((pin) => pin.reference && netOf(part, pin.name) === ground));
 	const socketsOn = new Map<string, number>();
 	for (const s of wanted) socketsOn.set(s.net, (socketsOn.get(s.net) ?? 0) + 1);
 
@@ -623,7 +631,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	 */
 	const used = (): Jumper[] => {
 		let kept = jumpers;
-		const lonely = (jumper: Jumper, { board, strip }: Spot) => {
+		const lonely = (jumper: Jumper, { board, strip }: Pick<Spot, 'board' | 'strip'>) => {
 			const on = boards[board].id;
 			const there = (end: LegEnd) => 'on' in end && end.on === on && `${board}/${stripOf(end.hole)}` === strip;
 			return !placements.some((part) => Object.values(part.legs).some(there)) && !kept.some((other) => other !== jumper && (there(other.from) || there(other.to)));
@@ -634,7 +642,17 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 				if (kept.includes(jumper) && (lonely(jumper, from) || lonely(jumper, to))) kept = kept.filter((other) => other !== jumper);
 			}
 		}
-		return kept;
+		if (!ownZero) return kept;
+		const inZero = (end: LegEnd) => {
+			const board = 'on' in end ? boards.findIndex((b) => b.id === end.on) : -1;
+			const strip = `${board}/${'on' in end ? stripOf(end.hole) : ''}`;
+			const rails: string[] = board >= 0 ? railsOf(ground!, board) : [];
+			return rails.includes(strip) ? { board, strip } : null;
+		};
+		return kept.filter((jumper) => ![jumper.from, jumper.to].some((end) => {
+			const rail = inZero(end);
+			return rail && lonely(jumper, rail);
+		}));
 	};
 	/** Feed a board's top rail from its bottom one. */
 	const bridge = (net: string, board: number): boolean => {

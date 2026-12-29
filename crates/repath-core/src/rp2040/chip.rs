@@ -1,11 +1,13 @@
 //! Everything a core reaches: memory, the SIO, the pins' registers and its own
 //! private peripherals. An address of anything else faults.
 
+use std::sync::Arc;
+
 use super::adc::Adc;
 use super::clocks::Clocks;
 use super::gpio::{FUNCSEL_I2C, FUNCSEL_PWM, FUNCSEL_SPI, FUNCSEL_UART, Gpio};
 use super::i2c::I2c;
-use super::memory::{Bus, BusFault, Memory};
+use super::memory::{Bus, BusFault, Memory, USB_DPRAM};
 use super::ppb::Ppb;
 use super::pwm::Pwm;
 use super::sio::Sio;
@@ -40,8 +42,14 @@ const I2C0: u32 = 0x4004_4000;
 const I2C1: u32 = 0x4004_8000;
 const TIMER: u32 = 0x4005_4000;
 const WATCHDOG: u32 = 0x4005_8000;
-/// `USB.SIE_CTRL`, which start-up code powers the unused port down with.
-const USB_SIE_CTRL: u32 = 0x5011_004C;
+/// The registers of the USB controller, to `INTS`. No computer is on the port:
+/// what a program sets is kept and read back, and no status or interrupt comes.
+const USB: u32 = 0x5011_0000;
+const USB_REGISTERS: usize = 0x9C / 4 + 1;
+/// `MAIN_CTRL`, whose first bit turns the controller on.
+const USB_MAIN_CTRL: usize = 0x40 / 4;
+/// `SIE_STATUS`, `BUFF_STATUS`, `INTR` and `INTS`: what a computer would set.
+const USB_STATUS: [usize; 4] = [0x50 / 4, 0x58 / 4, 0x8C / 4, 0x98 / 4];
 /// `IO_IRQ_BANK0`. The timer's four alarms are the first four.
 const GPIO_IRQ: u32 = 13;
 const ADC_IRQ: u32 = 22;
@@ -73,7 +81,9 @@ pub struct Chip {
     /// The cycle of a change on a pin that was made by time and not by the
     /// program, which the core may have run a little past.
     pub changed_at: Option<u64>,
-    usb_control: u32,
+    usb: Arc<[u32; USB_REGISTERS]>,
+    /// The cycle at which the program turned the USB controller on.
+    pub usb_since: Option<u64>,
     /// What was written to the flash's registers.
     flash_registers: Vec<(u32, u32)>,
     pub cycle: u64,
@@ -103,7 +113,8 @@ impl Chip {
             on_spi: 0,
             on_i2c: 0,
             changed_at: None,
-            usb_control: 0,
+            usb: Arc::new([0; USB_REGISTERS]),
+            usb_since: None,
             flash_registers: Vec::new(),
             cycle: 0,
             running: 0,
@@ -286,7 +297,6 @@ impl Chip {
             }
             TIMER => self.timer.read(address & 0xFFF, self.cycle),
             WATCHDOG => self.timer.read_watchdog(address & 0xFFF),
-            _ if address == USB_SIE_CTRL => Ok(self.usb_control),
             // Its transmit FIFO empty and not full, its receive one with a byte.
             XIP_SSI if address & 0xFFF == 0x28 => Ok(0b1110),
             // The flash's status: quad mode on already.
@@ -295,7 +305,9 @@ impl Chip {
             XIP_CTRL if address & 0xFFF == 0x8 => Ok(0b11),
             XIP_CTRL | XIP_SSI | IO_QSPI | PADS_QSPI => Ok(self.flash_register(address)),
             _ if address & 0xFFFF_F000 == PPB => self.ppb.read(address, self.cycle, self.running),
-            _ => Err(BusFault),
+            _ => usb_register(address)
+                .map(|n| if USB_STATUS.contains(&n) { 0 } else { self.usb[n] })
+                .ok_or(BusFault),
         }
     }
 
@@ -328,16 +340,20 @@ impl Chip {
                 self.set_flash_register(address, value);
                 Ok(())
             }
-            _ if address & !0x3000 == USB_SIE_CTRL => {
-                self.usb_control = match address >> 12 & 3 {
+            _ => {
+                let n = usb_register(address).ok_or(BusFault)?;
+                let register = &mut Arc::make_mut(&mut self.usb)[n];
+                *register = match address >> 12 & 3 {
                     0 => value,
-                    1 => self.usb_control ^ value,
-                    2 => self.usb_control | value,
-                    _ => self.usb_control & !value,
+                    1 => *register ^ value,
+                    2 => *register | value,
+                    _ => *register & !value,
                 };
+                if n == USB_MAIN_CTRL && *register & 1 != 0 {
+                    self.usb_since.get_or_insert(self.cycle);
+                }
                 Ok(())
             }
-            _ => Err(BusFault),
         }
     }
 
@@ -412,7 +428,13 @@ fn i2c_pins(n: usize, signal: u32) -> u32 {
 /// Whether `address` is in the ROM, the flash or the SRAM.
 #[inline]
 fn in_memory(address: u32) -> bool {
-    address < XIP_CTRL || address >> 28 == 2
+    address < XIP_CTRL || address >> 28 == 2 || address >> 12 == USB_DPRAM >> 12
+}
+
+/// The register of the USB controller at `address` or at one of its aliases.
+fn usb_register(address: u32) -> Option<usize> {
+    let n = (address & !0x3000).wrapping_sub(USB) as usize / 4;
+    (n < USB_REGISTERS).then_some(n)
 }
 
 impl Bus for Chip {

@@ -31,7 +31,7 @@
 	import { loadFamilies, missingFamilies } from '$lib/breadboard/three/families';
 	import { NO_GHOST, ghostOf } from '$lib/breadboard/three/ghost';
 	import { insetBox } from '$lib/breadboard/three/inset';
-	import { liveLook, liveTriangles } from '$lib/breadboard/three/live';
+	import { liveLook, liveTriangles, restLook } from '$lib/breadboard/three/live';
 	import { arrow, bodyFrame, markScene, netFrames, netHoles } from '$lib/breadboard/three/marks';
 	import { currentMarks } from '$lib/current';
 	import { pieceTriangles, SKIN, type Piece } from '$lib/breadboard/three/pieces';
@@ -385,6 +385,9 @@
 			created.resize(width, height, drawnRatio(webglProbe(), window.devicePixelRatio || 1));
 			untrack(open);
 			show();
+			// The canvas is empty from the resize on, and the observer reports before the paint:
+			// drawn on the next frame, each change of size would show as a flash.
+			created.drawNow();
 		});
 		observer.observe(host);
 
@@ -457,15 +460,18 @@
 		const element = canvas;
 		void restores;
 		if (!active || !element || !shown) return;
-		const none = () => {
-			active.setLive(null);
+		const rest = () => restLook({ schematic: app.schematic, scene: shown }, app.freshTraces);
+		const none = (look = rest()) => {
+			active.setLive(look);
 			active.setDots([]);
 			delete element.dataset.lit;
 			if (liveExtra !== 0) liveExtra = 0;
 			if (hoverVolts !== null) hoverVolts = null;
 		};
 		if (!app.live) {
-			untrack(none);
+			// Tracked: the glass of an instrument follows its settings.
+			const look = rest();
+			untrack(() => none(look));
 			return;
 		}
 		let frame = 0;
