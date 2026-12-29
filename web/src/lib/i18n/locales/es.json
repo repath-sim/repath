@@ -433,6 +433,7 @@
 		"Cannot delete {block}: it is open for editing.": "No se puede eliminar {block}: está abierto para editar.",
 		"Cannot delete {block}: {reason}.": "No se puede eliminar {block}: {reason}.",
 		"Cannot delete {part}: {reason}.": "No se puede eliminar {part}: {reason}.",
+		"Cannot load the board. Reload the page.": "No se puede cargar la protoboard. Recargue la página.",
 		"Cannot load the decoder. Reload the page.": "No se puede cargar el decodificador. Recargue la página.",
 		"Cannot load the scope. Reload the page.": "No se puede cargar el osciloscopio. Recargue la página.",
 		"Cannot make a breadboard of this circuit: the result does not match the schematic.": "No se puede armar la protoboard de este circuito: el resultado no coincide con el esquemático.",

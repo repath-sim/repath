@@ -42,7 +42,8 @@ import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, flatLensInk, lampInk, le
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
-import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, caseThrown, onCase } from './cases';
+import { caseMarks } from './case-marks';
+import { BUZZER, atRest, caseOf, caseOutlines, casePlace, caseThrown, onCase } from './cases';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
 import { CURRENT_DOT, DOT_SPACING } from '../schematic/animate';

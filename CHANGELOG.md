@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — repath opens with less to download
+
+Opening repath, or a page with a circuit embedded in it, now fetches about 20 kB
+less: what draws a breadboard comes when you open one. On a breadboard, the
+**I²C master** and the **SPI master** are now the USB adapters they stand for, with
+a light that is on while they send.
+([#277](https://github.com/repath-sim/repath/pull/277))
+
 ### 28 December 2026 — Debug an ATtiny85 sketch by its lines
 
 A sketch compiled for the **ATtiny85** now has the debugger of the other boards:

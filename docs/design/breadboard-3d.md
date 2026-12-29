@@ -254,9 +254,11 @@ board, where refusals are already said:
   choice goes back to Flat for the session. A context that is restored
   rebuilds the scene from the model, which is all it was ever made from.
 
-While the chunk is on its way the flat board is shown, since it is already
-in the main bundle and draws at once, and it is swapped for the 3D one when
-that is ready, unless a gesture is in flight.
+While the chunk is on its way the flat board is shown, since it is an eighth of
+the size and is there first, and it is swapped for the 3D one when that is
+ready, unless a gesture is in flight. The flat board is itself fetched when a
+board is opened: a visit that draws a schematic never has it. If it does not
+come, the canvas says so.
 
 ## What becomes of the flat view
 

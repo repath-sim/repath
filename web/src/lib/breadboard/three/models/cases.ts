@@ -7,7 +7,8 @@
 import type { Vec2 } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
-import { ACTIVE_BUZZER, BPW34_CASE, BRIDGE_PRINT, BUZZER, CAN, CAN_RIM, DIP_SWITCH, DRUM, EI14, EI14_DOTS, EI14_NAMES, FILM, FUSE, KBPM, LAMP, LDR, NTC, RECEIVER, SLIDE, SOT223, TILT, TO220, WOB, atRest, canScores, canStripe, caseOf, casePlace, dipAt, dipLength, dipPositions, filmTurn, flattened, halfDisc, kbpmMark, ldrTrack, onCase, radialOf, radialPrint, slideAt, stadium, wobMark, type CaseState, type Radial } from '../../cases';
+import { BRIDGE_PRINT, CAN_RIM, EI14_DOTS, EI14_NAMES, canScores, canStripe, kbpmMark, ldrTrack, radialPrint, wobMark } from '../../case-marks';
+import { ACTIVE_BUZZER, BPW34_CASE, BUZZER, CAN, DIP_SWITCH, DRUM, EI14, FILM, FUSE, KBPM, LAMP, LDR, NTC, RECEIVER, SLIDE, SOT223, TILT, TO220, WOB, atRest, caseOf, casePlace, dipAt, dipLength, dipPositions, filmTurn, flattened, halfDisc, onCase, radialOf, slideAt, stadium, type CaseState, type Radial } from '../../cases';
 import { caseKind, to220Print } from '../../footprints';
 import { INKS } from '../inks';
 import { MARK_INK, glyphsOf, nameLabel } from '../labels';

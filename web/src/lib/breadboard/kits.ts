@@ -262,7 +262,10 @@ export const MATRIX_1088 = {
 	step: 4 * MM
 };
 
-/** What each of its pins is, by its data sheet: 1 to 8 along the bottom from the left, and 16 to 9 along the top. */
+/**
+ * What each of its pins is: 1 to 8 along the bottom from the left, and 16 to 9 along the top. The columns and R1
+ * to R3 are by its data sheet. R4 to R8 are from memory of the usual pinout, and were not read from a drawing.
+ */
 export const MATRIX_1088_PINS = {
 	bottom: ['R5', 'R7', 'C2', 'C3', 'R8', 'C5', 'R6', 'R3'],
 	top: ['C8', 'C7', 'R2', 'C1', 'R4', 'C6', 'C4', 'R1']
