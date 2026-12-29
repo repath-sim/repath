@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The starter kit's LCD, and a 20×4
+
+**Three more character displays.** The 1602 the kits come with, on its own
+sixteen pins, and the 2004 both ways: on its pins and behind an I²C backpack.
+Wire one as the tutorials do and `LiquidCrystal`, which the editor now compiles
+with, writes to it. The voltage on VO sets how well it shows, so a screen left
+with VO open is as blank as on your desk, and the backlight is the LEDs between
+A and K. The editor says when VO or RW is left open.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — Knobs stay on the schematic during a run
 
 A joystick, a rotary encoder and a DIP switch lost their knobs on the schematic

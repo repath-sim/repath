@@ -34,9 +34,9 @@ import { later, tr } from '../i18n';
 import { contactControl, restingContact } from './contacts';
 import { BARS, DIGITS, ledDiodeModel, ledModelAt, ledRating, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS, spareColour } from './led';
 import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, notNumbers, PMOS_KP, pointKey, ZENERS, type ParamDef } from './model';
-import { LCD_KIND, LCD_LEGS, LCD_PULL_UP, lcdAddress } from './lcd';
+import { LCD_BACKLIGHT_SERIES, LCD_BIAS, LCD_KIND, LCD2004_KIND, LCD_LEGS, LCD_PARALLEL_KIND, LCD_PARALLEL_LEGS, LCD2004_PARALLEL_KIND, LCD_PULL_UP, LCDS, lcdAddress, type GlassSpec } from './lcd';
 import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
-import { LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
+import { LCD_PARALLEL_SUPPLY_CURRENT, LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
 import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE, buzzerDevice, isActiveBuzzer, piezoResistance } from './buzzer';
 import { SERVO_KIND, SERVO_LOAD_OHMS, servoDeviceName } from './servo';
 import {
@@ -213,6 +213,8 @@ export interface CompileResult {
 	meters: MeterSpec[];
 	/** The bench supplies, and where each channel's readings are taken. */
 	supplies: SupplySpec[];
+	/** The LCDs whose backlight and contrast are the circuit's, and where each takes its contrast from. */
+	glasses: GlassSpec[];
 }
 
 export function num(instance: Instance, key: string, fallback = 0): number {
@@ -632,6 +634,9 @@ const NO_DC_PATH = new Set([
 	'port',
 	'label',
 	LCD_KIND,
+	LCD2004_KIND,
+	LCD_PARALLEL_KIND,
+	LCD2004_PARALLEL_KIND,
 	MATRIX_KIND,
 	SERVO_KIND,
 	TEMPERATURE_KIND,
@@ -900,6 +905,12 @@ function compileFresh(
 			if (instance.kind === SPI_MASTER_KIND && pin.name === 'MISO') continue;
 			// Nor is the contact of a relay that a circuit has no use for.
 			if ((instance.kind === 'relay' && (pin.name === 'no' || pin.name === 'nc')) || (instance.kind === RELAY_MODULE_KIND && (pin.name === 'NO' || pin.name === 'NC'))) continue;
+			if (instance.kind === LCD_PARALLEL_KIND || instance.kind === LCD2004_PARALLEL_KIND) {
+				// On four data wires an LCD has D0 to D3 open, and needs them so.
+				if (/^D[0-3]$/.test(pin.name) && [0, 1, 2, 3].every((bit) => lone(connectivity, instance, `D${bit}`))) continue;
+				// What an open R/W or contrast pin does is said where the module is built.
+				if (pin.name === 'RW' || pin.name === 'VO') continue;
+			}
 			// Nor is a logic output nothing reads: a flip-flop's Q̅, the spare half
 			// of a dual part, the last stage of a divider whose carry goes nowhere.
 			// A real board leaves those open as a matter of course; what is worth a
@@ -1072,6 +1083,7 @@ function compileFresh(
 	const components: unknown[] = [];
 	const benches: SupplySpec[] = [];
 	const meters: MeterSpec[] = [];
+	const glasses: GlassSpec[] = [];
 	const devices: unknown[] = [];
 	/** Crossings between the domains inside a chip, joined to the automatic ones below. */
 	const chipBridges: unknown[] = [];
@@ -2530,7 +2542,8 @@ function compileFresh(
 			// on. Which one that is the engine works out from the nets, so all this
 			// passes on is where SDA and SCL go; the drawing is what can say why a
 			// module is on no bus, so that is said here.
-			case LCD_KIND: {
+			case LCD_KIND:
+			case LCD2004_KIND: {
 				const unpowered = chipUnpowered(instance, schematic, connectivity);
 				if (unpowered) {
 					unpoweredChips++;
@@ -2553,6 +2566,8 @@ function compileFresh(
 				devices.push({
 					type: 'i2c_lcd',
 					name,
+					columns: LCDS[instance.kind].columns,
+					lines: LCDS[instance.kind].lines,
 					address: lcdAddress(instance.params.address),
 					sda: logicNet(instance, 'SDA'),
 					scl: logicNet(instance, 'SCL')
@@ -2567,6 +2582,42 @@ function compileFresh(
 					lcdDevice
 				);
 				warnOffBus(instance);
+				break;
+			}
+			// The engine's `char_lcd`, on the nets of its own bus. The rest of the
+			// module is in the circuit: the ladder that biases the glass, from VDD
+			// down to VO, and the backlight's LEDs between A and K.
+			case LCD_PARALLEL_KIND:
+			case LCD2004_PARALLEL_KIND: {
+				const unpowered = chipUnpowered(instance, schematic, connectivity);
+				if (unpowered) {
+					unpoweredChips++;
+					warnings.push(later('{name} is not powered: {reason} The screen stays dark.', { name, reason: unpowered }));
+					break;
+				}
+				// The two mistakes a blank screen is made of.
+				if (lone(connectivity, instance, 'VO')) warnings.push(later('{name}: VO is open, so nothing shows. Connect VO to a potentiometer between VDD and VSS.', { name }));
+				if (lone(connectivity, instance, 'RW')) warnings.push(later('{name}: RW is open and reads high, so nothing is written. Connect RW to VSS.', { name }));
+				const lcdDevice = devices.length;
+				const before = components.length;
+				const inside = `${name}.backlight`;
+				components.push(
+					{ type: 'resistor', name: `${name}:bias`, a: analogOf(instance, 'VDD'), b: analogOf(instance, 'VO'), resistance: LCD_BIAS },
+					{ type: 'diode', name: `${name}:backlight`, anode: analogOf(instance, 'A'), cathode: inside, model: ledDiodeModel('white', Number.MAX_VALUE) },
+					{ type: 'resistor', name: `${name}:series`, a: inside, b: analogOf(instance, 'K'), resistance: LCD_BACKLIGHT_SERIES }
+				);
+				glasses.push({ name, vdd: analogOf(instance, 'VDD'), vo: analogOf(instance, 'VO') });
+				devices.push({
+					type: 'char_lcd',
+					name,
+					columns: LCDS[instance.kind].columns,
+					lines: LCDS[instance.kind].lines,
+					rs: digitalOf(instance, 'RS'),
+					rw: digitalOf(instance, 'RW'),
+					e: digitalOf(instance, 'E'),
+					data: Array.from({ length: 8 }, (_, bit) => digitalOf(instance, `D${bit}`))
+				});
+				closeSupply(instance, LCD_PARALLEL_LEGS, 'VDD', 'VSS', LCD_PARALLEL_SUPPLY_CURRENT, before, lcdDevice);
 				break;
 			}
 			// The engine's `i2c_oled`, on the microcontroller's bus as the LCD is. It
@@ -3546,7 +3597,8 @@ function compileFresh(
 		connectivity,
 		portFlow,
 		meters,
-		supplies: benches
+		supplies: benches,
+		glasses
 	};
 }
 

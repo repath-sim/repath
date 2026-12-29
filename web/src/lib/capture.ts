@@ -278,6 +278,16 @@ export class Capture {
 		this.complete = netNames.map(() => -Infinity);
 	}
 
+	/** The newest sample of one unknown, `v(n1)`, or 0 where there is none, as ground has none. */
+	latest(unknown: string): number {
+		return this.signals[this.unknownNames.indexOf(unknown)]?.view.at(-1) ?? 0;
+	}
+
+	/** The newest current through one element, or 0 where there is none by that name. */
+	latestCurrent(element: string): number {
+		return this.currentChannels[this.elementNames.indexOf(element)]?.view.at(-1) ?? 0;
+	}
+
 	/** Simulated time of the newest sample. */
 	get now(): number {
 		const time = this.times.view;

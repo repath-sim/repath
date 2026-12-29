@@ -55,6 +55,12 @@ const BY_PART: Readonly<Record<string, Figure>> = {
 export const LCD_SUPPLY_CURRENT = 0.4e-3;
 
 /**
+ * A character LCD on its own header: 1.2 mA for its controller and its glass
+ * (Vishay LCD-016N002B, IDD typical). The backlight is its own two pins.
+ */
+export const LCD_PARALLEL_SUPPLY_CURRENT = 1.2e-3;
+
+/**
  * The MAX7219 in shutdown, which is where it starts and where its logic sits:
  * 150 µA typical (Maxim). Lit, its supply current is its LEDs' — up to
  * 330 mA with every segment on at full intensity — and follows what is on the

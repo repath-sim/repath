@@ -1,5 +1,5 @@
-//! A 16×2 character LCD module with an I2C backpack: an HD44780 on its 4-bit
-//! bus, behind a PCF8574 whose port drives it.
+//! A character LCD module with an I2C backpack, 16×2 or 20×4: an HD44780 on its
+//! 4-bit bus, behind a PCF8574 whose port drives it.
 //!
 //! The backpack everyone buys wires the expander's port as P0 = RS, P1 = R/W,
 //! P2 = E, P3 = the backlight's transistor, and P4–P7 = D4–D7; the LCD's D0–D3
@@ -45,6 +45,13 @@ impl LcdModule {
         };
         module.drive(0.0);
         module
+    }
+
+    /// The same module with a glass of `columns` by `lines` in place of 16×2.
+    pub fn with_glass(mut self, columns: usize, lines: usize) -> Self {
+        self.lcd = std::mem::take(&mut self.lcd).with_glass(columns, lines);
+        self.drive(0.0);
+        self
     }
 
     pub fn address(&self) -> u8 {
