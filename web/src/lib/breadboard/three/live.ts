@@ -18,6 +18,7 @@ import { SCREENS, SOUND, drawFace, pixelsAt, screenKey } from '../../schematic/d
 import { FILAMENT, RGB_CHANNELS, RGB_KIND, lampLevel, ledColour, lightLevel, rgbLight } from '../../schematic/led';
 import { HAND_KINDS } from '../../schematic/hands';
 import { DIP_KIND, dipRest } from '../../schematic/dip-switch';
+import { ELECTROLYTIC_KIND } from '../../schematic/electrolytic';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../../schematic/relay-module';
 import { moduleOf } from '../modules';
 import { BUZZER_KIND, toneAt } from '../../schematic/buzzer';
@@ -143,6 +144,28 @@ function boltOver(dome: Vec3, radius: number, pieces: readonly Piece[]): Piece {
 	};
 }
 
+/**
+ * The top of an electrolytic that has failed, over the sound one: the run moves
+ * a cap and does not change it. Bulged by a third of its radius and sooted,
+ * with its scores opened.
+ */
+function openedTop(caps: readonly Piece[]): Piece[] {
+	const lid = caps.find((piece) => piece.shape === 'lathe');
+	if (lid?.shape !== 'lathe') return [];
+	const edge = lid.geometry.profile[0].x;
+	const bulge = (from: number) => 0.3 * edge * (1 - Math.min(from / edge, 1) ** 2) + 0.02 * MM;
+	const [cx, cy, cz] = lid.at.position;
+	return caps.flatMap((piece): Piece[] => {
+		if (piece.shape === 'lathe') {
+			const profile = piece.geometry.profile.map(({ x, y }) => ({ x, y: y + bulge(x) }));
+			return [{ ...piece, role: undefined, geometry: { ...piece.geometry, profile }, at: { position: [cx, cy, cz] }, material: 'plastic', colour: BOARD_COLOURS.soot }];
+		}
+		if (piece.shape !== 'tube') return [];
+		const path = piece.geometry.path.map(([x, y, z]): Vec3 => [x, y + bulge(Math.hypot(x - cx, z - cz)), z]);
+		return [{ ...piece, role: undefined, geometry: { ...piece.geometry, path, radius: 3 * piece.geometry.radius }, colour: BOARD_COLOURS.bolt }];
+	});
+}
+
 /** Whether a shape on a display is turned end for end: about the upright axis is the only way one is. */
 const facesBack = (shape: Piece): boolean => Math.abs(shape.at.quaternion?.[3] ?? 1) < 0.5;
 
@@ -250,6 +273,12 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 				const key = String(++position);
 				if (closed.has(key) !== rest.has(key)) change(item.id, i, { ...moved(piece, piece.travel), travel: piece.travel });
 			});
+			continue;
+		}
+
+		if (item.kind === 'part' && instance.kind === ELECTROLYTIC_KIND) {
+			const burn = live.burnouts.get(instance.id);
+			if (burn && live.time >= burn.time) look.extras.push(...openedTop(item.pieces.filter((piece) => piece.role === 'cap')));
 			continue;
 		}
 

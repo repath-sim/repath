@@ -415,6 +415,7 @@ function valueLabel(instance: Instance): string | null {
 		case 'resistor':
 			return formatWithUnit(Number(p.resistance), 'Ω');
 		case 'capacitor':
+		case 'electrolytic':
 			return formatWithUnit(Number(p.capacitance), 'F');
 		case 'inductor':
 			return formatWithUnit(Number(p.inductance), 'H');
@@ -526,6 +527,7 @@ export function editableValue(instance: Instance): { key: string; unit: string }
 		case 'potentiometer':
 			return { key: 'resistance', unit: 'Ω' };
 		case 'capacitor':
+		case 'electrolytic':
 			return { key: 'capacitance', unit: 'F' };
 		case 'inductor':
 			return { key: 'inductance', unit: 'H' };

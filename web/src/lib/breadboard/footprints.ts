@@ -19,6 +19,8 @@ import { carrierOf, isCarried, type Carrier } from './carriers';
 import { packageOf } from './dip';
 import { ACTIVE_BUZZER, BUZZER_KIND } from '../schematic/buzzer';
 import { DIP_KIND, DIP_MOST, dipCount } from '../schematic/dip-switch';
+import { ELECTROLYTIC_KIND } from '../schematic/electrolytic';
+import { electrolyticCase } from './cases';
 import { holderShape, lookOf } from './modules';
 
 /** One place on the hole lattice, in pitches from a part's first leg; `row` grows down the board. */
@@ -112,6 +114,8 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	photodiode: pair('anode', 'cathode', 2, 3),
 	// A ceramic disc.
 	capacitor: pair('a', 'b', 1, 3),
+	// A radial can: its leads are 2 to 12.5 mm apart by its width, and bend.
+	electrolytic: pair('plus', 'minus', 1, 5),
 	// Two flying leads, red and black, each end plugged in anywhere.
 	battery: pair('plus', 'minus', 1, Infinity),
 	// 0.3 in by 0.2 in, made to straddle the channel: legs 1 and 2 are one
@@ -285,6 +289,7 @@ export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 	const { kind, params } = part;
 	if (kind === BUZZER_KIND && params.part === ACTIVE_BUZZER.part) return 'tmb12a05';
 	if (kind === DIP_KIND) return `dip${dipCount(part)}`;
+	if (kind === ELECTROLYTIC_KIND) return electrolyticCase(Number(params.capacitance), Number(params.rated_voltage));
 	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
 	if (kind === 'regulator' && String(params.part).startsWith('AMS1117')) return 'sot223';
 	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';

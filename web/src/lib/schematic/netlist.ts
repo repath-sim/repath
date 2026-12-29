@@ -80,6 +80,7 @@ import {
 	dsSerial
 } from './ds18b20';
 import { DIP_KIND } from './dip-switch';
+import { ELECTROLYTIC_KIND, FAULT_CURRENT, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
 import type { Readout } from './readout';
@@ -376,6 +377,7 @@ function matchedSet(instance: Instance): string | null {
 const TOLERANCED = {
 	resistor: ['resistance', 1000],
 	capacitor: ['capacitance', 1e-6],
+	electrolytic: ['capacitance', 100e-6],
 	inductor: ['inductance', 1e-3],
 	potentiometer: ['resistance', 10e3]
 } as const;
@@ -457,7 +459,7 @@ function openLeg(connectivity: Connectivity, instance: Instance, pin: string): b
 		seen.add(net.index);
 		return net.pins.some(({ instance: other, pin: leg }) => {
 			if (other.id === instance.id || ['probe', 'label', 'port'].includes(other.kind)) return false;
-			if (other.kind !== 'capacitor') return true;
+			if (other.kind !== 'capacitor' && other.kind !== ELECTROLYTIC_KIND) return true;
 			return definitionFor(other).pins.some(
 				(next) => next.name !== leg.name && reaches(pinKey(other.id, next.name))
 			);
@@ -632,6 +634,7 @@ function dcGraph(schematic: Schematic, connectivity: Connectivity) {
  */
 const NO_DC_PATH = new Set([
 	'capacitor',
+	ELECTROLYTIC_KIND,
 	'varcap',
 	'crystal',
 	'isource',
@@ -1962,6 +1965,33 @@ function compileFresh(
 					// short rather than from 9 V.
 					...(initial !== 0 ? { initial_voltage: initial } : {})
 				});
+				break;
+			}
+			case ELECTROLYTIC_KIND: {
+				const initial = num(instance, 'initial_voltage', 0);
+				const rated = Math.max(num(instance, 'rated_voltage', 16), 1);
+				const [plus, minus, surge] = [analogOf(instance, 'plus'), analogOf(instance, 'minus'), `${name}.surge`];
+				components.push(
+					{
+						type: 'capacitor',
+						name,
+						a: plus,
+						b: minus,
+						capacitance: drawn(instance, 'capacitance', num(instance, 'capacitance', 100e-6), seed),
+						...(initial !== 0 ? { initial_voltage: initial } : {})
+					},
+					{ type: 'diode', name: `${name}:reverse`, anode: minus, cathode: plus, model: ledModelAt(REVERSE_VOLTS, FAULT_CURRENT) },
+					{ type: 'diode', name: `${name}:surge`, anode: plus, cathode: surge, model: ledModelAt(SURGE_DROP, FAULT_CURRENT) },
+					{
+						type: 'voltage_source',
+						name: `${name}:surge_level`,
+						plus: surge,
+						minus,
+						waveform: { type: 'dc', value: SURGE_RATIO * rated - SURGE_DROP },
+						ac_magnitude: 0,
+						ac_phase: 0
+					}
+				);
 				break;
 			}
 			case 'inductor': {

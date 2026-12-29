@@ -443,6 +443,16 @@ const STATIC: Record<string, SymbolGeometry> = {
 		labels: []
 	},
 
+	// The plus by the plate it belongs to; the other plate is curved in ANSI.
+	electrolytic: {
+		shapes: [path('M-30 0 H-5 M-5 -12 V12 M5 -12 V12 M5 0 H30 M-17 -10 H-9 M-13 -14 V-6')],
+		labels: []
+	},
+	'electrolytic@ansi': {
+		shapes: [path('M-30 0 H-5 M-5 -12 V12 M8 -12 Q2 0 8 12 M5 0 H30 M-17 -10 H-9 M-13 -14 V-6')],
+		labels: []
+	},
+
 	inductor: {
 		shapes: [
 			path('M-30 0 H-18'),

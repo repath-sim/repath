@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A capacitor with a plus and a minus
+
+**The electrolytic capacitor is a part of its own.** It goes on the breadboard
+as a can as large as its value and its voltage make it. Put it in the wrong way
+round, or over its rating, with little to hold the current back, and it opens at
+the top and says which of the two it was.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — The starter kit's LCD, and a 20×4
 
 **Three more character displays.** The 1602 the kits come with, on its own

@@ -1170,6 +1170,12 @@ function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, i
 			drawCase(painter, instance, legs, partMark(view, instance.id), dipState(instance, closed));
 			return true;
 		}
+		case 'electrolytic': {
+			const burn = live.burnouts.get(instance.id);
+			if (!burn || live.time < burn.time) return false;
+			drawCase(painter, instance, legs, partMark(view, instance.id), { burnt: true });
+			return true;
+		}
 		case 'fuse': {
 			const burn = live.burnouts.get(instance.id);
 			if (!burn || live.time < burn.time) return false;
@@ -1239,7 +1245,8 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 	const instances = new Map(view.schematic.instances.map((i) => [i.id, i] as const));
 	for (const placement of view.breadboard.placements) {
 		const instance = instances.get(placement.part);
-		if (instance && caseOf(instance.kind)) {
+		// An electrolytic's case goes by its value, not by its kind.
+		if (instance && (caseOf(instance.kind) || instance.kind === 'electrolytic')) {
 			const legs = legPoints(view.table, placement, instance);
 			if (legs && drawLiveCase(painter, view, live, instance, legs)) drawJumpersOver(painter, view, placement, instance);
 			continue;

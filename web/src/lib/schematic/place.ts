@@ -46,7 +46,7 @@ const STUB = 20;
 /** Beside a part, for a name on one of its pins. */
 const NAME_ROOM = 60;
 /** The two-ended parts with a way they are expected to stand. */
-const STOOD = ['resistor', 'capacitor', 'inductor', 'diode', 'led'];
+const STOOD = ['resistor', 'capacitor', 'electrolytic', 'inductor', 'diode', 'led'];
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 const STEP: Readonly<Record<Direction, Point>> = { right: { x: 1, y: 0 }, left: { x: -1, y: 0 }, down: { x: 0, y: 1 }, up: { x: 0, y: -1 } };

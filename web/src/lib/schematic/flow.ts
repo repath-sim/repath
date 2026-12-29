@@ -62,6 +62,7 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	...HAND_FLOW,
 	resistor: [['a', -1], ['b', 1]],
 	capacitor: [['a', -1], ['b', 1]],
+	electrolytic: [['plus', -1], ['minus', 1]],
 	inductor: [['a', -1], ['b', 1]],
 	varcap: [['a', -1], ['b', 1]],
 	ldr: [['a', -1], ['b', 1]],

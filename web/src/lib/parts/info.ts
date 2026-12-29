@@ -21,6 +21,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Stores charge; blocks DC, passes AC',
 		keywords: ['c', 'cap', 'farad', 'filter', 'decoupling', 'bypass', 'timing']
 	},
+	electrolytic: {
+		description: 'Polarised capacitor. It fails reversed or above its voltage rating',
+		keywords: ['c', 'cap', 'polarised capacitor', 'polarized capacitor', 'radial', 'can', 'filter', 'smoothing', 'reservoir']
+	},
 	inductor: {
 		description: 'Stores energy in a magnetic field; resists changes in current',
 		keywords: ['l', 'coil', 'henry', 'choke', 'filter']

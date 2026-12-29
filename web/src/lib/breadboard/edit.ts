@@ -26,6 +26,7 @@ const USUAL: Readonly<Record<string, LatticeStep>> = {
 	led: { col: 2, row: 0 },
 	phototransistor: { col: 2, row: 0 },
 	capacitor: { col: 2, row: 0 },
+	electrolytic: { col: 2, row: 0 },
 	battery: { col: 0, row: 1 }
 };
 

@@ -84,6 +84,7 @@ import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } 
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
+import { ELECTROLYTIC_KIND } from './electrolytic';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -1438,6 +1439,37 @@ export const CATALOG: ComponentDef[] = [
 					'Voltage from pin a to pin b when the run starts, as though it were already charged. Zero leaves the start to the operating point.'
 			},
 			tolerance(10),
+			MATCHED
+		]
+	},
+	{
+		/** See `electrolytic.ts`. */
+		kind: ELECTROLYTIC_KIND,
+		box: { x: -30, y: -16, w: 60, h: 32 },
+		label: 'Electrolytic capacitor',
+		group: 'passive',
+		prefix: 'C',
+		pins: [analog('plus', -30, 0), analog('minus', 30, 0)],
+		params: [
+			{ key: 'capacitance', label: 'Capacitance', unit: 'F', default: 100e-6, min: 0, nonZero: true },
+			{
+				key: 'rated_voltage',
+				label: 'Rated voltage',
+				unit: 'V',
+				default: 16,
+				min: 1,
+				plain: true,
+				description: 'The value on the case. It fails reversed, or above 1.15 times this voltage.'
+			},
+			{
+				key: 'initial_voltage',
+				label: 'Initial voltage',
+				unit: 'V',
+				default: 0,
+				description:
+					'Voltage from plus to minus when the run starts, as though it were already charged. Zero leaves the start to the operating point.'
+			},
+			tolerance(20),
 			MATCHED
 		]
 	},

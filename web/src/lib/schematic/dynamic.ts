@@ -255,7 +255,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 		else if (instance.kind === RGB_KIND) drawRgb(painter, view, instance);
 		else if (instance.kind === 'display7') drawDigit(painter, view, instance);
 		else if (instance.kind === 'display7x4') drawDigits(painter, view, instance);
-		else if (instance.kind === 'fuse') drawFuse(painter, view, instance);
+		else if (instance.kind === 'fuse' || instance.kind === 'electrolytic') drawFuse(painter, view, instance);
 		else if (instance.kind === 'bargraph') drawBars(painter, view, instance);
 		else if (instance.kind === 'lamp') drawLamp(painter, view, instance);
 		else if (instance.kind === BUZZER_KIND) drawBuzzer(painter, view, instance);
@@ -662,8 +662,8 @@ function drawBurntBar(
 }
 
 /**
- * A fuse that has blown: the body sooted over and the element parted in the
- * middle, with a flash.
+ * A fuse that has blown, or an electrolytic that has failed: the body sooted
+ * over and parted in the middle, with a flash.
  */
 function drawFuse(painter: Painter, view: DynamicView, instance: Instance): void {
 	const burn = view.burnouts.get(instance.id);
@@ -702,6 +702,7 @@ const LIT = new Set([
 	'bargraph',
 	'lamp',
 	'fuse',
+	'electrolytic',
 	LCD_KIND,
 	LCD2004_KIND,
 	LCD_PARALLEL_KIND,

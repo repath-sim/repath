@@ -25,6 +25,7 @@
  */
 
 import type { TransientRun } from '$lib/engine';
+import { ELECTROLYTIC_KIND } from './electrolytic';
 import type { Instance, Schematic } from './model';
 
 export interface LedColour {
@@ -334,8 +335,10 @@ export interface Burnout {
 	 * `b`, `3g`, `7`. Absent for a part that is one LED, or a fuse.
 	 */
 	segment?: string;
-	/** An LED burns out; a fuse blows, and was meant to. */
-	kind: 'led' | 'fuse';
+	/** An LED burns out; a fuse blows, and was meant to; an electrolytic opens at its top. */
+	kind: 'led' | 'fuse' | 'capacitor';
+	/** What ruined a capacitor: it was the wrong way round, or over its rating. */
+	cause?: 'reverse' | 'surge';
 	/** Simulated time at which the overcurrent finished it off. */
 	time: number;
 	/** Largest forward current reached up to that moment. */
@@ -378,7 +381,7 @@ const PACKAGES: Readonly<Record<string, { first: string; describe: (key: string)
 export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[] {
 	const byName = new Map(
 		schematic.instances
-			.filter((i) => i.kind === 'led' || i.kind === 'fuse' || i.kind in PACKAGES)
+			.filter((i) => i.kind === 'led' || i.kind === 'fuse' || i.kind === ELECTROLYTIC_KIND || i.kind in PACKAGES)
 			.map((i) => [i.name, i] as const)
 	);
 
@@ -401,6 +404,13 @@ export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[]
 			const segment = whole ? pack.first : failure.name.slice(colon + 1);
 			burnout.segment = segment;
 			burnout.name = `${instance.name} ${pack.describe(segment)}`;
+		}
+		if (instance.kind === ELECTROLYTIC_KIND) {
+			// Once: a supply that swings can do it both ways.
+			if (out.some((other) => other.instanceId === instance.id)) continue;
+			burnout.kind = 'capacitor';
+			burnout.name = instance.name;
+			burnout.cause = failure.name.endsWith(':reverse') ? 'reverse' : 'surge';
 		}
 		out.push(burnout);
 	}
