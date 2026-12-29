@@ -39,6 +39,13 @@ uses it and the digits and the colon light on the drawing and on the
 breadboard, at the brightness the program sets.
 ([#331](https://github.com/repath-sim/repath/pull/331))
 
+### 29 December 2026 — Making a breadboard can be cancelled
+
+"Make a breadboard" now shows how many parts it has placed. Cancel or Escape
+stops it and leaves the drawing as it was. A change to the drawing also stops it
+at once, not at the end.
+([#345](https://github.com/repath-sim/repath/pull/345))
+
 ### 29 December 2026 — A smaller first visit
 
 The kit modules, the sensor boards and the bench instruments now come when you
