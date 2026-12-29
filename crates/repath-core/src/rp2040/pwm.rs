@@ -91,7 +91,11 @@ impl Slice {
 
     /// Ticks into the period at `time`, which it is synced to.
     fn position(&self, time: u64) -> u64 {
-        if self.running() { (time - self.origin) / self.tick() } else { self.stopped_at.into() }
+        if self.running() {
+            time.saturating_sub(self.origin) / self.tick()
+        } else {
+            self.stopped_at.into()
+        }
     }
 
     fn count(&self, position: u64) -> u32 {
