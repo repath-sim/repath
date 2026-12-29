@@ -106,6 +106,16 @@ round, or over its rating, with little to hold the current back, and it opens at
 the top and says which of the two it was.
 ([#305](https://github.com/repath-sim/repath/pull/305))
 
+### 29 December 2026 — Logic has its levels from the first instant
+
+**No more glitch as a run starts.** A gate, a flip-flop or a memory had no
+level for its first nanoseconds, and then could be half the supply for a
+moment. That was enough to count a clock, fire a one-shot or short the output
+of a 555. The logic now starts settled. A ring of inverters, or a latch that
+nothing has set, starts as before. A capacitor on an output that is high from
+the start now begins charged, as one on a supply does.
+([#323](https://github.com/repath-sim/repath/pull/323))
+
 ### 29 December 2026 — Nothing is drawn under a drawing on its way
 
 While a saved drawing, a link or a file is still loading its parts, the sheet
