@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Changes while a breadboard is made
+
+A signal that you plot while "Make a breadboard" runs now stays on the board.
+It was lost. A new logic family now stops the conversion. The board was made for
+the old one.
+
 ### 29 December 2026 — Making a breadboard can be cancelled
 
 "Make a breadboard" now shows how many parts it has placed. Cancel or Escape
