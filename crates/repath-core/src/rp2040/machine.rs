@@ -13,6 +13,7 @@ use super::gpio::Pins;
 use super::memory::{FLASH_BASE, Memory};
 use super::ppb::{HARD_FAULT, SVCALL};
 use super::rom;
+use crate::i2c::Bus;
 
 /// Where the program's vector table is: past the 256 bytes of the second boot
 /// stage, which the boot ROM would run and which leaves the core there.
@@ -93,6 +94,40 @@ impl Machine {
         self.chip.adc.connect(wired, temperature);
     }
 
+    /// Put `buses` on the two I2C controllers. The pins of `unread` have no net
+    /// to read the level of.
+    pub fn connect_i2c(&mut self, buses: [Bus; 2], unread: u32) {
+        let [first, second] = buses;
+        [self.chip.i2cs[0].bus, self.chip.i2cs[1].bus] = [first, second];
+        self.chip.unread = unread;
+    }
+
+    /// The devices on the bus of controller `n`.
+    pub fn i2c_bus(&self, n: usize) -> &Bus {
+        &self.chip.i2cs[n].bus
+    }
+
+    /// The supply of the device at `target` on bus `n` came or went.
+    pub fn set_i2c_power(&mut self, n: usize, target: usize, on: bool) {
+        self.chip.i2cs[n].bus.set_power(target, on);
+    }
+
+    /// Show what the I2C controllers do on their lines, or stop showing it.
+    pub fn draw_i2c(&mut self, on: bool) {
+        for i2c in &mut self.chip.i2cs {
+            i2c.draw(on, self.chip.cycle);
+        }
+        self.chip.settle();
+    }
+
+    /// Take what has gone out of the UARTs since the last call: the cycle each
+    /// byte's frame ended, the UART and the byte.
+    pub fn take_serial(&mut self) -> impl Iterator<Item = (u64, u8, u8)> {
+        let [first, second] = &mut self.chip.uarts;
+        let first = first.sent.drain(..).map(|(cycle, byte)| (cycle, 0, byte));
+        first.chain(second.sent.drain(..).map(|(cycle, byte)| (cycle, 1, byte)))
+    }
+
     /// The input a conversion is waiting for, and the cycle it started at.
     pub fn sample_wanted(&self) -> Option<(u64, usize)> {
         self.chip.adc.wanted()
@@ -109,7 +144,12 @@ impl Machine {
 
     /// The levels the circuit puts on the pins, from this cycle on.
     pub fn set_inputs(&mut self, levels: u32) {
-        self.chip.gpio.set_outside(levels);
+        self.set_floating_inputs(levels, 0);
+    }
+
+    /// The same, with the pins of `floating` driven by nothing.
+    pub fn set_floating_inputs(&mut self, levels: u32, floating: u32) {
+        self.chip.gpio.set_outside(levels, floating);
         self.chip.settle();
     }
 
