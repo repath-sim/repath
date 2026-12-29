@@ -9,7 +9,7 @@
 
 import { later } from '../i18n';
 import type { Component } from 'svelte';
-import { importFetched } from '../fetched';
+import { fetchFirst } from '../fetch-first';
 import { app } from '../state.svelte';
 import { FAMILIES, loadFamilies, missingFamilies } from './three/families';
 import { probeNote, webglProbe, type Probe } from './probe';
@@ -38,6 +38,11 @@ export function wants3d(
 	return state.onBoard && state.boardView === 'board' && state.boardRender === '3d' && probe() !== 'none';
 }
 
+const fetchView = fetchFirst(
+	() => (import.meta.env.PROD ? __BOARD_3D_FILES__.map((file) => new URL(file, import.meta.url)) : []),
+	() => import('../components/Breadboard3D.svelte')
+);
+
 class Board3D {
 	/** The view, once its chunk has arrived. */
 	view = $state.raw<Board3DView | null>(null);
@@ -57,8 +62,7 @@ class Board3D {
 	load(): void {
 		if (this.view || this.loading) return;
 		this.loading = true;
-		const view = importFetched(import.meta.env.PROD ? __BOARD_3D_FILES__ : [], import.meta.url, () => import('../components/Breadboard3D.svelte'));
-		Promise.all([view, loadFamilies(missingFamilies(app.schematic.instances))])
+		Promise.all([fetchView(), loadFamilies(missingFamilies(app.schematic.instances))])
 			.then(([module]) => {
 				this.view = module.default as unknown as Board3DView;
 				// The rest, for the parts put on later. One that does not come is asked for again when a part needs it.

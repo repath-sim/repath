@@ -27,6 +27,28 @@ the way of a plug beside it. If the 3D view does not load, choosing 3D again
 asks for it again; before, only a reload did.
 ([#300](https://github.com/repath-sim/repath/pull/300))
 
+### 29 December 2026 — Monostables
+
+**The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor
+you wire to them. The 4047 also runs as an oscillator.
+([#317](https://github.com/repath-sim/repath/pull/317))
+
+### 29 December 2026 — Twenty more chips
+
+**An ALU, a small RAM and the rest of the second shelf.** The 74181 and the
+74189, which homemade CPUs are built around; the 7442, 74147 and 74155
+decoders and encoder; the 7492, 74160, 74162, 74190, 4022 and 4033 counters;
+the 74173 and 4035 registers; the 4043 and 4044 latches; the 74241 and 4503
+buffers; the 4008 adder, the 4063 comparator and the 4078 gate.
+([#316](https://github.com/repath-sim/repath/pull/316))
+
+### 29 December 2026 — A lighter first visit
+
+The editor no longer waits for the tables of the chips before it works, only for
+their names, so more chips do not make the page slower to open. The tables come
+once it has started, or with a circuit that has a chip.
+([#306](https://github.com/repath-sim/repath/pull/306))
+
 ### 29 December 2026 — The starter kit's LCD, and a 20×4
 
 **Three more character displays.** The 1602 the kits come with, on its own
@@ -36,6 +58,17 @@ with, writes to it. The voltage on VO sets how well it shows, so a screen left
 with VO open is as blank as on your desk, and the backlight is the LEDs between
 A and K. The editor says when VO or RW is left open.
 ([#302](https://github.com/repath-sim/repath/pull/302))
+
+### 29 December 2026 — Input capture and CLKPR
+
+**An ATmega sketch can time pulses with input capture, and any sketch can
+divide its own clock.** An edge on ICPn now copies the timer into ICRn, with
+the noise canceller, and CLKPR slows the chip: the timers, the serial ports and
+`delay()` with it, while the watchdog and the EEPROM keep their own time. Both
+were said to be missing, and are now there. CLKPR divides the clock set in the
+inspector; a part set to 1 MHz is taken for a chip as bought, 8 MHz behind the
+CKDIV8 fuse.
+([#303](https://github.com/repath-sim/repath/pull/303))
 
 ### 29 December 2026 — Two more modes that said nothing
 

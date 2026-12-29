@@ -133,6 +133,12 @@ export const CHIP_ROLES = [
 
 export type ChipRole = (typeof CHIP_ROLES)[number]['id'];
 
+/** What a chip is called and filed under: what `chip-list.ts` has of it. */
+export type ChipListing = Pick<ChipDef, 'id' | 'role' | 'description' | 'aliases' | 'name'>;
+
+/** A chip as its table has it: its legs and what is inside. */
+export type ChipTable = Omit<ChipDef, 'role' | 'description' | 'aliases' | 'name'>;
+
 export interface ChipDef {
 	/** What is printed on the part, and the id it is placed by. */
 	id: string;
@@ -400,7 +406,7 @@ export function chipById(id: string): ChipDef | undefined {
  * the family's — RCA's CD for the 4000 series, TI's SN for the 74 — and the
  * family is what the first digit already says.
  */
-export function chipName(chip: ChipDef, family = ''): string {
+export function chipName(chip: Pick<ChipDef, 'id' | 'name'>, family = ''): string {
 	// A chip of one family is printed with its number.
 	if (family === 'HCT' || family === 'LS') return `SN74${family}${chip.id.slice(2)}`;
 	if (family === 'HC' && /^4/.test(chip.id)) return `CD74HC${chip.id}`;

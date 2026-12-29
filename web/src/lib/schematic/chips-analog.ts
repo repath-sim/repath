@@ -13,7 +13,7 @@
  * from a sagging battery sags with it.
  */
 
-import type { AnalogBlock, ChipBlock, ChipDef, OpAmpSpec } from './chips';
+import type { AnalogBlock, ChipBlock, ChipTable, OpAmpSpec } from './chips';
 
 /**
  * A comparator inside a package that feeds logic: fast, and swinging between
@@ -185,18 +185,187 @@ function pole(com: string, enable: string, select: readonly string[], ends: read
 	return [passWhen('low', enable, ground, com, `${com}.on`, each), ...selector(`${com}.on`, select, ends, ground, each)];
 }
 
+/*
+ * The one-shots, timed by a resistor and a capacitor outside the package.
+ *
+ * All of them are one mechanism: a leg that the chip discharges, that the
+ * resistor charges again, and that the chip reads against a level. The level
+ * sets the multiplier of R C. The discharge ends at 2 % of the supply, so a leg
+ * that has to take `k` R C from there is read at `chargedTo(k)` of the supply.
+ */
+const chargedTo = (k: number) => 1 - 0.98 * Math.exp(-k);
+
+/** `net` high once `node` is past `level` of the supply, low again `gap` under it. */
+const passed = (node: string, net: string, level: number, gap = 0.01): AnalogBlock =>
+	schmitt(node, net, level, level - gap);
+
+/** The discharge of one timing leg, worked by the logic net `net`. `${net}empty` says it is done. */
+function discharge(node: string, net: string, ground: string): { blocks: ChipBlock[]; analog: AnalogBlock[] } {
+	return {
+		blocks: [{ kind: 'not', inputs: [`${net}held`], output: `${net}empty` }],
+		analog: [
+			{ kind: 'drive', net, node: `${net}gate` },
+			{ kind: 'switch', a: node, b: ground, control: `${net}gate`, reference: EARTH, on: 2.4, off: 1, ron: 10 },
+			passed(node, `${net}held`, 0.03)
+		]
+	};
+}
+
+/** The two levels a flip-flop's data is wired to. */
+const levels = (supply: string, ground: string): AnalogBlock[] => [
+	{ kind: 'sense', node: supply, net: 'one' },
+	{ kind: 'sense', node: ground, net: 'zero' }
+];
+
+/**
+ * Half of a dual monostable: an edge of `${n}go` discharges `node`, and Q is
+ * high until the resistor has charged it back. An edge while Q is high starts
+ * the time again, as on the retriggerable parts.
+ */
+function oneShot(
+	n: string,
+	{ node, cap, ground }: { node: string; cap: string; ground: string },
+	k: number
+): { blocks: ChipBlock[]; analog: AnalogBlock[] } {
+	const leg = discharge(node, `${n}dump`, ground);
+	return {
+		blocks: [
+			{ kind: 'or', inputs: [`${n}dumpempty`, `${n}off`], output: `${n}stop` },
+			{ kind: 'dff', clock: `${n}go`, data: 'one', reset: `${n}stop`, q: `${n}dump`, qn: `${n}dumpn` },
+			{ kind: 'dff', clock: `${n}full`, data: 'zero', preset: `${n}dump`, reset: `${n}off`, q: `${n}Q`, qn: `${n}QN` },
+			...leg.blocks
+		],
+		analog: [
+			...leg.analog,
+			passed(node, `${n}full`, chargedTo(k), 0.02),
+			// The capacitor's other leg is ground inside the package.
+			{ kind: 'resistor', a: cap, b: ground, ohms: 1 }
+		]
+	};
+}
+
+/**
+ * Both halves of a dual monostable, with what turns each one's inputs into
+ * `${n}go` and `${n}off`.
+ */
+function dualOneShot(
+	half: (n: string) => { blocks: ChipBlock[]; analog: AnalogBlock[] },
+	inputs: (n: string) => ChipBlock[],
+	supply: string,
+	ground: string
+): { blocks: ChipBlock[]; analog: AnalogBlock[] } {
+	const halves = ['1', '2'].map(half);
+	return {
+		blocks: [...inputs('1'), ...inputs('2'), ...halves.flatMap((h) => h.blocks)],
+		analog: [...halves.flatMap((h) => h.analog), ...levels(supply, ground)]
+	};
+}
+
+/**
+ * The 4047: the same discharge, worked either by a trigger or by the leg itself
+ * as it fills, which makes an oscillator of it (TI SCHS044C).
+ */
+function oneShotOrOscillator(): { blocks: ChipBlock[]; analog: AnalogBlock[] } {
+	const leg = discharge('RCC', 'dump', 'VSS');
+	return {
+		blocks: [
+			{ kind: 'not', inputs: ['ASTABLE_N'], output: 'gated' },
+			{ kind: 'or', inputs: ['ASTABLE', 'gated'], output: 'astable' },
+			{ kind: 'not', inputs: ['astable'], output: 'mono' },
+			{ kind: 'not', inputs: ['-TR'], output: 'fall' },
+			{ kind: 'and', inputs: ['+TR', 'fall', 'mono'], output: 'go' },
+			{ kind: 'or', inputs: ['monoqn', 'RETRIG'], output: 'allowed' },
+			{ kind: 'and', inputs: ['astable', 'turn'], output: 'again' },
+			{ kind: 'or', inputs: ['dumpempty', 'RESET'], output: 'stop' },
+			{ kind: 'dff', clock: 'go', data: 'allowed', preset: 'again', reset: 'stop', q: 'dump', qn: 'dumpn' },
+			// The single pulse.
+			{ kind: 'and', inputs: ['dump', 'mono'], output: 'shot' },
+			{ kind: 'or', inputs: ['RESET', 'astable'], output: 'monooff' },
+			{ kind: 'dff', clock: 'full', data: 'zero', preset: 'shot', reset: 'monooff', q: 'monoq', qn: 'monoqn' },
+			// The oscillator's divide by two, which squares the wave.
+			{ kind: 'or', inputs: ['RESET', 'mono'], output: 'halfoff' },
+			{ kind: 'dff', clock: 'dump', data: 'halfqn', reset: 'halfoff', q: 'halfq', qn: 'halfqn' },
+			// Q follows whichever of the two is at work, through a flip-flop: a
+			// gate has no level for its first instant, which is a pulse on Q.
+			{ kind: 'or', inputs: ['monoq', 'halfq'], output: 'lit' },
+			{ kind: 'nor', inputs: ['monoq', 'halfq'], output: 'dark' },
+			{ kind: 'dff', clock: 'zero', data: 'zero', preset: 'lit', reset: 'dark', q: 'Q', qn: 'QN' },
+			{ kind: 'buffer', inputs: ['middle'], output: 'OSC' },
+			...leg.blocks
+		],
+		analog: [
+			...leg.analog,
+			// 2.48 R C for the single pulse, 2.2 R C for a turn of the oscillator.
+			passed('RCC', 'full', chargedTo(2.48)),
+			passed('RCC', 'turn', chargedTo(2.2)),
+			passed('RCC', 'middle', 0.5),
+			{ kind: 'resistor', a: 'C', b: 'VSS', ohms: 1 },
+			{ kind: 'resistor', a: 'R', b: 'VDD', ohms: 1 },
+			{ kind: 'sense', node: 'VSS', net: 'zero' }
+		]
+	};
+}
+
 /** `CH0` to `CH7`, or as many as asked. */
 const numbered = (name: string, count: number) => Array.from({ length: count }, (_, n) => `${name}${n}`);
 
 const HC_MUX_CAVEAT =
 	'Fixed 70 Ω on-resistance, the typical at 4.5 V. A channel changes at once, where the real part takes about 20 ns. A signal beyond VEE or VCC passes, with a warning: the real part conducts there. The control thresholds come from the supply at the start of the run.';
 
-export const ANALOG_CHIPS: readonly ChipDef[] = [
+export const ANALOG_CHIPS: readonly ChipTable[] = [
+	{
+		// A half starts when A' low, B and CLR' high all hold, on the edge that
+		// makes it so; CLR' low ends the pulse (TI SDLS043). 0.33 R C is the
+		// sheet's figure for 1 µF and over.
+		id: '74123',
+		layout: [
+			'1A', '1B', '1CLR', '1QN', '2Q', '2CEXT', '2REXT', 'GND',
+			'2A', '2B', '2CLR', '2QN', '1Q', '1CEXT', '1REXT', 'VCC'
+		],
+		...dualOneShot(
+			(n) => oneShot(n, { node: `${n}REXT`, cap: `${n}CEXT`, ground: 'GND' }, 0.33),
+			(n) => [
+				{ kind: 'not', inputs: [`${n}A`], output: `${n}an` },
+				{ kind: 'and', inputs: [`${n}an`, `${n}B`, `${n}CLR`], output: `${n}go` },
+				{ kind: 'not', inputs: [`${n}CLR`], output: `${n}off` }
+			],
+			'VCC',
+			'GND'
+		),
+		caveat: 'The pulse is 0.33 R C, the figure for 1 µF and more. With 1 nF the part gives 0.45 R C.'
+	},
+	{
+		// +TR rising while -TR is high, or -TR falling while +TR is low. For a
+		// pulse that does not start again, wire QN to -TR (TI SCHS093C).
+		id: '4538',
+		layout: [
+			'1CX', '1RXCX', '1RESET', '1+TR', '1-TR', '1Q', '1QN', 'VSS',
+			'2QN', '2Q', '2-TR', '2+TR', '2RESET', '2RXCX', '2CX', 'VDD'
+		],
+		...dualOneShot(
+			(n) => oneShot(n, { node: `${n}RXCX`, cap: `${n}CX`, ground: 'VSS' }, 1),
+			(n) => [
+				{ kind: 'not', inputs: [`${n}-TR`], output: `${n}fall` },
+				{ kind: 'or', inputs: [`${n}+TR`, `${n}fall`], output: `${n}go` },
+				{ kind: 'not', inputs: [`${n}RESET`], output: `${n}off` }
+			],
+			'VDD',
+			'VSS'
+		)
+	},
+	{
+		// One pulse of 2.48 R C, or an oscillator whose Q has a period of 4.4 R C
+		// (TI SCHS044C). R goes from leg 2 to leg 3, C from leg 1 to leg 3.
+		id: '4047',
+		layout: [
+			'C', 'R', 'RCC', 'ASTABLE_N', 'ASTABLE', '-TR', 'VSS',
+			'+TR', 'RESET', 'Q', 'QN', 'RETRIG', 'OSC', 'VDD'
+		],
+		...oneShotOrOscillator(),
+		caveat: 'Leg 1 stays low. On the part it swings, so do not use a capacitor with polarity.'
+	},
 	{
 		id: 'NE555',
-		role: 'timers',
-		description: 'Timer: astable, monostable, and everything in between',
-		aliases: ['555', 'lm555', 'timer'],
 		layout: ['GND', 'TRIG', 'OUT', 'RESET', 'CONT', 'THR', 'DIS', 'VCC'],
 		blocks: [
 			// The latch. Trigger wins over threshold when both are asserted, which
@@ -239,45 +408,30 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	// package, several amplifiers, one supply for all of them.
 	{
 		id: 'LM358',
-		role: 'amplifiers',
-		description: 'Dual op-amp, single supply',
-		aliases: ['358', 'lm2904', 'op amp', 'opamp'],
 		layout: DUAL,
 		blocks: [],
 		analog: [amplifier(1, LM358), amplifier(2, LM358)],
 	},
 	{
 		id: 'LM324',
-		role: 'amplifiers',
-		description: 'Quad op-amp, single supply',
-		aliases: ['324', 'op amp', 'opamp'],
 		layout: QUAD,
 		blocks: [],
 		analog: [1, 2, 3, 4].map((n) => amplifier(n, LM358)),
 	},
 	{
 		id: 'TL072',
-		role: 'amplifiers',
-		description: 'Dual JFET-input op-amp, low noise',
-		aliases: ['072', 'tl082', 'op amp', 'opamp', 'jfet'],
 		layout: withNegative(DUAL),
 		blocks: [],
 		analog: [amplifier(1, TL072), amplifier(2, TL072)],
 	},
 	{
 		id: 'TL074',
-		role: 'amplifiers',
-		description: 'Quad JFET-input op-amp, low noise',
-		aliases: ['074', 'tl084', 'op amp', 'opamp', 'jfet'],
 		layout: withNegative(QUAD),
 		blocks: [],
 		analog: [1, 2, 3, 4].map((n) => amplifier(n, TL072)),
 	},
 	{
 		id: 'LM741',
-		role: 'amplifiers',
-		description: 'Single op-amp, the classic',
-		aliases: ['741', 'ua741', 'op amp', 'opamp'],
 		// Pins 1 and 5 are offset null on the real part, for trimming the offset
 		// with a potentiometer; they are not modelled, so they are drawn as not
 		// connected. Pin 8 really is not connected.
@@ -290,9 +444,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	// Comparators: open collector, so the output needs a pull-up to go high.
 	{
 		id: 'LM393',
-		role: 'amplifiers',
-		description: 'Dual comparator, open collector',
-		aliases: ['393', 'lm2903', 'comparator'],
 		layout: DUAL,
 		blocks: [],
 		analog: [...openCollector(1), ...openCollector(2)],
@@ -300,9 +451,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'LM339',
-		role: 'amplifiers',
-		description: 'Quad comparator, open collector',
-		aliases: ['339', 'lm2901', 'comparator'],
 		// Not the op-amp quad's pinout: the supply is on pin 3 and the outputs
 		// come first, two and one in that order.
 		layout: [
@@ -319,9 +467,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	// and an RC on the input makes an oscillator out of one gate.
 	{
 		id: '7414',
-		role: 'gates',
-		description: 'Hex Schmitt-trigger inverter',
-		aliases: ['74hc14', 'schmitt'],
 		layout: ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'],
 		blocks: [1, 2, 3, 4, 5, 6].map(
 			(n): ChipBlock => ({ kind: 'not', inputs: [`${n}in`], output: `${n}Y` })
@@ -332,9 +477,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74132',
-		role: 'gates',
-		description: 'Quad 2-input Schmitt-trigger NAND',
-		aliases: ['74hc132', 'schmitt'],
 		layout: ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'],
 		blocks: [1, 2, 3, 4].map(
 			(n): ChipBlock => ({ kind: 'nand', inputs: [`${n}a`, `${n}b`], output: `${n}Y` })
@@ -347,9 +489,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '40106',
-		role: 'gates',
-		description: 'Hex Schmitt-trigger inverter (CMOS)',
-		aliases: ['cd40106', 'schmitt', '4584'],
 		layout: ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'VSS', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VDD'],
 		blocks: [1, 2, 3, 4, 5, 6].map(
 			(n): ChipBlock => ({ kind: 'not', inputs: [`${n}in`], output: `${n}Y` })
@@ -358,9 +497,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4093',
-		role: 'gates',
-		description: 'Quad 2-input Schmitt-trigger NAND (CMOS)',
-		aliases: ['cd4093', 'schmitt'],
 		layout: ['1A', '1B', '1Y', '2Y', '2A', '2B', 'VSS', '3A', '3B', '3Y', '4Y', '4A', '4B', 'VDD'],
 		blocks: [1, 2, 3, 4].map(
 			(n): ChipBlock => ({ kind: 'nand', inputs: [`${n}a`, `${n}b`], output: `${n}Y` })
@@ -374,9 +510,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	// Switches and drivers.
 	{
 		id: '4066',
-		role: 'analog',
-		description: 'Quad bilateral analog switch (CMOS)',
-		aliases: ['cd4066', '4016', 'analog switch', 'transmission gate'],
 		// Each switch is A to B, either way round, closed while its C is high.
 		layout: ['1A', '1B', '2B', '2A', '2C', '3C', 'VSS', '3A', '3B', '4B', '4A', '4C', '1C', 'VDD'],
 		blocks: [],
@@ -399,9 +532,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4051',
-		role: 'analog',
-		description: '8-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4051', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// COM to the one of CH0 to CH7 that C, B and A name, either way round; none
 		// while INH is high. Signals may go from VEE to VDD, the levels of A, B, C
 		// and INH are the logic's: with VEE on a negative rail, 5 V logic switches
@@ -418,9 +548,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4052',
-		role: 'analog',
-		description: 'Dual 4-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4052', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// Two poles that move together: XCOM to X0 to X3 and YCOM to Y0 to Y3, as B
 		// and A name them. TI CD4052B.
 		layout: [
@@ -435,9 +562,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4053',
-		role: 'analog',
-		description: 'Triple 2-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4053', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// Three changeover switches: ACOM to AX while A is low and to AY while it
 		// is high, and the same for B and C. TI CD4053B.
 		layout: [
@@ -452,9 +576,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74HC4051',
-		role: 'analog',
-		description: '8-channel analog multiplexer/demultiplexer',
-		aliases: ['cd74hc4051', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// The CD4051's legs, a seventh of its resistance and a lower supply: 2 to
 		// 6 V, and up to 10 V from VEE. TI CD74HC4051, SCHS122O.
 		layout: [
@@ -468,9 +589,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74HC4052',
-		role: 'analog',
-		description: 'Dual 4-channel analog multiplexer/demultiplexer',
-		aliases: ['cd74hc4052', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// ACOM to A0 to A3 and BCOM to B0 to B3, as S1 and S0 name them. TI CD74HC4052, SCHS122O.
 		layout: [
 			'B0', 'B2', 'BCOM', 'B3', 'B1', 'E', 'VEE', 'GND',
@@ -483,9 +601,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74HC4053',
-		role: 'analog',
-		description: 'Triple 2-channel analog multiplexer/demultiplexer',
-		aliases: ['cd74hc4053', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// ACOM to A0 or A1 as S0 says, BCOM by S1 and CCOM by S2. TI CD74HC4053, SCHS122O.
 		layout: [
 			'B1', 'B0', 'C1', 'CCOM', 'C0', 'E', 'VEE', 'GND',
@@ -498,9 +613,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74HC4067',
-		role: 'analog',
-		description: '16-channel analog multiplexer/demultiplexer',
-		aliases: ['4067', 'cd4067', 'cd74hc4067', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// COM to the one of CH0 to CH15 that S3 to S0 name, either way round; none
 		// while E is high. The bare chip, in the wide 24-pin package: the module it
 		// is often sold on brings the same signals out under the names SIG and C0
@@ -520,9 +632,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'L293D',
-		role: 'analog',
-		description: 'Quadruple half-H driver with clamp diodes, for motors and relays',
-		aliases: ['l293', 'h-bridge', 'h bridge', 'motor driver', 'sn754410'],
 		// Two supplies: VCC for the logic on pin 16 and VCC2 for the load on pin 8.
 		// The four ground legs in the middle are the heat sink as well as the
 		// ground, and are one node inside.
@@ -559,9 +668,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'ULN2003',
-		role: 'analog',
-		description: 'Seven Darlington drivers, open collector, with flyback diodes',
-		aliases: ['uln2003a', 'darlington', 'relay driver', 'stepper'],
 		// No supply pin: the inputs are driven from logic and the outputs sink
 		// current from whatever the load is on. COM is the common cathode of the
 		// flyback diodes, wired to the load's supply when the loads are coils.
