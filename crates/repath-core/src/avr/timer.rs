@@ -181,6 +181,12 @@ impl<C: Chip> Timer<C> {
     /// divided by N is clocked at every cycle that is a multiple of N — not N
     /// cycles after it was started. That is what the datasheet means by the
     /// first count after a start coming anywhere from 1 to N cycles later.
+    /// The clock was stopped from where the timer was last synced to `cycle`:
+    /// nothing of that stretch is counted.
+    pub fn stand_until(&mut self, cycle: u64) {
+        self.synced = self.synced.max(cycle);
+    }
+
     pub fn sync(&mut self, cycle: u64) {
         if cycle <= self.synced {
             return;

@@ -16,9 +16,8 @@
 //!
 //! Not modelled: auto triggering from anything but free running (a timer,
 //! the comparator, an external interrupt — the device is told and says so),
-//! the start of a conversion on entering ADC noise reduction sleep, the
-//! sampling capacitor's load on the pin, and the reference settling after it
-//! is switched. The temperature sensor reads 0 V.
+//! the sampling capacitor's load on the pin, and the reference settling after
+//! it is switched. The temperature sensor reads 0 V.
 //!
 //! An ATtiny85's is the same converter with four inputs, the pairs and gains of
 //! its own (Atmel-2586, chapter 17), and a supply that is its reference too.
@@ -340,8 +339,14 @@ impl Adc {
             self.enabled_at = at;
             self.warmed = false;
         }
-        // Writing ADSC during a conversion does nothing, nor does writing zero.
-        if v & ADSC == 0 || self.conversion.is_some() {
+        // Writing zero to ADSC does nothing.
+        v & ADSC != 0 && self.start(at)
+    }
+
+    /// Start a conversion on the ADC clock edge after `at`, if the converter is
+    /// on and not already at one. Returns whether it did.
+    pub fn start(&mut self, at: u64) -> bool {
+        if !self.enabled() || self.conversion.is_some() {
             return false;
         }
         let p = self.prescaler();

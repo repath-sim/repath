@@ -4,11 +4,12 @@
 
 import { later } from '../i18n';
 import { evaluate, type Expression, ExpressionError, type Num, parse, type Scope } from './expression';
-import { pins, registers } from './registers';
+import type { Model } from './chips';
+import { pinsOf, registersOf } from './registers';
 import type { Variable } from './values';
 
 export interface Names {
-	mega: boolean;
+	model: Model;
 	/** The chip's data space. */
 	data: ArrayLike<number>;
 	/** The locals of the frame looked at, none while there is no frame. */
@@ -29,20 +30,20 @@ const fail = (said: string): never => {
 	throw new ExpressionError(said);
 };
 
-function scope({ mega, data, locals, globals }: Names): Scope<Thing> {
+function scope({ model, data, locals, globals }: Names): Scope<Thing> {
 	const whole = (n: number): Num => ({ n, float: false });
 	return {
 		name(name) {
 			const variable = locals.find((v) => v.name === name) ?? globals.find((v) => v.name === name);
 			if (variable) return { variable };
-			const all = registers(mega);
+			const all = registersOf(model);
 			const register = all.find((r) => r.name === name);
 			if (register) {
 				const bytes = register.wide ? [register.address, register.address + 1] : [register.address];
 				const number = bytes.reduceRight((value, address) => value * 256 + data[address], 0);
 				return { number, at: bytes.map((address) => ({ address, mask: 0xff })), hex: true };
 			}
-			const pin = pins(mega).find((p) => p.name === name);
+			const pin = pinsOf(model).find((p) => p.name === name);
 			if (pin) return { number: (data[pin.address] >> pin.bit) & 1, at: [{ address: pin.address, mask: 1 << pin.bit }] };
 			// `PB5` and its like, which avr-libc numbers as well.
 			const bit = /^P[A-L]([0-7])$/.exec(name);
@@ -116,7 +117,7 @@ const staysPut = (e: Expression): boolean =>
 	e.kind === 'name' || (e.kind === 'member' && staysPut(e.of)) || (e.kind === 'index' && e.at.kind === 'number' && staysPut(e.of));
 
 /** One side of a comparison as the engine takes it: a kind and two numbers. */
-function operand(e: Expression, known: Scope<Thing>, mega: boolean): number[] | null {
+function operand(e: Expression, known: Scope<Thing>, model: Model): number[] | null {
 	if (e.kind === 'number') return [0, e.value.n, 0];
 	if (e.kind === 'unary' && e.op === '-' && e.of.kind === 'number') return [0, -e.of.value.n, 0];
 	if (!staysPut(e)) return null;
@@ -129,7 +130,7 @@ function operand(e: Expression, known: Scope<Thing>, mega: boolean): number[] | 
 	// The number of a bit, by its name.
 	if (!thing.at) return [0, thing.number, 0];
 	const [{ address, mask }, ...more] = thing.at;
-	if (more.length || !registers(mega).some((r) => r.address === address && /^(PIN|DDR|PORT)[A-L]$/.test(r.name))) return null;
+	if (more.length || !registersOf(model).some((r) => r.address === address && /^(PIN|DDR|PORT)[A-L]$/.test(r.name))) return null;
 	return mask === 0xff ? [1, address, 1] : [4, address, Math.log2(mask)];
 }
 
@@ -151,7 +152,7 @@ export function simple(text: string, names: Names): number[] | null {
 		sides = [e.of, zero];
 		compare = COMPARISONS.indexOf('==');
 	} else sides = [e, zero];
-	const [left, right] = sides.map((side) => operand(side, known, names.mega));
+	const [left, right] = sides.map((side) => operand(side, known, names.model));
 	return left && right ? [compare, ...left, ...right] : null;
 }
 
@@ -166,6 +167,6 @@ export function target(text: string, names: Names): Watched[] {
 		if (address === undefined || !size) return never();
 		return Array.from({ length: size }, (_, k) => ({ address: address + k, mask: 0xff }));
 	}
-	const ports = registers(names.mega).filter((r) => /^(PIN|DDR|PORT)[A-L]$/.test(r.name));
+	const ports = registersOf(names.model).filter((r) => /^(PIN|DDR|PORT)[A-L]$/.test(r.name));
 	return thing.at?.every((w) => ports.some((r) => r.address === w.address)) ? thing.at : never();
 }

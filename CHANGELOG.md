@@ -24,6 +24,27 @@ the board: a high on IN pulls it in, its LEDs show it, and a flyback diode is on
 the board already. The DIP switch has four positions or eight; set which are
 closed, or click one during a run.
 
+### 28 December 2026 — Debug an ATtiny85 sketch by its lines
+
+A sketch compiled for the **ATtiny85** now has the debugger of the other boards:
+stop at a line, on a condition or on a change, step, and see its variables,
+registers, memory and stack. In a condition `1 << PB3` is bit 3, and `PB3` alone
+is the level of the pin. A global the linker dropped is now shown as gone on every
+chip, not as a number read from the start of the flash.
+([#274](https://github.com/repath-sim/repath/pull/274))
+
+### 28 December 2026 — A sleeping chip stays asleep
+
+**Every sleep mode slept like idle.** A sketch in power-down woke a millisecond
+later on the `millis()` timer, so code meant to run on a button press or every
+few seconds ran all the time. Each mode now stops the clocks the data sheet says
+it stops: the timers hold their count, only what needs no clock wakes the chip,
+and ADC noise reduction starts a conversion by itself. `sleep` with interrupts
+off now sleeps until a reset. An edge on an interrupt pin still wakes from
+power-down, as people find that real chips do, and the run says that the data
+sheet promises only a low level.
+([#273](https://github.com/repath-sim/repath/pull/273))
+
 ### 28 December 2026 — DHT11, an active buzzer and a tilt switch
 
 **Three more parts from the starter kit.** The DHT11 is the humidity sensor's

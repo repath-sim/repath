@@ -248,6 +248,20 @@ pub enum Peripheral {
     UsiClock,
     /// An ATtiny85's CLKPR set to divide: the clock stays as it was.
     ClockPrescaler,
+    /// An edge on an external interrupt woke the chip from a sleep the data
+    /// sheet only promises a low level wakes it from.
+    SleepEdge,
+}
+
+/// What of the chip a sleep mode stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sleep {
+    /// The CPU alone.
+    Idle,
+    /// The CPU and the I/O clock: ADC noise reduction.
+    Quiet,
+    /// The I/O and ADC clocks: power-down, power-save and the standbys.
+    Deep,
 }
 
 impl Peripheral {
@@ -260,6 +274,7 @@ impl Peripheral {
             Self::Comparator => "comparator",
             Self::UsiClock => "usi-clock",
             Self::ClockPrescaler => "clock-prescaler",
+            Self::SleepEdge => "sleep-edge",
         }
     }
 }
@@ -501,6 +516,8 @@ pub struct Machine<C: Chip> {
     /// anything at all.
     progress: u64,
     pub(super) sleeping: bool,
+    /// How deep, while asleep.
+    sleep: Sleep,
     pub(super) fault: Option<Fault>,
     /// Set by SEI and RETI: one more instruction runs before an interrupt.
     pub(super) inhibit: bool,
@@ -627,6 +644,7 @@ impl<C: Chip> Machine<C> {
             cycle,
             progress: 0,
             sleeping: false,
+            sleep: Sleep::Idle,
             fault: None,
             inhibit: false,
             ddr: C::Pins::default(),
@@ -951,6 +969,13 @@ impl<C: Chip> Machine<C> {
                 _ => false,
             };
             if hit {
+                // With the I/O clock stopped the data sheet promises a wake-up
+                // for a low level only. That these edges wake a chip too is from
+                // what people report, not from the sheet: sketches rely on it,
+                // so the edge is taken, and said.
+                if self.io_stopped() && C::EDGES_WITHOUT_CLOCK & (1 << n) == 0 {
+                    self.note(Peripheral::SleepEdge);
+                }
                 self.eifr |= 1 << n;
             }
         }
@@ -1524,8 +1549,11 @@ impl<C: Chip> Machine<C> {
     fn refresh_next_event(&mut self) {
         self.none_asking = false;
         self.next_sample = self.sample_due();
+        // A timer with its clock stopped has nothing coming.
+        let stopped = self.io_stopped();
         let timers = self.timers.as_ref().iter().map(Timer::next_event);
         self.next_event = timers
+            .filter(|_| !stopped)
             .chain(self.usarts.as_ref().iter().map(Usart::next_event))
             .chain([
                 self.twi.next_event(),
@@ -1533,7 +1561,7 @@ impl<C: Chip> Machine<C> {
                 self.eeprom.next_event(),
                 self.adc.next_event(),
                 self.watchdog.next_event(self.cycle),
-                if C::TINY { self.timer1.next_event() } else { u64::MAX },
+                if C::TINY && !stopped { self.timer1.next_event() } else { u64::MAX },
             ])
             .min()
             .unwrap_or(u64::MAX);
@@ -1541,13 +1569,15 @@ impl<C: Chip> Machine<C> {
 
     /// Do whatever the peripherals have to do at `at`.
     fn process_events(&mut self, at: u64) {
-        for timer in self.timers.as_mut() {
-            if timer.next_event() <= at {
-                timer.sync(at);
+        if !self.io_stopped() {
+            for timer in self.timers.as_mut() {
+                if timer.next_event() <= at {
+                    timer.sync(at);
+                }
             }
-        }
-        if C::TINY && self.timer1.next_event() <= at {
-            self.timer1.sync(at);
+            if C::TINY && self.timer1.next_event() <= at {
+                self.timer1.sync(at);
+            }
         }
         for (n, usart) in self.usarts.as_mut().iter_mut().enumerate() {
             if usart.next_event() <= at
@@ -1779,6 +1809,76 @@ impl<C: Chip> Machine<C> {
     }
 
     // -----------------------------------------------------------------------
+    // Sleep
+    // -----------------------------------------------------------------------
+
+    fn io_stopped(&self) -> bool {
+        self.sleeping && self.sleep != Sleep::Idle
+    }
+
+    /// `sleep`, with the sleep enable bit set.
+    pub(super) fn fall_asleep(&mut self) {
+        let (shift, mask) = C::SLEEP_MODE;
+        let mode = (self.data[usize::from(C::SLEEP_ENABLE.0)] >> shift) & mask;
+        self.sleeping = true;
+        self.sleep = match mode {
+            0 => Sleep::Idle,
+            1 => Sleep::Quiet,
+            _ => Sleep::Deep,
+        };
+        if self.sleep == Sleep::Idle {
+            return;
+        }
+        // The timers count up to here and stand.
+        let cycle = self.cycle;
+        for timer in self.timers.as_mut() {
+            timer.sync(cycle);
+        }
+        if C::TINY {
+            self.timer1.sync(cycle);
+        }
+        // Entering noise reduction starts a conversion by itself.
+        if self.sleep == Sleep::Quiet && self.adc.start(cycle) && self.adc.on_thermometer() {
+            self.note(Peripheral::Thermometer);
+        }
+        self.refresh_next_event();
+    }
+
+    /// Whether something now asking for an interrupt ends the sleep. None does
+    /// with interrupts off, and a mode that stops a clock is ended only by what
+    /// can ask without it.
+    fn wakes(&mut self) -> bool {
+        if self.sreg & (1 << I) == 0 {
+            return false;
+        }
+        if self.sleep == Sleep::Idle {
+            return self.asking().is_some();
+        }
+        // The external interrupts, the pin changes, the watchdog and the USI's
+        // start detector work without a clock.
+        self.eimsk != 0 && self.pending_external().is_some()
+            || self.pcifr & self.pcicr != 0
+            || self.watchdog.pending()
+            || C::TINY && self.usi.start_interrupt()
+            || self.sleep == Sleep::Quiet && (self.adc.interrupt() || self.eeprom.interrupt())
+    }
+
+    fn wake(&mut self) {
+        let stopped = self.io_stopped();
+        self.sleeping = false;
+        if stopped {
+            let cycle = self.cycle;
+            for timer in self.timers.as_mut() {
+                timer.stand_until(cycle);
+            }
+            if C::TINY {
+                self.timer1.stand_until(cycle);
+            }
+            self.refresh_next_event();
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Running
     // -----------------------------------------------------------------------
 
@@ -1845,11 +1945,9 @@ impl<C: Chip> Machine<C> {
                 return Stop::Limit;
             }
             if self.fault.is_some() || self.sleeping {
-                if self.fault.is_none()
-                    && let Some(source) = self.asking()
-                {
-                    self.sleeping = false;
-                    if self.sreg & (1 << I) != 0 {
+                if self.fault.is_none() && self.wakes() {
+                    self.wake();
+                    if let Some(source) = self.asking() {
                         self.interrupt(source, true);
                     }
                     continue;
@@ -2629,6 +2727,91 @@ pub(super) mod tests {
             assert_eq!(run_to(&mut m, 40, due + 100), due + 8 + 2);
         }
         assert_eq!(m.data[20], 1, "the first handler ran; the second is about to");
+    }
+
+    /// Timer0 overflowing every 256 cycles with its interrupt on, PD2 as INT0
+    /// with `eicra`, PB0 as a pin change, then `sleep` under `smcr`. Every
+    /// vector returns, and r20 says the program got past the `sleep`.
+    fn sleeper(smcr: u8, eicra: u8, interrupts: u16) -> Machine {
+        let mut program = vec![reti(); 52];
+        program[0] = rjmp(51);
+        let timsk = sts(0x6E, 16);
+        let eicr = sts(u16::from(EICRA), 17);
+        let pcicr = sts(u16::from(PCICR), 16);
+        let pcmsk = sts(u16::from(PCMSK0), 16);
+        program.extend([ldi(16, 1), timsk[0], timsk[1], out(0x25, 16)]);
+        program.extend([ldi(17, eicra), eicr[0], eicr[1], out(0x1D, 16)]);
+        program.extend([pcicr[0], pcicr[1], pcmsk[0], pcmsk[1]]);
+        program.extend([ldi(18, smcr), out(0x33, 18), interrupts, sleep(), ldi(20, 1), rjmp(-1)]);
+        let mut m = machine(&program);
+        // PB0 low and PD2 high from outside.
+        m.set_inputs(PinLevels { high: 1 << PD2, floating: !(1 | 1 << PD2) }, 0);
+        // Timer0's flag is left out of the runs that are about pins.
+        m.run(100, &Watch::default());
+        m
+    }
+
+    #[test]
+    fn only_idle_sleep_leaves_the_timers_running() {
+        // ATmega328P datasheet, table 10-1: Timer0 runs, and can wake, in idle
+        // alone. The others are noise reduction, power-down, power-save and
+        // the two standbys.
+        let mut idle = sleeper(0x01, 0, sei());
+        idle.run(2_000, &Watch::default());
+        assert_eq!(idle.data[20], 1);
+        for mode in [1u8, 2, 3, 6, 7] {
+            let mut m = sleeper(mode << 1 | 1, 0, sei());
+            let count = m.timers[0].count();
+            m.run(5_000, &Watch::default());
+            assert!(m.sleeping && m.data[20] == 0, "mode {mode}");
+            // A pin change needs no clock, and the timer goes on from where
+            // it stood.
+            m.idle_until(5_000);
+            m.set_inputs(PinLevels { high: 1 | 1 << PD2, floating: !(1 | 1 << PD2) }, 5_000);
+            m.run(5_030, &Watch::default());
+            assert_eq!(m.data[20], 1, "mode {mode}");
+            let after = m.timer(0).count();
+            assert!(after - count < 40, "mode {mode}: {count} to {after}");
+        }
+    }
+
+    #[test]
+    fn nothing_wakes_a_sleep_with_interrupts_off() {
+        let mut m = sleeper(0x01, 0, nop());
+        m.run(2_000, &Watch::default());
+        assert!(m.sleeping && m.data[20] == 0);
+    }
+
+    #[test]
+    fn an_edge_that_wakes_from_power_down_is_said() {
+        let low = PinLevels { high: 0, floating: !(1 | 1 << PD2) };
+        // INT0 on a falling edge from idle and from power-down, and on its low
+        // level from power-down. The sheet promises all but the second.
+        for (smcr, eicra, said) in [(0x01, 0x02, false), (0x05, 0x02, true), (0x05, 0x00, false)] {
+            let mut m = sleeper(smcr, eicra, sei());
+            m.set_inputs(low, 1_000);
+            m.run(2_000, &Watch::default());
+            assert_eq!(m.data[20], 1, "SMCR {smcr:#x}, EICRA {eicra:#x}");
+            let notices: Vec<_> = m.notices.iter().map(|n| n.1).collect();
+            let expected: &[Peripheral] = if said { &[Peripheral::SleepEdge] } else { &[] };
+            assert_eq!(notices, expected, "SMCR {smcr:#x}, EICRA {eicra:#x}");
+        }
+    }
+
+    #[test]
+    fn noise_reduction_sleep_starts_a_conversion_and_wakes_on_it() {
+        let [a, b] = sts(u16::from(adc::ADCSRA), 16);
+        let mut program = vec![reti(); 52];
+        program[0] = rjmp(51);
+        // ADEN and ADIE at clock / 128, then sleep in noise reduction.
+        program.extend([ldi(16, 0x8F), a, b, ldi(18, 0x03), out(0x33, 18), sei(), sleep()]);
+        program.extend([ldi(20, 1), rjmp(-1)]);
+        let mut m = machine(&program);
+        // The first conversion: 25 ADC clocks of 128 cycles.
+        assert!(matches!(m.run(10_000, &Watch::default()), Stop::Sample(_)));
+        m.give_adc_levels(AnalogLevels::default());
+        m.run(10_000, &Watch::default());
+        assert_eq!(m.data[20], 1);
     }
 
     #[test]

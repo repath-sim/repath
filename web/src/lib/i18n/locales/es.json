@@ -56,6 +56,7 @@
 		"Bytes to read": "Bytes a leer",
 		"Bytes to send": "Bytes a enviar",
 		"CLKPR not simulated: the chip stays at the clock set here.": "CLKPR sin simular: el chip sigue con el reloj indicado aquí.",
+		"The data sheet promises a wake-up from this sleep mode only for a low level on INTn, not for an edge.": "La hoja de datos solo garantiza despertar de este modo de reposo con un nivel bajo en INTn, no con un flanco.",
 		"Cannot load this view. Reload the page.": "No se puede cargar esta vista. Recargue la página.",
 		"Clockwise": "Horario",
 		"Condition": "Condición",
