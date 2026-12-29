@@ -37,7 +37,7 @@
 	import { pieceTriangles, SKIN, type Piece } from '$lib/breadboard/three/pieces';
 	import { boardScene, sceneTriangles } from '$lib/breadboard/three/scene';
 	import { BOARD_TOP, socketTop, surfaceHeight, toScene, toTable } from '$lib/breadboard/three/space';
-	import { entryKey, type Point } from '$lib/schematic/model';
+	import { entryKey, newParams, type Point } from '$lib/schematic/model';
 	import { Stage } from '$lib/breadboard/three/stage';
 	import { DRAWER_QUERY } from '$lib/drawers';
 	import { readTheme, type Theme } from '$lib/schematic/draw';
@@ -71,7 +71,7 @@
 	const missing = $derived.by(() => {
 		void arrived;
 		const { tool } = app;
-		return missingFamilies(tool.mode === 'place' ? [...app.schematic.instances, { kind: tool.kind, params: {} }] : app.schematic.instances);
+		return missingFamilies(tool.mode === 'place' ? [...app.schematic.instances, { kind: tool.kind, params: newParams(tool.kind, tool.part) }] : app.schematic.instances);
 	});
 	$effect(() => {
 		if (missing.length === 0) return;
