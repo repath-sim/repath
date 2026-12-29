@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A relay module you can wire, and plugs with room
+
+The relay module lies on its side: its pins on the left, its contacts on the
+right, as in the schematic. No jumper crosses the relay any more, so you see the
+arm printed on it move, and the names of its pins can be read. The COM label on
+the schematic is clear of the arm. In 3D, a transistor or an LED leans out of
+the way of a plug beside it. If the 3D view does not load, choosing 3D again
+asks for it again; before, only a reload did.
+([#300](https://github.com/repath-sim/repath/pull/300))
+
 ### 29 December 2026 — A two-colour LED
 
 Two legs and two colours: red with the current one way, green with it the
