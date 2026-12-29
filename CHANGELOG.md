@@ -22,7 +22,7 @@ then. Each group's date is the day its last entry reached `main`.
 Two breadboard examples with their sketches: a keypad that types numbers onto
 a TM1637 display, and a stepper motor that turns a quarter turn and back. They
 use the Keypad, TM1637Display and Stepper libraries.
-([#0](https://github.com/repath-sim/repath/pull/0))
+([#358](https://github.com/repath-sim/repath/pull/358))
 
 ### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
 
