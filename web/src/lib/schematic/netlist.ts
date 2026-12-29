@@ -27,7 +27,8 @@ import {
 	generatorWaveform,
 	meterJack,
 	meterMode,
-	spareJack
+	spareJack,
+	PATTERN_KIND
 } from './instruments';
 import { powered } from './powered';
 import { later, tr } from '../i18n';
@@ -112,7 +113,7 @@ import { USB_SERIAL_OHMS, usbSerialName } from './serial';
 import { unfoldBlocks, type Tie } from './blocks';
 import { pinLabel } from './nets';
 import { parseContents } from './memory';
-import { DEFAULT_FAMILY, logicFamily } from './logic';
+import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
 import type { FamilyPlan } from './chip-levels';
 import { definitionFor, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
 import {
@@ -783,6 +784,8 @@ export interface Netlisting {
 	bridges: unknown[];
 	/** The instruments that work out their own reading of a run. */
 	readouts: Readout[];
+	/** Logic nets a part drives with levels of its own, not the drawing's. */
+	drives: Map<string, LogicFamily>;
 	warnings: string[];
 	/** The node a leg is on. */
 	analogOf: (instance: Instance, pin: string) => string;
@@ -905,6 +908,8 @@ function compileFresh(
 			// Nor is a matrix module's DOUT: it is there to chain the next
 			// module on, and the last one in a chain, or the only one, has it open.
 			if (instance.kind === MATRIX_KIND && pin.name === 'DOUT') continue;
+			// Nor a pattern generator's trigger: it warns itself where it waits for one.
+			if (instance.kind === PATTERN_KIND && pin.name === 'TRG') continue;
 			// Nor is an SPI master's MISO: many a part is only written to.
 			if (instance.kind === SPI_MASTER_KIND && pin.name === 'MISO') continue;
 			// Nor is the contact of a relay that a circuit has no use for.
@@ -1083,6 +1088,7 @@ function compileFresh(
 	const meters: MeterSpec[] = [];
 	const devices: unknown[] = [];
 	const readouts: Readout[] = [];
+	const drives = new Map<string, LogicFamily>();
 	/** Kinds whose code has still to be loaded: their parts are left out until it is. */
 	const pending: string[] = [];
 	/** Crossings between the domains inside a chip, joined to the automatic ones below. */
@@ -3298,7 +3304,7 @@ function compileFresh(
 				if (build) {
 					const leftDead = () => unpoweredChips++;
 					const at = { instance, name, schematic, connectivity, family, components, devices, warnings, leftDead };
-					build({ ...at, bridges: chipBridges, readouts, analogOf, digitalOf, restingVolts, closeSupply });
+					build({ ...at, drives, bridges: chipBridges, readouts, analogOf, digitalOf, restingVolts, closeSupply });
 					break;
 				}
 				if (Object.hasOwn(CODE, instance.kind)) {
@@ -3457,6 +3463,8 @@ function compileFresh(
 	// ---- automatic bridges ----------------------------------------------
 	/** What a net's logic outputs give, where the chip driving it has a family of its own. */
 	const drivenWith = (net: Net) => {
+		const own = drives.get(names.get(net.index)?.digital ?? '');
+		if (own) return { family: own };
 		const driver = net.pins.find((ref) => levels.has(ref.instance.id) && familyCode()!.drives(ref));
 		if (!driver) return undefined;
 		const { drive, rails } = levels.get(driver.instance.id)!;

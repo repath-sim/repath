@@ -41,8 +41,11 @@ import {
 	WATTMETER_KIND,
 	WATTMETER_LEGS,
 	METER_LEGS,
-	METER_MODES
+	METER_MODES,
+	PATTERN_KIND,
+	PATTERN_LEGS
 } from './instruments';
+import { LOGIC_FAMILIES } from './logic';
 import {
 	I2C_CLOCK,
 	I2C_MASTER_KIND,
@@ -214,6 +217,8 @@ export interface ParamDef {
 	 * into a row that was built for `470 Ω`.
 	 */
 	hidden?: boolean;
+	/** Edited by a panel of its own: not a row among the others, and still set as they are. */
+	own?: boolean;
 	/**
 	 * Show the number as it is, with no engineering prefix beside it.
 	 *
@@ -2257,6 +2262,51 @@ export const CATALOG: ComponentDef[] = [
 		prefix: 'DMM',
 		pins: METER_LEGS.map((leg, i) => analog(leg, (i - 1) * 20, 50)),
 		params: METER_PARAMS
+	},
+	{
+		kind: PATTERN_KIND,
+		box: { x: -60, y: -90, w: 120, h: 180 },
+		label: 'Pattern generator',
+		group: 'sources',
+		prefix: 'PG',
+		pins: [
+			...PATTERN_LEGS.slice(0, 9).map((leg, i) => digitalOut(leg, 60, -80 + 20 * i)),
+			digitalIn('TRG', -60, 60),
+			analog('GND', -60, 80)
+		],
+		params: [
+			{ key: 'rate', label: 'Step rate', unit: 'Hz', default: 1e3, min: 1e-3, max: 125e6 },
+			{
+				key: 'mode',
+				label: 'Play',
+				unit: '',
+				default: 'loop',
+				choices: [
+					{ value: 'loop', label: 'Loop' },
+					{ value: 'once', label: 'Once' }
+				]
+			},
+			{
+				key: 'trigger',
+				label: 'Trigger',
+				unit: '',
+				default: 'none',
+				choices: [
+					{ value: 'none', label: 'None' },
+					{ value: 'rising', label: 'Rising edge on TRG' },
+					{ value: 'falling', label: 'Falling edge on TRG' }
+				]
+			},
+			{
+				key: 'levels',
+				label: 'Levels',
+				unit: '',
+				default: 'drawing',
+				choices: [{ value: 'drawing', label: 'As the drawing' }, ...LOGIC_FAMILIES.map(({ value, label }) => ({ value, label }))]
+			},
+			// A byte for each step, in hex: the pattern has an editor of its own.
+			{ key: 'pattern', label: 'Pattern', unit: '', default: '00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F', own: true }
+		]
 	},
 	{
 		kind: COUNTER_KIND,

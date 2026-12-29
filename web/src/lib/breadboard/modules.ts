@@ -38,7 +38,9 @@ import {
 	meterMode,
 	supplyChannels,
 	supplySettings,
-	type MeterMode
+	type MeterMode,
+	PATTERN_KIND,
+	PATTERN_LEGS
 } from '../schematic/instruments';
 import {
 	ENCODER_KIND,
@@ -162,8 +164,16 @@ export const MASTER_CASE = {
 	/** How far the socket is out of the case; a USB-C one is 8.94 mm by 3.2 mm. */
 	usb: { w: 8.94 * MM, h: 3.2 * MM, out: 1.4 * MM, from: 2.4 * MM }
 };
-const master = (name: string, legs: readonly string[]): Module => {
-	const { middle, body, round, plate, header, height, usb } = MASTER_CASE;
+/** The pattern generator: the masters' adapter, wider by the header ten lines take. */
+export const PATTERN_CASE = {
+	...MASTER_CASE,
+	// Eleven pins, so it is not half a pitch over as the masters are.
+	middle: 0,
+	body: { x: -130, y: -152, w: 260, h: 304 },
+	plate: { x: -116, y: -138, w: 232, h: 264 }
+};
+const master = (name: string, legs: readonly string[], shape = MASTER_CASE): Module => {
+	const { middle, body, round, plate, header, height, usb } = shape;
 	return {
 		pins: row(legs, header),
 		lead: 0,
@@ -172,7 +182,7 @@ const master = (name: string, legs: readonly string[]): Module => {
 		// Small enough for MOSI beside MISO.
 		printSize: 6,
 		body,
-		lights: [{ name: MASTER_LIGHT, x: middle - 8, y: -46, colour: 'green' }],
+		lights: shape === MASTER_CASE ? [{ name: MASTER_LIGHT, x: middle - 8, y: -46, colour: 'green' }] : [],
 		colour: '#262b33',
 		tops: [{ rect: plate, height }],
 		art: {
@@ -853,6 +863,7 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[LCD_KIND]: LCD,
 	[I2C_MASTER_KIND]: master('I2C MASTER', I2C_MASTER_LEGS),
 	[SPI_MASTER_KIND]: master('SPI MASTER', SPI_MASTER_LEGS),
+	[PATTERN_KIND]: master('PATTERN', PATTERN_LEGS, PATTERN_CASE),
 	[MATRIX_KIND]: MATRIX,
 	[OLED_KIND]: OLED,
 	[SERVO_KIND]: SERVO,

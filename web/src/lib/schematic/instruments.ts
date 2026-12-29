@@ -1,7 +1,7 @@
 /**
  * The instruments that are parts of a circuit: a handheld multimeter, a bench
- * signal generator, a bench power supply, a frequency counter and a wattmeter
- * (the last two read in `families/analyzers.ts`). A voltmeter loads what it
+ * signal generator, a bench power supply, a frequency counter, a wattmeter and a pattern generator
+ * (the counter and the wattmeter read in `families/analyzers.ts`). A voltmeter loads what it
  * measures, a generator has an output resistance and a supply a current limit,
  * so all are in the netlist like anything else.
  *
@@ -17,7 +17,13 @@ export const GENERATOR_KIND = 'generator';
 export const SUPPLY_KIND = 'psu';
 export const COUNTER_KIND = 'counter';
 export const WATTMETER_KIND = 'wattmeter';
-export const INSTRUMENT_KINDS: ReadonlySet<string> = new Set([METER_KIND, GENERATOR_KIND, SUPPLY_KIND, COUNTER_KIND, WATTMETER_KIND]);
+/** The digital pattern generator: eight lines and their clock, stepping through bytes set on it. */
+export const PATTERN_KIND = 'pattern';
+/** Its pins: the data, bit 0 first, the clock it gives, the trigger it takes and its ground lead. */
+export const PATTERN_LEGS = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'CLK', 'TRG', 'GND'] as const;
+export const PATTERN_SCREEN: Rect = { x: -42, y: -64, w: 64, h: 56 };
+
+export const INSTRUMENT_KINDS: ReadonlySet<string> = new Set([METER_KIND, GENERATOR_KIND, SUPPLY_KIND, COUNTER_KIND, WATTMETER_KIND, PATTERN_KIND]);
 
 /** The three jacks, left to right. */
 export const METER_LEGS = ['A', 'COM', 'V'] as const;

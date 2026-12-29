@@ -28,7 +28,7 @@ import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinF
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chip-kinds';
 import { chipIcon } from './chip-icon';
 import type { Rect } from '$lib/canvas';
-import { COUNTER_KIND, COUNTER_LEGS, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_LEGS, WATTMETER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels } from './instruments';
+import { COUNTER_KIND, COUNTER_LEGS, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_LEGS, WATTMETER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels, PATTERN_KIND, PATTERN_LEGS, PATTERN_SCREEN } from './instruments';
 import {
 	DOT_SIZE,
 	LCD_BEZEL,
@@ -1306,6 +1306,7 @@ export function symbolGeometry(
 	else if (kind === OLED_KIND) geometry = oledSymbol();
 	else if (kind === GENERATOR_KIND) geometry = generatorSymbol();
 	else if (kind === METER_KIND) geometry = meterSymbol();
+	else if (kind === PATTERN_KIND) geometry = patternSymbol();
 	else if (kind === COUNTER_KIND) geometry = readoutSymbol(COUNTER_SCREEN, COUNTER_LEGS, ['IN', 'GND'], -40);
 	else if (kind === WATTMETER_KIND) geometry = readoutSymbol(WATTMETER_SCREEN, WATTMETER_LEGS, ['V+', 'V−', 'A+', 'A−'], -50);
 	else if (kind === SUPPLY_KIND) geometry = supplySymbol(supplyChannels(params));
@@ -1516,6 +1517,25 @@ function supplySymbol(channels: number): SymbolGeometry {
 }
 
 /** A handheld multimeter from the front: the glass, the dial and the three jacks. */
+/** The pattern generator: a case with its glass, the lines and the clock down one side and the trigger on the other. */
+function patternSymbol(): SymbolGeometry {
+	const rows = PATTERN_LEGS.slice(0, 9).map((leg, i) => ({ leg, y: -80 + 20 * i }));
+	return {
+		shapes: [
+			rectShape({ x: -50, y: -90, w: 100, h: 180 }),
+			rectShape(PATTERN_SCREEN),
+			...rows.map(({ y }) => path(`M50 ${y} H60`)),
+			path('M-60 60 H-50'),
+			path('M-60 80 H-50')
+		],
+		labels: [
+			...rows.map(({ leg, y }) => ({ x: 46, y, text: leg as string, size: 7, anchor: 'end' as const })),
+			{ x: -46, y: 60, text: 'TRG', size: 7, anchor: 'start' as const },
+			{ x: -46, y: 80, text: 'GND', size: 7, anchor: 'start' as const }
+		]
+	};
+}
+
 /** A counter or a wattmeter: a case with its glass, over a row of terminals named. */
 function readoutSymbol(screen: Rect, legs: readonly string[], names: readonly string[], top: number): SymbolGeometry {
 	const jack = -top - 16;

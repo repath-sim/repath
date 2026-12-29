@@ -13,6 +13,8 @@ import {
 	COUNTER_SCREEN,
 	WATTMETER_KIND,
 	WATTMETER_SCREEN,
+	PATTERN_KIND,
+	PATTERN_SCREEN,
 	GENERATOR_KIND,
 	GENERATOR_SCREEN,
 	GENERATOR_WAVES,
@@ -222,6 +224,7 @@ export function drawInstrumentScreen(painter: Painter, instance: Instance, readi
 		const current = reading?.mode === 'readout' ? reading : null;
 		onScreen(painter, instance, rect, angle, () => screenOf(instance.kind)?.(painter, instance, current));
 	}
+	else if (instance.kind === PATTERN_KIND) onScreen(painter, instance, PATTERN_SCREEN, angle, () => screenOf(instance.kind)?.(painter, instance, null));
 	else if (instance.kind === SUPPLY_KIND) {
 		const current = reading?.mode === 'supply' ? reading : null;
 		onScreen(painter, instance, SUPPLY_SCREEN, angle, () => supplyScreen(painter, instance, current));

@@ -15,8 +15,8 @@ use crate::buzzer::Buzzer;
 use crate::circuit::Circuit;
 use crate::dht22::{self, Dht22};
 use crate::digital::{
-    AsyncInputs, Clock, DFlipFlop, Gate, GateKind, Logic, LogicSource, Memory, NetId, Programming,
-    TriStateBuffer,
+    AsyncInputs, Clock, DFlipFlop, Gate, GateKind, Logic, LogicSource, Memory, NetId, Pattern,
+    Programming, TriStateBuffer,
 };
 use crate::ds18b20::{self, Ds18b20};
 use crate::element::NodeId;
@@ -495,6 +495,23 @@ pub enum Device {
         #[serde(default = "default_duty")]
         duty: f64,
     },
+    /// Eight lines and a clock playing stored bytes. See `digital::Pattern`.
+    Pattern {
+        name: String,
+        /// The data lines, bit 0 first.
+        data: [String; 8],
+        clock: String,
+        /// The net whose edge starts it; without one it runs from the start.
+        #[serde(default)]
+        trigger: Option<String>,
+        #[serde(default)]
+        falling: bool,
+        /// Steps a second.
+        rate: f64,
+        steps: Vec<u8>,
+        #[serde(default)]
+        once: bool,
+    },
     DFlipFlop {
         name: String,
         clock: String,
@@ -814,6 +831,7 @@ impl Device {
         match self {
             Device::Gate { name, .. }
             | Device::Clock { name, .. }
+            | Device::Pattern { name, .. }
             | Device::DFlipFlop { name, .. }
             | Device::TriState { name, .. }
             | Device::Memory { name, .. }
@@ -1313,6 +1331,21 @@ impl Netlist {
                 }
                 let out = c.net(output);
                 c.add_device(Box::new(Clock::new(name, out, *frequency, *duty)));
+            }
+            Device::Pattern { name, data, clock, trigger, falling, rate, steps, once } => {
+                if *rate <= 0.0 || rate.is_nan() {
+                    return Err(NetlistError::BadTerminals {
+                        component: name.clone(),
+                        reason: "pattern rate must be positive".into(),
+                    });
+                }
+                let lines = std::array::from_fn(|bit| c.net(&data[bit]));
+                let out = c.net(clock);
+                let mut pattern = Pattern::new(name, lines, out, *rate, steps.clone(), *once);
+                if let Some(net) = trigger {
+                    pattern = pattern.triggered(c.net(net), *falling);
+                }
+                c.add_device(Box::new(pattern));
             }
             Device::DFlipFlop { name, clock, data, reset, preset, q, q_not, delay } => {
                 let clk = c.net(clock);

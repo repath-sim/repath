@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A digital pattern generator
+
+**Feed a chip the inputs you choose.** The pattern generator has eight data
+lines and a clock. Tap the steps to draw a pattern, or type it as bytes in hex.
+It plays once or in a loop, at the rate you set, and can wait for an edge on
+TRG. Its lines take the levels of the drawing or of a logic family you choose.
+Data changes as CLK falls, so read it as CLK rises.
+([#301](https://github.com/repath-sim/repath/pull/301))
+
 ### 29 December 2026 — Knobs stay on the schematic during a run
 
 A joystick, a rotary encoder and a DIP switch lost their knobs on the schematic
