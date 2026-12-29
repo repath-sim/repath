@@ -62,7 +62,9 @@ export class Unwinder {
 
 	constructor(
 		frame: Uint8Array,
-		private flash: Uint8Array
+		private flash: Uint8Array,
+		/** Where RAM starts, after the registers and the I/O. */
+		readonly ram: number
 	) {
 		const r = new Reader(frame);
 		while (!r.done) {
@@ -74,11 +76,6 @@ export class Unwinder {
 		}
 		this.entries.sort((a, b) => a.from - b.from);
 		this.link = 1 - (this.entries[0]?.rows[0].rules.saved.get(RETURN) ?? -1);
-	}
-
-	/** Where RAM starts, after the registers and the I/O. */
-	get ram(): number {
-		return this.link === 3 ? 0x200 : 0x100;
 	}
 
 	private entry(address: number): Entry | undefined {

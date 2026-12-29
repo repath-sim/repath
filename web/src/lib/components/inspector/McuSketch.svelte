@@ -185,7 +185,6 @@ void loop() {
 
 	// The debugger comes with the first use of it. It works on the program as compiled
 	// here: nothing else says which line an instruction is from.
-	// The debugger by lines does not know the ATtiny85 yet: its program is debugged by its instructions.
 	const debuggable = $derived(lastCompiled?.elf !== undefined && sameHex(firmware) === sameHex(lastCompiled.firmware));
 	let loadedDebugger = $state.raw<typeof import('./McuDebug.svelte') | null>(null);
 	let opening = $state(false);
@@ -366,16 +365,14 @@ void loop() {
 							: t('Compiling… {percent}%', { percent })
 						: t('Compile')}
 			</Button>
-			{#if !tiny}
-				<Button
-					size="sm"
-					onclick={debug}
-					disabled={!debuggable || compiling || opening}
-					title={debuggable ? t('Stop at lines and see variables') : t('Compile the sketch to debug it')}
-				>
-					<Bug /> {t('Debug')}
-				</Button>
-			{/if}
+			<Button
+				size="sm"
+				onclick={debug}
+				disabled={!debuggable || compiling || opening}
+				title={debuggable ? t('Stop at lines and see variables') : t('Compile the sketch to debug it')}
+			>
+				<Bug /> {t('Debug')}
+			</Button>
 		</div>
 		{#if app.locked}
 			<p class={hint}>{t('Stop the run to compile.')}</p>

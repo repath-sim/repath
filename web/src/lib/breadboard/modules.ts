@@ -14,6 +14,7 @@
 import type { Vec2 } from '../canvas/geometry';
 import type { BoardShape } from '../schematic/chips';
 import { chipOf, numberedTransistor, type Instance } from '../schematic/model';
+import { BUZZER_KIND, isActiveBuzzer } from '../schematic/buzzer';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../schematic/dht22';
 import {
 	GENERATOR_KIND,
@@ -57,6 +58,7 @@ import { ULTRASONIC_KIND, ULTRASONIC_LEGS } from '../schematic/ultrasonic';
 import { PIXELS_KIND, pixelCount, pixelShape, ringSpots, type PixelShape } from '../schematic/ws2812';
 import { PITCH } from './board';
 import { gateLook } from './carriers';
+import { dht11Module } from './kits';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -778,12 +780,18 @@ const pixelModules = new Map<string, Module>();
 export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): string {
 	if (kind === 'regulator' || numberedTransistor({ kind, params })) return `${kind}-${params.part}`;
 	if (kind === SUPPLY_KIND && supplyChannels(params) === 2) return `${kind}-2`;
+	if (kind === DHT_KIND && params.part === 'DHT11') return `${kind}-DHT11`;
+	if (kind === BUZZER_KIND && isActiveBuzzer(params)) return `${kind}-${params.part}`;
 	return kind === PIXELS_KIND ? `${kind}-${pixelShape(params)}-${pixelCount(params)}` : (gateLook({ kind, params }) ?? kind);
 }
 
 /** How a module of this look is, beside a breadboard, or undefined for a part that is not one. A kind alone is as it is new. */
+let dht11: Module | undefined;
+
 export function moduleOf(kind: string): Module | undefined {
 	if (kind === `${SUPPLY_KIND}-2`) return TWO_CHANNELS;
+	// The other sensor comes on a board of its own.
+	if (kind === `${DHT_KIND}-DHT11`) return (dht11 ??= dht11Module(DHT_LEGS));
 	const known = pixelModules.get(kind);
 	if (known) return known;
 	const [, shape, count] = /^ws2812-(strip|ring)-(\d+)$/.exec(kind) ?? [];

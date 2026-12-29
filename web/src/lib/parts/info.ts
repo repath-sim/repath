@@ -41,6 +41,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'SPST contacts, clicked or timed, with bounce',
 		keywords: ['s', 'spst', 'slide', 'button', 'push-button', 'momentary', 'contact', 'bounce']
 	},
+	tilt: {
+		description: 'Ball switch: open when tipped past 45°',
+		keywords: ['sw-520d', 'sw520d', 'tilt', 'ball switch', 'vibration', 'angle', 'position', 'sensor']
+	},
 	pushbutton: {
 		description: 'Momentary contacts: they change while held',
 		keywords: ['button', 'push button', 'momentary', 'tactile', 'tact switch', 'no', 'nc', 'press']
@@ -74,8 +78,8 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		keywords: ['bulb', 'light', 'incandescent', 'filament', 'indicator', 'torch']
 	},
 	buzzer: {
-		description: 'Passive piezo: sounds at its drive frequency (tone())',
-		keywords: ['piezo', 'buzzer', 'speaker', 'beeper', 'sound', 'tone', 'notone', 'melody', 'audio', 'beep', 'transducer']
+		description: 'Piezo: passive for tone(), or active at 2.4 kHz',
+		keywords: ['piezo', 'buzzer', 'speaker', 'beeper', 'sound', 'tone', 'notone', 'melody', 'audio', 'beep', 'transducer', 'active', 'passive', 'alarm']
 	},
 	port: {
 		description: 'Block terminal: each port is a pin on the box',

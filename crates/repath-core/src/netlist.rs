@@ -675,6 +675,10 @@ pub enum Device {
         plus: Option<String>,
         #[serde(default)]
         minus: Option<String>,
+        /// The pitch of an active buzzer, which sounds it for as long as the
+        /// drive is there. None for a passive one, which sounds what drives it.
+        #[serde(default)]
+        oscillator: Option<f64>,
     },
     /// A hobby servo motor reading the pulses on `signal`. See `servo::Servo`.
     ///
@@ -731,6 +735,8 @@ pub enum Device {
         draws: String,
         /// A net of its own, for the device to wake itself with.
         wake: String,
+        #[serde(default)]
+        model: dht22::Model,
     },
     /// A DS18B20 thermometer on a 1-Wire bus. See `ds18b20::Ds18b20`.
     ///
@@ -1564,10 +1570,10 @@ impl Netlist {
                 let dout = dout.as_ref().map(|n| c.net(n));
                 c.add_device(Box::new(Max7219::new(name, din, clk, load, dout)));
             }
-            Device::Buzzer { name, plus, minus } => {
+            Device::Buzzer { name, plus, minus, oscillator } => {
                 let plus = plus.as_ref().map(|n| c.net(n));
                 let minus = minus.as_ref().map(|n| c.net(n));
-                c.add_device(Box::new(Buzzer::new(name, plus, minus)));
+                c.add_device(Box::new(Buzzer::new(name, plus, minus).with_oscillator(*oscillator)));
             }
             Device::Servo { name, signal } => {
                 // Unwired, its signal is a net of its own that nothing drives.
@@ -1601,12 +1607,13 @@ impl Netlist {
                 minus,
                 draws,
                 wake,
+                model,
             } => {
                 let supply = [self.node(c, plus), self.node(c, minus)];
                 let (humidity, temperature) = (self.node(c, humidity), self.node(c, temperature));
                 let (sense, data, wake) = (c.net(sense), c.net(data), c.net(wake));
                 let wiring = dht22::Wiring { sense, data, wake, supply, humidity, temperature };
-                let device = c.add_device(Box::new(Dht22::new(name, wiring)));
+                let device = c.add_device(Box::new(Dht22::new(name, *model, wiring)));
                 drawn_by(c, name, (device, 0), draws)?;
             }
             Device::Ds18b20 {
