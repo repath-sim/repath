@@ -4,10 +4,17 @@
  */
 
 import { ledModelAt, ledRating } from '../led';
-import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement } from '../led-matrix';
+import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement, LEDMATRIX_RATED } from '../led-matrix';
 import { changeover, lone, type Netlisting } from '../netlist';
 import { registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
+import { COLDEST, HOTTEST, TEMPERATURE_KIND } from '../temperature';
+import { ENCODER_DETENTS, ENCODER_KIND, HAND_SHAPES, JOYSTICK_KIND, KEYPAD_KEYS, KEYPAD_KIND, KEY_SIDE, MOTION_KIND, MOTION_LENS, STICK, TURN_KNOB, handLegX, keyMiddle, stickAt } from '../hands';
+import { type Instance, type ParamDef, type Part, TEMPERATURE_PARTS, analog, digitalIn, registerPart } from '../model';
+import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from '../motor';
+import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY } from '../servo';
+import { type Shape, type SymbolGeometry, type SymbolLabel, path, rectShape, registerSymbol, staggered, thermometer } from '../symbols';
+import { registerFlow } from '../flow';
 
 /**
  * The junction of a small signal diode, for a flyback diode and a transistor's base.
@@ -56,3 +63,360 @@ function ledMatrix({ instance, name, components, analogOf, connectivity }: Netli
 
 registerNetlist(RELAY_MODULE_KIND, relayModule);
 registerNetlist(LEDMATRIX_KIND, ledMatrix);
+
+/** The bounce of a contact worked by hand, which has none unless it is asked for. */
+const BOUNCE: ParamDef = {
+	key: 'bounce',
+	label: 'Contact bounce',
+	unit: 's',
+	default: 0,
+	min: 0,
+	max: 50e-3,
+	advanced: true,
+	description: 'Contact chatter time.'
+};
+
+/** What a module worked by hand is, but for its name and its settings. */
+function handDef(kind: string): Omit<Part, 'params'> {
+	const { body, legs, legY } = HAND_SHAPES[kind];
+	return { kind, box: { ...body, h: legY - body.y }, body, pins: legs.map((leg, i) => analog(leg, handLegX(kind, i), legY)) };
+}
+
+/** The relay module: its board, the coil its driver works, and the changeover at its terminal. */
+function relayModuleSymbol(start: string): SymbolGeometry {
+	return {
+		shapes: [
+			{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
+			path('M-40 -20 H-30 M-40 0 H-30 M-40 20 H-30 M30 -20 H40 M30 0 H40 M30 20 H40'),
+			{ kind: 'rect', x: -13, y: -10, w: 8, h: 20 },
+			path('M-2 0 H1 M4 0 H7'),
+			path(`M30 -20 H6 V-10 M30 20 H6 V10 M30 0 H14 L7 ${start === 'closed' ? -8 : 8}`),
+			{ kind: 'circle', cx: 6, cy: -9, r: 1.5 },
+			{ kind: 'circle', cx: 6, cy: 9, r: 1.5 }
+		],
+		labels: [
+			...(['VCC', 'IN', 'GND'] as const).map((text, i) => ({ x: -27, y: -20 + 20 * i + 2.5, text, anchor: 'start' as const, size: 7, fine: true })),
+			// Each clear of its lead, and COM of the arm on either side.
+			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 28.5, y: [-23, -3.5, 25][i], text, anchor: 'end' as const, size: 7, fine: true }))
+		]
+	};
+}
+
+/** A module that a hand works, from the front, with its header at the bottom. What moves is left off while a run draws it. */
+function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeometry {
+	const { body, legs, legY } = HAND_SHAPES[kind];
+	const base = body.y + body.h;
+	const ring = (cx: number, cy: number, r: number): Shape => ({ kind: 'circle', cx, cy, r });
+	const shapes: Shape[] = [rectShape(body), ...legs.map((_, i) => path(`M${handLegX(kind, i)} ${legY} V${base}`))];
+	const labels: SymbolLabel[] = legs.map((leg, i) => ({
+		x: handLegX(kind, i),
+		y: base - 6,
+		text: leg,
+		size: 6.5,
+		anchor: 'middle',
+		fine: true,
+		onSide: { x: handLegX(kind, i), y: base - 9 }
+	}));
+	if (kind === KEYPAD_KIND) {
+		for (const key of KEYPAD_KEYS) {
+			const { x, y } = keyMiddle(key);
+			shapes.push(rectShape({ x: x - KEY_SIDE / 2, y: y - KEY_SIDE / 2, w: KEY_SIDE, h: KEY_SIDE }));
+			labels.push({ x, y: y + 0.5, text: key, size: 13, anchor: 'middle', fine: true });
+		}
+	} else if (kind === JOYSTICK_KIND) {
+		shapes.push(ring(STICK.x, STICK.y, STICK.well));
+		const { x, y } = stickAt({ params: params as Instance['params'] });
+		if (params.horn !== 'live') shapes.push(ring(x, y, STICK.cap), ring(x, y, STICK.cap - 6));
+	} else if (kind === ENCODER_KIND) {
+		const { x, y, r } = TURN_KNOB;
+		shapes.push(ring(x, y, r));
+		if (params.horn !== 'live') shapes.push(path(`M${x} ${y - r * 0.45} V${y - r * 0.9}`));
+		const ticks = Array.from({ length: ENCODER_DETENTS }, (_, i) => {
+			const [sin, cos] = [Math.sin((i * 2 * Math.PI) / ENCODER_DETENTS), Math.cos((i * 2 * Math.PI) / ENCODER_DETENTS)];
+			return `M${(x + 35 * sin).toFixed(1)} ${(y - 35 * cos).toFixed(1)} L${(x + 38 * sin).toFixed(1)} ${(y - 38 * cos).toFixed(1)}`;
+		});
+		shapes.push(path(ticks.join(' ')));
+	} else {
+		const { x, y, r } = MOTION_LENS;
+		// The facets of a Fresnel lens.
+		const spokes = Array.from({ length: 6 }, (_, i) => {
+			const [c, s] = [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)];
+			return `M${(x + 14 * c).toFixed(1)} ${(y + 14 * s).toFixed(1)} L${(x + r * c).toFixed(1)} ${(y + r * s).toFixed(1)}`;
+		});
+		shapes.push(ring(x, y, r), ring(x, y, 14), path(spokes.join(' ')));
+	}
+	return { shapes, labels };
+}
+
+/**
+ * A servo seen from above: the case, the boss round the output shaft, the
+ * marks at every 45° of its travel, and the three wires coming out of the
+ * end. The horn is drawn at rest, at 90°, with `horn` — and left off while a
+ * run is drawing it where the run has it, on the live layer.
+ */
+function servoSymbol(horn: boolean): SymbolGeometry {
+	const marks = [0, 45, 90, 135, 180].map((angle) => {
+		const u = servoDirection(angle);
+		const from = { x: SERVO_SHAFT.x + u.x * SERVO_SCALE.inner, y: SERVO_SHAFT.y + u.y * SERVO_SCALE.inner };
+		const to = { x: SERVO_SHAFT.x + u.x * SERVO_SCALE.outer, y: SERVO_SHAFT.y + u.y * SERVO_SCALE.outer };
+		return path(`M${from.x.toFixed(2)} ${from.y.toFixed(2)} L${to.x.toFixed(2)} ${to.y.toFixed(2)}`);
+	});
+	return {
+		shapes: [
+			rectShape(SERVO_BODY),
+			{ kind: 'circle', cx: SERVO_SHAFT.x, cy: SERVO_SHAFT.y, r: SERVO_BOSS },
+			...marks,
+			...SERVO_LEGS.map((_, i) => path(`M${SERVO_LEG_X} ${servoLegY(i)} H${SERVO_BODY.x}`)),
+			...(horn ? [path(hornPath(SERVO_START_ANGLE), true)] : [])
+		],
+		labels: staggered(
+			SERVO_LEGS.map((leg, i) => ({
+				x: SERVO_BODY.x + 4,
+				y: servoLegY(i) + 0.5,
+				text: leg,
+				size: 6.5,
+				anchor: 'start' as const,
+				fine: true
+			})),
+			7
+		)
+	};
+}
+
+registerPart({
+	/** A relay on its board with what drives it: see `relay-module.ts`. It has nothing to set. */
+	kind: RELAY_MODULE_KIND,
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [
+		analog('VCC', -40, -20),
+		analog('IN', -40, 0),
+		analog('GND', -40, 20),
+		analog('NO', 40, -20),
+		analog('COM', 40, 0),
+		analog('NC', 40, 20)
+	],
+	params: []
+});
+
+registerPart({
+	/** Sixty-four LEDs on their rows and columns: see `led-matrix.ts`. */
+	kind: LEDMATRIX_KIND,
+	box: { x: -90, y: -90, w: 180, h: 180 },
+	pins: [
+		...Array.from({ length: 8 }, (_, i) => analog(`R${i + 1}`, -90, -70 + 20 * i)),
+		...Array.from({ length: 8 }, (_, i) => analog(`C${i + 1}`, -70 + 20 * i, -90))
+	],
+	params: [{ key: 'imax', label: 'Rated current', unit: 'A', default: LEDMATRIX_RATED, min: 0, nonZero: true, description: 'Per LED.' }]
+});
+
+registerPart({
+	/**
+	 * An analog temperature sensor in a transistor's case, a TMP36 or an
+	 * LM35. The temperature round it is set by hand, as a pot's wiper is:
+	 * nothing here heats it. See `temperature.ts`.
+	 */
+	kind: TEMPERATURE_KIND,
+	box: { x: -20, y: -30, w: 50, h: 60 },
+	body: { x: -20, y: -20, w: 40, h: 40 },
+	pins: [analog('VCC', 0, -30), analog('OUT', 30, 0), analog('GND', 0, 30)],
+	params: [
+		TEMPERATURE_PARTS,
+		{
+			key: 'celsius',
+			label: 'Temperature',
+			unit: '°C',
+			default: 25,
+			min: COLDEST,
+			max: HOTTEST,
+			plain: true,
+			step: 1,
+			knob: true
+		}
+	]
+});
+
+registerPart({
+	/** A 4x4 membrane keypad: sixteen contacts, each across a row and a column. See `hands.ts`. */
+	...handDef(KEYPAD_KIND),
+	params: [
+		{
+			key: 'typed',
+			label: 'Keys pressed in a run',
+			unit: '',
+			default: '',
+			description: 'Pressed one after the other: 1234#. Empty: only by hand.'
+		},
+		{ key: 'at', label: 'First key at', unit: 's', default: 0.1, min: 0, advanced: true },
+		{ key: 'hold', label: 'Held for', unit: 's', default: 0.1, min: 1e-3, advanced: true, description: 'And as long between two keys.' },
+		{ ...BOUNCE, default: 5e-3 },
+		{ key: 'r_on', label: 'Closed resistance', unit: 'Ω', default: 100, min: 0, nonZero: true, advanced: true, description: 'An estimate. The datasheet does not give it.' }
+	]
+});
+
+registerPart({
+	/** A KY-023: a stick on two 10 kΩ tracks, and a switch under it. See `hands.ts`. */
+	...handDef(JOYSTICK_KIND),
+	params: [
+		{ key: 'x', label: 'X', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.01, knob: true, description: 'VRX rises to the right.' },
+		{ key: 'y', label: 'Y', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.01, knob: true, description: 'VRY rises as the stick comes down.' },
+		BOUNCE
+	]
+});
+
+registerPart({
+	/** A KY-040: an EC11 encoder, its two contacts pulled up on the board, and a switch in its shaft. See `hands.ts`. */
+	...handDef(ENCODER_KIND),
+	params: [
+		{
+			key: 'detents',
+			label: 'Detents turned in a run',
+			unit: '',
+			default: 0,
+			min: -1000,
+			max: 1000,
+			plain: true,
+			step: 1,
+			description: '20 a turn. Below 0: anticlockwise.'
+		},
+		{ key: 'at', label: 'Turned at', unit: 's', default: 0.1, min: 0, advanced: true },
+		{ ...BOUNCE, max: 3e-3 }
+	]
+});
+
+registerPart({
+	/** An HC-SR501: a pyroelectric motion sensor. Its output is high for a time it is set to. See `hands.ts`. */
+	...handDef(MOTION_KIND),
+	params: [
+		{ key: 'delay', label: 'Time high', unit: 's', default: 5, min: 0.3, max: 300, advanced: false, description: 'The left trimmer: 5–300 s.' },
+		{
+			key: 'repeat',
+			label: 'Jumper',
+			unit: '',
+			default: 'H',
+			choices: [
+				{ value: 'H', label: 'H: more motion extends it' },
+				{ value: 'L', label: 'L: once for each motion' }
+			]
+		},
+		{ key: 'at', label: 'Motion at', unit: 's', default: 0, min: 0, advanced: true, description: '0: only by hand.' }
+	]
+});
+
+registerPart({
+	/**
+	 * A hobby servo, an SG90 or anything wired like one: ground, supply and
+	 * signal, and a horn that turns to the angle the signal's pulses ask for.
+	 *
+	 * The engine measures the pulses and turns the horn (`servo` in
+	 * repath-core); the supply sees a fixed load (`servo.ts`). The horn is
+	 * drawn where the run has it, on the live layer.
+	 */
+	kind: SERVO_KIND,
+	box: {
+		x: SERVO_LEG_X,
+		y: SERVO_SHAFT.y - SERVO_SCALE.outer,
+		w: SERVO_SHAFT.x + SERVO_SCALE.outer - SERVO_LEG_X,
+		h: SERVO_BODY.y + SERVO_BODY.h - (SERVO_SHAFT.y - SERVO_SCALE.outer)
+	},
+	body: {
+		x: SERVO_BODY.x,
+		y: SERVO_SHAFT.y - SERVO_SCALE.outer,
+		w: SERVO_SHAFT.x + SERVO_SCALE.outer - SERVO_BODY.x,
+		h: SERVO_BODY.y + SERVO_BODY.h - (SERVO_SHAFT.y - SERVO_SCALE.outer)
+	},
+	pins: SERVO_LEGS.map((leg, i) =>
+		leg === 'SIG' ? digitalIn(leg, SERVO_LEG_X, servoLegY(i)) : analog(leg, SERVO_LEG_X, servoLegY(i))
+	),
+	params: []
+});
+
+registerPart({
+	/**
+	 * A small brushed DC motor, from four figures of its datasheet: see
+	 * `motor.ts`. The defaults are the "130" motor of the Arduino kits, as
+	 * Adafruit gives it (product 711), at its rated 6 V.
+	 *
+	 * No commutator: a real one's brushes make its current ripple and spark.
+	 */
+	kind: MOTOR_KIND,
+	box: { x: -30, y: -MOTOR_RADIUS, w: 60, h: 2 * MOTOR_RADIUS },
+	pins: [analog('plus', -30, 0), analog('minus', 30, 0)],
+	params: [
+		{
+			key: 'load',
+			label: 'Load',
+			unit: 'mN·m',
+			default: 0,
+			min: 0,
+			max: LOAD_MOST,
+			plain: true,
+			step: 0.1,
+			knob: true,
+			description: 'The torque that holds it back.'
+		},
+		{ key: 'voltage', label: 'Rated voltage', unit: 'V', default: 6, min: 0, nonZero: true },
+		{ key: 'speed', label: 'No-load speed', unit: 'r/min', default: 9100, min: 0, nonZero: true, plain: true },
+		{ key: 'current', label: 'No-load current', unit: 'A', default: 0.07, min: 0, nonZero: true },
+		{ key: 'stall', label: 'Stall current', unit: 'A', default: 0.5, min: 0, nonZero: true },
+		{ key: 'inductance', label: 'Inductance', unit: 'H', default: 5e-3, min: 0, nonZero: true, advanced: true, description: 'Not on most datasheets. About 5 mH for this size.' },
+		{ key: 'spin_up', label: 'Spin-up time', unit: 's', default: 0.06, min: 0, nonZero: true, advanced: true, description: 'To 63% of its speed. About 60 ms for this size.' }
+	]
+});
+
+// Its LEDs where row and column meet, unlit: the live layer lights them.
+registerSymbol(LEDMATRIX_KIND, () => ({
+	shapes: [
+		{ kind: 'rect', x: -80, y: -80, w: 160, h: 160 },
+		...Array.from({ length: 8 }, (_, i) => path(`M-90 ${-70 + 20 * i} H-80 M${-70 + 20 * i} -90 V-80`)),
+		...MATRIX_LEDS.map(({ row, column }) => ({ kind: 'circle' as const, cx: -90 + 20 * Number(column.slice(1)), cy: -90 + 20 * Number(row.slice(1)), r: 6 }))
+	],
+	labels: [],
+	icon: {
+		shapes: [
+			{ kind: 'rect', x: -32, y: -32, w: 64, h: 64 },
+			...[-20, 0, 20].flatMap((y) => [-20, 0, 20].map((x) => ({ kind: 'circle' as const, cx: x, cy: y, r: 6 })))
+		],
+		labels: []
+	}
+}));
+registerSymbol('temperature', () => thermometer('OUT'));
+// A circle with an M in it, as every standard draws a
+registerSymbol('motor', () => ({
+	shapes: [path('M-30 0 H-18 M18 0 H30'), { kind: 'circle', cx: 0, cy: 0, r: MOTOR_RADIUS }],
+	labels: [{ x: 0, y: 0.5, text: 'M', size: 14, anchor: 'middle' }]
+}));
+registerSymbol(RELAY_MODULE_KIND, (params) => relayModuleSymbol(String(params.start ?? 'open')));
+for (const kind of [KEYPAD_KIND, JOYSTICK_KIND, ENCODER_KIND, MOTION_KIND]) registerSymbol(kind, (params) => handSymbol(kind, params));
+registerSymbol(SERVO_KIND, (params) => servoSymbol(params.horn !== 'live'));
+
+// The coil, its two LEDs and the flyback diode off VCC, and all of it back out at GND.
+registerFlow(RELAY_MODULE_KIND, [
+		['VCC', -1],
+		['VCC', -1, ':PWR'],
+		['VCC', -1, ':IN'],
+		['VCC', 1, ':flyback'],
+		['GND', 1, ':PWR'],
+		['GND', 1, ':q'],
+		['GND', 1, ':be'],
+		['IN', -1, ':signal'],
+		['COM', -1, ':no'],
+		['NO', 1, ':no'],
+		['COM', -1, ':nc'],
+		['NC', 1, ':nc']
+	]);
+// Each LED is a path of its own, from its column to its row.
+registerFlow(LEDMATRIX_KIND, MATRIX_LEDS.flatMap(({ key, row, column }) => [
+		[column, -1, `:${key}`],
+		[row, 1, `:${key}`]
+	] as Array<[pin: string, sign: number, series?: string]>), []);
+// What it draws for itself, and what its output gives, out of the supply.
+registerFlow('temperature', [
+		['VCC', -1, ':rail'],
+		['GND', 1, ':icc'],
+		// And what a pull-up on its output sends in, which comes out at ground.
+		['GND', -1, ':amp:vm'],
+		['OUT', 1]
+	]);
+// Its load on the supply, a resistor from VCC to GND under its own name.
+registerFlow('servo', [['VCC', -1], ['GND', 1]]);
+registerFlow('motor', [['plus', -1], ['minus', 1]]);

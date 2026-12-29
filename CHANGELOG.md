@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A smaller first visit
+
+The kit modules, the sensor boards and the bench instruments now come when you
+want one, or just after the page opens. Until a part is in, its icon in the
+list is a box with a short word.
+(PRLINK)
+
 ### 29 December 2026 — Gas, water and touch sensors
 
 The MQ-2 gas board, the water level board and the TTP223 touch key. Set the
