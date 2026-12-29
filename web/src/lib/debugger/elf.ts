@@ -91,6 +91,9 @@ export function sections(file: Uint8Array): Map<string, { address: number; size:
 	return new Map(headers.map(({ name, ...section }) => [new Reader(headers[names].bytes, name).text(), section]));
 }
 
+/** The AVR family an ELF file is built for, as avr-gcc numbers them: 25 the ATtiny85's, 6 the ATmega2560's. */
+export const architecture = (file: Uint8Array): number => file[36] & 0x7f;
+
 /** DWARF's numbers for the tags and attributes used here. */
 export const TAG = {
 	array: 0x01,

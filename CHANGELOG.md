@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Debug an ATtiny85 sketch by its lines
+
+A sketch compiled for the **ATtiny85** now has the debugger of the other boards:
+stop at a line, on a condition or on a change, step, and see its variables,
+registers, memory and stack. In a condition `1 << PB3` is bit 3, and `PB3` alone
+is the level of the pin. A global the linker dropped is now shown as gone on every
+chip, not as a number read from the start of the flash.
+
 ### 28 December 2026 — Compile a sketch for the ATtiny85
 
 The inspector now compiles for the **ATtiny85**, as it does for the Uno: write
