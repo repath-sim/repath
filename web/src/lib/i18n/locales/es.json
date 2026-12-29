@@ -88,6 +88,8 @@
 		"Period": "Período",
 		"Reads the frequency or the period of a signal, as a bench counter does": "Lee la frecuencia o el período de una señal, como un frecuencímetro de banco",
 		"Reads the power a load takes, with volts, amperes and power factor": "Lee la potencia que consume una carga, con voltios, amperios y factor de potencia",
+		"TWI slave mode not simulated: this chip answers no I²C address.": "Modo esclavo del TWI sin simular: este chip no responde a ninguna dirección I²C.",
+		"USART synchronous and SPI modes not simulated: no clock on XCK.": "Modos síncrono y SPI de la USART sin simular: no hay reloj en XCK.",
 		"The data sheet promises a wake-up from this sleep mode only for a low level on INTn, not for an edge.": "La hoja de datos solo garantiza despertar de este modo de reposo con un nivel bajo en INTn, no con un flanco.",
 		"Cannot load this view. Reload the page.": "No se puede cargar esta vista. Recargue la página.",
 		"Clockwise": "Horario",

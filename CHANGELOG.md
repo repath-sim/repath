@@ -26,6 +26,22 @@ TRG. Its lines take the levels of the drawing or of a logic family you choose.
 Data changes as CLK falls, so read it as CLK rises.
 ([#301](https://github.com/repath-sim/repath/pull/301))
 
+### 29 December 2026 — Two more modes that said nothing
+
+**An ATmega sketch that is an I²C slave, or clocks its USART, is now told.**
+`Wire.begin(address)` answered no master, and a USART set to synchronous or SPI
+mode sent asynchronous frames with no clock. Neither is simulated, and each now
+says so.
+([#294](https://github.com/repath-sim/repath/pull/294))
+
+### 29 December 2026 — A breadboard opens at once, and offline
+
+What draws a breadboard is now fetched while the page has nothing to do, so the
+first one opens at once, in a tab that has gone offline too. It is not fetched
+ahead when your browser asks to save data. If it does not come, the next time you
+open a board asks for it again; before, only a reload did.
+([#293](https://github.com/repath-sim/repath/pull/293))
+
 ### 29 December 2026 — Knobs stay on the schematic during a run
 
 A joystick, a rotary encoder and a DIP switch lost their knobs on the schematic

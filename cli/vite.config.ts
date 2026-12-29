@@ -54,7 +54,8 @@ export default defineConfig(({ mode }) => ({
 		// The plugin runs on whatever Node is there, and has no compiler, which is what asks for more.
 		target: mode === 'plugin' ? 'node18' : 'node22',
 		minify: false,
-		rolldownOptions: { output: { entryFileNames: 'repath.mjs', banner: '#!/usr/bin/env node' } }
+		// `codeSplitting`: what the editor loads on demand goes in the one file too.
+		rolldownOptions: { output: { entryFileNames: 'repath.mjs', banner: '#!/usr/bin/env node', codeSplitting: false } }
 	},
 	plugins: [
 		{

@@ -3,6 +3,7 @@
 *.png binary
 *.wasm binary
 *.mp4 binary
+*.bin binary
 # Somebody else's code, kept byte for byte.
 web/arduino/libraries/Adafruit_BusIO/** -text -diff
 web/arduino/libraries/Adafruit_GFX_Library/** -text -diff
