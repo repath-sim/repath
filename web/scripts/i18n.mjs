@@ -38,6 +38,7 @@ const TABLES = {
 	'lib/schematic/families/bench.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/breakouts.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/kit.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
+	'lib/schematic/families/patterns.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/families/sensors.ts': { say: ['label', 'description'], beside: ['key', 'value'] },
 	'lib/schematic/chip-list.ts': { say: ['description'] },
 	'lib/schematic/chips.ts': { say: ['label', 'description', 'caveat'] },
