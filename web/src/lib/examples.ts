@@ -8,6 +8,7 @@
 import { shelve } from './example-shelf';
 import type { Instance, Point, Rotation, Schematic } from './schematic/model';
 import './schematic/every-board';
+import { asDrawing } from './schematic/chip-family';
 import { chipOf, defaultParams, definitionOf, DIODE_PRESETS, NMOS_KP, transistorPreset } from './schematic/model';
 import { SEGMENTS } from './schematic/led';
 import { intelHex } from './schematic/firmware';
@@ -80,7 +81,7 @@ function build(parts: Placed[], wires: Array<[number, number, number, number]>):
 			y: p.y,
 			rotation: p.rotation ?? 0,
 			params: Object.fromEntries(
-				Object.entries({ ...defaultParams(p.kind), ...(p.params ?? {}) }).filter(([key]) => !p.without?.includes(key))
+				Object.entries({ ...asDrawing(defaultParams(p.kind)), ...(p.params ?? {}) }).filter(([key]) => !p.without?.includes(key))
 			),
 			...(p.labels ? { labels: p.labels } : {})
 		})),
