@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — No stray wires on a converted breadboard
+
+**Make a breadboard** from a bench supply, or another supply, and modules such as
+an LCD or a servo ran jumpers to rails that had nothing on them, and then
+reported them as mistakes. Those jumpers are gone.
+([#276](https://github.com/repath-sim/repath/pull/276))
+
 ### 28 December 2026 — Debug an ATtiny85 sketch by its lines
 
 A sketch compiled for the **ATtiny85** now has the debugger of the other boards:
