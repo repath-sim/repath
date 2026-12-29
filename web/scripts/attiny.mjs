@@ -4,13 +4,13 @@
 // 7.3.0-atmel3.6.1-arduino7 the release's compiler is built from.
 //
 // The archive is fetched once, checked against the SHA-256 Arduino's package index
-// gives, and only the files below are kept, in web/.cache/avr. REPATH_AVR_GCC names a
-// copy of that avr-gcc already installed (the Arduino IDE's, say), to take them from
-// there instead.
+// gives, and only the files below are unpacked and kept, in web/.cache/avr. A dev server
+// does not fetch it. REPATH_AVR_GCC names a copy of that avr-gcc already installed (the
+// Arduino IDE's, say), to take them from there instead.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tarOf } from './prebuild-avr.mjs';
@@ -52,19 +52,39 @@ export function installFrom(dir) {
 	);
 }
 
-/** The folder in `dir` that is the top of an avr-gcc installation: `dir`, or one inside it. */
-function topOf(dir) {
-	const found = [dir, ...readdirSync(dir).map((name) => join(dir, name))].find((at) => existsSync(join(at, 'lib', 'gcc', 'avr')));
-	if (!found) throw new Error(`No avr-gcc in ${NAME}`);
-	return found;
+/**
+ * Unpacks FILES, and nothing else, from the archive of the pinned name in `work` to
+ * `work/out`, and answers with the folder they are in. The rest of it has symbolic links,
+ * which Windows does not let an ordinary user make.
+ */
+function unpack(work) {
+	const tar = (...args) => {
+		const done = spawnSync('tar', args, { cwd: work, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+		if (done.status !== 0) throw new Error(`tar could not read ${NAME}: ${done.error?.message ?? done.stderr.trim()}`);
+		return done.stdout;
+	};
+	// Each is named to tar as the archive has it, under whatever folder that is.
+	const known = 'lib/gcc/avr/7.3.0/avr25/libgcc.a';
+	const found = tar('-tjf', NAME)
+		.split(/\r?\n/)
+		.find((name) => name.endsWith(known));
+	if (found === undefined) throw new Error(`No avr-gcc in ${NAME}`);
+	const top = found.slice(0, -known.length);
+	mkdirSync(join(work, 'out'));
+	tar('-xjf', NAME, '-C', 'out', ...FILES.map((path) => top + path));
+	return join(work, 'out', top);
 }
 
-/** `install.tar` for the ATtiny85. `download` fetches a URL's bytes. */
+/**
+ * `install.tar` for the ATtiny85. `download` fetches a URL's bytes; without one, the
+ * answer is null where there is no copy to take the files from yet.
+ */
 export async function attinyInstall(cacheDir, download) {
 	const own = process.env.REPATH_AVR_GCC?.trim();
 	if (own) return installFrom(own);
 	const kept = join(cacheDir, KEPT);
 	if (existsSync(kept)) return readFileSync(kept);
+	if (!download) return null;
 
 	console.log(`Downloading ${NAME} from ${ARCHIVE.url}...`);
 	const data = await download(ARCHIVE.url);
@@ -74,10 +94,7 @@ export async function attinyInstall(cacheDir, download) {
 	const work = mkdtempSync(join(tmpdir(), 'repath-avr-gcc-'));
 	try {
 		writeFileSync(join(work, NAME), data);
-		mkdirSync(join(work, 'out'));
-		const unpacked = spawnSync('tar', ['-xjf', NAME, '-C', 'out'], { cwd: work, stdio: 'inherit' });
-		if (unpacked.status !== 0) throw new Error(`tar could not unpack ${NAME}`);
-		const tar = installFrom(topOf(join(work, 'out')));
+		const tar = installFrom(unpack(work));
 		mkdirSync(cacheDir, { recursive: true });
 		writeFileSync(`${kept}.${process.pid}`, tar);
 		renameSync(`${kept}.${process.pid}`, kept);

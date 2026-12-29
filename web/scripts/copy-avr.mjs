@@ -256,7 +256,8 @@ async function main() {
 	let archive, attiny;
 	try {
 		archive = await loadArchive();
-		attiny = await attinyInstall(cacheDir, download);
+		// The ATtiny85's files come out of a 37.6 MB archive: a dev server does not fetch it.
+		attiny = await attinyInstall(cacheDir, dev ? null : download);
 	} catch (error) {
 		if (!dev || error instanceof WrongArchive) throw error;
 		// Offline, say: the dev server can start without the compiler, and keeps one staged before.
@@ -295,10 +296,12 @@ async function main() {
 	}
 
 	// The ATtiny85's own files, fetched only to compile for it: see attiny.mjs.
-	writeFileSync(join(out, 'install-attiny85.tar'), attiny);
-	// The second is repath's own: the pins, and a tone() in place of the core's.
-	const own = ['variants/tinyx5/pins_arduino.h', 'cores/arduino/Tone.cpp'];
-	writeFileSync(join(out, 'arduino-attiny85.tar'), tarOf(own.map((path) => [path, readFileSync(join(web, 'arduino', 'attiny85', ...path.split('/')))])));
+	if (attiny) {
+		writeFileSync(join(out, 'install-attiny85.tar'), attiny);
+		// The second is repath's own: the pins, and a tone() in place of the core's.
+		const own = ['variants/tinyx5/pins_arduino.h', 'cores/arduino/Tone.cpp'];
+		writeFileSync(join(out, 'arduino-attiny85.tar'), tarOf(own.map((path) => [path, readFileSync(join(web, 'arduino', 'attiny85', ...path.split('/')))])));
+	}
 
 	// The pins_arduino.h of each board whose variant the release leaves out, under variants/<name>/.
 	const variants = readdirSync(join(web, 'arduino', 'variants'))
@@ -370,6 +373,12 @@ async function main() {
 	console.log(
 		`static/avr: ${listing.release} (${extracted} files)${libraryNames.length ? `, libraries: ${libraryNames.join(', ')}` : ''}`
 	);
+	if (!attiny) {
+		console.warn(
+			'Compile will not work for an ATtiny85 in this copy. To get its files, run `npm run avr` (a 37.6 MB download, once), ' +
+				'or set REPATH_AVR_GCC to an avr-gcc 7.3.0-atmel3.6.1-arduino7, such as the one the Arduino IDE installs.'
+		);
+	}
 }
 
 main().catch((error) => {
