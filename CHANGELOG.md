@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — “1,000” is not taken as one
+
+**The command line and the MCP server refuse a number such as `"1,000"`.** An
+agent that wrote it for a thousand ohms got one ohm, with nothing said. The
+answer names the field and says to write 1000 for a thousand or 1.000 for one.
+The inspector is as before: the value it took is on the screen.
+
 ### 29 December 2026 — 4k7 in a file is 4.7 kΩ
 
 **A value written by hand in a file is read as the inspector reads it.**

@@ -17,7 +17,7 @@ import {
 	validateParam,
 	type ParamDef
 } from '$lib/schematic/model';
-import { formatWithUnit, parseQuantity, parseWritten } from '$lib/units';
+import { formatWithUnit, parseQuantity, parseWritten, thousandOrOne } from '$lib/units';
 import { choices, nearest, type Fault } from './faults';
 import { sitting } from './holes';
 
@@ -183,7 +183,9 @@ export function readParam(
 		faults.push({
 			code: 'invalid_value',
 			at,
-			message: `${entryRefusal(String(value), unit)} Example: ${quoted(writeParam(kind, param, param.default).toString())}.`
+			message: thousandOrOne(String(value))
+				? `${key}: ${whichOne(String(value))}`
+				: `${entryRefusal(String(value), unit)} Example: ${quoted(writeParam(kind, param, param.default).toString())}.`
 		});
 		return null;
 	}
@@ -194,6 +196,8 @@ export function readParam(
 	}
 	return read;
 }
+
+export const whichOne = (text: string) => `${quoted(text)} can be a thousand or one. Write 1000 for a thousand, or 1.000 for one.`;
 
 /** The unit of a part of one, such as a duty or the position of a potentiometer. */
 export const SHARE = 'of 1';
@@ -226,7 +230,8 @@ export function writeQuantity(value: number, unit: string): number | string {
 export function readQuantity(value: number | string, unit: string, at: string, faults: Fault[]): number | null {
 	const read = typeof value === 'number' ? value : readNumber(value, unit);
 	if (read !== null && Number.isFinite(read)) return read;
-	faults.push({ code: 'invalid_value', at, message: entryRefusal(String(value), unit === SHARE ? '' : unit) });
+	const text = String(value);
+	faults.push({ code: 'invalid_value', at, message: thousandOrOne(text) ? whichOne(text) : entryRefusal(text, unit === SHARE ? '' : unit) });
 	return null;
 }
 
