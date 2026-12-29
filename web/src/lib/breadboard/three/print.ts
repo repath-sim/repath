@@ -20,7 +20,7 @@ import { circuitBoard, lookOf, moduleOf } from '../modules';
 import { paintBoardPrint } from '../print';
 import { BOARD_BODY } from '../table';
 import { INKS } from './inks';
-import { LABEL_BOX, LABEL_SHEET, MARKS, MARK_INK, NAME_EM, PRINTED, VOLTS, VOLTS_EM, nameCell, voltsCell } from './labels';
+import { LABEL_BOX, LABEL_SHEET, MARKS, MARK_INK, NAME_EM, NAME_SHEET_HEIGHT, PRINTED, VOLTS, VOLTS_EM, nameCell, voltsCell } from './labels';
 import { BOARD_PRINT_SIZE, NUMBERS } from './models/board';
 import { NAME_STRIP, holderSheet, mountingHoles } from './models/holder';
 
@@ -68,8 +68,8 @@ export function holderPrintCanvas(kind: string, limit = moduleOf(kind)?.casing ?
 	const { top, rows, columns, height } = holderSheet(kind);
 	const { canvas, painter } = sheet({ ...top, h: height }, limit);
 	const module = moduleOf(kind);
-	painter.rect(top, { color: module?.colour ?? BOARD_COLOURS.pcb });
 	const board = circuitBoard(kind);
+	painter.rect(top, { color: module?.colour ?? board?.colour ?? BOARD_COLOURS.pcb });
 	if (!board) return canvas;
 	for (const { path, colour } of module?.tints ?? []) painter.fillPath(new Path2D(path), { color: colour });
 	const ink = { color: module?.ink ?? BOARD_COLOURS.silk };
@@ -139,7 +139,8 @@ function fitted(ctx: CanvasRenderingContext2D, text: string, x: number, y: numbe
 /** The names of the chips, each in its cell, on nothing. */
 export function chipNamesCanvas(): HTMLCanvasElement {
 	const canvas = document.createElement('canvas');
-	canvas.width = canvas.height = LABEL_SHEET;
+	canvas.width = LABEL_SHEET;
+	canvas.height = NAME_SHEET_HEIGHT;
 	const ctx = canvas.getContext('2d')!;
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
