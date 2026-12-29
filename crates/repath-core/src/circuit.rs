@@ -655,6 +655,25 @@ impl Circuit {
         self.watch_picos(&nets);
     }
 
+    /// The stretches, in seconds, of I2C transfers that were not drawn on
+    /// `net`: its line reads as idle there, and it was not.
+    pub fn unseen(&self, net: NetId) -> Vec<(f64, f64)> {
+        let mut spans = Vec::new();
+        for device in self.digital.devices() {
+            if let Some(mcu) = device.as_any().downcast_ref::<Mcu>()
+                && mcu.i2c_nets().contains(&net)
+            {
+                spans.extend(mcu.unseen_i2c());
+            }
+            #[cfg(feature = "rp2040")]
+            if let Some(pico) = device.as_any().downcast_ref::<crate::rp2040::Pico>() {
+                spans.extend(pico.unseen_i2c(net));
+            }
+        }
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        spans
+    }
+
     /// The same for the I2C buses of each Pico, with `nets` looked at.
     #[cfg(feature = "rp2040")]
     fn watch_picos(&mut self, nets: &[NetId]) {

@@ -10,6 +10,7 @@
 	import { ChartLine, ExternalLink, Pause, Play, RotateCcw, Volume2, VolumeX } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import NotLoaded from '$lib/components/NotLoaded.svelte';
 	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import { embedOptions } from '$lib/embed';
@@ -209,7 +210,7 @@
 					{@const Breadboard = flatBoard.view}
 					<Breadboard />
 				{:else if flatBoard.failed}
-					<p class="problem" role="alert">{t('Cannot load the board. Reload the page.')}</p>
+					<p class="problem" role="alert"><NotLoaded view={flatBoard} said={t('Cannot load the board. Reload the page.')} /></p>
 				{/if}
 			{:else}
 				<Schematic />

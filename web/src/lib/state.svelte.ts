@@ -692,14 +692,18 @@ class AppState {
 	/** The traces saved off the screen, drawn behind what comes after. */
 	reference = $state.raw<ReferenceTrace[] | null>(null);
 
-	/** The logic analyzer: null while it is shut. Of this session, and in no link. */
-	/** Read edge by edge what the lanes show of these nets as bands, as far as it was set aside. */
-	unfoldLines(nets: readonly number[]): void {
-		if (!this.acquiring) return;
-		this.acquiring.unfold(nets.map((net) => this.result!.netNames[net]));
-		this.result = this.capture!.run();
+	/** A net as a file takes it: edge by edge where the lanes show a band. The record is left as it is. */
+	filedLine(net: number) {
+		const aside = this.acquiring?.aside(this.result!.netNames[net]);
+		return aside ? this.capture!.unfolded(net, aside) : null;
 	}
 
+	/** When a transfer on a signal was not drawn on its line, for a file to say so. */
+	unseenOf(signal: string) {
+		return this.acquiring?.unseen(signal);
+	}
+
+	/** The logic analyzer: null while it is shut. Of this session, and in no link. */
 	get decoder(): DecodeSettings | null {
 		return this.decoding;
 	}
@@ -956,6 +960,17 @@ class AppState {
 	meterReadings = $state.raw<ReadonlyMap<string, InstrumentReading>>(new Map());
 	/** What each curve tracer last drew, by name: in a run or out of one. */
 	traces = $state.raw<ReadonlyMap<string, ShownCurves>>(new Map());
+	/** The curves that are still of the drawing as it is: what a glass shows while nothing runs. */
+	readonly freshTraces = $derived.by((): ReadonlyMap<string, ShownCurves> => {
+		if (this.traces.size === 0) return this.traces;
+		const netlist = this.compiled.netlist;
+		return new Map(
+			[...this.traces].filter(([name, { of }]) => {
+				const tracer = this.schematic.instances.find((instance) => instance.name === name);
+				return of.netlist === netlist && of.settings === JSON.stringify(tracer?.params);
+			})
+		);
+	});
 	/** What every instrument's glass shows. */
 	readonly readings = $derived<ReadonlyMap<string, InstrumentReading>>(
 		this.traces.size > 0 ? new Map([...this.meterReadings, ...this.traces]) : this.meterReadings
@@ -6756,12 +6771,14 @@ class AppState {
 		const code = await import('./tracer').catch(() => null);
 		const traces = new Map<string, ShownCurves>();
 		for (const instance of tracers) {
+			// Read before the trace is waited for: an edit meanwhile is of another circuit.
+			const of = { netlist: compiled.netlist, settings: JSON.stringify(instance.params) };
 			const traced = code
 				? await code.traceCurves(compiled, instance).catch((cause: unknown) => ({
 						refused: cause instanceof Error ? cause.message : String(cause)
 					}))
 				: { refused: later('Cannot load this view. Reload the page.') };
-			traces.set(instance.name, { mode: 'curves', stamp: turn, traced });
+			traces.set(instance.name, { mode: 'curves', stamp: turn, traced, of });
 		}
 		// A trace asked for since is of a newer circuit.
 		if (turn === this.traceTurn) this.traces = traces;

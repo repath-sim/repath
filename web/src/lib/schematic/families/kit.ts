@@ -15,15 +15,17 @@ import { onScreen } from '../screen';
 import { TM1637_BOARD, TM1637_FACE, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, TM1637_PULL_UP, TM1637_RAISE, tm1637Device, tm1637LegX } from '../tm1637';
 import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement, LEDMATRIX_RATED } from '../led-matrix';
 import { IR_LEGS, IR_RECEIVER, IR_RECEIVER_BODY, IR_RECEIVER_KIND, IR_REMOTE_KIND, remote } from '../infrared';
-import { changeover, chipUnpowered, lone, type Netlisting, num } from '../netlist';
+import { changeover, chipUnpowered, lone, type Netlisting, num, str } from '../netlist';
 import { registerFace, registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
 import { COLDEST, HOTTEST, TEMPERATURE_KIND, TEMPERATURE_BANDWIDTH, TEMPERATURE_JUNCTION, TEMPERATURE_SLEW, sensorOf, sensorVoltage } from '../temperature';
 import { ENCODER_DETENTS, ENCODER_KIND, HAND_SHAPES, JOYSTICK_KIND, KEYPAD_KEYS, KEYPAD_KIND, KEY_SIDE, MOTION_KIND, MOTION_LENS, STICK, TURN_KNOB, handLegX, infraredPoints, keyMiddle, stickAt, handComponents } from '../hands';
 import { type Instance, type ParamDef, type Part, TEMPERATURE_PARTS, analog, digitalBoth, digitalIn, registerPart } from '../model';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS, motorComponents } from '../motor';
-import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY, SERVO_LOAD_OHMS, servoDeviceName } from '../servo';
+import { SERVO360_ARROW, SERVO360_KIND, SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_LEG_X, SERVO_SCALE, SERVO_SHAFT, SERVO_START_ANGLE, hornPath, servoDirection, servoLegY, SERVO_LOAD_OHMS, servoDeviceName } from '../servo';
 import { pinKey } from '../nets';
+import { L298N, L298N_INPUTS, L298N_KIND, L298N_OUTPUTS } from '../l298n';
+import { MB102, MB102_KIND, MB102_LEGS, mb102Volts } from '../mb102';
 import '../infrared-remote';
 import { type Shape, type SymbolGeometry, type SymbolLabel, path, rectShape, registerSymbol, staggered, thermometer } from '../symbols';
 import { registerFlow } from '../flow';
@@ -201,6 +203,129 @@ registerNetlist(STEPPER_KIND, stepperMotor);
 registerFace(STEPPER_KIND, stepperFace);
 registerModule(STEPPER_KIND, stepperModule(STEPPER_LEGS));
 
+// Each output is two switches in series to the supply and two to ground: one
+// its input works, the other its enable. The clamp diodes are the module's own.
+function motorDriver(part: Netlisting): void {
+	const { instance, name, schematic, connectivity, components, warnings, analogOf } = part;
+	const regulated = str(instance, 'regulator', 'fitted') === 'fitted';
+	const open = (leg: string) => lone(connectivity, instance, leg);
+	const missing = ['GND', '12V', ...(regulated ? [] : ['5V'])].find(open);
+	if (missing) {
+		part.leftDead();
+		warnings.push(
+			later('{name} is not powered: {reason} Its outputs are off.', {
+				name,
+				reason: later('its {leg} leg is not connected to anything.', { leg: missing })
+			})
+		);
+		return;
+	}
+	const [vs, gnd, v5] = ['12V', 'GND', '5V'].map((leg) => analogOf(instance, leg));
+	const dc = (value: number) => ({ type: 'dc', value });
+	const source = (element: string, plus: string, volts: number) => ({
+		type: 'voltage_source',
+		name: element,
+		plus,
+		minus: gnd,
+		waveform: dc(volts),
+		ac_magnitude: 0,
+		ac_phase: 0
+	});
+	const junction = (rs: number) => ({ is: L298N.junction, n: 1, rs, cj0: 0, tt: 0, bv: null, temp: 300.15 });
+	const diode = (element: string, anode: string, cathode: string, model = JUNCTION) => ({ type: 'diode', name: element, anode, cathode, model });
+	// Over its logic's high and under it: a switch against this is on while its input is low.
+	const mid = `${name}__mid`;
+	components.push(
+		source(`${name}:mid`, mid, L298N.high + L298N.low),
+		{ type: 'supply_current', name: `${name}:icc`, plus: v5, minus: gnd, current: L298N.logic },
+		{ type: 'resistor', name: `${name}:PWR`, a: v5, b: gnd, resistance: L298N.led },
+		{ type: 'supply_current', name: `${name}:is`, plus: vs, minus: gnd, current: L298N.motor }
+	);
+	for (const leg of L298N_INPUTS) {
+		const input = analogOf(instance, leg);
+		components.push({ type: 'resistor', name: `${name}:${leg}`, a: input, b: gnd, resistance: L298N.input });
+		// An enable's jumper cap is on the header pin itself: it comes off for a wire.
+		if (leg.startsWith('EN') && open(leg)) components.push({ type: 'resistor', name: `${name}:j${leg}`, a: v5, b: input, resistance: 0.01 });
+	}
+	const model = { v_on: L298N.high, v_off: L298N.low, r_on: 0.01, r_off: 1e7, latch: true };
+	const gate = (element: string, a: string, b: string, control_plus: string, control_minus = gnd) => ({
+		type: 'switch',
+		name: element,
+		a,
+		b,
+		control_plus,
+		control_minus,
+		model
+	});
+	L298N_OUTPUTS.forEach((leg, i) => {
+		const input = analogOf(instance, `IN${i + 1}`);
+		const enable = analogOf(instance, i < 2 ? 'ENA' : 'ENB');
+		const output = analogOf(instance, leg);
+		const n = i + 1;
+		const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((node) => `${name}__${n}${node}`);
+		components.push(
+			gate(`${name}:${n}hi`, vs, a, input),
+			gate(`${name}:${n}he`, a, b, enable),
+			diode(`${name}:${n}h`, b, output, junction(L298N.source)),
+			diode(`${name}:${n}l`, output, c, junction(L298N.sink)),
+			gate(`${name}:${n}li`, c, d, mid, input),
+			gate(`${name}:${n}le`, d, gnd, enable),
+			diode(`${name}:${n}up`, output, vs),
+			diode(`${name}:${n}dn`, gnd, output)
+		);
+	});
+	if (!regulated) return;
+	// The 78M05: an amplifier holding the 5 V terminal, fed from the motor
+	// supply, which gives current and takes none.
+	const [reference, rail, drive, limited] = ['ref', 'rail', 'drive', 'lim'].map((node) => `${name}__${node}`);
+	components.push(
+		source(`${name}:ref`, reference, L298N.regulator.volts),
+		diode(`${name}:rail`, vs, rail),
+		{
+			type: 'op_amp',
+			name: `${name}:amp`,
+			output: drive,
+			input_plus: reference,
+			input_minus: v5,
+			gain: 1e5,
+			v_max: 6.5,
+			v_min: 0,
+			gbw: 1e5,
+			slew: 1e6,
+			r_out: 1,
+			v_os: 0,
+			i_bias: 0,
+			v_noise: 0,
+			supply_plus: rail,
+			supply_minus: gnd,
+			headroom_high: 0.6,
+			headroom_low: 0
+		},
+		{ type: 'supply_current', name: `${name}:limit`, plus: drive, minus: limited, current: L298N.regulator.limit },
+		diode(`${name}:reg`, limited, v5)
+	);
+}
+
+// A regulator for each voltage asked of it, which a side's jumper takes its
+// plus pin to. Both minus pins are its ground.
+function breadboardSupply({ instance, name, components, analogOf }: Netlisting): void {
+	const [plusA, minusA, plusB, minusB] = MB102_LEGS.map((leg) => analogOf(instance, leg));
+	components.push({ type: 'resistor', name: `${name}:gnd`, a: minusA, b: minusB, resistance: 0.01 });
+	if (str(instance, 'power', 'on') !== 'on') return;
+	const sides = [
+		['A', plusA, mb102Volts(str(instance, 'a', '5'))],
+		['B', plusB, mb102Volts(str(instance, 'b', '5'))]
+	] as const;
+	// The 5 V one runs whatever the jumpers say: its LED is on it.
+	for (const volts of new Set([5, ...sides.flatMap(([, , v]) => (v ? [v] : []))])) {
+		components.push({ type: 'bench_supply', name: `${name}:${volts}`, plus: `${name}__${volts}`, minus: minusA, voltage: volts, limit: MB102.limit, on: true });
+	}
+	components.push({ type: 'resistor', name: `${name}:PWR`, a: `${name}__5`, b: minusA, resistance: MB102.led });
+	for (const [side, plus, volts] of sides) {
+		if (volts) components.push({ type: 'resistor', name: `${name}:${side}`, a: `${name}__${volts}`, b: plus, resistance: MB102.jumper });
+	}
+}
+
 // The engine's `servo`, reading the pulses on SIG, and its load on the
 // supply as a resistor under the part's own name, so the current it
 // draws reads off it like any part's. One with no supply never moves,
@@ -223,7 +348,8 @@ function servoHorn(part: Netlisting): void {
 	devices.push({
 		type: 'servo',
 		name: servoDeviceName(name),
-		signal: digitalOf(instance, 'SIG')
+		signal: digitalOf(instance, 'SIG'),
+		...(instance.kind === SERVO360_KIND ? { continuous: true } : {})
 	});
 }
 
@@ -331,7 +457,10 @@ function handWorked({ instance, components, analogOf }: Netlisting): void {
 registerNetlist(RELAY_MODULE_KIND, relayModule);
 registerNetlist(LEDMATRIX_KIND, ledMatrix);
 registerNetlist(SERVO_KIND, servoHorn);
+registerNetlist(SERVO360_KIND, servoHorn);
 registerNetlist(MOTOR_KIND, dcMotor);
+registerNetlist(L298N_KIND, motorDriver);
+registerNetlist(MB102_KIND, breadboardSupply);
 registerNetlist(MOTION_KIND, motionSensor);
 registerNetlist(TEMPERATURE_KIND, temperatureSensor);
 registerNetlist(KEYPAD_KIND, handWorked);
@@ -437,8 +566,8 @@ function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeomet
  * end. The horn is drawn at rest, at 90°, with `horn` — and left off while a
  * run is drawing it where the run has it, on the live layer.
  */
-function servoSymbol(horn: boolean): SymbolGeometry {
-	const marks = [0, 45, 90, 135, 180].map((angle) => {
+function servoSymbol(horn: boolean, continuous = false): SymbolGeometry {
+	const marks = continuous ? [path(SERVO360_ARROW)] : [0, 45, 90, 135, 180].map((angle) => {
 		const u = servoDirection(angle);
 		const from = { x: SERVO_SHAFT.x + u.x * SERVO_SCALE.inner, y: SERVO_SHAFT.y + u.y * SERVO_SCALE.inner };
 		const to = { x: SERVO_SHAFT.x + u.x * SERVO_SCALE.outer, y: SERVO_SHAFT.y + u.y * SERVO_SCALE.outer };
@@ -479,6 +608,61 @@ registerPart({
 		analog('NC', 40, 20)
 	],
 	params: []
+});
+
+const MB102_OUTPUT: ParamDef['choices'] = [
+	{ value: '5', label: '5 V' },
+	{ value: '3.3', label: '3.3 V' },
+	{ value: 'off', label: 'Off' }
+];
+
+registerPart({
+	/** The supply that plugs into a breadboard's rails: see `mb102.ts`. */
+	kind: MB102_KIND,
+	box: { x: -50, y: -30, w: 100, h: 60 },
+	body: { x: -30, y: -30, w: 60, h: 60 },
+	pins: [analog('A+', -50, -20), analog('A-', -50, 20), analog('B+', 50, -20), analog('B-', 50, 20)],
+	params: [
+		{ key: 'a', label: 'Jumper A', unit: '', default: '5', choices: MB102_OUTPUT },
+		{ key: 'b', label: 'Jumper B', unit: '', default: '5', choices: MB102_OUTPUT },
+		{
+			key: 'power',
+			label: 'Power switch',
+			unit: '',
+			default: 'on',
+			choices: [
+				{ value: 'on', label: 'On' },
+				{ value: 'off', label: 'Off' }
+			]
+		}
+	]
+});
+
+registerPart({
+	/** A motor driver on its board: see `l298n.ts`. */
+	kind: L298N_KIND,
+	box: { x: -60, y: -80, w: 120, h: 160 },
+	body: { x: -40, y: -60, w: 80, h: 120 },
+	pins: [
+		analog('12V', -10, -80),
+		analog('5V', 10, -80),
+		analog('GND', 0, 80),
+		...L298N_INPUTS.map((leg, i) => analog(leg, -60, -50 + 20 * i)),
+		...L298N_OUTPUTS.map((leg, i) => analog(leg, 60, [-40, -20, 20, 40][i]))
+	],
+	params: [
+		{
+			key: 'regulator',
+			label: '5V jumper',
+			unit: '',
+			default: 'fitted',
+			choices: [
+				{ value: 'fitted', label: 'Fitted' },
+				{ value: 'removed', label: 'Removed' }
+			],
+			description: 'Fitted, the board makes 5 V from 12V, and 5V is an output.'
+		}
+	]
 });
 
 registerPart({
@@ -585,7 +769,7 @@ registerPart({
 	]
 });
 
-registerPart({
+const SERVO_PART = {
 	/**
 	 * A hobby servo, an SG90 or anything wired like one: ground, supply and
 	 * signal, and a horn that turns to the angle the signal's pulses ask for.
@@ -611,7 +795,10 @@ registerPart({
 		leg === 'SIG' ? digitalIn(leg, SERVO_LEG_X, servoLegY(i)) : analog(leg, SERVO_LEG_X, servoLegY(i))
 	),
 	params: []
-});
+};
+registerPart(SERVO_PART);
+/** The same case and wires, for the one that turns without end: see `../servo.ts`. */
+registerPart({ ...SERVO_PART, kind: SERVO360_KIND });
 
 registerPart({
 	/**
@@ -671,6 +858,36 @@ registerSymbol('motor', () => ({
 registerSymbol(RELAY_MODULE_KIND, (params) => relayModuleSymbol(String(params.start ?? 'open')));
 for (const kind of [KEYPAD_KIND, JOYSTICK_KIND, ENCODER_KIND, MOTION_KIND, IR_REMOTE_KIND]) registerSymbol(kind, (params) => handSymbol(kind, params));
 registerSymbol(SERVO_KIND, (params) => servoSymbol(params.horn !== 'live'));
+registerSymbol(MB102_KIND, () => ({
+	shapes: [
+		{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
+		path('M-50 -20 H-30 M-50 20 H-30 M30 -20 H50 M30 20 H50')
+	],
+	labels: [
+		{ x: -27, y: -19.5, text: 'A+', anchor: 'start', size: 7, fine: true },
+		{ x: -27, y: 20.5, text: 'A-', anchor: 'start', size: 7, fine: true },
+		{ x: 27, y: -19.5, text: 'B+', anchor: 'end', size: 7, fine: true },
+		{ x: 27, y: 20.5, text: 'B-', anchor: 'end', size: 7, fine: true },
+		{ x: 0, y: 0.5, text: 'MB102', anchor: 'middle', size: 12 }
+	]
+}));
+registerSymbol(L298N_KIND, () => ({
+	shapes: [
+		{ kind: 'rect', x: -40, y: -60, w: 80, h: 120 },
+		path('M-10 -80 V-60 M10 -80 V-60 M0 60 V80'),
+		...L298N_INPUTS.map((_, i) => path(`M-60 ${-50 + 20 * i} H-40`)),
+		...[-40, -20, 20, 40].map((y) => path(`M40 ${y} H60`))
+	],
+	labels: [
+		...L298N_INPUTS.map((text, i) => ({ x: -37, y: -50 + 20 * i + 0.5, text, anchor: 'start' as const, size: 7, fine: true })),
+		...L298N_OUTPUTS.map((text, i) => ({ x: 37, y: [-40, -20, 20, 40][i] + 0.5, text, anchor: 'end' as const, size: 7, fine: true })),
+		{ x: -10, y: -53, text: '12V', anchor: 'middle', size: 7, fine: true },
+		{ x: 10, y: -53, text: '5V', anchor: 'middle', size: 7, fine: true },
+		{ x: 0, y: 53, text: 'GND', anchor: 'middle', size: 7, fine: true },
+		{ x: 0, y: 0.5, text: 'L298N', anchor: 'middle', size: 12 }
+	]
+}));
+registerSymbol(SERVO360_KIND, (params) => servoSymbol(params.horn !== 'live', true));
 
 // The coil, its two LEDs and the flyback diode off VCC, and all of it back out at GND.
 registerFlow(RELAY_MODULE_KIND, [
@@ -687,6 +904,48 @@ registerFlow(RELAY_MODULE_KIND, [
 		['COM', -1, ':nc'],
 		['NC', 1, ':nc']
 	]);
+// Each side out of its regulator, the returns and the LED into the A- pin,
+// and what the B side returns by way of its own.
+registerFlow(MB102_KIND, [
+	['A+', 1, ':A'],
+	['B+', 1, ':B'],
+	['A-', 1, ':5'],
+	['A-', 1, ':3.3'],
+	['A-', 1, ':PWR'],
+	['A-', -1, ':gnd'],
+	['B-', 1, ':gnd']
+]);
+// Each output's four ways, the logic and the LED off 5 V, what the inputs
+// take, the enables' jumpers, and the regulator out of the motor supply.
+registerFlow(L298N_KIND, [
+	['12V', -1, ':is'],
+	['12V', -1, ':rail'],
+	['5V', -1, ':icc'],
+	['5V', -1, ':PWR'],
+	['5V', 1, ':reg'],
+	['5V', -1, ':jENA'],
+	['5V', -1, ':jENB'],
+	['ENA', 1, ':jENA'],
+	['ENB', 1, ':jENB'],
+	['GND', 1, ':is'],
+	['GND', 1, ':icc'],
+	['GND', 1, ':PWR'],
+	['GND', -1, ':amp:vm'],
+	...L298N_INPUTS.flatMap((leg): Array<[string, number, string]> => [
+		[leg, -1, `:${leg}`],
+		['GND', 1, `:${leg}`]
+	]),
+	...L298N_OUTPUTS.flatMap((leg, i): Array<[string, number, string]> => [
+		['12V', -1, `:${i + 1}h`],
+		[leg, 1, `:${i + 1}h`],
+		[leg, -1, `:${i + 1}l`],
+		['GND', 1, `:${i + 1}l`],
+		[leg, -1, `:${i + 1}up`],
+		['12V', 1, `:${i + 1}up`],
+		['GND', -1, `:${i + 1}dn`],
+		[leg, 1, `:${i + 1}dn`]
+	])
+]);
 // Each LED is a path of its own, from its column to its row.
 registerFlow(LEDMATRIX_KIND, MATRIX_LEDS.flatMap(({ key, row, column }) => [
 		[column, -1, `:${key}`],
@@ -702,6 +961,7 @@ registerFlow('temperature', [
 	]);
 // Its load on the supply, a resistor from VCC to GND under its own name.
 registerFlow('servo', [['VCC', -1], ['GND', 1]]);
+registerFlow(SERVO360_KIND, [['VCC', -1], ['GND', 1]]);
 registerFlow('motor', [['plus', -1], ['minus', 1]]);
 
 registerPart({

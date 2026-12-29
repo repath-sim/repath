@@ -13,6 +13,29 @@ export interface AnalogWave {
 	unit: string;
 	/** A value for each instant of the record's `time`. */
 	values: ArrayLike<number>;
+	unseen?: Unseen;
+}
+
+/**
+ * Stretches of an I²C line that were not drawn: the instant each began, then
+ * the one it ended, rising. The record shows the line idle there, and it was
+ * not, so nothing is known of it.
+ */
+export type Unseen = ArrayLike<number>;
+
+function unseenAt(unseen: Unseen | undefined, t: number): boolean {
+	if (!unseen) return false;
+	const k = after(unseen.length / 2, (i) => unseen[2 * i], t) - 1;
+	return k >= 0 && t < unseen[2 * k + 1];
+}
+
+/** Whether any of the file's lines was not drawn somewhere in the stretch. */
+export function hasUnseen(waves: Waves, asked: Stretch): boolean {
+	const { from, to } = keptStretch(waves, asked);
+	return [...waves.analog, ...waves.logic].some(({ unseen }) => {
+		for (let k = 0; unseen && k < unseen.length; k += 2) if (unseen[k] < to && unseen[k + 1] > from) return true;
+		return false;
+	});
 }
 
 export interface LogicWave {
@@ -24,6 +47,7 @@ export interface LogicWave {
 	opening: LogicState;
 	/** Before this instant nothing is known of it. */
 	since: number;
+	unseen?: Unseen;
 }
 
 export interface Waves {
@@ -62,8 +86,8 @@ function after(count: number, at: (index: number) => number, t: number): number 
 }
 
 /** A net's level at `t`. */
-function levelOf({ events, bursts, opening, since }: LogicWave, t: number): LogicState {
-	if (t < since) return 'unknown';
+function levelOf({ events, bursts, opening, since, unseen }: LogicWave, t: number): LogicState {
+	if (t < since || unseenAt(unseen, t)) return 'unknown';
 	const burst = bursts[after(bursts.length, (i) => bursts[i].from, t) - 1];
 	if (burst && t < burst.to) return 'unknown';
 	const edge = events[after(events.length, (i) => events[i].time, t) - 1];
@@ -71,7 +95,7 @@ function levelOf({ events, bursts, opening, since }: LogicWave, t: number): Logi
 }
 
 /** The instants inside the stretch at which a net may change, its start left out. */
-function changesOf({ events, bursts, since }: LogicWave, { from, to }: Stretch): number[] {
+function changesOf({ events, bursts, since, unseen }: LogicWave, { from, to }: Stretch): number[] {
 	const times: number[] = [];
 	const add = (t: number) => {
 		if (t > from && t <= to) times.push(t);
@@ -82,6 +106,7 @@ function changesOf({ events, bursts, since }: LogicWave, { from, to }: Stretch):
 		add(burst.from);
 		add(burst.to);
 	}
+	for (let k = 0; unseen && k < unseen.length; k++) add(unseen[k]);
 	return times;
 }
 
@@ -96,7 +121,8 @@ function cell(text: string): string {
 /**
  * A row for each instant there is a sample or an edge. A voltage or a current
  * at an edge that is between two samples is on the line between them, as the
- * scope draws it. A logic level is 0, 1, x for unknown or z for open.
+ * scope draws it. A logic level is 0, 1, x for unknown or z for open; where an
+ * I²C line was not drawn it is x, and its voltage is left empty.
  */
 export function csvText(waves: Waves, asked: Stretch): string {
 	const { time, analog, logic } = waves;
@@ -118,10 +144,11 @@ export function csvText(waves: Waves, asked: Stretch): string {
 	for (const t of [...instants].sort((a, b) => a - b)) {
 		const next = after(count, (k) => time[k], t);
 		const row = [number(t, 12)];
-		for (const { values } of analog) {
+		for (const { values, unseen } of analog) {
 			const before = next - 1;
 			let value = Number.NaN;
-			if (before >= 0 && time[before] === t) value = values[before];
+			if (unseenAt(unseen, t)) value = Number.NaN;
+			else if (before >= 0 && time[before] === t) value = values[before];
 			else if (before >= 0 && next < count) value = values[before] + ((values[next] - values[before]) * (t - time[before])) / (time[next] - time[before]);
 			row.push(number(value, 7));
 		}

@@ -84,7 +84,7 @@ use std::sync::Arc;
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
 use crate::element::NodeId;
 use crate::i2c::ssd1306::{self, Look};
-use crate::i2c::{Bus, Ssd1306};
+use crate::i2c::{Bus, Ssd1306, Unseen};
 use adc::AnalogLevels;
 use chip::{Atmega328p, Atmega2560, Attiny85, Bits, Chip};
 pub use chip::{Model, Pin};
@@ -357,6 +357,8 @@ struct Device<C: Chip> {
     /// Whether the TWI's transfers are drawn on SDA and SCL: there is something
     /// to see them. Edges nobody looks at would only cost time.
     draws_i2c: bool,
+    /// The transfers that were not.
+    unseen: Unseen,
     /// Where a debugger stops the program, if one does.
     traps: Option<Box<Traps>>,
     /// The cycle a debugger has it stopped at. The committed machine stands
@@ -458,6 +460,7 @@ impl<C: Chip> Device<C> {
             supplies: Vec::new(),
             bootloader: false,
             draws_i2c: false,
+            unseen: Unseen::default(),
             traps: None,
             stopped: None,
         }
@@ -503,6 +506,16 @@ impl<C: Chip> Device<C> {
         pins.flat_map(|(_, nets)| [nets.output, nets.input]).flatten().collect()
     }
 
+    /// The stretches of transfers that were not drawn on SDA and SCL, up to
+    /// where the committed machine is.
+    fn unseen_i2c(&self) -> Vec<(f64, f64)> {
+        let (ended, since) = self.committed.unseen();
+        let time = |cycle| self.time_of(cycle);
+        let under_way = since.map(|since| (since, self.committed.cycle));
+        self.unseen
+            .with(ended.iter().copied().chain(under_way).map(|(from, to)| (time(from), time(to))))
+    }
+
     fn draw_i2c(&mut self, ctx: &mut EvalCtx, on: bool) {
         if self.draws_i2c == on {
             return;
@@ -532,6 +545,7 @@ impl<C: Chip> Device<C> {
             self.committed.set_bootloader();
         }
         self.committed.draw_i2c(self.draws_i2c);
+        self.unseen = Unseen::default();
         self.speculation = None;
         self.pending.clear();
         self.sampled = None;
@@ -644,6 +658,9 @@ impl<C: Chip> Device<C> {
     /// simulated, and whether it faulted.
     fn absorb(&mut self) {
         let clock = self.committed.clock;
+        for (from, to) in self.committed.take_unseen() {
+            self.unseen.add(clock.time_of(from), clock.time_of(to));
+        }
         self.serial.extend(self.committed.serial.drain(..).map(|(cycle, port, byte)| SerialByte {
             time: clock.time_of(cycle),
             port,
@@ -1145,6 +1162,11 @@ impl Mcu {
     /// program, its timing and what the devices are sent are the same either way.
     pub fn draw_i2c(&mut self, ctx: &mut EvalCtx, on: bool) {
         on!(&mut self.0, d => d.draw_i2c(ctx, on));
+    }
+
+    /// The stretches, in seconds, of transfers not drawn on those nets.
+    pub fn unseen_i2c(&self) -> Vec<(f64, f64)> {
+        on!(&self.0, d => d.unseen_i2c())
     }
 
     /// The devices on its I2C bus, as of [`Self::committed_time`]: what the
