@@ -45,12 +45,13 @@ jobs:
           (cd web && npx vite build > /dev/null 2>&1)
           node web/scripts/check-bundle.mjs || true
           node probe/measure.mjs
-      - name: Weigh it without each group
+      - name: Weigh main, to see where the parts branch put its weight
         run: |
-          for group in sensors screens kit instruments all; do
-            git checkout -q -- web/src
-            echo "=== without $group"
-            python3 probe/ablate.py "$group" probe
-            (cd web && npx vite build > build.log 2>&1) || { echo "build failed"; tail -20 web/build.log; continue; }
-            node web/scripts/check-bundle.mjs 2>/dev/null | grep -E "^first visit|^embed|^flat board" || true
-          done
+          git fetch -q --depth=1 origin main
+          git worktree add -q --detach "$RUNNER_TEMP/base" FETCH_HEAD
+          cp -r web/node_modules "$RUNNER_TEMP/base/web/"
+          cp -r web/src/lib/wasm "$RUNNER_TEMP/base/web/src/lib/"
+          (cd "$RUNNER_TEMP/base" && python3 "$GITHUB_WORKSPACE/probe/dump-plugin.py" && cd web && npx svelte-kit sync && npx vite build > build.log 2>&1) || { tail -20 "$RUNNER_TEMP/base/web/build.log"; exit 1; }
+          echo "=== main"
+          (cd "$RUNNER_TEMP/base" && node web/scripts/check-bundle.mjs | grep -E "^first visit|^embed")
+          node probe/measure.mjs "$RUNNER_TEMP/base/web/build-modules.json"

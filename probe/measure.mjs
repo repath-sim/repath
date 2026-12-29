@@ -1,7 +1,7 @@
 // Temporary probe: what each module of the first visit weighs.
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-const { chunks } = JSON.parse(readFileSync('web/build-modules.json', 'utf8'));
+const { chunks } = JSON.parse(readFileSync(process.argv[2] ?? 'web/build-modules.json', 'utf8'));
 const byName = new Map(chunks.map((c) => [c.file, c]));
 const closure = (roots) => {
 	const seen = new Set();
@@ -28,6 +28,6 @@ for (const file of new Set([...first, ...embed])) {
 }
 rows.sort((a, b) => b.gz - a.gz);
 console.log('modules of the first visit, gzipped one by one (more than their share of a chunk)');
-for (const r of rows.filter((r) => r.first && !r.id.startsWith('npm:')).slice(0, 60)) console.log(`${(r.gz / 1000).toFixed(1).padStart(6)} kB  ${r.embed ? 'embed' : '     '}  ${r.id}`);
+for (const r of rows.filter((r) => r.first && !r.id.startsWith('npm:')).filter((r) => r.gz > 150)) console.log(`${(r.gz / 1000).toFixed(1).padStart(6)} kB  ${r.embed ? 'embed' : '     '}  ${r.id}`);
 const sum = (f) => (rows.filter(f).reduce((s, r) => s + r.gz, 0) / 1000).toFixed(1);
 console.log(`ours ${sum((r) => r.first && !r.id.startsWith('npm:'))} kB, packages ${sum((r) => r.first && r.id.startsWith('npm:'))} kB`);
