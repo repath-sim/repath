@@ -5,11 +5,13 @@ import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_CLOCK } from '$lib/schematic/chips-mcu';
 import { shareUrl } from '$lib/share';
+import { csvText, vcdText } from '$lib/waves';
 import { describe, readCircuit, writeCircuit, type Check } from './core/circuit';
 import { Refusal, sentence } from './core/faults';
 import { Description, readAs } from './core/language';
 import { QuestionSchema } from './core/question';
 import { runsAs, simulate, type Answer } from './core/simulate';
+import type { Keep } from './core/transient';
 import { loadEngine } from './host/engine';
 import { canDraw, draw, drawSvg } from './host/picture';
 import { hasCompiler, isCompiler, serveCompiler, warm } from './host/compiler';
@@ -44,6 +46,8 @@ Options for run
       --decode <bus>           i2c, spi, uart, onewire, dht, ws2812 or servo, off the pins that
                                make it; or with its lines:
                                "spi sck=U1.D13 mosi=U1.D11 mode=0". Repeat for more
+      --csv <file>             Save the signals of a run in time, from --from to the end, as CSV
+      --vcd <file>             The same as VCD, for GTKWave or sigrok
       --ac                     Sweep in frequency
       --noise                  Work out the noise of each signal
       --question <json file>   More to ask, in the shape of the simulate tool: actions, limits, dc sweeps.
@@ -68,6 +72,8 @@ async function main(args: string[]): Promise<number> {
 			stop: { type: 'string' },
 			from: { type: 'string' },
 			decode: { type: 'string', multiple: true },
+			csv: { type: 'string' },
+			vcd: { type: 'string' },
 			ac: { type: 'boolean' },
 			noise: { type: 'boolean' },
 			question: { type: 'string' },
@@ -126,8 +132,22 @@ async function main(args: string[]): Promise<number> {
 				...(values.decode ? { decode: values.decode } : {})
 			};
 			const asked = readAs(QuestionSchema, given);
+			const files = [
+				[values.csv, '.csv', csvText],
+				[values.vcd, '.vcd', vcdText]
+			] as const;
+			for (const [path, end] of files) {
+				if (path !== undefined && !path.toLowerCase().endsWith(end)) throw new UsageError(`The name of the file for --${end.slice(1)} ends in ${end}.`);
+			}
 			loadEngine();
-			const answer = await simulate(circuit, asked);
+			let record: Parameters<Keep> | undefined;
+			const saved = files.some(([path]) => path !== undefined);
+			if (saved && asked.worst_case) throw new UsageError('A worst case is many runs. Ask for --csv or --vcd without it.');
+			const answer = await simulate(circuit, asked, undefined, saved ? (...kept) => (record = kept) : undefined);
+			if (saved) {
+				if (!record) throw new UsageError('Only a run in time is saved as CSV or VCD.');
+				for (const [path, , written] of files) if (path !== undefined) writeFileSync(path, written(...record));
+			}
 			console.log(values.json ? JSON.stringify(answer, null, 2) : table(answer));
 			return answer.limits?.passed === false ? EXIT.wrong : EXIT.fine;
 		}

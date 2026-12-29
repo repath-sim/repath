@@ -1,5 +1,6 @@
 /** Runs in time: levels, averages, frequencies, what lit, what was printed, what burned out. */
 
+import type { AnalogWave, LogicWave, Stretch, Waves } from '$lib/waves';
 import { I2C_DRAWN_STEP, LiveRun, type Burst, type DigitalTransition, type LogicState, type PartFailure } from '$lib/engine';
 import { measure, measureBurst, measureLogic, valueAt } from '$lib/measure';
 import {
@@ -103,8 +104,11 @@ export interface TransientAnswer {
 /** Asked between slices of a run: why it should stop, or null to go on. */
 export type Stop = () => string | null;
 
+/** Given the samples and edges of a run, and the stretch that was measured: what a CSV or a VCD file is written from. */
+export type Keep = (waves: Waves, stretch: Stretch) => void;
+
 /** Run the circuit in time. The engine has to be loaded. */
-export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: Stop = () => null): Held<TransientAnswer> {
+export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: Stop = () => null, keep?: Keep): Held<TransientAnswer> {
 	mustCompile(circuit);
 	const faults: Fault[] = [];
 	const stop = quantity(asked, 'stop', 's', faults) ?? circuit.opened.stopTime;
@@ -157,7 +161,9 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 			]);
 		}
 		const { readouts } = circuit.compiled;
-		run.keepEdges([...decodedNets(buses), ...readouts.flatMap((readout) => readout.nets)]);
+		// A file takes every edge of the lines in it, where an answer can do with bands.
+		const filed = keep ? signals.flatMap((s) => (s.kind === 'logic' ? [s.net] : [])) : [];
+		run.keepEdges([...decodedNets(buses), ...filed, ...readouts.flatMap((readout) => readout.nets)]);
 		if (!works.every((work) => work(run))) throw new Error('The engine refused an action.');
 		const { meters, supplies } = circuit.compiled;
 		const { connectivity, names } = circuit.compiled;
@@ -165,6 +171,7 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		const reason = follow(circuit, run, trace, stop, shouldStop);
 		const reached = Math.min(run.time, stop);
 		const start = from < reached ? from : 0;
+		keep?.(trace.waves(signals, buses.flatMap(({ lines }) => Object.values(lines))), { from: start, to: reached });
 		const window = trace.window(start, reached, wanted.at);
 		const readings = Object.fromEntries(signals.map((signal) => [signal.text, window.read(signal)]));
 		const lit = Object.fromEntries(leds.flatMap((led) => (window.led(led.name) ? [[led.name, window.led(led.name)!]] : [])));
@@ -360,6 +367,34 @@ class Trace {
 				return [[meter.name, readingText(meter.mode, reading) + (power ? ' (wrong: the circuit has power)' : '')]];
 			})
 		);
+	}
+
+	/** The signals asked for, and the lines of the buses read that are not among them. */
+	waves(signals: readonly Signal[], lines: ReadonlyArray<{ name: string; net: string }>): Waves {
+		const length = this.time.length;
+		const node = (name: string): ArrayLike<number> => (name === ZERO ? new Float64Array(length) : (this.nodes.get(this.node(name)) ?? []));
+		const analog: AnalogWave[] = [];
+		const logic = new Map<string, LogicWave>();
+		const line = (name: string, net: string) => {
+			const kept = this.nets.get(this.net(net))!;
+			if (!logic.has(net)) logic.set(net, { name, events: kept.list, bursts: kept.bursts, opening: 'unknown', since: -Infinity });
+		};
+		for (const signal of signals) {
+			if (signal.kind === 'logic') line(signal.text, signal.net);
+			else if (signal.kind === 'current') {
+				const values = new Float64Array(length);
+				for (const { element, factor } of signal.terms) {
+					(this.currents.get(this.element(element)) ?? []).forEach((v, i) => (values[i] += factor * v));
+				}
+				analog.push({ name: signal.text, unit: 'A', values });
+			} else {
+				const plus = node(signal.plus);
+				const minus = signal.minus === null ? null : node(signal.minus);
+				analog.push({ name: signal.text, unit: 'V', values: minus ? Float64Array.from(plus, (v, i) => v - minus[i]) : plus });
+			}
+		}
+		for (const { name, net } of lines) line(name, net);
+		return { time: this.time, analog, logic: [...logic.values()] };
 	}
 
 	/** The part of the run to measure, and the instants to read. */

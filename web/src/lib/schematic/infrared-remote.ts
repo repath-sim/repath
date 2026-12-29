@@ -37,6 +37,7 @@ const KEYS: Remote['keys'] = [
 /** The remote on its symbol, at two units a millimetre. */
 const REMOTE_BODY: Rect = { x: -40, y: -86, w: 80, h: 172 };
 const REMOTE_KEY_RADIUS = 7.4;
+const REMOTE_KEY_RING = 8.8;
 const remoteKeyAt = (index: number): Vec2 => ({ x: ((index % 3) - 1) * 23, y: -62 + Math.floor(index / 3) * 20.4 });
 
 export const NEC_UNIT = 562.5e-6;
@@ -84,4 +85,4 @@ export function irPoints(presses: readonly Press[]): Array<[number, number]> {
 	return points;
 }
 
-registerRemote({ keys: KEYS, body: REMOTE_BODY, keyRadius: REMOTE_KEY_RADIUS, keyAt: remoteKeyAt, points: irPoints });
+registerRemote({ keys: KEYS, body: REMOTE_BODY, keyRadius: REMOTE_KEY_RADIUS, ring: REMOTE_KEY_RING, keyAt: remoteKeyAt, points: irPoints });

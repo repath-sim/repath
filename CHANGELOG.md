@@ -25,6 +25,38 @@ use the Keypad, TM1637Display and Stepper libraries. A pin that a sketch
 releases no longer reads 0 A for one sample while its wire is still low.
 ([#358](https://github.com/repath-sim/repath/pull/358))
 
+### 29 December 2026 — Save the signals as CSV or VCD
+
+The scope saves what it plots: "export", then CSV for a spreadsheet or VCD for
+GTKWave and PulseView, and the shown span or the whole record. The names are the
+ones on the scope. A file has every edge, also where a lane shows a band.
+`repath run` does the same with `--csv` and `--vcd`. On a phone, the protocols
+of the decoder are one selector.
+([#350](https://github.com/repath-sim/repath/pull/350))
+
+### 29 December 2026 — Run first, decode after
+
+The decoder now reads what the run went past before you opened it. At a window
+of seconds a line with fast edges is drawn as a band, and a DHT22 or a WS2812
+read "Nothing decoded" after Stop. The engine now keeps the newest 60,000 of
+those edges for each line, and opening the decoder puts them back.
+([#359](https://github.com/repath-sim/repath/pull/359))
+
+### 29 December 2026 — The keys of the infrared remote
+
+The names of the remote's keys can be read with the whole breadboard in view,
+flat and in 3D, and the schematic names all 21: nine had no name until one
+zoomed in. In 3D the keys stand out of the case, and the one that is held goes
+down and lights up: before, nothing changed on it. The receiver's lens is told
+from its body, and a breadboard made from a schematic keeps the jumpers off it.
+([#354](https://github.com/repath-sim/repath/pull/354))
+
+### 29 December 2026 — "Make a breadboard" works offline
+
+After a first visit, "Make a breadboard" no longer needs the network. If its
+code does not come, you can ask again without a reload.
+([#352](https://github.com/repath-sim/repath/pull/352))
+
 ### 29 December 2026 — A curve tracer
 
 **See what a transistor does.** Put the curve tracer's C, B and E on a

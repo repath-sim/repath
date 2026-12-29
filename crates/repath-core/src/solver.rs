@@ -59,6 +59,7 @@ use crate::element::{
 use crate::elements::{Failure, VoltageSource, Waveform};
 use crate::linalg::{Factorizations, LinearSystem, SolveError, coupled_entries};
 use crate::tap::{AcCurrent, AcTap, Tapped};
+use std::collections::VecDeque;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SolverConfig {
@@ -361,6 +362,26 @@ struct Tracing {
     burst: Option<Burst>,
     /// Whether every edge is recorded, however close: somebody reads them.
     every: bool,
+    /// The newest edges folded into bursts, their times and their levels, for
+    /// a reader who comes later. Two queues take 9 bytes an edge and not 16.
+    aside_times: VecDeque<f64>,
+    aside_levels: VecDeque<Logic>,
+    /// How many of them are held, at most.
+    aside_depth: usize,
+}
+
+impl Tracing {
+    fn set_aside(&mut self, time: f64, state: Logic) {
+        if self.aside_depth == 0 {
+            return;
+        }
+        if self.aside_times.len() >= self.aside_depth {
+            self.aside_times.pop_front();
+            self.aside_levels.pop_front();
+        }
+        self.aside_times.push_back(time);
+        self.aside_levels.push_back(state);
+    }
 }
 
 /// A change on a bridged net, with what the bridge is to do about it.
@@ -775,6 +796,24 @@ impl Running {
         for (net, tracing) in self.ledger.tracing.iter_mut().enumerate() {
             tracing.every = nets.contains(&net);
         }
+    }
+
+    /// Set aside, of each net, the newest `depth` edges that are folded into
+    /// bursts from here on. The traces stay as they are; a decoder opened later
+    /// takes the edges with [`Running::take_aside`].
+    pub fn set_edges_aside(&mut self, depth: usize) {
+        for tracing in &mut self.ledger.tracing {
+            tracing.aside_depth = depth;
+        }
+    }
+
+    /// The edges of a net set aside since the last time they were taken,
+    /// oldest first.
+    pub fn take_aside(&mut self, net: NetId) -> Vec<(f64, Logic)> {
+        let Some(tracing) = self.ledger.tracing.get_mut(net) else {
+            return Vec::new();
+        };
+        tracing.aside_times.drain(..).zip(tracing.aside_levels.drain(..)).collect()
     }
 
     pub fn stats(&self) -> &Stats {
@@ -3370,6 +3409,7 @@ fn record(
             if before == Logic::High {
                 burst.high += gap;
             }
+            tracing.set_aside(time, state);
             return;
         }
         if burst.edges > 0 {
@@ -3379,6 +3419,7 @@ fn record(
         tracing.burst = None;
     } else if tracing.fast_run >= UNRESOLVED_RUN {
         tracing.burst = Some(Burst { from: time, to: time, edges: 1, high: 0.0 });
+        tracing.set_aside(time, state);
         return;
     }
     trace.push((time, state));

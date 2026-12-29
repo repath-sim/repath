@@ -7,7 +7,7 @@
 
 import type { Vec2 } from '../canvas/geometry';
 import type { Instance } from '../schematic/model';
-import { ACTIVE_BUZZER, BPW34_CASE, BUZZER, CAN, DIP_SWITCH, DRUM, EI14, FILM, FUSE, KBPM, LAMP, LDR, NTC, RECEIVER, SLIDE, SOT223, TILT, TO220, WOB, atRest, block, dipAt, dipLength, dipPositions, filmTurn, flattened, halfDisc, oblong, radialOf, receiverLens, ring, slideAt, stadium, type CaseState, type Radial } from './cases';
+import { ACTIVE_BUZZER, BPW34_CASE, BUZZER, CAN, DIP_SWITCH, DRUM, EI14, FILM, FUSE, KBPM, LAMP, LDR, NTC, RECEIVER, SLIDE, SOT223, TILT, TO220, WOB, atRest, block, dipAt, dipLength, dipPositions, filmTurn, flattened, halfDisc, oblong, radialOf, receiverGlint, receiverLens, ring, slideAt, stadium, type CaseState, type Radial } from './cases';
 import { BOARD_COLOURS } from './colours';
 import { caseKind, to220Print } from './footprints';
 
@@ -153,7 +153,8 @@ export function caseMarks(instance: Instance, state: CaseState = atRest(instance
 		}
 		case 'irreceiver':
 			return [
-				fill(receiverLens(), BOARD_COLOURS.cap),
+				fill(receiverLens(), BOARD_COLOURS.receiverLens),
+				line(receiverGlint(), BOARD_COLOURS.receiverGlint, 0.35),
 				fill(block(-RECEIVER.width / 2, RECEIVER.back, RECEIVER.width / 2, RECEIVER.face), BOARD_COLOURS.receiver)
 			];
 		case 'dip4':
