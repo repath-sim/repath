@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 **The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor
 you wire to them. The 4047 also runs as an oscillator.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#317](https://github.com/repath-sim/repath/pull/317))
 
 ### 29 December 2026 — Twenty more chips
 
