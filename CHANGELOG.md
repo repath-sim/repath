@@ -25,6 +25,7 @@ The inspector now compiles for the **ATtiny85**, as it does for the Uno: write
 the chip's clock. `analogWrite` gives PWM on pins 0 and 1; on pin 4 too it only
 switches the pin. There is no `Serial` on this chip. Nothing more is downloaded
 for the other boards.
+([#271](https://github.com/repath-sim/repath/pull/271))
 
 ### 28 December 2026 — A board in 3D fetches the models it has
 
