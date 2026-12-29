@@ -35,8 +35,8 @@ export interface Curve {
 export interface Family {
 	device: TracedDevice;
 	curves: Curve[];
-	/** The current gain of a transistor, and the voltage it was read at. */
-	gain: { value: number; at: number } | null;
+	/** The current gain of a transistor, and where it was read: it moves with the collector current. */
+	gain: { value: number; current: number; at: number } | null;
 }
 
 export type Traced = Family | { refused: string };
@@ -112,6 +112,6 @@ export async function traceCurves(compiled: CompileResult, instance: Instance): 
 	// From the smallest base current, whose curve the resistor bends least.
 	const last = TRACER_POINTS - 1;
 	const [first] = curves;
-	const gain = current && Math.abs(first.v[last]) > 1 ? { value: first.i[last] / first.step, at: first.v[last] } : null;
+	const gain = current && Math.abs(first.v[last]) > 1 ? { value: first.i[last] / first.step, current: first.i[last], at: first.v[last] } : null;
 	return { device, curves, gain };
 }

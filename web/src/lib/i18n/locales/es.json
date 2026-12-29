@@ -323,7 +323,7 @@
 		"button|ref": "ref",
 		"button|xy": "xy",
 		"dB re 1 {unit} peak": "dB respecto de 1 {unit} pico",
-		"hFE {gain} at {volts}": "hFE {gain} a {volts}",
+		"hFE {gain} at {current}, {volts}": "hFE {gain} a {current}, {volts}",
 		"{count} jumpers": "{count} puentes",
 		"{count} parts": {"one":"{count} componente","other":"{count} componentes"},
 		"{count} selected": {

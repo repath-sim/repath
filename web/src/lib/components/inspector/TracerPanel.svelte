@@ -54,7 +54,11 @@
 
 	{#if family?.gain}
 		<p class="m-0 font-mono text-ui text-fg" data-testid="tracer-gain">
-			{t('hFE {gain} at {volts}', { gain: family.gain.value.toFixed(0), volts: formatWithUnit(family.gain.at, 'V') })}
+			{t('hFE {gain} at {current}, {volts}', {
+				gain: family.gain.value.toFixed(0),
+				current: formatWithUnit(family.gain.current, 'A', 3),
+				volts: formatWithUnit(family.gain.at, 'V', 3)
+			})}
 		</p>
 	{/if}
 	{#if traced && 'refused' in traced}

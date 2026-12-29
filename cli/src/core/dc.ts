@@ -37,6 +37,8 @@ export interface DcAnswer {
 	/** A curve tracer's family: the current into C at six voltages from C to E, for each step of B. */
 	curves?: Array<{ step: number; unit: 'A' | 'V'; at: Array<{ v: number; i: number }> }>;
 	hfe?: number;
+	/** The current into C and the voltage from C to E that hFE was read at. */
+	hfe_at?: { v: number; i: number };
 }
 
 /** Walk a source of the circuit through a range. */
@@ -123,7 +125,7 @@ async function traced(circuit: Circuit, asked: Asked, tracer: Instance): Promise
 		to: tracerSettings(tracer.params).sign * tracerSettings(tracer.params).volts,
 		signals: {},
 		curves: family.curves.map((curve) => ({ step: round(curve.step), unit, at: fifths.map((k) => ({ v: round(curve.v[k]), i: round(curve.i[k]) })) })),
-		...(family.gain ? { hfe: round(family.gain.value) } : {})
+		...(family.gain ? { hfe: round(family.gain.value), hfe_at: { v: round(family.gain.at), i: round(family.gain.current) } } : {})
 	};
 }
 

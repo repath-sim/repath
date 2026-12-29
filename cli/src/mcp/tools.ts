@@ -415,6 +415,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 				'A curve tracer: for each step into B, the current into C at voltages C to E'
 			).optional(),
 			hfe: z.number().optional(),
+			hfe_at: z.object({ v: z.number(), i: z.number() }).optional(),
 			signals: inWords(
 				z.record(z.string(), Reading),
 				'Of each signal: unit, min, max, average, rms, frequency_hz, duty, at; ac: peak, corners_hz'
