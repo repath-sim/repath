@@ -62,6 +62,8 @@ export const NEC_PERIOD = 192 * NEC_UNIT;
 /** A key that is never let go stops repeating after this long. */
 const HELD_MOST = 10;
 const EDGE = 1e-7;
+/** A remote scans its keys before it sends: the frame starts this long after one goes down. */
+const SCAN = 2e-3;
 
 /** A key down from one instant to another, and what it sends. */
 export interface Press {
@@ -88,7 +90,7 @@ export function irBursts(presses: readonly Press[]): Array<[number, number]> {
 	const bursts: Array<[number, number]> = [];
 	let free = 0;
 	for (const { from, to, command } of [...presses].sort((a, b) => a.from - b.from)) {
-		const start = Math.max(from, free);
+		const start = Math.max(from + SCAN, free);
 		bursts.push(...frame(command, start));
 		let next = start + NEC_PERIOD;
 		for (; next < Math.min(to, from + HELD_MOST); next += NEC_PERIOD) {
