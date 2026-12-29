@@ -11,6 +11,8 @@ export class DeferredView<View> {
 	view = $state.raw<View | null>(null);
 	/** It was asked for, to be shown, and did not come. */
 	failed = $state(false);
+	/** Why it did not. */
+	cause = $state.raw<unknown>(null);
 	private readonly ask: (priority: RequestPriority) => Promise<{ default: unknown }>;
 
 	constructor(files: () => readonly (string | URL)[], load: () => Promise<{ default: unknown }>) {
@@ -27,7 +29,8 @@ export class DeferredView<View> {
 		if (this.view) return;
 		try {
 			await this.fetch('auto');
-		} catch {
+		} catch (cause) {
+			this.cause = cause;
 			this.failed = true;
 		}
 	}

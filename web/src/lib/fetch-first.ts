@@ -13,16 +13,37 @@ import { t } from './i18n';
 /** A file the server no longer has: its name was a newer version's to change, and only a reload learns the new one. */
 export class NewVersion extends Error {}
 
+/**
+ * How long with no byte of any of them before they are given up on. A line that
+ * is up and carries nothing fails no fetch, and whoever waits for one that was
+ * asked for over it would wait with nothing said.
+ */
+export const STALL_MS = 30_000;
+
 /** Fetch each file into the browser's cache. */
 async function fetchAll(files: readonly (string | URL)[], priority: RequestPriority): Promise<void> {
-	await Promise.all(
-		files.map(async (file) => {
-			const answer = await fetch(new URL(file, import.meta.url), { priority });
-			if (answer.status === 404) throw new NewVersion(t('repath has a new version. Reload the page.'));
-			if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
-			await answer.arrayBuffer();
-		})
-	);
+	const stalled = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	// Of all of them: some wait their turn while others arrive.
+	const moved = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => stalled.abort(new Error(t('No answer from the network.'))), STALL_MS);
+	};
+	moved();
+	try {
+		await Promise.all(
+			files.map(async (file) => {
+				const answer = await fetch(new URL(file, import.meta.url), { priority, signal: stalled.signal });
+				if (answer.status === 404) throw new NewVersion(t('repath has a new version. Reload the page.'));
+				if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
+				moved();
+				const reader = answer.body?.getReader();
+				while (reader && !(await reader.read()).done) moved();
+			})
+		);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**

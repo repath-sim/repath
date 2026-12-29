@@ -36,6 +36,14 @@ nothing. It now moves its data bit before it lets the clock go, as the chip does
 A master that waits for a clock that stays low now says so.
 ([#364](https://github.com/repath-sim/repath/pull/364))
 
+### 29 December 2026 — A dead connection does not leave an empty panel
+
+On a connection that is up but carries nothing, the board or a panel could stay
+empty with no message. repath now gives up after 30 seconds with no data and says
+so. **Try again** asks for it once more, and so does repath by itself when the
+connection comes back.
+([#360](https://github.com/repath-sim/repath/pull/360))
+
 ### 29 December 2026 — The Raspberry Pi Pico
 
 **A Pico runs your own UF2.** Put one in a circuit, open the file the Pico SDK
