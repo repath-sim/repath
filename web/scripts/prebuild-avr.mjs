@@ -46,7 +46,8 @@ function librariesIn(files, root) {
 			const src = [...own.keys()].some((path) => path.startsWith('src/')) ? 'src/' : '';
 			const code = [...own].filter(([path]) => path.startsWith(src) && CODE.test(path));
 			const headers = code.map(([path]) => path.slice(src.length)).filter((path) => HEADER.test(path));
-			return [name, { headers, code: code.map(([, bytes]) => new TextDecoder().decode(bytes)) }];
+			const sources = code.some(([path]) => !HEADER.test(path));
+			return [name, { headers, sources, code: code.map(([, bytes]) => new TextDecoder().decode(bytes)) }];
 		})
 	);
 }
@@ -145,7 +146,9 @@ export async function prebuild(dir, out, { tools: renamed, libraries: own, varia
 		};
 		const cache = new Map();
 		const ahead = board.libraries === false ? [['The core', { headers: [] }]] : libraries;
-		for (const [name, { headers }] of ahead) {
+		for (const [name, { headers, sources }] of ahead) {
+			// Headers only: nothing to build, and they are not all meant to be included at once.
+			if (sources === false) continue;
 			const roots = headers.filter((header) => !header.includes('/'));
 			const sketch = `#include <Arduino.h>\n${roots.map((header) => `#include <${header}>\n`).join('')}void setup() {}\nvoid loop() {}\n`;
 			const result = arduino.buildSketch(watched, { sketch, arduino: files, libraries: added, board, cache });
@@ -160,6 +163,8 @@ export async function prebuild(dir, out, { tools: renamed, libraries: own, varia
 			if (!built.has(name)) built.set(name, []);
 			built.get(name).push([path, object]);
 		}
+		// Headers only is built ahead too: without it, a sketch would fetch the C tools.
+		if (board.libraries !== false) for (const [name, { sources }] of libraries) if (!sources) built.set(name, []);
 		for (const [name, entries] of built) writeFileSync(join(out, folder, `${name}.tar`), tarOf(entries));
 		prebuilt[boardKey(board)] = { folder, libraries: [...built.keys()] };
 	}

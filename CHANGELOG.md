@@ -17,6 +17,18 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — IRremote sketches
+
+A sketch with `#include <IRremote.hpp>` now compiles: it is IRremote 4.7.1,
+the library the infrared tutorials of the kits use. With an infrared receiver
+and remote on the drawing, `IrReceiver` reads each key, and that a key is held,
+on the Uno, the Nano and the Mega. What a sketch sends with `IrSender` flashes
+its LED, but no receiver hears it.
+
+A drawing with a breadboard supply (MB102) and no ground symbol now runs:
+its minus is the 0 V, as an Arduino's GND is. It no longer says that there is
+no supply.
+
 ### 29 December 2026 — A motor driver, a continuous rotation servo and a breadboard supply
 
 Three more parts of the kits. **Motor driver (L298N)** is the red board of the
