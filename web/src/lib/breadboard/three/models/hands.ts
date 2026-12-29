@@ -4,7 +4,7 @@
  * lens. A keypad is flat, so its keys are print. What moves has the role `cap`.
  */
 
-import { IR_REMOTE_KIND, REMOTE_KEYS } from '../../../schematic/infrared';
+import { IR_REMOTE_KIND, remote } from '../../../schematic/infrared';
 import { remoteMarks } from './kits';
 import { MOTION_SWEEP, MOTION_WAVES } from '../../../schematic/hand-face';
 import { ENCODER_DETENTS, ENCODER_KIND, JOYSTICK_KIND, KEY_SIDE, KEYPAD_KIND, keyMiddle, MOTION_KIND, MOTION_LENS, STICK, stickAt, TURN_KNOB, type HandState } from '../../../schematic/hands';
@@ -138,7 +138,7 @@ export function handMarks(instance: Instance, state: HandState | undefined, colo
 			].map(([left, top, w, d]) => ({ ...slab(left, top, w, d, 0, 0.3 * MM, colour), material: 'mark' as const }));
 		});
 	}
-	if (instance.kind === IR_REMOTE_KIND) return remoteMarks(REMOTE_KEYS.flatMap(([key], i) => (state?.down.has(key) ? [i] : [])), colour);
+	if (instance.kind === IR_REMOTE_KIND) return remoteMarks(remote.keys.flatMap(([key], i) => (state?.down.has(key) ? [i] : [])), colour);
 	if (instance.kind !== MOTION_KIND || !state?.down.has('motion')) return [];
 	const { x, y, scale } = onModule(MOTION_KIND, MOTION_LENS);
 	return MOTION_WAVES.flatMap((radius) =>

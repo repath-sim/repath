@@ -14,7 +14,8 @@ import type { MatrixFrame } from '../max7219';
 import { onScreen } from '../screen';
 import { TM1637_BOARD, TM1637_FACE, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, TM1637_PULL_UP, TM1637_RAISE, tm1637Device, tm1637LegX } from '../tm1637';
 import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement, LEDMATRIX_RATED } from '../led-matrix';
-import { IR_LEGS, IR_RECEIVER, IR_RECEIVER_BODY, IR_RECEIVER_KIND, IR_REMOTE_KIND, REMOTE_BODY, REMOTE_KEY_RADIUS, REMOTE_KEYS, remoteKeyAt } from '../infrared';
+import { IR_LEGS, IR_RECEIVER, IR_RECEIVER_BODY, IR_RECEIVER_KIND, IR_REMOTE_KIND, remote } from '../infrared';
+import '../infrared-remote';
 import { changeover, chipUnpowered, lone, type Netlisting } from '../netlist';
 import { registerFace, registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
@@ -197,7 +198,7 @@ function irReceiver(part: Netlisting): void {
 registerNetlist(IR_RECEIVER_KIND, irReceiver);
 // A remote has no wires, and so nothing to add.
 registerNetlist(IR_REMOTE_KIND, () => {});
-registerModule(IR_REMOTE_KIND, remoteModule(REMOTE_KEYS.map(([, print]) => print)));
+registerModule(IR_REMOTE_KIND, remoteModule(remote.keys.map(([, print]) => print)));
 registerNetlist(STEPPER_KIND, stepperMotor);
 registerFace(STEPPER_KIND, stepperFace);
 registerModule(STEPPER_KIND, stepperModule(STEPPER_LEGS));
@@ -264,9 +265,9 @@ function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeomet
 			labels.push({ x, y: y + 0.5, text: key, size: 13, anchor: 'middle', fine: true });
 		}
 	} else if (kind === IR_REMOTE_KIND) {
-		for (const [i, [, print]] of REMOTE_KEYS.entries()) {
-			const { x, y } = remoteKeyAt(i);
-			shapes.push(ring(x, y, REMOTE_KEY_RADIUS));
+		for (const [i, [, print]] of remote.keys.entries()) {
+			const { x, y } = remote.keyAt(i);
+			shapes.push(ring(x, y, remote.keyRadius));
 			labels.push({ x, y: y + 0.5, text: print, size: print.length > 3 ? 4.5 : print.length > 1 ? 6 : 9, anchor: 'middle', fine: true });
 		}
 	} else if (kind === JOYSTICK_KIND) {
@@ -648,7 +649,7 @@ registerPart({
 registerPart({
 	/** The remote of the kits, which every receiver hears. See `hands.ts`. */
 	...handDef(IR_REMOTE_KIND),
-	box: REMOTE_BODY,
+	box: remote.body,
 	params: [
 		{
 			key: 'typed',

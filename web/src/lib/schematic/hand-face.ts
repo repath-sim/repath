@@ -4,7 +4,7 @@
  * board paint it, from the same instant of the run.
  */
 
-import { IR_REMOTE_KIND, REMOTE_KEY_RADIUS, REMOTE_KEYS, remoteKeyAt } from './infrared';
+import { IR_REMOTE_KIND, remote } from './infrared';
 import type { Painter } from '$lib/canvas';
 import {
 	ENCODER_DETENTS,
@@ -52,7 +52,7 @@ export function drawHandFace(painter: Painter, view: HandView, instance: Instanc
 				painter.rect({ x: x - KEY_SIDE / 2, y: y - KEY_SIDE / 2, w: KEY_SIDE, h: KEY_SIDE }, { color: touch, alpha: 0.5 }, line(touch, 2));
 			}
 		} else if (instance.kind === IR_REMOTE_KIND) {
-			for (const [i, [key]] of REMOTE_KEYS.entries()) if (down(key)) painter.circle(remoteKeyAt(i), REMOTE_KEY_RADIUS, { color: touch, alpha: 0.5 }, line(touch, 2));
+			for (const [i, [key]] of remote.keys.entries()) if (down(key)) painter.circle(remote.keyAt(i), remote.keyRadius, { color: touch, alpha: 0.5 }, line(touch, 2));
 		} else if (instance.kind === JOYSTICK_KIND) {
 			const at = stickAt(instance);
 			painter.circle(at, STICK.cap, down('sw') ? { color: touch, alpha: 0.5 } : undefined, line(ink, 1.5));
