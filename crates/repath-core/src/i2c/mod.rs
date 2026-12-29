@@ -59,6 +59,10 @@ pub fn find_lcd<'a>(domain: &'a DigitalDomain, name: &str) -> Option<(&'a LcdMod
             let lcd = adapter.bus().get(name)?.as_lcd()?;
             return Some((lcd, Some(domain.now())));
         }
+        #[cfg(feature = "rp2040")]
+        if let Some(pico) = device.as_any().downcast_ref::<crate::rp2040::Pico>() {
+            return Some((pico.i2c_target(name)?.as_lcd()?, Some(pico.committed_time())));
+        }
         let mcu = device.as_any().downcast_ref::<Mcu>()?;
         let lcd = mcu.i2c().get(name)?.as_lcd()?;
         Some((lcd, Some(mcu.committed_time())))
@@ -81,6 +85,10 @@ pub fn find_oled<'a>(
     domain.devices().find_map(|device| {
         if let Some(adapter) = device.as_any().downcast_ref::<BusAdapter>() {
             return Some((adapter.bus().get(name)?.as_oled()?, now));
+        }
+        #[cfg(feature = "rp2040")]
+        if let Some(pico) = device.as_any().downcast_ref::<crate::rp2040::Pico>() {
+            return Some((pico.i2c_target(name)?.as_oled()?, pico.committed_time()));
         }
         let mcu = device.as_any().downcast_ref::<Mcu>()?;
         let oled = mcu.i2c().get(name)?.as_oled()?;

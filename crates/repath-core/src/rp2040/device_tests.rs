@@ -255,3 +255,48 @@ fn what_spi_sends_comes_back_along_a_wire() {
     let said: Vec<u8> = pico.serial_from(0).iter().map(|b| b.byte).collect();
     assert_eq!(said, b"O");
 }
+
+#[test]
+fn a_module_on_the_pins_of_an_i2c_controller_answers() {
+    // I2C0 on GP4 and GP5 writes a byte to 0x27; with it acknowledged, GP25
+    // goes high.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(1, 2, 0),
+        movs(0, 5),
+        str_imm(0, 6, 0),
+        str_imm(4, 3, 4),
+        movs(0, 1),
+        str_imm(0, 3, 0x6C),
+        str_imm(5, 3, 0x10),
+        // Until `STOP_DET`, and then `TX_ABRT` says whether it was refused.
+        ldr_imm(0, 3, 0x34),
+        lsls(0, 0, 22),
+        b_if(5, -4),
+        ldr_imm(0, 3, 0x34),
+        lsls(0, 0, 25),
+        b_if(4, 10),
+        movs(0, 1),
+        lsls(0, 0, 25),
+        str_imm(0, 7, 0x24),
+        str_imm(0, 7, 0x14),
+        wfi(),
+        b(-2),
+    ];
+    let literals = [ctrl(4), 3, ctrl(5), 0x4004_4000, 0x27, 0x208, ctrl(25), SIO];
+    let image = image(&literals, &body, &[]);
+    let pins = r#""GP4":{"input":"sda","output":"sda"},"GP5":{"input":"scl","output":"scl"},
+                  "GP25":{"output":"led"}"#;
+    for (sda, answered) in [("sda", true), ("elsewhere", false)] {
+        let lcd = format!(
+            r#",{{"type":"i2c_lcd","name":"LCD1","address":39,"sda":"{sda}","scl":"scl"}}"#
+        );
+        let mut circuit = netlist(&image, pins, &lcd).compile().unwrap();
+        let config = TransientConfig::new(1e-4);
+        let run = Simulator::default().transient(&mut circuit, config).unwrap();
+        let led = run.net_names.iter().position(|n| n == "led").unwrap();
+        let lit = run.digital[led].iter().any(|e| e.1 == Logic::High);
+        assert_eq!(lit, answered, "SDA on {sda}");
+        assert!(crate::i2c::find_lcd(&circuit.digital, "LCD1").is_some());
+    }
+}

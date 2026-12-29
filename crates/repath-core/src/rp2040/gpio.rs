@@ -10,6 +10,7 @@ const ALL: u32 = (1 << GPIOS) - 1;
 /// `FUNCSEL` of the functions that reach pins here.
 pub const FUNCSEL_SPI: u32 = 1;
 pub const FUNCSEL_UART: u32 = 2;
+pub const FUNCSEL_I2C: u32 = 3;
 pub const FUNCSEL_PWM: u32 = 4;
 const FUNCSEL_SIO: u32 = 5;
 const FUNCSEL_NONE: u32 = 0x1F;
@@ -118,6 +119,11 @@ impl Gpio {
             self.peripheral_out = out;
             self.latch(before);
         }
+    }
+
+    /// The pins whose pads pull up.
+    pub fn pulled_up(&self) -> u32 {
+        self.pulled_up
     }
 
     /// The level at each pin, as the peripherals read it.

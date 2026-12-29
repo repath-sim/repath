@@ -13,6 +13,7 @@ use super::gpio::Pins;
 use super::memory::{FLASH_BASE, Memory};
 use super::ppb::{HARD_FAULT, SVCALL};
 use super::rom;
+use crate::i2c::Bus;
 
 /// Where the program's vector table is: past the 256 bytes of the second boot
 /// stage, which the boot ROM would run and which leaves the core there.
@@ -91,6 +92,32 @@ impl Machine {
     /// circuit, which is at `temperature` kelvin.
     pub fn connect_adc(&mut self, wired: u32, temperature: f64) {
         self.chip.adc.connect(wired, temperature);
+    }
+
+    /// Put `buses` on the two I2C controllers. The pins of `unread` have no net
+    /// to read the level of.
+    pub fn connect_i2c(&mut self, buses: [Bus; 2], unread: u32) {
+        let [first, second] = buses;
+        [self.chip.i2cs[0].bus, self.chip.i2cs[1].bus] = [first, second];
+        self.chip.unread = unread;
+    }
+
+    /// The devices on the bus of controller `n`.
+    pub fn i2c_bus(&self, n: usize) -> &Bus {
+        &self.chip.i2cs[n].bus
+    }
+
+    /// The supply of the device at `target` on bus `n` came or went.
+    pub fn set_i2c_power(&mut self, n: usize, target: usize, on: bool) {
+        self.chip.i2cs[n].bus.set_power(target, on);
+    }
+
+    /// Show what the I2C controllers do on their lines, or stop showing it.
+    pub fn draw_i2c(&mut self, on: bool) {
+        for i2c in &mut self.chip.i2cs {
+            i2c.draw(on, self.chip.cycle);
+        }
+        self.chip.settle();
     }
 
     /// Take what has gone out of the UARTs since the last call: the cycle each

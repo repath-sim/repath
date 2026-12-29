@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use super::{CONVERSION, FLASH_BASE, GPIOS, Machine, Stop};
-use crate::avr::SerialByte;
+use crate::avr::{I2cSupply, SerialByte};
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
+use crate::i2c::Bus;
 
 /// The clock the SDK and MicroPython set.
 pub const FREQUENCY: f64 = 125e6;
@@ -83,6 +84,13 @@ pub struct Pico {
     channels: Vec<usize>,
     temperature: f64,
     samples: Samples,
+    /// The devices on its two I2C buses as they power up, those of them whose
+    /// supply is in the circuit, and the nets of the pins they are on.
+    buses: [Bus; 2],
+    supplies: Vec<(usize, I2cSupply)>,
+    i2c_nets: Vec<NetId>,
+    /// Whether the transfers are drawn: there is something to see them.
+    draws_i2c: bool,
     /// The newest bytes out of the UARTs, and how many have been in all.
     serial: Vec<SerialByte>,
     serial_sent: usize,
@@ -138,6 +146,10 @@ impl Pico {
             channels,
             temperature,
             samples: Samples::new(),
+            buses: Default::default(),
+            supplies: Vec::new(),
+            i2c_nets: Vec::new(),
+            draws_i2c: false,
             serial: Vec::new(),
             serial_sent: 0,
             speculation: None,
@@ -179,6 +191,97 @@ impl Pico {
     fn connect(&mut self) {
         let wired = self.channels.iter().fold(0, |wired, &input| wired | 1 << input);
         self.committed.connect_adc(wired, self.temperature);
+        let read = (self.pins.iter())
+            .filter(|(_, nets)| nets.input.is_some())
+            .fold(0, |read, &(pin, _)| read | 1 << pin);
+        self.committed.connect_i2c(self.buses.clone(), !read);
+        self.committed.draw_i2c(self.draws_i2c);
+    }
+
+    /// The Pico with `bus` on the pins of its I2C controller `n`, whose nets
+    /// are `nets`.
+    pub fn with_i2c(mut self, n: usize, bus: Bus, nets: &[NetId]) -> Self {
+        self.buses[n] = bus;
+        self.i2c_nets.extend(nets);
+        self.connect();
+        self
+    }
+
+    /// The nets that say whether the supply of the device at `target` on bus `n`
+    /// is high enough, and whether it is too high.
+    pub fn with_i2c_supply(mut self, n: usize, target: usize, enough: NetId, over: NetId) -> Self {
+        self.inputs.extend([enough, over]);
+        self.buses[n].set_power(target, false);
+        self.supplies.push((n, I2cSupply::new(target, enough, over)));
+        self.connect();
+        self
+    }
+
+    /// The device called `name` on either I2C bus, as it is now.
+    pub fn i2c_target(&self, name: &str) -> Option<&crate::i2c::Target> {
+        (0..2).find_map(|n| self.committed.i2c_bus(n).get(name))
+    }
+
+    /// The instant the I2C devices are as of.
+    pub fn committed_time(&self) -> f64 {
+        Self::time_of(self.committed.cycle())
+    }
+
+    /// The nets of its I2C buses.
+    pub fn i2c_nets(&self) -> &[NetId] {
+        &self.i2c_nets
+    }
+
+    /// Show the I2C transfers on the pins, or stop showing them.
+    pub fn draw_i2c(&mut self, ctx: &mut EvalCtx, on: bool) {
+        if self.draws_i2c == on {
+            return;
+        }
+        self.draws_i2c = on;
+        let now = Self::cycle_at(ctx.now);
+        // With nothing run ahead yet there is nothing to redo.
+        if self.speculation.take().is_none() {
+            self.committed.draw_i2c(on);
+            return;
+        }
+        self.chunk = MIN_CHUNK;
+        self.catch_up(ctx, now);
+        self.committed.draw_i2c(on);
+        self.publish(ctx, now);
+        self.speculate(ctx, now);
+    }
+
+    /// What the devices on the buses draw, once for each picture shown.
+    fn follow_draws(&mut self, now: f64, settled: bool) {
+        for (n, supply) in &mut self.supplies {
+            let target = &self.committed.i2c_bus(*n).targets[supply.target];
+            let Some(oled) = target.as_oled() else { continue };
+            if now >= supply.next || settled {
+                supply.follow(oled, now);
+            }
+        }
+    }
+
+    /// A supply on a bus came or went.
+    fn switch_supplies(&mut self, ctx: &mut EvalCtx, now: u64) {
+        let on = |supply: &I2cSupply| {
+            ctx.read(supply.enough) == Logic::High && ctx.read(supply.over) != Logic::High
+        };
+        let changed: Vec<usize> = (self.supplies.iter().enumerate())
+            .filter_map(|(i, (_, supply))| (on(supply) != supply.on).then_some(i))
+            .collect();
+        if changed.is_empty() {
+            return;
+        }
+        self.speculation = None;
+        self.chunk = MIN_CHUNK;
+        self.catch_up(ctx, now);
+        for i in changed {
+            let (n, supply) = &mut self.supplies[i];
+            supply.on = !supply.on;
+            self.committed.set_i2c_power(*n, supply.target, supply.on);
+        }
+        self.follow_draws(ctx.now, true);
     }
 
     /// The conversion the program has got to and nothing has been measured for:
@@ -247,6 +350,7 @@ impl Pico {
         }
         spend(ctx, self.committed.instructions() - before);
         self.collect_serial();
+        self.follow_draws(self.committed_time(), false);
     }
 
     fn adopt(&mut self, ctx: &mut EvalCtx, speculation: Speculation) {
@@ -256,6 +360,7 @@ impl Pico {
         self.samples.retain(|s| s.0.0 >= oldest);
         self.publish(ctx, speculation.stop);
         self.collect_serial();
+        self.follow_draws(self.committed_time(), false);
         if speculation.horizon {
             self.chunk = (self.chunk * 2).min(MAX_CHUNK);
         }
@@ -318,6 +423,11 @@ impl DigitalDevice for Pico {
         self.owed_sample().map(|(cycle, _)| Self::time_of(cycle))
     }
 
+    fn take_draws_of(&mut self, part: usize) -> Vec<(f64, f64)> {
+        let supply = self.supplies.get_mut(part);
+        supply.map(|(_, s)| std::mem::take(&mut s.changes)).unwrap_or_default()
+    }
+
     fn take_sample(&mut self, voltages: &[f64]) {
         let Some((cycle, input)) = self.owed_sample() else { return };
         let node = self.channels.iter().position(|&c| c == input);
@@ -335,6 +445,7 @@ impl DigitalDevice for Pico {
 
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
         let now = Self::cycle_at(ctx.now);
+        self.switch_supplies(ctx, now);
         let levels = self.levels(ctx);
         if let Some(due) = self.speculation.take_if(|s| s.stop <= now) {
             self.adopt(ctx, due);

@@ -3,7 +3,8 @@
 
 use super::adc::Adc;
 use super::clocks::Clocks;
-use super::gpio::{FUNCSEL_PWM, FUNCSEL_SPI, FUNCSEL_UART, Gpio};
+use super::gpio::{FUNCSEL_I2C, FUNCSEL_PWM, FUNCSEL_SPI, FUNCSEL_UART, Gpio};
+use super::i2c::I2c;
 use super::memory::{Bus, BusFault, Memory};
 use super::ppb::Ppb;
 use super::pwm::Pwm;
@@ -35,6 +36,8 @@ const UART0: u32 = 0x4003_4000;
 const UART1: u32 = 0x4003_8000;
 const SPI0: u32 = 0x4003_C000;
 const SPI1: u32 = 0x4004_0000;
+const I2C0: u32 = 0x4004_4000;
+const I2C1: u32 = 0x4004_8000;
 const TIMER: u32 = 0x4005_4000;
 const WATCHDOG: u32 = 0x4005_8000;
 /// `USB.SIE_CTRL`, which start-up code powers the unused port down with.
@@ -45,6 +48,7 @@ const ADC_IRQ: u32 = 22;
 const PWM_IRQ: u32 = 4;
 const SPI_IRQ: u32 = 18;
 const UART_IRQ: u32 = 20;
+const I2C_IRQ: u32 = 23;
 
 #[derive(Debug, Clone)]
 pub struct Chip {
@@ -58,10 +62,14 @@ pub struct Chip {
     pub pwm: Pwm,
     pub uarts: [Uart; 2],
     spis: [Spi; 2],
+    pub i2cs: [I2c; 2],
+    /// The pins with no net to read, which are taken to be high.
+    pub unread: u32,
     /// The pins of the functions in use, kept so as not to find them again.
     on_pwm: u32,
     on_uart: u32,
     on_spi: u32,
+    on_i2c: u32,
     /// The cycle of a change on a pin that was made by time and not by the
     /// program, which the core may have run a little past.
     pub changed_at: Option<u64>,
@@ -88,9 +96,12 @@ impl Chip {
             pwm: Pwm::default(),
             uarts: Default::default(),
             spis: Default::default(),
+            i2cs: Default::default(),
+            unread: 0,
             on_pwm: 0,
             on_uart: 0,
             on_spi: 0,
+            on_i2c: 0,
             changed_at: None,
             usb_control: 0,
             flash_registers: Vec::new(),
@@ -134,7 +145,7 @@ impl Chip {
     /// Do what is due by now.
     pub fn advance(&mut self) {
         self.ppb.advance(self.cycle);
-        // One edge of the PWM, a UART or an SPI port at a time, each at its own
+        // One edge of the PWM or a serial port at a time, each at its own
         // cycle, so that none is lost to a core that went past it.
         let edge = self.next_edge();
         if edge <= self.cycle {
@@ -154,6 +165,19 @@ impl Chip {
                     self.spis[n].advance(edge, input);
                 }
             }
+            for n in 0..self.i2cs.len() {
+                if self.i2cs[n].next_event() <= edge {
+                    // Both its lines high where it does not pull them itself:
+                    // one it does says nothing about its pull-up.
+                    let high = self.gpio.read_pins() | self.gpio.pulled_up() | self.unread;
+                    let (sda, scl) = self.i2cs[n].pulls();
+                    let up = [(0, sda), (1, scl)].into_iter().all(|(signal, pulled)| {
+                        let pins = self.on_i2c & i2c_pins(n, signal);
+                        pulled || pins == 0 || high & pins != 0
+                    });
+                    self.i2cs[n].advance(edge, up);
+                }
+            }
             self.drive(edge);
             self.interrupt_lines();
             self.changed_at = Some(edge);
@@ -166,11 +190,12 @@ impl Chip {
         }
     }
 
-    /// The next thing the PWM, a UART or an SPI port does.
+    /// The next thing the PWM or a serial port does.
     fn next_edge(&self) -> u64 {
         let uarts = self.uarts[0].next_event().min(self.uarts[1].next_event());
         let spis = self.spis[0].next_event().min(self.spis[1].next_event());
-        self.pwm.next_event().min(uarts).min(spis)
+        let i2cs = self.i2cs[0].next_event().min(self.i2cs[1].next_event());
+        self.pwm.next_event().min(uarts).min(spis).min(i2cs)
     }
 
     /// Put what the peripherals put out on their pins, as of `cycle`.
@@ -194,6 +219,15 @@ impl Chip {
                 }
             }
         }
+        // I2C's lines are pulled low or let go.
+        for (n, i2c) in self.i2cs.iter().enumerate() {
+            let (sda, scl) = i2c.pulls();
+            for (signal, pulled) in [(0, sda), (1, scl)] {
+                if pulled {
+                    enable |= self.on_i2c & i2c_pins(n, signal);
+                }
+            }
+        }
         self.gpio.set_peripherals(enable, out);
     }
 
@@ -202,6 +236,7 @@ impl Chip {
         for n in 0..self.uarts.len() {
             self.ppb.set_line(UART_IRQ + n as u32, self.uarts[n].interrupting());
             self.ppb.set_line(SPI_IRQ + n as u32, self.spis[n].interrupting());
+            self.ppb.set_line(I2C_IRQ + n as u32, self.i2cs[n].interrupting());
         }
     }
 
@@ -229,6 +264,13 @@ impl Chip {
                 Ok(value)
             }
             PWM => self.pwm.read(address & 0xFFF, self.cycle),
+            // Reading takes a byte or clears a flag.
+            I2C0 | I2C1 => {
+                let n = usize::from(address & 0xFFFF_C000 == I2C1);
+                let value = self.i2cs[n].read(address & 0xFFF)?;
+                self.touched |= matches!(address & 0xFFF, 0x10 | 0x40..=0x68);
+                Ok(value)
+            }
             SPI0 | SPI1 => {
                 let n = usize::from(address & 0xFFFF_C000 == SPI1);
                 let value = self.spis[n].read(address & 0xFFF)?;
@@ -323,6 +365,7 @@ impl Chip {
                 self.on_pwm = self.gpio.on(FUNCSEL_PWM);
                 self.on_uart = self.gpio.on(FUNCSEL_UART);
                 self.on_spi = self.gpio.on(FUNCSEL_SPI);
+                self.on_i2c = self.gpio.on(FUNCSEL_I2C);
                 Ok(())
             }
             PADS_BANK0 => self.gpio.write_pad(offset, value),
@@ -335,6 +378,8 @@ impl Chip {
             UART1 => self.uarts[1].write(offset, value, self.cycle),
             SPI0 => self.spis[0].write(offset, value, self.cycle),
             SPI1 => self.spis[1].write(offset, value, self.cycle),
+            I2C0 => self.i2cs[0].write(offset, value, self.cycle),
+            I2C1 => self.i2cs[1].write(offset, value, self.cycle),
             TIMER => self.timer.write(offset, value, self.cycle),
             WATCHDOG => self.timer.write_watchdog(offset, value, self.cycle),
             _ => Err(BusFault),
@@ -356,6 +401,12 @@ fn spi_pins(n: usize, signal: u32) -> u32 {
     // SPI0 on GP0 to GP7 and GP16 to GP23, SPI1 on the rest, four by four.
     let first: u32 = if n == 0 { 0x0011_0011 } else { 0x1100_1100 };
     first << signal
+}
+
+/// The pins I2C controller `n` can use for its signal: 0 `SDA`, 1 `SCL`.
+fn i2c_pins(n: usize, signal: u32) -> u32 {
+    // Every fourth pin, `SDA` on the even ones of GP0 to GP29.
+    (0x1111_1111 << (2 * n as u32 + signal)) & 0x3FFF_FFFF
 }
 
 /// Whether `address` is in the ROM, the flash or the SRAM.

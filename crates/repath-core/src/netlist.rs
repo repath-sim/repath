@@ -796,6 +796,31 @@ fn drawn_by(
     Err(NetlistError::BadValue { component: name.to_string(), reason })
 }
 
+/// The I2C controller of a Pico with `pins` whose `SDA` reaches the net `sda`
+/// and whose `SCL` reaches `scl`, if one does.
+#[cfg(feature = "rp2040")]
+fn pico_bus(
+    pins: &BTreeMap<String, McuPinSpec>,
+    sda: Option<&String>,
+    scl: Option<&String>,
+) -> Option<usize> {
+    let (sda, scl) = (sda?, scl?);
+    // The controllers of the pins on `net` with a signal: `SDA` is on the even
+    // pins and `SCL` on the odd ones, one controller's pair and then the other's.
+    let on = |net: &String, signal: u8| -> Vec<usize> {
+        pins.iter()
+            .filter(|(_, spec)| {
+                spec.input.as_ref() == Some(net) || spec.output.as_ref() == Some(net)
+            })
+            .filter_map(|(name, _)| name.strip_prefix("GP")?.parse::<u8>().ok())
+            .filter(|pin| pin % 2 == signal)
+            .map(|pin| usize::from(pin / 2 % 2))
+            .collect()
+    };
+    let clocked = on(scl, 1);
+    on(sda, 0).into_iter().find(|n| clocked.contains(n))
+}
+
 /// Whether `net` is one of the nets a microcontroller's `pin` reaches.
 fn reaches(
     model: Model,
@@ -1036,22 +1061,40 @@ impl Netlist {
             }
             _ => None,
         });
+        #[cfg(feature = "rp2040")]
+        let board = board.or_else(|| {
+            self.devices.iter().find_map(|device| match device {
+                Device::Pico { name, pins, .. } => pico_bus(pins, sda, scl).map(|_| name.as_str()),
+                _ => None,
+            })
+        });
         board.or_else(adapter)
     }
 
     /// The I2C devices on the bus of the microcontroller called `master`.
     fn i2c_bus(&self, master: &str) -> i2c::Bus {
+        self.i2c_bus_where(master, |_, _| true)
+    }
+
+    /// Those of them whose SDA and SCL nets `on` accepts.
+    fn i2c_bus_where(
+        &self,
+        master: &str,
+        on: impl Fn(Option<&String>, Option<&String>) -> bool,
+    ) -> i2c::Bus {
         let targets = self
             .devices
             .iter()
             .filter_map(|device| match device {
                 Device::I2cLcd { name, address, sda, scl }
-                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master) =>
+                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master)
+                        && on(sda.as_ref(), scl.as_ref()) =>
                 {
                     Some(Target::Lcd(LcdModule::new(name, *address)))
                 }
                 Device::I2cOled { name, address, sda, scl, .. }
-                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master) =>
+                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master)
+                        && on(sda.as_ref(), scl.as_ref()) =>
                 {
                     Some(Target::Oled(Ssd1306::new(name, *address)))
                 }
@@ -1528,7 +1571,7 @@ impl Netlist {
                 }
                 let wake = c.net(wake);
                 let image = firmware.as_slice().into();
-                let pico = crate::rp2040::Pico::new(
+                let mut pico = crate::rp2040::Pico::new(
                     name,
                     image,
                     &connected,
@@ -1536,7 +1579,32 @@ impl Netlist {
                     self.temperature,
                     wake,
                 );
-                c.add_device(Box::new(pico));
+                let mut supplied = Vec::new();
+                for n in 0..2 {
+                    let bus = self.i2c_bus_where(name, |sda, scl| {
+                        pico_bus(pins, sda, scl) == Some(n)
+                    });
+                    if bus.is_empty() {
+                        continue;
+                    }
+                    // The nets of the pins the bus can be on.
+                    let nets: Vec<NetId> = connected
+                        .iter()
+                        .filter(|(pin, _)| usize::from(pin / 2 % 2) == n)
+                        .flat_map(|(_, nets)| [nets.input, nets.output])
+                        .flatten()
+                        .collect();
+                    let supplies = self.i2c_supplies(c, &bus);
+                    pico = pico.with_i2c(n, bus, &nets);
+                    for (target, enough, over, draws) in supplies {
+                        pico = pico.with_i2c_supply(n, target, enough, over);
+                        supplied.push(draws);
+                    }
+                }
+                let device = c.add_device(Box::new(pico));
+                for (part, draws) in supplied.into_iter().enumerate() {
+                    drawn_by(c, name, (device, part), draws)?;
+                }
             }
             Device::UsbSerial { name, output } => {
                 let out = c.net(output);
