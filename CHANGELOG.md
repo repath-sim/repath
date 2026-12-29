@@ -21,6 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 An IR receiver and the 21-key remote of the kits. Press a key during a run and
 the receiver puts out the frames a library such as IRremote decodes.
+([#333](https://github.com/repath-sim/repath/pull/333))
 
 ### 29 December 2026 — The stepper motor
 
