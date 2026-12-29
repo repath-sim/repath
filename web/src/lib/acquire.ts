@@ -236,6 +236,11 @@ export class Acquisition {
 		this.follow();
 	}
 
+	/** Put back what the engine folded of these nets, for a decoder or an export that comes late. */
+	unfold(names: readonly string[]): void {
+		for (const name of names) this.capture.unfold(this.run.netNames.indexOf(name), this.run.takeAside(name));
+	}
+
 	/**
 	 * Tell the engine what the scope looks at, if that changed: a probe goes in
 	 * mid-run, and a decoder is opened on a run that has stopped.
@@ -249,7 +254,7 @@ export class Acquisition {
 			this.run.keepEdges(edges);
 			this.capture.keep(decoded);
 			// A line read from now on gets back what was folded before.
-			for (const name of decoded) this.capture.unfold(this.run.netNames.indexOf(name), this.run.takeAside(name));
+			this.unfold(decoded);
 		}
 		// Within rounding of the step: a window of 10 ms is one.
 		const signals = this.fine <= I2C_DRAWN_STEP * 1.001 ? [...(this.host.watched?.() ?? []), ...decoded] : [];

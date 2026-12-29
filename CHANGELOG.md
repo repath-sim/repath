@@ -35,6 +35,15 @@ It was lost. A new logic family now stops the conversion. The board was made for
 the old one.
 ([#357](https://github.com/repath-sim/repath/pull/357))
 
+### 29 December 2026 — Save the signals as CSV or VCD
+
+The scope saves what it plots: "export", then CSV for a spreadsheet or VCD for
+GTKWave and PulseView, and the shown span or the whole record. The names are the
+ones on the scope. A file has every edge, also where a lane shows a band.
+`repath run` does the same with `--csv` and `--vcd`. On a phone, the protocols
+of the decoder are one selector.
+([#350](https://github.com/repath-sim/repath/pull/350))
+
 ### 29 December 2026 — Run first, decode after
 
 The decoder now reads what the run went past before you opened it. At a window
