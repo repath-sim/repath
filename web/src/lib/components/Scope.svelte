@@ -84,6 +84,8 @@
 		gain: number;
 		offset: number;
 		key: string;
+		/** The signal of the run a voltage is of. */
+		signal?: string;
 		/**
 		 * Whether the node is being driven with a time average at the moment: it
 		 * hangs off a logic net switching faster than this timebase shows, and the
@@ -125,6 +127,7 @@
 				gain: knobs.gain,
 				offset: knobs.offset,
 				key: probe.key,
+				signal: probe.digital ?? probe.analog,
 				averaged: averaged(probe.digital)
 			});
 		}
@@ -212,16 +215,15 @@
 
 	/** The plotted signals as a file: what is on the screen, or all that is kept of the run. */
 	async function exportWaves(format: 'csv' | 'vcd', whole: boolean) {
-		const { csvText, vcdText, keptStretch, saveWaves } = await import('$lib/waves');
-		// A file takes every edge there is, not the bands of the lanes.
-		app.unfoldLines(digitalTraces.map((trace) => trace.index));
+		const { csvText, vcdText, hasUnseen, keptStretch, saveWaves } = await import('$lib/waves');
 		// Read once the code is in: a run that goes on has moved.
 		const run = app.result;
 		if (!run || run.time.length === 0) return;
 		const waves = {
 			time: run.time,
-			analog: traces.map((trace) => ({ name: trace.label, unit: trace.unit, values: trace.samples })),
-			logic: digitalTraces.map(({ label, events, bursts, opening, since }) => ({ name: label, events, bursts, opening, since }))
+			analog: traces.map((trace) => ({ name: trace.label, unit: trace.unit, values: trace.samples, unseen: trace.signal ? app.unseenOf(trace.signal) : undefined })),
+			// A file takes every edge there is, not the bands of the lanes.
+			logic: digitalTraces.map(({ label, index, events, bursts, opening, since }) => ({ name: label, opening, since, events, bursts, ...app.filedLine(index), unseen: app.unseenOf(run.netNames[index]) }))
 		};
 		const now = run.time[run.time.length - 1];
 		const asked = whole ? { from: -Infinity, to: now } : { from: span.from, to: Math.min(span.to, now) };
@@ -229,11 +231,10 @@
 		saveWaves(name, (format === 'csv' ? csvText : vcdText)(waves, asked));
 		// Older than the samples there is only the scope's minimum and maximum, which is no record.
 		const early = waves.analog.length > 0 && keptStretch(waves, asked).from < run.time[0];
-		toasts.show(
-			early
-				? t('Saved {name}. Voltages and currents start at {time}.', { name, time: formatWithUnit(run.time[0], 's', 3) })
-				: t('Saved {name}', { name })
-		);
+		const said = early
+			? t('Saved {name}. Voltages and currents start at {time}.', { name, time: formatWithUnit(run.time[0], 's', 3) })
+			: t('Saved {name}', { name });
+		toasts.show(hasUnseen(waves, asked) ? `${said.replace(/\.?$/, '.')} ${t('I²C that was not drawn is marked x.')}` : said);
 	}
 
 	/**
@@ -1526,7 +1527,7 @@
 	});
 </script>
 
-<div class="scope" class:bare data-scope>
+<div class="scope" class:bare class:decoding={app.decoder && !bare && app.analysis === 'transient'} data-scope>
 	{#if app.analysis === 'frequency' || app.analysis === 'noise' || app.analysis === 'dc'}
 		{#if analysisPlots.view}
 			{@const plots = analysisPlots.view}
@@ -2004,16 +2005,54 @@
 		}
 	}
 
+	/*
+		A phone has no width for three columns. The plot, what was decoded and the
+		signals each take all of it, one under the other, and the scope scrolls.
+	*/
+	@media (max-width: 700px) {
+		.scope.decoding {
+			display: flex;
+			flex-direction: column;
+			overflow-y: auto;
+		}
+
+		.scope.decoding > .stack {
+			flex: none;
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: none;
+			grid-auto-rows: 11rem;
+		}
+
+		.scope.decoding > .stack > :global(section[aria-label]:last-child) {
+			grid-column: 1;
+			grid-row: auto;
+			width: 100%;
+			border-inline-start: 0;
+			border-block-start: 1px solid var(--border);
+		}
+
+		.scope.decoding > :global(aside) {
+			flex: none;
+			height: auto;
+			overflow: visible;
+			border-inline-start: 0;
+			border-block-start: 1px solid var(--border);
+		}
+	}
+
 	.not-drawn {
 		position: absolute;
 		top: 0.4rem;
 		left: 50%;
 		translate: -50% 0;
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.25rem 0.5rem;
 		width: max-content;
 		max-width: calc(100% - 1rem);
+		text-align: center;
 		margin: 0;
 		padding: 0.2rem 0.5rem;
 		border: 1px solid var(--border-strong);

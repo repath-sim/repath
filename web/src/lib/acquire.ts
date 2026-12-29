@@ -236,9 +236,14 @@ export class Acquisition {
 		this.follow();
 	}
 
-	/** Put back what the engine folded of these nets, for a decoder or an export that comes late. */
-	unfold(names: readonly string[]): void {
-		for (const name of names) this.capture.unfold(this.run.netNames.indexOf(name), this.run.takeAside(name));
+	/** When a transfer on a net was not drawn: see `LiveRun.unseen`. */
+	unseen(name: string): Float64Array {
+		return this.run.unseen(name);
+	}
+
+	/** What the engine folded of a net and set aside. */
+	aside(name: string): Float64Array {
+		return this.run.readAside(name);
 	}
 
 	/**
@@ -254,7 +259,7 @@ export class Acquisition {
 			this.run.keepEdges(edges);
 			this.capture.keep(decoded);
 			// A line read from now on gets back what was folded before.
-			this.unfold(decoded);
+			for (const name of decoded) this.capture.unfold(this.run.netNames.indexOf(name), this.aside(name));
 		}
 		// Within rounding of the step: a window of 10 ms is one.
 		const signals = this.fine <= I2C_DRAWN_STEP * 1.001 ? [...(this.host.watched?.() ?? []), ...decoded] : [];

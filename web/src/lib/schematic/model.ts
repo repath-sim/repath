@@ -258,6 +258,22 @@ export function readWritten(instance: Instance): Instance {
 }
 
 /**
+ * A part with the values it does not store taken from its definition: a link
+ * made by hand or by a program, and a file older than a value, leave them out.
+ * What it stores is never touched.
+ */
+export function filled(instance: Instance): Instance {
+	if (!BY_KIND.has(instance.kind)) return instance;
+	let params: Instance['params'] | null = null;
+	for (const param of definitionFor(instance).params) {
+		// Not one whose absence already has a meaning, nor one that starts empty.
+		if (param.unset || param.absent !== undefined || param.default === '' || instance.params[param.key] !== undefined) continue;
+		(params ??= { ...instance.params })[param.key] = param.default;
+	}
+	return params ? { ...instance, params } : instance;
+}
+
+/**
  * The fields of a part that take a number and hold something else, as only a
  * file edited by hand does. A number written as text is read as one.
  */

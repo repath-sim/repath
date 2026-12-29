@@ -42,9 +42,46 @@ pub use lcd::LcdModule;
 pub use pcf8574::Pcf8574;
 pub use ssd1306::Ssd1306;
 
+use std::collections::VecDeque;
+
 use crate::adapter::BusAdapter;
 use crate::avr::Mcu;
 use crate::digital::{DigitalDevice, DigitalDomain, EvalCtx, Logic, NetId};
+
+/// Stretches of transfers that were not drawn on SDA and SCL, in seconds,
+/// oldest first. The lines show them as idle, so a record of them has to say
+/// that they are not known there.
+#[derive(Debug, Clone, Default)]
+pub struct Unseen(VecDeque<(f64, f64)>);
+
+/// Transfers closer than this are told as one stretch.
+const JOINED: f64 = 50e-6;
+const UNSEEN_KEPT: usize = 20_000;
+
+impl Unseen {
+    pub fn add(&mut self, from: f64, to: f64) {
+        match self.0.back_mut() {
+            Some(last) if from - last.1 <= JOINED => last.1 = last.1.max(to),
+            _ => self.0.push_back((from, to)),
+        }
+        // Full, the two oldest become one: better too much not known than too little.
+        if self.0.len() > UNSEEN_KEPT
+            && let Some((from, _)) = self.0.pop_front()
+            && let Some(next) = self.0.front_mut()
+        {
+            next.0 = from;
+        }
+    }
+
+    /// Those kept, and then `more`, which are newer.
+    pub fn with(&self, more: impl IntoIterator<Item = (f64, f64)>) -> Vec<(f64, f64)> {
+        let mut all = self.clone();
+        for (from, to) in more {
+            all.add(from, to);
+        }
+        all.0.into()
+    }
+}
 
 /// The LCD module called `name`, wherever the netlist put it, and the instant
 /// its state is as of — `None` for one on no bus, which never changes.

@@ -800,20 +800,19 @@ impl Running {
 
     /// Set aside, of each net, the newest `depth` edges that are folded into
     /// bursts from here on. The traces stay as they are; a decoder opened later
-    /// takes the edges with [`Running::take_aside`].
+    /// reads the edges with [`Running::read_aside`].
     pub fn set_edges_aside(&mut self, depth: usize) {
         for tracing in &mut self.ledger.tracing {
             tracing.aside_depth = depth;
         }
     }
 
-    /// The edges of a net set aside since the last time they were taken,
-    /// oldest first.
-    pub fn take_aside(&mut self, net: NetId) -> Vec<(f64, Logic)> {
-        let Some(tracing) = self.ledger.tracing.get_mut(net) else {
+    /// The edges of a net set aside so far, oldest first.
+    pub fn read_aside(&self, net: NetId) -> Vec<(f64, Logic)> {
+        let Some(tracing) = self.ledger.tracing.get(net) else {
             return Vec::new();
         };
-        tracing.aside_times.drain(..).zip(tracing.aside_levels.drain(..)).collect()
+        tracing.aside_times.iter().copied().zip(tracing.aside_levels.iter().copied()).collect()
     }
 
     pub fn stats(&self) -> &Stats {
