@@ -257,6 +257,9 @@ pub enum Peripheral {
     /// Timer2 set to count a watch crystal (ASSR's AS2): it goes on counting
     /// the CPU's clock.
     Timer2Crystal,
+    /// The TWI given an address of its own with a Pico's controller on its
+    /// lines, which does not hear it.
+    I2cPico,
     /// A USART set to clock XCK, synchronous or as an SPI master: it goes on
     /// sending as an asynchronous one.
     UsartClocked,
@@ -284,6 +287,7 @@ impl Peripheral {
             Self::UsiClock => "usi-clock",
             Self::SleepEdge => "sleep-edge",
             Self::Timer2Crystal => "timer2-crystal",
+            Self::I2cPico => "i2c-pico",
             Self::UsartClocked => "usart-clocked",
         }
     }
@@ -1568,6 +1572,13 @@ impl<C: Chip> Machine<C> {
             TWBR => self.twi.bit_rate = v,
             TWSR => self.twi.set_status(v),
             TWDR => self.twi.write_data(v),
+            TWAR => {
+                // 0xFE is what it holds at reset.
+                if v != 0xFE && self.twi.bus.has_pico() {
+                    self.note(Peripheral::I2cPico);
+                }
+                self.data[usize::from(a)] = v;
+            }
             // Extended I/O again: the bus starts as the store ends.
             TWCR => self.twi.write_control(v, self.cycle + 2),
             _ => self.data[usize::from(a)] = v,
@@ -2436,6 +2447,10 @@ pub(super) mod tests {
         };
         // A master's Wire.begin() and Serial.begin() with each frame it has.
         assert_eq!(said(&[(TWAR, 8 << 1), (UCSR0C, 0x06), (UCSR0C, 0x3E)]), []);
+        let mut beside_a_pico = machine(&[0xCFFF]);
+        beside_a_pico.twi.bus.set_pico(true);
+        beside_a_pico.write(u16::from(TWAR), 8 << 1);
+        assert_eq!(beside_a_pico.notices[0].1, Peripheral::I2cPico);
         assert_eq!(said(&[(UCSR0C, 0x46)]), [Peripheral::UsartClocked], "synchronous");
         assert_eq!(said(&[(UCSR0C, 0xC0)]), [Peripheral::UsartClocked], "SPI master");
     }

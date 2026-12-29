@@ -651,6 +651,27 @@ impl Circuit {
         for (name, seen) in buses {
             self.digital.debug(&name, |mcu: &mut Mcu, ctx| mcu.draw_i2c(ctx, seen));
         }
+        #[cfg(feature = "rp2040")]
+        self.watch_picos(&nets);
+    }
+
+    /// The same for the I2C buses of each Pico, with `nets` looked at.
+    #[cfg(feature = "rp2040")]
+    fn watch_picos(&mut self, nets: &[NetId]) {
+        let picos: Vec<(String, bool)> = (self.digital.devices().enumerate())
+            .filter_map(|(index, device)| {
+                let pico = device.as_any().downcast_ref::<crate::rp2040::Pico>()?;
+                let seen = pico.i2c_nets().iter().any(|&net| {
+                    nets.contains(&net) || self.digital.listeners(net).iter().any(|&d| d != index)
+                });
+                Some((pico.name().to_owned(), seen))
+            })
+            .collect();
+        for (name, seen) in picos {
+            self.digital.debug(&name, |pico: &mut crate::rp2040::Pico, ctx| {
+                pico.draw_i2c(ctx, seen);
+            });
+        }
     }
 
     /// Stop a microcontroller, and with it the circuit, before each of these

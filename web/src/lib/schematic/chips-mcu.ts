@@ -128,6 +128,7 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 		}),
 	'usi-clock': () => t('USI clock from Timer0 not simulated: nothing is shifted.'),
 	'timer2-crystal': () => t('Timer2 crystal mode (AS2) not simulated: Timer2 counts the CPU clock.'),
+	'i2c-pico': () => t('The I²C master of a Pico does not reach this board: no address from it is answered.'),
 	'usart-clocked': () => t('USART synchronous and SPI modes not simulated: no clock on XCK.'),
 	'sleep-edge': () =>
 		t(

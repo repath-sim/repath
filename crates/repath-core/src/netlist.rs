@@ -12,6 +12,7 @@ use crate::adapter::{BusAdapter, MOST_READ, Protocol, Request, Wires};
 use crate::avr::{self, AnalogPins, Mcu, Model, Pin, PinNets, UsbSerial};
 use crate::bridge::{LogicFamily, Rails, SupplyTap};
 use crate::buzzer::Buzzer;
+use crate::char_lcd::CharLcd;
 use crate::circuit::Circuit;
 use crate::dht22::{self, Dht22};
 use crate::digital::{
@@ -136,6 +137,26 @@ fn check_values(component: &Component) -> Result<(), NetlistError> {
         }
         None => Ok(()),
     }
+}
+
+/// A character LCD with no size given is a 1602.
+fn lcd_columns() -> usize {
+    16
+}
+
+fn lcd_lines() -> usize {
+    2
+}
+
+/// The glasses there is a module for.
+fn check_glass(name: &str, columns: usize, lines: usize) -> Result<(), NetlistError> {
+    if matches!((columns, lines), (16, 2) | (20, 4)) {
+        return Ok(());
+    }
+    Err(NetlistError::BadValue {
+        component: name.to_string(),
+        reason: format!("an LCD is 16×2 or 20×4, not {columns}×{lines}"),
+    })
 }
 
 fn default_gate_delay() -> f64 {
@@ -461,6 +482,9 @@ pub struct McuPinSpec {
     pub output: Option<String>,
     #[serde(default)]
     pub pullup: Option<String>,
+    /// As `pullup`, for a pull to ground: only a Pico's pads have one.
+    #[serde(default)]
+    pub pulldown: Option<String>,
     /// The analog node the pin is on, for the converter to measure: only a pin
     /// that is an input of it, PC0 to PC5 of an ATmega328P, PF0 to PF7 and PK0 to
     /// PK7 of an ATmega2560.
@@ -551,9 +575,12 @@ pub enum Device {
     #[cfg(feature = "rp2040")]
     Pico {
         name: String,
-        /// The flash image from its first byte, the second boot stage included.
+        /// The flash image from its first byte, the second boot stage included,
+        /// or a UF2 file, whole.
         firmware: Vec<u8>,
-        /// Pins by name, `GP0` to `GP29`. Pulls are not carried to the nets yet.
+        /// Pins by name, `GP0` to `GP29`. A pin on an analog net names a net
+        /// for each of its pulls, which the pad drives high while it pulls;
+        /// elsewhere its pulls only set what it reads where nothing drives.
         /// GP26 to GP29 may name an analog node, for the ADC.
         #[serde(default)]
         pins: BTreeMap<String, McuPinSpec>,
@@ -636,7 +663,7 @@ pub enum Device {
         #[serde(default)]
         mode: u8,
     },
-    /// A 16×2 character LCD on an I2C backpack. See `i2c::LcdModule`.
+    /// A 16×2 or 20×4 character LCD on an I2C backpack. See `i2c::LcdModule`.
     ///
     /// It is on a microcontroller's bus when its SDA net is on that chip's SDA pin,
     /// PC4 or an ATmega2560's PD1, and its SCL net on its SCL, PC5 or PD0, as the
@@ -651,6 +678,24 @@ pub enum Device {
         sda: Option<String>,
         #[serde(default)]
         scl: Option<String>,
+        #[serde(default = "lcd_columns")]
+        columns: usize,
+        #[serde(default = "lcd_lines")]
+        lines: usize,
+    },
+    /// A character LCD on its own header, wired to the HD44780's bus. See
+    /// `char_lcd::CharLcd`.
+    CharLcd {
+        name: String,
+        #[serde(default = "lcd_columns")]
+        columns: usize,
+        #[serde(default = "lcd_lines")]
+        lines: usize,
+        rs: String,
+        rw: String,
+        e: String,
+        /// D0 to D7.
+        data: [String; 8],
     },
     /// A 128×64 OLED with an SSD1306. See `i2c::Ssd1306`. It is on a bus as an
     /// `I2cLcd` is.
@@ -796,6 +841,31 @@ fn drawn_by(
     Err(NetlistError::BadValue { component: name.to_string(), reason })
 }
 
+/// The I2C controller of a Pico with `pins` whose `SDA` reaches the net `sda`
+/// and whose `SCL` reaches `scl`, if one does.
+#[cfg(feature = "rp2040")]
+fn pico_bus(
+    pins: &BTreeMap<String, McuPinSpec>,
+    sda: Option<&String>,
+    scl: Option<&String>,
+) -> Option<usize> {
+    let (sda, scl) = (sda?, scl?);
+    // The controllers of the pins on `net` with a signal: `SDA` is on the even
+    // pins and `SCL` on the odd ones, one controller's pair and then the other's.
+    let on = |net: &String, signal: u8| -> Vec<usize> {
+        pins.iter()
+            .filter(|(_, spec)| {
+                spec.input.as_ref() == Some(net) || spec.output.as_ref() == Some(net)
+            })
+            .filter_map(|(name, _)| name.strip_prefix("GP")?.parse::<u8>().ok())
+            .filter(|pin| pin % 2 == signal)
+            .map(|pin| usize::from(pin / 2 % 2))
+            .collect()
+    };
+    let clocked = on(scl, 1);
+    on(sda, 0).into_iter().find(|n| clocked.contains(n))
+}
+
 /// Whether `net` is one of the nets a microcontroller's `pin` reaches.
 fn reaches(
     model: Model,
@@ -823,6 +893,7 @@ impl Device {
             | Device::UsbSerial { name, .. }
             | Device::BusAdapter { name, .. }
             | Device::I2cLcd { name, .. }
+            | Device::CharLcd { name, .. }
             | Device::I2cOled { name, .. }
             | Device::Max7219 { name, .. }
             | Device::Buzzer { name, .. }
@@ -1031,7 +1102,15 @@ impl Netlist {
         // the modules listen from.
         let chips = self.i2c_chips(sda, scl);
         let twi = chips.iter().find(|(_, model)| *model != Model::Attiny85);
-        twi.or(chips.first()).map(|(name, _)| *name).or_else(adapter)
+        let board = twi.or(chips.first()).map(|(name, _)| *name);
+        #[cfg(feature = "rp2040")]
+        let board = board.or_else(|| {
+            self.devices.iter().find_map(|device| match device {
+                Device::Pico { name, pins, .. } => pico_bus(pins, sda, scl).map(|_| name.as_str()),
+                _ => None,
+            })
+        });
+        board.or_else(adapter)
     }
 
     /// The microcontrollers whose own SDA and SCL are on these nets.
@@ -1050,43 +1129,71 @@ impl Netlist {
             .collect()
     }
 
+    /// The nets the SDA and the SCL of the microcontroller called `of` reach.
+    fn i2c_wires(&self, of: &str) -> [Option<&String>; 2] {
+        let own = self.devices.iter().find_map(|device| match device {
+            Device::Mcu { name, model, pins, .. } if name == of => {
+                Some((Model::parse(model)?, pins))
+            }
+            _ => None,
+        });
+        let Some((model, own)) = own else { return [None, None] };
+        model.i2c_pins().map(|pin| {
+            let wired = own.iter().find(|(name, _)| model.pin(name) == Some(pin));
+            wired.and_then(|(_, spec)| spec.output.as_ref().or(spec.input.as_ref()))
+        })
+    }
+
     /// Whether another chip has pins on both the SDA and the SCL of the
     /// microcontroller called `of`, whatever they are to it: a second board's
     /// TWI, or two pins it works in software.
     fn i2c_shared(&self, of: &str) -> bool {
-        let chips = || {
-            self.devices.iter().filter_map(|device| match device {
-                Device::Mcu { name, model, pins, .. } => Some((name, Model::parse(model)?, pins)),
-                _ => None,
-            })
-        };
-        let Some((_, model, own)) = chips().find(|(name, ..)| *name == of) else { return false };
-        let nets = model.i2c_pins().map(|pin| {
-            let wired = own.iter().find(|(name, _)| model.pin(name) == Some(pin));
-            wired.and_then(|(_, spec)| spec.output.as_ref().or(spec.input.as_ref()))
-        });
-        chips().filter(|(name, ..)| *name != of).any(|(_, _, pins)| {
-            nets.iter().all(|net| {
-                let on =
-                    |spec: &McuPinSpec| spec.input.as_ref() == *net || spec.output.as_ref() == *net;
-                net.is_some() && pins.values().any(on)
-            })
+        let nets = self.i2c_wires(of);
+        self.devices.iter().any(|device| {
+            let Device::Mcu { name, pins, .. } = device else { return false };
+            name != of
+                && nets.iter().all(|net| {
+                    let on = |spec: &McuPinSpec| {
+                        spec.input.as_ref() == *net || spec.output.as_ref() == *net
+                    };
+                    net.is_some() && pins.values().any(on)
+                })
+        })
+    }
+
+    /// Whether an I2C controller of a Pico is on them.
+    #[cfg(feature = "rp2040")]
+    fn i2c_pico(&self, of: &str) -> bool {
+        let [sda, scl] = self.i2c_wires(of);
+        self.devices.iter().any(|device| {
+            matches!(device, Device::Pico { pins, .. } if pico_bus(pins, sda, scl).is_some())
         })
     }
 
     /// The I2C devices on the bus of the microcontroller called `master`.
     fn i2c_bus(&self, master: &str) -> i2c::Bus {
+        self.i2c_bus_where(master, |_, _| true)
+    }
+
+    /// Those of them whose SDA and SCL nets `on` accepts.
+    fn i2c_bus_where(
+        &self,
+        master: &str,
+        on: impl Fn(Option<&String>, Option<&String>) -> bool,
+    ) -> i2c::Bus {
         let targets = self
             .devices
             .iter()
             .filter_map(|device| match device {
-                Device::I2cLcd { name, address, sda, scl }
-                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master) =>
+                Device::I2cLcd { name, address, sda, scl, columns, lines }
+                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master)
+                        && on(sda.as_ref(), scl.as_ref()) =>
                 {
-                    Some(Target::Lcd(LcdModule::new(name, *address)))
+                    Some(Target::Lcd(LcdModule::new(name, *address).with_glass(*columns, *lines)))
                 }
                 Device::I2cOled { name, address, sda, scl, .. }
-                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master) =>
+                    if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master)
+                        && on(sda.as_ref(), scl.as_ref()) =>
                 {
                     Some(Target::Oled(Ssd1306::new(name, *address)))
                 }
@@ -1515,6 +1622,8 @@ impl Netlist {
                 let wake = c.net(wake);
                 let mut bus = self.i2c_bus(name);
                 bus.set_shared(self.i2c_shared(name));
+                #[cfg(feature = "rp2040")]
+                bus.set_pico(self.i2c_pico(name));
                 let supplies = self.i2c_supplies(c, &bus);
                 let mut mcu = Mcu::new(model, name, &image, *frequency, &connected, reset, wake)
                     .with_analog(analog)
@@ -1550,6 +1659,8 @@ impl Netlist {
                     let nets = crate::rp2040::PinNets {
                         input: spec.input.as_ref().map(|n| c.net(n)),
                         output: spec.output.as_ref().map(|n| c.net(n)),
+                        pullup: spec.pullup.as_ref().map(|n| c.net(n)),
+                        pulldown: spec.pulldown.as_ref().map(|n| c.net(n)),
                     };
                     connected.push((number, nets));
                     if let Some(node) = &spec.analog {
@@ -1563,8 +1674,15 @@ impl Netlist {
                     }
                 }
                 let wake = c.net(wake);
-                let image = firmware.as_slice().into();
-                let pico = crate::rp2040::Pico::new(
+                let unfit = |reason| NetlistError::BadValue { component: name.clone(), reason };
+                let image = if crate::rp2040::uf2::is_uf2(firmware) {
+                    crate::rp2040::uf2::unpack(firmware).map_err(unfit)?.into()
+                } else if firmware.len() > crate::rp2040::FLASH_SIZE as usize {
+                    return Err(unfit("the program does not fit in the 2 MB of flash".into()));
+                } else {
+                    firmware.as_slice().into()
+                };
+                let mut pico = crate::rp2040::Pico::new(
                     name,
                     image,
                     &connected,
@@ -1572,7 +1690,31 @@ impl Netlist {
                     self.temperature,
                     wake,
                 );
-                c.add_device(Box::new(pico));
+                let mut supplied = Vec::new();
+                for n in 0..2 {
+                    let bus =
+                        self.i2c_bus_where(name, |sda, scl| pico_bus(pins, sda, scl) == Some(n));
+                    if bus.is_empty() {
+                        continue;
+                    }
+                    // The nets of the pins the bus can be on.
+                    let nets: Vec<NetId> = connected
+                        .iter()
+                        .filter(|(pin, _)| usize::from(pin / 2 % 2) == n)
+                        .flat_map(|(_, nets)| [nets.input, nets.output])
+                        .flatten()
+                        .collect();
+                    let supplies = self.i2c_supplies(c, &bus);
+                    pico = pico.with_i2c(n, bus, &nets);
+                    for (target, enough, over, draws) in supplies {
+                        pico = pico.with_i2c_supply(n, target, enough, over);
+                        supplied.push(draws);
+                    }
+                }
+                let device = c.add_device(Box::new(pico));
+                for (part, draws) in supplied.into_iter().enumerate() {
+                    drawn_by(c, name, (device, part), draws)?;
+                }
             }
             Device::UsbSerial { name, output } => {
                 let out = c.net(output);
@@ -1647,7 +1789,8 @@ impl Netlist {
                     drawn_by(c, name, (device, part), draws)?;
                 }
             }
-            Device::I2cLcd { name, address, sda, scl } => {
+            Device::I2cLcd { name, address, sda, scl, columns, lines } => {
+                check_glass(name, *columns, *lines)?;
                 if *address > 0x7F {
                     return Err(NetlistError::BadValue {
                         component: name.clone(),
@@ -1657,7 +1800,8 @@ impl Netlist {
                 // On a bus, it is built into its master; otherwise it is kept
                 // where it can be looked at, as nothing ever spoke to it.
                 if self.i2c_master(sda.as_ref(), scl.as_ref()).is_none() {
-                    let target = Target::Lcd(LcdModule::new(name, *address));
+                    let target =
+                        Target::Lcd(LcdModule::new(name, *address).with_glass(*columns, *lines));
                     c.add_device(Box::new(i2c::Unattached::new(target)));
                 }
             }
@@ -1674,6 +1818,12 @@ impl Netlist {
                     let alone = i2c::Unattached::new(target).with_supply(enough, over);
                     c.add_device(Box::new(alone));
                 }
+            }
+            Device::CharLcd { name, columns, lines, rs, rw, e, data } => {
+                check_glass(name, *columns, *lines)?;
+                let control = [c.net(rs), c.net(rw), c.net(e)];
+                let data = std::array::from_fn(|bit| c.net(&data[bit]));
+                c.add_device(Box::new(CharLcd::new(name, *columns, *lines, control, data)));
             }
             Device::Max7219 { name, din, clk, load, dout } => {
                 let (din, clk, load) = (c.net(din), c.net(clk), c.net(load));
@@ -2512,6 +2662,33 @@ mod tests {
         // Each status with what TWDR held: addressed to be written, the byte,
         // the STOP, addressed to be read, and the master not acknowledging.
         assert_eq!(said("U2"), [0x60, 0x10, 0x80, 0x5A, 0xA0, 0xC3, 0xA8, 0x11, 0xC0, 0xC3]);
+    }
+
+    /// A Pico's controller does not hear a board, so the board is told, and only
+    /// one whose own SDA and SCL it is on.
+    #[cfg(feature = "rp2040")]
+    #[test]
+    fn a_board_is_told_of_an_rp2040_on_its_i2c_lines() {
+        let pico = |sda: &str, scl: &str| {
+            format!(
+                r#",{{"type":"pico","name":"P1","firmware":[0],"wake":"p1_wake",
+                    "pins":{{"GP4":{{"output":"{sda}"}},"GP5":{{"output":"{scl}"}}}}}}"#
+            )
+        };
+        let told = |sda: &str, scl: &str| {
+            let pins = r#"{"PC4":{"output":"sda"},"PC5":{"output":"scl"}}"#;
+            let json = mcu_json(&hex_of(&[0xCFFF]), pins).replace(
+                r#""wake":"u1_wake"}"#,
+                &format!(r#""wake":"u1_wake"}}{}"#, pico(sda, scl)),
+            );
+            let netlist: Netlist = serde_json::from_str(&json).unwrap();
+            let c = netlist.compile().unwrap();
+            let mcu = c.digital.device("U1").unwrap().as_any().downcast_ref::<Mcu>().unwrap();
+            mcu.i2c().has_pico()
+        };
+        assert!(told("sda", "scl"));
+        assert!(!told("scl", "sda"));
+        assert!(!told("sda", "other"));
     }
 
     #[test]
