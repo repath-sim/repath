@@ -41,6 +41,7 @@ import { liveChanges, type RetuneAt } from './retune';
 import { acTap, currentHandle, currentLabel, leadsOf, probeTerms, sumTerms, type Lead, type Term } from './current';
 import { nameRefusal } from './entry';
 import type { Capture } from './capture';
+import { Heat, powerInto, ratedParts, type Overload } from './power';
 import { Trace, endName, readEndName, wireRef, type EndToken, type JumperRef, type Step } from './trace';
 import type { CircuitSettings, SharedCircuit } from './share';
 import {
@@ -1251,6 +1252,34 @@ class AppState {
 		if (!run || this.analysis !== 'transient') return [];
 		return findBurnouts(this.schematic, run);
 	});
+
+	/** The resistors whose average power has passed their rating. */
+	overloads = $derived.by((): Overload[] => {
+		// The run moves with its result; what has heated is beside it.
+		if (!this.result || this.analysis !== 'transient') return [];
+		return this.capture?.heat?.over() ?? [];
+	});
+
+	/** Watch what the resistors of this netlist take, from the next samples on. */
+	private heat(netlist: unknown): void {
+		if (!this.capture) return;
+		const parts = ratedParts(this.schematic, netlist);
+		this.capture.heat = parts.length > 0 ? new Heat(parts, this.capture.elementNames, this.stopTime) : null;
+	}
+
+	/**
+	 * The average power into a part, in watts, or null with no run or no
+	 * figure. A resistor's is the one its rating is held against; another
+	 * part's is over the screen that ends at the playback instant.
+	 */
+	powerOf(instance: Instance): number | null {
+		const run = this.result;
+		if (!run || this.analysis !== 'transient') return null;
+		const heated = this.capture?.heat?.of(instance.name) ?? null;
+		if (heated !== null) return heated;
+		const to = this.playbackTime;
+		return powerInto(instance, this.compiled, run, Math.max(to - this.stopTime, run.time[0] ?? 0), to);
+	}
 
 	/**
 	 * Current through a component at the instant playback is showing.
@@ -3307,6 +3336,8 @@ class AppState {
 		this.liveNetlist = next;
 		if (changes.length > 0) {
 			this.retunes = [...this.retunes, ...changes.map((c) => ({ ...c, at }))];
+			// The average starts over: what a resistor took is not what it takes now.
+			this.heat(next);
 		}
 		this.dials = dialled(this.dials, at, [...this.compiled.meters, ...this.compiled.supplies]);
 		return true;
@@ -6695,6 +6726,7 @@ class AppState {
 				this.retunes = [];
 				this.liveNetlist = compiled.netlist;
 				this.capture.average(compiled.meters, compiled.supplies);
+				this.heat(compiled.netlist);
 				const names = acquiring.capture;
 				this.capture.tallies = new Map(compiled.readouts.map((readout) => [readout.name, readout.start(names)]));
 				this.dials = dialled([], 0, [...compiled.meters, ...compiled.supplies]);

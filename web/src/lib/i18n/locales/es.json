@@ -1,9 +1,15 @@
 {
 	"@language": "es",
 	"messages": {
+		"A warning shows when the average power passes this. 0.25 W is the usual small resistor.": "Se muestra un aviso cuando la potencia promedio supera este valor. 0,25 W es la resistencia pequeña habitual.",
 		"Could not load the part. Pick it again. {reason}": "No se pudo cargar la pieza. Elíjala de nuevo. {reason}",
+		"Delivers {power} average.": "Entrega {power} en promedio.",
+		"Over rating": "Sobre su potencia",
+		"Power rating": "Potencia máxima",
 		"RP2040 board on USB power that plugs into a breadboard; runs a UF2": "Placa RP2040 alimentada por USB que se enchufa en una protoboard; ejecuta un UF2",
+		"Takes {power} average.": "Consume {power} en promedio.",
 		"The pins take 3.3 V. More than 3.8 V on a pin damages a real Pico: put a divider or a level shifter on a 5 V signal. It runs the program of a UF2 file, which you open in the inspector; without one, the pins are inputs. Powered from USB. The serial monitor is on UART0 (GP0 and GP1). Not simulated: USB, so print() to USB shows nothing; the second core; PIO and DMA, which stop the program with a fault; RUN, 3V3_EN and ADC_VREF. A pin that drives has 50 Ω; drive strength and slew rate are not modelled.": "Los pines son de 3,3 V. Más de 3,8 V en un pin daña un Pico real: ponga un divisor o un adaptador de nivel en una señal de 5 V. Ejecuta el programa de un archivo UF2, que se abre en el inspector; sin él, los pines son entradas. Alimentado por USB. El monitor serie está en UART0 (GP0 y GP1). No se simulan: USB, así que print() por USB no muestra nada; el segundo núcleo; PIO y DMA, que detienen el programa con un fallo; RUN, 3V3_EN y ADC_VREF. Un pin que maneja su salida tiene 50 Ω; la corriente de salida configurable y la pendiente no se modelan.",
+		"Use a larger resistance, or a resistor with a larger rating.": "Use una resistencia de mayor valor, o una de mayor potencia.",
 		"{name} has no program, so its pins are inputs. Open a UF2 file in the inspector.": "{name} no tiene programa, así que sus pines son entradas. Abra un archivo UF2 en el inspector.",
 		"{name}: {pin} does nothing here: it is not simulated.": "{name}: {pin} no hace nada aquí: no se simula.",
 		"{name}: {pin} is wired to {volts} V. A Pico pin takes 3.3 V: past 3.8 V a real one is damaged.": "{name}: {pin} está conectado a {volts} V. Un pin del Pico admite 3,3 V: por encima de 3,8 V uno real se daña.",
@@ -445,6 +451,8 @@
 		"{name}: {pin} needs {volts} V for a high. {from} guarantees only 2.7 V. Add a pull-up resistor.": "{name}: {pin} necesita {volts} V para un alto. {from} solo garantiza 2,7 V. Agregue una resistencia de pull-up.",
 		"{name}: “{text}” is not a byte in hex. The pattern stops before it.": "{name}: “{text}” no es un byte en hexadecimal. El patrón termina antes.",
 		"{part} is on two boards. Move it first.": "{part} está en dos protoboards. Muévalo primero.",
+		"{power} average, {percent}% of the {rating} rating.": "{power} promedio, {percent}% del máximo de {rating}.",
+		"{power} average, {rating} rating.": "{power} promedio, máximo {rating}.",
 		"{ran} of {count} runs gave a result.": {
 			"one": "{ran} de {count} corrida dio resultado.",
 			"other": "{ran} de {count} corridas dieron resultado."

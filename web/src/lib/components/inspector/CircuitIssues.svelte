@@ -36,6 +36,7 @@
 		if (hovered !== null && !mistakes.some((m) => m.id === hovered)) app.hoverMistake = null;
 	});
 	const burnouts = $derived(app.burnouts);
+	const overloads = $derived(app.overloads);
 	const leds = $derived(burnouts.filter((b) => b.kind === 'led').length);
 	const fuses = $derived(burnouts.filter((b) => b.kind === 'fuse').length);
 	const reversed = $derived(burnouts.some((b) => b.cause === 'reverse'));
@@ -162,6 +163,28 @@
 			{#if surged}{t('Fit a higher voltage rating.')}{/if}
 			{#if reversed || surged}{t('The run keeps it as a capacitor.')}{/if}
 		</p>
+	</section>
+{/if}
+
+{#if overloads.length > 0}
+	<section class="flex flex-col gap-1.5 rounded-md border border-warn/30 bg-warn/5 p-2" aria-label={t('Over rating')}>
+		<h3 class="m-0 flex items-center gap-1.5 text-2xs font-semibold text-warn">
+			<Flame class="size-3.5" /> {t('Over rating')}
+		</h3>
+		<ul class="m-0 flex list-none flex-col gap-1 p-0 text-2xs leading-snug text-strong">
+			{#each overloads.slice(0, SHOWN) as overload (overload.name)}
+				<li>
+					<strong class="text-fg">{overload.name}</strong>: {t('{power} average, {rating} rating.', {
+						power: formatWithUnit(overload.power, 'W'),
+						rating: formatWithUnit(overload.rating, 'W')
+					})}
+				</li>
+			{/each}
+			{#if overloads.length > SHOWN}
+				<li class="text-muted">{t('+{count} more', { count: overloads.length - SHOWN })}</li>
+			{/if}
+		</ul>
+		<p class="m-0 text-2xs text-muted">{t('Use a larger resistance, or a resistor with a larger rating.')}</p>
 	</section>
 {/if}
 

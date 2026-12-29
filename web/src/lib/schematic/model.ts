@@ -1297,6 +1297,9 @@ const listed = (line: Pick<ComponentDef, 'kind' | 'label' | 'group' | 'prefix' |
 	...line
 });
 
+/** The watts of a resistor nothing else is said of: the small one of every kit. */
+export const RESISTOR_RATING = 0.25;
+
 export const CATALOG: ComponentDef[] = [
 	{
 		kind: 'resistor',
@@ -1307,6 +1310,16 @@ export const CATALOG: ComponentDef[] = [
 		pins: [analog('a', -30, 0), analog('b', 30, 0)],
 		params: [
 			{ key: 'resistance', label: 'Resistance', unit: 'Ω', default: 1000, min: 0, nonZero: true },
+			{
+				key: 'rating',
+				label: 'Power rating',
+				unit: 'W',
+				default: RESISTOR_RATING,
+				min: 0,
+				nonZero: true,
+				unset: true,
+				description: 'A warning shows when the average power passes this. 0.25 W is the usual small resistor.'
+			},
 			tolerance(1),
 			MATCHED,
 			{

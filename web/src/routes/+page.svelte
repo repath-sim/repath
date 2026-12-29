@@ -733,6 +733,10 @@
 			onclick={() => (panel = panel === 'details' ? null : 'details')}
 		>
 			{t('Details')}
+			<!-- A warning a phone would not show otherwise: its sheet is closed. -->
+			{#if app.overloads.length > 0}
+				<span class="size-1.5 rounded-full bg-warn" title={t('Over rating')}><span class="sr-only">{t('Over rating')}</span></span>
+			{/if}
 		</Button>
 		<span class="flex-1"></span>
 		<Button

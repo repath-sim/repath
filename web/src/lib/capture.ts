@@ -18,6 +18,7 @@ import type { Tally } from './schematic/readout';
 import { sumTerms, type Term } from './current';
 import type { Burst, Chunk, DigitalTransition, LogicState, PartFailure, TransientRun } from './engine';
 import { MeterHistory, type MeterSpec, type SupplySpec } from './meter';
+import type { Heat } from './power';
 
 /**
  * Samples kept per channel.
@@ -308,6 +309,8 @@ export class Capture {
 		return this.times.length;
 	}
 
+	/** What the resistors take, or null with none to watch. */
+	heat: Heat | null = null;
 	/** The counters and wattmeters that are given every piece of the run. */
 	tallies: ReadonlyMap<string, Tally> = new Map();
 
@@ -320,6 +323,7 @@ export class Capture {
 	add(chunk: Chunk): void {
 		this.release();
 		this.meterHistory?.add(chunk.time, chunk.signalsByIndex, chunk.currents);
+		this.heat?.add(chunk.time, chunk.currents);
 		for (const tally of this.tallies.values()) tally.add(chunk);
 		if (this.window > 0) this.envelope.add(chunk.time, chunk.signalsByIndex, this.window);
 		if (this.window > 0 && this.tapped) {

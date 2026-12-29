@@ -21,6 +21,7 @@
 		isAdvanced,
 		isParamVisible,
 		paramValue,
+		RESISTOR_RATING,
 		type Instance
 	} from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
@@ -100,6 +101,14 @@
 			def.pins.map((pin) => app.compiled.connectivity.netOfPin.get(pinKey(instance.id, pin.name)))
 		);
 		return nets.size === 1 && !nets.has(undefined);
+	});
+
+	/** What the part takes, or gives, on average. */
+	const power = $derived.by(() => {
+		const watts = app.powerOf(instance);
+		if (watts === null) return null;
+		const rating = instance.kind === 'resistor' ? Number(instance.params.rating ?? RESISTOR_RATING) : null;
+		return { watts, rating };
 	});
 
 	/** What an LED is carrying right now, or null if that is not a question. */
@@ -281,6 +290,22 @@
 					: t('No current: a wire crosses both pins. End the wire on each pin.')}
 			{:else if lit.percent < 5}
 				{t('Too little current to light. Check the voltage across the series resistor.')}
+			{/if}
+		</p>
+	{/if}
+
+	{#if power}
+		<p class="{hint} rounded-md border border-border bg-canvas px-2 py-1.5">
+			{#if power.rating !== null}
+				{t('{power} average, {percent}% of the {rating} rating.', {
+					power: formatWithUnit(power.watts, 'W'),
+					percent: Math.round((power.watts / power.rating) * 100),
+					rating: formatWithUnit(power.rating, 'W')
+				})}
+			{:else if power.watts < 0}
+				{t('Delivers {power} average.', { power: formatWithUnit(-power.watts, 'W') })}
+			{:else}
+				{t('Takes {power} average.', { power: formatWithUnit(power.watts, 'W') })}
 			{/if}
 		</p>
 	{/if}
