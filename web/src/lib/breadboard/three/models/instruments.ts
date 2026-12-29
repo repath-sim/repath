@@ -9,6 +9,7 @@ import type { Vec2 } from '../../../canvas/geometry';
 import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN } from '../../../schematic/instruments';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS, KEY_DARK, KEY_LIT } from '../../colours';
+import { JACK, grown, lookOf, moduleOf, onFace, type Module } from '../../modules';
 import {
 	ADAPTER,
 	BNC,
@@ -17,7 +18,6 @@ import {
 	GENERATOR_FRONT,
 	GENERATOR_KEYS,
 	GENERATOR_KNOB,
-	JACK,
 	METER_BEZEL,
 	METER_DIAL,
 	METER_FRONT,
@@ -26,13 +26,8 @@ import {
 	SUPPLY_BEZEL,
 	SUPPLY_CASE,
 	SUPPLY_FRONT,
-	SUPPLY_KNOB,
-	grown,
-	lookOf,
-	moduleOf,
-	onFace,
-	type Module
-} from '../../modules';
+	SUPPLY_KNOB
+} from '../../shapes/instruments';
 import { INKS } from '../inks';
 import { holderPrint } from '../labels';
 import { SKIN, moved, slab, turnTo, turned, type Piece, type PieceMaterial } from '../pieces';

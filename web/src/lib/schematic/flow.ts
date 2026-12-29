@@ -48,6 +48,13 @@ import type { PortInjection } from '../spice';
 import { instancePins } from './scene';
 import { buildRuns, type Leg, type Run, type Terms } from './runs';
 
+/** The rows that come with a part's code. */
+export function registerFlow(kind: string, pins: Array<[pin: string, sign: number, series?: string]>, legs?: PartLeg[], branch?: { x: number; y: number }): void {
+	PIN_FLOW[kind] = pins;
+	if (legs) PART_LEGS[kind] = legs;
+	if (branch) BRANCH[kind] = branch;
+}
+
 /**
  * Which pins carry a device's current, and in which direction.
  *
@@ -61,13 +68,6 @@ import { buildRuns, type Leg, type Run, type Terms } from './runs';
  * reports each terminal separately, under `M1:g` and `M1:s`, and the third
  * column here names that series. The three add to zero, so the net adds up.
  */
-/** The rows that come with a part's code. */
-export function registerFlow(kind: string, pins: Array<[pin: string, sign: number, series?: string]>, legs?: PartLeg[], branch?: { x: number; y: number }): void {
-	PIN_FLOW[kind] = pins;
-	if (legs) PART_LEGS[kind] = legs;
-	if (branch) BRANCH[kind] = branch;
-}
-
 const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string]>> = {
 	...HAND_FLOW,
 	resistor: [['a', -1], ['b', 1]],

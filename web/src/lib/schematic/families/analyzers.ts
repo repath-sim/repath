@@ -10,6 +10,7 @@
  * current, to average over.
  */
 
+import '$lib/breadboard/shapes/instruments';
 import type { Painter } from '$lib/canvas';
 import type { Chunk, LogicState } from '$lib/engine';
 import { later, tr } from '$lib/i18n';

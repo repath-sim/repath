@@ -2,6 +2,7 @@
  * The I²C and SPI masters' own code: see `../part-code.ts`.
  */
 
+import '$lib/breadboard/shapes/adapters';
 import { later } from '$lib/i18n';
 import { busRequest, I2C_MASTER_KIND, SEND_AT, SPI_MASTER_KIND, I2C_CLOCK, I2C_MASTER_LEGS, MASTER_BODY, MASTER_BOX, MASTER_LEG_X, MASTER_USB, MOST_READ, SPI_CLOCK, SPI_MASTER_LEGS, masterLegY } from '../adapter';
 import { mcuBlock, mcuLeg } from '../chip-kinds';

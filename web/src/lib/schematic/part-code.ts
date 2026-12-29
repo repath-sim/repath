@@ -1,12 +1,13 @@
 /**
  * The code a part brings, for a part whose code is not in every page.
  *
- * Every kind added to the compiler's own switch is more for every embed to
- * fetch, whether or not its circuit has one. A new part keeps that code in a
- * module of its family under `families/`, which registers it here: the editor
- * and the command line import them all (`editor-parts.ts`), an embed only those
- * its circuit names (`board-loader.ts`). Its definition stays in `model.ts`,
- * which the palette, the search, the links and the undo read.
+ * What is added to the first load is more for every visitor to fetch, whether
+ * or not their circuit has the part. So a new part has one line in `model.ts`,
+ * for the palette and the search, and everything else in a module of its
+ * family under `families/`: definition, netlist, symbol, flow rows and, for a
+ * module beside a board, its shape. The command line imports them all
+ * (`every-board.ts`), a page those its circuit or its user asks for
+ * (`board-loader.ts`).
  */
 
 import type { blockDelay, drives, planFamilies, readingWith } from './chip-levels';
