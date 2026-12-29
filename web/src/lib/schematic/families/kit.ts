@@ -160,7 +160,7 @@ function stepperMotor(part: Netlisting): void {
 		});
 		return sense;
 	});
-	devices.push({ type: 'stepper', name: stepperDevice(name), coils });
+	devices.push({ type: 'stepper', name: stepperDevice(name), coils, wake: `wake_${instance.id}` });
 }
 
 /** The motor's shaft seen from above, with a flag on it and its angle under it. */

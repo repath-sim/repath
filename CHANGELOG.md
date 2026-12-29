@@ -20,7 +20,9 @@ then. Each group's date is the day its last entry reached `main`.
 ### 29 December 2026 — The stepper motor
 
 The 28BYJ-48 with its ULN2003 board, as in the kits. Run a sketch that steps it
-and the shaft turns on the drawing and on the breadboard.
+and the shaft turns on the drawing and on the breadboard. As the real one, it
+hums and does not turn when the steps come too fast, and the app says the rate
+it got and the rates the motor can follow.
 ([#332](https://github.com/repath-sim/repath/pull/332))
 
 ### 29 December 2026 — The TM1637 display

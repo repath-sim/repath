@@ -740,7 +740,7 @@ pub enum Device {
     },
     /// The rotor of a stepper motor on the four outputs that sink its coils.
     /// See `stepper::Stepper`.
-    Stepper { name: String, coils: [String; 4] },
+    Stepper { name: String, coils: [String; 4], wake: String },
     /// A passive piezo buzzer's ear: the tones on the logic nets driving its
     /// legs. See `buzzer::Buzzer`; the disc's load is among the components.
     Buzzer {
@@ -1797,9 +1797,10 @@ impl Netlist {
                 let device = c.add_device(Box::new(Tm1637::new(name, clk, sense, data)));
                 drawn_by(c, name, (device, 0), draws)?;
             }
-            Device::Stepper { name, coils } => {
+            Device::Stepper { name, coils, wake } => {
                 let coils = coils.each_ref().map(|net| c.net(net));
-                c.add_device(Box::new(Stepper::new(name, coils)));
+                let wake = c.net(wake);
+                c.add_device(Box::new(Stepper::new(name, coils, wake)));
             }
             Device::Buzzer { name, plus, minus, oscillator } => {
                 let plus = plus.as_ref().map(|n| c.net(n));

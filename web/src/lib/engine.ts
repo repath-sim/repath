@@ -18,7 +18,7 @@ import init, {
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
 import { tm1637Device } from './schematic/tm1637';
-import { stepperDevice } from './schematic/stepper-motor';
+import { stepperDevice, type StepperFrame } from './schematic/stepper-motor';
 import type { DhtFrame } from './schematic/dht22';
 import type { DsFrame } from './schematic/ds18b20';
 import type { OledFrame } from './schematic/oled';
@@ -534,10 +534,10 @@ export class LiveRun {
 	}
 
 	/** Where the shaft of the stepper motor `name` is: `lit` holds its half steps. */
-	stepperState(name: string): MatrixFrame | null {
+	stepperState(name: string): StepperFrame | null {
 		if (this.freed) return null;
-		const state = JSON.parse(this.simulation.stepperState(stepperDevice(name))) as { time: number; version: number; steps: number } | null;
-		return state && { time: state.time, version: state.version, lit: [state.steps], duty: 1 };
+		const state = JSON.parse(this.simulation.stepperState(stepperDevice(name))) as { time: number; version: number; steps: number; fast: number | null } | null;
+		return state && { time: state.time, version: state.version, lit: [state.steps], duty: 1, fast: state.fast };
 	}
 
 	/**
