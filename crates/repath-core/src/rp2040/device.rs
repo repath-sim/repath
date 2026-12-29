@@ -12,10 +12,16 @@ pub const FREQUENCY: f64 = 125e6;
 /// How far ahead a copy runs at most, and at least.
 const MAX_CHUNK: u64 = 125_000;
 const MIN_CHUNK: u64 = 256;
-/// Cycles of the program that weigh as one event in a frame's budget.
-const CYCLES_PER_EVENT: u64 = 3;
+/// Instructions of the program that weigh as one event in a frame's budget.
+const INSTRUCTIONS_PER_EVENT: u64 = 2;
 /// A wake-up pulse's width: shorter than a cycle.
 const WAKE_PULSE: f64 = 1e-12;
+
+/// Count the program's work against the frame's budget. Cycles spent asleep
+/// cost nothing and are not counted.
+fn spend(ctx: &mut EvalCtx, instructions: u64) {
+    ctx.spend((instructions / INSTRUCTIONS_PER_EVENT) as usize);
+}
 
 /// The nets a pin reaches.
 #[derive(Debug, Clone, Copy, Default)]
@@ -139,11 +145,11 @@ impl Pico {
 
     /// Run the committed machine up to `now` with the inputs it has.
     fn catch_up(&mut self, ctx: &mut EvalCtx, now: u64) {
-        let before = self.committed.cycle();
+        let before = self.committed.instructions();
         while let Stop::Changed(at) = self.committed.run(now, self.watch) {
             self.publish(ctx, at);
         }
-        ctx.spend(((self.committed.cycle() - before) / CYCLES_PER_EVENT) as usize);
+        spend(ctx, self.committed.instructions() - before);
     }
 
     fn adopt(&mut self, ctx: &mut EvalCtx, speculation: Speculation) {
@@ -168,7 +174,7 @@ impl Pico {
                 Stop::Fault(at) => (at, false),
             };
             let ran = machine.cycle() - before;
-            ctx.spend((ran / CYCLES_PER_EVENT) as usize);
+            spend(ctx, machine.instructions() - self.committed.instructions());
             // Locked up: nothing more will come of it.
             if ran == 0 && machine.fault().is_some() {
                 return;

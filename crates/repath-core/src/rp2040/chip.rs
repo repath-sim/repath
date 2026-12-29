@@ -10,6 +10,13 @@ use super::timer::Timer;
 
 const SIO: u32 = 0xD000_0000;
 const PPB: u32 = 0xE000_E000;
+/// The flash's serial interface and cache, and the pads of its pins: what the
+/// boot stage and the SDK's flash functions go through. They are kept and read
+/// back, and always ready.
+const XIP_CTRL: u32 = 0x1400_0000;
+const XIP_SSI: u32 = 0x1800_0000;
+const IO_QSPI: u32 = 0x4001_8000;
+const PADS_QSPI: u32 = 0x4002_0000;
 const SYSINFO: u32 = 0x4000_0000;
 const CLOCKS: u32 = 0x4000_8000;
 const RESETS: u32 = 0x4000_C000;
@@ -34,6 +41,8 @@ pub struct Chip {
     pub clocks: Clocks,
     pub timer: Timer,
     usb_control: u32,
+    /// What was written to the flash's registers.
+    flash_registers: Vec<(u32, u32)>,
     pub cycle: u64,
     /// The exception the core is handling, for `ICSR`.
     pub running: u32,
@@ -51,6 +60,7 @@ impl Chip {
             clocks: Clocks::default(),
             timer: Timer::default(),
             usb_control: 0,
+            flash_registers: Vec::new(),
             cycle: 0,
             running: 0,
             touched: false,
@@ -101,6 +111,13 @@ impl Chip {
             TIMER => self.timer.read(address & 0xFFF, self.cycle),
             WATCHDOG => self.timer.read_watchdog(address & 0xFFF),
             _ if address == USB_SIE_CTRL => Ok(self.usb_control),
+            // Its transmit FIFO empty and not full, its receive one with a byte.
+            XIP_SSI if address & 0xFFF == 0x28 => Ok(0b1110),
+            // The flash's status: quad mode on already.
+            XIP_SSI if address & 0xFFF == 0x60 => Ok(2),
+            // The cache flushed and its FIFO empty.
+            XIP_CTRL if address & 0xFFF == 0x8 => Ok(0b11),
+            XIP_CTRL | XIP_SSI | IO_QSPI | PADS_QSPI => Ok(self.flash_register(address)),
             _ if address & 0xFFFF_F000 == PPB => self.ppb.read(address, self.cycle, self.running),
             _ => Err(BusFault),
         }
@@ -131,6 +148,10 @@ impl Chip {
                 self.peripheral(block, offset, value)
             }
             _ if address & 0xFFFF_F000 == PPB => self.ppb.write(address, value, self.cycle),
+            XIP_CTRL | XIP_SSI => {
+                self.set_flash_register(address, value);
+                Ok(())
+            }
             _ if address & !0x3000 == USB_SIE_CTRL => {
                 self.usb_control = match address >> 12 & 3 {
                     0 => value,
@@ -144,8 +165,23 @@ impl Chip {
         }
     }
 
+    fn flash_register(&self, address: u32) -> u32 {
+        self.flash_registers.iter().find(|(at, _)| *at == address).map_or(0, |&(_, value)| value)
+    }
+
+    fn set_flash_register(&mut self, address: u32, value: u32) {
+        match self.flash_registers.iter_mut().find(|(at, _)| *at == address) {
+            Some(register) => register.1 = value,
+            None => self.flash_registers.push((address, value)),
+        }
+    }
+
     fn peripheral(&mut self, block: u32, offset: u32, value: u32) -> Result<(), BusFault> {
         match block {
+            IO_QSPI | PADS_QSPI => {
+                self.set_flash_register(block | offset, value);
+                Ok(())
+            }
             CLOCKS => self.clocks.write(offset, value),
             RESETS => self.clocks.write_resets(offset, value),
             IO_BANK0 => self.gpio.write_io(offset, value),
@@ -160,10 +196,10 @@ impl Chip {
     }
 }
 
-/// Whether `address` is in flash or SRAM.
+/// Whether `address` is in the ROM, the flash or the SRAM.
 #[inline]
 fn in_memory(address: u32) -> bool {
-    address < 0x4000_0000
+    address < XIP_CTRL || address >> 28 == 2
 }
 
 impl Bus for Chip {

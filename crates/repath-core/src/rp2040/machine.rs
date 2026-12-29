@@ -8,10 +8,11 @@
 use std::sync::Arc;
 
 use super::chip::Chip;
-use super::cpu::{Cpu, ENTRY_CYCLES, Trap};
+use super::cpu::{Cpu, ENTRY_CYCLES, PC, Trap};
 use super::gpio::Pins;
 use super::memory::{FLASH_BASE, Memory};
 use super::ppb::{HARD_FAULT, SVCALL};
+use super::rom;
 
 /// Where the program's vector table is: past the 256 bytes of the second boot
 /// stage, which the boot ROM would run and which leaves the core there.
@@ -52,6 +53,7 @@ pub struct Machine {
     state: State,
     /// The event register of `WFE` and `SEV`.
     event: bool,
+    instructions: u64,
 }
 
 /// The pins of `watch` in `pins`.
@@ -69,11 +71,17 @@ impl Machine {
     pub fn new(image: Arc<[u8]>) -> Self {
         let mut chip = Chip::new(Memory::new(image), VECTORS);
         let cpu = Cpu::reset(&mut chip, VECTORS).expect("the vector table is in flash");
-        Self { cpu, chip, state: State::Running, event: false }
+        Self { cpu, chip, state: State::Running, event: false, instructions: 0 }
     }
 
     pub fn cycle(&self) -> u64 {
         self.chip.cycle
+    }
+
+    /// How many instructions have run: what it cost to simulate, which the
+    /// cycles asleep or in a function of the ROM are not.
+    pub fn instructions(&self) -> u64 {
+        self.instructions
     }
 
     pub fn pins(&self) -> Pins {
@@ -148,14 +156,19 @@ impl Machine {
         } else {
             limit.min(self.chip.next_event())
         };
+        // Counted apart and added once, to keep the loop short.
+        let mut run = 0;
         while self.chip.cycle < until && !self.chip.touched {
             let (cycles, trap) = self.cpu.step(&mut self.chip);
             self.chip.cycle += u64::from(cycles);
+            run += 1;
             if trap != Trap::None {
+                self.instructions += run;
                 self.trap(trap);
                 return;
             }
         }
+        self.instructions += run;
     }
 
     /// Something is pending: take it, or wake for it.
@@ -198,6 +211,7 @@ impl Machine {
     }
 
     /// What an instruction asked of the chip.
+    #[inline(never)]
     fn trap(&mut self, trap: Trap) {
         match trap {
             Trap::None => {}
@@ -218,7 +232,18 @@ impl Machine {
                     self.hard_fault();
                 }
             }
-            Trap::Bkpt | Trap::HardFault => self.hard_fault(),
+            Trap::Bkpt => match rom::function_at(self.cpu.register(PC)) {
+                // A function of the ROM, which the simulator does.
+                Some(n) => match rom::call(n, &mut self.cpu, &mut self.chip) {
+                    Ok(cycles) => {
+                        self.chip.cycle += cycles;
+                        self.cpu.set_register(PC, self.cpu.register(PC) + 2);
+                    }
+                    Err(_) => self.hard_fault(),
+                },
+                None => self.hard_fault(),
+            },
+            Trap::HardFault => self.hard_fault(),
             Trap::Returned(number) => {
                 self.chip.ppb.returned(number);
                 self.chip.running = self.cpu.exception();
