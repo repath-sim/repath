@@ -532,6 +532,17 @@ impl Simulation {
         serde_json::to_string(&state).map_err(to_js_error)
     }
 
+    /// The pins of a microcontroller that only its circuit holds at a level, as
+    /// `{ loose, read, converted }` of names as JSON: the inputs with no
+    /// pull-up now, and those the program has read, or converted, so since this
+    /// was last asked. `null` if there is no microcontroller by that name.
+    #[wasm_bindgen(js_name = takeLoosePins)]
+    pub fn take_loose_pins(&mut self, name: &str) -> Result<String, JsError> {
+        let pins = self.circuit.take_loose_pins(name);
+        serde_json::to_string(&pins.map(|p| serde_json::json!({ "loose": p.loose, "read": p.read, "converted": p.converted })))
+            .map_err(to_js_error)
+    }
+
     /// Stop the run before each of these instructions of a microcontroller, given
     /// by word address, in place of the ones it had. Returns whether there is
     /// such a microcontroller.

@@ -30,8 +30,9 @@ import { sampleIndexAt } from './schematic/flow';
 import { tm1637Part } from './schematic/tm1637';
 import { STEPPER_STARTS_AT, STEPPER_TURNS_AT, stepperPart, type StepperFrame } from './schematic/stepper-motor';
 import { IR_RECEIVER_KIND, IR_REMOTE_KIND } from './schematic/infrared';
-import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
-import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, infraredPoints, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
+import { contactControlFrom, inRun, isClosedAt, isHighAt, keptOperations } from './schematic/contacts';
+import { looseWarning, portKey } from './schematic/loose-pins';
+import { closedByHand, contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, infraredPoints, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
 import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading, type ShownCurves } from './meter';
@@ -141,6 +142,7 @@ import {
 	pointKey,
 	portFlow,
 	READS_ITS_FACE,
+	SINGLE_CONTACTS,
 	registerKind,
 	registerSubcircuits,
 	simplifyPath,
@@ -1540,6 +1542,20 @@ class AppState {
 		return beyondSupplies(connectivity, names, (node) => run.signals.get(`v(${node})`)).map(beyondWarning);
 	});
 
+	/**
+	 * The port pins that are inputs with no pull-up as the run has them, by
+	 * `pinKey`: with these, a chip's pin holds nothing, and its net may float.
+	 */
+	loosePins = $state.raw<ReadonlySet<string>>(new Set());
+	/** The nets such a pin is on that float at the instant the run has reached: the scope says so. */
+	looseNets = $state.raw<ReadonlySet<number>>(new Set());
+	/** What has been said of a floating pin a program reads, once a pin in a run. */
+	private looseReads = $state.raw<ReadonlyMap<string, string>>(new Map());
+	/** What the run under way was compiled from and to. */
+	private ran: { schematic: Schematic; compiled: CompileResult } | null = null;
+	/** The pins and contacts `looseNets` was last worked out from. */
+	private looseSeen = '';
+
 	/** The stepper motors a run stepped too fast, by name, with the rate of the first such step. */
 	private stalls = $state.raw<Readonly<Record<string, number>>>({});
 
@@ -1563,7 +1579,7 @@ class AppState {
 	warnings = $derived.by((): string[] => {
 		const own = this.compiled.warnings;
 		const all = this.depth > 0 ? [...own, ...railWarningsBeyond(own, this.circuit.warnings)] : own;
-		return [...unreplaced(all, this.boardMistakes), ...this.beyondWarnings, ...this.stallWarnings];
+		return [...unreplaced(all, this.boardMistakes), ...this.looseReads.values(), ...this.beyondWarnings, ...this.stallWarnings];
 	});
 
 	/** The board mistake whose entry is under the pointer, by its id: lit on the board. */
@@ -6679,6 +6695,7 @@ class AppState {
 				this.forgotten = new Map();
 				this.retunes = [];
 				this.liveNetlist = compiled.netlist;
+				this.ran = { schematic: this.depth === 0 ? this.schematic : this.wholeDrawing().level.schematic, compiled };
 				this.capture.average(compiled.meters, compiled.supplies);
 				const names = acquiring.capture;
 				this.capture.tallies = new Map(compiled.readouts.map((readout) => [readout.name, readout.start(names)]));
@@ -6764,6 +6781,7 @@ class AppState {
 		capture.tap(this.currentProbes.map(({ key, terms }) => ({ key, terms })));
 		this.result = capture.run();
 		this.readMcus(acquiring);
+		this.readLoose(acquiring);
 		this.readBuses(acquiring);
 		this.readDisplays(acquiring);
 		this.readBuzzers(acquiring);
@@ -6818,6 +6836,55 @@ class AppState {
 			const log = acquiring.transfers(name, this.busLogs[name]?.version ?? 0);
 			if (log) this.busLogs = { ...this.busLogs, [name]: log };
 		}
+	}
+
+	/**
+	 * Take each chip's pins that only the circuit holds, and say which of the
+	 * ones its program has read since the last frame nothing does.
+	 */
+	private readLoose(acquiring: Acquisition): void {
+		if (!this.ran?.compiled.mcus?.size) return;
+		const { schematic, compiled } = this.ran;
+		const loose = new Set<string>();
+		const reads: { key: string; device: string; port: string; analog: boolean }[] = [];
+		for (const device of this.ran.compiled.mcus.keys()) {
+			const pins = acquiring.loosePins(device);
+			if (!pins) continue;
+			for (const port of pins.loose) {
+				const key = portKey(compiled, device, port);
+				if (key !== null) loose.add(key);
+			}
+			for (const [ports, analog] of [[pins.read, false], [pins.converted, true]] as const) {
+				for (const port of ports) {
+					const key = portKey(compiled, device, port);
+					if (key !== null) reads.push({ key, device, port, analog });
+				}
+			}
+		}
+		const unsaid = reads.filter(({ key }) => !this.looseReads.has(key));
+		const changed = loose.size !== this.loosePins.size || [...loose].some((key) => !this.loosePins.has(key));
+		if (changed) this.loosePins = loose;
+
+		const time = this.result?.time.at(-1) ?? 0;
+		const closed = new Set(closedByHand(this.handsAt(time)));
+		for (const instance of schematic.instances) {
+			if (SINGLE_CONTACTS.has(instance.kind) && isClosedAt(instance, time, this.operationsOf(instance.id))) {
+				closed.add(instance.id);
+			}
+		}
+		for (const { key, device, port, analog } of unsaid) {
+			const warning = looseWarning(schematic, compiled, device, port, analog, closed, loose);
+			if (warning !== null && !this.looseReads.has(key)) {
+				this.looseReads = new Map(this.looseReads).set(key, warning);
+			}
+		}
+
+		const seen = `${[...loose].sort().join(',')}|${[...closed].sort().join(',')}`;
+		if (seen === this.looseSeen) return;
+		this.looseSeen = seen;
+		const floating = compiled.floatingAt(closed, loose);
+		const nets = [...loose].map((key) => compiled.connectivity.netOfPin.get(key));
+		this.looseNets = new Set(nets.filter((net): net is number => net !== undefined && floating.has(net)));
 	}
 
 	/**
@@ -7078,6 +7145,11 @@ class AppState {
 		this.liveNetlist = null;
 		this.mcuLogs = {};
 		this.mcuNames = [];
+		this.ran = null;
+		this.loosePins = new Set();
+		this.looseNets = new Set();
+		this.looseReads = new Map();
+		this.looseSeen = '';
 		this.busLogs = {};
 		this.busNames = [];
 		this.lcdNames = [];

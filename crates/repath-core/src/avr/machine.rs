@@ -595,6 +595,12 @@ pub struct Machine<C: Chip> {
     outputs_dirty: bool,
     /// Start cycle of the latest instruction that read a PINx register.
     last_input_read: Option<u64>,
+    /// Pins the program has read, or converted, while nothing on the chip held
+    /// them, since [`Self::take_loose_reads`]; and the same by converter input.
+    read_loose: C::Pins,
+    converted_loose: u16,
+    /// When the program has had the time to turn its pull-ups on.
+    settled: u64,
     /// The latest cycle the SPI sampled MISO at.
     last_miso_read: Option<u64>,
     /// The latest cycle the TWI looked at what holds SDA and SCL high.
@@ -716,6 +722,9 @@ impl<C: Chip> Machine<C> {
             none_asking: false,
             outputs_dirty: false,
             last_input_read: None,
+            read_loose: C::Pins::default(),
+            converted_loose: 0,
+            settled: cycle + (frequency / 20.0) as u64,
             last_miso_read: None,
             last_twi_read: None,
             twi_unpulled: C::Pins::default(),
@@ -775,6 +784,7 @@ impl<C: Chip> Machine<C> {
         fresh.notices = std::mem::take(&mut self.notices);
         fresh.noticed = self.noticed;
         fresh.last_input_read = self.last_input_read;
+        (fresh.read_loose, fresh.converted_loose) = (self.read_loose, self.converted_loose);
         fresh.last_miso_read = self.last_miso_read;
         fresh.last_twi_read = self.last_twi_read;
         (fresh.twi_unpulled, fresh.twi_held) = (self.twi_unpulled, self.twi_held);
@@ -1392,7 +1402,94 @@ impl<C: Chip> Machine<C> {
     /// PINx.
     fn read_pins(&mut self, p: usize) -> u8 {
         self.last_input_read = Some(self.cycle);
+        if self.cycle >= self.settled {
+            let loose = self.loose_pins();
+            // A port taken whole and pulled up somewhere is taken to be read
+            // for those pins: the others on it may be anything, as the rows of
+            // a keypad are while its columns are read.
+            let pulled = self.port.byte(p) & !self.ddr.byte(p) & !loose.byte(p);
+            let looked = match self.bits_looked_at() {
+                Some(bits) => bits,
+                None if pulled != 0 => 0,
+                None => 0xFF,
+            };
+            self.read_loose |= C::Pins::port(p, looked) & loose;
+        }
         self.pin_byte(p)
+    }
+
+    /// Inputs with no pull-up: what only the circuit can hold at a level.
+    pub fn loose_pins(&self) -> C::Pins {
+        let pulled = self.port.when(self.data[usize::from(MCUCR)] & C::PULL_UP_DISABLE == 0);
+        !(self.ddr | pulled) & C::PORTS
+    }
+
+    /// Which bits of the port being read the program goes on to look at, from
+    /// the instruction reading and the one after it: `digitalRead` loads a whole
+    /// port and masks one pin out of it, so a read is not eight reads. None
+    /// where they do not say.
+    fn bits_looked_at(&self) -> Option<u8> {
+        let at = |n: u32| self.flash.get(n as usize).copied().unwrap_or(0);
+        let reading = at(self.pc.wrapping_sub(1));
+        // SBIC and SBIS name their bit.
+        if reading & 0xFD00 == 0x9900 {
+            return Some(1 << (reading & 7));
+        }
+        // The register read into. The word before the program counter is an
+        // LDS's address, and its opcode is the one before that.
+        let long = at(self.pc.wrapping_sub(2));
+        let into = if long & 0xFE0F == 0x9000 { long } else { reading } >> 4 & 0x1F;
+        let next = at(self.pc);
+        // ANDI, whose register is one of the upper sixteen.
+        if next & 0xF000 == 0x7000 && 16 + (next >> 4 & 0xF) == into {
+            return Some((next >> 4 & 0xF0) as u8 | (next & 0xF) as u8);
+        }
+        if next & 0xFC00 == 0x2000 {
+            let (d, r) = (next >> 4 & 0x1F, (next & 0xF) | (next >> 5 & 0x10));
+            if d == into {
+                return Some(self.data[usize::from(r)]);
+            }
+            if r == into {
+                return Some(self.data[usize::from(d)]);
+            }
+        }
+        // SBRC and SBRS.
+        if next & 0xFC08 == 0xFC00 && next >> 4 & 0x1F == into {
+            return Some(1 << (next & 7));
+        }
+        None
+    }
+
+    /// What [`Self::read_pins`] and the converter have met loose since the last
+    /// time this was asked: port pins, and converter inputs.
+    pub fn take_loose_reads(&mut self) -> (C::Pins, u16) {
+        (std::mem::take(&mut self.read_loose), std::mem::take(&mut self.converted_loose))
+    }
+
+    /// The loose pins with an interrupt armed on them, which watches a pin as a
+    /// read does.
+    pub fn armed_loose_pins(&self) -> C::Pins {
+        let mut pins = C::Pins::default();
+        if self.cycle >= self.settled && self.pin_irqs_armed() {
+            let loose = self.loose_pins();
+            for (n, &pin) in C::EXTERNAL.iter().enumerate() {
+                if self.eimsk >> n & 1 != 0 {
+                    pins |= C::Pins::pin(pin) & loose;
+                }
+            }
+            for (group, &mask) in self.pcmsk.iter().enumerate() {
+                if self.pcicr >> group & 1 == 0 {
+                    continue;
+                }
+                for n in 0..8 * std::mem::size_of::<C::Pins>() as u32 {
+                    let one = C::Pins::pin(n) & loose;
+                    if one.any() && C::pin_change(one, group) & mask != 0 {
+                        pins |= one;
+                    }
+                }
+            }
+        }
+        pins
     }
 
     fn pin_byte(&self, p: usize) -> u8 {
@@ -2393,6 +2490,9 @@ impl<C: Chip> Machine<C> {
     /// What the conversion under way sampled, for a run stopped with
     /// [`Stop::Sample`] to go on.
     pub fn give_adc_levels(&mut self, levels: AnalogLevels) {
+        if let Some(channel) = self.adc.single_ended().filter(|_| self.cycle >= self.settled) {
+            self.converted_loose |= 1 << channel;
+        }
         self.adc.give(levels);
     }
 
@@ -2440,6 +2540,43 @@ pub(super) mod tests {
             assert!(m.fault.is_none(), "{m:?}");
         }
         m.cycle
+    }
+
+    /// Every way a program looks at a pin of port D, and the bits it looks at.
+    #[test]
+    fn a_read_of_a_loose_pin_is_reported_by_the_bits_looked_at() {
+        const PIND: u16 = 0x09;
+        const PORTD_IO: u16 = 0x0B;
+        let read = |program: &[u16], settled: bool| {
+            let mut words = program.to_vec();
+            words.extend([nop(), rjmp(-1)]);
+            let mut m = machine(&words);
+            if settled {
+                m.cycle = 1_000_000;
+            }
+            let limit = m.cycle + 100;
+            run_to(&mut m, words.len() as u32 - 1, limit);
+            (m.take_loose_reads().0 >> 16) as u8
+        };
+        // What `digitalRead` compiles to: the port through a pointer, then AND.
+        let pointer = [ldi(18, 0x04), ldi(30, 0x29), ldi(31, 0), ldd(24, false, 0)];
+        assert_eq!(read(&[&pointer[..], &[and(18, 24)]].concat(), true), 0x04);
+        assert_eq!(read(&[ldi(18, 0x08), in_(24, PIND), and(24, 18)], true), 0x08);
+        assert_eq!(read(&[in_(24, PIND), andi(24, 0x90)], true), 0x90);
+        assert_eq!(read(&[sbic(PIND, 3)], true), 0x08);
+        assert_eq!(read(&[sbis(PIND, 5)], true), 0x20);
+        assert_eq!(read(&[in_(24, PIND), sbrc(24, 7)], true), 0x80);
+        let [first, address] = lds(20, 0x29);
+        assert_eq!(read(&[first, address, sbrs(20, 1)], true), 0x02);
+        // Kept whole, or followed by something about another register.
+        assert_eq!(read(&[in_(24, PIND)], true), 0xFF);
+        assert_eq!(read(&[in_(24, PIND), andi(25, 0x04)], true), 0xFF);
+        // A pull-up, an output, or no time yet to set one up: nothing to say.
+        let pulled = [ldi(16, 0x04), out(PORTD_IO, 16), in_(24, PIND), andi(24, 0x0C)];
+        assert_eq!(read(&pulled, true), 0x08);
+        // Kept whole with a pull-up on the port: it is read for that pin.
+        assert_eq!(read(&[ldi(16, 0x04), out(PORTD_IO, 16), in_(24, PIND)], true), 0);
+        assert_eq!(read(&[in_(24, PIND)], false), 0);
     }
 
     #[test]

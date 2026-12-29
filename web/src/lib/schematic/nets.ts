@@ -1254,12 +1254,17 @@ const NO_DC_PATH = new Set([
  * behind a resistor from it floating. A microcontroller's port pin counts, for
  * the reason given in `floatingLogicInputs`.
  */
+const programmed = (instance: Instance): boolean => {
+	const chip = chipOf(instance.kind);
+	return !!chip && !!mcuBlock(chip);
+};
+
 function alwaysDrives({ instance, pin }: PinRef): boolean {
 	if (pin.domain !== 'digital' || pin.direction === 'in' || instance.kind === 'tristate') return false;
 	// An I²C master's pull-ups hold its two lines.
 	if (instance.kind === I2C_MASTER_KIND) return true;
 	const chip = chipOf(instance.kind);
-	if (chip && mcuBlock(chip)) return true;
+	if (programmed(instance)) return true;
 	return pin.direction === 'out' && !chip?.blocks.some((block) => block.kind === 'tristate' && block.output === pin.name);
 }
 
@@ -1287,8 +1292,12 @@ export interface FloatingInput {
 
 export interface FloatingAnalysis {
 	inputs: FloatingInput[];
-	/** Nets with no route to a rail given which switches are closed right now. */
-	floatingWith: (closed: ReadonlySet<string>) => Set<number>;
+	/**
+	 * Nets with no route to a rail given which switches are closed right now,
+	 * and, during a run, which port pins of the microcontrollers are inputs with
+	 * no pull-up: `loose`, by `pinKey`.
+	 */
+	floatingWith: (closed: ReadonlySet<string>, loose?: ReadonlySet<string>) => Set<number>;
 }
 
 /**
@@ -1335,11 +1344,24 @@ export function floatingLogicInputs(
 	};
 
 	const GROUND = -1;
+	/** The nets only a microcontroller's pins drive, which is for its program to say. */
+	const byChip: { net: number; pins: string[]; wired: boolean }[] = [];
 	for (const net of connectivity.nets) {
-		if (net.isGround) join(net.index, GROUND);
+		if (net.isGround) {
+			join(net.index, GROUND);
+			continue;
+		}
+		const drivers = net.pins.filter(alwaysDrives);
+		if (drivers.length === 0) continue;
 		// What a logic output drives is held, and so is an input behind a resistor
 		// from it: the 330 Ω before the first LED of a data line.
-		else if (net.pins.some(alwaysDrives)) join(net.index, GROUND);
+		if (drivers.some(({ instance }) => !programmed(instance))) join(net.index, GROUND);
+		else
+			byChip.push({
+				net: net.index,
+				pins: drivers.map(({ instance, pin }) => pinKey(instance.id, pin.name)),
+				wired: net.pins.length > 1 || net.points.length > 1
+			});
 	}
 
 	for (const instance of schematic.instances) {
@@ -1408,9 +1430,14 @@ export function floatingLogicInputs(
 	}
 
 	/** Nets reachable from the reference. `'all'` closes every switch at once. */
-	const reach = (closed: ReadonlySet<string> | 'all'): Set<number> => {
+	const reach = (closed: ReadonlySet<string> | 'all', loose?: ReadonlySet<string>): Set<number> => {
 		const seen = new Set<number>();
 		const queue = [GROUND];
+		for (const { net, pins } of byChip) {
+			if (loose && pins.every((key) => loose.has(key))) continue;
+			seen.add(net);
+			queue.push(net);
+		}
 		while (queue.length > 0) {
 			const at = queue.pop()!;
 			for (const edge of edges.get(at) ?? []) {
@@ -1458,10 +1485,12 @@ export function floatingLogicInputs(
 
 	return {
 		inputs,
-		floatingWith: (closed) => {
-			if (watched.size === 0) return new Set();
-			const held = reach(closed);
-			return new Set([...watched].filter((net) => !held.has(net)));
+		floatingWith: (closed, loose) => {
+			if (watched.size === 0 && !loose?.size) return new Set();
+			const held = reach(closed, loose);
+			const floating = new Set([...watched].filter((net) => !held.has(net)));
+			if (loose) for (const { net, wired } of byChip) if (wired && !held.has(net)) floating.add(net);
+			return floating;
 		}
 	};
 }

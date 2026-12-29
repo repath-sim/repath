@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A pin that nothing holds is said, when the program reads it
+
+A push button from D2 to 5 V with no pull-down reads whatever it reads on a real
+board. A run of an Uno, Nano, Mega or ATtiny85 now says so, names the pin and
+the button, and says which way to pull. The drawing and the scope show the node
+as floating instead of a voltage. [PR](PR_URL)
+
 ### 29 December 2026 — Two boards on I²C work with pull-up resistors
 
 A board as an I²C slave stopped answering when SDA and SCL had resistors to 5 V,

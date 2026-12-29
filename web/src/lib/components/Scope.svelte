@@ -90,6 +90,8 @@
 		 * edge. The trace is then a level where the circuit has a square wave.
 		 */
 		averaged: boolean;
+		/** Nothing holds the node at the instant the run has reached: its volts are leakage. */
+		floating?: boolean;
 	}
 
 	const traces = $derived.by((): Trace[] => {
@@ -117,6 +119,7 @@
 				colour: probe.colour,
 				unit: 'V',
 				samples,
+				floating: app.looseNets.has(probe.netIndex),
 				older: run.older?.signals[run.unknownNames.indexOf(key)],
 				olderTime: run.older?.time,
 				low: band?.low.get(key),
@@ -547,6 +550,7 @@
 				colour: t.colour,
 				unit: t.unit,
 				averaged: t.averaged,
+				floating: t.floating,
 				m: measureVisible(run.time, t.samples, span.from, span.to)
 			}))
 			.filter((row) => row.m !== null);
@@ -1312,6 +1316,7 @@
 		const here = indexAt(run.time, at);
 		const there = marker === null || unread(marker) ? null : indexAt(run.time, marker);
 		const family = logicFamily(app.logicFamily);
+		const adrift = t('floating');
 		const delta = there === null ? null : run.time[here] - run.time[there];
 		return {
 			time: run.time[here],
@@ -1327,10 +1332,10 @@
 					key: t.key,
 					label: t.label,
 					colour: t.colour,
-					text: read(t.samples[here]),
+					text: t.floating ? adrift : read(t.samples[here]),
 					// The change between the two, which is the number nobody wants to do
 					// by subtracting two readings they wrote down.
-					delta: there === null ? null : read(t.samples[here] - t.samples[there])
+					delta: there === null || t.floating ? null : read(t.samples[here] - t.samples[there])
 				};
 			}),
 			// And the logic lanes, which read nothing at all until now: a lane is two
@@ -1595,6 +1600,12 @@
 			</p>
 		{/if}
 
+		{#if traces.some((trace) => trace.floating)}
+			<p class="lanes-hidden adrift" style:bottom="{foot + 4}px" role="status">
+				{t('Floating: {names}', { names: traces.filter((trace) => trace.floating).map((trace) => trace.label).join(', ') })}
+			</p>
+		{/if}
+
 		{#if readout && readout.values.length + readout.logic.length > 0}
 			<div class="readout">
 				<span class="time">
@@ -1785,6 +1796,10 @@
 					<div class="measure">
 						<span class="who" style:color={row.colour}>{row.label}</span>
 						<dl>
+							{#if row.floating}
+								<dt></dt>
+								<dd class="folded">{t('floating')}</dd>
+							{:else}
 							<dt>{tc('measure', 'pk-pk')}</dt>
 							<dd>{formatWithUnit(m.peakToPeak, row.unit, 3)}</dd>
 							<dt>{tc('measure', 'mean')}</dt>
@@ -1812,6 +1827,7 @@
 								<dd class="folded" title={t('Driven by a logic net that switches faster than this timebase. The trace is the time average. Zoom in to see the edges.')}>
 									{t('averaged')}
 								</dd>
+							{/if}
 							{/if}
 						</dl>
 					</div>
@@ -2093,6 +2109,10 @@
 		white-space: nowrap;
 	}
 
+	.lanes-hidden.adrift {
+		right: auto;
+		left: 12px;
+	}
 	.lanes-hidden {
 		position: absolute;
 		right: 12px;
