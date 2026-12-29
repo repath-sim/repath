@@ -9,8 +9,8 @@
  */
 
 import type { Rect } from '../../canvas/geometry';
-import type { Schematic } from '../../schematic/model';
-import { plateRows } from '../flags';
+import type { Instance, Schematic } from '../../schematic/model';
+import { probeName } from '../flags';
 import { footprintFor } from '../footprints';
 import { holeKey, type Breadboard, type LegEnd } from '../lower';
 import type { Point } from '../../schematic/model';
@@ -18,8 +18,9 @@ import { endPoint, type Table } from '../table';
 import { boardHoles, boardPieces } from './models/board';
 import { holderHoles, holderPieces } from './models/holder';
 import { heightAt, jumperPieces, NO_RISE, wireSamples } from './models/jumper';
-import { partPieces, type LegPoint } from './models/parts';
+import { partPieces, probeFlag, type LegPoint } from './models/parts';
 import { pieceTriangles, type HoleSet, type Piece, type SceneItem } from './pieces';
+import { standPlates, standing, type Flagged } from './plates';
 import { Obstacles, leansOn, obstaclesOf, overBodies, remembered, routeWires, type Route, type Wire } from './route';
 import { MM, endScenePoint, inJack, surfaceHeight, wireEndPoint, type Vec3 } from './space';
 
@@ -83,8 +84,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		.flatMap((jumper) => [jumper.from, jumper.to])
 		.flatMap((end) => ('on' in end && breadboard.boards.some((b) => b.id === end.on) ? (endPoint(table, end) ?? []) : []));
 	const { cases, sleeves } = leansOn(schematic, breadboard);
-	// The flags are bigger here than on the flat board, and stack their own way.
-	const plates = plateRows(table.probes);
+	const probes: Array<Flagged & { instance: Instance; part: SceneItem }> = [];
 	const parts: SceneItem[] = [];
 	for (const placement of breadboard.placements) {
 		const instance = instances.get(placement.part);
@@ -98,8 +98,11 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		}
 		// A leg in a hole that is not on the table: the part is not drawn, as on the flat board.
 		if (legs.length !== footprint.legs.length) continue;
-		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs, lean: cases.get(instance.id), plate: plates.get(instance.id) });
-		if (pieces.length > 0) parts.push({ id: instance.id, kind: 'part', pieces });
+		const pieces = partPieces(instance, legs, { body: table.batteries.get(instance.id), ground, plugs, lean: cases.get(instance.id) });
+		if (pieces.length === 0) continue;
+		const part: SceneItem = { id: instance.id, kind: 'part', pieces };
+		parts.push(part);
+		if (instance.kind === 'probe') probes.push({ id: instance.id, name: probeName(instance), at: legs[0].at, instance, part });
 	}
 
 	// A bare leg goes over the bodies of the other parts it crosses.
@@ -116,7 +119,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		solids.push(...obstaclesOf(part.id, part.pieces));
 	}
 
-	// Then the jumpers, over all that and over one another.
+	// Then the jumpers, over all that and over one another, and the flags of the probes clear of them all.
 	const lean = (end: LegEnd) => ('on' in end ? sleeves.get(holeKey(end.on, end.hole)) : undefined);
 	const beside = (at: Vec3, by: Point = { x: 0, y: 0 }): Vec3 => [at[0] + by.x, at[1], at[2] + by.y];
 	const jumpers = breadboard.jumpers.flatMap((jumper) => {
@@ -125,21 +128,29 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 		return from && to ? [{ jumper, from, to, leans: { from: lean(jumper.from), to: lean(jumper.to) } }] : [];
 	});
 	const wires = jumpers.map(({ jumper, from, to, leans }) => ({ id: jumper.id, from: beside(from, leans.from), to: beside(to, leans.to), bends: jumper.bends ?? [] }));
-	const { routes, obstacles } = remembered(wires, solids, () => {
+	const flags = probes.map(({ id, name, at }) => ({ id, name, at }));
+	const { routes, plates, obstacles } = remembered(wires, solids, flags, () => {
 		const obstacles = new Obstacles();
 		obstacles.add(solids.map((solid) => ({ ...solid })));
-		return { wires, routes: routeWires(wires, obstacles), obstacles };
+		const routes = routeWires(wires, obstacles);
+		const plates = standPlates(flags, obstacles);
+		return { wires, routes, plates, obstacles };
 	});
+	for (const { id, at, instance, part } of probes) part.pieces.push(...probeFlag(instance, at, plates.get(id)!));
 	for (const { jumper, from, to, leans } of jumpers) {
 		items.push({ id: jumper.id, kind: 'jumper', pieces: jumperPieces(jumper, from, to, { leans, jacks: { from: inJack(table, jumper.from), to: inJack(table, jumper.to) }, ...routes.get(jumper.id) }) });
 	}
 	items.push(...parts);
-	// The top of each arch, for a fit to take in: it stands well over any part.
+	// The top of each arch and of each flag, for a fit to take in: they stand well over any part.
 	const tops = wires.flatMap((wire) => {
 		const rise = routes.get(wire.id)?.rise ?? NO_RISE;
 		const samples = wireSamples(wire.from, wire.to, routes.get(wire.id)?.bends ?? wire.bends, Infinity);
 		return samples.map(({ x, z, t }): Vec3 => [x, heightAt(wire.from, wire.to, rise, t), z]);
 	});
+	for (const { id, name, at } of flags) {
+		const { face, place } = standing(name, at, plates.get(id)!);
+		tops.push(place(face.x, face.y), place(face.x + face.w, face.y));
+	}
 	return { items, holes, table: table.bounds && tablePiece(table.bounds), bounds: table.bounds, tops, wires, routes, obstacles };
 }
 

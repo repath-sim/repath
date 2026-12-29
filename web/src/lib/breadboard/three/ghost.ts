@@ -19,6 +19,7 @@ import { FRAME, frame, socketFrame } from './marks';
 import { jumperPieces } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import type { Piece } from './pieces';
+import { PLAIN_PLATE } from './plates';
 import { routeWire } from './route';
 import type { BoardScene } from './scene';
 import { BOARD_TOP, MM, PLUG_LIFT, endHeight, endScenePoint, socketTop, surfaceHeight, toScene, type Vec3 } from './space';
@@ -120,7 +121,7 @@ function heldPart(input: GhostInput, part: NonNullable<BoardPreview['part']>): P
 	}
 	if (legs.length !== footprint.legs.length) return [];
 	const ground = (x: number, z: number) => surfaceHeight(breadboard, { x, y: z });
-	return partPieces(part.instance, legs, { body: table.batteries.get(part.instance.id), ground });
+	return partPieces(part.instance, legs, { body: table.batteries.get(part.instance.id), ground, plate: PLAIN_PLATE });
 }
 
 /** The jumper of a preview, as pieces: its held end lifted. */

@@ -19,11 +19,12 @@ import { diodeCase } from '../../diode';
 import { dipOf } from '../../dip';
 import { displayOf } from '../../displays';
 import { caseKind, to92Lines } from '../../footprints';
-import { PLATE_LEAN, probeName, probePlate, type Plate } from '../../flags';
+import { probeName } from '../../flags';
 import { BATTERY_BODY, batterySnaps } from '../../table';
 import { INKS } from '../inks';
 import { MARK_ASPECT, MARK_INK, capacitorCode, digitLabel, label, markLabel, probePrintName, voltageGlyphs } from '../labels';
 import { SKIN, shadow, slab, turnTo, upright, wire, type Piece } from '../pieces';
+import { PLATE_LEAN, STEM, standing, type Plate } from '../plates';
 import { MM, type Vec3 } from '../space';
 import { family } from '../families';
 import { SHADOW_MARGIN } from './board';
@@ -44,7 +45,7 @@ export interface PartSite {
 	plugs?: readonly Point[];
 	/** How far a case that stands on its legs is leaned from its place over them. */
 	lean?: Point;
-	/** How a probe's flag stands. */
+	/** How a probe's flag stands; with none it has no flag yet. */
 	plate?: Plate;
 }
 
@@ -123,7 +124,7 @@ function giveWay(path: Vec3[], plugs: readonly Point[], radius: number): Vec3[] 
  * as a jumper's sleeve, so that it stands in the hole next to one. Heights
  * from the hole.
  */
-export const PROBE = { tip: 0.3 * MM, from: 1.8 * MM, to: 10 * MM, stem: 0.28 * MM, thick: 0.5 * MM };
+export const PROBE = { tip: 0.3 * MM, from: 1.8 * MM, to: 10 * MM, thick: 0.5 * MM };
 const PROBE_SIDES = 14;
 const NOSE_PROFILE = [
 	{ x: 0.42 * MM, y: PROBE.from },
@@ -156,37 +157,37 @@ const PLUNGER_PROFILE = [
 	{ x: 0, y: 9.9 * MM }
 ];
 
-/**
- * A probe: its clip, in the probes' colour or pale where it only names, and a
- * flag with the name on a stem out of the plunger, over the plugs of the
- * jumpers round it. The flag leans back, to be read from the first camera as
- * from the top, and is printed on both sides.
- */
-function probe(instance: Instance, { at }: LegPoint, plate: Plate = { row: 0, grow: 1 }): Piece[] {
+/** A probe: its clip, in the probes' colour or pale where it only names. */
+function probe(instance: Instance, { at }: LegPoint, plate: Plate | undefined): Piece[] {
 	const [x, y, z] = at;
-	const ink = instance.params.trace === 'off' ? BOARD_COLOURS.silk : BOARD_COLOURS.probe;
-	const name = probeName(instance);
-	const { x: left, y: far, w, h } = probePlate(name, { x, y: z }, plate);
-	const [sin, cos] = [Math.sin(PLATE_LEAN), Math.cos(PLATE_LEAN)];
-	const [half, whole] = [Math.sin(PLATE_LEAN / 2), Math.cos(PLATE_LEAN / 2)];
-	const foot = y + PROBE.to + 1 * MM;
-	// A point so far down the plate, and so far off its back, as it stands: at the height of its foot over its own hole.
-	const stands = (across: number, down: number, off = 0): Vec3 => {
-		const rise = z * cos - down;
-		return [across, foot + rise * sin - off * cos, z - rise * cos - off * sin];
-	};
 	const turned = (profile: Vec2[], material: 'plastic' | 'gloss', colour: string): Piece => ({ shape: 'lathe', geometry: { profile, sides: PROBE_SIDES }, at: { position: at }, material, colour });
-	const texture = { name: probePrintName(name), region: [0, 0, 1, 1] } as const;
-	const back = PROBE.stem;
 	return [
 		wire(at, [x, y + PROBE.from + 0.5 * MM, z], PROBE.tip, 'metal', BOARD_COLOURS.leg),
 		turned(NOSE_PROFILE, 'plastic', BOARD_COLOURS.sleeve),
-		turned(GRIP_PROFILE, 'plastic', ink),
+		turned(GRIP_PROFILE, 'plastic', probeInk(instance)),
 		turned(PLUNGER_PROFILE, 'plastic', BOARD_COLOURS.sleeve),
-		// Up out of the plunger, then up the back of its own flag, behind those under it.
+		...(plate ? probeFlag(instance, at, plate) : [])
+	];
+}
+
+const probeInk = (instance: Instance) => (instance.params.trace === 'off' ? BOARD_COLOURS.silk : BOARD_COLOURS.probe);
+
+/**
+ * A probe's flag with its name, on a stem out of the plunger. It leans back,
+ * to be read from the first camera as from the top, and is printed on both
+ * sides.
+ */
+export function probeFlag(instance: Instance, at: Vec3, plate: Plate): Piece[] {
+	const name = probeName(instance);
+	const ink = probeInk(instance);
+	const { face, stem, place } = standing(name, at, plate);
+	const { x: left, y: far, w, h } = face;
+	const [half, whole] = [Math.sin(PLATE_LEAN / 2), Math.cos(PLATE_LEAN / 2)];
+	const texture = { name: probePrintName(name), region: [0, 0, 1, 1] } as const;
+	return [
 		{
 			shape: 'tube',
-			geometry: { path: [[x, y + 9.7 * MM, z], stands(x, z * cos, back), stands(x, far + 0.3 * h, back)], radius: PROBE.stem, sides: 6 },
+			geometry: { path: stem, radius: STEM, sides: 6 },
 			at: { position: [0, 0, 0] },
 			material: 'metal',
 			colour: BOARD_COLOURS.leg
@@ -203,14 +204,14 @@ function probe(instance: Instance, { at }: LegPoint, plate: Plate = { row: 0, gr
 				depth: PROBE.thick,
 				texture
 			},
-			at: { position: stands(0, 0), quaternion: [half, 0, 0, whole] },
+			at: { position: place(0, 0), quaternion: [half, 0, 0, whole] },
 			material: 'print',
 			colour: ink
 		},
 		{
 			shape: 'quad',
 			geometry: { width: w, depth: h, texture },
-			at: { position: stands(left + w / 2, far + h / 2, SKIN / 2), quaternion: [0, -half, whole, 0] },
+			at: { position: place(left + w / 2, far + h / 2, SKIN / 2), quaternion: [0, -half, whole, 0] },
 			material: 'print',
 			colour: ink
 		}
