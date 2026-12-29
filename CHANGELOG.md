@@ -26,6 +26,18 @@ TRG. Its lines take the levels of the drawing or of a logic family you choose.
 Data changes as CLK falls, so read it as CLK rises.
 ([#301](https://github.com/repath-sim/repath/pull/301))
 
+### 29 December 2026 — A burnt LED in a tangle no longer stops the run
+
+An LED that burned next to wires joined only by other LEDs, as in a matrix with
+rows left open, could end the run with "time step became too small". The run now
+goes on.
+
+### 29 December 2026 — Monostables
+
+**The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor
+you wire to them. The 4047 also runs as an oscillator.
+([#317](https://github.com/repath-sim/repath/pull/317))
+
 ### 29 December 2026 — Twenty more chips
 
 **An ALU, a small RAM and the rest of the second shelf.** The 74181 and the
