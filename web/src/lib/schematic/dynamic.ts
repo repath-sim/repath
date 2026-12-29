@@ -79,6 +79,7 @@ import {
 	type MatrixFrame
 } from './max7219';
 import { TM1637_FACE, TM1637_KIND } from './tm1637';
+import { STEPPER_KIND } from './stepper-motor';
 import { faceOf } from './part-code';
 import { currentLanguage } from '../i18n';
 import { supplyText, type InstrumentReading, type SupplyReading } from '../meter';
@@ -733,6 +734,7 @@ const LIT = new Set([
 	LCD2004_PARALLEL_KIND,
 	MATRIX_KIND,
 	TM1637_KIND,
+	STEPPER_KIND,
 	OLED_KIND,
 	PIXELS_KIND,
 	MOTOR_KIND,

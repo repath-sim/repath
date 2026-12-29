@@ -727,6 +727,25 @@ impl Simulation {
         serde_json::to_string(&state).map_err(to_js_error)
     }
 
+    /// Where a stepper motor's shaft is, as JSON, or `null` if there is none by
+    /// that name: `{ time, version, steps }`, `steps` in half steps clockwise
+    /// from where it started.
+    #[wasm_bindgen(js_name = stepperState)]
+    pub fn stepper_state(&self, name: &str) -> Result<String, JsError> {
+        #[derive(Serialize)]
+        struct State {
+            time: f64,
+            version: u64,
+            steps: i64,
+        }
+        let state = repath_core::stepper::find(&self.circuit.digital, name).map(|motor| State {
+            time: motor.changed_at(),
+            version: motor.version(),
+            steps: motor.position(),
+        });
+        serde_json::to_string(&state).map_err(to_js_error)
+    }
+
     /// What a strip of WS2812B LEDs shows, as JSON, or `null` if there is none
     /// by that name: `{ time, version, colours, powered, doubtful }`.
     ///

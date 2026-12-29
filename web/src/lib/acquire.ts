@@ -347,6 +347,10 @@ export class Acquisition {
 	}
 
 	/** What a MAX7219 matrix lights right now. */
+	stepperState(name: string): MatrixFrame | null {
+		return this.run.stepperState(name);
+	}
+
 	tm1637State(name: string): MatrixFrame | null {
 		return this.run.tm1637State(name);
 	}

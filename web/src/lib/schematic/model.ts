@@ -85,6 +85,7 @@ import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_
 import { RELAY_MODULE_KIND } from './relay-module';
 import { LEDMATRIX_KIND, LEDMATRIX_RATED } from './led-matrix';
 import { TM1637_BOARD, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, tm1637LegX } from './tm1637';
+import { STEPPER_BOARD, STEPPER_KIND, STEPPER_LEG_X, STEPPER_LEGS, stepperLegY } from './stepper-motor';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { ELECTROLYTIC_KIND } from './electrolytic';
 import { BRIDGE_KIND, FLAT_BRIDGE } from './bridge';
@@ -405,6 +406,7 @@ export const READS_ITS_FACE: ReadonlySet<string> = new Set([
 	'lcd2004_parallel',
 	'max7219',
 	'tm1637',
+	'stepper',
 	'ssd1306',
 	'multimeter',
 	'generator',
@@ -3288,6 +3290,17 @@ export const CATALOG: ComponentDef[] = [
 			),
 			digitalOut('DOUT', MATRIX_OUT_X, 0)
 		],
+		params: []
+	},
+	{
+		/** A 28BYJ-48 on its ULN2003 board (`stepper-motor.ts`). */
+		kind: STEPPER_KIND,
+		box: { x: STEPPER_LEG_X, y: STEPPER_BOARD.y, w: STEPPER_BOARD.x + STEPPER_BOARD.w - STEPPER_LEG_X, h: STEPPER_BOARD.h },
+		body: STEPPER_BOARD,
+		label: 'Stepper motor (28BYJ-48 and ULN2003)',
+		group: 'modules',
+		prefix: 'M',
+		pins: STEPPER_LEGS.map((leg, i) => analog(leg, STEPPER_LEG_X, stepperLegY(i))),
 		params: []
 	},
 	{

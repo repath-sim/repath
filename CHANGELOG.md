@@ -17,6 +17,11 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — The stepper motor
+
+The 28BYJ-48 with its ULN2003 board, as in the kits. Run a sketch that steps it
+and the shaft turns on the drawing and on the breadboard.
+
 ### 29 December 2026 — The TM1637 display
 
 The four-digit display module of the kits, on CLK and DIO. Run a sketch that

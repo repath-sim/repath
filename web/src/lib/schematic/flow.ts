@@ -137,6 +137,16 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	],
 	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, sensor]) => [kind, comparatorFlow(sensor)])),
 	...PAD_FLOWS,
+	// All it takes from VCC, then what each channel returns to GND and takes at its input.
+	stepper: [
+		['VCC', -1],
+		...[1, 2, 3, 4].flatMap((n): Array<[pin: string, sign: number, series?: string]> => [
+			['GND', 1, `:be${n}`],
+			['GND', 1, `:mid${n}`],
+			['GND', -1, `:qb${n}:e`],
+			[`IN${n}`, -1, `:in${n}`]
+		])
+	],
 	// The chip's own draw, and the board's two pull-ups.
 	tm1637: [
 		['VCC', -1],
@@ -522,7 +532,7 @@ export function prepareFlow(
 			}
 		}
 		// The two LEDs of a relay module, named as they are printed, and of a sensor's board.
-		const lights = instance.kind === RELAY_MODULE_KIND ? ['PWR', 'IN'] : comparatorSensor(instance.kind) ? ['PWR', 'DO'] : PAD_LIGHTS[instance.kind] ? [PAD_LIGHTS[instance.kind]] : [];
+		const lights = instance.kind === RELAY_MODULE_KIND ? ['PWR', 'IN'] : comparatorSensor(instance.kind) ? ['PWR', 'DO'] : instance.kind === 'stepper' ? ['A', 'B', 'C', 'D'] : PAD_LIGHTS[instance.kind] ? [PAD_LIGHTS[instance.kind]] : [];
 		if (lights.length) {
 			for (const light of lights) {
 				const at = elementByName.get(`${instance.name}:${light}`);

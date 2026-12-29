@@ -88,6 +88,7 @@ import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND } from './led-matrix';
 import { TM1637_KIND } from './tm1637';
+import { STEPPER_KIND } from './stepper-motor';
 import type { Readout } from './readout';
 import { CODE } from './board-loader';
 import {
@@ -666,6 +667,7 @@ const NO_DC_PATH = new Set([
 	WATER_KIND,
 	TOUCH_KIND,
 	TM1637_KIND,
+	STEPPER_KIND,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);

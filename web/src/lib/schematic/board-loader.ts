@@ -39,6 +39,7 @@ export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 	relaymodule: () => import('./families/kit'),
 	ledmatrix: () => import('./families/kit'),
 	tm1637: () => import('./families/kit'),
+	stepper: () => import('./families/kit'),
 	i2c_master: () => import('./families/adapters'),
 	spi_master: () => import('./families/adapters'),
 	counter: () => import('./families/analyzers'),

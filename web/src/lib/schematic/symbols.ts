@@ -108,6 +108,7 @@ import { comparatorSensor, type ComparatorSensor } from './comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
 import { TM1637_BOARD, TM1637_FACE, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, tm1637LegX } from './tm1637';
+import { STEPPER_BOARD, STEPPER_KIND, STEPPER_LEG_X, STEPPER_LEGS, STEPPER_SHAFT, stepperLegY } from './stepper-motor';
 import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
@@ -609,6 +610,21 @@ const STATIC: Record<string, SymbolGeometry> = {
 
 	[I2C_MASTER_KIND]: masterSymbol('I²C', I2C_MASTER_LEGS),
 	[SPI_MASTER_KIND]: masterSymbol('SPI', SPI_MASTER_LEGS),
+
+	// A stepper motor and its board as one box: the motor's shaft from above,
+	// with its flag painted on the live layer, and the board's header at the side.
+	[STEPPER_KIND]: {
+		shapes: [
+			rectShape(STEPPER_BOARD),
+			{ kind: 'circle', cx: STEPPER_SHAFT.x, cy: STEPPER_SHAFT.y, r: STEPPER_SHAFT.radius },
+			{ kind: 'circle', cx: STEPPER_SHAFT.x, cy: STEPPER_SHAFT.y, r: 4 },
+			...STEPPER_LEGS.map((_, i) => path(`M${STEPPER_LEG_X} ${stepperLegY(i)} H${STEPPER_BOARD.x}`))
+		],
+		labels: [
+			...STEPPER_LEGS.map((leg, i) => ({ x: STEPPER_BOARD.x + 3, y: stepperLegY(i) + 0.5, text: leg, size: 6.5, anchor: 'start' as const, fine: true })),
+			{ x: STEPPER_SHAFT.x, y: STEPPER_BOARD.y + 12, text: '28BYJ-48', size: 7, anchor: 'middle' as const, fine: true }
+		]
+	},
 
 	// The display module from the front: the board, the face of its digits and
 	// the header under it. The digits are painted on the live layer.

@@ -18,7 +18,7 @@ import type { HandState } from '../schematic/hands';
 import { BUZZER_KIND, toneAt, type BuzzerTrack } from '../schematic/buzzer';
 import { MOTOR_KIND } from '../schematic/motor';
 import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../schematic/relay-module';
-import { paintMatrix1088, paintReed, paintRelayArm, paintTm1637, paintTouch, paintWet } from './kit-faces';
+import { paintMatrix1088, paintReed, paintRelayArm, paintStepperFlag, paintTm1637, paintTouch, paintWet } from './kit-faces';
 import { matrix1088Lamps } from './kits';
 import type { LcdFrame } from '../schematic/lcd';
 import { boltAcross } from '../schematic/burnout';
@@ -43,6 +43,7 @@ import type { InstrumentReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
 import { LEDMATRIX_KIND } from '../schematic/led-matrix';
 import { TM1637_KIND, tm1637Shown } from '../schematic/tm1637';
+import { STEPPER_KIND, stepperDegrees } from '../schematic/stepper-motor';
 import { frameAt } from '../schematic/lcd';
 import { CONTACT_AT, comparatorSensor } from '../schematic/comparator-sensors';
 import { TOUCH_KIND, WATER_KIND } from '../schematic/pad-sensors';
@@ -424,6 +425,10 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 		}
 		if (instance.kind === LEDMATRIX_KIND) painter.transformed(at, 0, () => drawMatrixModule(painter, live, id));
 		if (instance.kind === TM1637_KIND) painter.transformed(at, 0, () => drawDigitModule(painter, live, instance.name));
+		if (instance.kind === STEPPER_KIND) {
+			const frame = live && frameAt(live.matrices.get(instance.name) ?? [], live.time);
+			painter.transformed(at, 0, () => paintStepperFlag(painter, frame ? stepperDegrees(frame) : 0, BOARD_COLOURS.silk));
+		}
 		painter.transformed(at, 0, () => drawSensed(painter, instance, live !== null, view.theme.symbol));
 		if (instance.kind === RELAY_MODULE_KIND) {
 			const closed = (live?.segmentCurrent.get(`${id}:IN`) ?? 0) > RELAY_LED_ON;

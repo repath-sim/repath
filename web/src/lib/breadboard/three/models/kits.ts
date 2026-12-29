@@ -190,6 +190,13 @@ export function stepperStanding(): Standing[] {
 	];
 }
 
+/** The shaft as it stands before anything has turned it. */
+export function stepperShaftStanding(): Standing {
+	const { motor, shaft } = STEPPER;
+	const top = TABLE + motor.height;
+	return standing('shaft', [shaft.x - shaft.boss, shaft.y - shaft.boss, shaft.x + shaft.boss, shaft.y + shaft.boss], top + 1.5 * MM, top + 10 * MM, stepperShaft(0));
+}
+
 /** The shaft with its two flats, and a flag on it, turned so far clockwise from straight up. */
 export function stepperShaft(degrees: number): Piece[] {
 	const { motor, shaft, flag } = STEPPER;

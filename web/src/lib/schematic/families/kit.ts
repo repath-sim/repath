@@ -5,7 +5,7 @@
 
 import { later } from '$lib/i18n';
 import type { Painter } from '$lib/canvas';
-import { tm1637Module } from '$lib/breadboard/kits';
+import { stepperModule, tm1637Module } from '$lib/breadboard/kits';
 import { registerModule } from '$lib/breadboard/modules';
 import { DIGITS, digitSegment, ledModelAt, ledRating, SEGMENTS } from '../led';
 import { logicFamily } from '../logic';
@@ -17,6 +17,7 @@ import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement } from '../led
 import { changeover, chipUnpowered, lone, type Netlisting } from '../netlist';
 import { registerFace, registerNetlist } from '../part-code';
 import { RELAY_MODULE, RELAY_MODULE_KIND } from '../relay-module';
+import { STEPPER_FACE, STEPPER_KIND, STEPPER_LEGS, STEPPER_LIGHTS, STEPPER_PARTS, STEPPER_SHAFT, stepperDegrees, stepperDevice } from '../stepper-motor';
 
 /**
  * The junction of a small signal diode, for a flyback diode and a transistor's base.
@@ -112,5 +113,63 @@ function fourDigitsFace(painter: Painter, instance: Instance, { lit, duty }: Mat
 registerNetlist(TM1637_KIND, fourDigits);
 registerFace(TM1637_KIND, fourDigitsFace);
 registerModule(TM1637_KIND, tm1637Module(TM1637_LEGS));
+/** A 28BYJ-48 and its ULN2003 board: see `../stepper-motor.ts`. */
+function stepperMotor(part: Netlisting): void {
+	const { instance, name, components, devices, warnings, schematic, connectivity, family, analogOf } = part;
+	const unpowered = chipUnpowered(instance, schematic, connectivity);
+	if (unpowered) {
+		part.leftDead();
+		warnings.push(later('{name} is not powered: {reason} It does not turn.', { name, reason: unpowered }));
+		return;
+	}
+	const [supply, gnd] = ['VCC', 'GND'].map((pin) => analogOf(instance, pin));
+	// Behind a source of 0 V, which reads all the board takes from its supply.
+	const vcc = `${name}__vcc`;
+	components.push({ type: 'voltage_source', name, plus: supply, minus: vcc, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 });
+	const { coil, input, first, second, led } = STEPPER_PARTS;
+	const npn = (bf: number, is: number) => ({ polarity: 'npn', is, bf, br: 4, vaf: 100, cje: 1e-10, cjc: 1e-10, tf: 5e-8, temp: 300.15 });
+	const coils = STEPPER_LIGHTS.map((light, i) => {
+		const n = i + 1;
+		const [base, mid, out, sense] = [`${name}__base${n}`, `${name}__mid${n}`, `${name}__out${n}`, `sense${n}_${instance.id}`];
+		components.push(
+			{ type: 'resistor', name: `${name}:in${n}`, a: analogOf(instance, `IN${n}`), b: base, resistance: input },
+			{ type: 'resistor', name: `${name}:be${n}`, a: base, b: gnd, resistance: first },
+			{ type: 'bjt', name: `${name}:qa${n}`, collector: out, base, emitter: mid, model: npn(50, 1e-13) },
+			{ type: 'resistor', name: `${name}:mid${n}`, a: mid, b: gnd, resistance: second },
+			{ type: 'bjt', name: `${name}:qb${n}`, collector: out, base: mid, emitter: gnd, model: npn(60, 1e-12) },
+			{ type: 'diode', name: `${name}:clamp${n}`, anode: out, cathode: vcc, model: JUNCTION },
+			{ type: 'resistor', name: `${name}:coil${n}`, a: vcc, b: out, resistance: coil },
+			{ type: 'resistor', name: `${name}:${light}`, a: vcc, b: out, resistance: led }
+		);
+		// The coil is on while its output is pulled well under the supply.
+		part.bridges.push({
+			direction: 'to_digital',
+			name: `${name}:sense${n}`,
+			node: out,
+			net: sense,
+			delay: 0,
+			family: { ...logicFamily(family), v_ih: 0.6, v_il: 0.4 },
+			reference: [vcc, gnd]
+		});
+		return sense;
+	});
+	devices.push({ type: 'stepper', name: stepperDevice(name), coils });
+}
+
+/** The motor's shaft seen from above, with a flag on it and its angle under it. */
+function stepperFace(painter: Painter, instance: Instance, frame: MatrixFrame): void {
+	const degrees = stepperDegrees(frame);
+	const angle = (degrees * Math.PI) / 180;
+	const { x, y, radius } = STEPPER_SHAFT;
+	const tip = { x: x + (radius - 3) * Math.sin(angle), y: y - (radius - 3) * Math.cos(angle) };
+	onScreen(painter, instance, STEPPER_FACE, instance.rotation, () => {
+		painter.line({ x, y }, tip, { color: '#d8b24a', width: 3 * painter.viewport.scale });
+		painter.circle({ x, y }, 4, { color: '#d8b24a' });
+	});
+}
+
+registerNetlist(STEPPER_KIND, stepperMotor);
+registerFace(STEPPER_KIND, stepperFace);
+registerModule(STEPPER_KIND, stepperModule(STEPPER_LEGS));
 registerNetlist(RELAY_MODULE_KIND, relayModule);
 registerNetlist(LEDMATRIX_KIND, ledMatrix);

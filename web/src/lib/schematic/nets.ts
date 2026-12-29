@@ -15,6 +15,7 @@ import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
 import { ELECTROLYTIC_KIND } from './electrolytic';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { TM1637_KIND } from './tm1637';
+import { STEPPER_KIND } from './stepper-motor';
 import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from './instruments';
 import {
 	SINGLE_CONTACTS,
@@ -1213,6 +1214,7 @@ const NO_DC_PATH = new Set([
 	WATER_KIND,
 	TOUCH_KIND,
 	TM1637_KIND,
+	STEPPER_KIND,
 	'varcap',
 	'crystal',
 	'isource',

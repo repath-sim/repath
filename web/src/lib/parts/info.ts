@@ -289,6 +289,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 			'display', 'max7221'
 		]
 	},
+	stepper: {
+		description: 'A 5 V stepper motor on its ULN2003 board: IN1 to IN4, VCC, GND. 4096 half steps a turn.',
+		keywords: ['28byj-48', '28byj48', 'uln2003', 'stepper', 'step motor', 'unipolar', 'stepper library', 'accelstepper', 'motor']
+	},
 	tm1637: {
 		description: 'Four digits and a colon on a TM1637: CLK, DIO, VCC, GND.',
 		keywords: ['tm1637', 'tm1637display', '7-segment', 'seven segment', '4 digit', 'digits', 'clock', 'display']
