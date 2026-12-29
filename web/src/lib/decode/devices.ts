@@ -142,6 +142,13 @@ export abstract class Decoder {
 	}
 }
 
+/**
+ * When a line that is low from the first went low: at the start of the run, or
+ * at a time nobody has, for a line joined in mid-run. No low is measured then
+ * until one is seen to begin.
+ */
+const startOf = (lost: boolean) => (lost ? NaN : 0);
+
 // ---- 1-Wire ---------------------------------------------------------------
 
 /** The DS18B20 data sheet's AC characteristics; a low past `RESET` is taken for a reset. */
@@ -200,7 +207,7 @@ type Phase = 'idle' | 'presence' | 'rom' | 'code' | 'search' | 'function' | 'rea
 
 class OneWire extends Decoder {
 	private phase: Phase = 'idle';
-	private fell = 0;
+	private fell: number;
 	private released = 0;
 	/** When the slot before began; NaN for the first after a reset. */
 	private slotAt = NaN;
@@ -218,8 +225,9 @@ class OneWire extends Decoder {
 	/** Of a status: when the sensor was first asked, and when last. */
 	private busy: [number, number] | null = null;
 
-	constructor() {
+	constructor(lost: boolean) {
 		super(FLOATS.onewire);
+		this.fell = startOf(lost);
 	}
 
 	protected edge(time: number, level: 0 | 1, out: Frame[]): void {
@@ -256,9 +264,13 @@ class OneWire extends Decoder {
 		return frame(this.released, this.released + RESET, { is: 'absent' }, undefined, 'silent');
 	}
 
-	/** What a reset breaks off: a byte half read, or a status never seen done. */
+	/** What a reset breaks off: a ROM code or a byte half read, or a status never seen done. */
 	private cut(): Frame[] {
-		if (this.bits > 0) return [{ from: this.began, to: this.ended, kind: 'partial', error: 'partial' }];
+		const byte = this.bits > 0;
+		// A ROM code, sent or searched for, is cut as a whole.
+		const code =
+			(this.phase === 'code' && this.data.length > 0) || (this.phase === 'search' && (byte || this.data.length > 0 || this.step > 0));
+		if (code || byte) return [{ from: code ? this.codeFrom : this.began, to: this.ended, kind: 'partial', error: 'partial' }];
 		if (this.phase === 'status' && this.busy) return [frame(this.busy[0], this.busy[1], { is: 'status', ready: false })];
 		return [];
 	}
@@ -436,7 +448,7 @@ const ONE = 48 * us;
 
 class Dht extends Decoder {
 	private phase: 'idle' | 'release' | 'answer' | 'bits' = 'idle';
-	private fell = 0;
+	private fell: number;
 	private rose = 0;
 	private released = 0;
 	private answered = 0;
@@ -447,8 +459,9 @@ class Dht extends Decoder {
 	private began = 0;
 	private fault: Measured | undefined;
 
-	constructor(private readonly sensor: 'dht22' | 'dht11') {
+	constructor(private readonly sensor: 'dht22' | 'dht11', lost: boolean) {
 		super(FLOATS.dht);
+		this.fell = startOf(lost);
 	}
 
 	private absent(): Frame {
@@ -647,8 +660,8 @@ class Servo extends Decoder {
 
 /** A decoder of the protocol; `lost` where what is read begins in mid-run. */
 export function decoderFor(protocol: DeviceProtocol, { sensor }: Pick<DecodeSettings, 'sensor'>, lost = false): Decoder {
-	if (protocol === 'onewire') return new OneWire();
-	if (protocol === 'dht') return new Dht(sensor ?? 'dht22');
+	if (protocol === 'onewire') return new OneWire(lost);
+	if (protocol === 'dht') return new Dht(sensor ?? 'dht22', lost);
 	if (protocol === 'ws2812') return new Pixels(lost);
 	return new Servo();
 }
