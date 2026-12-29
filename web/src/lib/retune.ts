@@ -86,6 +86,18 @@ function levelsOnly(from: unknown, to: unknown): boolean {
 	return levels !== undefined && differsOnlyIn(from, to, new Set(levels));
 }
 
+/** What a bus master is told to send: said as a run starts, so a change to it is nothing a running one takes. */
+const SENT = new Set(['send_at', 'address', 'write', 'read', 'clock', 'mode']);
+
+function onlyTransfers(from: unknown, to: unknown): boolean {
+	if (same(from, to)) return true;
+	if (!Array.isArray(from) || !Array.isArray(to) || from.length !== to.length) return false;
+	return to.every((device, i) => {
+		const was = from[i];
+		return same(was, device) || (isRecord(was) && isRecord(device) && device.type === 'bus_adapter' && differsOnlyIn(was, device, SENT));
+	});
+}
+
 /**
  * What it takes to turn the circuit `from` into `to` while it runs.
  *
@@ -95,7 +107,7 @@ function levelsOnly(from: unknown, to: unknown): boolean {
  */
 export function liveChanges(from: unknown, to: unknown): ElementRetune[] | null {
 	if (!isRecord(from) || !isRecord(to)) return null;
-	if (!differsOnlyIn(from, to, new Set(['components']))) return null;
+	if (!differsOnlyIn(from, to, new Set(['components', 'devices'])) || !onlyTransfers(from.devices, to.devices)) return null;
 	const before = Array.isArray(from.components) ? from.components : [];
 	const after = Array.isArray(to.components) ? to.components : [];
 	if (before.length !== after.length) return null;

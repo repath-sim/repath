@@ -17,6 +17,7 @@ import { DS_LEGS } from '../schematic/ds18b20';
 import { PITCH } from './board';
 import { carrierOf, isCarried, type Carrier } from './carriers';
 import { packageOf } from './dip';
+import { ACTIVE_BUZZER, BUZZER_KIND } from '../schematic/buzzer';
 import { holderShape, lookOf } from './modules';
 
 /** One place on the hole lattice, in pitches from a part's first leg; `row` grows down the board. */
@@ -151,6 +152,8 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	inductor: pair('a', 'b', 2, 3),
 	crystal: pair('a', 'b', 2, 3),
 	buzzer: row(2, 'plus', 'minus'),
+	// An SW-520D's pins are 2.4 mm apart.
+	tilt: row(1, 'a', 'b'),
 	// As an LED: its wires bend to a tenth of an inch.
 	lamp: pair('a', 'b', 1, 5),
 	// A 5 x 20 mm fuse in an open holder, 22.5 mm from pin to pin.
@@ -248,7 +251,9 @@ export function footprintOf(look: string): Footprint | undefined {
 	const [, regulator] = /^regulator-(.+)$/.exec(look) ?? [];
 	const [, kind, number] = /^(npn|pnp|nmos)-(.+)$/.exec(look) ?? [];
 	const transistor = kind ? TRANSISTORS[kind][number] : undefined;
-	const made = regulator ? to220(regulator) : transistor ? to92(...transistor.legs) : (boardFootprint(look) ?? dipFootprint(look));
+	// The active buzzer's pins are 7.6 mm apart.
+	const active = look === `${BUZZER_KIND}-${ACTIVE_BUZZER.part}` ? row(3, 'plus', 'minus') : undefined;
+	const made = regulator ? to220(regulator) : transistor ? to92(...transistor.legs) : (active ?? boardFootprint(look) ?? dipFootprint(look));
 	if (made) madeFootprints.set(look, made);
 	// Not kept by its look: a subcircuit imported again has other pins under the same one.
 	return made ?? carrierFootprint(look);
@@ -265,6 +270,7 @@ export const footprintFor = (part: Pick<Instance, 'kind' | 'params'>): Footprint
  */
 export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 	const { kind, params } = part;
+	if (kind === BUZZER_KIND && params.part === ACTIVE_BUZZER.part) return 'tmb12a05';
 	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
 	if (kind === 'regulator' && String(params.part).startsWith('AMS1117')) return 'sot223';
 	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';

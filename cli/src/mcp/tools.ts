@@ -473,6 +473,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 				),
 				'Of each chip: serial, end of output; other_serial, Serial1 to 3; notices, not simulated; stopped, a crash'
 			).optional(),
+			transfers: inWords(z.record(z.string(), z.array(z.string())), 'Of each bus master: → sent, ← got').optional(),
 			decoded: inWords(
 				z.array(
 					z.object({

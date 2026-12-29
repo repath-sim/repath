@@ -23,7 +23,7 @@ import {
 	type ChipDef
 } from './chip-kinds';
 import { mcuFacts } from './chips-mcu';
-import { BUZZER_KIND, PIEZO_CAPACITANCE } from './buzzer';
+import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE } from './buzzer';
 import {
 	GENERATOR_KIND,
 	SUPPLY_AMPS,
@@ -37,6 +37,19 @@ import {
 	METER_LEGS,
 	METER_MODES
 } from './instruments';
+import {
+	I2C_CLOCK,
+	I2C_MASTER_KIND,
+	I2C_MASTER_LEGS,
+	MASTER_BODY,
+	MASTER_BOX,
+	MASTER_LEG_X,
+	masterLegY,
+	MOST_READ,
+	SPI_CLOCK,
+	SPI_MASTER_KIND,
+	SPI_MASTER_LEGS
+} from './adapter';
 import {
 	DEFAULT_LCD_ADDRESS,
 	LCD_ADDRESSES,
@@ -339,7 +352,9 @@ export const READS_ITS_FACE: ReadonlySet<string> = new Set([
 	'ssd1306',
 	'multimeter',
 	'generator',
-	'psu'
+	'psu',
+	'i2c_master',
+	'spi_master'
 ]);
 
 export interface Point {
@@ -1722,6 +1737,36 @@ export const CATALOG: ComponentDef[] = [
 	},
 	{
 		/**
+		 * A ball tilt switch, an SW-520D: two balls rest on its contacts while it
+		 * stands upright, and roll off them past 45°. A switch in all but how it
+		 * is named: a click tips it over.
+		 */
+		kind: 'tilt',
+		box: { x: -30, y: -22, w: 60, h: 30 },
+		label: 'Tilt switch (SW-520D)',
+		group: 'passive',
+		prefix: 'S',
+		pins: [analog('a', -30, 0), analog('b', 30, 0)],
+		params: SWITCH_PARAMS.map((param) => {
+			if (param.key === 'start') {
+				return {
+					...param,
+					label: 'Position',
+					default: 'closed',
+					choices: [
+						{ value: 'closed', label: 'Upright (closed)' },
+						{ value: 'open', label: 'Tipped (open)' }
+					],
+					description: 'Click it on the canvas during a run to tip it.'
+				};
+			}
+			if (param.key === 'action') return { ...param, choices: param.choices!.filter((choice) => choice.value !== 'momentary') };
+			// Its sheet: under 10 Ω closed.
+			return param.key === 'r_on' ? { ...param, default: 10 } : param;
+		})
+	},
+	{
+		/**
 		 * A changeover: one common contact that rests on one side and is thrown to
 		 * the other.
 		 *
@@ -1915,6 +1960,18 @@ export const CATALOG: ComponentDef[] = [
 		pins: [analog('plus', -10, 30), analog('minus', 10, 30)],
 		params: [
 			{
+				key: 'part',
+				label: 'Type',
+				unit: '',
+				default: 'passive',
+				choices: [
+					{ value: 'passive', label: 'Passive: sounds its drive' },
+					{ value: ACTIVE_BUZZER.part, label: 'Active: TMB12A05', number: ACTIVE_BUZZER.part, aliases: ['active'] }
+				],
+				description: 'An active buzzer sounds 2.4 kHz from DC, and draws 30 mA.'
+			},
+			{
+				visibleWhen: { key: 'part', values: ['passive'] },
 				key: 'capacitance',
 				label: 'Capacitance',
 				unit: 'F',
@@ -2098,6 +2155,72 @@ export const CATALOG: ComponentDef[] = [
 		prefix: 'DMM',
 		pins: METER_LEGS.map((leg, i) => analog(leg, (i - 1) * 20, 50)),
 		params: METER_PARAMS
+	},
+	{
+		/**
+		 * The master of an I²C bus, to talk to a module with no program: see
+		 * `adapter.ts`. Its pull-ups are on the two lines it drives.
+		 */
+		kind: I2C_MASTER_KIND,
+		box: MASTER_BOX,
+		body: MASTER_BODY,
+		label: 'I²C master',
+		group: 'measure',
+		prefix: 'I2C',
+		pins: I2C_MASTER_LEGS.map((leg, i) => digitalBoth(leg, MASTER_LEG_X, masterLegY(I2C_MASTER_LEGS, i))),
+		params: [
+			{
+				key: 'address',
+				label: 'I²C address',
+				unit: '',
+				default: '0x27',
+				description: 'The device, in hexadecimal, 00 to 7F.'
+			},
+			{
+				key: 'write',
+				label: 'Bytes to send',
+				unit: '',
+				default: '',
+				description: 'In hexadecimal, such as 01 5A.'
+			},
+			{ key: 'read', label: 'Bytes to read', unit: '', default: 0, plain: true, min: 0, max: MOST_READ },
+			{ key: 'clock', label: 'Clock', unit: 'Hz', default: I2C_CLOCK.usual, min: I2C_CLOCK.least, max: I2C_CLOCK.most }
+		]
+	},
+	{
+		/** The master of an SPI bus: see `adapter.ts`. */
+		kind: SPI_MASTER_KIND,
+		box: MASTER_BOX,
+		body: MASTER_BODY,
+		label: 'SPI master',
+		group: 'measure',
+		prefix: 'SPI',
+		pins: SPI_MASTER_LEGS.map((leg, i) => {
+			const pin = leg === 'MISO' ? digitalIn : digitalOut;
+			return pin(leg, MASTER_LEG_X, masterLegY(SPI_MASTER_LEGS, i));
+		}),
+		params: [
+			{
+				key: 'write',
+				label: 'Bytes to send',
+				unit: '',
+				default: '',
+				description: 'In hexadecimal, such as 01 5A.'
+			},
+			{ key: 'clock', label: 'Clock', unit: 'Hz', default: SPI_CLOCK.usual, min: SPI_CLOCK.least, max: SPI_CLOCK.most },
+			{
+				key: 'mode',
+				label: 'SPI mode',
+				unit: '',
+				default: '0',
+				choices: [
+					{ value: '0', label: '0: CPOL 0, CPHA 0' },
+					{ value: '1', label: '1: CPOL 0, CPHA 1' },
+					{ value: '2', label: '2: CPOL 1, CPHA 0' },
+					{ value: '3', label: '3: CPOL 1, CPHA 1' }
+				]
+			}
+		]
 	},
 	{
 		kind: 'isource',
@@ -2729,13 +2852,24 @@ export const CATALOG: ComponentDef[] = [
 		kind: DHT_KIND,
 		box: { x: DHT_BOARD.x, y: DHT_BOARD.y, w: DHT_BOARD.w, h: DHT_LEG_Y - DHT_BOARD.y },
 		body: DHT_BOARD,
-		label: 'Humidity and temperature sensor (DHT22)',
+		label: 'Humidity and temperature sensor',
 		group: 'modules',
 		prefix: 'U',
 		pins: DHT_LEGS.map((leg, i) =>
 			leg === 'DATA' ? { ...digitalBoth(leg, dhtLegX(i), DHT_LEG_Y), node: true } : analog(leg, dhtLegX(i), DHT_LEG_Y)
 		),
 		params: [
+			{
+				key: 'part',
+				label: 'Part',
+				unit: '',
+				default: 'DHT22',
+				choices: [
+					{ value: 'DHT22', label: 'DHT22', number: 'DHT22', aliases: ['AM2302'] },
+					{ value: 'DHT11', label: 'DHT11', number: 'DHT11' }
+				],
+				description: 'DHT11: whole %, 5 to 95 %, -20 to 60 °C, and a start of 18 ms.'
+			},
 			{
 				key: 'celsius',
 				label: 'Temperature',
@@ -3426,13 +3560,13 @@ export const CATALOG: ComponentDef[] = [
  * changed through its fields. A push-button is operated by being held rather
  * than by a click, so the select tool presses and releases it instead.
  */
-export const OPERABLE = new Set(['switch', 'spdt', 'toggle', 'pushbutton']);
+export const OPERABLE = new Set(['switch', 'tilt', 'spdt', 'toggle', 'pushbutton']);
 
 /** Parts with contacts worked by an actuator: thrown by a click or on a schedule. */
-export const CONTACTS = new Set(['switch', 'spdt', 'pushbutton']);
+export const CONTACTS = new Set(['switch', 'tilt', 'spdt', 'pushbutton']);
 
 /** Parts with one pair of contacts, which is what can leave a net adrift when open. */
-export const SINGLE_CONTACTS = new Set(['switch', 'pushbutton']);
+export const SINGLE_CONTACTS = new Set(['switch', 'tilt', 'pushbutton']);
 
 /**
  * Parts that are a name attached to a point: they join a net without making

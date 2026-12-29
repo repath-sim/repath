@@ -625,7 +625,7 @@ impl<K: Chip> Machine<K> {
                     // SLEEP, if the sleep enable bit is set: SMCR's, or MCUCR's.
                     let (register, enable) = K::SLEEP_ENABLE;
                     if self.data[usize::from(register)] & enable != 0 {
-                        self.sleeping = true;
+                        self.fall_asleep();
                     }
                     1
                 }

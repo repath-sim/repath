@@ -38,6 +38,7 @@ import {
 	type Schematic,
 	type Wire
 } from './model';
+import { MASTER_KINDS } from './adapter';
 import { GROUP_LABEL_GAP, groupLabelSize, placeGroups } from './groups';
 import { instanceBounds, instancePins } from './scene';
 import type { CurrentMark } from '../current';
@@ -56,6 +57,7 @@ import { TEMPERATURE_KIND } from './temperature';
 import { THERMISTOR_KIND, thermistorOf } from './thermistor';
 import { MOTOR_KIND } from './motor';
 import { PIXELS_KIND, pixelCount } from './ws2812';
+import { BUZZER_KIND } from './buzzer';
 import { DHT_KIND } from './dht22';
 import { DS18B20_KIND } from './ds18b20';
 import { FARTHEST_CM, ULTRASONIC_KIND } from './ultrasonic';
@@ -404,6 +406,8 @@ function valueLabel(instance: Instance): string | null {
 	switch (instance.kind) {
 		case 'diode':
 		case 'regulator':
+		// Only an active one has a number to say.
+		case BUZZER_KIND:
 		case 'npn':
 		case 'pnp':
 		case 'nmos':
@@ -428,7 +432,7 @@ function valueLabel(instance: Instance): string | null {
 		}
 		case DHT_KIND: {
 			const tenths = (value: unknown) => Math.round(Number(value) * 10) / 10;
-			return `${tenths(p.celsius)} °C ${tenths(p.humidity)} %`;
+			return `${partNumberOf(instance)} ${tenths(p.celsius)} °C ${tenths(p.humidity)} %`;
 		}
 		case DS18B20_KIND:
 			return reading(Number(p.celsius), '°C');
@@ -492,6 +496,7 @@ function valueLabel(instance: Instance): string | null {
 			return String(p.address ?? '0x3C');
 		case 'spdt':
 		case 'pushbutton':
+		case 'tilt':
 		case 'switch': {
 			// What it is going to do, not what it is made of. A switch nobody
 			// scheduled says nothing at all: the blade is drawn open or closed and
@@ -583,7 +588,8 @@ export function partLabels(instance: Instance): PartLabel[] {
 	// which is exactly where the live reading for that net is drawn, and two
 	// "5 V" on top of each other read as a rendering fault rather than as a
 	// setting and a measurement agreeing.
-	const sideways = instance.kind === 'supply' || flanked || leadAxis(def, instance.rotation) === 'x';
+	// A bus master's lines all leave one side, where their nets' tags stand.
+	const sideways = instance.kind === 'supply' || MASTER_KINDS.has(instance.kind) || flanked || leadAxis(def, instance.rotation) === 'x';
 	const clear = (sideways ? reach.y : reach.x) + LABEL_GAP;
 	const tx = sideways ? instance.x : instance.x + clear;
 	const align: PartLabel['align'] = sideways ? 'center' : 'left';
