@@ -593,7 +593,7 @@ function reached(outline: readonly Point[]) {
 }
 
 /** The cases that stand high on thin legs, which give to one side: a transistor's and a 5 mm LED's. */
-const LOOSE: ReadonlySet<string> = new Set(['to92', 'led', 'phototransistor', 'rgbled']);
+const LOOSE: ReadonlySet<string> = new Set(['to92', 'led', 'bicolour', 'phototransistor', 'rgbled']);
 
 /**
  * How far each case is leaned, by its part, and each sleeve, by its hole. A
@@ -685,19 +685,15 @@ export function sleeveLeans(
 		.filter(({ body }) => body.from < SLEEVE)
 		.flatMap(({ part, body }) => body.outlines.map((outline) => reached(shifted(outline, cases.get(part.id)))));
 	let moved = true;
-	/** How much of the way out a sleeve goes at a time. */
-	let share = 1;
-	const push = (plug: (typeof plugs)[number], dx: number, dy: number) => {
-		const [x, y] = [dx * share, dy * share];
+	const push = (plug: (typeof plugs)[number], x: number, y: number) => {
 		moved ||= Math.hypot(x, y) > CASE.gap;
 		const scale = Math.min(1, PLUG.give / (Math.hypot(plug.x + x, plug.y + y) || 1));
 		[plug.x, plug.y] = [(plug.x + x) * scale, (plug.y + y) * scale];
 	};
-	// A few times round: one that moved can come up against another. One with no room is then left part way between the
-	// two it is in, and not all of the way into one of them.
+	// A few times round: one that moved can come up against another. One that still has no room is then left half way
+	// between what it is in, and not all of the way into the last of them.
 	for (let round = 0; round < 12 && moved; round++) {
 		moved = false;
-		if (round === 6) share = 0.5;
 		for (const plug of plugs) {
 			for (const other of plugs) {
 				const x = plug.hole.x + plug.x - other.hole.x - other.x;
@@ -709,10 +705,17 @@ export function sleeveLeans(
 					push(plug, (x / apart) * (2 * PLUG.radius - apart), (y / apart) * (2 * PLUG.radius - apart));
 				}
 			}
+			const half = { x: 0, y: 0 };
 			for (const { meets } of outlines) {
 				const near = meets({ x: plug.hole.x + plug.x, y: plug.hole.y + plug.y });
-				if (near) push(plug, near.x * near.into, near.y * near.into);
+				if (!near) continue;
+				if (round < 6) push(plug, near.x * near.into, near.y * near.into);
+				else {
+					half.x += (near.x * near.into) / 2;
+					half.y += (near.y * near.into) / 2;
+				}
 			}
+			if (round >= 6) push(plug, half.x, half.y);
 		}
 	}
 	return new Map(plugs.filter((p) => Math.hypot(p.x, p.y) > 0.05 * MM).map(({ key, x, y }) => [key, { x, y }]));
