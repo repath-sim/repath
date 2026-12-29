@@ -17,6 +17,7 @@
 	import { t } from '$lib/i18n';
 	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { OPERABLE, knobOf } from '$lib/schematic/model';
+	import { PartsNotLoaded } from '$lib/schematic/board-loader';
 	import { decodeCircuit } from '$lib/share';
 	import { app } from '$lib/state.svelte';
 	import { Button, Pressable } from '$lib/ui';
@@ -30,6 +31,8 @@
 	let fragment = $state('');
 	let opened = $state(false);
 	let refused = $state<string | null>(null);
+	/** Whether the code of its parts did not come, which can be asked for again. */
+	let unfetched = $state(false);
 	let scopeOpen = $state(options.scope);
 	/** Whether any of this page is on screen, wherever the page around it is scrolled to. */
 	let visible = $state(false);
@@ -52,6 +55,7 @@
 		fragment = location.hash;
 		opened = false;
 		refused = null;
+		unfetched = false;
 		// Its buttons are about to go, so the run goes with them.
 		app.reset();
 		try {
@@ -62,6 +66,7 @@
 			opened = true;
 		} catch (cause) {
 			if (mine !== turn) return;
+			unfetched = cause instanceof PartsNotLoaded;
 			refused = cause instanceof Error ? cause.message : String(cause);
 		}
 	}
@@ -192,7 +197,10 @@
 
 <div class="embed" bind:this={page} data-embed>
 	{#if refused}
-		<p class="refused" role="alert">{t('Cannot open this circuit. {reason}', { reason: refused })}</p>
+		<div class="refused">
+			<p role="alert">{t('Cannot open this circuit. {reason}', { reason: refused })}</p>
+			{#if unfetched}<Button size="sm" onclick={() => void open()}>{t('Try again')}</Button>{/if}
+		</div>
 	{:else if opened}
 		<div class="stage" bind:this={stage}>
 			{#if app.breadboard}
@@ -383,6 +391,10 @@
 		font-size: var(--text-2xs);
 	}
 
+	.refused p {
+		margin: 0;
+	}
+
 	.problem {
 		padding: 0.35rem 0.75rem;
 		box-shadow: inset 3px 0 0 var(--danger);
@@ -393,6 +405,8 @@
 		flex: 1;
 		display: grid;
 		place-content: center;
+		justify-items: center;
+		gap: 0.5rem;
 		padding: 1rem;
 		text-align: center;
 		color: var(--label-dim);
