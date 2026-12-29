@@ -378,6 +378,12 @@ because each step is what makes the next one worth having:
       the multiplexers are still read off the supply once; the regulator has no thermal shutdown.
 - [x] Schmitt-trigger inputs (7414, 74132, 40106, 4093), as inputs read against
       two thresholds by the bridge rather than hysteresis in the gate.
+- [ ] The rest of an Arduino kit: DHT11, parallel LCD 1602 and 2004, relay
+      module, active buzzer, tilt switch, DIP switch, stepper with its ULN2003
+      board, infrared receiver and remote, TM1637. Their bodies are drawn, flat
+      and in 3D, at the size of their data sheets. *What is left:* the parts
+      themselves, which give each body its pins and its state. No maker's drawing
+      was found for the TM1637 board, nor for where things are on the ULN2003 one.
 - [ ] Ideal transmission line.
 
 ### Editor
