@@ -5,7 +5,8 @@ import { toasts } from '$lib/ui/toast/toasts.svelte';
 import { embedCode } from '$lib/embed';
 import { layout } from '$lib/layout.svelte';
 import { linkWarning, shareUrl } from '$lib/share';
-import { loadBoards, loadEverything } from '$lib/schematic/board-loader';
+import { loadPlacer } from '$lib/breadboard/placer';
+import { loadBoards } from '$lib/schematic/board-loader';
 import { toSVG } from '$lib/schematic/svg';
 
 /**
@@ -228,15 +229,15 @@ export async function makeBreadboardAndReport(app: App): Promise<void> {
 	loading = true;
 	// What was asked is of this drawing, not of one that arrives while the code loads.
 	const asked = app.arrivals;
-	let placer: typeof import('$lib/breadboard/from-schematic');
+	let placer: Awaited<ReturnType<typeof loadPlacer>>;
 	try {
-		// The placing imports every chip and part: see `loadEverything`.
-		await loadEverything();
-		placer = await import('$lib/breadboard/from-schematic');
+		placer = await loadPlacer();
 	} catch (cause) {
-		app.notice = t('Could not load the breadboard code. Reload the page. {reason}', {
+		const notice = t('Could not load the breadboard code. {reason}', {
 			reason: cause instanceof Error ? cause.message : String(cause)
 		});
+		app.notice = notice;
+		app.retry = { notice, run: () => void makeBreadboardAndReport(app) };
 		return;
 	} finally {
 		loading = false;

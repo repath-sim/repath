@@ -34,8 +34,8 @@ import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, infraredPoints, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
-import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading } from './meter';
-import { drivesSweep, INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
+import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading, type ShownCurves } from './meter';
+import { drivesSweep, INSTRUMENT_KINDS, METER_KIND, TRACER_KIND } from './schematic/instruments';
 import { fetchParts, partsLoaded } from './part-loader.svelte';
 import { liveChanges, type RetuneAt } from './retune';
 import { acTap, currentHandle, currentLabel, leadsOf, probeTerms, sumTerms, type Lead, type Term } from './current';
@@ -698,6 +698,11 @@ class AppState {
 		this.decoding = next;
 		const tx = next?.protocol === 'uart' ? next.lines.tx : undefined;
 		if (tx?.startsWith('pin:') && !this.heard.has(tx.slice(4))) this.heard = new Set(this.heard).add(tx.slice(4));
+		// A run that has stopped is told now, with no frame to do it: its folded edges are put back.
+		if (next?.protocol && this.acquiring) {
+			this.acquiring.follow();
+			this.result = this.capture!.run();
+		}
 	}
 
 	private decoding = $state.raw<DecodeSettings | null>(null);
@@ -939,6 +944,12 @@ class AppState {
 	servoHistory = new Map<string, ServoFrame[]>();
 	/** What each multimeter and bench supply shows, by name: read at the instant playback is at. */
 	meterReadings = $state.raw<ReadonlyMap<string, InstrumentReading>>(new Map());
+	/** What each curve tracer last drew, by name: in a run or out of one. */
+	traces = $state.raw<ReadonlyMap<string, ShownCurves>>(new Map());
+	/** What every instrument's glass shows. */
+	readonly readings = $derived<ReadonlyMap<string, InstrumentReading>>(
+		this.traces.size > 0 ? new Map([...this.meterReadings, ...this.traces]) : this.meterReadings
+	);
 	/** When the meters were last read, so a running display holds each figure a moment. */
 	private metersReadAt = 0;
 	/** What the meters' dials have put in the circuit during the run. */
@@ -6686,6 +6697,7 @@ class AppState {
 				if (options.single) acquiring.startSingle(this.stopTime);
 				else acquiring.start();
 			}
+			void this.traceCurves();
 		} catch (cause) {
 			this.fail(
 				cause instanceof Error ? cause.message : String(cause),
@@ -6699,6 +6711,28 @@ class AppState {
 			this.running = false;
 		}
 	}
+
+	/** Trace the curves of every curve tracer on the drawing, as it is now. */
+	async traceCurves(): Promise<void> {
+		const tracers = this.schematic.instances.filter((instance) => instance.kind === TRACER_KIND);
+		const compiled = this.compiled;
+		if (tracers.length === 0) return;
+		const turn = ++this.traceTurn;
+		// A tab gone offline, or older than what is now served, cannot fetch the tracer.
+		const code = await import('./tracer').catch(() => null);
+		const traces = new Map<string, ShownCurves>();
+		for (const instance of tracers) {
+			const traced = code
+				? await code.traceCurves(compiled, instance).catch((cause: unknown) => ({
+						refused: cause instanceof Error ? cause.message : String(cause)
+					}))
+				: { refused: later('Cannot load this view. Reload the page.') };
+			traces.set(instance.name, { mode: 'curves', stamp: turn, traced });
+		}
+		// A trace asked for since is of a newer circuit.
+		if (turn === this.traceTurn) this.traces = traces;
+	}
+	private traceTurn = 0;
 
 	/** Sweep one window and stop, the way a scope catches a single event. */
 	single(): void {
@@ -7045,6 +7079,8 @@ class AppState {
 		this.servoReads = new Map();
 		this.servoHistory = new Map();
 		this.meterReadings = new Map();
+		this.traces = new Map();
+		this.traceTurn += 1;
 		this.metersReadAt = 0;
 		this.dials = [];
 		this.held = null;

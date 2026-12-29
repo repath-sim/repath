@@ -39,7 +39,7 @@
 	import { closedByHand, LIVE_HANDS } from '$lib/schematic/hands';
 	import { RELAY_MODULE_KIND } from '$lib/schematic/relay-module';
 	import { SERVO_KIND } from '$lib/schematic/servo';
-	import { loadEverything } from '$lib/schematic/board-loader';
+	import { loadPlacer } from '$lib/breadboard/placer';
 	import { CONTACTS, entryKey, GRID, OPERABLE, SINGLE_CONTACTS } from '$lib/schematic/model';
 	import { groupLabelBox, groupLabelSize, placeGroups } from '$lib/schematic/groups';
 	import { routeWire } from '$lib/schematic/route';
@@ -456,8 +456,7 @@
 				 * this editor rather than a slightly different one.
 				 */
 				replay: async (text: string) => {
-					await loadEverything();
-					const { boardFromSchematic } = await import('$lib/breadboard/from-schematic');
+					const { boardFromSchematic } = await loadPlacer();
 					return app.replay(
 						parseTrace(text),
 						(from, to, settling, prefer) =>
@@ -662,7 +661,7 @@
 					pixels: app.pixelHistory,
 					buzzers: app.buzzerTracks,
 					servos: app.servoHistory,
-					meters: app.meterReadings,
+					meters: app.readings,
 					ink: theme!.symbol,
 					// Two ways of being at no particular potential, drawn the same way:
 					// an analog node nothing holds, and a digital net nothing drives.

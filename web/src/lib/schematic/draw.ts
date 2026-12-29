@@ -995,7 +995,7 @@ export function drawSchematic(painter: Painter, view: SchematicView, visible: Re
 					size: Math.min((label.size ?? 11) * scale, 15),
 					color: colour,
 					...labelPlacement(label.anchor, instance.rotation, instance.mirrored),
-					minSize: 7
+					minSize: label.least ?? 7
 				}
 			);
 		}
