@@ -321,7 +321,7 @@ impl Simulation {
     }
 
     /// Set aside, of each net, the newest `depth` edges folded into bursts from
-    /// now on, for `takeAside`.
+    /// now on, for `readAside`.
     #[wasm_bindgen(js_name = setEdgesAside)]
     pub fn set_edges_aside(&mut self, depth: usize) {
         if let Some(run) = self.running.as_mut() {
@@ -329,14 +329,24 @@ impl Simulation {
         }
     }
 
-    /// A net's edges set aside since the last call: each as its time, then 1
-    /// for high, 0 for low, 2 for unknown or 3 for high impedance.
-    #[wasm_bindgen(js_name = takeAside)]
-    pub fn take_aside(&mut self, signal: &str) -> Vec<f64> {
-        let (Some(net), Some(run)) = (self.circuit.net_id(signal), self.running.as_mut()) else {
+    /// The stretches of I2C transfers not drawn on a net, oldest first: the
+    /// instant each began, then the one it ended.
+    #[wasm_bindgen(js_name = unseen)]
+    pub fn unseen(&self, signal: &str) -> Vec<f64> {
+        let Some(net) = self.circuit.net_id(signal) else {
             return Vec::new();
         };
-        run.take_aside(net)
+        self.circuit.unseen(net).into_iter().flat_map(|(from, to)| [from, to]).collect()
+    }
+
+    /// A net's edges set aside, oldest first: each as its time, then 1 for
+    /// high, 0 for low, 2 for unknown or 3 for high impedance.
+    #[wasm_bindgen(js_name = readAside)]
+    pub fn read_aside(&self, signal: &str) -> Vec<f64> {
+        let (Some(net), Some(run)) = (self.circuit.net_id(signal), self.running.as_ref()) else {
+            return Vec::new();
+        };
+        run.read_aside(net)
             .into_iter()
             .flat_map(|(time, state)| {
                 let code = match state {

@@ -765,6 +765,7 @@ impl<C: Chip> Machine<C> {
         fresh.watched = self.watched.clone();
         fresh.twi.bus = std::mem::take(&mut self.twi.bus);
         fresh.twi.draw(self.twi.drawn(), cycle);
+        fresh.twi.keep_unseen(&mut self.twi, cycle);
         fresh.inputs = self.inputs;
         fresh.mcusr = self.mcusr | cause;
         // While WDRF is set WDE is too: a watchdog reset leaves the watchdog
@@ -847,6 +848,15 @@ impl<C: Chip> Machine<C> {
     }
 
     /// Show what the TWI does on SDA and SCL, or stop showing it.
+    /// The transfers its TWI did not draw: see [`Twi::unseen`].
+    pub fn unseen(&self) -> (&[(u64, u64)], Option<u64>) {
+        (self.twi.unseen(), self.twi.unseen_since())
+    }
+
+    pub fn take_unseen(&mut self) -> std::vec::Drain<'_, (u64, u64)> {
+        self.twi.take_unseen()
+    }
+
     pub fn draw_i2c(&mut self, on: bool) {
         self.twi.draw(on, self.cycle);
         self.refresh_next_event();

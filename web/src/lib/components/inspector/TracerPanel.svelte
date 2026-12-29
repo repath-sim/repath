@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { t, tr } from '$lib/i18n';
-	import { curvePlot } from '$lib/curve-plot';
+	import { curveLabels, curvePlot, textBox } from '$lib/curve-plot';
 	import type { Instance } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
 	import { TRACER_OHMS } from '$lib/tracer';
@@ -18,6 +18,17 @@
 	const plot = $derived(family && curvePlot(family, PLOT));
 	/** What each curve's step is, in the unit B takes. */
 	const unit = $derived(family?.device === 'npn' || family?.device === 'pnp' ? 'A' : 'V');
+	const amps = $derived(plot ? formatWithUnit(plot.amps, 'A') : '');
+	const volts = $derived(plot ? formatWithUnit(plot.volts, 'V') : '');
+	const labels = $derived(
+		plot && family && family.device !== 'diode'
+			? curveLabels(plot.lines, family.curves.map((curve) => formatWithUnit(curve.step, unit)), [
+					textBox(amps, PLOT.x, PLOT.y - 3),
+					// Right-aligned: it starts a text's width before the corner.
+					textBox(volts, PLOT.x + PLOT.w - textBox(volts, 0, 0).w, PLOT.y + PLOT.h + 11)
+				])
+			: []
+	);
 
 	let last = '';
 	let lastNetlist: unknown = null;
@@ -43,12 +54,12 @@
 		{#if plot && family}
 			{#each plot.lines as points, n (n)}
 				<polyline points={points.map(({ x, y }) => `${x},${y}`).join(' ')} fill="none" stroke="currentColor" stroke-width="1.4" />
-				{#if family.device !== 'diode'}
-					<text x={PLOT.x + PLOT.w + 4} y={points[points.length - 1].y + 3} class="fill-muted font-mono" font-size="9">{formatWithUnit(family.curves[n].step, unit)}</text>
-				{/if}
 			{/each}
-			<text x={PLOT.x} y={PLOT.y - 3} class="fill-muted font-mono" font-size="9">{formatWithUnit(plot.amps, 'A')}</text>
-			<text x={PLOT.x + PLOT.w} y={PLOT.y + PLOT.h + 11} class="fill-muted font-mono" font-size="9" text-anchor="end">{formatWithUnit(plot.volts, 'V')}</text>
+			{#each labels as label, n (n)}
+				<text x={label.x} y={label.y} class="fill-muted font-mono" font-size="9">{label.text}</text>
+			{/each}
+			<text x={PLOT.x} y={PLOT.y - 3} class="fill-muted font-mono" font-size="9">{amps}</text>
+			<text x={PLOT.x + PLOT.w} y={PLOT.y + PLOT.h + 11} class="fill-muted font-mono" font-size="9" text-anchor="end">{volts}</text>
 		{/if}
 	</svg>
 

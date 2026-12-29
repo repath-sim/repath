@@ -92,6 +92,7 @@
 		"Gas sensor (MQ-2)": "Sensor de gas (MQ-2)",
 		"Gate step": "Paso de puerta",
 		"Hex buffer, 3-state (CMOS)": "Seis buffers, tres estados (CMOS)",
+		"I²C that was not drawn is marked x.": "El I²C que no se dibujó está marcado con x.",
 		"Jumper A": "Jumper A",
 		"Jumper B": "Jumper B",
 		"Leg 1 stays low. On the part it swings, so do not use a capacitor with polarity.": "La pata 1 queda en bajo. En el integrado oscila: no use un capacitor con polaridad.",
