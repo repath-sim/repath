@@ -5,7 +5,7 @@
 import type { Acquisition, DebugListener } from '../acquire';
 import { later } from '../i18n';
 import { Bare } from './bare';
-import type { Model } from './chips';
+import { debugged, type Model } from './chips';
 import { app } from '../state.svelte';
 import { ExpressionError, namesIn, parse } from './expression';
 import { layout, type Layout, type Usage, usage } from './memory';
@@ -164,7 +164,7 @@ class Debugger implements DebugListener {
 
 	/** The chip a program being debugged is for. */
 	model(id: string): Model {
-		return this.bare(id)?.model ?? (this.mega(id) ? 'atmega2560' : 'atmega328p');
+		return this.chips.get(id)?.program.model ?? 'atmega328p';
 	}
 
 	/** Goes on until the chip comes to the instruction on `line`. */
@@ -265,10 +265,10 @@ class Debugger implements DebugListener {
 
 	/** The names of a chip as they are before it has run: where things are, not what they hold. */
 	private atStart(chip: Chip): Names {
-		const mega = isMega(chip);
-		const data = new Uint8Array(mega ? 0x2200 : 0x900);
+		const { model } = chip.program;
+		const data = new Uint8Array(debugged(model).end);
 		const snapshot = { time: 0, pc: 0, sp: data.length - 1, sreg: 0, data, stopped: false };
-		return { mega, data, locals: [], globals: chip.values.globals(snapshot, []) };
+		return { model, data, locals: [], globals: chip.values.globals(snapshot, []) };
 	}
 
 	private arm(run: Acquisition, chip: Chip): void {
@@ -373,7 +373,7 @@ class Debugger implements DebugListener {
 
 	private names(chip: Chip, snapshot: Snapshot, frames: Frame[], frame: Frame | undefined, only?: ReadonlySet<string>): Names {
 		return {
-			mega: isMega(chip),
+			model: chip.program.model,
 			data: snapshot.data,
 			locals: frame ? chip.values.locals(snapshot, frames, frame, only) : [],
 			globals: chip.values.globals(snapshot, frames, only)
@@ -493,12 +493,6 @@ class Debugger implements DebugListener {
 		return name && this.run ? this.run.mcuEeprom(name) : null;
 	}
 
-	/** Whether a chip's program is for an ATmega2560. */
-	mega(id: string): boolean {
-		const chip = this.chips.get(id);
-		return !!chip && isMega(chip);
-	}
-
 	/** The line of the program the run is stopped at, for a word on it outside the panel. */
 	get line(): number {
 		void this.turn;
@@ -542,9 +536,6 @@ class Debugger implements DebugListener {
 }
 
 const targetWords = (targets: Target[]) => Uint32Array.from(targets.flatMap((t) => [t.address / 2, t.floor]));
-
-/** An ATmega2560 has its RAM from 0x200, after more registers. */
-const isMega = (chip: Chip) => chip.program.unwinder.ram === 0x200;
 
 const said = (cause: unknown): string => {
 	if (cause instanceof ExpressionError) return cause.said;

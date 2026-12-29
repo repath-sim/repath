@@ -197,6 +197,7 @@ import { drawBoard, type BoardDrawing } from './breadboard/schematic';
 import type { boardFromSchematic, conversionSteps } from './breadboard/from-schematic';
 import { PITCH, type Board } from './breadboard/board';
 import { addAt, freeAt, heldBy, movedBoard, pulled, removedBoard, rerouted, straddling } from './breadboard/clip';
+import { busRequest, MASTER_KINDS, type BusLog } from './schematic/adapter';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
 import { appendSerial } from './serial-log';
 import { bridgedByPaste, joinedByPaste, mergeSubcircuits, reachedDefinitions, renameSubcircuitKinds } from './schematic/paste';
@@ -878,6 +879,9 @@ class AppState {
 	mcuLogs = $state<Record<string, McuLog>>({});
 	/** The microcontrollers in the run that is going, to be asked for their logs. */
 	private mcuNames: string[] = [];
+	/** What each bus master of the run has transferred, by name. */
+	busLogs = $state.raw<Record<string, BusLog>>({});
+	private busNames: string[] = [];
 	/**
 	 * What each LCD module has shown during this run, by name: one frame per
 	 * change, oldest first, so the drawing can show the glass at whatever
@@ -1102,7 +1106,9 @@ class AppState {
 		const instance = this.selectedInstances[0];
 		const keys = new Set<string>();
 		for (const param of definitionFor(instance).params) {
-			if (param.hidden) continue;
+			// All of a bus master's say what to send next, whatever is typed in them.
+			if (MASTER_KINDS.has(instance.kind)) keys.add(param.key);
+			if (param.hidden || keys.has(param.key)) continue;
 			// An instrument's selectors are turned with the circuit running.
 			const chosen = typeof param.default === 'string';
 			if (chosen && !INSTRUMENT_KINDS.has(instance.kind)) continue;
@@ -6538,6 +6544,8 @@ class AppState {
 				this.capture.average(compiled.meters, compiled.supplies);
 				this.dials = dialled([], 0, [...compiled.meters, ...compiled.supplies]);
 				this.mcuNames = devicesOfType(compiled.netlist, 'mcu');
+				this.busNames = devicesOfType(compiled.netlist, 'bus_adapter');
+				this.busLogs = {};
 				this.lcdNames = devicesOfType(compiled.netlist, 'i2c_lcd');
 				this.lcdHistory = new Map();
 				this.matrixNames = devicesOfType(compiled.netlist, 'max7219');
@@ -6592,6 +6600,7 @@ class AppState {
 		capture.tap(this.currentProbes.map(({ key, terms }) => ({ key, terms })));
 		this.result = capture.run();
 		this.readMcus(acquiring);
+		this.readBuses(acquiring);
 		this.readDisplays(acquiring);
 		this.readBuzzers(acquiring);
 		this.readServos(acquiring);
@@ -6630,6 +6639,21 @@ class AppState {
 		const bytes = serialBytes(text, ending);
 		if (bytes.length === 0) return false;
 		return acquiring.sendSerial(usbSerialName(mcu, port), bytes, baud);
+	}
+
+	/** Have a bus master send what its settings say, from the instant the run has reached. */
+	sendBus(part: Instance): boolean {
+		const acquiring = this.acquiring;
+		if (!acquiring || this.analysis !== 'transient') return false;
+		const { request, bad } = busRequest(part.kind, part.params);
+		return !bad && acquiring.sendBus(part.name, request);
+	}
+
+	private readBuses(acquiring: Acquisition): void {
+		for (const name of this.busNames) {
+			const log = acquiring.transfers(name, this.busLogs[name]?.version ?? 0);
+			if (log) this.busLogs = { ...this.busLogs, [name]: log };
+		}
 	}
 
 	/**
@@ -6874,6 +6898,8 @@ class AppState {
 		this.liveNetlist = null;
 		this.mcuLogs = {};
 		this.mcuNames = [];
+		this.busLogs = {};
+		this.busNames = [];
 		this.lcdNames = [];
 		this.lcdHistory = new Map();
 		this.matrixNames = [];

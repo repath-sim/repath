@@ -42,7 +42,7 @@ import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, lampInk, lensColour } fr
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
-import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, onCase } from './cases';
+import { BUZZER, atRest, caseMarks, caseOf, caseOutlines, casePlace, caseThrown, onCase } from './cases';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
 import { CURRENT_DOT, DOT_SPACING } from '../schematic/animate';
@@ -1126,10 +1126,11 @@ function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, i
 	const { at, angle } = casePlace(instance.kind, legs);
 	switch (instance.kind) {
 		case 'switch':
+		case 'tilt':
 		case 'spdt': {
 			const thrown = live.pressed.has(instance.id);
 			if (thrown === atRest(instance).thrown) return false;
-			drawCase(painter, instance, legs, partMark(view, instance.id), { thrown });
+			drawCase(painter, instance, legs, partMark(view, instance.id), caseThrown(instance, thrown));
 			return true;
 		}
 		case 'fuse': {

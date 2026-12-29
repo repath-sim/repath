@@ -35,7 +35,8 @@ function str(instance: Instance, key: string, fallback: string): string {
 
 /** Where the switch rests: where a click put it, and where a run starts. */
 export function restingContact(instance: Instance): Contact {
-	return str(instance, 'start', 'open') === 'closed' ? 1 : 0;
+	// A tilt switch stands upright, and so closed, where nothing says otherwise.
+	return str(instance, 'start', instance.kind === 'tilt' ? 'closed' : 'open') === 'closed' ? 1 : 0;
 }
 
 /** Whether anything is scheduled to happen to this switch during the run. */

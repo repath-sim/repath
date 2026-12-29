@@ -172,7 +172,7 @@ export class Values {
 		else {
 			const at = activation?.at ?? -1;
 			const location = locationAt(debug, die, AT.location, at);
-			if (location === undefined || location?.expression.length === 0) return none('gone');
+			if (location === undefined || location?.expression.length === 0 || (location && isDropped(location.expression))) return none('gone');
 			if (location === null || this.isAhead(location, at, about)) return none('away');
 			place = this.place(location.expression, size, snapshot, activation, die);
 		}
@@ -474,6 +474,12 @@ const isStatic = (die: Die) => {
 	const location = die.attributes.get(AT.location);
 	return location?.kind === 'block' && location.value[0] === 0x03 && location.value.length === 5;
 };
+
+/**
+ * What the linker dropped keeps its entry, placed at address 0: the vector table is
+ * there, and no variable is.
+ */
+const isDropped = (expression: Uint8Array) => expression.length === 5 && expression[0] === 0x03 && expression.every((byte, k) => k === 0 || byte === 0);
 
 const add = (a: number | undefined, b: number) => (a === undefined ? undefined : a + b);
 const minus = (a: number | undefined) => (a === undefined ? undefined : -a);

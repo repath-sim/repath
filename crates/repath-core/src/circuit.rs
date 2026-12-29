@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::adapter::{BusAdapter, Request};
 use crate::avr::{Check, Mcu, Snapshot, Step, Watchpoint};
 use crate::bridge::{AdcBridge, DacBridge, LogicFamily};
 use crate::complex::{C64, ComplexSystem};
@@ -612,6 +613,20 @@ impl Circuit {
     pub fn send_serial(&mut self, name: &str, bytes: &[u8], baud: u32, at: f64) -> Option<f64> {
         self.digital
             .act_on(name, at, |port: &mut crate::avr::UsbSerial, ctx| port.send(ctx, bytes, baud))
+    }
+
+    /// Have a bus adapter, by name, do a transfer at `at` seconds or as soon
+    /// after as it has done the ones asked before. Returns whether there is one
+    /// by that name.
+    pub fn send_bus(&mut self, name: &str, request: Request, at: f64) -> bool {
+        self.digital
+            .act_on(name, at, |adapter: &mut BusAdapter, ctx| adapter.send(ctx, request))
+            .is_some()
+    }
+
+    /// A bus adapter by name: what it has done and is doing.
+    pub fn bus_adapter(&self, name: &str) -> Option<&BusAdapter> {
+        self.digital.device(name)?.as_any().downcast_ref::<BusAdapter>()
     }
 
     /// Say which signals somebody is looking at, by node or net name. A

@@ -137,6 +137,15 @@ impl Timer1 {
         (self.now / divider + 1) * divider
     }
 
+    /// The clock was stopped from where the timer was last synced to `cycle`:
+    /// nothing of that stretch is counted.
+    pub fn stand_until(&mut self, cycle: u64) {
+        self.now = self.edges(cycle).max(self.now);
+        if let Some(divider) = self.divider() {
+            self.next = self.next.max(self.after(divider));
+        }
+    }
+
     pub fn sync(&mut self, cycle: u64) {
         let to = self.edges(cycle).max(self.now);
         let Some(divider) = self.divider() else {
