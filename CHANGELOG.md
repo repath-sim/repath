@@ -25,6 +25,15 @@ the board already. The DIP switch has four positions or eight; set which are
 closed, or click one during a run.
 ([#282](https://github.com/repath-sim/repath/pull/282))
 
+### 29 December 2026 — 4k7 in a file is 4.7 kΩ
+
+**A value written by hand in a file is read as the inspector reads it.**
+`"4k7"`, `"4.7k"` and `"4,7 kΩ"` open as 4.7 kΩ, in the app, the command line
+and the MCP server, and are saved as 4700. `"1,000"` is left as written and
+warned about, since it can mean a thousand or one. Also: Space with a part
+still on the pointer no longer starts a run under the move.
+([#288](https://github.com/repath-sim/repath/pull/288))
+
 ### 28 December 2026 — A damaged file says so
 
 **A file edited by hand could run as another circuit.** A resistance written as

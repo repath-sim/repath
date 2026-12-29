@@ -8,6 +8,7 @@
  */
 
 import { t, tr } from '../i18n';
+import { parseWritten } from '../units';
 import { BARS, DIGITS, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
 import {
 	addChip,
@@ -247,6 +248,31 @@ export interface ParamDef {
 /** What a part has in a field, whether or not it stores it. */
 export function paramValue(instance: Instance, param: ParamDef): number | string {
 	return instance.params[param.key] ?? param.absent ?? param.default;
+}
+
+/** The unit a value is written in. A source's is told by its kind, since the app prints no unit there. */
+export function unitOf(kind: string, param: ParamDef): string {
+	if (param.unit !== '' || (param.key !== 'value' && param.key !== 'offset')) return param.unit;
+	return kind === 'vsource' ? 'V' : kind === 'isource' ? 'A' : '';
+}
+
+/**
+ * A part with its numbers written as text, `4k7` or `4,7 kΩ`, read as the
+ * numbers they say, as a field in the inspector reads them. What says no number
+ * is left as written.
+ */
+export function readWritten(instance: Instance): Instance {
+	if (!BY_KIND.has(instance.kind)) return instance;
+	let params: Instance['params'] | null = null;
+	for (const param of definitionFor(instance).params) {
+		const value: unknown = instance.params[param.key];
+		if (typeof param.default !== 'number' || typeof value !== 'string') continue;
+		// `1,000` is a thousand to one person and one to another.
+		if (/,\d{3}(?!\d)/.test(value)) continue;
+		const read = parseWritten(value, unitOf(instance.kind, param));
+		if (read !== null) (params ??= { ...instance.params })[param.key] = read;
+	}
+	return params ? { ...instance, params } : instance;
 }
 
 /**
