@@ -24,6 +24,12 @@ shown as pressed and not counted, and a click on the 3D board that was over at
 once did nothing. A switch worked before the run had moved, as that page does for
 a reader who asked for no motion, was left the wrong way round. In the app, a
 push-button pressed again in the same instant keeps both presses.
+([#327](https://github.com/repath-sim/repath/pull/327))
+
+### 29 December 2026 — The last change before a reload is kept
+
+A change made just before a reload, or before the tab was closed, could be lost.
+([#326](https://github.com/repath-sim/repath/pull/326))
 
 ### 29 December 2026 — A burnt LED in a tangle no longer stops the run
 
