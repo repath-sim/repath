@@ -54,7 +54,10 @@ mod uart_tests;
 pub use adc::{CONVERSION, REFERENCE as ADC_REFERENCE};
 pub use cpu::{Cpu, ENTRY_CYCLES, LR, PC, SP, Trap};
 #[cfg(feature = "rp2040")]
-pub use device::{FIRST_ANALOG, FREQUENCY, Pico, PinNets};
+pub use device::{FIRST_ANALOG, Pico, PinNets};
 pub use gpio::{GPIOS, Pins};
 pub use machine::{Fault, Machine, Stop};
 pub use memory::{Bus, BusFault, FLASH_BASE, FLASH_SIZE, Memory, SRAM_BASE, SRAM_SIZE};
+
+/// The clock the SDK and MicroPython set.
+pub const FREQUENCY: f64 = 125e6;

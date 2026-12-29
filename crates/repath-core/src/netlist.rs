@@ -1581,9 +1581,8 @@ impl Netlist {
                 );
                 let mut supplied = Vec::new();
                 for n in 0..2 {
-                    let bus = self.i2c_bus_where(name, |sda, scl| {
-                        pico_bus(pins, sda, scl) == Some(n)
-                    });
+                    let bus =
+                        self.i2c_bus_where(name, |sda, scl| pico_bus(pins, sda, scl) == Some(n));
                     if bus.is_empty() {
                         continue;
                     }

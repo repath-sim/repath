@@ -4,13 +4,11 @@
 
 use std::sync::Arc;
 
-use super::{CONVERSION, FLASH_BASE, GPIOS, Machine, Stop};
+use super::{CONVERSION, FLASH_BASE, FREQUENCY, GPIOS, Machine, Stop};
 use crate::avr::{I2cSupply, SerialByte};
 use crate::digital::{DigitalDevice, EvalCtx, Logic, NetId};
 use crate::i2c::Bus;
 
-/// The clock the SDK and MicroPython set.
-pub const FREQUENCY: f64 = 125e6;
 /// How far ahead a copy runs at most, and at least.
 const MAX_CHUNK: u64 = 125_000;
 const MIN_CHUNK: u64 = 256;
