@@ -124,19 +124,10 @@ function checkVolts(part: Netlisting): void {
 		const leg = ['VCC', 'VDD'].find((name) => name !== pin.name && connectivity.netOfPin.has(pinKey(other.id, name)));
 		return leg === undefined ? logicFamily(family).v_high : volts(other, leg);
 	};
-	/** A DC source to ground holds its net too, though the compiler does not count it for levels. */
-	const sourced = (index: number): number | undefined => {
-		for (const { instance: source, pin } of connectivity.nets[index].pins) {
-			if (source.kind !== 'vsource' || pin.name !== 'plus' || (source.params.waveform ?? 'dc') !== 'dc') continue;
-			const minus = connectivity.netOfPin.get(pinKey(source.id, 'minus'));
-			if (minus !== undefined && connectivity.nets[minus].isGround) return Number(source.params.value ?? 5);
-		}
-		return undefined;
-	};
 	for (const port of part.programmed!.block.ports!) {
 		const index = connectivity.netOfPin.get(pinKey(instance.id, port));
 		if (index === undefined) continue;
-		const held = restingVolts(index) ?? sourced(index);
+		const held = restingVolts(index);
 		if (held !== undefined) {
 			if (held > PICO_MOST_VOLTS || held < LEAST_VOLTS) {
 				warnings.push(
