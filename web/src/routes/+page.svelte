@@ -31,8 +31,9 @@
 	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
 	import { board3d, wants3d } from '$lib/breadboard/render.svelte';
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
-	import { loadBoards, loadParts, PartsNotLoaded } from '$lib/schematic/board-loader';
+	import { loadBoards, PartsNotLoaded } from '$lib/schematic/board-loader';
 	import { needChips } from '$lib/parts/chips-in.svelte';
+	import { fetchEveryPart } from '$lib/part-loader.svelte';
 	import { decodeCircuit, shareUrl } from '$lib/share';
 	import { app } from '$lib/state.svelte';
 	import type { Point } from '$lib/schematic/model';
@@ -336,12 +337,8 @@
 		void started.then(loadExamples);
 		// The chips' table too, which the list of parts has only the names of. One
 		// that will not come is said when a chip is picked.
-		// The Pico before them: what is drawn of the list again once they are in draws it too.
-		void started
-			.then(() => loadParts(['ic:RaspberryPiPico'], 'low'))
-			.catch(() => {})
-			.then(() => needChips('low'))
-			.catch(() => {});
+		void started.then(() => needChips('low')).catch(() => {});
+		void started.then(fetchEveryPart).catch(() => {});
 		ensureEngine().catch(
 			async (cause) => {
 				// After the start, which clears notices as it loads.

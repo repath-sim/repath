@@ -4,9 +4,10 @@
  * changes is made for a state, as in `kits.ts`.
  */
 
+import { SHAPES } from '../../modules';
 import type { Rect, Vec2 } from '../../../canvas/geometry';
 import { BOARD_COLOURS } from '../../colours';
-import { GAS, HEADS, PLATES, PLUG, SO8_HEIGHT, TOUCH, TRIMMER_HEIGHT, WATER, platePlaces, plateWires, reedBlades, sensorPlaces, waterTracks, wetOn, type Plated, type SensorHead } from '../../sensors';
+import type { Plated, SensorHead } from '../../sensors';
 import { INKS } from '../inks';
 import { SKIN, turnTo, type Piece, type PieceMaterial, type Quat } from '../pieces';
 import { MM, PCB_TOP } from '../space';
@@ -42,7 +43,7 @@ const ACROSS = turnTo([1, 0, 0]);
 /** A trimmer's blue block, with its rotor and the slot across it. */
 function trimmer(rect: Rect): Standing {
 	const [x, y] = [(rect.x + rect.w / 2) / MM, (rect.y + rect.h / 2) / MM];
-	const top = TRIMMER_HEIGHT;
+	const top = SHAPES.TRIMMER_HEIGHT;
 	const slot = (w: number, h: number) => slabOf(about(x, y, w, h), top, top + 0.24 * MM, '#8d939c', 'plastic');
 	return standing('trimmer', boxOf(rect), 0, top + 0.24 * MM, [
 		slabOf(rect, 0, top, '#2f6fd0', 'plastic', 0.3 * MM),
@@ -56,15 +57,15 @@ function trimmer(rect: Rect): Standing {
 function comparator(rect: Rect): Standing {
 	const { x, y, w, h } = rect;
 	const deep = 1 * MM;
-	return standing('chip', boxOf(rect), 0, SO8_HEIGHT, [
-		slabOf({ x, y: y + deep, w, h: h - 2 * deep }, 0.1 * MM, SO8_HEIGHT, BOARD_COLOURS.chip, 'plastic', 0.2 * MM),
+	return standing('chip', boxOf(rect), 0, SHAPES.SO8_HEIGHT, [
+		slabOf({ x, y: y + deep, w, h: h - 2 * deep }, 0.1 * MM, SHAPES.SO8_HEIGHT, BOARD_COLOURS.chip, 'plastic', 0.2 * MM),
 		...[0, 1, 2, 3].flatMap((i) => [y, y + h - deep - 1].map((from) => slabOf({ x: x + w / 2 + (i - 1.5) * 1.27 * MM - 0.2 * MM, y: from, w: 0.4 * MM, h: deep + 1 }, 0, 0.45 * MM, INKS.tin, 'metal')))
 	]);
 }
 
 /** A 5 mm LED on its side, out over the end of the board, its legs soldered on it. */
 function lyingLed(name: string, x: number, top: number, colour: string, clear: boolean): Standing[] {
-	const { rim, radius: r, length, axis } = HEADS.led;
+	const { rim, radius: r, length, axis } = SHAPES.HEADS.led;
 	const base = top - 0.4;
 	const dome = [0.4, 0.8, 1.2, 1.57].map((a) => [r * Math.cos(a), length - r + r * Math.sin(a)] as const);
 	// The case hangs over the end of the board and its legs come down on it: two things, as only the first reaches under the board's top.
@@ -81,11 +82,11 @@ function lyingLed(name: string, x: number, top: number, colour: string, clear: b
 function heads(head: SensorHead, middle: number, top: number): Standing[] {
 	if (head === 'flame') return lyingLed('receiver', middle, top, '#17181b', false);
 	if (head === 'obstacle') {
-		const half = HEADS.led.apart / 2;
+		const half = SHAPES.HEADS.led.apart / 2;
 		return [...lyingLed('receiver', middle - half, top, '#17181b', false), ...lyingLed('emitter', middle + half, top, '#8b96a3', true)];
 	}
 	if (head === 'sound') {
-		const { radius: r, height, y } = HEADS.can;
+		const { radius: r, height, y } = SHAPES.HEADS.can;
 		const at = [middle, 0, top + y] as const;
 		return [
 			standing('microphone', [(middle - r) * MM, (top + y - r) * MM, (middle + r) * MM, (top + y + r) * MM], 0, height * MM, [
@@ -95,7 +96,7 @@ function heads(head: SensorHead, middle: number, top: number): Standing[] {
 		];
 	}
 	if (head === 'hall') {
-		const { w, h, thick, legs, out } = HEADS.hall;
+		const { w, h, thick, legs, out } = SHAPES.HEADS.hall;
 		const [from, y] = [0.3, top - out - h];
 		const box: Standing['box'] = [(middle - w / 2) * MM, y * MM, (middle + w / 2) * MM, (top + 2.8) * MM];
 		return [
@@ -106,7 +107,7 @@ function heads(head: SensorHead, middle: number, top: number): Standing[] {
 		];
 	}
 	if (head === 'reed') {
-		const { length, radius: r, axis, y } = HEADS.reed;
+		const { length, radius: r, axis, y } = SHAPES.HEADS.reed;
 		const half = length / 2;
 		const z = top + y;
 		const bend = half + 0.2;
@@ -118,7 +119,7 @@ function heads(head: SensorHead, middle: number, top: number): Standing[] {
 		];
 	}
 	if (head === 'line') {
-		const { w, h, body, height, apart, dome, y } = HEADS.eye;
+		const { w, h, body, height, apart, dome, y } = SHAPES.HEADS.eye;
 		const z = top + y;
 		const box = boxOf(about(middle, z, w, h));
 		return [
@@ -133,7 +134,7 @@ function heads(head: SensorHead, middle: number, top: number): Standing[] {
 		];
 	}
 	if (head === 'vibration') {
-		const { length, radius: r, y } = HEADS.shaken;
+		const { length, radius: r, y } = SHAPES.HEADS.shaken;
 		const [half, z] = [length / 2, top + y];
 		return [
 			standing('switch', [(middle - half) * MM, (z - r) * MM, (middle + half) * MM, (z + r) * MM], 0, 2 * r * MM, [
@@ -146,12 +147,12 @@ function heads(head: SensorHead, middle: number, top: number): Standing[] {
 
 /** The plug on each end of the wires, and the plate. */
 function plated(head: Plated, count: number): Standing[] {
-	const { middle, top } = sensorPlaces(head, count);
-	const { outline, bounds, tracks, pins } = platePlaces(head, count);
-	const { thick, bodyColour, track } = PLATES[head];
+	const { middle, top } = SHAPES.sensorPlaces(head, count);
+	const { outline, bounds, tracks, pins } = SHAPES.platePlaces(head, count);
+	const { thick, bodyColour, track } = SHAPES.PLATES[head];
 	const face = TABLE + thick * MM;
 	const plug = (name: string, x: number, y: number, from: number) => {
-		const rect = about(x, y, ...PLUG);
+		const rect = about(x, y, ...SHAPES.PLUG);
 		return standing(name, boxOf(rect), from, from + 3 * MM, [slabOf(rect, from, from + 3 * MM, BOARD_COLOURS.header, 'plastic', 0.25 * MM)]);
 	};
 	return [
@@ -161,13 +162,13 @@ function plated(head: Plated, count: number): Standing[] {
 		]),
 		plug('plug', middle, top + 1.8, 0),
 		plug('plate-plug', (pins[0].x + pins[1].x) / 2 / MM, pins[0].y / MM, face),
-		...plateWires(head, count).map(({ way, colour }, i) => cable(`wire-${i}`, way, 1.6 * MM, face + 1.6 * MM, face + 1 * MM, 0.6 * MM, colour))
+		...SHAPES.plateWires(head, count).map(({ way, colour }, i) => cable(`wire-${i}`, way, 1.6 * MM, face + 1.6 * MM, face + 1 * MM, 0.6 * MM, colour))
 	];
 }
 
 /** What stands on a sensor with so many pins. The blades of a reed switch are `reedPieces`. */
 export function sensorStanding(head: SensorHead, count: number): Standing[] {
-	const { middle, top, trimmer: pot, chip, small } = sensorPlaces(head, count);
+	const { middle, top, trimmer: pot, chip, small } = SHAPES.sensorPlaces(head, count);
 	return [
 		trimmer(pot),
 		comparator(chip),
@@ -178,9 +179,9 @@ export function sensorStanding(head: SensorHead, count: number): Standing[] {
 
 /** The blades in a reed switch: together when it is closed. */
 export function reedPieces(closed: boolean, count: number): Piece[] {
-	const { middle, top } = sensorPlaces('reed', count);
-	const { axis, y } = HEADS.reed;
-	return reedBlades(closed).map(({ from, to }): Piece => {
+	const { middle, top } = SHAPES.sensorPlaces('reed', count);
+	const { axis, y } = SHAPES.HEADS.reed;
+	return SHAPES.reedBlades(closed).map(({ from, to }): Piece => {
 		const [dx, dz] = [to.x - from.x, to.y - from.y];
 		const half = -Math.atan2(dz, dx) / 2;
 		return {
@@ -197,7 +198,7 @@ export function reedPieces(closed: boolean, count: number): Piece[] {
 
 /** The can of an MQ-2, with a fold for each wire of its mesh. */
 export function gasStanding(count: number): Standing[] {
-	const { radius: r, rim, step, mesh, height, y } = GAS;
+	const { radius: r, rim, step, mesh, height, y } = SHAPES.GAS;
 	const middle = count % 2 ? 0 : -1.27;
 	const at = [middle, 0, y] as const;
 	const folds = Array.from({ length: 27 }, (_, i) => {
@@ -216,7 +217,7 @@ export function gasStanding(count: number): Standing[] {
 export function waterStanding(): Standing[] {
 	const chip = about(-5.5, 18, 2.6, 2.9);
 	return [
-		...waterTracks().map((rect, i) => standing(`track-${i}`, boxOf(rect), 0, 0.06 * MM, [slabOf(rect, -SKIN, 0.06 * MM, '#d3d7dc', 'gloss')])),
+		...SHAPES.waterTracks().map((rect, i) => standing(`track-${i}`, boxOf(rect), 0, 0.06 * MM, [slabOf(rect, -SKIN, 0.06 * MM, '#d3d7dc', 'gloss')])),
 		legChip('transistor', boxOf(chip), 2),
 		chipPart('small-0', 0, 17 * MM, INKS.black),
 		chipPart('small-1', 0, 19.6 * MM, INKS.black)
@@ -224,19 +225,19 @@ export function waterStanding(): Standing[] {
 }
 
 export function touchStanding(): Standing[] {
-	return [legChip('chip', boxOf(TOUCH.chip), 3), chipPart('small-0', -6 * MM, 9 * MM, INKS.ceramic), chipPart('small-1', 6 * MM, 9 * MM, INKS.black)];
+	return [legChip('chip', boxOf(SHAPES.TOUCH.chip), 3), chipPart('small-0', -6 * MM, 9 * MM, INKS.ceramic), chipPart('small-1', 6 * MM, 9 * MM, INKS.black)];
 }
 
 /** A ring round a pad that is touched, as a held key has. */
 export function touchMarks(touched: boolean, colour: string): Piece[] {
-	const { y, radius: r } = TOUCH.pad;
+	const { y, radius: r } = SHAPES.TOUCH.pad;
 	return touched ? [lathe([0, 0, y], [[r + 0.3, 0.02], [r + 1.1, 0.02], [r + 1.1, 0.3], [r + 0.3, 0.3], [r + 0.3, 0.02]], colour, 'mark', undefined, 40)] : [];
 }
 
 /** The water on a sensor: a clear film as far as it has come up, or drops. */
 export function wetPieces(sensor: Plated | 'water', amount: number, count = 4): Piece[] {
-	const { rects, drops } = wetOn(sensor, amount, count);
-	const face = sensor === 'water' ? 0 : TABLE + PLATES[sensor].thick * MM;
+	const { rects, drops } = SHAPES.wetOn(sensor, amount, count);
+	const face = sensor === 'water' ? 0 : TABLE + SHAPES.PLATES[sensor].thick * MM;
 	const colour = BOARD_COLOURS.waterLens;
 	const drop = ({ x, y, r }: Vec2 & { r: number }): Piece => ({
 		shape: 'sphere',

@@ -28,6 +28,19 @@ simulated yet. The engine for it is a second one, which only a circuit with a
 Pico downloads.
 ([#000](https://github.com/repath-sim/repath/pull/000))
 
+### 29 December 2026 — A smaller first visit
+
+The kit modules, the sensor boards and the bench instruments now come when you
+want one, or just after the page opens. Until a part is in, its icon in the
+list is a box with a short word.
+([#337](https://github.com/repath-sim/repath/pull/337))
+
+### 29 December 2026 — Large drawings go to a breadboard sooner
+
+"Make a breadboard" takes about half as long for most drawings of 60 parts or
+more, and the page stops for a shorter time while it works.
+([#343](https://github.com/repath-sim/repath/pull/343))
+
 ### 29 December 2026 — A sweep says when a sample did not run
 
 **The band no longer hides what it left out.** A tolerance sweep dropped each
