@@ -112,3 +112,37 @@ fn a_pin_the_pico_does_not_have_is_refused() {
     let error = nl.compile().unwrap_err().to_string();
     assert!(error.contains("a Pico has no pin 'GP30'"), "{error}");
 }
+
+#[test]
+fn the_adc_reads_the_voltage_on_its_pin() {
+    // GP25 an output, GP26 converted again and again: GP25 as bit 11 of it.
+    let body = [
+        str_imm(1, 0, 0),
+        str_imm(3, 2, 0x24),
+        str_imm(5, 4, 0),
+        ldr_imm(6, 4, 0),
+        lsrs(6, 6, 9),
+        b_if(3, -4),
+        ldr_imm(6, 4, 4),
+        lsrs(6, 6, 11),
+        lsls(6, 6, 25),
+        str_imm(6, 2, 0x10),
+        b(-16),
+    ];
+    let cs = 0x4004_C000;
+    let image = image(&[ctrl(25), 5, SIO, 1 << 25, cs, 5], &body, &[]);
+    for (top, high) in [(10_000, false), (1_000, true)] {
+        // 3.3 V through `top` into 2 kOhm: 0.55 V, then 2.2 V.
+        let json = format!(
+            r#"{{"components":[
+                {{"type":"voltage_source","name":"V1","plus":"v","minus":"gnd","waveform":{{"type":"dc","value":3.3}}}},
+                {{"type":"resistor","name":"R1","a":"v","b":"mid","resistance":{top}}},
+                {{"type":"resistor","name":"R2","a":"mid","b":"gnd","resistance":2000}}],
+            "devices":[{{"type":"pico","name":"U1","firmware":{},
+                "pins":{{"GP25":{{"output":"led"}},"GP26":{{"analog":"mid"}}}},"wake":"w"}}]}}"#,
+            serde_json::to_string(&image).unwrap()
+        );
+        let [led] = edges(&serde_json::from_str(&json).unwrap(), 1e-4, ["led"]);
+        assert_eq!(led.last().map(|e| e.1), Some(Logic::from_bool(high)), "{top}: {led:?}");
+    }
+}

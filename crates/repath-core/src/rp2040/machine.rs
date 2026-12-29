@@ -25,6 +25,9 @@ pub enum Stop {
     Changed(u64),
     /// The limit was reached.
     Reached,
+    /// A conversion that started at this cycle holds the voltage of an input of
+    /// the ADC, which the circuit has to say: [`Machine::give_sample`].
+    Sample(u64, usize),
     /// The core stopped for good at this cycle.
     Fault(u64),
 }
@@ -84,6 +87,22 @@ impl Machine {
         self.instructions
     }
 
+    /// Put the inputs of `wired`, a bit for each of the ADC's pins, on the
+    /// circuit, which is at `temperature` kelvin.
+    pub fn connect_adc(&mut self, wired: u32, temperature: f64) {
+        self.chip.adc.connect(wired, temperature);
+    }
+
+    /// The input a conversion is waiting for, and the cycle it started at.
+    pub fn sample_wanted(&self) -> Option<(u64, usize)> {
+        self.chip.adc.wanted()
+    }
+
+    /// The voltage the waiting conversion holds.
+    pub fn give_sample(&mut self, volts: f64) {
+        self.chip.adc.give(volts);
+    }
+
     pub fn pins(&self) -> Pins {
         self.chip.gpio.pins()
     }
@@ -113,8 +132,15 @@ impl Machine {
                     return Stop::Changed(self.chip.cycle);
                 }
             }
+            if let Some((at, input)) = self.chip.adc.wanted() {
+                return Stop::Sample(at, input);
+            }
             if self.chip.cycle >= self.chip.next_event() {
                 self.chip.advance();
+                // A conversion may have finished and the next one begun.
+                if self.chip.adc.wanted().is_some() {
+                    continue;
+                }
             }
             if self.chip.ppb.take_event() {
                 self.event = true;
