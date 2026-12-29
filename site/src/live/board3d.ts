@@ -19,9 +19,10 @@ import { boardScene } from '$lib/breadboard/three/scene';
 import { Stage } from '$lib/breadboard/three/stage';
 import { ensureEngine } from '$lib/engine';
 import { exampleById } from '$lib/examples';
-import { contactControlFrom, isActuatedAt, isClosedAt, keptOperations } from '$lib/schematic/contacts';
+import { isActuatedAt, isClosedAt } from '$lib/schematic/contacts';
 import { prepareFlow, rescale, sampleFlow, sampleIndexAt } from '$lib/schematic/flow';
 import { SINGLE_CONTACTS, type Point } from '$lib/schematic/model';
+import { handOn } from './button';
 
 const EXAMPLE = 'breadboard-uno-button';
 /** Radians of orbit for a pixel of drag, as in the app. */
@@ -64,7 +65,6 @@ export async function openBoard(
 	const rig = new OrbitRig();
 	if (scene.bounds) rig.bounds = scene.bounds;
 
-	let flips: number[] = [];
 	let last: number | null = null;
 	let easing = 0;
 	let awake = true;
@@ -76,6 +76,7 @@ export async function openBoard(
 		rate: () => 1
 	});
 	const { connectivity, names, portFlow } = board.compiled;
+	const hand = handOn(button, acquisition, example.stopTime / 100);
 	const flow = prepareFlow(board.lowered.schematic, connectivity, names, acquisition.capture.run(), undefined, portFlow);
 
 	function sample() {
@@ -87,9 +88,9 @@ export async function openBoard(
 		const sampled = sampleFlow(flow, run, index, since);
 		const closed = new Set<string>();
 		const pressed = new Set<string>();
-		if (isActuatedAt(button, time, flips)) pressed.add(button.id);
+		if (isActuatedAt(button, time, hand.flips)) pressed.add(button.id);
 		for (const part of schematic.instances) {
-			if (SINGLE_CONTACTS.has(part.kind) && isClosedAt(part, time, part === button ? flips : [])) closed.add(part.id);
+			if (SINGLE_CONTACTS.has(part.kind) && isClosedAt(part, time, part === button ? hand.flips : [])) closed.add(part.id);
 		}
 		last = time;
 		const live: LiveBoard = {
@@ -113,15 +114,6 @@ export async function openBoard(
 		if (key === shown) return;
 		shown = key;
 		stage.setLive(look);
-	}
-
-	function flip(down: boolean) {
-		if ((flips.length % 2 === 1) === down) return;
-		flips = keptOperations(button, [...flips, acquisition.time], acquisition.capture.earliest);
-		acquisition.setWaveform(`${button.name}__actuator`, {
-			type: 'pwl',
-			points: contactControlFrom(button, flips, acquisition.time)
-		});
 	}
 
 	/** Nearer than a preset, and from the side: the button, the LED and the Uno, with the empty end out of sight. */
@@ -169,7 +161,7 @@ export async function openBoard(
 		held = true;
 		cancelAnimationFrame(easing);
 		canvas.setPointerCapture(event.pointerId);
-		if (onButton(at(event))) flip(true);
+		if (onButton(at(event))) hand.move(true);
 		else drag = { x: event.clientX, y: event.clientY, id: event.pointerId };
 	});
 	canvas.addEventListener('pointermove', (event) => {
@@ -179,7 +171,7 @@ export async function openBoard(
 		show();
 	});
 	const letGo = () => {
-		if (!drag) flip(false);
+		if (!drag) hand.move(false);
 		drag = null;
 	};
 	canvas.addEventListener('pointerup', letGo);
@@ -201,8 +193,8 @@ export async function openBoard(
 	acquisition.start();
 
 	return {
-		press: () => flip(true),
-		release: () => flip(false),
+		press: () => hand.move(true),
+		release: () => hand.move(false),
 		look(preset) {
 			held = true;
 			moveTo(rig.presetPose(preset));

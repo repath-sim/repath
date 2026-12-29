@@ -185,6 +185,17 @@ function pole(com: string, enable: string, select: readonly string[], ends: read
 	return [passWhen('low', enable, ground, com, `${com}.on`, each), ...selector(`${com}.on`, select, ends, ground, each)];
 }
 
+/** The channels of a ULN2003 or ULN2803: a darlington, its input resistor and its flyback diode. */
+const darlingtons = (channels: number): AnalogBlock[] =>
+	Array.from({ length: channels }, (_, i) => i + 1).flatMap((n): AnalogBlock[] => [
+		{ kind: 'resistor', a: `${n}B`, b: `${n}base`, ohms: 2.7e3 },
+		{ kind: 'resistor', a: `${n}base`, b: 'GND', ohms: 7.2e3 },
+		{ kind: 'npn', collector: `${n}C`, base: `${n}base`, emitter: `${n}mid` },
+		{ kind: 'resistor', a: `${n}mid`, b: 'GND', ohms: 3e3 },
+		{ kind: 'npn', collector: `${n}C`, base: `${n}mid`, emitter: 'GND' },
+		{ kind: 'diode', anode: `${n}C`, cathode: 'COM' }
+	]);
+
 /*
  * The one-shots, timed by a resistor and a capacitor outside the package.
  *
@@ -676,13 +687,39 @@ export const ANALOG_CHIPS: readonly ChipTable[] = [
 			'COM', '7C', '6C', '5C', '4C', '3C', '2C', '1C'
 		],
 		blocks: [],
-		analog: [1, 2, 3, 4, 5, 6, 7].flatMap((n): AnalogBlock[] => [
-			{ kind: 'resistor', a: `${n}B`, b: `${n}base`, ohms: 2.7e3 },
-			{ kind: 'resistor', a: `${n}base`, b: 'GND', ohms: 7.2e3 },
-			{ kind: 'npn', collector: `${n}C`, base: `${n}base`, emitter: `${n}mid` },
-			{ kind: 'resistor', a: `${n}mid`, b: 'GND', ohms: 3e3 },
-			{ kind: 'npn', collector: `${n}C`, base: `${n}mid`, emitter: 'GND' },
-			{ kind: 'diode', anode: `${n}C`, cathode: 'COM' }
-		])
+		analog: darlingtons(7)
+	},
+	{
+		id: 'ULN2803',
+		layout: [
+			'1B', '2B', '3B', '4B', '5B', '6B', '7B', '8B', 'GND',
+			'COM', '8C', '7C', '6C', '5C', '4C', '3C', '2C', '1C'
+		],
+		blocks: [],
+		analog: darlingtons(8)
+	},
+	{
+		id: 'PC817',
+		layout: ['A', 'K', 'E', 'C'],
+		blocks: [],
+		analog: [
+			{ kind: 'coupler', anode: 'A', cathode: 'K', collector: 'C', base: 'base', emitter: 'E', ratio: 1, vf: 1.2, rated: 50e-3 },
+			// Its isolation resistance, which also holds a side left floating.
+			{ kind: 'resistor', a: 'K', b: 'E', ohms: 5e10 }
+		],
+		caveat: 'The current transfer ratio is 100 % at all currents. Real parts give 50 % to 600 %.'
+	},
+	{
+		id: '4N35',
+		// Pin 3 is not connected inside, and pin 6 is mostly left open.
+		layout: ['A', 'K', 'NC', 'E', 'C', 'B'],
+		optional: ['B'],
+		blocks: [],
+		analog: [
+			// 1.2 V at 10 mA on its sheet.
+			{ kind: 'coupler', anode: 'A', cathode: 'K', collector: 'C', base: 'B', emitter: 'E', ratio: 1, vf: 1.25, rated: 60e-3 },
+			{ kind: 'resistor', a: 'K', b: 'E', ohms: 5e10 }
+		],
+		caveat: 'The current transfer ratio is 100 %, the least a 4N35 gives, at all currents.'
 	}
 ];
