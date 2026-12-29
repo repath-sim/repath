@@ -8,11 +8,17 @@
  * into the build by `vite.config.ts`.
  */
 
+import { t } from './i18n';
+
+/** A file the server no longer has: its name was a newer version's to change, and only a reload learns the new one. */
+export class NewVersion extends Error {}
+
 /** Fetch each file into the browser's cache. */
 async function fetchAll(files: readonly (string | URL)[], priority: RequestPriority): Promise<void> {
 	await Promise.all(
 		files.map(async (file) => {
 			const answer = await fetch(new URL(file, import.meta.url), { priority });
+			if (answer.status === 404) throw new NewVersion(t('repath has a new version. Reload the page.'));
 			if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
 			await answer.arrayBuffer();
 		})

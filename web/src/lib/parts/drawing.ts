@@ -1,5 +1,6 @@
 import { BLOCK_PREFIX, CHIP_PREFIX, chipOf, SUBCIRCUIT_PREFIX, toComeWord } from '$lib/schematic/model';
 import { loadParts } from '$lib/schematic/board-loader';
+import { NewVersion } from '$lib/fetch-first';
 import { partsIn } from '$lib/part-loader.svelte';
 import { blockPorts } from '$lib/schematic/blocks';
 import { listed, t } from '$lib/i18n';
@@ -112,9 +113,13 @@ export function pickPart(app: App, kind: string, part?: string): void {
 		},
 		(cause) => {
 			const reason = cause instanceof Error ? cause.message : String(cause);
-			app.notice = kind.startsWith(CHIP_PREFIX)
-				? t('Could not load the chips. Pick the part again. {reason}', { reason })
-				: t('Could not load the part. Pick it again. {reason}', { reason });
+			// Picking it again gets the same answer: only the reload is asked for.
+			app.notice =
+				cause instanceof NewVersion
+					? reason
+					: kind.startsWith(CHIP_PREFIX)
+						? t('Could not load the chips. Pick the part again. {reason}', { reason })
+						: t('Could not load the part. Pick it again. {reason}', { reason });
 		}
 	);
 }
