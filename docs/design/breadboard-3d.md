@@ -262,7 +262,7 @@ a connection that asks to save data, or when a board is opened before that. Its
 files are fetched, and only then imported, because a browser that could not
 fetch a module repeats the failure at each later `import()` of it. If they do
 not come, the canvas says so, and the next board opened asks again. The 3D
-view and each family of its models are fetched in the same way (`fetched.ts`):
+view and each family of its models are fetched in the same way (`fetch-first.ts`):
 after a failure, choosing 3D again asks for them again.
 
 ## What becomes of the flat view

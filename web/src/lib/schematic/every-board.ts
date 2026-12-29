@@ -1,18 +1,13 @@
 /**
  * Imported by what needs every chip, board and part's code there is from the
- * start: the parts to place, the examples, the command line. An embed does not:
- * see `board-loader.ts`.
+ * start: the examples, the command line. The editor fetches the chips as they
+ * are wanted, and an embed the rest too: see `board-loader.ts`.
  */
 
 import { CHIPS } from './chips';
-import { ARDUINO_MEGA } from './board-mega';
-import { ARDUINO_NANO } from './board-nano';
 import { registerChip } from './model';
-import './families/adapters';
-import './families/kit';
-import './families/sensors';
+import './editor-parts';
 
-/** The ones that are not in `BOARDS`. */
-export const MORE_BOARDS = [ARDUINO_NANO, ARDUINO_MEGA] as const;
+export { MORE_BOARDS } from './editor-parts';
 
-for (const chip of [...CHIPS, ...MORE_BOARDS]) registerChip(chip);
+for (const chip of CHIPS) registerChip(chip);

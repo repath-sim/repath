@@ -26,20 +26,20 @@ export const QuestionShape = {
 		.min(1)
 		.max(SIGNAL_LIMIT)
 		.optional()
-		.describe('V(net), V(R1.a), V(a,b) for a difference, I(R1.b) into a pin, I(R1) into the first, so below 0 in a source that gives. The probes or named nets unless said'),
+		.describe('V(net), V(R1.a), V(a,b), I(R1.b) into a pin, I(R1) into the first (below 0 in a source that gives). Probes or named nets unless said'),
 	at: z
 		.array(Value)
 		.max(TIMES_LIMIT)
 		.optional()
-		.describe('Read all signals at these times, frequencies or source values, e.g. ["1 ms", "2 ms"]'),
-	stop: Value.optional().describe('How long to simulate. Example: "10 ms". The file\'s own unless said'),
+		.describe('Times, frequencies or source values to read at, e.g. ["1 ms"]'),
+	stop: Value.optional().describe('How long to simulate. Example: "10 ms"'),
 	from: Value.optional().describe('Measure from this time on, past the settling'),
 	max_step: Value.optional().describe('Longest time step. For a detail that is missed'),
 	actions: z
 		.array(ActionShape)
 		.max(ACTION_LIMIT)
 		.optional()
-		.describe('Buttons, switches and knobs worked in a transient run; the file is unchanged'),
+		.describe('Worked during a transient run; the file is unchanged'),
 	decode: z
 		.array(z.string().max(300))
 		.max(4)
@@ -47,10 +47,10 @@ export const QuestionShape = {
 		.describe(
 			'Buses to decode: "i2c", "spi", "uart", or with lines and format: "spi sck=U1.D13 mosi=U1.D11 mode=0"'
 		),
-	ac_start: Value.optional().describe('Example: "10 Hz"'),
-	ac_stop: Value.optional().describe('Example: "1 MHz"'),
+	ac_start: Value.optional(),
+	ac_stop: Value.optional(),
 	noise_input: z.string().max(100).optional(),
-	dc_source: z.string().max(100).optional().describe('Source to sweep, if there is more than one'),
+	dc_source: z.string().max(100).optional().describe('If there is more than one'),
 	dc_start: Value.optional().describe('First value of it. Example: "0 V"'),
 	dc_stop: Value.optional(),
 	dc_step: Value.optional(),

@@ -25,6 +25,8 @@ fn sleeping() -> Machine {
     for pin in 0..2 {
         write(&mut machine, GPIO0_CTRL + 8 * pin, 4);
     }
+    // The pins go to what the channels put out, low.
+    let _ = machine.run(machine.cycle(), 0b11);
     machine
 }
 

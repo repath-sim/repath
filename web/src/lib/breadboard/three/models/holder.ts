@@ -7,7 +7,8 @@
  */
 
 import type { Rect, Vec2 } from '../../../canvas/geometry';
-import { isUnused, type BoardShape } from '../../../schematic/chips';
+// From `chip-kinds`, so the 3D board does not bring the chips' table with it.
+import { isUnused, type BoardShape } from '../../../schematic/chip-kinds';
 import { boardHole, chipOf, type Instance, type Point } from '../../../schematic/model';
 import { PITCH } from '../../board';
 import { BOARD_COLOURS, HOLE_SIZE, lensInk } from '../../colours';

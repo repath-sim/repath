@@ -9,7 +9,7 @@
  * have them all from the start: `every-model.ts`.
  */
 
-import { importFetched } from '../../fetched';
+import { fetchFirst } from '../../fetch-first';
 import type { Instance } from '../../schematic/model';
 import { caseOf } from '../cases';
 import { caseKind } from '../footprints';
@@ -28,9 +28,17 @@ interface Families {
 
 export type Family = keyof Families;
 
+const beside = (files: readonly string[]) => files.map((file) => new URL(file, import.meta.url));
+
 const SOURCES: { readonly [F in Family]: (priority: RequestPriority) => Promise<Families[F]> } = {
-	cases: (priority) => importFetched(import.meta.env.PROD ? __CASES_FILES__ : [], import.meta.url, () => import('./models/cases'), priority),
-	modules: (priority) => importFetched(import.meta.env.PROD ? __MODULES_FILES__ : [], import.meta.url, () => import('./models/modules'), priority)
+	cases: fetchFirst(
+		() => (import.meta.env.PROD ? beside(__CASES_FILES__) : []),
+		() => import('./models/cases')
+	),
+	modules: fetchFirst(
+		() => (import.meta.env.PROD ? beside(__MODULES_FILES__) : []),
+		() => import('./models/modules')
+	)
 };
 
 export const FAMILIES = Object.keys(SOURCES) as Family[];

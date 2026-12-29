@@ -26,22 +26,23 @@ function commit(): string {
 	}
 }
 
-/** What is fetched before it is imported, by the name its files have in the script that asks for it. */
-const FETCHED = {
+/** What the page fetches as plain files before it imports it, by the name the asking code has for its list. */
+const FETCHED_FIRST = {
 	__FLAT_BOARD_FILES__: '/components/Breadboard.svelte',
+	__CHIP_FILES__: '/schematic/chips.ts',
 	__BOARD_3D_FILES__: '/components/Breadboard3D.svelte',
 	__CASES_FILES__: '/three/models/cases.ts',
 	__MODULES_FILES__: '/three/models/modules.ts'
 };
 
 /**
- * Tells a script which files only a part of the page needs, so that it can
- * fetch them before it imports them: see `fetched.ts`. Written once the files
- * have their names.
+ * Tells the page which files each of those needs that it does not have yet, so
+ * that it can fetch them before it imports them: see `fetch-first.ts`. Written
+ * once the files have their names.
  */
-function fetchedFiles(): Plugin {
+function fetchedFirstFiles(): Plugin {
 	return {
-		name: 'fetched-files',
+		name: 'fetched-first-files',
 		apply: 'build',
 		generateBundle: {
 			order: 'post',
@@ -55,10 +56,10 @@ function fetchedFiles(): Plugin {
 					return seen;
 				};
 				const chunks = Object.values(bundle).filter((item) => item.type === 'chunk');
-				for (const [name, module] of Object.entries(FETCHED)) {
-					const wanted = chunks.find((chunk) => chunk.facadeModuleId?.endsWith(module));
+				for (const [name, module] of Object.entries(FETCHED_FIRST)) {
+					const wanted = chunks.find((chunk) => chunk.moduleIds.some((id) => id.endsWith(module)));
 					const asking = chunks.filter((chunk) => chunk.code.includes(name));
-					if (!wanted || asking.length === 0) this.error(`${module} has no chunk of its own, or nothing asks for its files`);
+					if (!wanted || asking.length === 0) this.error(`${module} has no chunk, or nothing asks for its files`);
 					for (const chunk of asking) {
 						const had = reached(chunk.fileName);
 						const files = [...reached(wanted.fileName)].filter((file) => !had.has(file));
@@ -86,7 +87,7 @@ export default defineConfig({
 		}
 	},
 	plugins: [
-		fetchedFiles(),
+		fetchedFirstFiles(),
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {

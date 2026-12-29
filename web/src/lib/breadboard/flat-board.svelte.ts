@@ -1,11 +1,10 @@
 /**
  * The flat board, which is not in the first download: it is fetched when a
- * board is opened, or before that once the page has nothing to do. What did not
- * come is asked for again: see `fetched.ts`.
+ * board is opened, or before that once the page has nothing to do.
  */
 
 import type { Component } from 'svelte';
-import { importFetched } from '../fetched';
+import { fetchFirst } from '$lib/fetch-first';
 
 export type FlatBoardView = Component<Record<string, never>, { fitToContent(): void; viewCentre(): { x: number; y: number } | undefined }>;
 
@@ -17,27 +16,19 @@ export class FlatBoard {
 	view = $state.raw<FlatBoardView | null>(null);
 	/** It was asked for, to be shown, and did not come. */
 	failed = $state(false);
-	private loading: Promise<void> | null = null;
+	private readonly ask: (priority: RequestPriority) => Promise<{ default: unknown }>;
 
-	constructor(
-		private readonly files: () => readonly string[],
-		private readonly load: () => Promise<{ default: unknown }>
-	) {}
+	constructor(files: () => readonly (string | URL)[], load: () => Promise<{ default: unknown }>) {
+		this.ask = fetchFirst(files, load);
+	}
 
-	private fetch(priority: RequestPriority): Promise<void> {
-		this.loading ??= importFetched(this.files(), import.meta.url, this.load, priority)
-			.then((module) => {
-				this.view = module.default as FlatBoardView;
-			})
-			.finally(() => (this.loading = null));
-		return this.loading;
+	private async fetch(priority: RequestPriority): Promise<void> {
+		this.view = (await this.ask(priority)).default as FlatBoardView;
 	}
 
 	/** A board is to be shown now. What failed before is asked for again. */
 	async open(): Promise<void> {
 		this.failed = false;
-		// What is on its way may be from before the connection was lost.
-		await this.loading?.catch(() => {});
 		if (this.view) return;
 		try {
 			await this.fetch('auto');
@@ -77,6 +68,6 @@ export class FlatBoard {
 }
 
 export const flatBoard = new FlatBoard(
-	() => (import.meta.env.PROD ? __FLAT_BOARD_FILES__ : []),
+	() => (import.meta.env.PROD ? __FLAT_BOARD_FILES__.map((file) => new URL(file, import.meta.url)) : []),
 	() => import('../components/Breadboard.svelte')
 );
