@@ -23,7 +23,7 @@ A sketch from a kit's tutorial for the keypad, the stepper motor or the
 four-digit display now compiles: `#include <Keypad.h>`, `<Stepper.h>` and
 `<TM1637Display.h>` work. They are repath's own libraries with the same names,
 and they cover what those tutorials use.
-([#0](https://github.com/repath-sim/repath/pull/0))
+([#353](https://github.com/repath-sim/repath/pull/353))
 
 ### 29 December 2026 — The infrared remote
 
