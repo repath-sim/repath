@@ -1,7 +1,7 @@
 /**
- * The chips, the boards and the code of the parts that are not in every page:
- * loaded for the circuit that has one, and the chips also for a hand that picks
- * one. The editor has the boards and most of the parts' code from the start
+ * The chips, the boards and the parts that are only listed in the first load:
+ * fetched for the circuit that has one, for a hand that picks one, and, in the
+ * editor, once the page is idle. The editor has the boards from the start
  * (`editor-parts.ts`), the command line everything (`every-board.ts`).
  */
 
@@ -16,48 +16,85 @@ const chipTable = fetchFirst(
 	() => import('./chips')
 );
 
+declare const __SENSOR_FILES__: readonly string[] | undefined;
+declare const __KIT_FILES__: readonly string[] | undefined;
 declare const __BREAKOUT_FILES__: readonly string[] | undefined;
+declare const __ADAPTER_FILES__: readonly string[] | undefined;
+declare const __ANALYZER_FILES__: readonly string[] | undefined;
+declare const __BENCH_FILES__: readonly string[] | undefined;
 
-const breakouts = fetchFirst(
-	() => (typeof __BREAKOUT_FILES__ === 'undefined' ? [] : __BREAKOUT_FILES__.map((file) => new URL(file, import.meta.url))),
-	() => import('./families/breakouts')
-);
+/** A family of parts, which is one download: see `families/`. */
+const family = <T>(files: () => readonly string[], load: () => Promise<T>) =>
+	fetchFirst(() => files().map((file) => new URL(file, import.meta.url)), load);
+
+const sensors = family(() => (typeof __SENSOR_FILES__ === 'undefined' ? [] : __SENSOR_FILES__), () => import('./families/sensors'));
+const kit = family(() => (typeof __KIT_FILES__ === 'undefined' ? [] : __KIT_FILES__), () => import('./families/kit'));
+const breakouts = family(() => (typeof __BREAKOUT_FILES__ === 'undefined' ? [] : __BREAKOUT_FILES__), () => import('./families/breakouts'));
+const adapters = family(() => (typeof __ADAPTER_FILES__ === 'undefined' ? [] : __ADAPTER_FILES__), () => import('./families/adapters'));
+const analyzers = family(() => (typeof __ANALYZER_FILES__ === 'undefined' ? [] : __ANALYZER_FILES__), () => import('./families/analyzers'));
+const bench = family(() => (typeof __BENCH_FILES__ === 'undefined' ? [] : __BENCH_FILES__), () => import('./families/bench'));
 
 const BOARDS = {
 	ArduinoNano: async () => (await import('./board-nano')).ARDUINO_NANO,
 	ArduinoMega: async () => (await import('./board-mega')).ARDUINO_MEGA
 };
 
-/** The module each kind's own code is in: see `part-code.ts`. */
-export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
-	ds18b20: () => import('./families/sensors'),
-	gassensor: () => import('./families/sensors'),
-	watersensor: () => import('./families/sensors'),
-	touchsensor: () => import('./families/sensors'),
-	soilsensor: () => import('./families/sensors'),
-	rainsensor: () => import('./families/sensors'),
-	flamesensor: () => import('./families/sensors'),
-	soundsensor: () => import('./families/sensors'),
-	hallsensor: () => import('./families/sensors'),
-	reedsensor: () => import('./families/sensors'),
-	linesensor: () => import('./families/sensors'),
-	obstaclesensor: () => import('./families/sensors'),
-	vibrationsensor: () => import('./families/sensors'),
+/** The family each listed part is in: see `part-code.ts`. */
+export const CODE: Readonly<Record<string, (priority?: RequestPriority) => Promise<unknown>>> = {
+	ds18b20: sensors,
+	gassensor: sensors,
+	watersensor: sensors,
+	touchsensor: sensors,
+	soilsensor: sensors,
+	rainsensor: sensors,
+	flamesensor: sensors,
+	soundsensor: sensors,
+	hallsensor: sensors,
+	reedsensor: sensors,
+	linesensor: sensors,
+	obstaclesensor: sensors,
+	vibrationsensor: sensors,
+	relaymodule: kit,
+	ledmatrix: kit,
+	temperature: kit,
+	keypad: kit,
+	joystick: kit,
+	encoder: kit,
+	motion: kit,
+	servo: kit,
+	motor: kit,
+	tm1637: kit,
 	ssd1306: breakouts,
 	ws2812: breakouts,
 	dht22: breakouts,
 	ultrasonic: breakouts,
-	relaymodule: () => import('./families/kit'),
-	ledmatrix: () => import('./families/kit'),
-	tm1637: () => import('./families/kit'),
-	i2c_master: () => import('./families/adapters'),
-	spi_master: () => import('./families/adapters'),
-	counter: () => import('./families/analyzers'),
-	wattmeter: () => import('./families/analyzers')
+	lcd1602: breakouts,
+	lcd2004: breakouts,
+	lcd1602_parallel: breakouts,
+	lcd2004_parallel: breakouts,
+	max7219: breakouts,
+	i2c_master: adapters,
+	spi_master: adapters,
+	counter: analyzers,
+	wattmeter: analyzers,
+	multimeter: bench,
+	generator: bench,
+	psu: bench
 };
 
-/** Load the code of parts that a drawing has and the page does not, yet. */
-export const loadParts = (kinds: readonly string[]): Promise<unknown> => Promise.all(kinds.map((kind) => CODE[kind]()));
+let told = (): void => {};
+
+/** Called each time parts have come, for what drew them as not in yet. */
+export function whenPartsCome(listener: () => void): void {
+	told = listener;
+}
+
+/** Load the parts that are wanted and the page does not have yet. */
+export async function loadParts(kinds: readonly string[], priority?: RequestPriority): Promise<void> {
+	if (kinds.length === 0) return;
+	await Promise.all(kinds.map((kind) => CODE[kind](priority)));
+	told();
+}
 
 /** The table of chips, which is one download for all of them. */
 export async function loadChips(priority?: RequestPriority): Promise<void> {
@@ -77,11 +114,12 @@ export async function loadBoards(circuit: string): Promise<void> {
 }
 
 async function loadNamed(circuit: string): Promise<void> {
-	const named = (kind: string) => circuit.includes(`"${kind}"`);
+	// A value and not a key: the document has a `temperature` of its own.
+	const named = (kind: string) => new RegExp(`"${kind}"(?!\\s*:)`).test(circuit);
 	if (circuit.includes(`"${CHIP_PREFIX}`)) await loadChips();
 	for (const [id, load] of Object.entries(BOARDS)) {
 		const kind = CHIP_PREFIX + id;
 		if (named(kind) && !isKnownKind(kind)) registerChip(await load());
 	}
-	await Promise.all(Object.entries(CODE).filter(([kind]) => named(kind)).map(([, load]) => load()));
+	await loadParts(Object.keys(CODE).filter(named));
 }

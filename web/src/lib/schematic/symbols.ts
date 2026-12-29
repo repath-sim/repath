@@ -18,6 +18,7 @@ import {
 	blockNameLines,
 	clippedName,
 	definitionOf,
+	toComeWord,
 	gateInputCount,
 	gatePins,
 	gateReach,
@@ -27,102 +28,23 @@ import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, SEGMENTS, SEGMENT_SHAPES, digitSe
 import { boardHole, CHIP_BODY_HALF_WIDTH, CHIP_PREFIX, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Instance, type Rotation, ZENERS } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chip-kinds';
 import { chipIcon } from './chip-icon';
-import type { Rect } from '$lib/canvas';
-import { COUNTER_KIND, COUNTER_LEGS, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_LEGS, WATTMETER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_LEGS, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels } from './instruments';
+import { SUPPLY_KIND, supplyChannels } from './instruments';
 import {
-	LCD_KIND,
-	LCD2004_KIND,
-	LCD_PARALLEL_KIND,
-	LCD2004_PARALLEL_KIND,
-	LCD_PARALLEL_LEGS,
-	LCDS,
-	lcdParallelLegX,
-	type LcdModel,
-	LCD_LEGS,
-	dotAt,
-	lcdLegY
-} from './lcd';
-import {
-	I2C_MASTER_KIND,
-	I2C_MASTER_LEGS,
-	MASTER_BODY,
-	MASTER_LEG_X,
-	MASTER_USB,
-	masterLegY,
-	SPI_MASTER_KIND,
-	SPI_MASTER_LEGS
-} from './adapter';
-import {
-	DOT_RADIUS,
-	MATRIX_BOARD,
-	MATRIX_FACE,
-	MATRIX_KIND,
-	MATRIX_LEG_X,
-	MATRIX_LEGS,
-	MATRIX_OUT_X,
-	MATRIX_SIZE,
-	matrixDot,
-	matrixLegY
-} from './max7219';
-import {
-	ENCODER_DETENTS,
 	ENCODER_KIND,
-	HAND_KINDS,
-	HAND_SHAPES,
-	handLegX,
 	JOYSTICK_KIND,
-	KEY_SIDE,
-	KEYPAD_KEYS,
-	KEYPAD_KIND,
-	keyMiddle,
-	MOTION_LENS,
-	STICK,
-	stickAt,
-	TURN_KNOB
+	stickAt
 } from './hands';
 import {
-	SERVO_BODY,
-	SERVO_BOSS,
-	SERVO_KIND,
-	SERVO_LEG_X,
-	SERVO_LEGS,
-	SERVO_SCALE,
-	SERVO_SHAFT,
-	SERVO_START_ANGLE,
-	hornPath,
-	servoDirection,
-	servoLegY
+	SERVO_KIND
 } from './servo';
-import {
-	TRANSDUCER_RADIUS,
-	TRANSDUCERS,
-	ULTRASONIC_BOARD,
-	ULTRASONIC_KIND,
-	ULTRASONIC_LEG_Y,
-	ULTRASONIC_LEGS,
-	ultrasonicLegX
-} from './ultrasonic';
-import { OLED_BOARD, OLED_DOTS, OLED_GLASS, OLED_KIND, OLED_LEG_Y, OLED_LEGS, oledLegX } from './oled';
 import { RELAY_MODULE_KIND } from './relay-module';
-import { comparatorSensor, type ComparatorSensor } from './comparator-sensors';
-import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
-import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
-import { TM1637_BOARD, TM1637_FACE, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, tm1637LegX } from './tm1637';
 import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
-import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
-	PIXEL_BOARD,
-	PIXEL_LEGS,
-	PIXEL_LEG_X,
-	PIXEL_OUT_X,
 	PIXELS_KIND,
 	type PixelParams,
 	pixelCount,
-	pixelLegY,
-	pixelShape,
-	symbolPixels
+	pixelShape
 } from './ws2812';
-import { MOTOR_RADIUS } from './motor';
 
 export type Shape =
 	| { kind: 'path'; d: string; fill?: boolean }
@@ -177,83 +99,18 @@ export interface SymbolGeometry {
 /** The units an icon is framed in: half a pixel each in the palette's 46x34. */
 const ICON_FRAME = { w: 92, h: 68 };
 
-const path = (d: string, fill = false): Shape => ({ kind: 'path', d, fill });
+export const path = (d: string, fill = false): Shape => ({ kind: 'path', d, fill });
 const sign = (x: number, y: number, plus: boolean, r = 3.5): Shape => ({ kind: 'sign', x, y, r, plus });
 const bar = ([x1, y1, x2, y2]: readonly [number, number, number, number]): Shape => ({ kind: 'bar', x1, y1, x2, y2 });
-const rectShape = (r: { x: number; y: number; w: number; h: number }): Shape => ({ kind: 'rect', ...r });
+export const rectShape = (r: { x: number; y: number; w: number; h: number }): Shape => ({ kind: 'rect', ...r });
 
 /**
  * Names in a column down a part's left edge. Turned a quarter they stand side by
  * side, a pitch apart and wider than that, so every other one keeps a place
  * `deeper` in from the edge.
  */
-const staggered = (labels: SymbolLabel[], deeper: number): SymbolLabel[] =>
+export const staggered = (labels: SymbolLabel[], deeper: number): SymbolLabel[] =>
 	labels.map((label, i) => ({ ...label, onSide: { x: label.x + (i % 2) * deeper, y: label.y } }));
-
-/**
- * A character LCD as it sits on a bench: the board with its four mounting
- * holes, the bezel and the glass, and its header, on the left for a backpack's
- * and along the bottom for the module's own. Each character position is
- * outlined so that, unpowered, it still reads as a character display; what
- * lights them is painted on the live layer.
- */
-const lcdSymbol = (lcd: LcdModel): SymbolGeometry => {
-	const { board, bezel, glass, legs, columns, lines } = lcd;
-	const inset = 6;
-	// The icon has two or four rows of characters, too few to close up into a white bar.
-	const rows = lines === 2 ? [-5, 5] : [-9, -3, 3, 9];
-	const height = lines === 2 ? 6 : 4;
-	return {
-		shapes: [
-			rectShape(board),
-			rectShape(bezel),
-			rectShape(glass),
-			...[board.x + inset, board.x + board.w - inset].flatMap((cx) =>
-				[board.y + inset, board.y + board.h - inset].map((cy) => ({ kind: 'circle' as const, cx, cy, r: 2.5 }))
-			),
-			...Array.from({ length: columns * lines }, (_, cell) => {
-				const corner = dotAt(lcd, cell, 0, 0);
-				const far = dotAt(lcd, cell, 7, 4);
-				return { kind: 'rect' as const, x: corner.x, y: corner.y, w: far.x + lcd.size.x - corner.x, h: far.y + lcd.size.y - corner.y };
-			}),
-			...(lcd.parallel
-				? LCD_PARALLEL_LEGS.map((_, i) => path(`M${lcdParallelLegX(i)} ${legs} V${board.y + board.h}`))
-				: LCD_LEGS.map((_, i) => path(`M${legs} ${lcdLegY(i)} H${board.x}`)))
-		],
-		labels: lcd.parallel
-			? LCD_PARALLEL_LEGS.map((leg, i) => ({ x: lcdParallelLegX(i), y: board.y + board.h - 9, text: leg, size: 5, anchor: 'middle' as const, fine: true }))
-			: staggered(
-					LCD_LEGS.map((leg, i) => ({ x: board.x + 4, y: lcdLegY(i) + 0.5, text: leg, size: 6.5, anchor: 'start' as const, fine: true })),
-					7
-				),
-		icon: {
-			shapes: [
-				{ kind: 'rect', x: -34, y: -22, w: 74, h: 44 },
-				{ kind: 'rect', x: -26, y: -14, w: 58, h: 28 },
-				...rows.flatMap((y) => [-20, -12, -4, 4, 12, 20].map((x) => ({ kind: 'rect' as const, x, y: y - height / 2, w: 4, h: height, fill: true }))),
-				path(lcd.parallel ? 'M-24 22 V30 M-10 22 V30 M4 22 V30 M18 22 V30 M32 22 V30' : 'M-42 -15 H-34 M-42 -5 H-34 M-42 5 H-34 M-42 15 H-34')
-			],
-			labels: []
-		}
-	};
-};
-
-/** A master of a bus: a box with a USB socket at one end, and its lines named where they leave the other. */
-const masterSymbol = (name: string, legs: readonly string[]) => {
-	const edge = MASTER_BODY.x + MASTER_BODY.w;
-	return {
-		shapes: [rectShape(MASTER_BODY), rectShape(MASTER_USB), ...legs.map((_, i) => path(`M${edge} ${masterLegY(legs, i)} H${MASTER_LEG_X}`))],
-		// A smaller box for the palette: the names of the lines are too small to read there.
-		icon: {
-			shapes: [rectShape({ x: -34, y: -26, w: 56, h: 52 }), rectShape({ x: -40, y: -9, w: 6, h: 18 }), ...legs.map((_, i) => path(`M22 ${(i - (legs.length - 1) / 2) * 12} H34`))],
-			labels: [{ x: -6, y: 0.5, text: name, size: 22, anchor: 'middle' as const }]
-		},
-		labels: [
-			...legs.map((leg, i) => ({ x: edge - 3, y: masterLegY(legs, i) + 0.5, text: leg, size: 6, anchor: 'end' as const, fine: true })),
-			{ x: MASTER_BODY.x + 14, y: 0.5, text: name, size: 9, anchor: 'middle' as const }
-		]
-	};
-};
 
 /** The gates drawn from their input count rather than from a fixed shape. */
 const GATES = new Set(['and', 'nand', 'or', 'nor', 'xor', 'xnor']);
@@ -392,7 +249,7 @@ const EMPTY: SymbolGeometry = { shapes: [], labels: [] };
 const LIGHT_IN: readonly Shape[] = [path('M-13 -22 L-4 -13 M-8 -13 H-4 V-17'), path('M0 -22 L9 -13 M5 -13 H9 V-17')];
 
 /** A thermometer in the box, and the name of its output: the leads alone would be anybody's. */
-const thermometer = (out: string, ...more: SymbolGeometry['shapes'][number][]): SymbolGeometry => ({
+export const thermometer = (out: string, ...more: SymbolGeometry['shapes'][number][]): SymbolGeometry => ({
 	shapes: [
 		{ kind: 'rect', x: -20, y: -20, w: 40, h: 40 },
 		path('M0 -30 V-20 M20 0 H30 M0 20 V30'),
@@ -602,73 +459,6 @@ const STATIC: Record<string, SymbolGeometry> = {
 		}))
 	},
 
-	[LCD_KIND]: lcdSymbol(LCDS[LCD_KIND]),
-	[LCD2004_KIND]: lcdSymbol(LCDS[LCD2004_KIND]),
-	[LCD_PARALLEL_KIND]: lcdSymbol(LCDS[LCD_PARALLEL_KIND]),
-	[LCD2004_PARALLEL_KIND]: lcdSymbol(LCDS[LCD2004_PARALLEL_KIND]),
-
-	[I2C_MASTER_KIND]: masterSymbol('I²C', I2C_MASTER_LEGS),
-	[SPI_MASTER_KIND]: masterSymbol('SPI', SPI_MASTER_LEGS),
-
-	// The display module from the front: the board, the face of its digits and
-	// the header under it. The digits are painted on the live layer.
-	[TM1637_KIND]: {
-		shapes: [
-			rectShape(TM1637_BOARD),
-			rectShape(TM1637_FACE),
-			...TM1637_LEGS.map((_, i) => path(`M${tm1637LegX(i)} ${TM1637_LEG_Y} V${TM1637_BOARD.y + TM1637_BOARD.h}`))
-		],
-		labels: TM1637_LEGS.map((leg, i) => ({ x: tm1637LegX(i), y: TM1637_BOARD.y + TM1637_BOARD.h - 8, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
-	},
-
-	// The matrix module from the front: the board, the black face of the
-	// 1088AS with its sixty-four LEDs, the input header on the left and DOUT
-	// on the right. What lights the dots is painted on the live layer.
-	[MATRIX_KIND]: {
-		shapes: [
-			rectShape(MATRIX_BOARD),
-			rectShape(MATRIX_FACE),
-			...Array.from({ length: MATRIX_SIZE * MATRIX_SIZE }, (_, i) => {
-				const { x, y } = matrixDot(Math.floor(i / MATRIX_SIZE), i % MATRIX_SIZE);
-				return { kind: 'circle' as const, cx: x, cy: y, r: DOT_RADIUS };
-			}),
-			...MATRIX_LEGS.map((_, i) => path(`M${MATRIX_LEG_X} ${matrixLegY(i)} H${MATRIX_BOARD.x}`)),
-			path(`M${MATRIX_BOARD.x + MATRIX_BOARD.w} 0 H${MATRIX_OUT_X}`)
-		],
-		labels: [
-			...staggered(
-				MATRIX_LEGS.map((leg, i) => ({
-					x: MATRIX_BOARD.x + 2,
-					y: matrixLegY(i) + 0.5,
-					text: leg,
-					size: 5,
-					anchor: 'start' as const,
-					fine: true
-				})),
-				5.5
-			),
-			{
-				x: MATRIX_BOARD.x + MATRIX_BOARD.w - 2,
-				y: 0.5,
-				text: 'DOUT',
-				size: 5,
-				anchor: 'end' as const,
-				fine: true
-			}
-		],
-		// Sixty-four rings close up into a grey square there; five dots a side do not.
-		icon: {
-			shapes: [
-				{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
-				...[-20, -10, 0, 10, 20].flatMap((y) =>
-					[-20, -10, 0, 10, 20].map((cx) => ({ kind: 'circle' as const, cx, cy: y, r: 2.8, fill: true }))
-				),
-				path('M-40 -20 H-30 M-40 -10 H-30 M-40 0 H-30 M-40 10 H-30 M-40 20 H-30 M30 0 H40')
-			],
-			labels: []
-		}
-	},
-
 	// The quartz between its two electrodes, drawn the same in every standard.
 	crystal: {
 		shapes: [
@@ -687,12 +477,6 @@ const STATIC: Record<string, SymbolGeometry> = {
 			path('M-7 -7 L7 7 M-7 7 L7 -7')
 		],
 		labels: []
-	},
-
-	// A circle with an M in it, as every standard draws a motor.
-	motor: {
-		shapes: [path('M-30 0 H-18 M18 0 H30'), { kind: 'circle', cx: 0, cy: 0, r: MOTOR_RADIUS }],
-		labels: [{ x: 0, y: 0.5, text: 'M', size: 14, anchor: 'middle' }]
 	},
 
 	// The usual buzzer: a dome on a flat base, its legs out of the bottom, and
@@ -736,23 +520,6 @@ const STATIC: Record<string, SymbolGeometry> = {
 					{ kind: 'rect' as const, x: -12, y: y - 3, w: 24, h: 6, fill: true },
 					path(`M-28 ${y} H-20 M20 ${y} H28`)
 				])
-			],
-			labels: []
-		}
-	},
-
-	// Its LEDs where row and column meet, unlit: the live layer lights them.
-	[LEDMATRIX_KIND]: {
-		shapes: [
-			{ kind: 'rect', x: -80, y: -80, w: 160, h: 160 },
-			...Array.from({ length: 8 }, (_, i) => path(`M-90 ${-70 + 20 * i} H-80 M${-70 + 20 * i} -90 V-80`)),
-			...MATRIX_LEDS.map(({ row, column }) => ({ kind: 'circle' as const, cx: -90 + 20 * Number(column.slice(1)), cy: -90 + 20 * Number(row.slice(1)), r: 6 }))
-		],
-		labels: [],
-		icon: {
-			shapes: [
-				{ kind: 'rect', x: -32, y: -32, w: 64, h: 64 },
-				...[-20, 0, 20].flatMap((y) => [-20, 0, 20].map((x) => ({ kind: 'circle' as const, cx: x, cy: y, r: 6 })))
 			],
 			labels: []
 		}
@@ -858,10 +625,6 @@ const STATIC: Record<string, SymbolGeometry> = {
 			labels: [{ x: 0, y: -4, text: 'REG', size: 19 }]
 		}
 	},
-
-	temperature: thermometer('OUT'),
-	// Pulses, for one that sends bits.
-	ds18b20: thermometer('DQ', path('M0 -9 H3 V-14 H7 V-9 H10 V-14 H14 V-9 H17')),
 
 	opamp: {
 		shapes: [
@@ -1361,6 +1124,21 @@ export function boardSymbol(board: BoardShape, onTable = false): SymbolGeometry 
 	return { shapes, labels };
 }
 
+/** A symbol that comes with its part's code. */
+type PartSymbol = (params: Record<string, unknown>, standard: SymbolStandard) => SymbolGeometry;
+
+const PART_SYMBOLS = new Map<string, PartSymbol>();
+
+export function registerSymbol(kind: string, symbol: PartSymbol): void {
+	PART_SYMBOLS.set(kind, symbol);
+}
+
+/** What a listed part's icon is until its code is in: a box with a short word, as a sensor board's is. */
+const wordIcon = (word: string): { shapes: Shape[]; labels: SymbolLabel[] } => ({
+	shapes: [{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 }, path('M-40 -20 H-30 M-40 20 H-30 M30 -20 H40')],
+	labels: [{ x: 0, y: 5, text: word, anchor: 'middle', size: 14 }]
+});
+
 export function symbolGeometry(
 	kind: string,
 	params: Record<string, unknown> = {}
@@ -1370,8 +1148,14 @@ export function symbolGeometry(
 	if (cached) return cached;
 
 	const standard = currentStandard;
+	const word = toComeWord(kind);
+	// Not kept: the part's own symbol takes its place once its code is in.
+	if (word !== undefined) return { shapes: [], labels: [], icon: wordIcon(word) };
+
+	const own = PART_SYMBOLS.get(kind);
 	let geometry: SymbolGeometry;
-	if (kind === 'diode') geometry = diode(String(params.model ?? 'silicon'));
+	if (own) geometry = own(params, standard);
+	else if (kind === 'diode') geometry = diode(String(params.model ?? 'silicon'));
 	else if (kind === 'vsource') geometry = voltageSource(String(params.waveform ?? 'dc'), standard);
 	else if (kind === 'isource') geometry = currentSource(standard);
 	else if (kind === 'cccs' || kind === 'ccvs') geometry = dependentSource(kind === 'cccs', standard);
@@ -1381,10 +1165,6 @@ export function symbolGeometry(
 	else if (kind === 'tilt') geometry = tiltSymbol(String(params.start ?? 'closed'));
 	else if (kind === 'pushbutton') geometry = switchSymbol('momentary', String(params.start ?? 'open'));
 	else if (kind === 'relay') geometry = relaySymbol(String(params.start ?? 'open'));
-	else if (kind === RELAY_MODULE_KIND) geometry = relayModuleSymbol(String(params.start ?? 'open'));
-	else if (comparatorSensor(kind)) geometry = comparatorSensorSymbol(comparatorSensor(kind)!);
-	else if (kind === WATER_KIND) geometry = sensorBoxSymbol({ word: 'WATER', output: 'S', ao: false, comparator: false, lights: [0] });
-	else if (kind === TOUCH_KIND) geometry = sensorBoxSymbol({ word: 'TOUCH', output: 'IO', ao: false, comparator: false, lights: [0] });
 	else if (kind === DIP_KIND) geometry = dipSymbol(params);
 	else if (kind === 'spdt') geometry = changeoverSymbol(String(params.start ?? 'open'));
 	else if (kind === 'toggle') geometry = toggleSymbol(String(params.state ?? 'low'));
@@ -1392,17 +1172,6 @@ export function symbolGeometry(
 	else if (kind === 'label') geometry = labelSymbol(!!params.across);
 	else if (kind === 'potentiometer') geometry = potentiometer(wiperStep(params), standard);
 	else if (kind === RGB_KIND) geometry = rgbSymbol(params.polarity === 'anode');
-	else if (kind === ULTRASONIC_KIND) geometry = ultrasonicSymbol();
-	else if (kind === DHT_KIND) geometry = dhtSymbol();
-	else if (HAND_KINDS.has(kind)) geometry = handSymbol(kind, params);
-	else if (kind === OLED_KIND) geometry = oledSymbol();
-	else if (kind === GENERATOR_KIND) geometry = generatorSymbol();
-	else if (kind === METER_KIND) geometry = meterSymbol();
-	else if (kind === COUNTER_KIND) geometry = readoutSymbol(COUNTER_SCREEN, COUNTER_LEGS, ['IN', 'GND'], -40);
-	else if (kind === WATTMETER_KIND) geometry = readoutSymbol(WATTMETER_SCREEN, WATTMETER_LEGS, ['V+', 'V−', 'A+', 'A−'], -50);
-	else if (kind === SUPPLY_KIND) geometry = supplySymbol(supplyChannels(params));
-	else if (kind === PIXELS_KIND) geometry = pixelsSymbol(params as PixelParams);
-	else if (kind === SERVO_KIND) geometry = servoSymbol(params.horn !== 'live');
 	else if (GATES.has(kind)) {
 		geometry = gate(kind, gateInputCount(params as Record<string, number | string>), standard);
 	}
@@ -1447,34 +1216,6 @@ function rgbSymbol(anodeCommon: boolean): SymbolGeometry {
 	};
 }
 
-/** An HC-SR04 seen from the front: the board, the two transducers and the header under them. */
-function ultrasonicSymbol(): SymbolGeometry {
-	const base = ULTRASONIC_BOARD.y + ULTRASONIC_BOARD.h;
-	return {
-		shapes: [
-			rectShape(ULTRASONIC_BOARD),
-			...TRANSDUCERS.flatMap(({ x, y }): Shape[] => [
-				{ kind: 'circle', cx: x, cy: y, r: TRANSDUCER_RADIUS },
-				{ kind: 'circle', cx: x, cy: y, r: TRANSDUCER_RADIUS - 5 }
-			]),
-			...ULTRASONIC_LEGS.map((_, i) => path(`M${ultrasonicLegX(i)} ${ULTRASONIC_LEG_Y} V${base}`))
-		],
-		labels: [
-			...TRANSDUCERS.map(({ x, y, name }) => ({ x, y: y + 0.5, text: name, size: 8, anchor: 'middle' as const, fine: true })),
-			...ULTRASONIC_LEGS.map((leg, i) => ({
-				x: ultrasonicLegX(i),
-				y: base - 6,
-				text: leg,
-				size: 6.5,
-				anchor: 'middle' as const,
-				fine: true,
-				// Turned, a name runs along its leg: far enough in to clear the board's edge.
-				onSide: { x: ultrasonicLegX(i), y: base - 9 }
-			}))
-		]
-	};
-}
-
 /** A DIP switch from above: a slot for each position, its knob at the right when closed, between its two legs. */
 function dipSymbol(params: Record<string, unknown>): SymbolGeometry {
 	const count = dipCount({ params: params as Instance['params'] });
@@ -1490,289 +1231,6 @@ function dipSymbol(params: Record<string, unknown>): SymbolGeometry {
 		labels.push({ x: -15, y: y + 2.5, text: key, anchor: 'middle', size: 7, fine: true });
 	}
 	return { shapes, labels };
-}
-
-/** A module that a hand works, from the front, with its header at the bottom. What moves is left off while a run draws it. */
-function handSymbol(kind: string, params: Record<string, unknown>): SymbolGeometry {
-	const { body, legs, legY } = HAND_SHAPES[kind];
-	const base = body.y + body.h;
-	const ring = (cx: number, cy: number, r: number): Shape => ({ kind: 'circle', cx, cy, r });
-	const shapes: Shape[] = [rectShape(body), ...legs.map((_, i) => path(`M${handLegX(kind, i)} ${legY} V${base}`))];
-	const labels: SymbolLabel[] = legs.map((leg, i) => ({
-		x: handLegX(kind, i),
-		y: base - 6,
-		text: leg,
-		size: 6.5,
-		anchor: 'middle',
-		fine: true,
-		onSide: { x: handLegX(kind, i), y: base - 9 }
-	}));
-	if (kind === KEYPAD_KIND) {
-		for (const key of KEYPAD_KEYS) {
-			const { x, y } = keyMiddle(key);
-			shapes.push(rectShape({ x: x - KEY_SIDE / 2, y: y - KEY_SIDE / 2, w: KEY_SIDE, h: KEY_SIDE }));
-			labels.push({ x, y: y + 0.5, text: key, size: 13, anchor: 'middle', fine: true });
-		}
-	} else if (kind === JOYSTICK_KIND) {
-		shapes.push(ring(STICK.x, STICK.y, STICK.well));
-		const { x, y } = stickAt({ params: params as Instance['params'] });
-		if (params.horn !== 'live') shapes.push(ring(x, y, STICK.cap), ring(x, y, STICK.cap - 6));
-	} else if (kind === ENCODER_KIND) {
-		const { x, y, r } = TURN_KNOB;
-		shapes.push(ring(x, y, r));
-		if (params.horn !== 'live') shapes.push(path(`M${x} ${y - r * 0.45} V${y - r * 0.9}`));
-		const ticks = Array.from({ length: ENCODER_DETENTS }, (_, i) => {
-			const [sin, cos] = [Math.sin((i * 2 * Math.PI) / ENCODER_DETENTS), Math.cos((i * 2 * Math.PI) / ENCODER_DETENTS)];
-			return `M${(x + 35 * sin).toFixed(1)} ${(y - 35 * cos).toFixed(1)} L${(x + 38 * sin).toFixed(1)} ${(y - 38 * cos).toFixed(1)}`;
-		});
-		shapes.push(path(ticks.join(' ')));
-	} else {
-		const { x, y, r } = MOTION_LENS;
-		// The facets of a Fresnel lens.
-		const spokes = Array.from({ length: 6 }, (_, i) => {
-			const [c, s] = [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)];
-			return `M${(x + 14 * c).toFixed(1)} ${(y + 14 * s).toFixed(1)} L${(x + r * c).toFixed(1)} ${(y + r * s).toFixed(1)}`;
-		});
-		shapes.push(ring(x, y, r), ring(x, y, 14), path(spokes.join(' ')));
-	}
-	return { shapes, labels };
-}
-
-/** A DHT22 from the front: the board, the case with its slots, and the header under it. */
-function dhtSymbol(): SymbolGeometry {
-	const base = DHT_BOARD.y + DHT_BOARD.h;
-	return {
-		shapes: [
-			rectShape(DHT_BOARD),
-			rectShape(DHT_CASE),
-			...dhtSlots(DHT_CASE).map(rectShape),
-			...DHT_LEGS.map((_, i) => path(`M${dhtLegX(i)} ${DHT_LEG_Y} V${base}`))
-		],
-		labels: DHT_LEGS.map((leg, i) => ({
-			x: dhtLegX(i),
-			y: base - 7,
-			text: leg,
-			size: 6,
-			anchor: 'middle' as const,
-			fine: true,
-			// Turned, DATA only just fits between the case and the board's edge.
-			onSide: { x: dhtLegX(i), y: base - 8 }
-		}))
-	};
-}
-
-/** An OLED module from the front: the board, the glass and where the dots are in it, and the header over it. */
-function oledSymbol(): SymbolGeometry {
-	return {
-		shapes: [
-			rectShape(OLED_BOARD),
-			rectShape(OLED_GLASS),
-			rectShape(OLED_DOTS),
-			...OLED_LEGS.map((_, i) => path(`M${oledLegX(i)} ${OLED_LEG_Y} V${OLED_BOARD.y}`))
-		],
-		labels: OLED_LEGS.map((leg, i) => ({ x: oledLegX(i), y: OLED_BOARD.y + 9, text: leg, size: 6.5, anchor: 'middle' as const, fine: true }))
-	};
-}
-
-/**
- * A signal generator as a bench one is: a box with its glass, a knob, and its
- * two leads where a source has them. What the glass says is painted over it.
- */
-function generatorSymbol(): SymbolGeometry {
-	return {
-		shapes: [
-			rectShape({ x: -40, y: -30, w: 80, h: 60 }),
-			rectShape(GENERATOR_SCREEN),
-			{ kind: 'circle', cx: 33, cy: 8, r: 5 },
-			path('M0 -40 V-30 M0 30 V40 M33 8 V4')
-		],
-		// Halfway between the case and the glass; turned on its side, where the case
-		// has no room beside the glass, at the end of it.
-		labels: [
-			{ x: 14, y: -23.75, text: 'OUT', size: 6.5, anchor: 'middle' as const, fine: true, onSide: { x: 33, y: -21 } },
-			{ x: 14, y: 23.75, text: 'GND', size: 6.5, anchor: 'middle' as const, fine: true, onSide: { x: 33, y: 22 } }
-		]
-	};
-}
-
-/** A bench supply from the front: the wide glass, two knobs a channel, and a + above and a − below each. */
-function supplySymbol(channels: number): SymbolGeometry {
-	const xs = [-20, 20].slice(0, channels);
-	return {
-		shapes: [
-			rectShape({ x: -40, y: -30, w: 80, h: 60 }),
-			rectShape(SUPPLY_SCREEN),
-			...xs.flatMap((x) => [-7, 7].map((off): Shape => ({ kind: 'circle', cx: x + off, cy: 13, r: 5 }))),
-			path(xs.map((x) => `M${x} -40 V-30 M${x} 30 V40 M${x - 7} 13 V9 M${x + 7} 13 V9`).join(' '))
-		],
-		labels: xs.flatMap((x) => [
-			{ x: x + 8, y: -25, text: '+', size: 9, anchor: 'middle' as const, fine: true },
-			{ x: x + 8, y: 24.5, text: '−', size: 9, anchor: 'middle' as const, fine: true }
-		])
-	};
-}
-
-/** A handheld multimeter from the front: the glass, the dial and the three jacks. */
-/** A counter or a wattmeter: a case with its glass, over a row of terminals named. */
-function readoutSymbol(screen: Rect, legs: readonly string[], names: readonly string[], top: number): SymbolGeometry {
-	const jack = -top - 16;
-	const x = (i: number) => (i - (legs.length - 1) / 2) * (legs.length > 2 ? 20 : 40);
-	return {
-		shapes: [
-			rectShape({ x: -40, y: top + 2, w: 80, h: -2 * top - 12 }),
-			rectShape(screen),
-			...legs.flatMap((_, i): Shape[] => [{ kind: 'circle', cx: x(i), cy: jack, r: 3.5 }, path(`M${x(i)} ${jack + 3.5} V${-top}`)])
-		],
-		labels: names.map((text, i) => ({ x: x(i), y: jack - 11, text, size: 6.5, anchor: 'middle' as const, fine: true }))
-	};
-}
-
-function meterSymbol(): SymbolGeometry {
-	return {
-		shapes: [
-			rectShape({ x: -40, y: -58, w: 80, h: 98 }),
-			rectShape(METER_SCREEN),
-			{ kind: 'circle', cx: 0, cy: 5, r: 14 },
-			path('M0 5 L-9 -4'),
-			...METER_LEGS.flatMap((_, i): Shape[] => [
-				{ kind: 'circle', cx: (i - 1) * 20, cy: 34, r: 3.5 },
-				path(`M${(i - 1) * 20} 37.5 V50`)
-			])
-		],
-		// Between the dial and the jacks; on a meter turned on its side, where
-		// there is no room there, between one jack and the next.
-		labels: METER_LEGS.map((leg, i) => ({
-			x: (i - 1) * 20,
-			y: 25,
-			text: leg,
-			size: 6.5,
-			anchor: 'middle' as const,
-			fine: true,
-			onSide: { x: (i - 1) * 20 + 8, y: 32 }
-		}))
-	};
-}
-
-/** Addressable LEDs from the front. What lights them is painted on the live layer. */
-function pixelsSymbol(params: PixelParams): SymbolGeometry {
-	const { spots, radius } = symbolPixels(params);
-	const right = PIXEL_BOARD.x + PIXEL_BOARD.w;
-	const label = (text: string, x: number, y: number, anchor: 'start' | 'end') => ({ x, y: y + 0.5, text, size: 5, anchor, fine: true });
-	return {
-		shapes: [
-			rectShape(PIXEL_BOARD),
-			...spots.map(({ x, y }) => ({ kind: 'circle' as const, cx: x, cy: y, r: radius })),
-			...PIXEL_LEGS.map((_, i) => path(`M${PIXEL_LEG_X} ${pixelLegY(i)} H${PIXEL_BOARD.x}`)),
-			path(`M${right} 0 H${PIXEL_OUT_X}`)
-		],
-		labels: [
-			...staggered(
-				PIXEL_LEGS.map((leg, i) => label(leg, PIXEL_BOARD.x + 2, pixelLegY(i), 'start')),
-				5.5
-			),
-			label('DOUT', right - 2, 0, 'end')
-		],
-		icon: {
-			shapes: [
-				{ kind: 'rect', x: -34, y: -14, w: 68, h: 28 },
-				...[-21, 0, 21].map((cx) => ({ kind: 'circle' as const, cx, cy: 0, r: 6 })),
-				path('M-44 -8 H-34 M-44 0 H-34 M-44 8 H-34 M34 0 H44')
-			],
-			labels: []
-		}
-	};
-}
-
-/**
- * A servo seen from above: the case, the boss round the output shaft, the
- * marks at every 45° of its travel, and the three wires coming out of the
- * end. The horn is drawn at rest, at 90°, with `horn` — and left off while a
- * run is drawing it where the run has it, on the live layer.
- */
-function servoSymbol(horn: boolean): SymbolGeometry {
-	const marks = [0, 45, 90, 135, 180].map((angle) => {
-		const u = servoDirection(angle);
-		const from = { x: SERVO_SHAFT.x + u.x * SERVO_SCALE.inner, y: SERVO_SHAFT.y + u.y * SERVO_SCALE.inner };
-		const to = { x: SERVO_SHAFT.x + u.x * SERVO_SCALE.outer, y: SERVO_SHAFT.y + u.y * SERVO_SCALE.outer };
-		return path(`M${from.x.toFixed(2)} ${from.y.toFixed(2)} L${to.x.toFixed(2)} ${to.y.toFixed(2)}`);
-	});
-	return {
-		shapes: [
-			rectShape(SERVO_BODY),
-			{ kind: 'circle', cx: SERVO_SHAFT.x, cy: SERVO_SHAFT.y, r: SERVO_BOSS },
-			...marks,
-			...SERVO_LEGS.map((_, i) => path(`M${SERVO_LEG_X} ${servoLegY(i)} H${SERVO_BODY.x}`)),
-			...(horn ? [path(hornPath(SERVO_START_ANGLE), true)] : [])
-		],
-		labels: staggered(
-			SERVO_LEGS.map((leg, i) => ({
-				x: SERVO_BODY.x + 4,
-				y: servoLegY(i) + 0.5,
-				text: leg,
-				size: 6.5,
-				anchor: 'start' as const,
-				fine: true
-			})),
-			7
-		)
-	};
-}
-
-/**
- * The coil on the left, the changeover on the right, and the dashed line that
- * says the one works the other. `closed` is the coil pulled in, blade on NO:
- * the drawing passes that in during a run, the same way it moves a switch.
- * The contacts are named, since nothing else on the symbol says which of the
- * three is which.
- */
-/** The relay module: its board, the coil its driver works, and the changeover at its terminal. */
-function relayModuleSymbol(start: string): SymbolGeometry {
-	return {
-		shapes: [
-			{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
-			path('M-40 -20 H-30 M-40 0 H-30 M-40 20 H-30 M30 -20 H40 M30 0 H40 M30 20 H40'),
-			{ kind: 'rect', x: -13, y: -10, w: 8, h: 20 },
-			path('M-2 0 H1 M4 0 H7'),
-			path(`M30 -20 H6 V-10 M30 20 H6 V10 M30 0 H14 L7 ${start === 'closed' ? -8 : 8}`),
-			{ kind: 'circle', cx: 6, cy: -9, r: 1.5 },
-			{ kind: 'circle', cx: 6, cy: 9, r: 1.5 }
-		],
-		labels: [
-			...(['VCC', 'IN', 'GND'] as const).map((text, i) => ({ x: -27, y: -20 + 20 * i + 2.5, text, anchor: 'start' as const, size: 7, fine: true })),
-			// Each clear of its lead, and COM of the arm on either side.
-			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 28.5, y: [-23, -3.5, 25][i], text, anchor: 'end' as const, size: 7, fine: true }))
-		]
-	};
-}
-
-/** What a sensor's board senses, as short as its box takes. */
-const SENSOR_WORDS: Record<ComparatorSensor['head'], string> = { gas: 'GAS', soil: 'SOIL', rain: 'RAIN', flame: 'FLAME', sound: 'SOUND', hall: 'HALL', reed: 'REED', line: 'LINE', obstacle: 'OBST', vibration: 'VIB' };
-
-function comparatorSensorSymbol({ head, legs, output }: ComparatorSensor): SymbolGeometry {
-	return sensorBoxSymbol({ word: SENSOR_WORDS[head], output, ao: legs.includes('AO'), comparator: true, lights: [-5, 5] });
-}
-
-/** A sensor's board: its comparator if it has one, what it senses and its LEDs. The word is all that tells one icon from the next. */
-function sensorBoxSymbol({ word, output, ao, comparator, lights }: { word: string; output: string; ao: boolean; comparator: boolean; lights: readonly number[] }): SymbolGeometry {
-	const box: Shape = { kind: 'rect', x: -30, y: -30, w: 60, h: 60 };
-	const leads = path(`M-40 -20 H-30 M-40 20 H-30 M30 -20 H40${ao ? ' M30 20 H40' : ''}`);
-	return {
-		icon: { shapes: [box, leads], labels: [{ x: 0, y: 5, text: word, anchor: 'middle', size: 14 }] },
-		shapes: [
-			box,
-			leads,
-			...(comparator ? [path('M-5 -27 L6 -21.5 L-5 -16 Z')] : []),
-			...lights.map((cx): Shape => ({ kind: 'circle', cx, cy: 22, r: 3 }))
-		],
-		labels: [
-			{ x: -27, y: -17.5, text: 'VCC', anchor: 'start', size: 7, fine: true },
-			{ x: -27, y: 22.5, text: 'GND', anchor: 'start', size: 7, fine: true },
-			{ x: 27, y: -17.5, text: output, anchor: 'end', size: 7, fine: true },
-			...(ao ? [{ x: 27, y: 22.5, text: 'AO', anchor: 'end' as const, size: 7, fine: true }] : []),
-			// In the middle, where however the part is turned it stays.
-			{ x: 0, y: 3, text: word, anchor: 'middle', size: 9, fine: true }
-		]
-	};
 }
 
 function relaySymbol(start: string): SymbolGeometry {

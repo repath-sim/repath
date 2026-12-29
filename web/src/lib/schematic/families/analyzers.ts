@@ -15,12 +15,15 @@ import type { Chunk, LogicState } from '$lib/engine';
 import { later, tr } from '$lib/i18n';
 import type { ShownReadout } from '$lib/meter';
 import { formatWithUnit } from '$lib/units';
-import { COUNTER_KIND, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_SCREEN } from '../instruments';
+import { COUNTER_KIND, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_SCREEN, COUNTER_LEGS, WATTMETER_LEGS } from '../instruments';
 import { logicFamily } from '../logic';
 import type { Instance } from '../model';
 import type { Netlisting } from '../netlist';
 import { registerNetlist, registerScreen } from '../part-code';
 import type { RunNames, Tally } from '../readout';
+import { type Rect } from '$lib/canvas';
+import { type Shape, type SymbolGeometry, path, rectShape, registerSymbol } from '../symbols';
+import { analog, registerPart } from '../model';
 
 const COUNTER_OHMS = 1e6;
 const COUNTER_FARADS = 35e-12;
@@ -390,3 +393,67 @@ registerScreen(WATTMETER_KIND, (painter: Painter, _: Instance, reading: ShownRea
 
 registerNetlist(COUNTER_KIND, counter);
 registerNetlist(WATTMETER_KIND, wattmeter);
+
+/** A counter or a wattmeter: a case with its glass, over a row of terminals named. */
+function readoutSymbol(screen: Rect, legs: readonly string[], names: readonly string[], top: number): SymbolGeometry {
+	const jack = -top - 16;
+	const x = (i: number) => (i - (legs.length - 1) / 2) * (legs.length > 2 ? 20 : 40);
+	return {
+		shapes: [
+			rectShape({ x: -40, y: top + 2, w: 80, h: -2 * top - 12 }),
+			rectShape(screen),
+			...legs.flatMap((_, i): Shape[] => [{ kind: 'circle', cx: x(i), cy: jack, r: 3.5 }, path(`M${x(i)} ${jack + 3.5} V${-top}`)])
+		],
+		labels: names.map((text, i) => ({ x: x(i), y: jack - 11, text, size: 6.5, anchor: 'middle' as const, fine: true }))
+	};
+}
+
+registerPart({
+	kind: COUNTER_KIND,
+	box: { x: -40, y: -40, w: 80, h: 80 },
+	pins: COUNTER_LEGS.map((leg, i) => analog(leg, i === 0 ? -20 : 20, 40)),
+	params: [
+		{
+			key: 'function',
+			label: 'Function',
+			unit: '',
+			default: 'frequency',
+			choices: [
+				{ value: 'frequency', label: 'Frequency' },
+				{ value: 'period', label: 'Period' }
+			]
+		},
+		{
+			key: 'gate',
+			label: 'Gate time',
+			unit: '',
+			default: '1',
+			choices: [
+				{ value: '0.1', label: '0.1 s' },
+				{ value: '1', label: '1 s' },
+				{ value: '10', label: '10 s' }
+			]
+		}
+	]
+});
+
+registerPart({
+	kind: WATTMETER_KIND,
+	box: { x: -40, y: -50, w: 80, h: 100 },
+	pins: WATTMETER_LEGS.map((leg, i) => analog(leg, (i - 1.5) * 20, 50)),
+	params: [
+		{
+			key: 'input',
+			label: 'Current input',
+			unit: '',
+			default: '20A',
+			choices: [
+				{ value: '20A', label: 'Up to 20 A' },
+				{ value: '200mA', label: 'Up to 200 mA' }
+			]
+		}
+	]
+});
+
+registerSymbol(COUNTER_KIND, () => readoutSymbol(COUNTER_SCREEN, COUNTER_LEGS, ['IN', 'GND'], -40));
+registerSymbol(WATTMETER_KIND, () => readoutSymbol(WATTMETER_SCREEN, WATTMETER_LEGS, ['V+', 'V−', 'A+', 'A−'], -50));

@@ -28,104 +28,51 @@ import { mcuFacts } from './chips-mcu';
 import { ACTIVE_BUZZER, BUZZER_KIND, PIEZO_CAPACITANCE } from './buzzer';
 import {
 	GENERATOR_KIND,
-	SUPPLY_AMPS,
 	SUPPLY_KIND,
 	SUPPLY_LEGS,
-	SUPPLY_VOLTS,
 	supplyChannels,
-	GENERATOR_LEGS,
-	GENERATOR_WAVES,
 	METER_KIND,
 	COUNTER_KIND,
-	COUNTER_LEGS,
-	WATTMETER_KIND,
-	WATTMETER_LEGS,
-	METER_LEGS,
-	METER_MODES
+	WATTMETER_KIND
 } from './instruments';
 import {
-	I2C_CLOCK,
 	I2C_MASTER_KIND,
-	I2C_MASTER_LEGS,
-	MASTER_BODY,
-	MASTER_BOX,
-	MASTER_LEG_X,
-	masterLegY,
-	MOST_READ,
-	SPI_CLOCK,
-	SPI_MASTER_KIND,
-	SPI_MASTER_LEGS
+	SPI_MASTER_KIND
 } from './adapter';
 import {
-	DEFAULT_LCD_ADDRESS,
-	LCD_ADDRESSES,
 	LCD_KIND,
 	LCD2004_KIND,
-	LCD_LEGS,
 	LCD_PARALLEL_KIND,
-	LCD_PARALLEL_LEGS,
-	LCD2004_PARALLEL_KIND,
-	LCDS,
-	lcdLegY,
-	lcdParallelLegX
+	LCD2004_PARALLEL_KIND
 } from './lcd';
 import {
-	MATRIX_BOARD,
-	MATRIX_KIND,
-	MATRIX_LEG_X,
-	MATRIX_LEGS,
-	MATRIX_OUT_X,
-	matrixLegY
+	MATRIX_KIND
 } from './max7219';
-import { COLDEST, HOTTEST, TEMPERATURE_KIND } from './temperature';
-import { DS18B20_KIND, DS_COLDEST, DS_HOTTEST } from './ds18b20';
+import { TEMPERATURE_KIND } from './temperature';
+import { DS18B20_KIND } from './ds18b20';
 import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, ROOM_LUX } from './photo';
 import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
-import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
+import { ENCODER_KIND, HAND_KINDS, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
-import { LEDMATRIX_KIND, LEDMATRIX_RATED } from './led-matrix';
-import { TM1637_BOARD, TM1637_KIND, TM1637_LEG_Y, TM1637_LEGS, tm1637LegX } from './tm1637';
+import { LEDMATRIX_KIND } from './led-matrix';
+import { TM1637_KIND } from './tm1637';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { ELECTROLYTIC_KIND } from './electrolytic';
 import { BRIDGE_KIND, FLAT_BRIDGE } from './bridge';
-import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
+import { MOTOR_KIND } from './motor';
 import {
-	DISTANCE_MOST_CM,
-	NEAREST_CM,
-	ULTRASONIC_BOARD,
-	ULTRASONIC_KIND,
-	ULTRASONIC_LEG_Y,
-	ULTRASONIC_LEGS,
-	ultrasonicLegX
+	ULTRASONIC_KIND
 } from './ultrasonic';
 import {
-	DHT_BOARD,
-	DHT_COLDEST,
-	DHT_HOTTEST,
-	DHT_KIND,
-	DHT_LEG_Y,
-	DHT_LEGS,
-	dhtLegX
+	DHT_KIND
 } from './dht22';
 import {
-	OLED_ADDRESSES,
-	OLED_BOARD,
-	OLED_COLOURS,
-	OLED_KIND,
-	OLED_LEG_Y,
-	OLED_LEGS,
-	oledLegX
+	OLED_KIND
 } from './oled';
 import {
-	PIXEL_BOARD,
-	PIXEL_LEGS,
-	PIXEL_LEG_X,
-	PIXEL_OUT_X,
-	PIXELS_KIND,
-	PIXELS_MOST,
-	pixelLegY
+	PIXELS_KIND
 } from './ws2812';
-import { SERVO_BODY, SERVO_KIND, SERVO_LEG_X, SERVO_LEGS, SERVO_SCALE, SERVO_SHAFT, servoLegY } from './servo';
+import { SERVO_KIND } from './servo';
 
 /** Snap resolution, in schematic units. All pins sit on multiples of this. */
 export const GRID = 10;
@@ -361,7 +308,12 @@ export interface ComponentDef {
 	 * it. Absent, the box is the body.
 	 */
 	body?: { x: number; y: number; w: number; h: number };
+	/** Only on a part that is listed and no more: the word its icon shows until its code is in. */
+	toCome?: string;
 }
+
+/** What a family brings of a part that is in the list already. */
+export type Part = Pick<ComponentDef, 'kind' | 'pins' | 'params' | 'box' | 'body'>;
 
 export interface Instance {
 	id: string;
@@ -680,7 +632,7 @@ function dipPins(count: number): PinDef[] {
 	return dipKeys(count).flatMap((key, i) => [analog(`A${key}`, -DIP_REACH, dipRow(i, count)), analog(`B${key}`, DIP_REACH, dipRow(i, count))]);
 }
 
-const analog = (name: string, x: number, y: number): PinDef => ({
+export const analog = (name: string, x: number, y: number): PinDef => ({
 	name,
 	x,
 	y,
@@ -979,7 +931,7 @@ const GATE_CHARGE = [
 	}
 ] as const;
 
-const digitalIn = (name: string, x: number, y: number): PinDef => ({
+export const digitalIn = (name: string, x: number, y: number): PinDef => ({
 	name,
 	x,
 	y,
@@ -987,7 +939,7 @@ const digitalIn = (name: string, x: number, y: number): PinDef => ({
 	direction: 'in'
 });
 
-const digitalOut = (name: string, x: number, y: number): PinDef => ({
+export const digitalOut = (name: string, x: number, y: number): PinDef => ({
 	name,
 	x,
 	y,
@@ -996,56 +948,13 @@ const digitalOut = (name: string, x: number, y: number): PinDef => ({
 });
 
 /** A logic pin that drives and reads, depending on what is running behind it. */
-const digitalBoth = (name: string, x: number, y: number): PinDef => ({
+export const digitalBoth = (name: string, x: number, y: number): PinDef => ({
 	name,
 	x,
 	y,
 	domain: 'digital',
 	direction: 'inout'
 });
-
-/** A character LCD behind an I²C backpack, its four legs on the left. */
-function lcdBackpack({ kind, label, group }: Pick<ComponentDef, 'kind' | 'label' | 'group'>): ComponentDef {
-	const { board, legs } = LCDS[kind];
-	return {
-		kind,
-		box: { x: legs, y: board.y, w: board.x + board.w - legs, h: board.h },
-		body: board,
-		label,
-		group,
-		prefix: 'LCD',
-		pins: LCD_LEGS.map((leg, i) => (leg === 'SDA' || leg === 'SCL' ? digitalBoth(leg, legs, lcdLegY(i)) : analog(leg, legs, lcdLegY(i)))),
-		params: [
-			{
-				key: 'address',
-				label: 'I²C address',
-				unit: '',
-				default: DEFAULT_LCD_ADDRESS,
-				choices: [...LCD_ADDRESSES],
-				description: 'Set by the A0–A2 jumpers. Must match the program; usually 0x27 or 0x3F.'
-			}
-		]
-	};
-}
-
-/** A character LCD on its own header of sixteen, along the bottom: the HD44780's bus, the contrast and the backlight. */
-function lcdHeader({ kind, label, group }: Pick<ComponentDef, 'kind' | 'label' | 'group'>): ComponentDef {
-	const { board, legs } = LCDS[kind];
-	return {
-		kind,
-		box: { x: board.x, y: board.y, w: board.w, h: legs - board.y },
-		body: board,
-		label,
-		group,
-		prefix: 'LCD',
-		pins: LCD_PARALLEL_LEGS.map((leg, i) => {
-			const pin = leg === 'RS' || leg === 'RW' || leg === 'E' ? digitalIn : /^D\d$/.test(leg) ? digitalBoth : analog;
-			// Down, at the ends of the header too, where a leg is farther to one side than below.
-			return { ...pin(leg, lcdParallelLegX(i), legs), faces: 'y' as const };
-		}),
-		params: []
-	};
-}
 
 const DELAY_PARAM: ParamDef = {
 	key: 'delay',
@@ -1181,91 +1090,9 @@ const SOURCE_PARAMS: ParamDef[] = [
 	}
 ];
 
-const GENERATOR_PARAMS: ParamDef[] = [
-	{ key: 'waveform', label: 'Waveform', unit: '', default: 'sine', choices: [...GENERATOR_WAVES] },
-	{ key: 'frequency', label: 'Frequency', unit: 'Hz', default: 1000, min: 0, nonZero: true },
-	{ key: 'amplitude', label: 'Amplitude', unit: 'Vpp', default: 5, min: 0, max: 20 },
-	{ key: 'offset', label: 'Offset', unit: 'V', default: 0, min: -10, max: 10, plain: true, step: 0.5 },
-	{
-		key: 'duty',
-		label: 'Duty cycle',
-		unit: '',
-		default: 0.5,
-		min: 0,
-		max: 1,
-		nonZero: true,
-		plain: true,
-		step: 0.05,
-		visibleWhen: { key: 'waveform', values: ['square'] }
-	},
-	{ key: 'delay', label: 'Delay', unit: 's', default: 0, min: 0, visibleWhen: { key: 'waveform', values: ['square'] } },
-	{
-		key: 'load',
-		label: 'Load setting',
-		unit: '',
-		default: 'hiz',
-		choices: [
-			{ value: 'hiz', label: 'High-Z' },
-			{ value: '50', label: '50 Ω' }
-		],
-		description: 'The output is always 50 Ω. This sets which load the levels are for.'
-	}
-];
-
-/** The knobs and the output key of one channel of a supply; the second channel's are numbered. */
-const channelParams = (n: '' | '2'): ParamDef[] => {
-	const shown = n === '2' ? { visibleWhen: { key: 'channels', values: ['2'] } } : {};
-	return [
-		{ key: `voltage${n}`, label: n ? 'CH2 voltage' : 'Voltage', unit: 'V', default: 5, min: 0, max: SUPPLY_VOLTS, ...shown },
-		{ key: `current${n}`, label: n ? 'CH2 current limit' : 'Current limit', unit: 'A', default: 1, min: 0, max: SUPPLY_AMPS, ...shown },
-		{
-			key: `output${n}`,
-			label: n ? 'CH2 output' : 'Output',
-			unit: '',
-			default: 'on',
-			choices: [
-				{ value: 'on', label: 'On' },
-				{ value: 'off', label: 'Off' }
-			],
-			...shown
-		}
-	];
-};
-
-const SUPPLY_PARAMS: ParamDef[] = [
-	{
-		key: 'channels',
-		label: 'Channels',
-		unit: '',
-		default: '1',
-		choices: [
-			{ value: '1', label: '1' },
-			{ value: '2', label: '2' }
-		],
-		description: 'The channels are isolated from each other.'
-	},
-	...channelParams(''),
-	...channelParams('2')
-];
-
 /** The terminals of `count` channels side by side, + above and − below. */
-const supplyPins = (count: number): PinDef[] =>
+export const supplyPins = (count: number): PinDef[] =>
 	SUPPLY_LEGS.slice(0, count).flatMap(([plus, minus], i) => [analog(plus, i * 40 - 20, -40), analog(minus, i * 40 - 20, 40)]);
-
-const METER_PARAMS: ParamDef[] = [
-	{ key: 'mode', label: 'Function', unit: '', default: 'vdc', choices: [...METER_MODES] },
-	{
-		key: 'input',
-		label: 'Current jack',
-		unit: '',
-		default: '400mA',
-		choices: [
-			{ value: '400mA', label: '400 mA (2 Ω)' },
-			{ value: '10A', label: '10 A (37 mΩ)' }
-		],
-		visibleWhen: { key: 'mode', values: ['adc', 'aac'] }
-	}
-];
 
 /**
  * What a current-controlled source reads, said once for both of them. The
@@ -1396,23 +1223,37 @@ const SWITCH_PARAMS: ParamDef[] = [
 		}
 ];
 
-/** The bounce of a contact worked by hand, which has none unless it is asked for. */
-const BOUNCE: ParamDef = {
-	key: 'bounce',
-	label: 'Contact bounce',
-	unit: 's',
-	default: 0,
-	min: 0,
-	max: 50e-3,
-	advanced: true,
-	description: 'Contact chatter time.'
+export const DHT_PARTS: ParamDef = {
+	key: 'part',
+	label: 'Part',
+	unit: '',
+	default: 'DHT22',
+	choices: [
+		{ value: 'DHT22', label: 'DHT22', number: 'DHT22', aliases: ['AM2302'] },
+		{ value: 'DHT11', label: 'DHT11', number: 'DHT11' }
+	],
+	description: 'DHT11: whole %, 5 to 95 %, -20 to 60 °C, and a start of 18 ms.'
 };
 
-/** What a module worked by hand is, but for its name and its settings. */
-function handDef(kind: string): Pick<ComponentDef, 'kind' | 'box' | 'body' | 'group' | 'pins'> {
-	const { body, legs, legY } = HAND_SHAPES[kind];
-	return { kind, box: { ...body, h: legY - body.y }, body, group: 'modules', pins: legs.map((leg, i) => analog(leg, handLegX(kind, i), legY)) };
-}
+export const TEMPERATURE_PARTS: ParamDef = {
+	key: 'part',
+	label: 'Part',
+	unit: '',
+	default: 'TMP36',
+	choices: [
+		{ value: 'TMP36', label: 'TMP36 (750 mV at 25 °C)', number: 'TMP36' },
+		{ value: 'LM35', label: 'LM35 (250 mV at 25 °C)', number: 'LM35' }
+	],
+	description: 'Both rise 10 mV for each °C. TMP36: 2.7–5.5 V supply. LM35: 4–30 V.'
+};
+
+/** A part's line in the list. The rest of it comes with its family's code: see `registerPart`. */
+const listed = (line: Pick<ComponentDef, 'kind' | 'label' | 'group' | 'prefix' | 'toCome'> & { params?: ParamDef[] }): ComponentDef => ({
+	pins: [],
+	params: [],
+	box: { x: 0, y: 0, w: 0, h: 0 },
+	...line
+});
 
 export const CATALOG: ComponentDef[] = [
 	{
@@ -2064,263 +1905,19 @@ export const CATALOG: ComponentDef[] = [
 			}
 		]
 	},
-	{
-		/** A relay on its board with what drives it: see `relay-module.ts`. It has nothing to set. */
-		kind: RELAY_MODULE_KIND,
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Relay module (KY-019)',
-		group: 'modules',
-		prefix: 'K',
-		pins: [
-			analog('VCC', -40, -20),
-			analog('IN', -40, 0),
-			analog('GND', -40, 20),
-			analog('NO', 40, -20),
-			analog('COM', 40, 0),
-			analog('NC', 40, 20)
-		],
-		params: []
-	},
-	// The boards with an LM393: see `comparator-sensors.ts`.
-	{
-		kind: 'gassensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Gas sensor (MQ-2)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
-		params: [
-			{
-				key: 'gas',
-				label: 'Gas',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'watersensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Water level sensor',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('S', 40, -20)],
-		params: [
-			{
-				key: 'wetness',
-				label: 'Water level',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			}
-		]
-	},
-	{
-		kind: 'touchsensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Touch sensor (TTP223)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('IO', 40, -20)],
-		params: [
-			{
-				key: 'touched',
-				label: 'Touch',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			}
-		]
-	},
-	{
-		kind: 'soilsensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Soil moisture sensor',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
-		params: [
-			{
-				key: 'wetness',
-				label: 'Wetness',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'rainsensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Rain sensor',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
-		params: [
-			{
-				key: 'wetness',
-				label: 'Wetness',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'flamesensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Flame sensor (KY-026)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
-		params: [
-			{
-				key: 'flame',
-				label: 'Flame',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'soundsensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Sound sensor (KY-037)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
-		params: [
-			{
-				key: 'sound',
-				label: 'Sound',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'hallsensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Hall sensor (KY-024)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
-		params: [
-			{
-				key: 'field',
-				label: 'Magnetic field',
-				unit: '',
-				default: 0,
-				min: -1,
-				max: 1,
-				description: 'Positive is a south pole in front of it.',
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.67, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'reedsensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Reed switch module (KY-025)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
-		params: [
-			{
-				key: 'magnet',
-				label: 'Magnet',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'linesensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Line sensor (TCRT5000)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
-		params: [
-			{
-				key: 'reflection',
-				label: 'Reflection',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'obstaclesensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Obstacle sensor (FC-51)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('OUT', 40, -20)],
-		params: [
-			{
-				key: 'nearness',
-				label: 'Nearness',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
-	{
-		kind: 'vibrationsensor',
-		box: { x: -40, y: -30, w: 80, h: 60 },
-		label: 'Vibration sensor (SW-420)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20)],
-		params: [
-			{
-				key: 'shaking',
-				label: 'Shaking',
-				unit: '',
-				default: 0,
-				min: 0,
-				max: 1,
-				knob: true
-			},
-			{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
-		]
-	},
+	listed({ kind: RELAY_MODULE_KIND, label: 'Relay module (KY-019)', group: 'modules', prefix: 'K', toCome: 'RELAY' }),
+	listed({ kind: 'gassensor', label: 'Gas sensor (MQ-2)', group: 'modules', prefix: 'U', toCome: 'GAS' }),
+	listed({ kind: 'watersensor', label: 'Water level sensor', group: 'modules', prefix: 'U', toCome: 'WATER' }),
+	listed({ kind: 'touchsensor', label: 'Touch sensor (TTP223)', group: 'modules', prefix: 'U', toCome: 'TOUCH' }),
+	listed({ kind: 'soilsensor', label: 'Soil moisture sensor', group: 'modules', prefix: 'U', toCome: 'SOIL' }),
+	listed({ kind: 'rainsensor', label: 'Rain sensor', group: 'modules', prefix: 'U', toCome: 'RAIN' }),
+	listed({ kind: 'flamesensor', label: 'Flame sensor (KY-026)', group: 'modules', prefix: 'U', toCome: 'FLAME' }),
+	listed({ kind: 'soundsensor', label: 'Sound sensor (KY-037)', group: 'modules', prefix: 'U', toCome: 'SOUND' }),
+	listed({ kind: 'hallsensor', label: 'Hall sensor (KY-024)', group: 'modules', prefix: 'U', toCome: 'HALL' }),
+	listed({ kind: 'reedsensor', label: 'Reed switch module (KY-025)', group: 'modules', prefix: 'U', toCome: 'REED' }),
+	listed({ kind: 'linesensor', label: 'Line sensor (TCRT5000)', group: 'modules', prefix: 'U', toCome: 'LINE' }),
+	listed({ kind: 'obstaclesensor', label: 'Obstacle sensor (FC-51)', group: 'modules', prefix: 'U', toCome: 'OBST' }),
+	listed({ kind: 'vibrationsensor', label: 'Vibration sensor (SW-420)', group: 'modules', prefix: 'U', toCome: 'VIB' }),
 	{
 		/** Four or eight switches in one package: see `dip-switch.ts`. */
 		kind: DIP_KIND,
@@ -2572,150 +2169,13 @@ export const CATALOG: ComponentDef[] = [
 		pins: [analog('plus', 0, -30), analog('minus', 0, 30)],
 		params: SOURCE_PARAMS
 	},
-	{
-		kind: GENERATOR_KIND,
-		box: { x: -40, y: -40, w: 80, h: 80 },
-		label: 'Signal generator',
-		group: 'sources',
-		prefix: 'GEN',
-		pins: GENERATOR_LEGS.map((leg, i) => analog(leg, 0, i === 0 ? -40 : 40)),
-		params: GENERATOR_PARAMS
-	},
-	{
-		kind: SUPPLY_KIND,
-		box: { x: -40, y: -40, w: 80, h: 80 },
-		label: 'Bench supply',
-		group: 'sources',
-		prefix: 'PS',
-		pins: supplyPins(1),
-		params: SUPPLY_PARAMS
-	},
-	{
-		kind: METER_KIND,
-		box: { x: -40, y: -60, w: 80, h: 110 },
-		label: 'Multimeter',
-		group: 'measure',
-		prefix: 'DMM',
-		pins: METER_LEGS.map((leg, i) => analog(leg, (i - 1) * 20, 50)),
-		params: METER_PARAMS
-	},
-	{
-		kind: COUNTER_KIND,
-		box: { x: -40, y: -40, w: 80, h: 80 },
-		label: 'Frequency counter',
-		group: 'measure',
-		prefix: 'FC',
-		pins: COUNTER_LEGS.map((leg, i) => analog(leg, i === 0 ? -20 : 20, 40)),
-		params: [
-			{
-				key: 'function',
-				label: 'Function',
-				unit: '',
-				default: 'frequency',
-				choices: [
-					{ value: 'frequency', label: 'Frequency' },
-					{ value: 'period', label: 'Period' }
-				]
-			},
-			{
-				key: 'gate',
-				label: 'Gate time',
-				unit: '',
-				default: '1',
-				choices: [
-					{ value: '0.1', label: '0.1 s' },
-					{ value: '1', label: '1 s' },
-					{ value: '10', label: '10 s' }
-				]
-			}
-		]
-	},
-	{
-		kind: WATTMETER_KIND,
-		box: { x: -40, y: -50, w: 80, h: 100 },
-		label: 'Wattmeter',
-		group: 'measure',
-		prefix: 'WM',
-		pins: WATTMETER_LEGS.map((leg, i) => analog(leg, (i - 1.5) * 20, 50)),
-		params: [
-			{
-				key: 'input',
-				label: 'Current input',
-				unit: '',
-				default: '20A',
-				choices: [
-					{ value: '20A', label: 'Up to 20 A' },
-					{ value: '200mA', label: 'Up to 200 mA' }
-				]
-			}
-		]
-	},
-	{
-		/**
-		 * The master of an I²C bus, to talk to a module with no program: see
-		 * `adapter.ts`. Its pull-ups are on the two lines it drives.
-		 */
-		kind: I2C_MASTER_KIND,
-		box: MASTER_BOX,
-		body: MASTER_BODY,
-		label: 'I²C master',
-		group: 'measure',
-		prefix: 'I2C',
-		pins: I2C_MASTER_LEGS.map((leg, i) => digitalBoth(leg, MASTER_LEG_X, masterLegY(I2C_MASTER_LEGS, i))),
-		params: [
-			{
-				key: 'address',
-				label: 'I²C address',
-				unit: '',
-				default: '0x27',
-				description: 'The device, in hexadecimal, 00 to 7F.'
-			},
-			{
-				key: 'write',
-				label: 'Bytes to send',
-				unit: '',
-				default: '',
-				description: 'In hexadecimal, such as 01 5A.'
-			},
-			{ key: 'read', label: 'Bytes to read', unit: '', default: 0, plain: true, min: 0, max: MOST_READ },
-			{ key: 'clock', label: 'Clock', unit: 'Hz', default: I2C_CLOCK.usual, min: I2C_CLOCK.least, max: I2C_CLOCK.most }
-		]
-	},
-	{
-		/** The master of an SPI bus: see `adapter.ts`. */
-		kind: SPI_MASTER_KIND,
-		box: MASTER_BOX,
-		body: MASTER_BODY,
-		label: 'SPI master',
-		group: 'measure',
-		prefix: 'SPI',
-		pins: SPI_MASTER_LEGS.map((leg, i) => {
-			const pin = leg === 'MISO' ? digitalIn : digitalOut;
-			return pin(leg, MASTER_LEG_X, masterLegY(SPI_MASTER_LEGS, i));
-		}),
-		params: [
-			{
-				key: 'write',
-				label: 'Bytes to send',
-				unit: '',
-				default: '',
-				description: 'In hexadecimal, such as 01 5A.'
-			},
-			{ key: 'clock', label: 'Clock', unit: 'Hz', default: SPI_CLOCK.usual, min: SPI_CLOCK.least, max: SPI_CLOCK.most },
-			{
-				key: 'mode',
-				label: 'SPI mode',
-				unit: '',
-				default: '0',
-				choices: [
-					{ value: '0', label: '0: CPOL 0, CPHA 0' },
-					{ value: '1', label: '1: CPOL 0, CPHA 1' },
-					{ value: '2', label: '2: CPOL 1, CPHA 0' },
-					{ value: '3', label: '3: CPOL 1, CPHA 1' }
-				]
-			}
-		]
-	},
+	listed({ kind: GENERATOR_KIND, label: 'Signal generator', group: 'sources', prefix: 'GEN', toCome: 'GEN' }),
+	listed({ kind: SUPPLY_KIND, label: 'Bench supply', group: 'sources', prefix: 'PS', toCome: 'PSU' }),
+	listed({ kind: METER_KIND, label: 'Multimeter', group: 'measure', prefix: 'DMM', toCome: 'DMM' }),
+	listed({ kind: COUNTER_KIND, label: 'Frequency counter', group: 'measure', prefix: 'FC', toCome: 'Hz' }),
+	listed({ kind: WATTMETER_KIND, label: 'Wattmeter', group: 'measure', prefix: 'WM', toCome: 'W' }),
+	listed({ kind: I2C_MASTER_KIND, label: 'I²C master', group: 'measure', prefix: 'I2C', toCome: 'I²C' }),
+	listed({ kind: SPI_MASTER_KIND, label: 'SPI master', group: 'measure', prefix: 'SPI', toCome: 'SPI' }),
 	{
 		kind: 'isource',
 		box: { x: -17, y: -30, w: 34, h: 60 },
@@ -3197,477 +2657,25 @@ export const CATALOG: ComponentDef[] = [
 			}
 		]
 	},
-	{
-		/** Sixty-four LEDs on their rows and columns: see `led-matrix.ts`. */
-		kind: LEDMATRIX_KIND,
-		box: { x: -90, y: -90, w: 180, h: 180 },
-		label: '8×8 LED matrix (1088AS)',
-		group: 'modules',
-		prefix: 'DS',
-		pins: [
-			...Array.from({ length: 8 }, (_, i) => analog(`R${i + 1}`, -90, -70 + 20 * i)),
-			...Array.from({ length: 8 }, (_, i) => analog(`C${i + 1}`, -70 + 20 * i, -90))
-		],
-		params: [{ key: 'imax', label: 'Rated current', unit: 'A', default: LEDMATRIX_RATED, min: 0, nonZero: true, description: 'Per LED.' }]
-	},
-	// The character LCDs of nearly every Arduino tutorial, 16×2 and 20×4. A
-	// module rather than a chip: the HD44780 controller and, on a backpack, the
-	// PCF8574 expander and the pull-ups on SDA and SCL are all on the board. What
-	// it shows is painted from the run (`lcd.ts`), from what the engine's
-	// controller holds.
-	lcdBackpack({ kind: LCD_KIND, label: '16×2 LCD (I²C)', group: 'modules' }),
-	lcdBackpack({ kind: LCD2004_KIND, label: '20×4 LCD (I²C)', group: 'modules' }),
-	lcdHeader({ kind: LCD_PARALLEL_KIND, label: '16×2 LCD', group: 'modules' }),
-	lcdHeader({ kind: LCD2004_PARALLEL_KIND, label: '20×4 LCD', group: 'modules' }),
-	{
-		/**
-		 * A 128×64 OLED with an SSD1306 on I²C. The pull-ups on SDA and SCL are
-		 * resistors in the circuit, as they are on the module, so both always have
-		 * a node. What it shows is painted from the run (`oled.ts`).
-		 */
-		kind: OLED_KIND,
-		box: { x: OLED_BOARD.x, y: OLED_LEG_Y, w: OLED_BOARD.w, h: OLED_BOARD.y + OLED_BOARD.h - OLED_LEG_Y },
-		body: OLED_BOARD,
-		label: '128×64 OLED (SSD1306)',
-		group: 'modules',
-		prefix: 'OLED',
-		pins: OLED_LEGS.map((leg, i) =>
-			leg === 'SDA' || leg === 'SCL'
-				? { ...digitalBoth(leg, oledLegX(i), OLED_LEG_Y), node: true }
-				: analog(leg, oledLegX(i), OLED_LEG_Y)
-		),
-		params: [
-			{
-				key: 'address',
-				label: 'I²C address',
-				unit: '',
-				default: OLED_ADDRESSES[0],
-				choices: OLED_ADDRESSES.map((value) => ({ value, label: value })),
-				description: 'Set by a resistor on the back. Must match the program.'
-			},
-			{
-				key: 'pull_up',
-				label: 'Pull-ups on SDA and SCL',
-				unit: '',
-				default: 'module',
-				choices: [
-					{ value: 'module', label: '4.7 kΩ on the module' },
-					{ value: 'none', label: 'None on the module' }
-				]
-			},
-			{
-				key: 'colour',
-				label: 'Colour',
-				unit: '',
-				default: 'white',
-				choices: [...OLED_COLOURS]
-			}
-		]
-	},
-	{
-		/**
-		 * An 8×8 LED matrix on a MAX7219: the module of the Arduino SPI
-		 * tutorials, and of LedControl.
-		 *
-		 * A module, like the LCD: the driver, its current-setting resistor and
-		 * the matrix are all on the board, so the drawing is the board, its input
-		 * header and DOUT for the next one in a chain. What it lights is painted
-		 * from the run (`max7219.ts`).
-		 */
-		kind: MATRIX_KIND,
-		box: { x: MATRIX_LEG_X, y: MATRIX_BOARD.y, w: MATRIX_OUT_X - MATRIX_LEG_X, h: MATRIX_BOARD.h },
-		body: MATRIX_BOARD,
-		label: '8×8 LED matrix (MAX7219)',
-		group: 'modules',
-		prefix: 'MX',
-		pins: [
-			...MATRIX_LEGS.map((leg, i) =>
-				leg === 'VCC' || leg === 'GND'
-					? analog(leg, MATRIX_LEG_X, matrixLegY(i))
-					: digitalIn(leg, MATRIX_LEG_X, matrixLegY(i))
-			),
-			digitalOut('DOUT', MATRIX_OUT_X, 0)
-		],
-		params: []
-	},
-	{
-		/** The display module on a TM1637 (`tm1637.ts`): CLK and DIO have the board's pull-ups. */
-		kind: TM1637_KIND,
-		box: { x: TM1637_BOARD.x, y: TM1637_BOARD.y, w: TM1637_BOARD.w, h: TM1637_LEG_Y - TM1637_BOARD.y },
-		body: TM1637_BOARD,
-		label: '4-digit display (TM1637)',
-		group: 'modules',
-		prefix: 'DS',
-		pins: TM1637_LEGS.map((leg, i) => {
-			const [x, y] = [tm1637LegX(i), TM1637_LEG_Y];
-			if (leg === 'CLK') return { ...digitalIn(leg, x, y), node: true };
-			return leg === 'DIO' ? { ...digitalBoth(leg, x, y), node: true } : analog(leg, x, y);
-		}),
-		params: []
-	},
-	{
-		/**
-		 * WS2812B addressable LEDs: one, a strip or a ring, each LED's DOUT in the
-		 * next one's DIN. VCC, DIN and GND at one end and DOUT at the other, for
-		 * more of them. The colours are painted from the run (`ws2812.ts`).
-		 */
-		kind: PIXELS_KIND,
-		box: { x: PIXEL_LEG_X, y: PIXEL_BOARD.y, w: PIXEL_OUT_X - PIXEL_LEG_X, h: PIXEL_BOARD.h },
-		body: PIXEL_BOARD,
-		label: 'Addressable LEDs (WS2812B)',
-		group: 'modules',
-		prefix: 'PX',
-		pins: [
-			...PIXEL_LEGS.map((leg, i) =>
-				leg === 'DIN' ? digitalIn(leg, PIXEL_LEG_X, pixelLegY(i)) : analog(leg, PIXEL_LEG_X, pixelLegY(i))
-			),
-			digitalOut('DOUT', PIXEL_OUT_X, 0)
-		],
-		params: [
-			{
-				key: 'count',
-				label: 'LEDs',
-				unit: '',
-				default: 8,
-				min: 1,
-				max: PIXELS_MOST,
-				plain: true,
-				step: 1,
-				description: 'For more, connect DOUT to the DIN of the next part.'
-			},
-			{
-				key: 'shape',
-				label: 'Shape',
-				unit: '',
-				default: 'strip',
-				choices: [
-					{ value: 'strip', label: 'Strip' },
-					{ value: 'ring', label: 'Ring' }
-				]
-			}
-		]
-	},
-	{
-		/**
-		 * An analog temperature sensor in a transistor's case, a TMP36 or an
-		 * LM35. The temperature round it is set by hand, as a pot's wiper is:
-		 * nothing here heats it. See `temperature.ts`.
-		 */
-		kind: TEMPERATURE_KIND,
-		box: { x: -20, y: -30, w: 50, h: 60 },
-		body: { x: -20, y: -20, w: 40, h: 40 },
-		label: 'Temperature sensor',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VCC', 0, -30), analog('OUT', 30, 0), analog('GND', 0, 30)],
-		params: [
-			{
-				key: 'part',
-				label: 'Part',
-				unit: '',
-				default: 'TMP36',
-				choices: [
-					{ value: 'TMP36', label: 'TMP36 (750 mV at 25 °C)', number: 'TMP36' },
-					{ value: 'LM35', label: 'LM35 (250 mV at 25 °C)', number: 'LM35' }
-				],
-				description: 'Both rise 10 mV for each °C. TMP36: 2.7–5.5 V supply. LM35: 4–30 V.'
-			},
-			{
-				key: 'celsius',
-				label: 'Temperature',
-				unit: '°C',
-				default: 25,
-				min: COLDEST,
-				max: HOTTEST,
-				plain: true,
-				step: 1,
-				knob: true
-			}
-		]
-	},
-	{
-		/**
-		 * A DHT22 on its little board: the sensor holds or lets go of DATA, and a
-		 * pull-up makes its highs, so DATA always has a node. The air round it is
-		 * set by hand. The engine's `dht22` answers; see `dht22.ts`.
-		 */
-		kind: DHT_KIND,
-		box: { x: DHT_BOARD.x, y: DHT_BOARD.y, w: DHT_BOARD.w, h: DHT_LEG_Y - DHT_BOARD.y },
-		body: DHT_BOARD,
-		label: 'Humidity and temperature sensor',
-		group: 'modules',
-		prefix: 'U',
-		pins: DHT_LEGS.map((leg, i) =>
-			leg === 'DATA' ? { ...digitalBoth(leg, dhtLegX(i), DHT_LEG_Y), node: true } : analog(leg, dhtLegX(i), DHT_LEG_Y)
-		),
-		params: [
-			{
-				key: 'part',
-				label: 'Part',
-				unit: '',
-				default: 'DHT22',
-				choices: [
-					{ value: 'DHT22', label: 'DHT22', number: 'DHT22', aliases: ['AM2302'] },
-					{ value: 'DHT11', label: 'DHT11', number: 'DHT11' }
-				],
-				description: 'DHT11: whole %, 5 to 95 %, -20 to 60 °C, and a start of 18 ms.'
-			},
-			{
-				key: 'celsius',
-				label: 'Temperature',
-				unit: '°C',
-				default: 24,
-				min: DHT_COLDEST,
-				max: DHT_HOTTEST,
-				plain: true,
-				step: 1,
-				knob: true
-			},
-			{
-				key: 'humidity',
-				label: 'Humidity',
-				unit: '%',
-				default: 50,
-				min: 0,
-				max: 100,
-				plain: true,
-				step: 1,
-				knob: true
-			},
-			{
-				key: 'pull_up',
-				label: 'Pull-up on DATA',
-				unit: '',
-				default: 'module',
-				choices: [
-					{ value: 'module', label: '5.1 kΩ on the module' },
-					{ value: 'none', label: 'None on the module' }
-				],
-				description: 'The sensor has 45 kΩ inside. Its manual asks for 5.1 kΩ outside.'
-			}
-		]
-	},
-	{
-		/**
-		 * A DS18B20: it holds DQ low or lets go of it, and the pull-up on the bus,
-		 * which is a part of its own, makes the highs. So DQ always has a node. The
-		 * temperature round it is set by hand. The engine's `ds18b20` answers; see
-		 * `ds18b20.ts`.
-		 */
-		kind: DS18B20_KIND,
-		box: { x: -20, y: -30, w: 50, h: 60 },
-		body: { x: -20, y: -20, w: 40, h: 40 },
-		label: 'Digital thermometer (DS18B20)',
-		group: 'modules',
-		prefix: 'U',
-		pins: [analog('VDD', 0, -30), { ...digitalBoth('DQ', 30, 0), node: true }, analog('GND', 0, 30)],
-		params: [
-			{
-				key: 'celsius',
-				label: 'Temperature',
-				unit: '°C',
-				default: 24,
-				min: DS_COLDEST,
-				max: DS_HOTTEST,
-				plain: true,
-				step: 1,
-				knob: true
-			},
-			{
-				key: 'bits',
-				label: 'Resolution',
-				unit: '',
-				default: '12',
-				choices: [
-					{ value: '9', label: '9 bits (0.5 °C, 94 ms)' },
-					{ value: '10', label: '10 bits (0.25 °C, 188 ms)' },
-					{ value: '11', label: '11 bits (0.125 °C, 375 ms)' },
-					{ value: '12', label: '12 bits (0.0625 °C, 750 ms)' }
-				],
-				description: 'At the start of a run. A sketch can change it.'
-			},
-			{
-				key: 'serial',
-				label: 'Serial number',
-				unit: '',
-				default: '',
-				advanced: true,
-				description: '12 hex digits. Empty: one of its own.'
-			}
-		]
-	},
-	{
-		/** A 4x4 membrane keypad: sixteen contacts, each across a row and a column. See `hands.ts`. */
-		...handDef(KEYPAD_KIND),
-		label: 'Keypad (4×4)',
-		prefix: 'KP',
-		params: [
-			{
-				key: 'typed',
-				label: 'Keys pressed in a run',
-				unit: '',
-				default: '',
-				description: 'Pressed one after the other: 1234#. Empty: only by hand.'
-			},
-			{ key: 'at', label: 'First key at', unit: 's', default: 0.1, min: 0, advanced: true },
-			{ key: 'hold', label: 'Held for', unit: 's', default: 0.1, min: 1e-3, advanced: true, description: 'And as long between two keys.' },
-			{ ...BOUNCE, default: 5e-3 },
-			{ key: 'r_on', label: 'Closed resistance', unit: 'Ω', default: 100, min: 0, nonZero: true, advanced: true, description: 'An estimate. The datasheet does not give it.' }
-		]
-	},
-	{
-		/** A KY-023: a stick on two 10 kΩ tracks, and a switch under it. See `hands.ts`. */
-		...handDef(JOYSTICK_KIND),
-		label: 'Joystick (KY-023)',
-		prefix: 'JS',
-		params: [
-			{ key: 'x', label: 'X', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.01, knob: true, description: 'VRX rises to the right.' },
-			{ key: 'y', label: 'Y', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.01, knob: true, description: 'VRY rises as the stick comes down.' },
-			BOUNCE
-		]
-	},
-	{
-		/** A KY-040: an EC11 encoder, its two contacts pulled up on the board, and a switch in its shaft. See `hands.ts`. */
-		...handDef(ENCODER_KIND),
-		label: 'Rotary encoder (KY-040)',
-		prefix: 'EN',
-		params: [
-			{
-				key: 'detents',
-				label: 'Detents turned in a run',
-				unit: '',
-				default: 0,
-				min: -1000,
-				max: 1000,
-				plain: true,
-				step: 1,
-				description: '20 a turn. Below 0: anticlockwise.'
-			},
-			{ key: 'at', label: 'Turned at', unit: 's', default: 0.1, min: 0, advanced: true },
-			{ ...BOUNCE, max: 3e-3 }
-		]
-	},
-	{
-		/** An HC-SR501: a pyroelectric motion sensor. Its output is high for a time it is set to. See `hands.ts`. */
-		...handDef(MOTION_KIND),
-		label: 'Motion sensor (HC-SR501)',
-		prefix: 'U',
-		params: [
-			{ key: 'delay', label: 'Time high', unit: 's', default: 5, min: 0.3, max: 300, advanced: false, description: 'The left trimmer: 5–300 s.' },
-			{
-				key: 'repeat',
-				label: 'Jumper',
-				unit: '',
-				default: 'H',
-				choices: [
-					{ value: 'H', label: 'H: more motion extends it' },
-					{ value: 'L', label: 'L: once for each motion' }
-				]
-			},
-			{ key: 'at', label: 'Motion at', unit: 's', default: 0, min: 0, advanced: true, description: '0: only by hand.' }
-		]
-	},
-	{
-		/**
-		 * An HC-SR04: a pulse on TRIG sends a burst of sound, and ECHO is high
-		 * for as long as it took to come back. What is in front is set by hand.
-		 * The engine's `ultrasonic` times both; see `ultrasonic.ts`.
-		 */
-		kind: ULTRASONIC_KIND,
-		box: {
-			x: ULTRASONIC_BOARD.x,
-			y: ULTRASONIC_BOARD.y,
-			w: ULTRASONIC_BOARD.w,
-			h: ULTRASONIC_LEG_Y - ULTRASONIC_BOARD.y
-		},
-		body: ULTRASONIC_BOARD,
-		label: 'Distance sensor (HC-SR04)',
-		group: 'modules',
-		prefix: 'U',
-		pins: ULTRASONIC_LEGS.map((leg, i) => {
-			const make = leg === 'TRIG' ? digitalIn : leg === 'ECHO' ? digitalOut : analog;
-			return make(leg, ultrasonicLegX(i), ULTRASONIC_LEG_Y);
-		}),
-		params: [
-			{
-				key: 'distance',
-				label: 'Distance',
-				unit: 'cm',
-				default: 50,
-				min: NEAREST_CM,
-				max: DISTANCE_MOST_CM,
-				plain: true,
-				step: 1,
-				knob: true,
-				description: 'Beyond 400 cm there is no echo.'
-			}
-		]
-	},
-	{
-		/**
-		 * A hobby servo, an SG90 or anything wired like one: ground, supply and
-		 * signal, and a horn that turns to the angle the signal's pulses ask for.
-		 *
-		 * The engine measures the pulses and turns the horn (`servo` in
-		 * repath-core); the supply sees a fixed load (`servo.ts`). The horn is
-		 * drawn where the run has it, on the live layer.
-		 */
-		kind: SERVO_KIND,
-		box: {
-			x: SERVO_LEG_X,
-			y: SERVO_SHAFT.y - SERVO_SCALE.outer,
-			w: SERVO_SHAFT.x + SERVO_SCALE.outer - SERVO_LEG_X,
-			h: SERVO_BODY.y + SERVO_BODY.h - (SERVO_SHAFT.y - SERVO_SCALE.outer)
-		},
-		body: {
-			x: SERVO_BODY.x,
-			y: SERVO_SHAFT.y - SERVO_SCALE.outer,
-			w: SERVO_SHAFT.x + SERVO_SCALE.outer - SERVO_BODY.x,
-			h: SERVO_BODY.y + SERVO_BODY.h - (SERVO_SHAFT.y - SERVO_SCALE.outer)
-		},
-		label: 'Servo motor',
-		group: 'modules',
-		prefix: 'SV',
-		pins: SERVO_LEGS.map((leg, i) =>
-			leg === 'SIG' ? digitalIn(leg, SERVO_LEG_X, servoLegY(i)) : analog(leg, SERVO_LEG_X, servoLegY(i))
-		),
-		params: []
-	},
-	{
-		/**
-		 * A small brushed DC motor, from four figures of its datasheet: see
-		 * `motor.ts`. The defaults are the "130" motor of the Arduino kits, as
-		 * Adafruit gives it (product 711), at its rated 6 V.
-		 *
-		 * No commutator: a real one's brushes make its current ripple and spark.
-		 */
-		kind: MOTOR_KIND,
-		box: { x: -30, y: -MOTOR_RADIUS, w: 60, h: 2 * MOTOR_RADIUS },
-		label: 'DC motor',
-		group: 'modules',
-		prefix: 'MT',
-		pins: [analog('plus', -30, 0), analog('minus', 30, 0)],
-		params: [
-			{
-				key: 'load',
-				label: 'Load',
-				unit: 'mN·m',
-				default: 0,
-				min: 0,
-				max: LOAD_MOST,
-				plain: true,
-				step: 0.1,
-				knob: true,
-				description: 'The torque that holds it back.'
-			},
-			{ key: 'voltage', label: 'Rated voltage', unit: 'V', default: 6, min: 0, nonZero: true },
-			{ key: 'speed', label: 'No-load speed', unit: 'r/min', default: 9100, min: 0, nonZero: true, plain: true },
-			{ key: 'current', label: 'No-load current', unit: 'A', default: 0.07, min: 0, nonZero: true },
-			{ key: 'stall', label: 'Stall current', unit: 'A', default: 0.5, min: 0, nonZero: true },
-			{ key: 'inductance', label: 'Inductance', unit: 'H', default: 5e-3, min: 0, nonZero: true, advanced: true, description: 'Not on most datasheets. About 5 mH for this size.' },
-			{ key: 'spin_up', label: 'Spin-up time', unit: 's', default: 0.06, min: 0, nonZero: true, advanced: true, description: 'To 63% of its speed. About 60 ms for this size.' }
-		]
-	},
+	listed({ kind: LEDMATRIX_KIND, label: '8×8 LED matrix (1088AS)', group: 'modules', prefix: 'DS', toCome: '8×8' }),
+	listed({ kind: LCD_KIND, label: '16×2 LCD (I²C)', group: 'modules', prefix: 'LCD', toCome: 'LCD' }),
+	listed({ kind: LCD2004_KIND, label: '20×4 LCD (I²C)', group: 'modules', prefix: 'LCD', toCome: 'LCD' }),
+	listed({ kind: LCD_PARALLEL_KIND, label: '16×2 LCD', group: 'modules', prefix: 'LCD', toCome: 'LCD' }),
+	listed({ kind: LCD2004_PARALLEL_KIND, label: '20×4 LCD', group: 'modules', prefix: 'LCD', toCome: 'LCD' }),
+	listed({ kind: OLED_KIND, label: '128×64 OLED (SSD1306)', group: 'modules', prefix: 'OLED', toCome: 'OLED' }),
+	listed({ kind: TM1637_KIND, label: '4-digit display (TM1637)', group: 'modules', prefix: 'DS', toCome: '8888' }),
+	listed({ kind: MATRIX_KIND, label: '8×8 LED matrix (MAX7219)', group: 'modules', prefix: 'MX', toCome: '7219' }),
+	listed({ kind: PIXELS_KIND, label: 'Addressable LEDs (WS2812B)', group: 'modules', prefix: 'PX', toCome: 'RGB' }),
+	listed({ kind: TEMPERATURE_KIND, label: 'Temperature sensor', group: 'modules', prefix: 'U', toCome: '°C', params: [TEMPERATURE_PARTS] }),
+	listed({ kind: DHT_KIND, label: 'Humidity and temperature sensor', group: 'modules', prefix: 'U', toCome: 'DHT', params: [DHT_PARTS] }),
+	listed({ kind: DS18B20_KIND, label: 'Digital thermometer (DS18B20)', group: 'modules', prefix: 'U', toCome: 'DS18' }),
+	listed({ kind: KEYPAD_KIND, label: 'Keypad (4×4)', group: 'modules', prefix: 'KP', toCome: 'KEYS' }),
+	listed({ kind: JOYSTICK_KIND, label: 'Joystick (KY-023)', group: 'modules', prefix: 'JS', toCome: 'JOY' }),
+	listed({ kind: ENCODER_KIND, label: 'Rotary encoder (KY-040)', group: 'modules', prefix: 'EN', toCome: 'ENC' }),
+	listed({ kind: MOTION_KIND, label: 'Motion sensor (HC-SR501)', group: 'modules', prefix: 'U', toCome: 'PIR' }),
+	listed({ kind: ULTRASONIC_KIND, label: 'Distance sensor (HC-SR04)', group: 'modules', prefix: 'U', toCome: 'SR04' }),
+	listed({ kind: SERVO_KIND, label: 'Servo motor', group: 'modules', prefix: 'SV', toCome: 'SERVO' }),
+	listed({ kind: MOTOR_KIND, label: 'DC motor', group: 'modules', prefix: 'MT', toCome: 'M' }),
 	{
 		kind: 'nmos',
 		box: { x: -30, y: -30, w: 42, h: 60 },
@@ -4372,9 +3380,23 @@ export function chipOf(kind: string): ChipDef | undefined {
 	return kind.startsWith(CHIP_PREFIX) ? chipById(kind.slice(CHIP_PREFIX.length)) : undefined;
 }
 
-const BY_KIND = new Map(
-	CATALOG.map((d) => [d.kind, d])
-);
+const BY_KIND = new Map(CATALOG.filter((d) => d.toCome === undefined).map((d) => [d.kind, d]));
+
+/** The parts listed whose code has not come. */
+const TO_COME = new Map(CATALOG.filter((d) => d.toCome !== undefined).map((d) => [d.kind, d]));
+
+/** The word the icon of a listed part shows until its code is in, and undefined for any other. */
+export const toComeWord = (kind: string): string | undefined => TO_COME.get(kind)?.toCome;
+
+/** Complete a listed part, from its family's code. It keeps its place in the list. */
+export function registerPart(part: Part): void {
+	const at = CATALOG.findIndex((d) => d.kind === part.kind);
+	const { toCome: _, ...line } = CATALOG[at];
+	const def = { ...line, ...part };
+	CATALOG[at] = def;
+	BY_KIND.set(part.kind, def);
+	TO_COME.delete(part.kind);
+}
 
 /**
  * Add a chip to the catalog. The chips are not in the first load: the table is
@@ -4775,7 +3797,7 @@ export function migrateInstance(instance: Instance, written: number): Instance {
 
 /** The parameter that picks which part it is, for a kind that has parts with numbers. */
 export const partChoice = (kind: string): ParamDef | undefined =>
-	BY_KIND.get(kind)?.params.find((param) => param.choices?.some((choice) => choice.number));
+	(BY_KIND.get(kind) ?? TO_COME.get(kind))?.params.find((param) => param.choices?.some((choice) => choice.number));
 
 /** What a choice fills in besides itself, as picking a 1N5819 does. */
 export function presetOf(kind: string, params: Readonly<Record<string, number | string>>, was?: number | string): Record<string, number> {

@@ -23,7 +23,6 @@ import { levelAt } from '$lib/transitions';
 import {
 	chipOf,
 	definitionFor,
-	definitionOf,
 	isGroundName,
 	netNameOf,
 	pointKey,
@@ -62,6 +61,13 @@ import { buildRuns, type Leg, type Run, type Terms } from './runs';
  * reports each terminal separately, under `M1:g` and `M1:s`, and the third
  * column here names that series. The three add to zero, so the net adds up.
  */
+/** The rows that come with a part's code. */
+export function registerFlow(kind: string, pins: Array<[pin: string, sign: number, series?: string]>, legs?: PartLeg[], branch?: { x: number; y: number }): void {
+	PIN_FLOW[kind] = pins;
+	if (legs) PART_LEGS[kind] = legs;
+	if (branch) BRANCH[kind] = branch;
+}
+
 const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string]>> = {
 	...HAND_FLOW,
 	resistor: [['a', -1], ['b', 1]],
@@ -99,17 +105,6 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	// The motional arm and the holder side by side between the same two pins.
 	crystal: [['a', -1], ['b', 1, ':c1'], ['a', -1, ':c0'], ['b', 1, ':c0']],
 	lamp: [['a', -1], ['b', 1]],
-	motor: [['plus', -1], ['minus', 1]],
-	// Its load on the supply, a resistor from VCC to GND under its own name.
-	servo: [['VCC', -1], ['GND', 1]],
-	// What it draws for itself, and what its output gives, out of the supply.
-	temperature: [
-		['VCC', -1, ':rail'],
-		['GND', 1, ':icc'],
-		// And what a pull-up on its output sends in, which comes out at ground.
-		['GND', -1, ':amp:vm'],
-		['OUT', 1]
-	],
 	// Common to NO first, so a thrown changeover animates along the side it is on.
 	spdt: [['com', -1], ['no', 1], ['com', -1, ':nc'], ['nc', 1, ':nc']],
 	relay: [
@@ -120,37 +115,8 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		['com', -1, ':nc'],
 		['nc', 1, ':nc']
 	],
-	// The coil, its two LEDs and the flyback diode off VCC, and all of it back out at GND.
-	[RELAY_MODULE_KIND]: [
-		['VCC', -1],
-		['VCC', -1, ':PWR'],
-		['VCC', -1, ':IN'],
-		['VCC', 1, ':flyback'],
-		['GND', 1, ':PWR'],
-		['GND', 1, ':q'],
-		['GND', 1, ':be'],
-		['IN', -1, ':signal'],
-		['COM', -1, ':no'],
-		['NO', 1, ':no'],
-		['COM', -1, ':nc'],
-		['NC', 1, ':nc']
-	],
 	...Object.fromEntries(Object.entries(COMPARATOR_SENSORS).map(([kind, sensor]) => [kind, comparatorFlow(sensor)])),
 	...PAD_FLOWS,
-	// The chip's own draw, and the board's two pull-ups.
-	tm1637: [
-		['VCC', -1],
-		['GND', 1],
-		['VCC', -1, ':clk'],
-		['CLK', 1, ':clk'],
-		['VCC', -1, ':dio'],
-		['DIO', 1, ':dio']
-	],
-	// Each LED is a path of its own, from its column to its row.
-	[LEDMATRIX_KIND]: MATRIX_LEDS.flatMap(({ key, row, column }) => [
-		[column, -1, `:${key}`],
-		[row, 1, `:${key}`]
-	] as Array<[pin: string, sign: number, series?: string]>),
 	battery: [['plus', -1], ['minus', 1]],
 	bargraph: BARS.flatMap((bar, index) => {
 		const element = index === 0 ? undefined : `:${bar}`;
@@ -160,12 +126,6 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		] as Array<[pin: string, sign: number, series?: string]>;
 	}),
 	vsource: [['plus', -1], ['minus', 1]],
-	// The source and its 50 Ω are one path, so the source's current is it.
-	generator: [['OUT', -1], ['GND', 1]],
-	// Each channel is its own element and its own path.
-	psu: [['plus', -1], ['minus', 1], ['plus2', -1, ':2'], ['minus2', 1, ':2']],
-	// The shunt and the input each come back through COM.
-	multimeter: [['A', -1, ':a'], ['COM', 1, ':a'], ['V', -1, ':v'], ['COM', 1, ':v']],
 	// One pin, like an op-amp output: the return is the ground the symbol means
 	// rather than a terminal on the drawing.
 	supply: [['v', -1]],
@@ -286,16 +246,11 @@ const PART_LEGS: Record<string, PartLeg[]> = {
 	spdt: [['com', 'no', 'no'], ['com', 'nc', 'nc']],
 	relay: [['a', 'b', 'a'], ['com', 'no', 'no'], ['com', 'nc', 'nc']],
 	transformer: [['p1', 'p2', 'p1'], ['s1', 's2', 's1']],
-	generator: [['OUT', 'GND', 'OUT']],
-	psu: [['plus', 'minus', 'plus'], ['plus2', 'minus2', 'plus2']],
-	// In at A or at V, and back out at COM, meeting by the jacks.
-	multimeter: [['A', null, 'A'], ['V', null, 'V'], [null, 'COM', 'COM']],
 	bargraph: BARS.map((bar) => [`a${bar}`, `k${bar}`, `a${bar}`]),
 	// Segments to a common pin, inside a box: a line through it would show one
 	// segment's current as though it were the digit's.
 	display7: [],
 	display7x4: [],
-	[LEDMATRIX_KIND]: [],
 	// A board with more on it than a line from pin to pin would say.
 	...Object.fromEntries(Object.keys({ ...COMPARATOR_SENSORS, ...PAD_FLOWS }).map((kind) => [kind, []])),
 	[RGB_KIND]: [],
@@ -307,7 +262,7 @@ const PART_LEGS: Record<string, PartLeg[]> = {
  * edge of a meter's case, clear of its glass and of the names of its jacks, which
  * stay upright when it is turned.
  */
-const BRANCH: Partial<Record<string, { x: number; y: number }>> = { multimeter: { x: 0, y: 40 } };
+const BRANCH: Partial<Record<string, { x: number; y: number }>> = {};
 
 /** The legs of one part: for two terminals, or a transistor's channel, the first two pins of its table. */
 function partLegs(kind: string, flow: FlowEntry[]): PartLeg[] {
