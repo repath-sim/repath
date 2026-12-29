@@ -622,7 +622,7 @@ const STATIC: Record<string, SymbolGeometry> = {
 		],
 		labels: [
 			...STEPPER_LEGS.map((leg, i) => ({ x: STEPPER_BOARD.x + 3, y: stepperLegY(i) + 0.5, text: leg, size: 6.5, anchor: 'start' as const, fine: true })),
-			{ x: STEPPER_SHAFT.x, y: STEPPER_BOARD.y + 24, text: '28BYJ-48', size: 7, anchor: 'middle' as const, fine: true }
+			{ x: STEPPER_SHAFT.x, y: STEPPER_BOARD.y + 20, text: '28BYJ-48', size: 6, anchor: 'middle' as const, fine: true }
 		]
 	},
 
