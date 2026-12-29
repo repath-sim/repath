@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 "Make a breadboard" takes half as long, or less, for a drawing of 60 parts or
 more, and the page stops for a shorter time while it works.
-([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+([#343](https://github.com/repath-sim/repath/pull/343))
 
 ### 29 December 2026 — Two boards talk over I²C
 
