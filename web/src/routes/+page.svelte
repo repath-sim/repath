@@ -83,6 +83,8 @@
 	$effect(() => flatBoard.prepare());
 	$effect(() => mcuPanel.prepare());
 	$effect(() => analysisPlots.prepare());
+	// What was chosen before this visit: one chosen now is fetched as it is shown.
+	$effect(() => untrack(() => board3d.prepare()));
 	$effect(() => preparePlacer());
 	// On the window: a press that began on the canvas can end anywhere.
 	$effect(() => {
