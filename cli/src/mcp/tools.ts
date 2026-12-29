@@ -7,7 +7,6 @@
  */
 
 import { z } from 'zod';
-import { LIBRARIES } from '$lib/arduino/messages';
 import { LONG_LINK, shareUrl } from '$lib/share';
 import { describeType, resolveType, searchTypes } from '../core/catalog';
 import { chipToProgram, keepSketch, program, programsIn } from '../core/program';
@@ -68,12 +67,10 @@ const tool = <In extends z.ZodType, Out extends z.ZodType>(definition: Tool<In, 
 const within = (argument: string, fields: readonly string[]) =>
 	Object.fromEntries(fields.map((field) => [field, `${argument}.${field}`]));
 
-const File = z.string().describe('Example: "filter.repath"');
+const File = z.string();
 const Revision = z.string().describe('From your last read or write');
 
-const Checks = z
-	.array(z.object({ level: z.enum(['error', 'warning', 'note']), message: z.string() }))
-	.describe('error: cannot run. warning: looks wrong. note: info');
+const Checks = z.array(z.object({ level: z.enum(['error', 'warning', 'note']), message: z.string() }));
 
 const Saved = z.object({ file: z.string(), revision: z.string(), checks: Checks });
 
@@ -84,7 +81,7 @@ const saved = (file: string, revision: string, circuit: Circuit, notes: Check[] 
 });
 
 /** Said in words instead of a schema: what each run may or may not have, and names itself in the answer. */
-const inWords = <T extends z.ZodType>(schema: T, description: string) => schema.meta({ description, [BRIEF]: true });
+const inWords = <T extends z.ZodType>(schema: T, description?: string) => schema.meta({ description, [BRIEF]: true });
 
 const Level = z.union([z.number(), z.string()]);
 
@@ -154,15 +151,15 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 	tool({
 		name: 'search_parts',
 		title: 'Search parts',
-		description: 'Find part types by name or use. Example: "op amp", "led", "uno", "nand". Then use describe_parts for the pins.',
+		description: 'Find part types by name or use, e.g. "op amp", "uno". describe_parts then gives the pins.',
 		input: z.strictObject({
 			query: z.string().max(200).optional().describe('Leave out to list every type'),
 			limit: z.number().int().min(1).max(200).default(10),
-			offset: z.number().int().min(0).default(0).describe('Matches to pass over')
+			offset: z.number().int().min(0).default(0)
 		}),
 		output: z.object({
 			parts: z.array(z.object({ type: z.string(), name: z.string(), description: z.string() })),
-			total: z.number().describe('How many fit, shown or not'),
+			total: z.number(),
 			note: z.string().optional()
 		}),
 		reads: true,
@@ -194,12 +191,12 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 					type: z.string(),
 					name: z.string(),
 					description: z.string(),
-					name_prefix: z.string().describe('What names of this part begin with. Example: R, for R1'),
+					name_prefix: z.string().describe('R, for R1'),
 					pins: z.array(
 						z.object({
 							name: z.string(),
 							signal: z.string(),
-							same_as: z.array(z.string()).optional().describe('Pins that are one conductor with this one'),
+							same_as: z.array(z.string()).optional().describe('One conductor with this pin'),
 							ground: z.boolean().optional().describe('0 V already')
 						})
 					),
@@ -218,9 +215,10 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 								advanced: z.boolean().optional()
 							})
 						),
-						'Of each: name, unit, default, and choices or a range'
+						'Each with default, and choices or a range'
 					),
-					breadboard: z.string().describe('How it goes on a breadboard'),
+					breadboard: z.string(),
+					sketch_libraries: z.array(z.string()).optional(),
 					caveat: z.string().optional().describe('What the model leaves out')
 				})
 			)
@@ -241,7 +239,7 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 		input: z.strictObject({}),
 		output: z.object({
 			files: z.array(z.object({ file: z.string(), bytes: z.number() })),
-			more: z.boolean().describe('There are more than are listed')
+			more: z.boolean()
 		}),
 		reads: true,
 		run: () => files.list()
@@ -257,9 +255,9 @@ For a breadboard, add "view": "breadboard". repath picks holes and jumpers, or t
 At most ${PART_LIMIT} parts. If anything is wrong, nothing is written and all faults are listed. Read the answer's checks.`,
 		inside: { ...within('circuit', ['view', 'parts', 'jumpers', 'probes', 'run']), changes: 'circuit' },
 		input: z.strictObject({
-			file: File,
+			file: File.describe('Example: "filter.repath"'),
 			circuit: Description,
-			revision: Revision.optional().describe('Only to replace a file that exists: its current revision')
+			revision: Revision.optional().describe('Only to replace a file: its current revision')
 		}),
 		output: Saved,
 		run: async ({ file, circuit, revision }) => {
@@ -301,12 +299,12 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 		description: 'A circuit file as the description that would make it, with its checks and its revision.',
 		input: z.strictObject({
 			file: File,
-			sketches: z.boolean().default(false).describe('Include the text of the Arduino sketches')
+			sketches: z.boolean().default(false)
 		}),
 		output: Saved.extend({
 			programs: inWords(
 				z.record(z.string(), z.object({ bytes: z.number(), sketch: z.string().optional() })),
-				'What each microcontroller runs: bytes, and sketch if asked for'
+				'Of each microcontroller'
 			).optional(),
 			circuit: z.looseObject({}).describe('As write_circuit takes it. An unnamed net is called by one of its pins')
 		}),
@@ -330,20 +328,20 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 		title: 'Program an Arduino',
 		description: compiles
 			? `Put a program in an Arduino Uno, Nano or Mega, or an AVR chip: a sketch, compiled here, or a HEX file.
-Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still_compiling, call again. If it does not compile, nothing is written and the fault says why.`
+describe_parts of the chip lists the libraries. The first sketch can take a minute; on still_compiling, call again. If it does not compile, nothing is written and the fault says why.`
 			: `Put a program in an Arduino Uno, Nano or Mega, or an AVR chip: a HEX file, or a sketch.
 This install has no Arduino compiler: a sketch is kept in the file as text, and runs only once the person compiles it in the app. The guide says how to test without one.`,
 		input: z.strictObject({
 			file: File,
 			revision: Revision,
-			part: z.string().max(100).optional().describe('The chip. Example: "U1". Only if there is more than one'),
+			part: z.string().max(100).optional().describe('Only if there is more than one. Example: "U1"'),
 			sketch: z.string().max(200_000).optional().describe(compiles ? 'Arduino C++, with setup() and loop()' : 'Arduino C++, kept as text'),
 			hex: z.string().max(750_000).optional().describe(compiles ? 'Intel HEX. Give this or sketch' : 'Intel HEX')
 		}),
 		output: Saved.extend({
 			part: z.string(),
 			bytes: z.number().describe('Flash used'),
-			compiler: z.string().optional().describe('What the compiler warned of'),
+			compiler: z.string().optional().describe('Its warnings'),
 			note: z.string().optional()
 		}),
 		repeats: true,
@@ -392,7 +390,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 				.min(1)
 				.max(120)
 				.default(20)
-				.describe('Real seconds it may take; it stops with what it measured')
+				.describe('Real time; then it stops with what it has')
 		}),
 		output: z.object({
 			file: z.string(),
@@ -446,7 +444,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 							})
 						)
 				}),
-				'passed: every limit kept and the run ended; results: each value'
+				'passed: all kept and the run ended'
 			).optional(),
 			leds: inWords(
 				z.record(
@@ -471,7 +469,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 						stopped: z.object({ reason: z.string(), time_s: z.number() }).optional()
 					})
 				),
-				'Of each chip: serial, end of output; other_serial, Serial1 to 3; notices, not simulated; stopped, a crash'
+				'Of each chip: serial is the end of output; notices, what is not simulated'
 			).optional(),
 			transfers: inWords(z.record(z.string(), z.array(z.string())), 'Of each bus master: → sent, ← got').optional(),
 			decoded: inWords(
@@ -485,11 +483,10 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 						of: z.number().optional()
 					})
 				),
-				'Errors and transfers of each bus'
+				'Of each bus'
 			).optional(),
 			burned_out: inWords(
-				z.array(z.object({ part: z.string(), time_s: z.number(), peak_a: z.number(), rated_a: z.number() })),
-				'Parts that took more current than they can'
+				z.array(z.object({ part: z.string(), time_s: z.number(), peak_a: z.number(), rated_a: z.number() }))
 			).optional(),
 			beyond_supplies: inWords(
 				z.array(z.object({ part: z.string(), pin: z.string(), volts: z.number() })),
@@ -532,7 +529,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 		description: 'The circuit as the app draws it, schematic or breadboard. Marks on a breadboard are warnings.',
 		input: z.strictObject({
 			file: File,
-			width: z.number().int().min(200).max(WIDEST).default(1000).describe('Most pixels across. More for a large circuit')
+			width: z.number().int().min(200).max(WIDEST).default(1000).describe('More for a large circuit')
 		}),
 		output: z.object({ file: z.string(), revision: z.string(), width: z.number(), height: z.number() }),
 		reads: true,
@@ -558,7 +555,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			url: z.string(),
 			characters: z.number(),
 			runs: z.string(),
-			note: z.string().describe('What the person finds on opening it: tell them')
+			note: z.string().describe('What the person finds: tell them')
 		}),
 		reads: true,
 		run: async ({ file, allow_long }) => {
