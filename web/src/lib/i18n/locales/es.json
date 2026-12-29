@@ -21,6 +21,7 @@
 		"4-stage shift register, parallel in and out (CMOS)": "Registro de desplazamiento de 4 etapas, entrada y salida en paralelo (CMOS)",
 		"8-input OR and NOR (CMOS)": "OR y NOR de 8 entradas (CMOS)",
 		"A = B is open collector: give it a pull-up resistor. With active-high data, Cn high means no carry in.": "A = B es de colector abierto: póngale una resistencia pull-up. Con datos activos en alto, Cn en alto significa sin acarreo de entrada.",
+		"A band needs two samples.": "Una banda necesita dos muestras.",
 		"BCD to 1-of-10 decoder, outputs active low": "Decodificador de BCD a 1 de 10, salidas activas en bajo",
 		"Base step": "Paso de base",
 		"Bytes in hex, one for each step. D0 is bit 0.": "Bytes en hexadecimal, uno por paso. D0 es el bit 0.",
@@ -129,6 +130,8 @@
 		"The outputs give the stored word inverted. Contents are undetermined at power-up until each word is written.": "Las salidas dan la palabra guardada invertida. El contenido está indeterminado al encender hasta que se escribe cada palabra.",
 		"The pulse is 0.33 R C, the figure for 1 µF and more. With 1 nF the part gives 0.45 R C.": "El pulso es 0,33 R C, la cifra para 1 µF o más. Con 1 nF el integrado da 0,45 R C.",
 		"The real part returns to the eight-state sequence from any start state. This model starts at zero and stays in the sequence.": "La pieza real vuelve a la secuencia de ocho estados desde cualquier estado inicial. Este modelo empieza en cero y se mantiene en la secuencia.",
+		"The solver stopped making progress.": "El cálculo dejó de avanzar.",
+		"The worst case can be one of the others.": "El peor caso puede ser uno de los otros.",
 		"Timer2 crystal mode (AS2) not simulated: Timer2 counts the CPU clock.": "Modo de cristal del Timer2 (AS2) sin simular: el Timer2 cuenta el reloj de la CPU.",
 		"Counts whole periods in the last gate time. A longer gate gives more digits.": "Cuenta períodos enteros en el último tiempo de puerta. Una puerta más larga da más dígitos.",
 		"Current input": "Entrada de corriente",
@@ -142,6 +145,7 @@
 		"Touch": "Toque",
 		"Touch sensor (TTP223)": "Sensor táctil (TTP223)",
 		"Traces and a transistor: S rises as the water does": "Pistas y un transistor: S sube con el agua",
+		"Tolerance sweep": "Barrido de tolerancias",
 		"Try again": "Reintentar",
 		"USART synchronous and SPI modes not simulated: no clock on XCK.": "Modos síncrono y SPI de la USART sin simular: no hay reloj en XCK.",
 		"The data sheet promises a wake-up from this sleep mode only for a low level on INTn, not for an edge.": "La hoja de datos solo garantiza despertar de este modo de reposo con un nivel bajo en INTn, no con un flanco.",
@@ -353,6 +357,14 @@
 		"{name}: {pin} needs {volts} V for a high. {from} guarantees only 2.7 V. Add a pull-up resistor.": "{name}: {pin} necesita {volts} V para un alto. {from} solo garantiza 2,7 V. Agregue una resistencia de pull-up.",
 		"{name}: “{text}” is not a byte in hex. The pattern stops before it.": "{name}: “{text}” no es un byte en hexadecimal. El patrón termina antes.",
 		"{part} is on two boards. Move it first.": "{part} está en dos protoboards. Muévalo primero.",
+		"{ran} of {count} runs gave a result.": {
+			"one": "{ran} de {count} corrida dio resultado.",
+			"other": "{ran} de {count} corridas dieron resultado."
+		},
+		"{ran} of {count} samples ran.": {
+			"one": "Se simuló {ran} de {count} muestra.",
+			"other": "Se simularon {ran} de {count} muestras."
+		},
 		"{strip} of board {board}": "{strip} de la protoboard {board}",
 		"* Not checked by a native speaker": "* Sin revisar por un hablante nativo",
 		"* The result does not go one way with this part. The true range can be wider.": "* El resultado no va en un solo sentido con esta pieza. El rango real puede ser más amplio.",
@@ -1391,7 +1403,6 @@
 		"Soil moisture sensor": "Sensor de humedad de suelo",
 		"Solve failure": "Fallo de cálculo",
 		"Solve time on this machine": "Tiempo de cálculo en este equipo",
-		"Some values give no result. The worst case can be one of them.": "Algunos valores no dan resultado. El peor caso puede ser uno de ellos.",
 		"Sound": "Sonido",
 		"Sound off": "Sonido desactivado",
 		"Sound on": "Sonido activado",
