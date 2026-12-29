@@ -80,7 +80,7 @@ import { currentLanguage } from '../i18n';
 import { supplyText, type InstrumentReading, type SupplyReading } from '../meter';
 import { drawInstrumentScreen } from './instrument-screen';
 import { onScreen } from './screen';
-import { GENERATOR_KIND, GENERATOR_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN } from './instruments';
+import { COUNTER_KIND, COUNTER_SCREEN, GENERATOR_KIND, GENERATOR_SCREEN, WATTMETER_KIND, WATTMETER_SCREEN, INSTRUMENT_KINDS, METER_KIND, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN } from './instruments';
 import { RGB_ROWS } from './symbols';
 import { MOTOR_KIND, MOTOR_RADIUS, motorSpeed } from './motor';
 import { OLED_DOTS, OLED_GLASS, OLED_KIND, oledBands, oledRuns, type OledFrame } from './oled';
@@ -286,7 +286,9 @@ export const SCREENS: Readonly<Record<string, Rect>> = {
 	[OLED_KIND]: OLED_GLASS,
 	[METER_KIND]: METER_SCREEN,
 	[GENERATOR_KIND]: GENERATOR_SCREEN,
-	[SUPPLY_KIND]: SUPPLY_SCREEN
+	[SUPPLY_KIND]: SUPPLY_SCREEN,
+	[COUNTER_KIND]: COUNTER_SCREEN,
+	[WATTMETER_KIND]: WATTMETER_SCREEN
 };
 
 /** Another string whenever `drawFace` would paint another picture on a display, or null where it paints none. */
@@ -294,7 +296,7 @@ export function screenKey(view: FaceView, { kind, name, params }: Instance): str
 	if (kind === METER_KIND) {
 		const reading = view.meters?.get(name);
 		// A reading of another function is painted as dashes, whose unit is the jack's.
-		return reading && reading.mode !== 'supply' && reading.mode === params.mode
+		return reading && 'beep' in reading && reading.mode === params.mode
 			? `${reading.mode}/${reading.text}/${reading.unit}/${reading.beep}`
 			: `${params.mode}/${params.input}`;
 	}
@@ -303,6 +305,10 @@ export function screenKey(view: FaceView, { kind, name, params }: Instance): str
 		return `${JSON.stringify(params)}/${JSON.stringify(reading?.mode === 'supply' ? shownSupply(reading) : null)}`;
 	}
 	if (kind === GENERATOR_KIND) return `${currentLanguage()}/${JSON.stringify(params)}`;
+	if (kind === COUNTER_KIND || kind === WATTMETER_KIND) {
+		const reading = view.meters?.get(name);
+		return `${currentLanguage()}/${JSON.stringify(params)}/${reading?.mode === 'readout' ? reading.text : ''}`;
+	}
 	if (kind === LCD_KIND) {
 		const frame = frameAt(view.displays.get(name) ?? [], view.time);
 		const blink = frame?.blink == null ? 0 : Math.floor(view.time / frame.blinkInterval) % 2;
@@ -702,7 +708,9 @@ const LIT = new Set([
 	BUZZER_KIND,
 	METER_KIND,
 	GENERATOR_KIND,
-	SUPPLY_KIND
+	SUPPLY_KIND,
+	COUNTER_KIND,
+	WATTMETER_KIND
 ]);
 
 /** The colours of addressable LEDs at the playback instant, or null for a part the run has not reached. */

@@ -16,6 +16,8 @@ import { RGB_KIND } from '$lib/schematic/led';
 import { LOGIC_FAMILIES } from '$lib/schematic/logic';
 import '$lib/schematic/every-board';
 import '$lib/schematic/chip-levels';
+// The counter's and the wattmeter's code, which the editor loads only for a drawing that has one.
+import '$lib/schematic/families/analyzers';
 import { chipOf, definitionFor, definitionOf, netNameOf, partChoice, presetOf, type Instance, type Schematic } from '$lib/schematic/model';
 import { GENERATOR_KIND, METER_KIND } from '$lib/schematic/instruments';
 import { placeSchematic } from '$lib/schematic/place';

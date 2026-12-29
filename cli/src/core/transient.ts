@@ -15,6 +15,7 @@ import {
 	type SupplySpec
 } from '$lib/meter';
 import { beyondSupplies, signalNodes } from '$lib/schematic/beyond';
+import type { Readout, Tally } from '$lib/schematic/readout';
 import { MASTER_KINDS, transferLine } from '$lib/schematic/adapter';
 import { mcuFacts, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 import { partOf } from '$lib/schematic/culprits';
@@ -80,7 +81,7 @@ export interface TransientAnswer {
 	partial?: { wanted_s: number; reason: string };
 	measured_from_s: number;
 	signals: Record<string, Reading>;
-	/** What each multimeter of the circuit shows at the end. */
+	/** What each multimeter, frequency counter and wattmeter shows at the end. */
 	meters?: Record<string, string>;
 	/** What each bench supply reads at the end, a channel at a time. */
 	supplies?: Record<string, string>;
@@ -152,11 +153,12 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 				...decodedNets(buses)
 			]);
 		}
-		run.keepEdges(decodedNets(buses));
+		const { readouts } = circuit.compiled;
+		run.keepEdges([...decodedNets(buses), ...readouts.flatMap((readout) => readout.nets)]);
 		if (!works.every((work) => work(run))) throw new Error('The engine refused an action.');
 		const { meters, supplies } = circuit.compiled;
 		const { connectivity, names } = circuit.compiled;
-		const trace = new Trace(run, signals, leds, decodedNets(buses), meters, supplies, signalNodes(connectivity, names));
+		const trace = new Trace(run, signals, leds, decodedNets(buses), meters, supplies, signalNodes(connectivity, names), readouts);
 		const reason = follow(circuit, run, trace, stop, shouldStop);
 		const reached = Math.min(run.time, stop);
 		const start = from < reached ? from : 0;
@@ -177,7 +179,8 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 			...(reason ? { partial: { wanted_s: stop, reason } } : {}),
 			measured_from_s: start,
 			signals: readings,
-			...(meters.length > 0 ? { meters: trace.meters(turns, reached) } : {}),
+			// A counter and a wattmeter are meters to who asks.
+			...(meters.length + readouts.length > 0 ? { meters: { ...trace.meters(turns, reached), ...trace.readouts(reached) } } : {}),
 			...(supplies.length > 0 ? { supplies: trace.supplies(turns, reached) } : {}),
 			...(leds.length > 0 ? { leds: lit } : {}),
 			...(trace.failures.length > 0
@@ -234,6 +237,7 @@ function follow(circuit: Circuit, run: LiveRun, trace: Trace, stop: number, shou
 class Trace {
 	readonly failures: PartFailure[] = [];
 	private readonly time: number[] = [];
+	private readonly tallies: ReadonlyArray<readonly [Readout, Tally]>;
 	private readonly nodes = new Map<number, number[]>();
 	private readonly currents = new Map<number, number[]>();
 	private readonly nets = new Map<number, { list: DigitalTransition[]; bursts: Burst[] }>();
@@ -245,8 +249,10 @@ class Trace {
 		decoded: readonly string[],
 		meters: readonly MeterSpec[],
 		supplies: readonly SupplySpec[],
-		others: readonly string[]
+		others: readonly string[],
+		readouts: readonly Readout[] = []
 	) {
+		this.tallies = readouts.map((readout) => [readout, readout.start(run)]);
 		for (const node of others) this.nodes.set(this.node(node), []);
 		for (const net of decoded) this.nets.set(this.net(net), { list: [], bursts: [] });
 		for (const led of leds) this.currents.set(this.element(led.name), []);
@@ -290,6 +296,7 @@ class Trace {
 			kept.bursts.push(...(chunk.bursts[i] ?? []));
 		}
 		this.failures.push(...chunk.failures);
+		for (const [, tally] of this.tallies) tally.add(chunk);
 	}
 
 	/** The dials up to `now`, what is set then, and the run as the instruments read it. */
@@ -320,6 +327,16 @@ class Trace {
 					return `${reading.channels.length > 1 ? `CH${i + 1} ` : ''}${volts} V ${amps} A ${channel.state}`;
 				});
 				return [[supply.name, channels.join(', ')]];
+			})
+		);
+	}
+
+	/** What each counter and wattmeter shows at `now`. */
+	readouts(now: number): Record<string, string> {
+		return Object.fromEntries(
+			this.tallies.flatMap(([readout, tally]) => {
+				const shown = readout.show(tally, now);
+				return shown ? [[readout.name, shown.text]] : [];
 			})
 		);
 	}

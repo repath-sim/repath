@@ -17,8 +17,13 @@ const BOARDS = {
 export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 	ds18b20: () => import('./families/sensors'),
 	i2c_master: () => import('./families/adapters'),
-	spi_master: () => import('./families/adapters')
+	spi_master: () => import('./families/adapters'),
+	counter: () => import('./families/analyzers'),
+	wattmeter: () => import('./families/analyzers')
 };
+
+/** Load the code of parts that a drawing has and the page does not, yet. */
+export const loadParts = (kinds: readonly string[]): Promise<unknown> => Promise.all(kinds.map((kind) => CODE[kind]()));
 
 /** Load what a circuit's text names, before it is read. */
 export async function loadBoards(circuit: string): Promise<void> {

@@ -35,6 +35,10 @@ import {
 	GENERATOR_LEGS,
 	GENERATOR_WAVES,
 	METER_KIND,
+	COUNTER_KIND,
+	COUNTER_LEGS,
+	WATTMETER_KIND,
+	WATTMETER_LEGS,
 	METER_LEGS,
 	METER_MODES
 } from './instruments';
@@ -2156,6 +2160,57 @@ export const CATALOG: ComponentDef[] = [
 		prefix: 'DMM',
 		pins: METER_LEGS.map((leg, i) => analog(leg, (i - 1) * 20, 50)),
 		params: METER_PARAMS
+	},
+	{
+		kind: COUNTER_KIND,
+		box: { x: -40, y: -40, w: 80, h: 80 },
+		label: 'Frequency counter',
+		group: 'measure',
+		prefix: 'FC',
+		pins: COUNTER_LEGS.map((leg, i) => analog(leg, i === 0 ? -20 : 20, 40)),
+		params: [
+			{
+				key: 'function',
+				label: 'Function',
+				unit: '',
+				default: 'frequency',
+				choices: [
+					{ value: 'frequency', label: 'Frequency' },
+					{ value: 'period', label: 'Period' }
+				]
+			},
+			{
+				key: 'gate',
+				label: 'Gate time',
+				unit: '',
+				default: '1',
+				choices: [
+					{ value: '0.1', label: '0.1 s' },
+					{ value: '1', label: '1 s' },
+					{ value: '10', label: '10 s' }
+				]
+			}
+		]
+	},
+	{
+		kind: WATTMETER_KIND,
+		box: { x: -40, y: -50, w: 80, h: 100 },
+		label: 'Wattmeter',
+		group: 'measure',
+		prefix: 'WM',
+		pins: WATTMETER_LEGS.map((leg, i) => analog(leg, (i - 1.5) * 20, 50)),
+		params: [
+			{
+				key: 'input',
+				label: 'Current input',
+				unit: '',
+				default: '20A',
+				choices: [
+					{ value: '20A', label: 'Up to 20 A' },
+					{ value: '200mA', label: 'Up to 200 mA' }
+				]
+			}
+		]
 	},
 	{
 		/**
