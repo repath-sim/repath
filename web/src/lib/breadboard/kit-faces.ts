@@ -1,0 +1,76 @@
+/**
+ * What a run changes on the modules of the kit, from above, with the sizes of
+ * `kits.ts`. The origin of the painter is at the middle of the module. The 3D
+ * view paints an LCD with the same.
+ */
+
+import type { Vec2 } from '../canvas/geometry';
+import type { Painter } from '../canvas/painter';
+import { shownCells, type LcdFrame } from '../schematic/lcd';
+import { PITCH } from './board';
+import { LCD_SIZES, RELAY_ARM, REMOTE, STEPPER, lcdView, remoteKey, stepperFlag, tm1637Lamps, tm1637Level, type Tm1637Shown } from './kits';
+
+const MM = PITCH / 2.54;
+const GAP = 0.05;
+
+/** The top left corner of a dot, from the middle of the module. */
+export function lcdDot(part: keyof typeof LCD_SIZES, cell: number, row: number, column: number): { x: number; y: number } {
+	const { columns, lines, dot, step } = LCD_SIZES[part];
+	const [w, h] = [dot[0] + GAP, dot[1] + GAP];
+	const left = -((columns - 1) * step[0] + 5 * w - GAP) / 2;
+	const top = -((lines - 1) * step[1] + 8 * h - GAP) / 2;
+	return {
+		x: (left + (cell % columns) * step[0] + column * w) * MM,
+		y: (top + Math.floor(cell / columns) * step[1] + row * h) * MM
+	};
+}
+
+const LIT = { glass: '#2350c8', off: '#3463de', on: '#eef3ff', blocks: '#b9c9f5' };
+const DARK = { glass: '#0d1730', off: '#132042', on: '#55617d', blocks: '#2c3a5e' };
+
+/** The glass of an LCD at an instant. */
+export function paintLcd(painter: Painter, part: keyof typeof LCD_SIZES, frame: LcdFrame, time: number): void {
+	const size = LCD_SIZES[part];
+	const ink = frame.backlight ? LIT : DARK;
+	const [w, h] = [size.dot[0] * MM, size.dot[1] * MM];
+	const paths = { off: new Path2D(), on: new Path2D(), blocks: new Path2D() };
+	shownCells(frame, time).forEach((rows, cell) => {
+		// Left in 1-line mode, it shows every dot of the lines that mode has.
+		const rest = frame.overdriven && Math.floor(cell / size.columns) % 2 === 0 ? paths.blocks : paths.off;
+		rows.forEach((bits, row) => {
+			for (let column = 0; column < 5; column++) {
+				const { x, y } = lcdDot(part, cell, row, column);
+				((bits >> (4 - column)) & 1 ? paths.on : rest).rect(x, y, w, h);
+			}
+		});
+	});
+	painter.rect(lcdView(size), { color: ink.glass });
+	painter.fillPath(paths.off, { color: ink.off });
+	painter.fillPath(paths.blocks, { color: ink.blocks, alpha: 0.85 });
+	painter.fillPath(paths.on, { color: ink.on });
+}
+
+/** A line so many table units wide. */
+const line = (painter: Painter, from: Vec2, to: Vec2, colour: string, wide: number) => painter.line(from, to, { color: colour, width: wide * painter.viewport.scale });
+
+/** The moving contact in the print of a relay module. */
+export function paintRelayArm(painter: Painter, closed: boolean, colour: string): void {
+	const at = ([x, y]: readonly [number, number]): Vec2 => ({ x: x * MM, y: y * MM });
+	line(painter, at(RELAY_ARM.from), at(closed ? RELAY_ARM.closed : RELAY_ARM.open), colour, 0.35 * MM);
+}
+
+/** The digits of a TM1637, with those that are not lit: `ink` gives the colour of a light by how lit it is. */
+export function paintTm1637(painter: Painter, shown: Tm1637Shown, ink: (level: number) => string): void {
+	for (const { key, outline } of tm1637Lamps()) {
+		const level = tm1637Level(shown, key);
+		painter.fillPath(new Path2D(`M${outline.map(({ x, y }) => `${x} ${y}`).join(' L')} Z`), { color: level > 0 ? ink(level) : '#2b2e35' });
+	}
+}
+
+/** The flag on the shaft of a stepper motor, turned so far clockwise from straight up. */
+export const paintStepperFlag = (painter: Painter, degrees: number, colour: string): void => line(painter, STEPPER.shaft, stepperFlag(degrees), colour, STEPPER.flag[1]);
+
+/** A ring round each key of the remote that is held. */
+export function paintRemoteKeys(painter: Painter, held: readonly number[], colour: string): void {
+	for (const key of held) painter.circle(remoteKey(key), REMOTE.key + 0.4 * MM, undefined, { color: colour, width: 0.8 * MM * painter.viewport.scale });
+}
