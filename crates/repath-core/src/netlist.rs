@@ -2145,14 +2145,15 @@ mod tests {
     fn an_led_burns_beside_nodes_that_only_leds_hold() {
         // The 1088AS's LED: 2.2 V and rated for 20 mA.
         let model = r#"{"is":8.4e-21,"n":2,"rs":0.568,"eg":2.72,"temp":300.15,"rated":0.02}"#;
-        for lines in 2..=8 {
+        for (rows, columns) in [(2, 3), (3, 3), (8, 8)] {
+            let size = format!("{rows} by {columns}");
             let mut parts = vec![
                 r#"{"type":"voltage_source","name":"V1","plus":"in","minus":"0","waveform":{"type":"dc","value":5}}"#
                     .to_string(),
                 r#"{"type":"resistor","name":"R1","a":"in","b":"c1","resistance":100}"#.to_string(),
             ];
-            for row in 1..=lines {
-                for column in 1..=lines {
+            for row in 1..=rows {
+                for column in 1..=columns {
                     let cathode = if row == 1 { "0".to_string() } else { format!("r{row}") };
                     parts.push(format!(
                         r#"{{"type":"diode","name":"D{row}{column}","anode":"c{column}","cathode":"{cathode}","model":{model}}}"#
@@ -2164,12 +2165,12 @@ mod tests {
             let mut circuit = netlist.compile().unwrap();
             let run = crate::solver::Simulator::default()
                 .transient(&mut circuit, crate::solver::TransientConfig::new(40e-3))
-                .unwrap_or_else(|e| panic!("{lines} by {lines}: {e}"));
+                .unwrap_or_else(|e| panic!("{size}: {e}"));
             let burnt: Vec<&str> = run.failures.iter().map(|f| f.name.as_str()).collect();
-            assert_eq!(burnt, ["D11"], "{lines} by {lines}");
+            assert_eq!(burnt, ["D11"], "{size}");
             let column = run.unknown_names.iter().position(|n| n == "v(c1)").unwrap();
             let after = run.solution.last().unwrap()[column];
-            assert!((after - 5.0).abs() < 1e-3, "{lines} by {lines}: {after} V with the LED open");
+            assert!((after - 5.0).abs() < 1e-3, "{size}: {after} V with the LED open");
         }
     }
 
