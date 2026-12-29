@@ -31,6 +31,7 @@
 		"Busy": "Ocupado",
 		"CRC OK": "CRC correcto",
 		"CRC wrong": "CRC incorrecto",
+		"Cancel": "Cancelar",
 		"Capacitive touch key: IO is high while the pad is touched": "Tecla táctil capacitiva: IO está en alto mientras se toca",
 		"Clear is asynchronous, as on the 74160. The 74162 has a synchronous clear.": "El clear es asíncrono, como en el 74160. El 74162 tiene clear síncrono.",
 		"Closed positions": "Posiciones cerradas",
@@ -327,6 +328,7 @@
 		"no answer": "sin respuesta",
 		"no presence": "sin presencia",
 		"not a position": "no es una posición",
+		"{done} of {total}": "{done} de {total}",
 		"{count} jumpers": "{count} puentes",
 		"{count} parts": {"one":"{count} componente","other":"{count} componentes"},
 		"{count} selected": {
