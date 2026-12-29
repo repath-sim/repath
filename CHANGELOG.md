@@ -21,6 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 The 28BYJ-48 with its ULN2003 board, as in the kits. Run a sketch that steps it
 and the shaft turns on the drawing and on the breadboard.
+([#332](https://github.com/repath-sim/repath/pull/332))
 
 ### 29 December 2026 — The TM1637 display
 
