@@ -184,11 +184,39 @@ pub struct Bus {
     floating: bool,
     /// Whether something else held one of them low, so that no START got through.
     held: bool,
+    /// Whether another chip is on SDA and SCL, so that everything goes by the
+    /// lines: a master samples them and the modules here listen to them.
+    shared: bool,
+    /// Whether an I2C controller of a Pico is on them: a master this does not
+    /// hear.
+    pico: bool,
 }
 
 impl Bus {
     pub fn new(targets: Vec<Target>) -> Self {
-        Self { targets, floating: false, held: false }
+        Self { targets, floating: false, held: false, shared: false, pico: false }
+    }
+
+    pub fn set_shared(&mut self, shared: bool) {
+        self.shared = shared;
+    }
+
+    pub fn is_shared(&self) -> bool {
+        self.shared
+    }
+
+    #[cfg(any(feature = "rp2040", test))]
+    pub fn set_pico(&mut self, pico: bool) {
+        self.pico = pico;
+    }
+
+    pub fn has_pico(&self) -> bool {
+        self.pico
+    }
+
+    /// Whether anything but the chip itself is on the lines.
+    pub fn is_attached(&self) -> bool {
+        self.shared || !self.targets.is_empty()
     }
 
     /// Whether a module on it brings its own pull-ups, as an LCD's backpack does.
