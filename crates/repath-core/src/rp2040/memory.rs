@@ -19,6 +19,8 @@ pub const FLASH_SIZE: u32 = 2 * 1024 * 1024;
 pub const SRAM_BASE: u32 = 0x2000_0000;
 /// The four striped banks and the two 4 kB banks above them.
 pub const SRAM_SIZE: u32 = 264 * 1024;
+/// The memory of the USB controller, where its packets and their control go.
+pub const USB_DPRAM: u32 = 0x5010_0000;
 
 const PAGE: usize = 4096;
 const PAGES: usize = SRAM_SIZE as usize / PAGE;
@@ -52,6 +54,7 @@ pub trait Bus {
 pub struct Memory {
     flash: Arc<[u8]>,
     sram: Arc<[Arc<Page>; PAGES]>,
+    usb: Arc<Page>,
 }
 
 impl Memory {
@@ -62,7 +65,8 @@ impl Memory {
         let mut flash = vec![0xFF; FLASH_SIZE as usize];
         let length = image.len().min(flash.len());
         flash[..length].copy_from_slice(&image[..length]);
-        Self { flash: flash.into(), sram: Arc::new(std::array::from_fn(|_| zeros.clone())) }
+        let sram = Arc::new(std::array::from_fn(|_| zeros.clone()));
+        Self { flash: flash.into(), sram, usb: zeros }
     }
 
     /// Erase `count` bytes of the flash from `offset`, whole sectors of 4 kB.
@@ -105,6 +109,11 @@ impl Memory {
                 // Aligned, so it does not cross into the next page.
                 Ok(page[at % PAGE..at % PAGE + N].try_into().expect("N bytes"))
             }
+            0x50 => {
+                let at = address.wrapping_sub(USB_DPRAM) as usize;
+                let bytes = self.usb.get(at..at + N).ok_or(BusFault)?;
+                Ok(bytes.try_into().expect("N bytes"))
+            }
             _ => Err(BusFault),
         }
     }
@@ -113,7 +122,12 @@ impl Memory {
     fn write<const N: usize>(&mut self, address: u32, bytes: [u8; N]) -> Result<(), BusFault> {
         let at = address.wrapping_sub(SRAM_BASE) as usize;
         if at >= SRAM_SIZE as usize {
-            return Err(BusFault);
+            let at = address.wrapping_sub(USB_DPRAM) as usize;
+            if at >= PAGE {
+                return Err(BusFault);
+            }
+            Arc::make_mut(&mut self.usb)[at..at + N].copy_from_slice(&bytes);
+            return Ok(());
         }
         let page = Arc::make_mut(&mut Arc::make_mut(&mut self.sram)[at / PAGE]);
         page[at % PAGE..at % PAGE + N].copy_from_slice(&bytes);

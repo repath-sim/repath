@@ -319,6 +319,11 @@ impl Pico {
         machine.sample_wanted().filter(|&key| !self.samples.iter().any(|s| s.0 == key))
     }
 
+    /// The time at which the program turned the USB controller on.
+    pub fn usb_since(&self) -> Option<f64> {
+        self.committed.usb_since().map(Self::time_of)
+    }
+
     /// The core's last fault, if it locked up.
     pub fn fault(&self) -> Option<super::Fault> {
         self.committed.fault()
