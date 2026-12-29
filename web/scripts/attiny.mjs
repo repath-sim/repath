@@ -58,8 +58,12 @@ export function installFrom(dir) {
  * which Windows does not let an ordinary user make.
  */
 function unpack(work) {
+	// Windows has a tar that reads bzip2 by itself. Git's hands it to a bzip2 that fails
+	// when tar stops reading before the end of the archive.
+	const windows = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+	const program = process.platform === 'win32' && existsSync(windows) ? windows : 'tar';
 	const tar = (...args) => {
-		const done = spawnSync('tar', args, { cwd: work, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+		const done = spawnSync(program, args, { cwd: work, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 		if (done.status !== 0) throw new Error(`tar could not read ${NAME}: ${done.error?.message ?? done.stderr.trim()}`);
 		return done.stdout;
 	};
