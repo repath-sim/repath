@@ -25,6 +25,7 @@ looked dead. The first board or microcontroller of a drawing now gets the 4 s
 window of the examples, unless you have chosen one, and one undo takes both
 back. A breadboard made of a board on its own has no jumper to an empty rail,
 which the board check then complained of.
+([#367](https://github.com/repath-sim/repath/pull/367))
 
 ### 29 December 2026 — A motor driver, a continuous rotation servo and a breadboard supply
 
@@ -64,7 +65,8 @@ simulated yet: a program that starts USB runs on, with no computer on the port,
 and the panel says so. **Raspberry Pi Pico: blink** in the examples tries the
 part with no toolchain. The engine for it is a second one, which only a circuit with a
 Pico downloads.
-([#355](https://github.com/repath-sim/repath/pull/355))
+([#355](https://github.com/repath-sim/repath/pull/355),
+[#367](https://github.com/repath-sim/repath/pull/367))
 
 ### 29 December 2026 — Net labels clear of one another
 
