@@ -23,6 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 written it**, and one change was gone without a word: two agents on one folder,
 or an agent and the command line. Now one of them writes, and the other is told
 that its revision is old.
+([#281](https://github.com/repath-sim/repath/pull/281))
 
 ### 28 December 2026 — A logic family for each chip
 
