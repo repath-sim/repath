@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — Two agents on one folder lose nothing
+
+**Two processes editing a circuit at the same moment could both be told they had
+written it**, and one change was gone without a word: two agents on one folder,
+or an agent and the command line. Now one of them writes, and the other is told
+that its revision is old.
+
 ### 28 December 2026 — A logic family for each chip
 
 **A new CD4000 chip follows its supply.** On 12 V a CD4069 gives 12 V, switches
