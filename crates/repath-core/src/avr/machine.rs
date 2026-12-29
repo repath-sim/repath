@@ -19,6 +19,7 @@ use std::sync::Arc;
 use super::adc::{self, Adc, AnalogLevels};
 use super::baud::BaudGenerator;
 use super::chip::{Bank, Bits, Chip, Source};
+use super::clock::Clock;
 use super::debug::{Traps, Watchpoint};
 use super::eeprom::Eeprom;
 use super::receiver::{self, Format, Receiver};
@@ -249,8 +250,6 @@ pub enum Peripheral {
     Comparator,
     /// The USI clocked by Timer0's compare match: nothing is shifted.
     UsiClock,
-    /// CLKPR set to divide: the clock stays as it was.
-    ClockPrescaler,
     /// An edge on an external interrupt woke the chip from a sleep the data
     /// sheet only promises a low level wakes it from.
     SleepEdge,
@@ -285,7 +284,6 @@ impl Peripheral {
             Self::I2c => "i2c",
             Self::Comparator => "comparator",
             Self::UsiClock => "usi-clock",
-            Self::ClockPrescaler => "clock-prescaler",
             Self::SleepEdge => "sleep-edge",
             Self::Timer2Crystal => "timer2-crystal",
             Self::I2cSlave => "i2c-slave",
@@ -556,8 +554,14 @@ pub struct Machine<C: Chip> {
     mcusr: u8,
     /// Whether its board's bootloader runs before the program after each reset.
     bootloader: bool,
-    /// The clock, for the devices on the I2C bus, which keep time in seconds.
-    frequency: f64,
+    /// Cycles against time, which CLKPR changes.
+    pub clock: Clock,
+    /// The start of the instruction that set CLKPCE, while it might still be set.
+    clkpce_at: Option<u64>,
+    /// The divider the instruction under way asked for, taken as it ends.
+    reclock: Option<u16>,
+    /// A reset took the division off, under a run that has to end for it.
+    reclocked: bool,
     /// Cycles the CPU is halted for after the instruction under way, as an
     /// EEPROM access halts it.
     stall: u64,
@@ -683,7 +687,10 @@ impl<C: Chip> Machine<C> {
             // Power-on reset is the reason for the last reset.
             mcusr: PORF,
             bootloader: false,
-            frequency,
+            clock: Clock::new(frequency),
+            clkpce_at: None,
+            reclock: None,
+            reclocked: false,
             stall: 0,
             eicr: 0,
             eimsk: 0,
@@ -728,7 +735,11 @@ impl<C: Chip> Machine<C> {
     /// or the program clears. What was sent and noticed before is kept for
     /// whoever takes it, and so is what a speculation has seen of the inputs.
     pub fn reset(&mut self, cycle: u64, cause: u8) {
-        let mut fresh = Self::new(self.flash.clone(), cycle, self.frequency);
+        let mut fresh = Self::new(self.flash.clone(), cycle, self.clock.source());
+        // CLKPR reads 0 again: nothing divides the clock.
+        fresh.clock = self.clock;
+        fresh.clock.divide(1, cycle);
+        fresh.reclocked = fresh.clock.hz() != self.clock.hz();
         for kept in [0..0x20, usize::from(C::RAMSTART)..usize::from(C::RAMEND) + 1] {
             fresh.data.as_mut()[kept.clone()].copy_from_slice(&self.data.as_ref()[kept]);
         }
@@ -785,7 +796,7 @@ impl<C: Chip> Machine<C> {
     /// it never was.
     fn run_bootloader(&mut self) {
         self.mcusr = 0;
-        self.watchdog = Watchdog::new(self.frequency, self.cycle);
+        self.watchdog = Watchdog::new(self.clock.hz(), self.cycle);
         self.refresh_next_event();
     }
 
@@ -1105,6 +1116,7 @@ impl<C: Chip> Machine<C> {
         self.irq_armed_seen = self.pin_irqs_armed() || C::TINY && self.usi.active();
         self.rx_seen = self.receiving();
         self.captures_seen = self.capturing();
+        self.reclocked = false;
     }
 
     /// Whether this run would have gone differently had the pins in
@@ -1470,13 +1482,7 @@ impl<C: Chip> Machine<C> {
             PCMSK0..=PCMSK2 => self.pcmsk[usize::from(a - PCMSK0)] = v,
             TIMSK0..=TIMSK2 => self.timers[usize::from(a - TIMSK0)].set_mask(v),
             0x71..=TIMSK5 if C::EXTENDED => self.timers[usize::from(a - TIMSK0)].set_mask(v),
-            CLKPR => {
-                // CLKPCE, bit 7, only unlocks: the divisor comes without it.
-                if v & 0x80 == 0 && v & 0x0F != 0 {
-                    self.note(Peripheral::ClockPrescaler);
-                }
-                self.data[usize::from(a)] = v & 0x0F;
-            }
+            CLKPR => self.write_clock_prescaler(usize::from(a), v),
             ASSR => {
                 if v & 0x20 != 0 {
                     self.note(Peripheral::Timer2Crystal);
@@ -1619,6 +1625,39 @@ impl<C: Chip> Machine<C> {
         }
     }
 
+    /// CLKPR. CLKPCE alone unlocks it, and a divider written without it within
+    /// four cycles, counted between the starts of the two instructions, takes:
+    /// 0 to 8 divide by 1 to 256, and the rest are reserved and change nothing.
+    fn write_clock_prescaler(&mut self, at: usize, v: u8) {
+        if v == 0x80 {
+            // Writing it again does not stretch the four cycles.
+            if self.clkpce_at.is_none_or(|armed| self.cycle > armed + 4) {
+                self.clkpce_at = Some(self.cycle);
+            }
+        } else if v & 0x80 == 0
+            && self.clkpce_at.take().is_some_and(|armed| self.cycle <= armed + 4)
+            && v & 0x0F <= 8
+        {
+            self.data.as_mut()[at] = v & 0x0F;
+            self.reclock = Some(1 << (v & 0x0F));
+        }
+    }
+
+    /// Everything that keeps its own time is told of the CPU's new clock. The
+    /// timers, the serial ports and the converter count CPU cycles, and need
+    /// nothing.
+    fn divide_clock(&mut self, divider: u16) {
+        let cycle = self.cycle;
+        self.clock.divide(divider, cycle);
+        let hz = self.clock.hz();
+        self.watchdog.set_clock(hz, cycle);
+        self.eeprom.set_clock(hz, cycle);
+        if C::TINY {
+            self.timer1.set_clock(hz, cycle);
+        }
+        self.refresh_next_event();
+    }
+
     /// What a write to any I/O register can have changed.
     fn after_write(&mut self) {
         // A USI in a wire mode, or on an outside clock, takes what the pins do.
@@ -1721,7 +1760,7 @@ impl<C: Chip> Machine<C> {
                 self.twi.bus.set_floating(floating);
                 self.twi.bus.set_held(self.twi_held.any());
             }
-            if self.twi.event(at as f64 / self.frequency) {
+            if self.twi.event(self.clock.time_of(at)) {
                 self.note_at(at, Peripheral::I2c);
             }
         }
@@ -2041,6 +2080,9 @@ impl<C: Chip> Machine<C> {
                 let sent = self.serial.len();
                 let noticed = self.notices.len();
                 self.process_events(at);
+                if std::mem::take(&mut self.reclocked) {
+                    return Stop::Changed(self.cycle);
+                }
                 let now = self.outputs();
                 // A byte is worth stopping for too: it is the one thing a
                 // serial monitor shows, and otherwise it would be seen only
@@ -2099,6 +2141,12 @@ impl<C: Chip> Machine<C> {
                         return Stop::Fault(self.cycle);
                     }
                     self.cycle += cycles + std::mem::take(&mut self.stall);
+                    // A run ends where the clock changes, so that no run
+                    // spans two: its cycles are not the same time.
+                    if let Some(divider) = self.reclock.take() {
+                        self.divide_clock(divider);
+                        return Stop::Changed(self.cycle);
+                    }
                     // Worth stopping for, as a byte is: otherwise the notice
                     // would wait for whatever next ends the run, up to a
                     // horizon, before anyone outside saw it.
@@ -2369,7 +2417,7 @@ pub(super) mod tests {
             }
             m.notices.iter().map(|n| n.1).collect::<Vec<_>>()
         };
-        // What a sketch's set-up writes: no division, no crystal, other interrupts.
+        // What a sketch's set-up writes: no crystal, other interrupts.
         let ordinary = [
             (CLKPR, 0x80),
             (CLKPR, 0x00),
@@ -2379,7 +2427,6 @@ pub(super) mod tests {
             (TIMSK2, 0x27),
         ];
         assert_eq!(said(&ordinary), []);
-        assert_eq!(said(&[(CLKPR, 0x80), (CLKPR, 0x03)]), [Peripheral::ClockPrescaler]);
         assert_eq!(said(&[(ASSR, 0x20)]), [Peripheral::Timer2Crystal]);
     }
 
@@ -2509,6 +2556,69 @@ pub(super) mod tests {
         m.write(TCCR1B, 0x19);
         m.begin_speculation();
         assert!(!m.depends_on_inputs_from(0, 1));
+    }
+
+    /// CLKPCE written to CLKPR, then `select` `between` instructions later:
+    /// the CPU's clock after that.
+    fn clock_after(first: u8, between: &[u16], select: u8) -> f64 {
+        let mut program = vec![ldi(16, u16::from(first)), ldi(17, u16::from(select))];
+        program.extend(sts(0x61, 16));
+        program.extend_from_slice(between);
+        program.extend(sts(0x61, 17));
+        program.push(idle());
+        let mut m = machine(&program);
+        run_until(&mut m, 100);
+        m.clock.hz()
+    }
+
+    #[test]
+    fn clkpr_divides_within_four_cycles_of_clkpce() {
+        assert_eq!(clock_after(0x80, &[], 3), 2e6);
+        assert_eq!(clock_after(0x80, &[nop(), nop()], 8), 62_500.0);
+        // Too late, not unlocked, and a reserved value.
+        assert_eq!(clock_after(0x80, &[nop(), nop(), nop()], 3), 16e6);
+        assert_eq!(clock_after(0x00, &[], 3), 16e6);
+        assert_eq!(clock_after(0x80, &[], 9), 16e6);
+        // Writing CLKPCE again does not stretch the four cycles.
+        let again = sts(0x61, 16);
+        assert_eq!(clock_after(0x80, &[nop(), again[0], again[1], nop()], 3), 16e6);
+    }
+
+    #[test]
+    fn a_watchdog_reset_that_takes_the_division_off_ends_the_run() {
+        let mut program = vec![ldi(16, 0x80), ldi(17, 1)];
+        program.extend(sts(0x61, 16));
+        program.extend(sts(0x61, 17));
+        // WDCE | WDE, then WDE at 16 ms.
+        program.extend([ldi(16, 0x18), ldi(17, 0x08)]);
+        program.extend(sts(0x60, 16));
+        program.extend(sts(0x60, 17));
+        program.push(idle());
+        let mut m = machine(&program);
+        run_until(&mut m, 100);
+        assert_eq!(m.clock.hz(), 8e6);
+        // Run on to the reset, which comes before the limit.
+        let mut stop = Stop::Changed(0);
+        for _ in 0..4 {
+            stop = m.run(200_000, &Watch::default());
+            if m.clock.hz() != 8e6 || stop == Stop::Limit {
+                break;
+            }
+        }
+        assert_eq!(stop, Stop::Changed(m.cycle));
+        assert_eq!(m.clock.hz(), 16e6);
+    }
+
+    #[test]
+    fn a_reset_takes_the_division_off() {
+        let mut program = vec![ldi(16, 0x80), ldi(17, 3)];
+        program.extend(sts(0x61, 16));
+        program.extend(sts(0x61, 17));
+        program.push(idle());
+        let mut m = machine(&program);
+        run_until(&mut m, 100);
+        m.reset(m.cycle, EXTRF);
+        assert_eq!(m.clock.hz(), 16e6);
     }
 
     #[test]

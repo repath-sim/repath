@@ -745,17 +745,36 @@ fn a_software_strobe_shifts_the_data_register_and_counts() {
     assert_eq!(data[20..23], [0x40, 0xFF, THREE_WIRE]);
 }
 
-/// A CLKPR that divides is said; the sequence that sets no division is not.
 #[test]
-fn dividing_the_clock_with_clkpr_is_said_not_to_be_simulated() {
+fn clkpr_divides_the_clock() {
     const CLKPR: u16 = 0x26;
-    let mut m = program(&[(CLKPR, 0x80), (CLKPR, 0x00)]);
-    run(&mut m, 20);
-    assert!(m.notices.is_empty(), "{:?}", m.notices);
     let mut m = program(&[(CLKPR, 0x80), (CLKPR, 0x03)]);
     run(&mut m, 20);
-    assert_eq!(m.notices.iter().map(|n| n.1).collect::<Vec<_>>(), [Peripheral::ClockPrescaler]);
+    assert_eq!(m.clock.hz(), 1e6);
+    assert!(m.notices.is_empty(), "{:?}", m.notices);
     assert_eq!(register(&mut m, CLKPR), 0x03);
+}
+
+/// Timer1 on the PLL counts at the PLL's rate whatever divides the CPU's clock.
+#[test]
+fn timer1_on_the_pll_keeps_its_pace_when_the_clock_is_divided() {
+    const CLKPR: u16 = 0x26;
+    let count = |divide: u8, until: f64| {
+        // PCK to Timer1, divided by 256: a count every 4 us.
+        let mut words: Vec<u16> = [set(PLLCSR, 0x06), set(TCCR1, 0x09)].concat();
+        words.extend([ldi(24, 0xE8), ldi(25, 0x03), sbiw(24, 1), brne(-2)]);
+        words.extend([set(CLKPR, 0x80), set(CLKPR, divide)].concat());
+        words.push(idle());
+        let image: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let mut m = Tiny::new(flash_words::<Attiny85>(&image), 0, 16e6);
+        run(&mut m, 4_100);
+        let left = m.clock.cycle_at(until) - m.cycle;
+        run(&mut m, left);
+        register(&mut m, TCNT1)
+    };
+    // 1.5 ms is 375 counts, with the clock divided for the last five sixths.
+    let (whole, eighth) = (count(0, 1.5e-3), count(3, 1.5e-3));
+    assert!(whole.abs_diff(eighth) <= 1, "{whole} {eighth}");
 }
 
 /// The datasheet's SPI master (15.3.2), with DO wired to DI, sampling on the

@@ -66,6 +66,8 @@ pub struct Timer1 {
     /// The CPU's clock and the PLL's, in Hz.
     cpu: u64,
     pck: u64,
+    /// The CPU cycle its clock was last changed at, and the PLL edges by then.
+    base: (u64, u64),
     /// The source edge brought up to, and the one of the next timer clock.
     now: u64,
     next: u64,
@@ -96,6 +98,7 @@ impl Timer1 {
             locked_at: cycle,
             cpu,
             pck: if cpu == 16_500_000 { 66_000_000 } else { 64_000_000 },
+            base: (0, 0),
             now: cycle,
             next: cycle,
         }
@@ -113,17 +116,35 @@ impl Timer1 {
     /// Source edges up to and including `cycle`.
     fn edges(&self, cycle: u64) -> u64 {
         match self.fast() {
-            Some(hz) => (u128::from(cycle) * u128::from(hz) / u128::from(self.cpu)) as u64,
+            Some(hz) => self.pll_edges(cycle, hz),
             None => cycle,
         }
+    }
+
+    fn pll_edges(&self, cycle: u64, hz: u64) -> u64 {
+        let (from, edges) = self.base;
+        let since = u128::from(cycle.saturating_sub(from)) * u128::from(hz) / u128::from(self.cpu);
+        edges + since as u64
     }
 
     /// The first cycle by which there have been `edges`.
     fn cycle_of(&self, edges: u64) -> u64 {
         match self.fast() {
-            Some(hz) => (u128::from(edges) * u128::from(self.cpu)).div_ceil(u128::from(hz)) as u64,
+            Some(hz) => {
+                let (from, before) = self.base;
+                let left = u128::from(edges.saturating_sub(before)) * u128::from(self.cpu);
+                from + left.div_ceil(u128::from(hz)) as u64
+            }
             None => edges,
         }
+    }
+
+    /// The CPU runs at `frequency` from `cycle` on; the PLL goes on as it was.
+    pub fn set_clock(&mut self, frequency: f64, cycle: u64) {
+        self.sync(cycle);
+        let hz = self.fast().unwrap_or(self.pck);
+        self.base = (cycle, self.pll_edges(cycle, hz));
+        self.cpu = (frequency.round() as u64).max(1);
     }
 
     /// Source edges to a timer clock, none while stopped.

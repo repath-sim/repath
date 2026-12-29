@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Input capture and CLKPR
+
+**An ATmega sketch can time pulses with input capture, and any sketch can
+divide its own clock.** An edge on ICPn now copies the timer into ICRn, with
+the noise canceller, and CLKPR slows the chip: the timers, the serial ports and
+`delay()` with it, while the watchdog and the EEPROM keep their own time. Both
+were said to be missing, and are now there. The clock set in the inspector is
+the one ahead of CLKPR.
+
 ### 29 December 2026 — Two more modes that said nothing
 
 **An ATmega sketch that is an I²C slave, or clocks its USART, is now told.**
