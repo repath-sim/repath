@@ -517,7 +517,9 @@ because each step is what makes the next one worth having:
       on the scope, in both sweeps, in measurements and the spectrum, in links
       and files, and as `I(R1.b)` in the command line.
 - [ ] **Differential probes**, not just node voltages.
-- [ ] **Export** — PNG/SVG of the schematic, CSV of the traces, SPICE netlist out.
+- [ ] **Export** — SVG of the schematic is done, and CSV and VCD of the traces,
+      in the scope and as `--csv` and `--vcd` in the command line. Not yet: PNG,
+      SPICE netlist out, and a file from an MCP tool.
 - [ ] **Print / PDF** of a schematic that looks like a schematic.
 - [ ] **Snapshot comparison** — overlay the previous run's traces to see what a
       change did.

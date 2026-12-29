@@ -293,6 +293,7 @@
 		if (list) list.scrollTop = Math.min(at * rowHeight, Math.max(list.scrollTop, (at + 1) * rowHeight - list.clientHeight));
 	}
 
+	const PROTOCOLS: readonly Protocol[] = ['i2c', 'spi', 'uart', 'onewire', 'dht', 'ws2812', 'servo'];
 	const sensors = [
 		{ value: 'dht22', label: 'DHT22' },
 		{ value: 'dht11', label: 'DHT11' }
@@ -328,11 +329,22 @@
 	aria-label={t('Decoder')}
 >
 	<div class="flex flex-wrap items-center gap-1">
-		{#each ['i2c', 'spi', 'uart', 'onewire', 'dht', 'ws2812', 'servo'] as const as p (p)}
-			<Button size="sm" class="h-6 px-1.5" active={protocol === p} aria-pressed={protocol === p} onclick={() => pick(p)}>
+		{#each PROTOCOLS as p (p)}
+			<Button size="sm" class="h-6 px-1.5 narrow:hidden" active={protocol === p} aria-pressed={protocol === p} onclick={() => pick(p)}>
 				{names[p]}
 			</Button>
 		{/each}
+		<!-- On a phone seven buttons take two rows of a short panel. -->
+		<span class="hidden narrow:block">
+			<Select
+				size="sm"
+				class="h-7 px-2"
+				items={[...(protocol ? [] : [{ value: '', label: t('Protocol') }]), ...PROTOCOLS.map((p) => ({ value: p, label: names[p] }))]}
+				value={protocol ?? ''}
+				onChange={(p) => p && pick(p as Protocol)}
+				aria-label={t('Protocol')}
+			/>
+		</span>
 		<Button size="sm" class="ms-auto h-6 px-1" onclick={() => (app.decoder = null)} title={t('Close the decoder')} aria-label={t('Close the decoder')}>
 			<X />
 		</Button>

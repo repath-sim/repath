@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Save the signals as CSV or VCD
+
+The scope saves what it plots: "export", then CSV for a spreadsheet or VCD for
+GTKWave and PulseView, and the shown span or the whole record. The names are the
+ones on the scope. `repath run` does the same with `--csv` and `--vcd`. On a
+phone, the protocols of the decoder are one selector.
+(PRNUM)
+
 ### 29 December 2026 — A smaller first visit
 
 The kit modules, the sensor boards and the bench instruments now come when you
