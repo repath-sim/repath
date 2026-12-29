@@ -186,7 +186,7 @@ export function stepperStanding(): Standing[] {
 		standing('socket', boxOf(socket), 0, 7 * MM, [block(socket, 0, 7 * MM, '#eceef1')]),
 		standing('chip', boxOf(chip), 0, chipTop, [block(chip, 0.5 * MM, chipTop, BOARD_COLOURS.chip)]),
 		// Out of the box near the table, and into the back of the connector.
-		...STEPPER_WIRES.map(({ way, colour }, i) => cable(`wire-${i}`, way, TABLE + 5 * MM, 4 * MM, TABLE + 1 * MM, 0.6 * MM, colour))
+		...STEPPER_WIRES.map(({ way, colour }, i) => cable(`lead-${i}`, way, TABLE + 5 * MM, 4 * MM, TABLE + 1 * MM, 0.6 * MM, colour))
 	];
 }
 
