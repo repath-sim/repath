@@ -41,6 +41,27 @@ list is a box with a short word.
 more, and the page stops for a shorter time while it works.
 ([#343](https://github.com/repath-sim/repath/pull/343))
 
+### 29 December 2026 — A frequency sweep and noise read the logic's inputs
+
+**Logic fed from the rails now counts in a frequency sweep and in noise.** An
+input that comes from volts, as a leg wired to a supply or to ground, was not
+read there, so a gate or a decoder drove nothing and whatever it switches was
+solved as if it were not there. The inputs are read as at the start of a run,
+in the app, the CLI and MCP. Logic with no resting state, as an oscillator's,
+stays unread, and the sweep says so. A DC sweep still does not read them.
+([#340](https://github.com/repath-sim/repath/pull/340))
+
+### 29 December 2026 — The analyzer reads sensors, pixels and servos
+
+**decode** now reads a part's wire as well as I²C, SPI and UART. A 1-Wire bus
+gives the reset, the presence, the ROM and function commands by name, the ROM
+code and the scratchpad with their CRC, and the temperature. A DHT22 or DHT11
+gives the humidity, the temperature and the checksum. WS2812 pixels give each
+colour with its number, and the reset. A servo gives each pulse's width and
+angle. A time outside the data sheet is an error that says what was measured.
+The command line and the MCP server give the same text.
+([#342](https://github.com/repath-sim/repath/pull/342))
+
 ### 29 December 2026 — A sweep says when a sample did not run
 
 **The band no longer hides what it left out.** A tolerance sweep dropped each

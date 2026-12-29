@@ -43,7 +43,8 @@ Options for run
   -a, --at <time>              Read every signal at this time, or frequency. Repeat for more
       --stop <time>            How long to simulate
       --from <time>            Measure from this time on
-      --decode <bus>           i2c, spi or uart, off the pins that make the bus; or with its lines:
+      --decode <bus>           i2c, spi, uart, onewire, dht, ws2812 or servo, off the pins that
+                               make it; or with its lines:
                                "spi sck=U1.D13 mosi=U1.D11 mode=0". Repeat for more
       --ac                     Sweep in frequency
       --noise                  Work out the noise of each signal
