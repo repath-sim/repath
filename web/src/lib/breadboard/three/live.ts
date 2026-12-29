@@ -312,7 +312,7 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 		const modules = family('modules');
 		if (modules && item.kind === 'holder' && HAND_KINDS.has(instance.kind)) {
 			const state = live.hands?.get(instance.id);
-			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
+			const { x, y: z } = item.at!;
 			const caps = modules.capPieces(instance, state);
 			item.pieces.forEach((piece, i) => {
 				const cap = piece.role === 'cap' && caps.shift();
@@ -437,7 +437,7 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 		// Its shaft turns, and it has no glass either.
 		if (modules && item.kind === 'holder' && instance.kind === STEPPER_KIND) {
 			const frame = frameAt(live.matrices?.get(instance.name) ?? [], live.time);
-			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
+			const { x, y: z } = item.at!;
 			const shaft = modules.stepperTurned(frame ? stepperDegrees(frame) : 0);
 			item.pieces.forEach((piece, i) => {
 				const turn = piece.role === 'cap' && shaft.shift();
@@ -506,7 +506,7 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 
 		const sensed = comparatorSensor(instance.kind);
 		if (modules && item.kind === 'holder' && (instance.kind === WATER_KIND || instance.kind === TOUCH_KIND)) {
-			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
+			const { x, y: z } = item.at!;
 			const pieces =
 				instance.kind === WATER_KIND
 					? modules.wetPieces('water', Number(instance.params.wetness ?? 0))
@@ -516,7 +516,7 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 
 		if (modules && sensed && item.kind === 'holder') {
 			const value = Number(instance.params[sensed.key] ?? 0);
-			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
+			const { x, y: z } = item.at!;
 			const placed = (piece: Piece) => moved(piece, [x, PCB_TOP, z]);
 			if (sensed.head === 'soil' || sensed.head === 'rain') look.extras.push(...modules.wetPieces(sensed.head, value, sensed.legs.length).map(placed));
 			if (sensed.head === 'reed' && value >= CONTACT_AT) {

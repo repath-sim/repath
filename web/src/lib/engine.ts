@@ -723,6 +723,17 @@ export class LiveRun {
 		this.simulation.keepEdges([...signals]);
 	}
 
+	/** Set aside, of each net, the newest `depth` edges folded into bursts from here on. */
+	setEdgesAside(depth: number): void {
+		if (this.freed) return;
+		this.simulation.setEdgesAside(depth);
+	}
+
+	/** A net's edges set aside since the last call: each its time, then its state as a number. */
+	takeAside(signal: string): Float64Array {
+		return this.freed ? new Float64Array(0) : this.simulation.takeAside(signal);
+	}
+
 	/** Change the step ceiling from here on: the resolution of what comes next. */
 	setMaxStep(step: number): void {
 		if (this.freed || !(step > 0)) return;

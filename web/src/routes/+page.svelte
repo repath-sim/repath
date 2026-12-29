@@ -29,6 +29,7 @@
 		type DraftStore
 	} from '$lib/draft';
 	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
+	import { preparePlacer } from '$lib/breadboard/placer';
 	import { mcuPanel } from '$lib/components/inspector/mcu-panel.svelte';
 	import { analysisPlots } from '$lib/components/scope/analysis-plots-in.svelte';
 	import { board3d, wants3d } from '$lib/breadboard/render.svelte';
@@ -81,6 +82,7 @@
 	$effect(() => flatBoard.prepare());
 	$effect(() => mcuPanel.prepare());
 	$effect(() => analysisPlots.prepare());
+	$effect(() => preparePlacer());
 	// On the window: a press that began on the canvas can end anywhere.
 	$effect(() => {
 		const released = () => (pressing = false);

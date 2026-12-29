@@ -698,6 +698,11 @@ class AppState {
 		this.decoding = next;
 		const tx = next?.protocol === 'uart' ? next.lines.tx : undefined;
 		if (tx?.startsWith('pin:') && !this.heard.has(tx.slice(4))) this.heard = new Set(this.heard).add(tx.slice(4));
+		// A run that has stopped is told now, with no frame to do it: its folded edges are put back.
+		if (next?.protocol && this.acquiring) {
+			this.acquiring.follow();
+			this.result = this.capture!.run();
+		}
 	}
 
 	private decoding = $state.raw<DecodeSettings | null>(null);

@@ -158,6 +158,10 @@ export const halfDisc = (radius: number): Vec2[] =>
 /** The half of a receiver's lens that is out of its face, from above. */
 export const receiverLens = (): Vec2[] => halfDisc(RECEIVER.lens.radius).map(({ x, y }) => ({ x, y: y + RECEIVER.face }));
 
+/** The light on it: a short arc inside its edge, to the left. */
+export const receiverGlint = (): Vec2[] =>
+	[0.55, 0.65, 0.75, 0.85].map((turn) => ({ x: 0.68 * RECEIVER.lens.radius * Math.cos(turn * Math.PI), y: RECEIVER.face + 0.68 * RECEIVER.lens.radius * Math.sin(turn * Math.PI) }));
+
 /** How many positions a DIP switch has, by its case: `dip4` or `dip8`. */
 export const dipPositions = (kind: string): number => Number(/^dip(\d+)$/.exec(kind)?.[1] ?? 0);
 export const dipLength = (positions: number): number => positions * 2.54 + DIP_SWITCH.over;

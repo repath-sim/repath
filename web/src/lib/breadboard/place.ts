@@ -294,8 +294,8 @@ function pathMeetings(path: readonly Point[], wires: readonly Wire[]): number {
 const lengthOf = (path: readonly Point[]) =>
 	path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0) / PITCH;
 
-/** The parts that are operated or read: a wire over one is in the way of a finger or of the eye. */
-const HANDLED: ReadonlySet<string> = new Set(['switch', 'tilt', 'spdt', 'toggle', 'pushbutton', 'potentiometer', 'varcap', 'led', 'bicolour', 'rgbled', 'lamp', 'ldr', 'thermistor', 'photodiode', 'phototransistor', ...DISPLAY_KINDS]);
+/** The parts that are operated, read or pointed at: a wire over one is in the way of a finger, of the eye or of the light. */
+const HANDLED: ReadonlySet<string> = new Set(['switch', 'tilt', 'spdt', 'toggle', 'pushbutton', 'potentiometer', 'varcap', 'led', 'bicolour', 'rgbled', 'lamp', 'ldr', 'thermistor', 'photodiode', 'phototransistor', 'irreceiver', ...DISPLAY_KINDS]);
 
 /** What going over a body costs a jumper, and over a handled one. */
 const OVER = 60;
