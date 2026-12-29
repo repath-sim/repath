@@ -1647,7 +1647,7 @@
 					active={app.decoder !== null}
 					aria-pressed={app.decoder !== null}
 					onclick={() => (app.decoder = app.decoder ? null : { ...DEFAULT_DECODE })}
-					title={t('Logic analyzer: decode I²C, SPI, UART')}
+					title={t('Logic analyzer: decode buses and part signals')}
 				>
 					{tc('button', 'decode')}
 				</Button>

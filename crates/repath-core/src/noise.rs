@@ -129,6 +129,8 @@ pub struct NoiseResult {
     pub input: Option<Vec<f64>>,
     /// V² at the output over the band.
     pub total: f64,
+    /// As [`crate::solver::OperatingPoint::logic_unread`], of the point around.
+    pub logic_unread: bool,
     /// The same referred to the input, V² or A². `None` without an input, or
     /// with one the output does not hear at some frequency of the band.
     pub input_total: Option<f64>,
@@ -276,7 +278,8 @@ impl Simulator {
         circuit.reset();
         self.bring_up_digital(circuit)?;
         let mut stats = Stats::default();
-        self.solve_operating_point(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
+        let logic_unread =
+            self.solve_bias(circuit, &mut stats).map_err(|e| self.explain(circuit, e))?;
 
         let names = circuit.unknown_names();
         let mut pick = vec![C64::ZERO; n];
@@ -413,6 +416,7 @@ impl Simulator {
             total: powers.iter().sum(),
             input_total: (drive.is_some() && heard).then_some(referred),
             contributions,
+            logic_unread,
         })
     }
 }

@@ -1,5 +1,6 @@
 /**
- * What a logic analyzer reads off the lines of a bus: I²C, SPI and UART.
+ * What a logic analyzer reads off the lines of a bus: I²C, SPI and UART, and
+ * with `devices` the one wire of a part.
  *
  * Only transitions go in, the same the scope draws its lanes from, so what is
  * decoded is what is on the wires. Nothing here asks the devices what they said.
@@ -7,6 +8,7 @@
 
 import type { DigitalTransition, LogicState } from '../engine';
 import { firstAfter } from '../transitions';
+import { decoderFor, DEVICES, isDevice, type Item, type Measured } from './devices';
 import type { DecodeSettings, Role } from './settings';
 
 export interface Line {
@@ -17,7 +19,8 @@ export interface Line {
 
 export type Lines = Partial<Record<Role, Line>>;
 
-export type FrameError = 'nack' | 'framing' | 'parity' | 'partial';
+/** `silent` is no presence or no answer, and `timing` a time outside the data sheet's. */
+export type FrameError = 'nack' | 'framing' | 'parity' | 'partial' | 'timing' | 'crc' | 'checksum' | 'silent';
 
 export interface Frame {
 	from: number;
@@ -27,7 +30,11 @@ export interface Frame {
 	 * UART joined in mid-run, `unread` is a stretch no start bit can be told in,
 	 * and `unsure` says that what follows may be out of step.
 	 */
-	kind: 'start' | 'restart' | 'stop' | 'address' | 'data' | 'word' | 'break' | 'partial' | 'unread' | 'unsure';
+	kind: 'start' | 'restart' | 'stop' | 'address' | 'data' | 'word' | 'break' | 'partial' | 'unread' | 'unsure' | 'device';
+	/** Of a `device` frame: what it is. */
+	item?: Item;
+	/** Of a `timing` error: what lasted how long. */
+	measured?: Measured;
 	/** The address, the byte or the character; of SPI, what was on MOSI. */
 	value?: number;
 	/** Of SPI, what was on MISO. */
@@ -40,7 +47,7 @@ export interface Frame {
 
 export interface Row {
 	/** The bus, or of a UART the line: what the lane is called. */
-	name: 'I²C' | 'SPI' | 'RX' | 'TX';
+	name: 'I²C' | 'SPI' | 'RX' | 'TX' | '1-Wire' | 'DHT' | 'WS2812' | 'Servo';
 	/** In time order, none over another. */
 	frames: Frame[];
 }
@@ -437,6 +444,17 @@ export function decode(settings: DecodeSettings, lines: Lines, span: { from: num
 		if (tx) rows.push({ name: 'TX', frames: decodeUart(tx, settings, baud, span) });
 		if (rx) rows.push({ name: 'RX', frames: decodeUart(rx, settings, baud, span) });
 		return done(rows, baud);
+	}
+	if (settings.protocol && isDevice(settings.protocol)) {
+		const { role, row } = DEVICES[settings.protocol];
+		const line = lines[role];
+		if (!line) return null;
+		const frames: Frame[] = [];
+		const decoder = decoderFor(settings.protocol, settings, span.from > 0);
+		decoder.opening(line.opening);
+		decoder.feed(line.events, frames);
+		frames.push(...decoder.open(span.to));
+		return done([{ name: row, frames }]);
 	}
 	return null;
 }
