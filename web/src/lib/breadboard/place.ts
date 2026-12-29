@@ -978,11 +978,11 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 			const before = state.work;
 			const cost = fullCost(item, choice.spots, choice.cost);
 			// Past the first few, only a place clear of the rest is worth trying its jumpers, which is most of the work.
-			const wanted = cost !== null && !(best && (cost >= best.cost || (i >= FIRST && cost - choice.cost >= OVER_BODY)));
-			const total = wanted ? cost + wiresFor(item, choice.spots) : Infinity;
+			const worthIt: boolean = cost !== null && !(best && (cost >= best.cost || (i >= FIRST && cost - choice.cost >= OVER_BODY)));
+			const total: number = cost !== null && worthIt ? cost + wiresFor(item, choice.spots) : Infinity;
 			if (i < FIRST) usual += state.work - before;
 			else farther += state.work - before;
-			if (!wanted || (best && total >= best.cost)) continue;
+			if (cost === null || !worthIt || (best && total >= best.cost)) continue;
 			best = { ...choice, cost: total };
 			crowded = cost - choice.cost >= OVER_BODY;
 		}
