@@ -15,6 +15,7 @@ import {
 	type SupplySpec
 } from '$lib/meter';
 import { beyondSupplies, signalNodes } from '$lib/schematic/beyond';
+import { MASTER_KINDS, transferLine } from '$lib/schematic/adapter';
 import { mcuFacts, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 import { partOf } from '$lib/schematic/culprits';
 import { chipOf, type Instance } from '$lib/schematic/model';
@@ -89,6 +90,8 @@ export interface TransientAnswer {
 	beyond_supplies?: Array<{ part: string; pin: string; volts: number }>;
 	/** What each program had to say, for those that said something. */
 	chips?: Record<string, ChipReport>;
+	/** What each I²C or SPI master of the circuit sent and got back, a line a transfer. */
+	transfers?: Record<string, string[]>;
 	/** What was asked to be read off the buses. */
 	decoded?: DecodedReport[];
 }
@@ -162,6 +165,12 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 		const lit = Object.fromEntries(leds.flatMap((led) => (window.led(led.name) ? [[led.name, window.led(led.name)!]] : [])));
 		const chips = chipReports(circuit, run);
 		const beyond = beyondSupplies(connectivity, names, (node) => trace.samples(node));
+		const transfers = Object.fromEntries(
+			circuit.parts.flatMap(({ name, kind }) => {
+				const done = MASTER_KINDS.has(kind) ? run.transfers(name, 0)?.transfers : undefined;
+				return done ? [[name, done.map((one) => `${round(one.time)} s  ${transferLine(one)}`)]] : [];
+			})
+		);
 		return held<TransientAnswer>({
 			analysis: 'transient',
 			simulated_s: round(reached),
@@ -185,6 +194,7 @@ export function simulateTransient(circuit: Circuit, asked: Asked, shouldStop: St
 				? { beyond_supplies: beyond.map(({ name, pin, volts }) => ({ part: name, pin, volts: round(volts) })) }
 				: {}),
 			...(Object.keys(chips).length > 0 ? { chips } : {}),
+			...(Object.keys(transfers).length > 0 ? { transfers } : {}),
 			...(buses.length > 0 ? { decoded: readBuses(buses, (net) => trace.edges(net), reached) } : {})
 		}, wanted.limits);
 	} finally {

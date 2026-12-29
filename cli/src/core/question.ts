@@ -31,7 +31,7 @@ export const QuestionShape = {
 		.array(Value)
 		.max(TIMES_LIMIT)
 		.optional()
-		.describe('Read every signal at these times, frequencies or source values. Example: ["1 ms", "2 ms"]'),
+		.describe('Read all signals at these times, frequencies or source values, e.g. ["1 ms", "2 ms"]'),
 	stop: Value.optional().describe('How long to simulate. Example: "10 ms". The file\'s own unless said'),
 	from: Value.optional().describe('Measure from this time on, past the settling'),
 	max_step: Value.optional().describe('Longest time step. For a detail that is missed'),
@@ -39,7 +39,7 @@ export const QuestionShape = {
 		.array(ActionShape)
 		.max(ACTION_LIMIT)
 		.optional()
-		.describe('Buttons, switches and knobs worked during a transient run. The file does not change'),
+		.describe('Buttons, switches and knobs worked in a transient run; the file is unchanged'),
 	decode: z
 		.array(z.string().max(300))
 		.max(4)

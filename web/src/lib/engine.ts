@@ -6,6 +6,7 @@
  * simulation that produced them.
  */
 
+import type { BusLog, BusRequest } from './schematic/adapter';
 import init, {
 	Simulation,
 	lastFailure,
@@ -469,6 +470,19 @@ export class LiveRun {
 	sendSerial(name: string, bytes: Uint8Array, baud: number, at: number): boolean {
 		if (this.freed) return false;
 		return this.simulation.sendSerial(name, bytes, Math.max(1, Math.round(baud)), at);
+	}
+
+	/** Have a bus adapter do a transfer. False when there is no such adapter. */
+	sendBus(name: string, { address, write, read, clock, mode }: BusRequest, at: number): boolean {
+		if (this.freed) return false;
+		return this.simulation.sendBus(name, address, Uint8Array.from(write), read, clock, mode, at);
+	}
+
+	/** A bus adapter's transfers, or null with none newer than the log `seen`. */
+	transfers(name: string, seen: number): BusLog | null {
+		if (this.freed) return null;
+		const json = this.simulation.transfers(name, seen);
+		return json ? (JSON.parse(json) as BusLog) : null;
 	}
 
 	/**
