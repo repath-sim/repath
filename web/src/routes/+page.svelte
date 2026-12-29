@@ -197,9 +197,13 @@
 		const choice = chooseStart(records, tabDraft(), hash);
 
 		let resumed: DraftRecord | null = null;
+		// Code the draft needs that did not come: said, so it does not look lost.
+		let unfetched: unknown;
 		if (choice.kind === 'draft') {
 			try {
-				await loadBoards(choice.record.doc);
+				await loadBoards(choice.record.doc).catch((cause) => {
+					throw (unfetched = cause);
+				});
 				app.restoreDraft(JSON.parse(choice.record.doc));
 				resumed = choice.record;
 				if (choice.over) {
@@ -215,6 +219,11 @@
 		}
 		let origin = resumed?.origin ?? '';
 		if (!resumed && hash) origin = (await openLink(hash)) ? hash : '';
+		if (unfetched) {
+			app.notice ??= t('Could not open your saved work. {reason}', {
+				reason: unfetched instanceof Error ? unfetched.message : String(unfetched)
+			});
+		}
 
 		if (!store) {
 			// Said after whatever was opened, which clears notices as it loads: the
@@ -281,7 +290,7 @@
 		void started.then(loadExamples);
 		// The chips' table too, which the list of parts has only the names of. One
 		// that will not come is said when a chip is picked.
-		void started.then(needChips).catch(() => {});
+		void started.then(() => needChips('low')).catch(() => {});
 		ensureEngine().catch(
 			async (cause) => {
 				// After the start, which clears notices as it loads.

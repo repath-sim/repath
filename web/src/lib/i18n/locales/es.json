@@ -24,7 +24,7 @@
 		"BCD to 1-of-10 decoder, outputs active low": "Decodificador de BCD a 1 de 10, salidas activas en bajo",
 		"Clear is asynchronous, as on the 74160. The 74162 has a synchronous clear.": "El clear es asíncrono, como en el 74160. El 74162 tiene clear síncrono.",
 		"Closed positions": "Posiciones cerradas",
-		"Could not load the chips. Reload the page. {reason}": "No se pudieron cargar los chips. Recargue la página. {reason}",
+		"Could not load the chips. Pick the part again. {reason}": "No se pudieron cargar los chips. Elija la pieza otra vez. {reason}",
 		"DIP switch": "Interruptor DIP",
 		"Decade counter with 7-segment outputs and ripple blanking (CMOS)": "Contador de décadas con salidas de 7 segmentos y supresión de ceros (CMOS)",
 		"Divide-by-8 counter with eight decoded outputs (CMOS)": "Contador divisor por 8 con ocho salidas decodificadas (CMOS)",

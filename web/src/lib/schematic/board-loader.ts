@@ -5,7 +5,16 @@
  * (`editor-parts.ts`), the command line everything (`every-board.ts`).
  */
 
+import { fetchFirst } from '../fetch-first';
 import { CHIP_PREFIX, isKnownKind, registerChip } from './model';
+
+/** The scripts that only the chips' table needs, written by `vite.config.ts`. Other builds, as the command line's, have none. */
+declare const __CHIP_FILES__: readonly string[] | undefined;
+
+const chipTable = fetchFirst(
+	() => (typeof __CHIP_FILES__ === 'undefined' ? [] : __CHIP_FILES__.map((file) => new URL(file, import.meta.url))),
+	() => import('./chips')
+);
 
 const BOARDS = {
 	ArduinoNano: async () => (await import('./board-nano')).ARDUINO_NANO,
@@ -26,10 +35,10 @@ export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 export const loadParts = (kinds: readonly string[]): Promise<unknown> => Promise.all(kinds.map((kind) => CODE[kind]()));
 
 /** The table of chips, which is one download for all of them. */
-export async function loadChips(): Promise<void> {
+export async function loadChips(priority?: RequestPriority): Promise<void> {
 	// Any of them says it is in.
 	if (isKnownKind(`${CHIP_PREFIX}NE555`)) return;
-	for (const chip of (await import('./chips')).CHIPS) registerChip(chip);
+	for (const chip of (await chipTable(priority)).CHIPS) registerChip(chip);
 }
 
 /** Load what a circuit's text names, before it is read. */
