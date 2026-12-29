@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod';
+import { billOfMaterials } from '$lib/bom';
 import { LONG_LINK, shareUrl } from '$lib/share';
 import { describeType, resolveType, searchTypes } from '../core/catalog';
 import { chipToProgram, keepSketch, program, programsIn } from '../core/program';
@@ -299,17 +300,19 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 		description: 'A circuit file as the description that would make it, with its checks and its revision.',
 		input: z.strictObject({
 			file: File,
-			sketches: z.boolean().default(false)
+			sketches: z.boolean().default(false),
+			bom: z.boolean().default(false).describe('Also its bill of materials')
 		}),
 		output: Saved.extend({
 			programs: inWords(
 				z.record(z.string(), z.object({ bytes: z.number(), sketch: z.string().optional() })),
 				'Of each microcontroller'
 			).optional(),
-			circuit: z.looseObject({}).describe('As write_circuit takes it. An unnamed net is called by one of its pins')
+			circuit: z.looseObject({}).describe('As write_circuit takes it. An unnamed net is called by one of its pins'),
+			bom: z.array(z.looseObject({})).optional()
 		}),
 		reads: true,
-		run: async ({ file, sketches }) => {
+		run: async ({ file, sketches, bom }) => {
 			const { text, revision } = await taken(files, file);
 			const circuit = readCircuit(text);
 			const programs = Object.entries(programsIn(circuit)).map(
@@ -318,7 +321,14 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 			return {
 				...saved(file, revision, circuit),
 				...(programs.length > 0 ? { programs: Object.fromEntries(programs) } : {}),
-				circuit: describe(circuit)
+				circuit: describe(circuit),
+				...(bom
+					? {
+							bom: billOfMaterials(circuit.opened.schematic, circuit.opened.breadboard).map(
+								({ value, names, ...row }) => ({ ...row, value: value.join(', '), names: names.join(' ') })
+							)
+						}
+					: {})
 			};
 		}
 	}),

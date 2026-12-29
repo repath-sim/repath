@@ -795,6 +795,12 @@
 </div>
 
 <WorstCase />
+
+{#if app.partsListOpen}
+	{#await import('$lib/components/PartsList.svelte') then { default: PartsList }}
+		<PartsList />
+	{/await}
+{/if}
 <CommandPalette
 	bind:open={finding}
 	context={{ share, fitToContent: () => schematic?.fitToContent() }}

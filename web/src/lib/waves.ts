@@ -113,7 +113,7 @@ function changesOf({ events, bursts, since, unseen }: LogicWave, { from, to }: S
 const number = (value: number, digits: number): string => (Number.isFinite(value) ? String(Number(value.toPrecision(digits))) : '');
 
 /** A cell that no spreadsheet takes for a formula, quoted where it has to be. */
-function cell(text: string): string {
+export function cell(text: string): string {
 	const safe = /^[=+\-@\t\r]/.test(text) ? ` ${text}` : text;
 	return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }

@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { DEFAULT_CLOCK } from '$lib/schematic/chips-mcu';
 import { shareUrl } from '$lib/share';
 import { csvText, hasUnseen, vcdText } from '$lib/waves';
+import { billOfMaterials, bomCsv } from '$lib/bom';
 import { describe, readCircuit, writeCircuit, type Check } from './core/circuit';
 import { Refusal, sentence } from './core/faults';
 import { Description, readAs } from './core/language';
@@ -31,6 +32,7 @@ const USAGE = `repath <command>
   draw <file> <picture>        ${canDraw() ? 'Draw a circuit as a PNG, or as an SVG where the name ends in .svg' : 'Draw a circuit as an SVG: end the name in .svg. No PNG without a canvas'}
   load <file> <uf2> [part]     Put the program of a UF2 file in the Raspberry Pi Pico of a circuit
   link <file> [page.html]      Print the link that opens a circuit, or write a page that opens it
+  bom <file>                   Print the bill of materials of a circuit as CSV
   guide                        Say how to describe a circuit
   tools [name]                 List the tools of the MCP server, or describe one
   call <tool> [arguments]      Run one of those tools. The arguments are JSON, a file that holds it, or -
@@ -59,7 +61,7 @@ Options for run
 const EXIT = { fine: 0, wrong: 1, usage: 2 } as const;
 
 /** The commands that do something with a circuit and are not tools. */
-const PLAIN = ['check', 'show', 'build', 'run', 'draw', 'load', 'link', 'guide'];
+const PLAIN = ['check', 'show', 'build', 'run', 'draw', 'load', 'link', 'bom', 'guide'];
 const usageOf = (command: string) => USAGE.split('\n').find((line) => line.startsWith(`  ${command} `))!.trim();
 
 class UsageError extends Error {}
@@ -175,6 +177,12 @@ async function main(args: string[]): Promise<number> {
 			if (!/\.html?$/i.test(page)) throw new UsageError('The name of the page ends in .html.');
 			writeFileSync(page, linkPage(url, basename(from)));
 			console.log(`${page} opens this circuit in repath, which holds ${runsAs(circuit)}. ${onOpening(circuit)} Give the person that file.`);
+			return EXIT.fine;
+		}
+		case 'bom': {
+			const { opened } = readCircuit(readFileSync(file(0, 'file'), 'utf8'));
+			const rows = billOfMaterials(opened.schematic, opened.breadboard);
+			process.stdout.write(bomCsv(rows, ['Section', 'Quantity', 'Part', 'Value', 'Names'], (section) => section));
 			return EXIT.fine;
 		}
 		case 'guide':

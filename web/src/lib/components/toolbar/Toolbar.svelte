@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		CircuitBoard,
+		ClipboardList,
 		CodeXml,
 		Ellipsis,
 		Eraser,
@@ -128,6 +129,7 @@
 			{/if}
 			<MenuItem onAction={() => saveToFile(app)}><FileDown /> {t('Save to file')}</MenuItem>
 			<MenuItem onAction={() => openFromFile(app)}><FolderOpen /> {t('Open file…')}</MenuItem>
+			<MenuItem onAction={() => (app.partsListOpen = true)}><ClipboardList /> {t('Parts list')}</MenuItem>
 			<MenuItem onAction={() => copyStepsAndReport(app)}><ListOrdered /> {t('Copy edit steps')}</MenuItem>
 			<MenuSeparator />
 			<MenuItem onAction={() => app.undo()}><Undo2 /> {t('Undo')}</MenuItem>

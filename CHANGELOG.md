@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A parts list
+
+**File → Parts list** says what to have on the bench to build the circuit: each
+part with its value and how many, the parts inside blocks counted too. Boards,
+jumper wires and test equipment are apart. **Save CSV** puts it in a
+spreadsheet. `repath bom <file>` prints the same CSV, and the `read_circuit`
+tool of the MCP server gives it with `bom: true`.
+(PRNUMBER)
+
 ### 29 December 2026 — The 3D board on a phone
 
 **The 3D board no longer flashes.** When the view changed size, one frame was
