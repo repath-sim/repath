@@ -73,7 +73,7 @@ shared link or an agent gets an answer with no button. That goes out 1 ms into
 the run. A module still starting then, as an LCD is for its first 10 ms, is
 waited for, and the transfer says so.
 ([#272](https://github.com/repath-sim/repath/pull/272),
-[#279](https://github.com/repath-sim/repath/pull/279))
+[#278](https://github.com/repath-sim/repath/pull/278))
 
 ### 28 December 2026 — Compile a sketch for the ATtiny85
 
