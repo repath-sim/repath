@@ -285,8 +285,11 @@ function oneShotOrOscillator(): { blocks: ChipBlock[]; analog: AnalogBlock[] } {
 			// The oscillator's divide by two, which squares the wave.
 			{ kind: 'or', inputs: ['RESET', 'mono'], output: 'halfoff' },
 			{ kind: 'dff', clock: 'dump', data: 'halfqn', reset: 'halfoff', q: 'halfq', qn: 'halfqn' },
-			{ kind: 'or', inputs: ['monoq', 'halfq'], output: 'Q' },
-			{ kind: 'nor', inputs: ['monoq', 'halfq'], output: 'QN' },
+			// Q follows whichever of the two is at work, through a flip-flop: a
+			// gate has no level for its first instant, which is a pulse on Q.
+			{ kind: 'or', inputs: ['monoq', 'halfq'], output: 'lit' },
+			{ kind: 'nor', inputs: ['monoq', 'halfq'], output: 'dark' },
+			{ kind: 'dff', clock: 'zero', data: 'zero', preset: 'lit', reset: 'dark', q: 'Q', qn: 'QN' },
 			{ kind: 'buffer', inputs: ['middle'], output: 'OSC' },
 			...leg.blocks
 		],
