@@ -158,7 +158,16 @@ export function rgbLight(id: string, currents: ReadonlyMap<string, number>, burn
 	return mixedLight(RGB_CHANNELS.map(({ key }) => (burnt(`${id}:${key}`) ? 0 : lightLevel(currents.get(`${id}:${key}`) ?? 0))));
 }
 
-const BY_VALUE = new Map(LED_COLOURS.map((c) => [c.value, c] as const));
+/**
+ * An infrared LED, Vishay's TSAL6200: 1.35 V at 100 mA, its continuous limit,
+ * and about 1.2 V at 20 mA (vishay.com/docs/81010/tsal6200.pdf). Its light is
+ * not seen: the colour is what a camera shows of it. Only the plain LED has
+ * it, so it is not among `LED_COLOURS`.
+ */
+export const INFRARED_LED: LedColour = { value: 'infrared', label: 'Infrared', vf: 1.2, rgb: [122, 92, 200] };
+export const INFRARED_RATED = 0.1;
+
+const BY_VALUE = new Map([...LED_COLOURS, INFRARED_LED].map((c) => [c.value, c] as const));
 
 /** The named colour, falling back to red rather than throwing on an old file. */
 /**

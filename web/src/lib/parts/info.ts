@@ -155,7 +155,7 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	led: {
 		description: 'Lights with its current; burns out above its rating',
-		keywords: ['light', 'indicator', 'lamp', 'diode', 'red', 'green', 'blue']
+		keywords: ['light', 'indicator', 'lamp', 'diode', 'red', 'green', 'blue', 'infrared', 'ir']
 	},
 	rgbled: {
 		description: 'Red, green and blue LEDs in one 5 mm lens, common cathode or anode',

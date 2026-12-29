@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — An infrared LED
+
+The TSAL6200 of remote controls: pick Infrared as an LED's colour, or search
+its number. It drops 1.2 V, takes 100 mA, and shows the faint violet a camera
+sees. Nothing senses its light yet.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — ULN2803
 
 Eight darlington drivers in one chip, for the circuits where the seven of a

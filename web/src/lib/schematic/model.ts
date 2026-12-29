@@ -9,7 +9,7 @@
 
 import { t, tr } from '../i18n';
 import { parseWritten } from '../units';
-import { BARS, DIGITS, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
+import { BARS, DIGITS, INFRARED_LED, INFRARED_RATED, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
 import {
 	addChip,
 	analogTerminals,
@@ -2714,7 +2714,10 @@ export const CATALOG: ComponentDef[] = [
 				label: 'Colour',
 				unit: '',
 				default: LED_COLOURS[0].value,
-				choices: LED_COLOURS.map(({ value, label }) => ({ value, label })),
+				choices: [
+					...LED_COLOURS.map(({ value, label }) => ({ value, label })),
+					{ value: INFRARED_LED.value, label: INFRARED_LED.label, number: 'TSAL6200', aliases: ['TSAL6100', 'TSAL6400'] }
+				],
 				description: 'Also sets the forward voltage.'
 			},
 			{
@@ -4486,6 +4489,8 @@ export const partChoice = (kind: string): ParamDef | undefined =>
 /** What a choice fills in besides itself, as picking a 1N5819 does. */
 export function presetOf(kind: string, params: Readonly<Record<string, number | string>>): Record<string, number> {
 	if (kind === 'diode') return DIODE_PRESETS[String(params.model)] ?? {};
+	// An infrared one takes over three times an indicator's current; leaving it gives that back.
+	if (kind === 'led') return params.colour === INFRARED_LED.value ? { imax: INFRARED_RATED } : Number(params.imax) === INFRARED_RATED ? { imax: RATED } : {};
 	if (kind === 'regulator') return REGULATOR_PRESETS[String(params.part)] ?? {};
 	if (Object.hasOwn(TRANSISTORS, kind)) return transistorPreset(kind, String(params.part));
 	return {};
