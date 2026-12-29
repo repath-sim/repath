@@ -2394,6 +2394,10 @@ impl Simulator {
             // Attempt the step, backing off if Newton refuses to converge.
             let mut attempt = step;
             let mut integration = integration;
+            // Whether Newton is held to short moves: the last thing tried, where no
+            // step is short enough. Nodes that only junctions hold store nothing,
+            // so a jump in what is around them is as far at any step.
+            let mut held_back = false;
             loop {
                 // Every attempt starts from the last accepted timepoint and from
                 // nothing else. The unknowns were always put back; the devices were
@@ -2405,7 +2409,13 @@ impl Simulator {
                     element.rewind();
                 }
                 self.hold_averages(circuit, &run.ledger.pacing, t, attempt);
-                match self.newton(
+                let mut iterations = self.config.transient_max_iterations;
+                if held_back {
+                    self.damping = Some(DAMPED_STEP);
+                    self.last_step.clear();
+                    iterations *= 10;
+                }
+                let solved = self.newton(
                     circuit,
                     Mode::Transient,
                     integration,
@@ -2413,9 +2423,11 @@ impl Simulator {
                     attempt,
                     self.config.gmin,
                     1.0,
-                    self.config.transient_max_iterations,
+                    iterations,
                     &mut stats,
-                ) {
+                );
+                self.damping = None;
+                match solved {
                     Ok(_) => {
                         // Solved is not yet accepted. The step was sized from the
                         // history before it, which cannot see an onset that starts
@@ -2458,6 +2470,11 @@ impl Simulator {
                         // fighting through whatever is happening here.
                         integration = Integration::BackwardEuler;
                         euler_steps = euler_steps.max(2);
+                        if attempt < step_floor(min_step, t) && !held_back {
+                            held_back = true;
+                            attempt = step;
+                            continue;
+                        }
                         if attempt < step_floor(min_step, t) {
                             restore(run, t, dt, euler_steps, stats);
                             let culprits = match self.explain(circuit, failed) {

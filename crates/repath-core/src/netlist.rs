@@ -2140,12 +2140,13 @@ mod tests {
 
     /// An LED matrix with one row and one column wired: the other lines are held
     /// by LEDs alone, which have no capacitance, so no step is short enough to
-    /// make the jump out of the burn an easy one.
+    /// make the jump out of the burn an easy one. Three lines each way is the
+    /// smallest that does not solve in one go.
     #[test]
     fn an_led_burns_beside_nodes_that_only_leds_hold() {
         // The 1088AS's LED: 2.2 V and rated for 20 mA.
         let model = r#"{"is":8.4e-21,"n":2,"rs":0.568,"eg":2.72,"temp":300.15,"rated":0.02}"#;
-        for (rows, columns) in [(2, 3), (3, 3), (8, 8)] {
+        for (rows, columns) in [(3, 3), (8, 8)] {
             let size = format!("{rows} by {columns}");
             let mut parts = vec![
                 r#"{"type":"voltage_source","name":"V1","plus":"in","minus":"0","waveform":{"type":"dc","value":5}}"#

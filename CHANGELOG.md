@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A burnt LED in a tangle no longer stops the run
+
+An LED that burned next to wires joined only by other LEDs, as in a matrix with
+rows left open, could end the run with "time step became too small". The run now
+goes on.
+
 ### 29 December 2026 — A lighter first visit
 
 The editor no longer waits for the tables of the chips before it works, only for
