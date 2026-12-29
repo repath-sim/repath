@@ -751,6 +751,8 @@ export interface FrequencyRun {
 	phase: Float64Array[];
 	/** The probed currents that were asked for and could be read, by probe. */
 	currents: Map<string, { magnitude: Float64Array; phase: Float64Array }>;
+	/** Some logic has no resting state, and its inputs were not read. */
+	logicUnread: boolean;
 	elapsedMs: number;
 }
 
@@ -781,6 +783,7 @@ export async function runFrequencySweep(
 			names: string[];
 			node_count: number;
 			point_count: number;
+			logic_unread: boolean;
 		};
 		const currents: FrequencyRun['currents'] = new Map();
 		taps.forEach((tap, i) => {
@@ -794,6 +797,7 @@ export async function runFrequencySweep(
 			nodeCount: meta.node_count,
 			magnitude: meta.names.map((_, i) => run!.magnitude(i)),
 			phase: meta.names.map((_, i) => run!.phase(i)),
+			logicUnread: meta.logic_unread,
 			elapsedMs
 		};
 	} catch (cause) {
@@ -824,6 +828,7 @@ export async function runNoise(
 			total: number;
 			input_total: number | null;
 			contributions: NoiseRun['contributions'];
+			logic_unread: boolean;
 		};
 		return {
 			frequencies: run.frequencies(),
@@ -831,7 +836,8 @@ export async function runNoise(
 			input: run.input(),
 			total: meta.total,
 			inputTotal: meta.input_total,
-			contributions: meta.contributions
+			contributions: meta.contributions,
+			logicUnread: meta.logic_unread
 		};
 	} catch (cause) {
 		throw toEngineError(cause);

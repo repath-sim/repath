@@ -1026,11 +1026,13 @@ impl FrequencyRun {
             names: &'a [String],
             node_count: usize,
             point_count: usize,
+            logic_unread: bool,
         }
         serde_json::to_string(&Meta {
             names: &self.result.unknown_names,
             node_count: self.result.node_count,
             point_count: self.result.frequencies.len(),
+            logic_unread: self.result.logic_unread,
         })
         .map_err(to_js_error)
     }
@@ -1097,11 +1099,13 @@ impl NoiseRun {
             total: f64,
             input_total: Option<f64>,
             contributions: &'a [Contribution],
+            logic_unread: bool,
         }
         serde_json::to_string(&Meta {
             total: self.result.total,
             input_total: self.result.input_total,
             contributions: &self.result.contributions,
+            logic_unread: self.result.logic_unread,
         })
         .map_err(to_js_error)
     }
