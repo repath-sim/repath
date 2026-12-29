@@ -3,6 +3,7 @@
  * `../netlist.ts`; here is what each is, looks like and lets its current through.
  */
 
+import '$lib/breadboard/shapes/instruments';
 import { GENERATOR_KIND, GENERATOR_LEGS, GENERATOR_SCREEN, GENERATOR_WAVES, METER_KIND, METER_LEGS, METER_MODES, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN, supplyChannels, SUPPLY_AMPS, SUPPLY_VOLTS } from '../instruments';
 import { type ParamDef, analog, registerPart, supplyPins } from '../model';
 import { type Shape, type SymbolGeometry, path, rectShape, registerSymbol } from '../symbols';

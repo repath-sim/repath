@@ -9,7 +9,8 @@ import { ENCODER_DETENTS, ENCODER_KIND, JOYSTICK_KIND, KEY_SIDE, KEYPAD_KIND, ke
 import type { Rect } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
-import { ENCODER_CAN, JOYSTICK_CASE, JOYSTICK_TRACKS, moduleOf } from '../../modules';
+import { moduleOf } from '../../modules';
+import { ENCODER_CAN, JOYSTICK_CASE, JOYSTICK_TRACKS } from '../../shapes/kit';
 import { moved, slab, turned, type Piece, type PieceMaterial } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import type { Standing } from './soldered';

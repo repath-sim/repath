@@ -3,6 +3,7 @@
  * its kind in `../board-loader.ts`.
  */
 
+import '$lib/breadboard/shapes/kit';
 import { ledModelAt, ledRating } from '../led';
 import { LEDMATRIX_KIND, LEDMATRIX_VF, MATRIX_LEDS, matrixElement, LEDMATRIX_RATED } from '../led-matrix';
 import { changeover, lone, type Netlisting } from '../netlist';
