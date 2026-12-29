@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A sleeping chip stays asleep
+
+**Every sleep mode slept like idle.** A sketch in power-down woke a millisecond
+later on the `millis()` timer, so code meant to run on a button press or every
+few seconds ran all the time. Each mode now stops the clocks the data sheet says
+it stops: the timers hold their count, only what needs no clock wakes the chip,
+and ADC noise reduction starts a conversion by itself. `sleep` with interrupts
+off now sleeps until a reset. An edge on an interrupt pin that a real chip does
+not see in power-down is not seen here either, and the run says so.
+
 ### 28 December 2026 — A board in 3D fetches the models it has
 
 **The first 3D board is a smaller download**: the models of modules, and of parts

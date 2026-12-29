@@ -128,6 +128,7 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 		}),
 	'usi-clock': () => t('USI clock from Timer0 not simulated: nothing is shifted.'),
 	'clock-prescaler': () => t('CLKPR not simulated: the chip stays at the clock set here.'),
+	'sleep-edge': () => t('This sleep mode does not see an edge on INTn. Use a low level.'),
 	comparator: () => t('Analog comparator not simulated: its output reads 0 and it never interrupts.')
 };
 

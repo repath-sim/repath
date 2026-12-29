@@ -167,6 +167,11 @@ pub trait Chip: Copy + Debug + 'static {
     const VECTOR_WORDS: u32 = 2;
     /// The register with the sleep enable bit, and that bit.
     const SLEEP_ENABLE: (u8, u8) = (0x53, 0x01);
+    /// Where the sleep mode is in that register: its shift and its mask.
+    const SLEEP_MODE: (u8, u8) = (1, 0x07);
+    /// The external interrupts whose edges are seen with the I/O clock
+    /// stopped, a bit each. The others need it, and wake only on a low level.
+    const EDGES_WITHOUT_CLOCK: u8 = 0;
     /// MCUCR's PUD bit.
     const PULL_UP_DISABLE: u8 = 0x10;
 
@@ -299,6 +304,7 @@ impl Chip for Attiny85 {
     const MUL_AND_JMP: bool = false;
     const VECTOR_WORDS: u32 = 1;
     const SLEEP_ENABLE: (u8, u8) = (0x55, 0x20);
+    const SLEEP_MODE: (u8, u8) = (3, 0x03);
     const PULL_UP_DISABLE: u8 = 0x40;
 
     const PORTS: u32 = 0x1F;
@@ -413,6 +419,8 @@ impl Chip for Atmega2560 {
         at(Self::E, 6),
         at(Self::E, 7),
     ];
+    /// INT3:0; INT7:4 need the clock.
+    const EDGES_WITHOUT_CLOCK: u8 = 0x0F;
     /// OC0A and OC1C are both on PB7: see `Machine::outputs`.
     const COMPARE_PINS: &'static [(usize, usize, u32)] = &[
         (0, 0, at(Self::B, 7)),

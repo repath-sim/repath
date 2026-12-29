@@ -324,6 +324,21 @@ fn sleep_takes_mcucrs_enable_bit() {
 }
 
 #[test]
+fn power_down_stops_timer0_and_idle_does_not() {
+    // MCUCR's SE, then SM1:0: 00 idle, 10 power-down.
+    for (mcucr, woke) in [(0x20, true), (0x30, false)] {
+        let mut main = set(TIMSK, 0x02).to_vec();
+        main.extend(set(TCCR0B, 0x01));
+        main.extend(set(MCUCR, mcucr));
+        main.extend([sei(), sleep()]);
+        let mut m = vectored(&main);
+        run(&mut m, 2_000);
+        // Vector 5 is Timer0's overflow, and it jumps to itself.
+        assert_eq!(m.registers().0 == 5, woke, "MCUCR {mcucr:#x}");
+    }
+}
+
+#[test]
 fn the_watchdog_interrupts_on_vector_12() {
     // WDIE at 16 ms: 128000 cycles of this 8 MHz clock.
     let mut main = set(WDTCR, 0x40).to_vec();
