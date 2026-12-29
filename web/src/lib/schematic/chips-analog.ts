@@ -144,6 +144,50 @@ const schmitt = (pin: string, net: string, rising: number, falling: number): Ana
 /** Ground, as opposed to whatever the chip's own ground leg is on. */
 const EARTH = '0';
 
+/**
+ * A switch of a multiplexer's tree, worked by one of its logic legs: closed
+ * while the leg is `level`. Analog like a 4066, so a frequency or a DC sweep
+ * follows the address as a run does.
+ */
+const passWhen = (level: 'high' | 'low', pin: string, ground: string, a: string, b: string, ron: number): AnalogBlock => ({
+	kind: 'switch',
+	a,
+	b,
+	control: pin,
+	reference: ground,
+	on: { supply: level === 'high' ? 0.7 : 0.3 },
+	off: { supply: level === 'high' ? 0.3 : 0.7 },
+	ron,
+	roff: 1e10
+});
+
+/**
+ * `com` to the one of `ends` that the legs in `select` name, the highest bit
+ * first: a changeover for that bit, and under each of its sides the tree of
+ * the other bits.
+ */
+function selector(com: string, select: readonly string[], ends: readonly string[], ground: string, ron: number): AnalogBlock[] {
+	const [pin, ...rest] = select;
+	return (['low', 'high'] as const).flatMap((level, side) => {
+		const half = ends.slice((side * ends.length) / 2, ((side + 1) * ends.length) / 2);
+		const to = half.length === 1 ? half[0] : `${com}.${side}`;
+		const under = half.length === 1 ? [] : selector(to, rest, half, ground, ron);
+		return [passWhen(level, pin, ground, com, to, ron), ...under];
+	});
+}
+
+/**
+ * One pole of a multiplexer: the enable switch and then the tree. `ron` is what
+ * the sheet gives for the whole path, which the switches in series share.
+ */
+function pole(com: string, enable: string, select: readonly string[], ends: readonly string[], ground: string, ron: number): AnalogBlock[] {
+	const each = ron / (select.length + 1);
+	return [passWhen('low', enable, ground, com, `${com}.on`, each), ...selector(`${com}.on`, select, ends, ground, each)];
+}
+
+/** `CH0` to `CH7`, or as many as asked. */
+const numbered = (name: string, count: number) => Array.from({ length: count }, (_, n) => `${name}${n}`);
+
 export const ANALOG_CHIPS: readonly ChipDef[] = [
 	{
 		id: 'NE555',
@@ -346,8 +390,84 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 				roff: 1e10
 			})
 		),
+		signals: [1, 2, 3, 4].flatMap((n) => [`${n}A`, `${n}B`]),
 		caveat:
 			'Fixed 125 Ω on-resistance. On the real part it rises near either supply, more at a low supply voltage. The control thresholds come from the supply at the start of the run.'
+	},
+	{
+		id: '4051',
+		role: 'analog',
+		description: '8-channel analog multiplexer/demultiplexer (CMOS)',
+		aliases: ['cd4051', '74hc4051', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		// COM to the one of CH0 to CH7 that C, B and A name, either way round; none
+		// while INH is high. Signals may go from VEE to VDD, the levels of A, B, C
+		// and INH are the logic's: with VEE on a negative rail, 5 V logic switches
+		// a signal that swings both ways. TI CD4051B.
+		layout: [
+			'CH4', 'CH6', 'COM', 'CH7', 'CH5', 'INH', 'VEE', 'VSS',
+			'C', 'B', 'A', 'CH3', 'CH0', 'CH1', 'CH2', 'VDD'
+		],
+		blocks: [],
+		analog: pole('COM', 'INH', ['C', 'B', 'A'], numbered('CH', 8), 'VSS', 470),
+		signals: ['COM', ...numbered('CH', 8)],
+		caveat:
+			'Fixed 470 Ω on-resistance, the typical at 5 V. A channel changes at once, where the real part takes 450 ns. A signal beyond VEE or VDD passes, with a warning: the real part conducts there. The control thresholds come from the supply at the start of the run.'
+	},
+	{
+		id: '4052',
+		role: 'analog',
+		description: 'Dual 4-channel analog multiplexer/demultiplexer (CMOS)',
+		aliases: ['cd4052', '74hc4052', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		// Two poles that move together: XCOM to X0 to X3 and YCOM to Y0 to Y3, as B
+		// and A name them. TI CD4052B.
+		layout: [
+			'Y0', 'Y2', 'YCOM', 'Y3', 'Y1', 'INH', 'VEE', 'VSS',
+			'B', 'A', 'X3', 'X0', 'XCOM', 'X1', 'X2', 'VDD'
+		],
+		blocks: [],
+		analog: ['X', 'Y'].flatMap((name) => pole(`${name}COM`, 'INH', ['B', 'A'], numbered(name, 4), 'VSS', 470)),
+		signals: ['XCOM', 'YCOM', ...[0, 1, 2, 3].flatMap((n) => [`X${n}`, `Y${n}`])],
+		caveat:
+			'Fixed 470 Ω on-resistance, the typical at 5 V. A channel changes at once, where the real part takes 450 ns. A signal beyond VEE or VDD passes, with a warning: the real part conducts there. The control thresholds come from the supply at the start of the run.'
+	},
+	{
+		id: '4053',
+		role: 'analog',
+		description: 'Triple 2-channel analog multiplexer/demultiplexer (CMOS)',
+		aliases: ['cd4053', '74hc4053', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		// Three changeover switches: ACOM to AX while A is low and to AY while it
+		// is high, and the same for B and C. TI CD4053B.
+		layout: [
+			'BY', 'BX', 'CY', 'CCOM', 'CX', 'INH', 'VEE', 'VSS',
+			'C', 'B', 'A', 'AX', 'AY', 'ACOM', 'BCOM', 'VDD'
+		],
+		blocks: [],
+		analog: ['A', 'B', 'C'].flatMap((name) => pole(`${name}COM`, 'INH', [name], [`${name}X`, `${name}Y`], 'VSS', 470)),
+		signals: ['A', 'B', 'C'].flatMap((pole) => [`${pole}COM`, `${pole}X`, `${pole}Y`]),
+		caveat:
+			'Fixed 470 Ω on-resistance, the typical at 5 V. A channel changes at once, where the real part takes 450 ns. A signal beyond VEE or VDD passes, with a warning: the real part conducts there. The control thresholds come from the supply at the start of the run.'
+	},
+	{
+		id: '74HC4067',
+		role: 'analog',
+		description: '16-channel analog multiplexer/demultiplexer',
+		aliases: ['4067', 'cd4067', 'cd74hc4067', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
+		// COM to the one of CH0 to CH15 that S3 to S0 name, either way round; none
+		// while E is high. The bare chip, in the wide 24-pin package: the module it
+		// is often sold on brings the same signals out under the names SIG and C0
+		// to C15.
+		//
+		// TI CD74HC4067.
+		wide: true,
+		layout: [
+			'COM', 'CH7', 'CH6', 'CH5', 'CH4', 'CH3', 'CH2', 'CH1', 'CH0', 'S0', 'S1', 'GND',
+			'S3', 'S2', 'E', 'CH15', 'CH14', 'CH13', 'CH12', 'CH11', 'CH10', 'CH9', 'CH8', 'VCC'
+		],
+		blocks: [],
+		analog: pole('COM', 'E', ['S3', 'S2', 'S1', 'S0'], numbered('CH', 16), 'GND', 70),
+		signals: ['COM', ...numbered('CH', 16)],
+		caveat:
+			'Fixed 70 Ω on-resistance, the typical at 4.5 V. A channel changes at once, where the real part takes 25 ns. A signal beyond GND or VCC passes, with a warning: the real part conducts there. The control thresholds come from the supply at the start of the run.'
 	},
 	{
 		id: 'L293D',

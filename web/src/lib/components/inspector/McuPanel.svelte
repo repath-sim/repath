@@ -21,11 +21,12 @@
 </script>
 
 <script lang="ts">
-	import { ChartLine, FileUp, SendHorizontal, X } from '@lucide/svelte';
+	import { Bug, ChartLine, FileUp, SendHorizontal, X } from '@lucide/svelte';
 	import { t, tr } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { Button, Select, TextArea, TextInput } from '$lib/ui';
 	import { isUnsimulated, mcuFacts, mcuModel, mcuPin, unsimulatedMessage } from '$lib/schematic/chips-mcu';
+	import type { Model } from '$lib/debugger/chips';
 	import { readFirmware } from '$lib/schematic/firmware';
 	import { chipOf, type Instance } from '$lib/schematic/model';
 	import {
@@ -39,7 +40,7 @@
 	} from '$lib/schematic/serial';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
-	import McuSketch from './McuSketch.svelte';
+	import McuSketch, { compiledHere } from './McuSketch.svelte';
 	import { fieldBox, fieldInput, hint, problem, sectionTitle } from './styles';
 
 	/**
@@ -62,6 +63,32 @@
 	const unsimulated = $derived((log?.notices ?? []).filter((n) => isUnsimulated(n.peripheral)));
 	/** What the program did that a real board would let pass in silence. */
 	const circuit = $derived((log?.notices ?? []).filter((n) => !isUnsimulated(n.peripheral)));
+
+	// The debugger of a program without its source comes with the first use of it.
+	const model = $derived(mcuModel(chip) as Model);
+	const readable = $derived(loaded && !summary?.problem);
+	let listing = $state.raw<typeof import('./McuListing.svelte') | null>(null);
+	const disassembling = $derived(readable && (listing?.isOpen(instance.id) ?? false));
+	/** One compiled here is debugged from the sketch, by its lines. */
+	const compiled = $derived(facts.compiles && compiledHere(instance.id, text));
+	let unstarted = $state(false);
+	$effect.pre(() => {
+		// One opened before, on this chip or another, is there when the panel comes back.
+		if (app.debugger && !listing) void loadListing();
+	});
+	async function loadListing() {
+		listing = await import('./McuListing.svelte');
+		return listing;
+	}
+	async function disassemble() {
+		const [id, next] = [instance.id, text];
+		unstarted = false;
+		try {
+			(await loadListing()).open(id, model, next);
+		} catch {
+			unstarted = true;
+		}
+	}
 
 	let picker: HTMLInputElement | undefined = $state();
 	let pasting = $state(false);
@@ -137,7 +164,9 @@
 	}
 </script>
 
-{#if facts.compiles}
+{#if disassembling && listing}
+	<listing.default {instance} {model} />
+{:else if facts.compiles}
 	<McuSketch {instance} />
 {/if}
 
@@ -155,6 +184,7 @@
 		</p>
 	{/if}
 	{#if unreadable}<p class={problem} role="alert">{unreadable}</p>{/if}
+	{#if unstarted}<p class={problem} role="alert">{t('Cannot load this view. Reload the page.')}</p>{/if}
 	<div class="flex gap-1.5">
 		<Button size="sm" onclick={() => picker?.click()}>
 			<FileUp /> {t('Load .hex')}
@@ -162,6 +192,11 @@
 		<Button size="sm" variant="ghost" active={pasting} onclick={() => (pasting = !pasting)}>
 			{t('Paste')}
 		</Button>
+		{#if readable && !compiled && !disassembling}
+			<Button size="sm" variant="ghost" onclick={disassemble} title={t('Stop at addresses and see the instructions')}>
+				<Bug /> {t('Debug .hex')}
+			</Button>
+		{/if}
 		{#if loaded}
 			<Button
 				size="sm"

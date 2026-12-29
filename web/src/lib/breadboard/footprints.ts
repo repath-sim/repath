@@ -270,6 +270,7 @@ export const footprintFor = (part: Pick<Instance, 'kind' | 'params'>): Footprint
  */
 export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 	const { kind, params } = part;
+	if (kind === BUZZER_KIND && params.part === ACTIVE_BUZZER.part) return 'tmb12a05';
 	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
 	if (kind === 'regulator' && String(params.part).startsWith('AMS1117')) return 'sot223';
 	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';

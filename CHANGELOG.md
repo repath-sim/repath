@@ -26,6 +26,63 @@ is enough. The tilt switch stands closed on the board and opens when a click
 tips it over.
 ([#268](https://github.com/repath-sim/repath/pull/268))
 
+### 28 December 2026 — A board in 3D fetches the models it has
+
+**The first 3D board is a smaller download**: the models of modules, and of parts
+with a case of their own, come only for a circuit that has them, and the rest
+after the board is on the screen. New parts no longer make it larger for
+everyone. If 3D does not load, the board says so during a run too.
+([#269](https://github.com/repath-sim/repath/pull/269))
+
+### 28 December 2026 — Analog multiplexers
+
+**Four of them.** The CD4051, CD4052 and CD4053, and the 74HC4067 with its
+sixteen channels, pass a signal either way through a switch with the data
+sheet's on-resistance, on the schematic and on a breadboard. A frequency sweep
+and a DC sweep follow the address as a run does.
+
+**A signal beyond the supplies is named.** After a run, repath says which leg of
+an analog switch, the CD4066 included, went below or above what the chip can
+pass, and to what voltage. The command line and MCP say it too.
+
+**One analog pin, eight potentiometers.** A new example reads them through a
+CD4051 and prints the eight readings on one line.
+([#262](https://github.com/repath-sim/repath/pull/262))
+
+### 28 December 2026 — Digits, one of sixteen, and an oscillator
+
+**Four more logic chips: 7448, CD4026, 74HC154 and CD4060.** The 7448 and the
+4026 drive a common-cathode digit, the first from four bits and the second by
+counting on its own. The 74154 takes one of sixteen lines low, in a wide
+package. The 4060 runs from a resistor and a capacitor and divides that by up to
+16384; a crystal does not set its frequency here.
+([#262](https://github.com/repath-sim/repath/pull/262))
+
+### 28 December 2026 — A shift register, two octal registers and a ripple counter
+
+**Four more logic chips: CD4094, 74HC573, 74HC273 and 7493.** Each runs by its
+maker's function table, on a schematic and on a breadboard, and answers after
+about the delay on its data sheet rather than after a nanosecond.
+([#257](https://github.com/repath-sim/repath/pull/257))
+
+### 28 December 2026 — A gate fed from a voltage ends on the right level
+
+**A gate fed from an analog node could end on the wrong level.** If another of
+its inputs changed just after a voltage crossed its threshold, the output could
+take the older answer and stay there. Gates, three-state buffers, memories and a
+flip-flop's reset and preset now end where their inputs say.
+([#267](https://github.com/repath-sim/repath/pull/267))
+
+### 28 December 2026 — Debug a .hex without its sketch
+
+A program that came as a `.hex`, or with a file, now has a debugger too, on the
+Uno, the Nano, the Mega and the ATtiny85: **Debug .hex** shows its instructions
+by address, with the registers and vectors by name. Click an address to stop
+there, step one instruction or over a call, or run to an instruction, and see
+the pins, registers and memory as they are. With a sketch compiled here, the
+debugger shows the sketch as before.
+([#264](https://github.com/repath-sim/repath/pull/264))
+
 ## 0.8.0 — 28 December 2026
 
 ### 28 December 2026 — Type a number, get that part

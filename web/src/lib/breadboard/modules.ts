@@ -57,6 +57,7 @@ import { ULTRASONIC_KIND, ULTRASONIC_LEGS } from '../schematic/ultrasonic';
 import { PIXELS_KIND, pixelCount, pixelShape, ringSpots, type PixelShape } from '../schematic/ws2812';
 import { PITCH } from './board';
 import { gateLook } from './carriers';
+import { dht11Module } from './kits';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -254,8 +255,6 @@ const DHT: Module = {
 		print: [{ x: 0, y: 76, text: 'DHT22', size: 11 }]
 	}
 };
-/** The same board with the other sensor on it. */
-const DHT11: Module = { ...DHT, art: { ...DHT.art!, print: [{ x: 0, y: 76, text: 'DHT11', size: 11 }] } };
 
 /**
  * A membrane keypad, 69 mm by 76 mm, the way Parallax's 27899 is, with its
@@ -773,9 +772,12 @@ export function lookOf({ kind, params }: Pick<Instance, 'kind' | 'params'>): str
 }
 
 /** How a module of this look is, beside a breadboard, or undefined for a part that is not one. A kind alone is as it is new. */
+let dht11: Module | undefined;
+
 export function moduleOf(kind: string): Module | undefined {
 	if (kind === `${SUPPLY_KIND}-2`) return TWO_CHANNELS;
-	if (kind === `${DHT_KIND}-DHT11`) return DHT11;
+	// The other sensor comes on a board of its own.
+	if (kind === `${DHT_KIND}-DHT11`) return (dht11 ??= dht11Module(DHT_LEGS));
 	const known = pixelModules.get(kind);
 	if (known) return known;
 	const [, shape, count] = /^ws2812-(strip|ring)-(\d+)$/.exec(kind) ?? [];

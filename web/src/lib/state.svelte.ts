@@ -68,6 +68,7 @@ import {
 import { DEFAULT_AC_START, DEFAULT_AC_STOP, DEFAULT_TEMPERATURE, openCircuit, readSettings, settleBlocks } from './open';
 import { parseSubcircuits } from './spice';
 import { findBurnouts, type Burnout } from './schematic/led';
+import { beyondSupplies, beyondWarning } from './schematic/beyond';
 import { LCD_HISTORY, frameAt, sameGlass, type LcdFrame } from './schematic/lcd';
 import { MATRIX_HISTORY, sameMatrix, type MatrixFrame } from './schematic/max7219';
 import { OLED_HISTORY, oledDevice, oledPart, type OledFrame } from './schematic/oled';
@@ -571,7 +572,7 @@ class AppState {
 	/** The colour the next jumper is drawn in: the last one chosen, so a run of red rail jumpers is quick. */
 	jumperColour = $state<JumperColour>('red');
 	/** What the board last refused, to be said where it happened; counted, so the same words twice are said twice. */
-	boardNote = $state<{ text: string; serial: number } | null>(null);
+	boardNote = $state<{ text: string; serial: number; first: boolean } | null>(null);
 	#tool = $state<Tool>({ mode: 'select' });
 	/**
 	 * What a press on the drawing does. While the run locks the drawing only
@@ -1448,6 +1449,14 @@ class AppState {
 	/** What is wrong on the board, in its own words: what the issues box lists and the board marks. */
 	boardMistakes = $derived([...this.boardChecks, ...this.runChecks]);
 
+	/** Analog switches a run gave a signal beyond their supplies. */
+	private beyondWarnings = $derived.by((): string[] => {
+		const run = this.result;
+		if (!run || this.analysis !== 'transient') return [];
+		const { connectivity, names } = this.compiled;
+		return beyondSupplies(connectivity, names, (node) => run.signals.get(`v(${node})`)).map(beyondWarning);
+	});
+
 	/**
 	 * The compile's warnings, less those a board mistake says better: a short
 	 * is said in strips and jumpers there, not as a wire crossing a part.
@@ -1457,7 +1466,7 @@ class AppState {
 	warnings = $derived.by((): string[] => {
 		const own = this.compiled.warnings;
 		const all = this.depth > 0 ? [...own, ...railWarningsBeyond(own, this.circuit.warnings)] : own;
-		return unreplaced(all, this.boardMistakes);
+		return [...unreplaced(all, this.boardMistakes), ...this.beyondWarnings];
 	});
 
 	/** The board mistake whose entry is under the pointer, by its id: lit on the board. */
@@ -3572,9 +3581,9 @@ class AppState {
 		return null;
 	}
 
-	/** Something the board refused, to be said beside it. */
-	sayOnBoard(text: string): void {
-		this.boardNote = { text, serial: (this.boardNote?.serial ?? 0) + 1 };
+	/** Something the board refused, to be said beside it. `first` is before the note that there is a run, which hides any other. */
+	sayOnBoard(text: string, first = false): void {
+		this.boardNote = { text, serial: (this.boardNote?.serial ?? 0) + 1, first };
 	}
 
 	/** How a trace writes an end: see `EndToken`. */

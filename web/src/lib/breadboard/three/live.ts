@@ -25,8 +25,8 @@ import { SLIDES, TILT, atRest } from '../cases';
 import { BOARD_COLOURS, lampInk } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
 import type { Breadboard } from '../lower';
+import { family } from './families';
 import { LAMP_PROUD } from './models/display';
-import { capPieces, handMarks } from './models/hands';
 import { SKIN, moved, pieceTriangles, type Piece, type SceneItem } from './pieces';
 import type { BoardScene } from './scene';
 import { MM, PCB_TOP, surfaceHeight, type Vec3 } from './space';
@@ -256,16 +256,17 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
-		if (item.kind === 'holder' && HAND_KINDS.has(instance.kind)) {
+		const modules = family('modules');
+		if (modules && item.kind === 'holder' && HAND_KINDS.has(instance.kind)) {
 			const state = live.hands?.get(instance.id);
 			const [x, , z] = item.pieces.find((piece) => piece.shape === 'extrude')?.at.position ?? [0, 0, 0];
-			const caps = capPieces(instance, state);
+			const caps = modules.capPieces(instance, state);
 			item.pieces.forEach((piece, i) => {
 				const cap = piece.role === 'cap' && caps.shift();
 				if (cap) change(item.id, i, moved(cap, [x, PCB_TOP, z]));
 			});
 			for (const key of state?.down ?? []) look.lit.set(`${instance.name}.${key}`, 1);
-			look.extras.push(...handMarks(instance, state, SOUND).map((piece) => moved(piece, [x, PCB_TOP, z])));
+			look.extras.push(...modules.handMarks(instance, state, SOUND).map((piece) => moved(piece, [x, PCB_TOP, z])));
 			continue;
 		}
 
