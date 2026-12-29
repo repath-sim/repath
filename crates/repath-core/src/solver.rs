@@ -2395,9 +2395,10 @@ impl Simulator {
             let mut attempt = step;
             let mut integration = integration;
             // Set once no step was short enough, with what that failure is to be
-            // reported as. Newton is then held to short moves and the steps tried
-            // again: nodes that only junctions hold store nothing, so a jump in
-            // what is around them is as far at any step.
+            // reported as. The steps are then tried again with short moves and many
+            // of them. Nodes that only junctions hold store nothing, so a jump in
+            // what is around them is as far at any step, and Newton walks a
+            // junction down by its thermal voltage an iteration.
             let mut collapsed: Option<(f64, Culprits)> = None;
             loop {
                 // Every attempt starts from the last accepted timepoint and from
@@ -2410,9 +2411,12 @@ impl Simulator {
                     element.rewind();
                 }
                 self.hold_averages(circuit, &run.ledger.pacing, t, attempt);
+                let mut iterations = self.config.transient_max_iterations;
                 if collapsed.is_some() {
                     self.damping = Some(DAMPED_STEP);
                     self.last_step.clear();
+                    // Ten times those that can be accepted: the first never is.
+                    iterations = iterations.saturating_sub(1) * 10;
                 }
                 let solved = self.newton(
                     circuit,
@@ -2422,7 +2426,7 @@ impl Simulator {
                     attempt,
                     self.config.gmin,
                     1.0,
-                    self.config.transient_max_iterations,
+                    iterations,
                     &mut stats,
                 );
                 self.damping = None;
