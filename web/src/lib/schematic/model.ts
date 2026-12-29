@@ -4046,9 +4046,9 @@ const BY_KIND = new Map(
 );
 
 /**
- * Add a chip to the catalog. The chips are not in every page: the editor
- * registers them all at once (`every-board.ts`), an embed only for a circuit
- * that has one (`board-loader.ts`).
+ * Add a chip to the catalog. The chips are not in the first load: the table is
+ * registered at once when it comes (`board-loader.ts`), and the command line
+ * has it from the start (`every-board.ts`).
  */
 export function registerChip(chip: ChipDef): void {
 	addChip(chip);

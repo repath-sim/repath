@@ -26,6 +26,22 @@ TRG. Its lines take the levels of the drawing or of a logic family you choose.
 Data changes as CLK falls, so read it as CLK rises.
 ([#301](https://github.com/repath-sim/repath/pull/301))
 
+### 29 December 2026 — Twenty more chips
+
+**An ALU, a small RAM and the rest of the second shelf.** The 74181 and the
+74189, which homemade CPUs are built around; the 7442, 74147 and 74155
+decoders and encoder; the 7492, 74160, 74162, 74190, 4022 and 4033 counters;
+the 74173 and 4035 registers; the 4043 and 4044 latches; the 74241 and 4503
+buffers; the 4008 adder, the 4063 comparator and the 4078 gate.
+([#316](https://github.com/repath-sim/repath/pull/316))
+
+### 29 December 2026 — A lighter first visit
+
+The editor no longer waits for the tables of the chips before it works, only for
+their names, so more chips do not make the page slower to open. The tables come
+once it has started, or with a circuit that has a chip.
+([#306](https://github.com/repath-sim/repath/pull/306))
+
 ### 29 December 2026 — The starter kit's LCD, and a 20×4
 
 **Three more character displays.** The 1602 the kits come with, on its own

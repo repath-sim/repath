@@ -153,13 +153,14 @@ A new part keeps out of it like this:
 - **Its definition** in `model.ts` is data that the palette, the search, the
   links, the undo, the command line and the converter read, so every page has
   it. Keep it to what they read.
-- **A chip** is a row of the table (`chips.ts` and its neighbours). The editor
-  has the table from the start; an embed fetches it for a circuit that has a
-  chip. Take types and lookups from `chip-kinds.ts`: an import from
-  `chips.ts` brings the whole table.
+- **A chip** is a row of the table (`chips.ts` and its neighbours) and a line
+  of `chip-list.ts`: its number, its shelf and one line of what it is, which is
+  all a first visit has of it. The table is fetched for a circuit that has a
+  chip, or when one is about to be picked. Take types and lookups from
+  `chip-kinds.ts`: an import from `chips.ts` brings the whole table.
 - **What the part adds to the netlist** goes in the module of its family under
   `web/src/lib/schematic/families`, which registers it (`part-code.ts`), and
-  not in the switch in `netlist.ts`. Import the module in `every-board.ts` and
+  not in the switch in `netlist.ts`. Import the module in `editor-parts.ts` and
   name the kind in `board-loader.ts`. The DS18B20 in `families/sensors.ts` is
   the one to copy.
 - **What it looks like on a board** is fetched when a board is opened. How large

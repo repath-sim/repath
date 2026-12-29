@@ -24,6 +24,8 @@
  * same nets, and the same of them on 0 V. One that fails is refused.
  */
 
+// Gates are swapped for the chips they come in, which takes the chips' table.
+import '../schematic/every-board';
 import { later, listed, sentences } from '../i18n';
 import { unfoldBlocks } from '../schematic/blocks';
 import { negativeSupply, positiveSupply } from '../schematic/chip-kinds';
