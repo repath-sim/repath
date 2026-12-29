@@ -6,7 +6,7 @@
  * afterwards; the palettes ask again when they open, in case that failed.
  */
 
-import { loadChips } from './schematic/board-loader';
+import { loadEverything } from './schematic/board-loader';
 
 type Examples = typeof import('./examples');
 
@@ -14,9 +14,8 @@ let loaded = $state.raw<Examples | null>(null);
 let loading: Promise<void> | null = null;
 
 export function loadExamples(): Promise<void> {
-	// The examples import the chips' table. It is asked for first, the way that
-	// can be asked again: a failed `import()` of the examples would spoil it.
-	loading ??= loadChips().then(() => import('./examples')).then(
+	// The examples import every chip and part, so those are asked for first.
+	loading ??= loadEverything().then(() => import('./examples')).then(
 		(module) => {
 			loaded = module;
 		},

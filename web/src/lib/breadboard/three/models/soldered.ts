@@ -368,3 +368,13 @@ export function cable(name: string, way: Cable, from: number, to: number, sag: n
 		pieces: [{ shape: 'tube', geometry: { path, radius, sides: 8 }, at: { position: [0, 0, 0] }, material: 'plastic', colour }]
 	};
 }
+
+/** A record whose entries are made when first looked at: a kind's sizes come with its part's code. */
+export function lazily<T>(makers: Readonly<Record<string, () => T>>): Readonly<Record<string, T>> {
+	const made = new Map<string, T>();
+	const entry = (kind: string, make: () => T): PropertyDescriptor => ({
+		enumerable: true,
+		get: () => made.get(kind) ?? made.set(kind, make()).get(kind)
+	});
+	return Object.defineProperties({}, Object.fromEntries(Object.entries(makers).map(([kind, make]) => [kind, entry(kind, make)])));
+}

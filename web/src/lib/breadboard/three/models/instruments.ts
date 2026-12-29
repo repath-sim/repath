@@ -9,30 +9,7 @@ import type { Vec2 } from '../../../canvas/geometry';
 import { GENERATOR_KIND, GENERATOR_SCREEN, METER_KIND, METER_SCREEN, SUPPLY_KIND, SUPPLY_SCREEN } from '../../../schematic/instruments';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS, KEY_DARK, KEY_LIT } from '../../colours';
-import {
-	ADAPTER,
-	BNC,
-	GENERATOR_BEZEL,
-	GENERATOR_CASE,
-	GENERATOR_FRONT,
-	GENERATOR_KEYS,
-	GENERATOR_KNOB,
-	JACK,
-	METER_BEZEL,
-	METER_DIAL,
-	METER_FRONT,
-	METER_GRIP,
-	METER_HOLSTER,
-	SUPPLY_BEZEL,
-	SUPPLY_CASE,
-	SUPPLY_FRONT,
-	SUPPLY_KNOB,
-	grown,
-	lookOf,
-	moduleOf,
-	onFace,
-	type Module
-} from '../../modules';
+import { JACK, grown, lookOf, moduleOf, onFace, SHAPES, type Module } from '../../modules';
 import { INKS } from '../inks';
 import { holderPrint } from '../labels';
 import { SKIN, moved, slab, turnTo, turned, type Piece, type PieceMaterial } from '../pieces';
@@ -119,7 +96,7 @@ function jack(name: string, x: number, z: number, top: number, colour: string, d
 
 /** The face of a case, with its print: inside the frame round it, a little lower than that. */
 function front(kind: string, outline: readonly Vec2[], from: number, to: number, holes?: Vec2[][]): Piece {
-	const whole = boundsOf(moduleOf(kind)!.bench?.case ?? (kind === METER_KIND ? METER_HOLSTER : kind === GENERATOR_KIND ? GENERATOR_CASE : SUPPLY_CASE));
+	const whole = boundsOf(moduleOf(kind)!.bench?.case ?? (kind === METER_KIND ? SHAPES.METER_HOLSTER : kind === GENERATOR_KIND ? SHAPES.GENERATOR_CASE : SHAPES.SUPPLY_CASE));
 	const [left, top, right, bottom] = boundsOf(outline);
 	const [w, h] = [whole[2] - whole[0], whole[3] - whole[1]];
 	const made = raised(outline, from, to, moduleOf(kind)!.colour, { holes, material: 'print' });
@@ -151,14 +128,14 @@ export function meter(): Standing[] {
 	const face = over(module.casing!.face);
 	const mouth = over(module.casing!.sockets);
 	const jacks = Object.entries(module.pins);
-	const { x, y } = METER_DIAL;
-	const r = METER_DIAL.r + COVER;
+	const { x, y } = SHAPES.METER_DIAL;
+	const r = SHAPES.METER_DIAL.r + COVER;
 	return [
-		standing('case', boundsOf(METER_HOLSTER), over(0), face, [
-			raised(METER_HOLSTER, over(0), over(27 * MM), YELLOW, { holes: [[...METER_FRONT]], bevel: 3 * MM }),
-			front(METER_KIND, METER_FRONT, over(12 * MM), face, jacks.map(([, pin]) => ringOf(pin.x, pin.y, JACK.radius - 0.1 * MM)))
+		standing('case', boundsOf(SHAPES.METER_HOLSTER), over(0), face, [
+			raised(SHAPES.METER_HOLSTER, over(0), over(27 * MM), YELLOW, { holes: [[...SHAPES.METER_FRONT]], bevel: 3 * MM }),
+			front(METER_KIND, SHAPES.METER_FRONT, over(12 * MM), face, jacks.map(([, pin]) => ringOf(pin.x, pin.y, JACK.radius - 0.1 * MM)))
 		]),
-		...display(module, METER_SCREEN, METER_BEZEL, face, '#8f9b80'),
+		...display(module, METER_SCREEN, SHAPES.METER_BEZEL, face, '#8f9b80'),
 		standing('dial', [x - r, y - r, x + r, y + r], face, face + 2 * MM, [
 			round([[r, 0], [r, 1.2 * MM], [r - 0.8 * MM, 2 * MM], [0, 2 * MM]], [x, face, y], KNOB, { sides: 48 })
 		]),
@@ -177,13 +154,13 @@ export function dialPieces(instance: Instance): Piece[] {
 		const top = on + 8 * MM;
 		const degrees = dial.turn(instance.params);
 		pieces.push(
-			...[raised(METER_GRIP, on, top, BLACK, { bevel: 1.4 * MM }), slab(-3.5, -94, 7, 70, top - 0.2 * MM, top + 0.15 * MM, '#f1f3f5')].map((piece) =>
+			...[raised(SHAPES.METER_GRIP, on, top, BLACK, { bevel: 1.4 * MM }), slab(-3.5, -94, 7, 70, top - 0.2 * MM, top + 0.15 * MM, '#f1f3f5')].map((piece) =>
 				moved(turned(piece, degrees), [dial.x, 0, dial.y])
 			)
 		);
 	}
 	for (const knob of knobs) {
-		const line = slab(-4, -SUPPLY_KNOB.r + 5, 8, 30, face + KNOB_TOP - 0.2 * MM, face + KNOB_TOP + 0.15 * MM, '#f8f9fa');
+		const line = slab(-4, -SHAPES.SUPPLY_KNOB.r + 5, 8, 30, face + KNOB_TOP - 0.2 * MM, face + KNOB_TOP + 0.15 * MM, '#f8f9fa');
 		pieces.push(moved(turned(line, knob.turn(instance.params)), [knob.x, 0, knob.y]));
 	}
 	for (const { x, y, w, h, on } of keys) {
@@ -205,17 +182,17 @@ export function supply(channels: 1 | 2): Standing[] {
 	const module = moduleOf(kind)!;
 	const face = over(module.casing!.face);
 	const mouth = over(module.casing!.sockets);
-	const [left, back, right, near] = boundsOf(SUPPLY_CASE);
+	const [left, back, right, near] = boundsOf(SHAPES.SUPPLY_CASE);
 	const foot = over(2.5 * MM);
 	const feet = [left + 40, right - 104].flatMap((x) => [back + 40, near - 104].map((z) => slab(x, z, 64, 64, over(0), foot, BLACK, 0.4 * MM)));
-	const r = SUPPLY_KNOB.r + COVER;
+	const r = SHAPES.SUPPLY_KNOB.r + COVER;
 	return [
 		standing('case', [left, back, right, near], over(0), face, [
-			raised(SUPPLY_CASE, foot, over(30 * MM), SUPPLY_SHELL, { holes: [[...SUPPLY_FRONT]], bevel: 2 * MM }),
-			front(kind, SUPPLY_FRONT, over(16 * MM), face, module.posts!.map(({ x, y }) => ringOf(x, y, JACK.radius - 0.1 * MM))),
+			raised(SHAPES.SUPPLY_CASE, foot, over(30 * MM), SUPPLY_SHELL, { holes: [[...SHAPES.SUPPLY_FRONT]], bevel: 2 * MM }),
+			front(kind, SHAPES.SUPPLY_FRONT, over(16 * MM), face, module.posts!.map(({ x, y }) => ringOf(x, y, JACK.radius - 0.1 * MM))),
 			...feet
 		]),
-		...display(module, SUPPLY_SCREEN, SUPPLY_BEZEL, face, '#070a0d'),
+		...display(module, SUPPLY_SCREEN, SHAPES.SUPPLY_BEZEL, face, '#070a0d'),
 		...module.knobs!.map(({ x, y }, i) =>
 			standing(`knob-${i}`, [x - r, y - r, x + r, y + r], face, face + KNOB_TOP, [
 				round([[r, 0], [r, 1.5 * MM], [r - 1 * MM, 2.2 * MM], [r - 1.3 * MM, KNOB_TOP - 1 * MM], [r - 2.2 * MM, KNOB_TOP], [0, KNOB_TOP]], [x, face, y], KNOB, { sides: 32 })
@@ -257,37 +234,37 @@ export function generator(): Standing[] {
 	const face = over(module.casing!.face);
 	const mouth = over(module.casing!.sockets);
 	const foot = over(2.5 * MM);
-	const [left, back, right, near] = boundsOf(GENERATOR_CASE);
+	const [left, back, right, near] = boundsOf(SHAPES.GENERATOR_CASE);
 	const axis = over(11 * MM);
 	const block = { from: over(4 * MM), to: over(18 * MM) };
 	const towards = [0, 0, 1] as const;
-	const { flange, barrel, collar } = BNC;
+	const { flange, barrel, collar } = SHAPES.BNC;
 	const feet = [left + 60, right - 124].flatMap((x) => [back + 40, near - 104].map((z) => slab(x, z, 64, 64, over(0), foot, BLACK, 0.4 * MM)));
 	const vents = Array.from({ length: 9 }, (_, i) => slab(-160 + i * 40, back - 0.1 * MM, 16, 1 * MM, over(9 * MM), over(21 * MM), BLACK));
-	const { x, y } = GENERATOR_KNOB;
-	const r = GENERATOR_KNOB.r + COVER;
+	const { x, y } = SHAPES.GENERATOR_KNOB;
+	const r = SHAPES.GENERATOR_KNOB.r + COVER;
 	return [
 		standing('case', [left, back - 0.1 * MM, right, near], over(0), face, [
-			raised(GENERATOR_CASE, foot, over(30 * MM), SHELL, { holes: [[...GENERATOR_FRONT]], bevel: 2 * MM }),
-			front(GENERATOR_KIND, GENERATOR_FRONT, over(16 * MM), face),
+			raised(SHAPES.GENERATOR_CASE, foot, over(30 * MM), SHELL, { holes: [[...SHAPES.GENERATOR_FRONT]], bevel: 2 * MM }),
+			front(GENERATOR_KIND, SHAPES.GENERATOR_FRONT, over(16 * MM), face),
 			...feet,
 			...vents
 		]),
-		...display(module, GENERATOR_SCREEN, GENERATOR_BEZEL, face, '#0b1712'),
+		...display(module, GENERATOR_SCREEN, SHAPES.GENERATOR_BEZEL, face, '#0b1712'),
 		standing('knob', [x - r, y - r, x + r, y + r], face, face + 12 * MM, [
 			round([[r, 0], [r, 1.5 * MM], [r - 1.5 * MM, 2.2 * MM], [r - 2 * MM, 11 * MM], [r - 3 * MM, 12 * MM], [0, 12 * MM]], [x, face, y], KNOB, { sides: 40 }),
 			slab(x - 3.5, y - 54, 7, 34, face + 11.8 * MM, face + 12.15 * MM, '#f1f3f5')
 		]),
-		...GENERATOR_KEYS.map((key) => grown(key, COVER)).map((key, i) =>
+		...SHAPES.GENERATOR_KEYS.map((key) => grown(key, COVER)).map((key, i) =>
 			standing(`key-${i}`, [key.x, key.y, key.x + key.w, key.y + key.h], face, face + 2.2 * MM, [slab(key.x, key.y, key.w, key.h, face, face + 2.2 * MM, KEY, 0.6 * MM)])
 		),
-		standing('bnc', [BNC.x - collar.r, near, BNC.x + collar.r, collar.to], axis - collar.r, axis + collar.r, [
-			round([[6.5 * MM, 0], [6.5 * MM, flange - near], [0, flange - near]], [BNC.x, axis, near], INKS.tin, { sides: 6, material: 'metal', way: towards, faceted: true }),
-			round([[barrel, 0], [barrel, collar.from - flange + 2]], [BNC.x, axis, flange], INKS.tin, { sides: 24, material: 'metal', way: towards }),
-			round([[0, 0], [collar.r - 0.6 * MM, 0], [collar.r, 0.6 * MM], [collar.r, collar.to - collar.from]], [BNC.x, axis, collar.from], INKS.steel, { sides: 24, material: 'metal', way: towards, faceted: true })
+		standing('bnc', [SHAPES.BNC.x - collar.r, near, SHAPES.BNC.x + collar.r, collar.to], axis - collar.r, axis + collar.r, [
+			round([[6.5 * MM, 0], [6.5 * MM, flange - near], [0, flange - near]], [SHAPES.BNC.x, axis, near], INKS.tin, { sides: 6, material: 'metal', way: towards, faceted: true }),
+			round([[barrel, 0], [barrel, collar.from - flange + 2]], [SHAPES.BNC.x, axis, flange], INKS.tin, { sides: 24, material: 'metal', way: towards }),
+			round([[0, 0], [collar.r - 0.6 * MM, 0], [collar.r, 0.6 * MM], [collar.r, collar.to - collar.from]], [SHAPES.BNC.x, axis, collar.from], INKS.steel, { sides: 24, material: 'metal', way: towards, faceted: true })
 		]),
-		standing('adapter', [ADAPTER.x, ADAPTER.y, ADAPTER.x + ADAPTER.w, ADAPTER.y + ADAPTER.h], block.from, block.to, [
-			slab(ADAPTER.x, ADAPTER.y, ADAPTER.w, ADAPTER.h, block.from, block.to, BOARD_COLOURS.chip, 1 * MM)
+		standing('adapter', [SHAPES.ADAPTER.x, SHAPES.ADAPTER.y, SHAPES.ADAPTER.x + SHAPES.ADAPTER.w, SHAPES.ADAPTER.y + SHAPES.ADAPTER.h], block.from, block.to, [
+			slab(SHAPES.ADAPTER.x, SHAPES.ADAPTER.y, SHAPES.ADAPTER.w, SHAPES.ADAPTER.h, block.from, block.to, BOARD_COLOURS.chip, 1 * MM)
 		]),
 		...Object.entries(module.pins).map(([name, pin]) => jack(`post-${name}`, pin.x, pin.y, mouth, name === 'OUT' ? RED : BLACK, mouth - block.to))
 	];
