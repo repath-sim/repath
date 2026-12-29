@@ -26,6 +26,15 @@ is enough. The tilt switch stands closed on the board and opens when a click
 tips it over.
 ([#268](https://github.com/repath-sim/repath/pull/268))
 
+### 28 December 2026 — PWM to 255 and back without a lag
+
+**A phase-correct PWM set to 255 stayed low for one more period.** And brought
+down from 255, it stayed high too long. A sketch that writes `OCR0A` and its
+like now sees the pin change at the next TOP, as the data sheet draws it, on the
+Uno, Nano, Mega and ATtiny85. `analogWrite` was not affected: for 0 and 255 it
+does not use the timer.
+([#270](https://github.com/repath-sim/repath/pull/270))
+
 ### 28 December 2026 — A board in 3D fetches the models it has
 
 **The first 3D board is a smaller download**: the models of modules, and of parts
