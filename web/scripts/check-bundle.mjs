@@ -3,12 +3,12 @@
  * opens a board in 3D downloads none of it, and nobody downloads a language
  * they do not read.
  *
- * Six things, read off `build/` after `vite build`:
+ * Seven things, read off `build/` after `vite build`:
  *
  * 1. No file loaded on a first visit holds three.js. A first visit loads the
  *    entry, every route node but the embed's, and whatever those import
  *    statically.
- * 2. What the 3D board adds, three.js included, is within its budget.
+ * 2. What the 3D board adds to a flat one, three.js included, is within its budget.
  * 3. An embed (`/embed`), which is a page inside somebody else's, is within
  *    its own, and holds no three.js either. So is a first visit.
  * 4. No file loaded on a first visit holds a language, and each language is a
@@ -17,6 +17,9 @@
  *    editor's menus and lists not even then, until the scope asks.
  * 6. Each family of 3D models (`three/families.ts`) is a file of its own, within
  *    a budget of its own: a board in 3D fetches it for a part that needs it.
+ * 7. The flat board is not loaded on a first visit nor by an embed until a circuit
+ *    is on a board, and is within a budget of its own. A board in 3D fetches it
+ *    too: it is what is shown while the 3D one is on its way.
  *
  * Raising a budget is a decision made in a pull request, as `RUST_VERSION`
  * is in `ci.yml`.
@@ -26,18 +29,20 @@ import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-/** The most the 3D board may add to a visit that opens one, gzipped, in bytes. */
+/** The most a board may add to a visit that opens one, drawn flat, gzipped, in bytes. */
+const FLAT_BUDGET = 30_000;
+/** The most the 3D board may add to that, gzipped, in bytes. */
 const BUDGET = 200_000;
 /** The most each family of 3D models may add to that, gzipped, in bytes. */
 const FAMILY_BUDGET = 20_000;
 /** The most scripts an embed may load, gzipped, in bytes. */
-const EMBED_BUDGET = 285_000;
+const EMBED_BUDGET = 275_000;
 /** The most scripts a first visit to the editor may load, gzipped, in bytes. */
-const FIRST_BUDGET = 460_000;
+const FIRST_BUDGET = 450_000;
 /** An attribute only the embed's page has, which is how its node is told from the others. */
 const EMBED_MARK = 'data-embed';
 /** What an embed's first download must not hold, each by a mark only it has. */
-const LATER = { 'the scope': 'data-scope', 'a list to pick from': 'role="listbox"', 'the decoder': 'Go to the next error' };
+const LATER = { 'the flat board': 'data-render="flat"', 'the scope': 'data-scope', 'a list to pick from': 'role="listbox"', 'the decoder': 'Go to the next error' };
 /** The families of 3D models, each by a name only it exports. */
 const FAMILY_MARKS = { cases: 'casePieces', modules: 'MODULE_STANDING' };
 /** A name only three.js's renderer has, and that minifying keeps: it is an exported class. */
@@ -108,12 +113,25 @@ const exportsName = (file, name) => [...sources.get(file).matchAll(/\bexport\s*\
 const families = Object.entries(FAMILY_MARKS).map(([name, mark]) => [name, [...sources.keys()].filter((file) => exportsName(file, mark))]);
 const apart = families.flatMap(([, files]) => files);
 const reaches = [...sources.keys()].filter((file) => !apart.includes(file) && marked.some((mark) => closure([file]).has(mark)));
-const added = [...closure(reaches)].filter((file) => !first.has(file));
+// The flat board is shown while the 3D one is fetched, so what the two share is counted once, as the flat one's.
+const flats = [...sources.keys()].filter((file) => sources.get(file).includes(LATER['the flat board']));
+const flat = [...closure(flats)].filter((file) => !first.has(file));
+const flatSize = flat.reduce((sum, file) => sum + gzipped(file), 0);
+const added = [...closure(reaches)].filter((file) => !first.has(file) && !flat.includes(file));
 const size = added.reduce((sum, file) => sum + gzipped(file), 0);
 const firstSize = [...first].reduce((sum, file) => sum + gzipped(file), 0);
 console.log(`first visit: ${kB(firstSize)} gzipped in ${first.size} scripts (budget ${kB(FIRST_BUDGET)})`);
 if (firstSize > FIRST_BUDGET) {
 	console.error(`a first visit is over its budget by ${kB(firstSize - FIRST_BUDGET)}`);
+	failed = true;
+}
+console.log(`flat board: ${kB(flatSize)} gzipped in ${flat.length} scripts (budget ${kB(FLAT_BUDGET)})`);
+if (flats.some((file) => first.has(file)) || flat.some((file) => marked.includes(file))) {
+	console.error('the flat board is loaded on a first visit, or brings three.js');
+	failed = true;
+}
+if (flatSize > FLAT_BUDGET) {
+	console.error(`the flat board is over its budget by ${kB(flatSize - FLAT_BUDGET)}`);
 	failed = true;
 }
 console.log(`3D board: ${kB(size)} gzipped in ${added.length} scripts (budget ${kB(BUDGET)})`);
@@ -122,12 +140,12 @@ if (size > BUDGET) {
 	failed = true;
 }
 for (const [name, files] of families) {
-	if (files.length !== 1 || added.includes(files[0]) || marked.includes(files[0])) {
+	if (files.length !== 1 || added.includes(files[0]) || flat.includes(files[0]) || marked.includes(files[0])) {
 		console.error(`the 3D models of ${name} are not in a file of their own`);
 		failed = true;
 		continue;
 	}
-	const more = [...closure(files)].filter((file) => !first.has(file) && !added.includes(file)).reduce((sum, file) => sum + gzipped(file), 0);
+	const more = [...closure(files)].filter((file) => !first.has(file) && !flat.includes(file) && !added.includes(file)).reduce((sum, file) => sum + gzipped(file), 0);
 	console.log(`3D models, ${name}: ${kB(more)} gzipped (budget ${kB(FAMILY_BUDGET)})`);
 	if (more > FAMILY_BUDGET) {
 		console.error(`the 3D models of ${name} are over their budget by ${kB(more - FAMILY_BUDGET)}`);

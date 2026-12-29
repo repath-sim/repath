@@ -10,7 +10,6 @@
 	import { ChartLine, ExternalLink, Pause, Play, RotateCcw, Volume2, VolumeX } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import Breadboard from '$lib/components/Breadboard.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import { embedOptions } from '$lib/embed';
 	import { ensureEngine } from '$lib/engine';
@@ -191,7 +190,16 @@
 		<p class="refused" role="alert">{t('Cannot open this circuit. {reason}', { reason: refused })}</p>
 	{:else if opened}
 		<div class="stage" bind:this={stage}>
-			{#if app.breadboard}<Breadboard />{:else}<Schematic />{/if}
+			{#if app.breadboard}
+				<!-- Fetched for a circuit on a board. -->
+				{#await import('$lib/components/Breadboard.svelte') then { default: Breadboard }}
+					<Breadboard />
+				{:catch}
+					<p class="problem" role="alert">{t('Cannot load the board. Reload the page.')}</p>
+				{/await}
+			{:else}
+				<Schematic />
+			{/if}
 			{#if !started && !app.error}
 				<Pressable class="start" onclick={() => void play()} disabled={app.running || loading} aria-label={t('Run the circuit')}>
 					<Play class="size-7 fill-current" />

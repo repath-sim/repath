@@ -37,7 +37,7 @@ pub const DIDR0: u8 = 0x7E;
 const ADEN: u8 = 1 << 7;
 const ADSC: u8 = 1 << 6;
 const ADATE: u8 = 1 << 5;
-const ADIF: u8 = 1 << 4;
+pub(super) const ADIF: u8 = 1 << 4;
 const ADIE: u8 = 1 << 3;
 
 // ADMUX's.

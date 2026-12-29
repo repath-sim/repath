@@ -62,7 +62,7 @@ A circuit is named parts, and what each of their pins is on.
 - The program stays through edits. Writing the whole circuit again removes it.
 - A run is 1 s when there is an Arduino, unless \`stop\` says otherwise. Make the times in a sketch short: \`delay(50)\` shows ten blinks in that second.
 - What the sketch prints with \`Serial\` is in the answer of simulate, under \`chips\`. A Mega's \`Serial1\` to \`Serial3\` are there too, in \`other_serial\`.
-- An \`i2c_master\` or \`spi_master\` sends the transfer its params give as a run starts, with no program: \`write\` is hex bytes, \`address\` and \`read\` are I²C's. simulate says what came back under \`transfers\`.
+- An \`i2c_master\` or \`spi_master\` sends the transfer its params give as a run starts (to an LCD, once it has started, at 10 ms), with no program: \`write\` is hex bytes, \`address\` and \`read\` are I²C's. simulate says what came back under \`transfers\`.
 - To check what went over I²C, SPI or a serial line, ask simulate for \`decode\`: it reads the wires, as a logic analyzer does, and says each transfer, and where a byte was not acknowledged.
 
 ## Changing a circuit

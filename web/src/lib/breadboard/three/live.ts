@@ -22,8 +22,9 @@ import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
 import { WAVES, WAVE_SWEEP, facesOf, uprightOf, type LiveBoard } from '../draw';
 import { SLIDES, TILT, atRest } from '../cases';
-import { BOARD_COLOURS, lampInk } from '../colours';
+import { BOARD_COLOURS, lampInk, lensLight } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
+import { moduleOf } from '../modules';
 import type { Breadboard } from '../lower';
 import { family } from './families';
 import { LAMP_PROUD } from './models/display';
@@ -296,15 +297,16 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			const current = live.instanceCurrent.get(instance.id) ?? 0;
 			const filament = instance.kind === 'lamp';
 			const mixed = three && live.showLight ? rgbLight(instance.id, live.segmentCurrent, gone) : null;
-			const lit = three ? (mixed?.lit ?? 0) : live.showLight ? (filament ? lampLevel(current, instance.params) : lightLevel(current)) : 0;
+			const led = lensLight(instance, current);
+			const lit = three ? (mixed?.lit ?? 0) : live.showLight ? (filament ? lampLevel(current, instance.params) : led.lit) : 0;
 			look.lit.set(instance.name, lit);
 			if (lit === 0) continue;
-			const rgb = mixed ? mixed.rgb : filament ? FILAMENT : ledColour(instance.params.colour).rgb;
+			const rgb = mixed ? mixed.rgb : filament ? FILAMENT : led.rgb;
 			const emissive = emissiveOf(rgb, lit);
 			item.pieces.forEach((piece, i) => {
 				if (piece.role === 'lens') change(item.id, i, { ...piece, emissive });
 			});
-			if (!dome) continue;
+			if (!dome || !led.halo) continue;
 			const [x, y, z] = dome.at.position;
 			const level = Math.min(lit, 1);
 			look.glows.push({ at: [x, y, z], radius: LED_HALO.from + LED_HALO.more * level, rgb, alpha: haloAlpha(lit), flat: false });
@@ -407,14 +409,15 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
-		const lights = chipOf(instance.kind)?.board?.lights;
+		const own = moduleOf(instance.kind)?.lights;
+		const lights = chipOf(instance.kind)?.board?.lights ?? own;
 		if (!lights) continue;
 		item.pieces.forEach((piece, i) => {
 			if (piece.role !== 'lens' || !piece.light) return;
 			const light = lights.find((l) => l.name === piece.light);
 			if (!light) return;
-			const current = live.segmentCurrent.get(`${instance.id}:${light.name}`) ?? 0;
-			const lit = live.showLight ? lightLevel(current) : 0;
+			const level = live.sending?.has(instance.id) ? 1 : lightLevel(live.segmentCurrent.get(`${instance.id}:${light.name}`) ?? 0);
+			const lit = live.showLight ? level : 0;
 			look.lit.set(`${instance.name}.${light.name}`, lit);
 			if (lit === 0) return;
 			const { rgb } = ledColour(light.colour);
@@ -426,7 +429,8 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 				radius: BOARD_HALO.from + BOARD_HALO.more * Math.min(lit, 1),
 				rgb,
 				alpha: haloAlpha(lit),
-				flat: false
+				// Upright, half of it would be under the plate of a case.
+				flat: lights === own
 			});
 		});
 	}

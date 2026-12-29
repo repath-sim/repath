@@ -29,6 +29,21 @@ high, which is less than a CMOS input on 5 V needs.
 **A counter clocked at the very start counts.** A flip-flop could get a clock
 edge before its data had a level, and then stayed unknown.
 ([#PR](https://github.com/repath-sim/repath/pull/PR))
+### 28 December 2026 — Two agents on one folder lose nothing
+
+**Two processes editing a circuit at the same moment could both be told they had
+written it**, and one change was gone without a word: two agents on one folder,
+or an agent and the command line. Now one of them writes, and the other is told
+that its revision is old.
+([#281](https://github.com/repath-sim/repath/pull/281))
+
+### 28 December 2026 — repath opens with less to download
+
+Opening repath, or a page with a circuit embedded in it, now fetches about 20 kB
+less: what draws a breadboard comes when you open one. On a breadboard, the
+**I²C master** and the **SPI master** are now the USB adapters they stand for, with
+a light that is on while they send.
+([#280](https://github.com/repath-sim/repath/pull/280))
 
 ### 28 December 2026 — A logic family for each chip
 
@@ -47,6 +62,15 @@ an output that is more than the next chip's input takes.
 an LCD or a servo ran jumpers to rails that had nothing on them, and then
 reported them as mistakes. Those jumpers are gone.
 ([#276](https://github.com/repath-sim/repath/pull/276))
+
+### 28 December 2026 — Interrupt flags as the chip keeps them
+
+**A sketch that polled `EIFR` or `PCIFR` saw nothing.** A change on a pin raised
+its flag only while the interrupt was enabled. It now raises it either way, as on
+a real chip, so an edge that came before `attachInterrupt` runs the handler as
+soon as it is attached. On an ATtiny85, `sbi` or `cbi` on `ADCSRA` no longer
+clears a conversion flag that was waiting.
+([#279](https://github.com/repath-sim/repath/pull/279))
 
 ### 28 December 2026 — Debug an ATtiny85 sketch by its lines
 
@@ -94,9 +118,10 @@ Try a module before writing a sketch for it. Wire an **I²C master** or an
 run; the panel lists each transfer with what came back and where it was not
 acknowledged. What the part's settings give is also sent as a run starts, so a
 shared link or an agent gets an answer with no button. That goes out 1 ms into
-the run: a module still starting then, as an LCD is for its first 10 ms, does
-not take it, so press **Send** again.
-([#272](https://github.com/repath-sim/repath/pull/272))
+the run. A module still starting then, as an LCD is for its first 10 ms, is
+waited for, and the transfer says so.
+([#272](https://github.com/repath-sim/repath/pull/272),
+[#278](https://github.com/repath-sim/repath/pull/278))
 
 ### 28 December 2026 — Compile a sketch for the ATtiny85
 

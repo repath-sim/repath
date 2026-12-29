@@ -8,7 +8,8 @@ import type { Vec2 } from '../canvas/geometry';
 import type { Painter } from '../canvas/painter';
 import { shownCells, type LcdFrame } from '../schematic/lcd';
 import { PITCH } from './board';
-import { LCD_SIZES, RELAY_ARM, REMOTE, STEPPER, lcdView, remoteKey, stepperFlag, tm1637Lamps, tm1637Level, type Tm1637Shown } from './kits';
+import type { Lamp } from './displays';
+import { LCD_SIZES, RELAY_ARM, REMOTE, STEPPER, lcdView, matrix1088Lamps, remoteKey, stepperFlag, tm1637Lamps, tm1637Level, type Tm1637Shown } from './kits';
 
 const MM = PITCH / 2.54;
 const GAP = 0.05;
@@ -59,13 +60,19 @@ export function paintRelayArm(painter: Painter, closed: boolean, colour: string)
 	line(painter, at(RELAY_ARM.from), at(closed ? RELAY_ARM.closed : RELAY_ARM.open), colour, 0.35 * MM);
 }
 
-/** The digits of a TM1637, with those that are not lit: `ink` gives the colour of a light by how lit it is. */
-export function paintTm1637(painter: Painter, shown: Tm1637Shown, ink: (level: number) => string): void {
-	for (const { key, outline } of tm1637Lamps()) {
-		const level = tm1637Level(shown, key);
-		painter.fillPath(new Path2D(`M${outline.map(({ x, y }) => `${x} ${y}`).join(' L')} Z`), { color: level > 0 ? ink(level) : '#2b2e35' });
+/** The lights of a TM1637 or of a matrix, those that are not lit too. */
+function paintLamps(painter: Painter, lamps: readonly Lamp[], level: (key: string) => number, ink: (level: number) => string): void {
+	for (const { key, outline } of lamps) {
+		const lit = level(key);
+		painter.fillPath(new Path2D(`M${outline.map(({ x, y }) => `${x} ${y}`).join(' L')} Z`), { color: lit > 0 ? ink(lit) : '#2b2e35' });
 	}
 }
+
+/** The lights of a 1088AS: `level` says how lit each is, by its key, and `ink` its colour by that. */
+export const paintMatrix1088 = (painter: Painter, level: (key: string) => number, ink: (level: number) => string): void => paintLamps(painter, matrix1088Lamps(), level, ink);
+
+/** The digits of a TM1637, with those that are not lit: `ink` gives the colour of a light by how lit it is. */
+export const paintTm1637 = (painter: Painter, shown: Tm1637Shown, ink: (level: number) => string): void => paintLamps(painter, tm1637Lamps(), (key) => tm1637Level(shown, key), ink);
 
 /** The flag on the shaft of a stepper motor, turned so far clockwise from straight up. */
 export const paintStepperFlag = (painter: Painter, degrees: number, colour: string): void => line(painter, STEPPER.shaft, stepperFlag(degrees), colour, STEPPER.flag[1]);
