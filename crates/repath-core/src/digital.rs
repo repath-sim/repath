@@ -160,6 +160,11 @@ impl EventQueue {
         }
     }
 
+    /// Forget the pending events `keep` says no to.
+    pub fn retain(&mut self, keep: impl Fn(&Event) -> bool) {
+        self.heap.retain(keep);
+    }
+
     pub fn clear(&mut self) {
         self.heap.clear();
         self.seq = 0;
@@ -253,12 +258,17 @@ pub trait DigitalDevice: std::fmt::Debug + Send + AsAny {
     /// Called whenever an input net settles on a new value.
     fn evaluate(&mut self, ctx: &mut EvalCtx);
 
-    /// What its outputs come to once everything has answered, for the few
-    /// devices a flip-flop's data can come through: see
-    /// [`DigitalDomain::work_out_power_up`]. Nothing is driven by it.
-    fn at_power_up(&self, _read: &dyn Fn(NetId) -> Logic) -> [Option<Logic>; 2] {
-        [None, None]
+    /// What `output` comes to, with no delay, for what `read` says is on the
+    /// nets. `None` from an output that is not a matter of levels, which is most
+    /// devices'; unknown when the nets do not decide it. Nothing is driven by
+    /// it: see [`DigitalDomain::drive_start_levels`].
+    fn at_power_up(&self, _output: usize, _read: &dyn Fn(NetId) -> Logic) -> Option<Logic> {
+        None
     }
+
+    /// The nets `changing` says yes to are about to be given their starting
+    /// level, which is not an edge.
+    fn before_start_levels(&mut self, _changing: &dyn Fn(NetId) -> bool) {}
 
     /// Whether what this device drives is a matter of the levels it reads, so
     /// that evaluating it again with the same inputs does no harm. See
@@ -390,8 +400,8 @@ impl DigitalDevice for Gate {
     fn name(&self) -> &str {
         &self.name
     }
-    fn at_power_up(&self, read: &dyn Fn(NetId) -> Logic) -> [Option<Logic>; 2] {
-        [Some(self.compute(self.inputs.iter().map(|&n| read(n)))), None]
+    fn at_power_up(&self, _output: usize, read: &dyn Fn(NetId) -> Logic) -> Option<Logic> {
+        Some(self.compute(self.inputs.iter().map(|&n| read(n))))
     }
     fn kind(&self) -> &'static str {
         "gate"
@@ -804,7 +814,7 @@ impl DigitalDevice for DFlipFlop {
         self.publish(ctx);
     }
 
-    fn at_power_up(&self, read: &dyn Fn(NetId) -> Logic) -> [Option<Logic>; 2] {
+    fn at_power_up(&self, output: usize, read: &dyn Fn(NetId) -> Logic) -> Option<Logic> {
         let high = |net: Option<NetId>| net.is_some_and(|n| read(n) == Logic::High);
         let state = if high(self.reset) {
             Logic::Low
@@ -813,7 +823,15 @@ impl DigitalDevice for DFlipFlop {
         } else {
             self.stored
         };
-        [Some(state), Some(state.invert())]
+        Some(if output == 0 { state } else { state.invert() })
+    }
+
+    fn before_start_levels(&mut self, changing: &dyn Fn(NetId) -> bool) {
+        // Its clock may be another flip-flop's output, which a preset read late
+        // takes from low to high: the state it starts in, not a count.
+        if changing(self.clk) {
+            self.prev_clk = Logic::Unknown;
+        }
     }
 
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
@@ -930,8 +948,8 @@ impl DigitalDevice for TriStateBuffer {
         ctx.drive(0, self.output, out, self.delay);
     }
 
-    fn at_power_up(&self, read: &dyn Fn(NetId) -> Logic) -> [Option<Logic>; 2] {
-        [Some(self.compute(read)), None]
+    fn at_power_up(&self, _output: usize, read: &dyn Fn(NetId) -> Logic) -> Option<Logic> {
+        Some(self.compute(read))
     }
 
     fn follows_levels(&self) -> bool {
@@ -1066,9 +1084,9 @@ impl Memory {
     }
 
     /// The word the address picks, or `None` while any bit of it is undecided.
-    fn selected(&self, ctx: &EvalCtx) -> Option<usize> {
+    fn selected(&self, read: impl Fn(NetId) -> Logic) -> Option<usize> {
         self.address.iter().enumerate().try_fold(0usize, |word, (bit, &net)| {
-            Some(word | usize::from(ctx.read(net).as_bool()?) << bit)
+            Some(word | usize::from(read(net).as_bool()?) << bit)
         })
     }
 
@@ -1167,7 +1185,7 @@ impl DigitalDevice for Memory {
 
     fn evaluate(&mut self, ctx: &mut EvalCtx) {
         let width = self.data_out.len();
-        let word = self.selected(ctx);
+        let word = self.selected(|net| ctx.read(net));
         match self.programming {
             None => {
                 if ctx.read(self.write) == Logic::High
@@ -1200,6 +1218,21 @@ impl DigitalDevice for Memory {
         }
     }
 
+    fn at_power_up(&self, output: usize, read: &dyn Fn(NetId) -> Logic) -> Option<Logic> {
+        // Past the data outputs is the timer, and an array being written
+        // answers in time rather than in levels.
+        if output >= self.data_out.len() || !matches!(self.phase, Phase::Idle) {
+            return None;
+        }
+        let Some(word) = self.selected(read) else { return Some(Logic::Unknown) };
+        match self.data_in.get(output) {
+            Some(&data) if self.programming.is_none() && read(self.write) == Logic::High => {
+                Some(read(data).sense())
+            }
+            _ => Some(self.cell(word, output)),
+        }
+    }
+
     fn follows_levels(&self) -> bool {
         true
     }
@@ -1219,6 +1252,10 @@ impl DigitalDevice for Memory {
 /// Guard against combinational loops: a chain of zero-delay gates that keeps
 /// re-triggering at the same instant would otherwise hang the simulation.
 const MAX_DELTA_CYCLES: usize = 10_000;
+
+/// How often one output may change its mind while the starting levels are
+/// worked out. More is a loop that goes round, and has none.
+const START_CHANGES: u8 = 4;
 
 /// A loop of logic that was still changing at one instant after every delta
 /// cycle it was allowed — two zero-delay gates chasing each other, most often.
@@ -1600,6 +1637,84 @@ impl DigitalDomain {
             self.devices[index] = device;
         }
         self.settle(0.0);
+        if self.drive_start_levels() {
+            self.settle(0.0);
+        }
+    }
+
+    /// Have every gate, buffer, flip-flop and memory drive at once what it comes
+    /// to for the levels now on the nets: the state a circuit that has power is
+    /// in. Left to their delays, an output has no level for its first instant,
+    /// and passes through unknown after it, which the analog side sees as half
+    /// the supply.
+    ///
+    /// An output with no such level (a ring of inverters, a latch of crossed
+    /// gates with both inputs idle) is left to its events. True when there is
+    /// something for the caller to settle.
+    pub fn drive_start_levels(&mut self) -> bool {
+        let mut values = self.driver_values.clone();
+        let mut ours = vec![false; values.len()];
+        for (device, &base) in self.devices.iter().zip(&self.driver_base) {
+            for output in 0..device.output_nets().len() {
+                if device.at_power_up(output, &|_| Logic::Unknown).is_some() {
+                    ours[base + output] = true;
+                    values[base + output] = Logic::Unknown;
+                }
+            }
+        }
+        let mut levels: Vec<Logic> =
+            (0..self.nets.len()).map(|net| self.resolve_from(net, &values)).collect();
+
+        // Each device once, and again when one of its nets moves.
+        let mut waiting: Vec<usize> = (0..self.devices.len()).rev().collect();
+        let mut queued = vec![true; self.devices.len()];
+        let mut changes = vec![0u8; values.len()];
+        while let Some(index) = waiting.pop() {
+            queued[index] = false;
+            let device = &self.devices[index];
+            for (output, &net) in device.output_nets().iter().enumerate() {
+                let driver = self.driver_base[index] + output;
+                let Some(state) = device.at_power_up(output, &|n| levels[n]) else { continue };
+                if values[driver] == state {
+                    continue;
+                }
+                values[driver] = state;
+                changes[driver] += 1;
+                if changes[driver] > START_CHANGES {
+                    return false;
+                }
+                let level = self.resolve_from(net, &values);
+                if level != levels[net] {
+                    levels[net] = level;
+                    for &reader in &self.fanout[net] {
+                        if !queued[reader] {
+                            queued[reader] = true;
+                            waiting.push(reader);
+                        }
+                    }
+                }
+            }
+        }
+
+        let decided: Vec<bool> =
+            ours.iter().zip(&values).map(|(&ours, &v)| ours && v != Logic::Unknown).collect();
+        // What they had scheduled is on the way to the same place, some of it
+        // through unknown.
+        self.queue.retain(|event| !decided[event.driver.0]);
+        for device in &mut self.devices {
+            device.before_start_levels(&|net| levels[net] != self.resolved[net]);
+        }
+        let mut pushed = false;
+        for (device, &base) in self.devices.iter().zip(&self.driver_base) {
+            for (output, &net) in device.output_nets().iter().enumerate() {
+                let driver = base + output;
+                if decided[driver] && values[driver] != self.driver_values[driver] {
+                    self.queue.push(0.0, DriverId(driver), net, values[driver]);
+                    pushed = true;
+                }
+            }
+        }
+        pushed
     }
 
     /// Mark the nets whose changes stop a [`Self::settle_until`].
@@ -1869,10 +1984,10 @@ impl DigitalDomain {
         for _ in 0..MAX_DELTA_CYCLES {
             let mut moved = false;
             for (device, &base) in self.devices.iter().zip(&self.driver_base) {
-                let drives = device.at_power_up(&|net| levels[net]);
-                for (output, state) in drives.into_iter().enumerate() {
-                    let Some(state) = state else { continue };
-                    let net = device.output_nets()[output];
+                for (output, &net) in device.output_nets().iter().enumerate() {
+                    let Some(state) = device.at_power_up(output, &|net| levels[net]) else {
+                        continue;
+                    };
                     values[base + output] = state;
                     let level = self.resolve_from(net, &values);
                     moved |= level != levels[net];
@@ -2009,6 +2124,47 @@ mod tests {
     }
 
     #[test]
+    fn gates_have_their_levels_at_the_first_instant_and_never_pass_through_unknown() {
+        let mut d = DigitalDomain::new();
+        let [a, b, c, e] = ["a", "b", "c", "e"].map(|n| d.add_net(n));
+        // Listed against the flow, so each level has to travel on to its reader.
+        d.add_device(Box::new(TriStateBuffer::new("T", a, c, e, 1e-9)));
+        d.add_device(Box::new(Gate::new("N2", GateKind::Not, vec![b], c, 1e-9)));
+        d.add_device(Box::new(Gate::new("N1", GateKind::Not, vec![a], b, 1e-9)));
+        d.add_device(Box::new(LogicSource::new("A", a, Logic::High)));
+        d.initialize();
+        assert_eq!([b, c, e].map(|n| d.state(n)), [Logic::Low, Logic::High, Logic::High]);
+        d.settle(10e-9);
+        assert!(d.take_log().iter().all(|t| t.state != Logic::Unknown));
+    }
+
+    #[test]
+    fn a_ring_of_gates_has_no_starting_level_and_starts_as_its_delays_take_it() {
+        let mut d = DigitalDomain::new();
+        let [a, b, c] = ["a", "b", "c"].map(|n| d.add_net(n));
+        for (name, from, to) in [("N1", a, b), ("N2", b, c), ("N3", c, a)] {
+            d.add_device(Box::new(Gate::new(name, GateKind::Not, vec![from], to, 1e-9)));
+        }
+        d.initialize();
+        assert_eq!(d.state(a), Logic::HighZ);
+        d.settle(10e-9);
+        assert_eq!(d.state(a), Logic::Unknown);
+    }
+
+    #[test]
+    fn a_preset_worked_by_its_own_output_is_given_up_on_rather_than_gone_round() {
+        let mut d = DigitalDomain::new();
+        let [clk, q, qn, pre] = ["clk", "q", "qn", "pre"].map(|n| d.add_net(n));
+        let inputs = AsyncInputs { reset: None, preset: Some(pre) };
+        d.add_device(Box::new(DFlipFlop::new("FF", clk, qn, inputs, q, qn, 1e-9)));
+        d.add_device(Box::new(Gate::new("N", GateKind::Not, vec![q], pre, 1e-9)));
+        d.initialize();
+        assert_eq!(d.state(q), Logic::HighZ);
+        d.settle(10e-9);
+        assert_eq!(d.state(q), Logic::High);
+    }
+
+    #[test]
     fn flip_flop_captures_on_the_rising_edge() {
         let mut d = DigitalDomain::new();
         let clk = d.add_net("clk");
@@ -2050,9 +2206,10 @@ mod tests {
     /// that as a run starts.
     fn divider(through_gates: bool, edges: &[f64]) -> (DigitalDomain, NetId) {
         let mut d = DigitalDomain::new();
-        let [clk, q, qn, mid, data] = ["clk", "q", "qn", "mid", "d"].map(|n| d.add_net(n));
+        let [clk, q, qn, mid, data, en] =
+            ["clk", "q", "qn", "mid", "d", "en"].map(|n| d.add_net(n));
         let data = if through_gates {
-            d.add_device(Box::new(Gate::new("N1", GateKind::Not, vec![qn], mid, 5e-9)));
+            d.add_device(Box::new(Gate::new("N1", GateKind::Nand, vec![qn, en], mid, 5e-9)));
             d.add_device(Box::new(Gate::new("N2", GateKind::Not, vec![mid], data, 5e-9)));
             data
         } else {
@@ -2068,7 +2225,10 @@ mod tests {
             2e-9,
         )));
         let drv = d.add_external_driver(clk);
+        // The gates' enable says nothing until time starts, as a bridge does.
+        let enable = d.add_external_driver(en);
         d.initialize();
+        d.schedule(0.0, enable, en, Logic::High);
         d.schedule(0.0, drv, clk, Logic::Low);
         for &edge in edges {
             d.schedule(edge, drv, clk, Logic::High);

@@ -11,6 +11,9 @@ import { later } from '../i18n';
 import { mcuBlock, positiveSupply } from './chip-kinds';
 import { controlId, insideOf, WORKED_KINDS } from './hands';
 import { I2C_MASTER_KIND } from './adapter';
+import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
+import { ELECTROLYTIC_KIND } from './electrolytic';
+import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
 import { METER_KIND, REFERENCE_LEADS, SUPPLY_KIND } from './instruments';
 import {
 	SINGLE_CONTACTS,
@@ -1209,6 +1212,10 @@ function short(pin: string): string {
  */
 const NO_DC_PATH = new Set([
 	'capacitor',
+	ELECTROLYTIC_KIND,
+	...Object.keys(COMPARATOR_SENSORS),
+	WATER_KIND,
+	TOUCH_KIND,
 	'varcap',
 	'crystal',
 	'isource',
@@ -1340,6 +1347,13 @@ export function floatingLogicInputs(
 		if (instance.kind === 'dht22') {
 			const [supply, data] = [netOf(instance, 'VCC'), netOf(instance, 'DATA')];
 			if (supply !== undefined && data !== undefined) join(supply, data);
+		}
+		// So does a powered sensor board each of its outputs, one way too.
+		const sensed = comparatorSensor(instance.kind);
+		const outputs = sensed ? [sensed.output, 'AO'] : instance.kind === WATER_KIND ? ['S'] : instance.kind === TOUCH_KIND ? ['IO'] : [];
+		for (const pin of outputs) {
+			const [from, to] = [netOf(instance, 'VCC'), netOf(instance, pin)];
+			if (from !== undefined && to !== undefined) edges.set(from, [...(edges.get(from) ?? []), { to }]);
 		}
 		// What is inside a module a hand works, a contact while it is closed.
 		for (const { from, to, via, oneWay } of insideOf(instance.kind)) {

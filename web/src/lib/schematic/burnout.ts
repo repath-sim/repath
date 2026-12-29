@@ -227,7 +227,7 @@ export interface BurnLook {
 export function drawBurn(painter: Painter, instance: Instance, burn: Burnout, look: BurnLook): void {
 	const { progress, ink } = look;
 	const at = { x: instance.x, y: instance.y };
-	const { rgb } = ledColour(instance.params.colour);
+	const { rgb } = ledColour(burn.colour ?? instance.params.colour);
 	// Where the run left it, so that the first frame goes on from the last.
 	const lit = Math.max(brightness(burn.peak), LIGHT_FLOOR);
 

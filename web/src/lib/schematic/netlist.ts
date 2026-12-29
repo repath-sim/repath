@@ -82,8 +82,13 @@ import {
 	dsSerial
 } from './ds18b20';
 import { DIP_KIND } from './dip-switch';
+import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
+import { ELECTROLYTIC_KIND, FAULT_CURRENT, FAULT_HEATING, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
 import { familyCode, netlistOf } from './part-code';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
+import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
+import { LEDMATRIX_KIND } from './led-matrix';
 import type { Readout } from './readout';
 import { CODE } from './board-loader';
 import {
@@ -116,7 +121,7 @@ import { pinLabel } from './nets';
 import { parseContents } from './memory';
 import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
 import type { FamilyPlan } from './chip-levels';
-import { definitionFor, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
+import { definitionFor, DIODE_PRESETS, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
 import {
 	buildConnectivity,
 	floatingLogicInputs,
@@ -378,6 +383,7 @@ function matchedSet(instance: Instance): string | null {
 const TOLERANCED = {
 	resistor: ['resistance', 1000],
 	capacitor: ['capacitance', 1e-6],
+	electrolytic: ['capacitance', 100e-6],
 	inductor: ['inductance', 1e-3],
 	potentiometer: ['resistance', 10e3]
 } as const;
@@ -459,7 +465,7 @@ function openLeg(connectivity: Connectivity, instance: Instance, pin: string): b
 		seen.add(net.index);
 		return net.pins.some(({ instance: other, pin: leg }) => {
 			if (other.id === instance.id || ['probe', 'label', 'port'].includes(other.kind)) return false;
-			if (other.kind !== 'capacitor') return true;
+			if (other.kind !== 'capacitor' && other.kind !== ELECTROLYTIC_KIND) return true;
 			return definitionFor(other).pins.some(
 				(next) => next.name !== leg.name && reaches(pinKey(other.id, next.name))
 			);
@@ -634,6 +640,7 @@ function dcGraph(schematic: Schematic, connectivity: Connectivity) {
  */
 const NO_DC_PATH = new Set([
 	'capacitor',
+	ELECTROLYTIC_KIND,
 	'varcap',
 	'crystal',
 	'isource',
@@ -655,6 +662,10 @@ const NO_DC_PATH = new Set([
 	OLED_KIND,
 	...HAND_KINDS,
 	DIP_KIND,
+	// The sensor boards are a load across their supply too.
+	...Object.keys(COMPARATOR_SENSORS),
+	WATER_KIND,
+	TOUCH_KIND,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
@@ -754,6 +765,9 @@ export const onlyPoint = (name: string, net: string) =>
 	later('{name} is the only point named {net}, so it joins nothing.', { name, net });
 
 const NONE_HEARD: ReadonlySet<string> = new Set();
+
+/** The gain of the phototransistor in an optocoupler. */
+const COUPLER_BETA = 200;
 
 /**
  * The two contacts of a relay, moved by the voltage across `coil`, which is the
@@ -947,6 +961,14 @@ function compileFresh(
 			if (instance.kind === 'bargraph') {
 				const other = `${pin.name[0] === 'a' ? 'k' : 'a'}${pin.name.slice(1)}`;
 				if (lone(connectivity, instance, other)) continue;
+			}
+			// Or the output of a sensor's board that the circuit does not read.
+			if ((pin.name === 'AO' || pin.name === 'DO' || pin.name === 'OUT') && comparatorSensor(instance.kind)) continue;
+			if ((instance.kind === WATER_KIND && pin.name === 'S') || (instance.kind === TOUCH_KIND && pin.name === 'IO')) continue;
+			// Or a row or a column of a matrix that nothing drives: a dark line of it.
+			if (instance.kind === LEDMATRIX_KIND) {
+				const wired = (first: string) => Array.from({ length: 8 }, (_, i) => `${first}${i + 1}`).some((other) => !lone(connectivity, instance, other));
+				if (wired('R') && wired('C')) continue;
 			}
 			// Or a channel of a supply with neither of its terminals wired.
 			if (instance.kind === SUPPLY_KIND) {
@@ -1379,6 +1401,27 @@ function compileFresh(
 						}
 					});
 					break;
+				case 'coupler': {
+					// The LED's current, read by a source of 0 V in its cathode, drives the base.
+					const inside = `${instance.id}_an_${part}`;
+					const collector = node(block.collector);
+					const base = node(block.base);
+					components.push(
+						{ type: 'diode', name: part, anode: node(block.anode), cathode: inside, model: ledModelAt(block.vf, block.rated) },
+						{ type: 'voltage_source', name: `${part}:sense`, plus: inside, minus: node(block.cathode), waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
+						{ type: 'cccs', name: `${part}:light`, plus: collector, minus: base, control: `${part}:sense`, gain: block.ratio / COUPLER_BETA },
+						{
+							type: 'bjt',
+							name: `${part}:q`,
+							collector,
+							base,
+							emitter: node(block.emitter),
+							// The capacitances and transit time give a PC817's 4 µs rise into 100 Ω.
+							model: { polarity: 'npn', is: 6.73e-15, bf: COUPLER_BETA, br: 4, vaf: 100, cje: 2e-11, cjc: 2e-11, tf: 7e-9, temp: 300.15 }
+						}
+					);
+					break;
+				}
 				case 'opamp': {
 					const swing = block.spec.swing;
 					const [bottom, top] = Array.isArray(swing)
@@ -1978,6 +2021,33 @@ function compileFresh(
 				});
 				break;
 			}
+			case ELECTROLYTIC_KIND: {
+				const initial = num(instance, 'initial_voltage', 0);
+				const rated = Math.max(num(instance, 'rated_voltage', 16), 1);
+				const [plus, minus, surge] = [analogOf(instance, 'plus'), analogOf(instance, 'minus'), `${name}.surge`];
+				components.push(
+					{
+						type: 'capacitor',
+						name,
+						a: plus,
+						b: minus,
+						capacitance: drawn(instance, 'capacitance', num(instance, 'capacitance', 100e-6), seed),
+						...(initial !== 0 ? { initial_voltage: initial } : {})
+					},
+					{ type: 'diode', name: `${name}:reverse`, anode: minus, cathode: plus, model: { ...ledModelAt(REVERSE_VOLTS, FAULT_CURRENT), heating_time: FAULT_HEATING } },
+					{ type: 'diode', name: `${name}:surge`, anode: plus, cathode: surge, model: { ...ledModelAt(SURGE_DROP, FAULT_CURRENT), heating_time: FAULT_HEATING } },
+					{
+						type: 'voltage_source',
+						name: `${name}:surge_level`,
+						plus: surge,
+						minus,
+						waveform: { type: 'dc', value: SURGE_RATIO * rated - SURGE_DROP },
+						ac_magnitude: 0,
+						ac_phase: 0
+					}
+				);
+				break;
+			}
 			case 'inductor': {
 				const initial = num(instance, 'initial_current', 0);
 				components.push({
@@ -2499,6 +2569,21 @@ function compileFresh(
 				}
 				break;
 			}
+			case BRIDGE_KIND: {
+				// What it gives at plus is read by a source of 0 V behind that leg.
+				const inner = `${name}__plus`;
+				const node = (pin: string) => (pin === 'plus' ? inner : analogOf(instance, pin));
+				for (const [element, anode, cathode] of BRIDGE_DIODES)
+					components.push({
+						type: 'diode',
+						name: `${name}:${element}`,
+						anode: node(anode),
+						cathode: node(cathode),
+						model: { ...DIODE_PRESETS.rectifier, bv: null, temp: 300.15 }
+					});
+				components.push({ type: 'voltage_source', name, plus: inner, minus: analogOf(instance, 'plus'), waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 });
+				break;
+			}
 			case 'diode':
 				components.push({
 					type: 'diode',
@@ -2527,6 +2612,19 @@ function compileFresh(
 					)
 				});
 				break;
+			// The part's own current is read by a source of 0 V, signed: the drawing
+			// colours it by which way it goes.
+			case 'bicolour': {
+				const middle = `${name}__mid`;
+				const b = analogOf(instance, 'b');
+				const rated = ledRating(instance);
+				components.push(
+					{ type: 'voltage_source', name, plus: analogOf(instance, 'a'), minus: middle, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
+					{ type: 'diode', name: `${name}:red`, anode: middle, cathode: b, model: ledDiodeModel('red', rated) },
+					{ type: 'diode', name: `${name}:green`, anode: b, cathode: middle, model: ledDiodeModel('green', rated) }
+				);
+				break;
+			}
 			case RGB_KIND: {
 				const common = analogOf(instance, 'common');
 				const anodeCommon = instance.params.polarity === 'anode';
@@ -3128,6 +3226,41 @@ function compileFresh(
 						(m) => warnings.push(m)
 					))
 				});
+				break;
+			}
+			// Two transistors with their collectors together, the resistors across
+			// their bases and emitters, and the diode back across the pair: a
+			// TIP120's sheet draws 8 kΩ and 120 Ω. Gain is about 2000 at 3 A.
+			case 'darlington':
+			case 'darlingtonp': {
+				const pnp = instance.kind === 'darlingtonp';
+				const [base, collector, emitter] = ['base', 'collector', 'emitter'].map((pin) => analogOf(instance, pin));
+				const middle = `${name}__mid`;
+				// Behind a source of 0 V, which reads what the collector leg carries, the diode's share too.
+				const inner = `${name}__c`;
+				const stage = (n: number, from: string, to: string, bf: number, is: number) => ({
+					type: 'bjt',
+					name: `${name}:q${n}`,
+					collector: inner,
+					base: from,
+					emitter: to,
+					model: { polarity: pnp ? 'pnp' : 'npn', is, bf, br: 4, vaf: 100, cje: 1e-10, cjc: 1e-10, tf: 5e-8, temp: 300.15 }
+				});
+				components.push(
+					{ type: 'voltage_source', name, plus: collector, minus: inner, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
+					stage(1, base, middle, 50, 1e-13),
+					stage(2, middle, emitter, 60, 1e-12),
+					{ type: 'resistor', name: `${name}:r1`, a: base, b: middle, resistance: 8e3 },
+					{ type: 'resistor', name: `${name}:r2`, a: middle, b: emitter, resistance: 120 },
+					// Named apart, since the two point opposite ways and the drawing's currents go by name.
+					{
+						type: 'diode',
+						name: `${name}:${pnp ? 'dp' : 'd'}`,
+						anode: pnp ? inner : emitter,
+						cathode: pnp ? emitter : inner,
+						model: { ...DIODE_PRESETS.rectifier, bv: null, temp: 300.15 }
+					}
+				);
 				break;
 			}
 			case 'npn':

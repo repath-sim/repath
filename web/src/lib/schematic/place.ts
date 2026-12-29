@@ -46,7 +46,7 @@ const STUB = 20;
 /** Beside a part, for a name on one of its pins. */
 const NAME_ROOM = 60;
 /** The two-ended parts with a way they are expected to stand. */
-const STOOD = ['resistor', 'capacitor', 'inductor', 'diode', 'led'];
+const STOOD = ['resistor', 'capacitor', 'electrolytic', 'inductor', 'diode', 'led', 'bicolour'];
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 const STEP: Readonly<Record<Direction, Point>> = { right: { x: 1, y: 0 }, left: { x: -1, y: 0 }, down: { x: 0, y: 1 }, up: { x: 0, y: -1 } };
@@ -98,7 +98,7 @@ function turns(part: Instance): Turn[] {
 	// A source keeps its plus on top.
 	if (['vsource', 'isource', 'battery', 'generator'].includes(part.kind)) return [upright(0)];
 	if (pins.length === 2 && pins[0].x === -pins[1].x && pins[0].y === -pins[1].y) return [upright(0), upright(90), upright(180), upright(270)];
-	if (['npn', 'pnp', 'nmos', 'pmos'].includes(part.kind) || chipOf(part.kind)) return [upright(0), upright(0, true)];
+	if (['npn', 'pnp', 'darlington', 'darlingtonp', 'nmos', 'pmos'].includes(part.kind) || chipOf(part.kind)) return [upright(0), upright(0, true)];
 	return [upright(0)];
 }
 

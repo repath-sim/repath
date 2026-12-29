@@ -20,7 +20,7 @@ import { holderHoles, holderPieces } from './models/holder';
 import { heightAt, jumperPieces, NO_RISE, wireSamples } from './models/jumper';
 import { partPieces, type LegPoint } from './models/parts';
 import { pieceTriangles, type HoleSet, type Piece, type SceneItem } from './pieces';
-import { Obstacles, caseLeans, obstaclesOf, overBodies, remembered, routeWires, sleeveLeans, type Route, type Wire } from './route';
+import { Obstacles, leansOn, obstaclesOf, overBodies, remembered, routeWires, type Route, type Wire } from './route';
 import { MM, endScenePoint, inJack, surfaceHeight, wireEndPoint, type Vec3 } from './space';
 
 export interface BoardScene {
@@ -82,7 +82,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	const plugs = breadboard.jumpers
 		.flatMap((jumper) => [jumper.from, jumper.to])
 		.flatMap((end) => ('on' in end && breadboard.boards.some((b) => b.id === end.on) ? (endPoint(table, end) ?? []) : []));
-	const cases = caseLeans(schematic, breadboard);
+	const { cases, sleeves } = leansOn(schematic, breadboard);
 	// The flags are bigger here than on the flat board, and stack their own way.
 	const plates = plateRows(table.probes);
 	const parts: SceneItem[] = [];
@@ -117,8 +117,7 @@ export function boardScene({ schematic, breadboard, table }: BoardSceneSource): 
 	}
 
 	// Then the jumpers, over all that and over one another.
-	const leans = sleeveLeans(schematic, breadboard, cases);
-	const lean = (end: LegEnd) => ('on' in end ? leans.get(holeKey(end.on, end.hole)) : undefined);
+	const lean = (end: LegEnd) => ('on' in end ? sleeves.get(holeKey(end.on, end.hole)) : undefined);
 	const beside = (at: Vec3, by: Point = { x: 0, y: 0 }): Vec3 => [at[0] + by.x, at[1], at[2] + by.y];
 	const jumpers = breadboard.jumpers.flatMap((jumper) => {
 		const from = wireEndPoint(table, breadboard, jumper.from);

@@ -26,7 +26,7 @@ import { familiesLoaded, loadFamilies } from './family-loader.svelte';
 import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
-import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
+import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
 import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
@@ -1055,6 +1055,24 @@ class AppState {
 		return this.playing && this.acquiring !== null && this.analysis === 'transient';
 	}
 
+	/** How many drawings are on their way to the sheet. */
+	#arriving = $state(0);
+	/** Whether one is: what is drawn until it lands would be replaced by it, so nothing is. */
+	get opening(): boolean {
+		return this.#arriving > 0;
+	}
+	/** Hold the sheet for a drawing on its way. Call what this returns as it lands, or as it will not. */
+	hold(): () => void {
+		this.#arriving++;
+		let held = true;
+		return () => {
+			if (held) this.#arriving--;
+			held = false;
+		};
+	}
+	/** What asks again for a drawing that did not come: offered beside the notice that says so, while it is up. */
+	retry = $state.raw<{ notice: string; run: () => void } | null>(null);
+
 	/**
 	 * Whether the drawing is locked against edits: while a sweep is moving.
 	 *
@@ -1064,7 +1082,7 @@ class AppState {
 	 * editing comes back, and an edit then puts the stopped run away.
 	 */
 	get locked(): boolean {
-		return this.playerOnly || this.operating;
+		return this.playerOnly || this.opening || this.operating;
 	}
 
 	/**
@@ -2938,13 +2956,14 @@ class AppState {
 		if (typeof plugged === 'string') return plugged;
 		this.trace.record({ op: 'param', part: instance.name, key, value });
 		this.checkpoint();
+		const was = instance.params[key];
 		instance.params[key] = value;
 		if (plugged) this.breadboard = plugged;
 		// Choosing a preset fills the fields in rather than replacing what they
 		// mean. They stay editable afterwards: the preset is where a part starts,
 		// not what it is allowed to be.
 		if (key === partChoice(instance.kind)?.key) {
-			for (const [k, v] of Object.entries(presetOf(instance.kind, instance.params))) instance.params[k] = v;
+			for (const [k, v] of Object.entries(presetOf(instance.kind, instance.params, was))) instance.params[k] = v;
 		}
 		return null;
 	}
@@ -3047,6 +3066,7 @@ class AppState {
 	private operateAt(instance: Instance, at: number, control = ''): boolean {
 		const acquiring = this.acquiring;
 		if (!acquiring || this.analysis !== 'transient') return false;
+		at = inRun(at);
 		if (control) {
 			this.workAt(instance, at, control);
 			return true;
@@ -4752,7 +4772,7 @@ class AppState {
 	}
 
 	clear(): void {
-		if (this.dragging) return;
+		if (this.dragging || this.opening) return;
 		this.trace.record({ op: 'clear' });
 		this.checkpoint(true);
 		// Imported parts survive clearing the drawing. They are a library rather
@@ -5473,6 +5493,7 @@ class AppState {
 	 * left first, so the step being undone is the drawing's and not a block's.
 	 */
 	loadExample(id: string): void {
+		if (this.opening) return;
 		const example = exampleFor(id);
 		this.trace.record({ op: 'example', id: example.id });
 		while (this.depth > 0) this.leaveBlock();

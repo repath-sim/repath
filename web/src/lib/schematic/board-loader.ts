@@ -24,7 +24,20 @@ const BOARDS = {
 /** The module each kind's own code is in: see `part-code.ts`. */
 export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 	ds18b20: () => import('./families/sensors'),
+	gassensor: () => import('./families/sensors'),
+	watersensor: () => import('./families/sensors'),
+	touchsensor: () => import('./families/sensors'),
+	soilsensor: () => import('./families/sensors'),
+	rainsensor: () => import('./families/sensors'),
+	flamesensor: () => import('./families/sensors'),
+	soundsensor: () => import('./families/sensors'),
+	hallsensor: () => import('./families/sensors'),
+	reedsensor: () => import('./families/sensors'),
+	linesensor: () => import('./families/sensors'),
+	obstaclesensor: () => import('./families/sensors'),
+	vibrationsensor: () => import('./families/sensors'),
 	relaymodule: () => import('./families/kit'),
+	ledmatrix: () => import('./families/kit'),
 	i2c_master: () => import('./families/adapters'),
 	spi_master: () => import('./families/adapters'),
 	counter: () => import('./families/analyzers'),
@@ -43,8 +56,17 @@ export async function loadChips(priority?: RequestPriority): Promise<void> {
 	for (const chip of (await chipTable(priority)).CHIPS) registerChip(chip);
 }
 
+/** The code a circuit needs did not come: the circuit is as good as it was, and can be asked for again. */
+export class PartsNotLoaded extends Error {}
+
 /** Load what a circuit's text names, before it is read. */
 export async function loadBoards(circuit: string): Promise<void> {
+	await loadNamed(circuit).catch((cause) => {
+		throw new PartsNotLoaded(cause instanceof Error ? cause.message : String(cause));
+	});
+}
+
+async function loadNamed(circuit: string): Promise<void> {
 	const named = (kind: string) => circuit.includes(`"${kind}"`);
 	if (circuit.includes(`"${CHIP_PREFIX}`)) await loadChips();
 	for (const [id, load] of Object.entries(BOARDS)) {

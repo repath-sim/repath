@@ -21,6 +21,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Stores charge; blocks DC, passes AC',
 		keywords: ['c', 'cap', 'farad', 'filter', 'decoupling', 'bypass', 'timing']
 	},
+	bridge: {
+		description: 'Four diodes in one case: AC in at the two ~, DC out at plus and minus',
+		keywords: ['rectifier', 'diode bridge', 'graetz', 'full wave', 'ac to dc', 'power supply']
+	},
+	electrolytic: {
+		description: 'Polarised capacitor. It fails reversed or above its voltage rating',
+		keywords: ['c', 'cap', 'polarised capacitor', 'polarized capacitor', 'radial', 'can', 'filter', 'smoothing', 'reservoir']
+	},
 	inductor: {
 		description: 'Stores energy in a magnetic field; resists changes in current',
 		keywords: ['l', 'coil', 'henry', 'choke', 'filter']
@@ -80,6 +88,58 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	relaymodule: {
 		description: 'One relay with its driver: a high on IN pulls it in',
 		keywords: ['relay', 'module', 'ky-019', 'srd-05vdc', 'switch', 'driver']
+	},
+	gassensor: {
+		description: 'MQ-2 gas sensor on an LM393 board: DO goes low with gas, AO rises. Its heater takes 170 mA',
+		keywords: ['gas', 'smoke', 'mq-2', 'mq2', 'lpg', 'methane', 'butane', 'air', 'lm393']
+	},
+	watersensor: {
+		description: 'Traces and a transistor: S rises as the water does',
+		keywords: ['water', 'level', 'liquid', 'depth', 'tank', 'leak']
+	},
+	touchsensor: {
+		description: 'Capacitive touch key: IO is high while the pad is touched',
+		keywords: ['touch', 'capacitive', 'ttp223', 'ttp223b', 'pad']
+	},
+	soilsensor: {
+		description: 'Soil moisture probe on an LM393 board: DO goes low when wet, AO falls',
+		keywords: ['soil', 'moisture', 'humidity', 'fc-28', 'yl-69', 'lm393', 'plant', 'irrigation']
+	},
+	rainsensor: {
+		description: 'Rain plate on an LM393 board: DO goes low when wet, AO falls',
+		keywords: ['rain', 'water', 'drop', 'yl-83', 'fc-37', 'lm393', 'weather']
+	},
+	flamesensor: {
+		description: 'Infrared flame detector on an LM393 board: DO goes high on a flame',
+		keywords: ['flame', 'fire', 'infrared', 'ky-026', 'lm393']
+	},
+	soundsensor: {
+		description: 'Microphone on an LM393 board: DO goes high on a sound',
+		keywords: ['sound', 'microphone', 'mic', 'noise', 'clap', 'ky-037', 'ky-038', 'lm393']
+	},
+	hallsensor: {
+		description: 'Linear Hall sensor on an LM393 board: DO goes high near a south pole',
+		keywords: ['hall', 'magnet', 'magnetic', '49e', 'ss49e', 'ky-024', 'lm393']
+	},
+	reedsensor: {
+		description: 'Reed switch on an LM393 board: DO goes high near a magnet',
+		keywords: ['reed', 'magnet', 'door', 'ky-025', 'lm393']
+	},
+	linesensor: {
+		description: 'Reflective sensor on an LM393 board: DO goes low on a surface that reflects',
+		keywords: ['line', 'follower', 'tracking', 'tcrt5000', 'infrared', 'reflective', 'lm393', 'robot']
+	},
+	obstaclesensor: {
+		description: 'Infrared obstacle detector: OUT goes low with something close',
+		keywords: ['obstacle', 'proximity', 'infrared', 'avoidance', 'fc-51', 'ky-032', 'lm393', 'robot']
+	},
+	vibrationsensor: {
+		description: 'Vibration switch on an LM393 board: DO goes high while shaken',
+		keywords: ['vibration', 'shake', 'shock', 'knock', 'sw-420', 'lm393']
+	},
+	ledmatrix: {
+		description: 'Bare 8×8 red LED matrix: eight rows, eight columns, no driver',
+		keywords: ['1088as', 'led matrix', 'matrix', '8x8', 'dot matrix', 'rows', 'columns', 'multiplex', 'display']
 	},
 	lamp: {
 		description: 'Filament bulb rated in volts and watts',
@@ -147,7 +207,11 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	},
 	led: {
 		description: 'Lights with its current; burns out above its rating',
-		keywords: ['light', 'indicator', 'lamp', 'diode', 'red', 'green', 'blue']
+		keywords: ['light', 'indicator', 'lamp', 'diode', 'red', 'green', 'blue', 'infrared', 'ir']
+	},
+	bicolour: {
+		description: 'Red with the current one way, green with it the other; burns out above its rating',
+		keywords: ['light', 'indicator', 'diode', 'bicolour', 'bicolor', 'dual', 'two colour']
 	},
 	rgbled: {
 		description: 'Red, green and blue LEDs in one 5 mm lens, common cathode or anode',
@@ -298,6 +362,14 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 	pnp: {
 		description: 'PNP bipolar transistor, Gummel-Poon',
 		keywords: ['bjt', 'transistor', 'high side']
+	},
+	darlington: {
+		description: 'Power darlington: two transistors in one, with a diode across them',
+		keywords: ['bjt', 'transistor', 'high gain', 'motor driver', 'tip121']
+	},
+	darlingtonp: {
+		description: 'Power darlington, PNP, with a diode across it',
+		keywords: ['bjt', 'transistor', 'high gain', 'high side', 'tip125', 'tip126']
 	},
 	opamp: {
 		description: 'Operational amplifier with finite gain, bandwidth and slew rate',

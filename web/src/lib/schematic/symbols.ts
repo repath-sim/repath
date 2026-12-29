@@ -104,6 +104,9 @@ import {
 } from './ultrasonic';
 import { OLED_BOARD, OLED_DOTS, OLED_GLASS, OLED_KIND, OLED_LEG_Y, OLED_LEGS, oledLegX } from './oled';
 import { RELAY_MODULE_KIND } from './relay-module';
+import { comparatorSensor, type ComparatorSensor } from './comparator-sensors';
+import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
+import { LEDMATRIX_KIND, MATRIX_LEDS } from './led-matrix';
 import { DIP_KIND, DIP_PITCH, DIP_REACH, DIP_SLOT, dipCount, dipKeys, dipKnob, dipRest, dipRow } from './dip-switch';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
@@ -443,6 +446,32 @@ const STATIC: Record<string, SymbolGeometry> = {
 		labels: []
 	},
 
+	// Four diodes round a square, all pointing to the plus at the top.
+	bridge: {
+		shapes: [
+			path('M-40 0 H-24 M24 0 H40 M0 -40 V-24 M0 24 V40 M-24 0 L0 -24 L24 0 L0 24 Z'),
+			path('M-9.2 -14.8 L-11.3 -5.6 L-18.4 -12.7 Z M9.2 -14.8 L11.3 -5.6 L18.4 -12.7 Z', true),
+			path('M-14.8 9.2 L-5.6 11.3 L-12.7 18.4 Z M14.8 9.2 L5.6 11.3 L12.7 18.4 Z', true),
+			path('M-5.6 -11.3 L-12.7 -18.4 M5.6 -11.3 L12.7 -18.4 M-11.3 5.6 L-18.4 12.7 M11.3 5.6 L18.4 12.7'),
+			sign(10, -34, true),
+			sign(10, 34, false)
+		],
+		labels: [
+			{ x: -33, y: -5, text: '~', anchor: 'middle', size: 9, fine: true },
+			{ x: 33, y: -5, text: '~', anchor: 'middle', size: 9, fine: true }
+		]
+	},
+
+	// The plus by the plate it belongs to; the other plate is curved in ANSI.
+	electrolytic: {
+		shapes: [path('M-30 0 H-5 M-5 -12 V12 M5 -12 V12 M5 0 H30 M-17 -10 H-9 M-13 -14 V-6')],
+		labels: []
+	},
+	'electrolytic@ansi': {
+		shapes: [path('M-30 0 H-5 M-5 -12 V12 M8 -12 Q2 0 8 12 M5 0 H30 M-17 -10 H-9 M-13 -14 V-6')],
+		labels: []
+	},
+
 	inductor: {
 		shapes: [
 			path('M-30 0 H-18'),
@@ -502,6 +531,19 @@ const STATIC: Record<string, SymbolGeometry> = {
 		// Ground's mirror image: a stem up to an arrow, saying which way the
 		// potential goes, in one line with nothing across it.
 		shapes: [path('M0 10 V-16 M-7 -9 L0 -16 L7 -9')],
+		labels: []
+	},
+
+	// Two LEDs back to back between the same two leads.
+	bicolour: {
+		shapes: [
+			path('M-30 0 H-16 M16 0 H30 M-16 -9 V9 M16 -9 V9'),
+			path('M-16 -9 H-6 M6 -9 H16 M16 9 H6 M-6 9 H-16'),
+			path('M-6 -15 L-6 -3 L6 -9 Z M6 3 L6 15 L-6 9 Z', true),
+			path('M6 -15 V-3 M-6 3 V15'),
+			path('M-4 -18 L1 -23 M-3 -23 H1 V-19'),
+			path('M5 -16 L10 -21 M6 -21 H10 V-17')
+		],
 		labels: []
 	},
 
@@ -687,6 +729,23 @@ const STATIC: Record<string, SymbolGeometry> = {
 		}
 	},
 
+	// Its LEDs where row and column meet, unlit: the live layer lights them.
+	[LEDMATRIX_KIND]: {
+		shapes: [
+			{ kind: 'rect', x: -80, y: -80, w: 160, h: 160 },
+			...Array.from({ length: 8 }, (_, i) => path(`M-90 ${-70 + 20 * i} H-80 M${-70 + 20 * i} -90 V-80`)),
+			...MATRIX_LEDS.map(({ row, column }) => ({ kind: 'circle' as const, cx: -90 + 20 * Number(column.slice(1)), cy: -90 + 20 * Number(row.slice(1)), r: 6 }))
+		],
+		labels: [],
+		icon: {
+			shapes: [
+				{ kind: 'rect', x: -32, y: -32, w: 64, h: 64 },
+				...[-20, 0, 20].flatMap((y) => [-20, 0, 20].map((x) => ({ kind: 'circle' as const, cx: x, cy: y, r: 6 })))
+			],
+			labels: []
+		}
+	},
+
 	nmos: {
 		shapes: [
 			path('M-30 0 H-16 M-16 -14 V14'),
@@ -745,6 +804,26 @@ const STATIC: Record<string, SymbolGeometry> = {
 			path('M-12 -7 L10 -20 M10 -20 V-30'),
 			path('M-12 7 L10 20 M10 20 V30'),
 			path('M-12 -7 L-3 -9 L-7 -16 Z', true)
+		],
+		labels: []
+	},
+
+	// Two transistors in one: the first's emitter is the second's base.
+	darlington: {
+		shapes: [
+			path('M-30 0 H-14 M-14 -12 V12 M0 -10 V10'),
+			path('M-14 -6 L-6 -14 H10 M0 -4 L10 -14 V-30'),
+			path('M-14 6 L-4 0 H0 M0 4 L10 14 V30'),
+			path('M-6 1.2 L-9.6 6.9 L-12.7 1.7 Z M8 12 L1.6 9.9 L5.9 5.6 Z', true)
+		],
+		labels: []
+	},
+	darlingtonp: {
+		shapes: [
+			path('M-30 0 H-14 M-14 -12 V12 M0 -10 V10'),
+			path('M-14 -6 L-4 0 H0 M0 -4 L10 -14 V-30'),
+			path('M-14 6 L-6 14 H10 M0 4 L10 14 V30'),
+			path('M-11.5 -4.5 L-4.9 -4 L-7.9 1.2 Z M2 -6 L8.3 -8.1 L4.1 -12.3 Z', true)
 		],
 		labels: []
 	},
@@ -1291,6 +1370,9 @@ export function symbolGeometry(
 	else if (kind === 'pushbutton') geometry = switchSymbol('momentary', String(params.start ?? 'open'));
 	else if (kind === 'relay') geometry = relaySymbol(String(params.start ?? 'open'));
 	else if (kind === RELAY_MODULE_KIND) geometry = relayModuleSymbol(String(params.start ?? 'open'));
+	else if (comparatorSensor(kind)) geometry = comparatorSensorSymbol(comparatorSensor(kind)!);
+	else if (kind === WATER_KIND) geometry = sensorBoxSymbol({ word: 'WATER', output: 'S', ao: false, comparator: false, lights: [0] });
+	else if (kind === TOUCH_KIND) geometry = sensorBoxSymbol({ word: 'TOUCH', output: 'IO', ao: false, comparator: false, lights: [0] });
 	else if (kind === DIP_KIND) geometry = dipSymbol(params);
 	else if (kind === 'spdt') geometry = changeoverSymbol(String(params.start ?? 'open'));
 	else if (kind === 'toggle') geometry = toggleSymbol(String(params.state ?? 'low'));
@@ -1658,15 +1740,46 @@ function relayModuleSymbol(start: string): SymbolGeometry {
 		shapes: [
 			{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
 			path('M-40 -20 H-30 M-40 0 H-30 M-40 20 H-30 M30 -20 H40 M30 0 H40 M30 20 H40'),
-			{ kind: 'rect', x: -10, y: -10, w: 8, h: 20 },
-			path('M2 0 H4 M8 0 H10'),
-			path(`M30 -20 H18 V-10 M30 20 H18 V10 M30 0 H24 L17 ${start === 'closed' ? -8 : 8}`),
-			{ kind: 'circle', cx: 18, cy: -9, r: 1.5 },
-			{ kind: 'circle', cx: 18, cy: 9, r: 1.5 }
+			{ kind: 'rect', x: -13, y: -10, w: 8, h: 20 },
+			path('M-2 0 H1 M4 0 H7'),
+			path(`M30 -20 H6 V-10 M30 20 H6 V10 M30 0 H14 L7 ${start === 'closed' ? -8 : 8}`),
+			{ kind: 'circle', cx: 6, cy: -9, r: 1.5 },
+			{ kind: 'circle', cx: 6, cy: 9, r: 1.5 }
 		],
 		labels: [
 			...(['VCC', 'IN', 'GND'] as const).map((text, i) => ({ x: -27, y: -20 + 20 * i + 2.5, text, anchor: 'start' as const, size: 7, fine: true })),
-			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 27, y: -20 + 20 * i + (i === 1 ? -3 : 2.5), text, anchor: 'end' as const, size: 7, fine: true }))
+			// Each clear of its lead, and COM of the arm on either side.
+			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 28.5, y: [-23, -3.5, 25][i], text, anchor: 'end' as const, size: 7, fine: true }))
+		]
+	};
+}
+
+/** What a sensor's board senses, as short as its box takes. */
+const SENSOR_WORDS: Record<ComparatorSensor['head'], string> = { gas: 'GAS', soil: 'SOIL', rain: 'RAIN', flame: 'FLAME', sound: 'SOUND', hall: 'HALL', reed: 'REED', line: 'LINE', obstacle: 'OBST', vibration: 'VIB' };
+
+function comparatorSensorSymbol({ head, legs, output }: ComparatorSensor): SymbolGeometry {
+	return sensorBoxSymbol({ word: SENSOR_WORDS[head], output, ao: legs.includes('AO'), comparator: true, lights: [-5, 5] });
+}
+
+/** A sensor's board: its comparator if it has one, what it senses and its LEDs. The word is all that tells one icon from the next. */
+function sensorBoxSymbol({ word, output, ao, comparator, lights }: { word: string; output: string; ao: boolean; comparator: boolean; lights: readonly number[] }): SymbolGeometry {
+	const box: Shape = { kind: 'rect', x: -30, y: -30, w: 60, h: 60 };
+	const leads = path(`M-40 -20 H-30 M-40 20 H-30 M30 -20 H40${ao ? ' M30 20 H40' : ''}`);
+	return {
+		icon: { shapes: [box, leads], labels: [{ x: 0, y: 5, text: word, anchor: 'middle', size: 14 }] },
+		shapes: [
+			box,
+			leads,
+			...(comparator ? [path('M-5 -27 L6 -21.5 L-5 -16 Z')] : []),
+			...lights.map((cx): Shape => ({ kind: 'circle', cx, cy: 22, r: 3 }))
+		],
+		labels: [
+			{ x: -27, y: -17.5, text: 'VCC', anchor: 'start', size: 7, fine: true },
+			{ x: -27, y: 22.5, text: 'GND', anchor: 'start', size: 7, fine: true },
+			{ x: 27, y: -17.5, text: output, anchor: 'end', size: 7, fine: true },
+			...(ao ? [{ x: 27, y: 22.5, text: 'AO', anchor: 'end' as const, size: 7, fine: true }] : []),
+			// In the middle, where however the part is turned it stays.
+			{ x: 0, y: 3, text: word, anchor: 'middle', size: 9, fine: true }
 		]
 	};
 }

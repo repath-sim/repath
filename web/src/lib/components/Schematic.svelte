@@ -915,7 +915,7 @@
 			<Pressable onclick={() => app.leaveBlock()}>{t('Leave block')}</Pressable>
 		</div>
 	{/if}
-	{#if app.locked && !app.playerOnly}
+	{#if app.locked && !app.playerOnly && !app.opening}
 		<p class="run-note" role="status" data-nudged={nudged ? '' : undefined}>{t('Running. Stop to edit.')}</p>
 	{/if}
 	{#if labelBox}
