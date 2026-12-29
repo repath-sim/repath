@@ -79,7 +79,7 @@ import {
 	DS_LEGS,
 	dsSerial
 } from './ds18b20';
-import { netlistOf } from './part-code';
+import { familyCode, netlistOf } from './part-code';
 import {
 	OLED_ASLEEP,
 	OLED_KIND,
@@ -108,7 +108,7 @@ import { unfoldBlocks, type Tie } from './blocks';
 import { pinLabel } from './nets';
 import { parseContents } from './memory';
 import { DEFAULT_FAMILY, logicFamily } from './logic';
-import { drives, planFamilies, readingWith, type FamilyPlan } from './chip-levels';
+import type { FamilyPlan } from './chip-levels';
 import { definitionFor, isGroundName, netNameOf, sheetOf, subcircuitOf, type Instance, type Schematic } from './model';
 import {
 	buildConnectivity,
@@ -1381,7 +1381,7 @@ function compileFresh(
 					const thresholds =
 						rising === undefined || falling === undefined
 							? own && legs.has(block.node)
-								? readingWith(own)
+								? familyCode()!.reading(own)
 								: {}
 							: relative
 								? {
@@ -1673,7 +1673,14 @@ function compileFresh(
 		);
 	};
 
-	families = planFamilies(schematic, connectivity, names, restingVolts, (instance) => supplyFaults(instance, schematic, connectivity).length > 0, family === 'ttl');
+	families = familyCode()?.plan(schematic, connectivity, names, restingVolts, (instance) => supplyFaults(instance, schematic, connectivity).length > 0, family === 'ttl') ?? {
+		levels: new Map(),
+		drawing: new Set(),
+		ownRead: new Map(),
+		netRead: new Map(),
+		extra: [],
+		warnings: []
+	};
 	warnings.push(...families.warnings);
 	const { levels, netRead, extra } = families;
 
@@ -3376,7 +3383,7 @@ function compileFresh(
 	// ---- automatic bridges ----------------------------------------------
 	/** What a net's logic outputs give, where the chip driving it has a family of its own. */
 	const drivenWith = (net: Net) => {
-		const driver = net.pins.find((ref) => drives(ref) && levels.has(ref.instance.id));
+		const driver = net.pins.find((ref) => levels.has(ref.instance.id) && familyCode()!.drives(ref));
 		return driver && { family: levels.get(driver.instance.id)!.drive };
 	};
 	const bridges: unknown[] = [...chipBridges];
@@ -3447,11 +3454,11 @@ function compileFresh(
 				node: entry.analog,
 				net: entry.readBack ?? entry.digital,
 				delay: 0,
-				...(netRead.has(net.index) ? readingWith(netRead.get(net.index)!) : (pixelThresholds(net) ?? mcuThresholds(net)))
+				...(netRead.has(net.index) ? familyCode()!.reading(netRead.get(net.index)!) : (pixelThresholds(net) ?? mcuThresholds(net)))
 			});
 			entry.level = entry.readBack;
 			for (const [k, own] of extra.filter((read) => read.net === net).entries()) {
-				bridges.push({ direction: 'to_digital', name: fresh(`BAD${net.index}_${k + 1}`), node: entry.analog, net: own.logic, delay: 0, ...readingWith(own.levels) });
+				bridges.push({ direction: 'to_digital', name: fresh(`BAD${net.index}_${k + 1}`), node: entry.analog, net: own.logic, delay: 0, ...familyCode()!.reading(own.levels) });
 			}
 		}
 	}

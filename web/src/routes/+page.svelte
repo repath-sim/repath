@@ -15,6 +15,7 @@
 	import { overflowHint } from '$lib/ui/overflow';
 	import { untrack } from 'svelte';
 	import { ensureEngine } from '$lib/engine';
+	import { loadFamilies } from '$lib/family-loader.svelte';
 	import { loadExamples } from '$lib/examples-loader.svelte';
 	import {
 		Autosaver,
@@ -250,8 +251,9 @@
 		// to load took the link and the saved work down with it, unexplained.
 		// Nothing simulates until it is asked to, either: opening on a circuit that
 		// is already running gives no moment to look at it before it moves.
-		const started = openDraftStore()
-			.then(start)
+		// A circuit is opened with the logic families in; a run says so if they cannot be had.
+		const started = Promise.all([openDraftStore(), loadFamilies().catch(() => {})])
+			.then(([store]) => start(store))
 			.catch((cause) => {
 				const why = cause instanceof Error ? cause.message : String(cause);
 				app.notice = t('Could not open your saved work. {reason}', { reason: why });

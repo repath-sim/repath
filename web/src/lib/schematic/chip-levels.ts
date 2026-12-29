@@ -1,24 +1,86 @@
 /**
- * What a drawing's chips with a family of their own read and drive with, and
- * the warnings that come of it. A drawing with no such chip gets nothing from
- * here, so it compiles as it did.
+ * The logic family of one chip: where its inputs switch and what its outputs
+ * give, at its own supply. A chip with no `family` field reads and drives with
+ * the drawing's family, as every chip did before there was the field, and a
+ * drawing with no chip that has one compiles as it did.
+ *
+ * Fetched after the page: it registers itself in `part-code.ts`, where the
+ * compiler finds it.
+ *
+ * Figures are from TI's sheets: SN74HC00 (SCLS181H), SN74HCT00 (SCLS062F),
+ * SN74LS00 (SDLS025D), CD4001B (SCHS015C) and CD4511B (SCHS072B). Where a sheet
+ * prints none, the line says so.
  */
 
 import { later } from '../i18n';
 import { chipOf } from './model';
 import { pinKey, type Connectivity, type Net, type PinRef } from './nets';
 import { positiveSupply, negativeSupply } from './chip-kinds';
-import {
-	chipLevels,
-	familyParam,
-	inputLimit,
-	SUPPLY_RANGE,
-	TAKES_HIGHER_INPUTS,
-	type ChipFamily,
-	type ChipLevels
-} from './chip-family';
+import { familyParam, type ChipFamily } from './chip-family';
+import type { LogicFamily } from './logic';
+import { registerFamilies } from './part-code';
 import type { NetNames } from './netlist';
 import type { Instance, Schematic } from './model';
+
+/** Recommended supply of each family, volts. */
+const SUPPLY_RANGE: Readonly<Record<ChipFamily, readonly [low: number, high: number]>> = {
+	HC: [2, 6],
+	HCT: [4.5, 5.5],
+	LS: [4.75, 5.25],
+	CD4000B: [3, 18]
+};
+
+/** Level shifters: their inputs may stand above their supply. */
+const TAKES_HIGHER_INPUTS: ReadonlySet<string> = new Set(['4049', '4050']);
+
+export interface ChipLevels {
+	family: ChipFamily;
+	/** What a leg it drives gives. */
+	drive: LogicFamily;
+	/** Where its inputs switch: volts, or with `shares` parts of its supply, which follow it through a run. */
+	read: { v_ih: number; v_il: number };
+	shares: boolean;
+}
+
+/** The high side of a CD4000B output: 400 Ω at 5 V (IOH typ 1 mA at 0.4 V), 200 Ω from 10 V (2.6 mA at 0.5 V, 6.8 mA at 1.5 V). */
+const cd4000Ohms = (supply: number) => Math.min(400, Math.max(200, 400 - (supply - 5) * 40));
+
+/** A chip's levels with its supply legs at `vcc` and `gnd`, volts. */
+function chipLevels(chip: string, family: ChipFamily, vcc: number, gnd: number): ChipLevels {
+	const supply = vcc - gnd;
+	const out = (high: number, low: number, ohms: number, rise = 2e-9, fall = 2e-9): LogicFamily => ({
+		v_low: gnd + low,
+		v_high: gnd + high,
+		// Not read by an output.
+		v_il: gnd + high / 2 - 0.1,
+		v_ih: gnd + high / 2 + 0.1,
+		r_out: ohms,
+		rise,
+		fall
+	});
+	// TTL levels at the input. Neither sheet prints where a typical input switches:
+	// HCT guarantees 0.8 V and 2 V as LS does, and both are read between.
+	if (family === 'HCT') {
+		// VOH 4.3 V typ at 4 mA from 4.5 V, as HC's.
+		return { family, drive: out(supply, 0, 50), read: { v_ih: gnd + 1.5, v_il: gnd + 1.3 }, shares: false };
+	}
+	if (family === 'LS') {
+		// VOH 3.4 V typ, VOL 0.25 V typ at 4 mA. The sheet gives no output resistance:
+		// 100 Ω, and the levels, are the drawing's TTL.
+		return { family, drive: out(supply - 1.6, 0.25, 100, 5e-9, 4e-9), read: { v_ih: gnd + 1.45, v_il: gnd + 1.25 }, shares: false };
+	}
+	// CMOS switches near half its supply, with a narrow band so a slow edge is one event.
+	const read = { v_ih: 0.52, v_il: 0.48 };
+	// VOH 4.3 V typ at -4 mA from 4.5 V: 50 Ω.
+	if (family === 'HC') return { family, drive: out(supply, 0, 50), read, shares: true };
+	// The 4511's outputs are bipolar emitter followers: 4.55 V unloaded and 3.55 V at 25 mA from 5 V.
+	if (chip === '4511') return { family, drive: out(supply - 0.45, 0, supply < 10 ? 40 : 32), read, shares: true };
+	return { family, drive: out(supply, 0, cd4000Ohms(supply)), read, shares: true };
+}
+
+/** The most an input may be given, volts from its own ground: LS by itself, the rest by their supply. */
+const inputLimit = (family: ChipFamily | '', drawingIsTtl: boolean, supply: number): number =>
+	family === 'LS' || (family === '' && drawingIsTtl) ? 7 : supply + 0.5;
 
 export interface PlacedLevels extends ChipLevels {
 	/** Its supply legs: the volts the drawing holds them at, and their nodes. */
@@ -38,7 +100,7 @@ export interface OwnRead {
 export interface FamilyPlan {
 	/** By instance id. */
 	levels: Map<string, PlacedLevels>;
-	/** Those that asked for a family and have the drawing's: their supply is not known before a solve. */
+	/** Those that asked for a family and have the drawing's: no supply, or one not known before a solve. */
 	drawing: Set<string>;
 	/** By pin key: the logic net that input reads. */
 	ownRead: Map<string, string>;
@@ -82,7 +144,12 @@ export function planFamilies(
 		if (!chosen) continue;
 		const chip = chipOf(instance.kind);
 		const field = chip && familyParam(chip);
-		if (!chip || !field?.choices?.some((choice) => choice.value === chosen) || dead(instance)) continue;
+		if (!chip || !field?.choices?.some((choice) => choice.value === chosen)) continue;
+		// Not simulated, and the compiler says why; the inspector still says whose family it would have.
+		if (dead(instance)) {
+			plan.drawing.add(instance.id);
+			continue;
+		}
 		const plus = netOf(instance, positiveSupply(chip));
 		const minus = netOf(instance, negativeSupply(chip));
 		const vcc = restingVolts(plus);
@@ -174,3 +241,5 @@ export function planFamilies(
 	}
 	return plan;
 }
+
+registerFamilies({ plan: planFamilies, reading: readingWith, drives });
