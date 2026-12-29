@@ -385,6 +385,9 @@
 			created.resize(width, height, drawnRatio(webglProbe(), window.devicePixelRatio || 1));
 			untrack(open);
 			show();
+			// The canvas is empty from the resize on, and the observer reports before the paint:
+			// drawn on the next frame, each change of size would show as a flash.
+			created.drawNow();
 		});
 		observer.observe(host);
 
