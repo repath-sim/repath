@@ -89,10 +89,10 @@ export interface Module extends BoardShape {
 	/** What is printed on it in 3D, where the white of silkscreen would not show. */
 	ink?: string;
 	/**
-	 * The names of its pins are turned a quarter in the flat view and nearly as large
-	 * as a pitch, to be read at the zoom a whole breadboard is seen at.
+	 * The names of its pins are nearly as large as a pitch in the flat view, to be
+	 * read at the zoom a whole breadboard is seen at: turned a quarter over a row.
 	 */
-	turned?: boolean;
+	largeNames?: boolean;
 	/** Pins in a screw terminal: no header is over these. */
 	bare?: readonly string[];
 	/** Where its print is on top of what stands on it, and how high that is over the circuit board. */

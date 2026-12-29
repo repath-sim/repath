@@ -417,8 +417,8 @@ because each step is what makes the next one worth having:
       sensor is under its board and looks down: it is drawn on top, to be seen.
       What is under the board of the gas sensor is not drawn.
 - [ ] The names of the pins of the other modules are too small to read in the
-      flat view until it is zoomed in. The sensors have theirs turned and larger
-      (`turned` in `modules.ts`): give it to the others where there is room.
+      flat view until it is zoomed in. The sensors have theirs larger
+      (`largeNames` in `modules.ts`): give it to the others where there is room.
 - [ ] The scripts of the 3D board, and those of its models, are imported without
       being fetched first. Chromium and WebKit give the first failure again at each
       later `import()`, so one that did not come needs a reload. The flat board

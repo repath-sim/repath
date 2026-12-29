@@ -90,19 +90,19 @@ export function relayStanding(): Standing[] {
 		standing('terminal', boxOf(terminal), 0, TERMINAL_TOP + 0.25 * MM, [
 			block(terminal, 0, TERMINAL_TOP, '#2f7d5a'),
 			// Dark on its top, as a header's holes are: the socket's own mark is on this.
-			...ways.map((x) => block({ x: x - mouth / 2, y: wires - mouth / 2, w: mouth, h: mouth }, TERMINAL_TOP - SKIN, TERMINAL_TOP + SKIN / 2, BOARD_COLOURS.chip, 'plastic', 0)),
-			...ways.flatMap((x): Piece[] => [
+			...ways.map((y) => block({ x: wires - mouth / 2, y: y - mouth / 2, w: mouth, h: mouth }, TERMINAL_TOP - SKIN, TERMINAL_TOP + SKIN / 2, BOARD_COLOURS.chip, 'plastic', 0)),
+			...ways.flatMap((y): Piece[] => [
 				{
 					shape: 'cylinder',
 					geometry: { radius: 1.7 * MM, height: 0.3 * MM, sides: 20 },
-					at: { position: [x, TERMINAL_TOP + 0.05 * MM, screws] },
+					at: { position: [screws, TERMINAL_TOP + 0.05 * MM, y] },
 					material: 'metal',
 					colour: INKS.steel
 				},
-				block({ x: x - 1.4 * MM, y: screws - 0.25 * MM, w: 2.8 * MM, h: 0.5 * MM }, TERMINAL_TOP, TERMINAL_TOP + 0.2 * MM + SKIN / 2, INKS.black, 'plastic', 0)
+				block({ x: screws - 0.25 * MM, y: y - 1.4 * MM, w: 0.5 * MM, h: 2.8 * MM }, TERMINAL_TOP, TERMINAL_TOP + 0.2 * MM + SKIN / 2, INKS.black, 'plastic', 0)
 			]),
 			// Where one way of it ends and the next begins.
-			...[-1, 1].map((i) => block({ x: i * PITCH - 0.15 * MM, y: terminal.y, w: 0.3 * MM, h: terminal.h }, TERMINAL_TOP - SKIN, TERMINAL_TOP + SKIN / 2, BOARD_COLOURS.chip, 'plastic', 0))
+			...[-1, 1].map((i) => block({ x: terminal.x, y: i * PITCH - 0.15 * MM, w: terminal.w, h: 0.3 * MM }, TERMINAL_TOP - SKIN, TERMINAL_TOP + SKIN / 2, BOARD_COLOURS.chip, 'plastic', 0))
 		])
 	];
 }

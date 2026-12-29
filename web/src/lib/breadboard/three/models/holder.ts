@@ -214,8 +214,8 @@ export function holderSheet(kind: string): {
 	}
 	// Read from outside: along the bottom from the left, along the top from the right.
 	for (const [y, names] of rows) for (const name of names) name.along = y > 0 ? name.x - top.x : top.x + top.w - name.x;
-	// Of two columns side by side, each has its names on the side that is not the other's.
-	const sided = [...columns].map(([x, names]) => ({ x, side: columns.has(x + PITCH) ? (-1 as const) : (1 as const), names }));
+	// Of two columns side by side, each has its names on the side that is not the other's; one down the left edge, on the outside.
+	const sided = [...columns].map(([x, names]) => ({ x, side: columns.has(x + PITCH) || x < 0 ? (-1 as const) : (1 as const), names }));
 	for (const { side, names } of sided) for (const name of names) name.along = side > 0 ? top.y + top.h - name.y : name.y - top.y;
 	return { top, rows: [...rows].map(([y, names]) => ({ y, names })), columns: sided, height: top.h + (rows.size + columns.size) * NAME_STRIP };
 }

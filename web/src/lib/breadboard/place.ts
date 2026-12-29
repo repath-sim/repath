@@ -1065,6 +1065,14 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 			const right = shape.body.x + shape.body.w - offset.x;
 			return right < Math.min(top, bottom) ? 'right' : top < bottom ? 'top' : 'bottom';
 		};
+		/** Where a jumper from a column of a module's pins goes down: outside the module, past those of the pins under it. */
+		const outside = (socket: Socket, pin: string): number | null => {
+			const module = moduleOf(lookOf(socket.holder));
+			if (module?.faces !== 'x') return null;
+			const { x, y } = module.pins[pin];
+			const under = Object.values(module.pins).filter((other) => other.x === x && other.y > y).length;
+			return at(socket, pin).x + Math.sign(x) * (1.25 + under) * PITCH;
+		};
 		const direct: Array<[Socket, Socket]> = [];
 		const toHole: Socket[] = [];
 		for (const net of new Set(wanted.map((s) => s.net))) {
@@ -1103,7 +1111,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 					const near = Math.max(1, Math.min(COLUMNS, Math.round(from.x / PITCH) + 1));
 					const spots = isRailStrip(strip) ? railNear(state, strip, near, taken, 12) : freeIn(state, strip, taken, new Set());
 					for (const to of spots) {
-						const path = socketPath(from, way, point(to), 0);
+						const path = socketPath(from, way, point(to), 0, outside(socket, pin));
 						const cost = wireCost(state, path) + 4 * socket.pins.indexOf(pin);
 						if (!best || cost < best.cost) best = { socket, pin, from, side: way, to, cost };
 					}
@@ -1116,10 +1124,21 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 
 		// Lanes: of those on one side, the leftmost socket goes furthest out, so that they nest.
 		const lanes = new Map<string, number>();
+		// Jumpers from the side of a module go under it, so there they share the lanes: one for all that are not over each other.
+		const shared = runs.some((run) => outside(run.socket, run.pin) !== null);
+		const along: Array<Array<readonly [number, number]>> = [];
+		const freeLane = (a: number, b: number): number => {
+			const [left, right] = [Math.min(a, b) - PITCH / 2, Math.max(a, b) + PITCH / 2];
+			const free = along.findIndex((spans) => spans.every(([from, to]) => right <= from || left >= to));
+			const lane = free < 0 ? along.length : free;
+			(along[lane] ??= []).push([left, right]);
+			return lane;
+		};
 		for (const run of [...runs].sort((a, b) => b.from.x - a.from.x)) {
-			const lane = lanes.get(run.side) ?? 0;
-			lanes.set(run.side, lane + 1);
-			const path = socketPath(run.from, run.side, point(run.to), lane);
+			const out = outside(run.socket, run.pin);
+			const lane = shared && run.side === 'above' ? freeLane(out ?? run.from.x, point(run.to).x) : (lanes.get(run.side) ?? 0);
+			lanes.set(run.side, Math.max(lanes.get(run.side) ?? 0, lane + 1));
+			const path = socketPath(run.from, run.side, point(run.to), lane, out);
 			addJumper(run.socket.net, { on: run.socket.holder.id, hole: run.pin }, hole(run.to), path);
 		}
 		for (const [a, b] of direct) {
@@ -1165,10 +1184,11 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pl
 	}
 
 	/** How a jumper goes from a socket to a hole without running over the sockets beside it. */
-	function socketPath(from: Point, way: 'above' | 'top' | 'bottom' | 'right', to: Point, lane: number): Point[] {
+	function socketPath(from: Point, way: 'above' | 'top' | 'bottom' | 'right', to: Point, lane: number, outside: number | null): Point[] {
 		if (way === 'right') return [from, to];
 		if (way === 'above') {
 			const y = BOARD_BODY.y - (0.5 + lane) * PITCH;
+			if (outside !== null) return [from, { x: outside, y: from.y }, { x: outside, y }, { x: to.x, y }, to];
 			return Math.abs(from.x - to.x) < PITCH ? [from, to] : [from, { x: from.x, y }, { x: to.x, y }, to];
 		}
 		const y =
