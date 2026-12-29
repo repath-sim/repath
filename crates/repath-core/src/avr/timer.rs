@@ -333,6 +333,11 @@ impl<C: Chip> Timer<C> {
                 if update {
                     self.ocr = self.ocr_buffer.clone();
                 }
+                if turning && mode.kind == Kind::PhaseCorrect {
+                    for ch in 0..self.channels() {
+                        self.leave_top(ch, top);
+                    }
+                }
             }
         }
     }
@@ -372,6 +377,18 @@ impl<C: Chip> Timer<C> {
             2 => self.oc[ch] = true,
             3 => self.oc[ch] = false,
             _ => {}
+        }
+    }
+
+    /// Phase correct's change without a compare match. As TOP is left, OCnx
+    /// stands where an up-counting match leaves it, or a down-counting one if
+    /// OCRnx is now TOP, so the period is symmetric about BOTTOM however the
+    /// value got there: the datasheet's case of OCRnx leaving MAX, and its
+    /// converse.
+    fn leave_top(&mut self, ch: usize, top: u16) {
+        let com = self.com(ch);
+        if com >= 2 && self.ocr[ch] <= top {
+            self.oc[ch] = (self.ocr[ch] == top) == (com == 2);
         }
     }
 
@@ -648,6 +665,34 @@ mod tests {
         let overflows: Vec<u64> =
             flags.iter().filter(|(_, f)| f & TOV != 0).map(|(c, _)| *c).collect();
         assert!(overflows.windows(2).all(|w| w[1] - w[0] == 510), "{overflows:?}");
+    }
+
+    #[test]
+    fn phase_correct_is_symmetric_from_the_first_period_of_a_new_value() {
+        // Datasheet, Phase Correct PWM Mode: OCR0A = BOTTOM is continuously
+        // low and MAX continuously high, and OC0A changes at TOP without a
+        // compare match "to guarantee symmetry around BOTTOM". So the period
+        // after a value is taken over, at TOP, is already that value's own,
+        // whatever the old one was: high for 2 * OCR0A clocks about BOTTOM, and
+        // the inverse with COM0A = 3.
+        let values = [0u16, 1, 100, 254, 255];
+        for com in [0x80u8, 0xC0] {
+            for (old, new) in values.iter().flat_map(|&a| values.map(|b| (a, b))) {
+                let mut t = Timer::new(0);
+                t.set_compare_value(0, old);
+                t.set_control_a(com | 0x01);
+                t.set_control_b(1);
+                t.sync(1_120); // 100 counts up into the third period
+                t.set_compare_value(0, new);
+                // TOP is left at cycle 1276, and every 510 after it.
+                for i in 0..1_020 {
+                    t.sync(1_276 + i);
+                    let high = (255 - new..255 + new).contains(&((i % 510) as u16));
+                    let level = high != (com == 0xC0);
+                    assert_eq!(t.pin(0), Some(level), "{old} to {new}, {com:#x}, clock {i}");
+                }
+            }
+        }
     }
 
     #[test]

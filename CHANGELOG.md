@@ -17,6 +17,14 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — PWM to 255 and back without a lag
+
+**A phase-correct PWM set to 255 stayed low for one more period.** And brought
+down from 255, it stayed high too long. A sketch that writes `OCR0A` and its
+like now sees the pin change at the next TOP, as the data sheet draws it, on the
+Uno, Nano, Mega and ATtiny85. `analogWrite` was not affected: for 0 and 255 it
+does not use the timer.
+
 ### 28 December 2026 — A gate fed from a voltage ends on the right level
 
 **A gate fed from an analog node could end on the wrong level.** If another of
