@@ -125,6 +125,7 @@ import {
 	GRID,
 	entryKey,
 	keyParts,
+	narrowLabels,
 	newParams,
 	partChoice,
 	presetOf,
@@ -1423,6 +1424,10 @@ class AppState {
 	/** Snapshot taken at the start of a drag; null when nothing is being dragged. */
 	private moveOrigin: MoveOrigin | null = null;
 	private dragStarted = false;
+	/** `narrowLabels` as a drag found them: a label passed on the way does not turn its tag and back. */
+	private narrowBefore = $state.raw<ReadonlySet<string> | null>(null);
+	/** The labels drawn with their tag along the stalk. */
+	narrow = $derived(this.narrowBefore ?? narrowLabels(this.schematic.instances));
 	/**
 	 * The gesture in flight, for the trace.
 	 *
@@ -2641,6 +2646,7 @@ class AppState {
 			bonds.push({ at: { x, y }, wireId: freshId() });
 		}
 
+		this.narrowBefore = this.narrow;
 		this.moveOrigin = {
 			joined: buildConnectivity(this.schematic),
 			instances: new Map(
@@ -2874,6 +2880,7 @@ class AppState {
 		}
 
 		this.moveOrigin = null;
+		this.narrowBefore = null;
 		this.dragStarted = false;
 		this.gesture = null;
 	}
@@ -2950,6 +2957,7 @@ class AppState {
 		if (changed && this.moveOrigin) this.leaveGroups(this.moveOrigin.instances);
 		this.gesture = null;
 		this.moveOrigin = null;
+		this.narrowBefore = null;
 		this.dragStarted = false;
 		// A pin grazing an unrelated wire never gets this far: the check above
 		// refused the drop. What is left to tidy is joints — merging only ever
@@ -3951,7 +3959,7 @@ class AppState {
 		const leaving = new Set<string>();
 		for (const group of this.schematic.groups) {
 			if (group.members.every((id) => moved.has(id))) continue;
-			const frame = groupFrame(group, before);
+			const frame = groupFrame(group, before, this.narrow);
 			if (!frame) continue;
 			for (const id of group.members) {
 				const instance = now.get(id);
@@ -6594,6 +6602,8 @@ class AppState {
 			// run waits for the engine to load, and an edit made meanwhile would
 			// otherwise be left out of the run that follows it.
 			await Promise.all([ensureEngine(), loadFamilies(), fetchParts(this.compiled.pending)]);
+			// A drawing with a Pico runs on an engine of its own.
+			await ensureEngine(this.compiled.netlist);
 			const compiled = this.compiled;
 			if (!compiled.netlist) throw new Error(sentences(compiled.errors));
 			if (this.analysis === 'frequency') {
@@ -6673,7 +6683,7 @@ class AppState {
 				const names = acquiring.capture;
 				this.capture.tallies = new Map(compiled.readouts.map((readout) => [readout.name, readout.start(names)]));
 				this.dials = dialled([], 0, [...compiled.meters, ...compiled.supplies]);
-				this.mcuNames = devicesOfType(compiled.netlist, 'mcu');
+				this.mcuNames = [...devicesOfType(compiled.netlist, 'mcu'), ...devicesOfType(compiled.netlist, 'pico')];
 				this.busNames = devicesOfType(compiled.netlist, 'bus_adapter');
 				this.busLogs = {};
 				this.lcdNames = [...devicesOfType(compiled.netlist, 'i2c_lcd'), ...devicesOfType(compiled.netlist, 'char_lcd')];

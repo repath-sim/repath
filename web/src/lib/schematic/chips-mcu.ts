@@ -56,6 +56,8 @@ export interface McuFacts {
 	sda: string;
 	scl: string;
 	ss?: string;
+	/** Every pair of pins I²C can come out on, SDA first, where there is more than the one. */
+	i2c?: ReadonlyArray<readonly [string, string]>;
 	/** Active supply current at 5 V and 8 MHz, in amps, typical (datasheet, DC characteristics). */
 	active: number;
 }
@@ -63,7 +65,15 @@ export interface McuFacts {
 /** The clock an Uno runs its 328P at. */
 export const DEFAULT_CLOCK = 16e6;
 
+/** An RP2040 I²C controller takes any of its SDA pins with any of its SCL ones, which are the next ones up. */
+const picoI2c = [[4, 0, 8, 12, 16, 20], [2, 6, 10, 14, 18, 26]].flatMap((sdas) =>
+	sdas.flatMap((sda) => sdas.map((other) => [`GP${sda}`, `GP${other + 1}`] as const))
+);
+
 const FACTS: Readonly<Record<string, McuFacts>> = {
+	// A Pico's: see `pico-chip.ts`. The serial monitor is on UART0 alone, and the
+	// current is 25 mA at 125 MHz, put as the others are.
+	rp2040: { flash: 2 * 1024 * 1024, clock: 125e6, names: {}, compiles: false, serial: [{ rx: 'GP1', tx: 'GP0' }], sda: 'GP4', scl: 'GP5', i2c: picoI2c, active: 1.6e-3 },
 	atmega328p: { flash: FLASH_BYTES, clock: DEFAULT_CLOCK, names: ARDUINO_NAMES, compiles: true, serial: [{ rx: 'PD0', tx: 'PD1' }], sda: 'PC4', scl: 'PC5', ss: 'PB2', active: 5.2e-3 },
 	atmega2560: {
 		flash: 256 * 1024,

@@ -121,6 +121,25 @@ export function pinFacing(pin: Pick<PinDef, 'x' | 'y' | 'faces'>): Point {
 	return sideways ? { x: Math.sign(pin.x), y: 0 } : { x: 0, y: Math.sign(pin.y) };
 }
 
+/**
+ * The way a placed part's pin points, away from the part, on the page: out of the
+ * edge of its box that it is on. A corner leg of a long chip is on its side.
+ */
+export function pinOutward(instance: Instance, pin: PinDef): Point {
+	const { box } = definitionFor(instance);
+	const edges: Array<[number, Point]> = [
+		[pin.x - box.x, { x: -1, y: 0 }],
+		[box.x + box.w - pin.x, { x: 1, y: 0 }],
+		[pin.y - box.y, { x: 0, y: -1 }],
+		[box.y + box.h - pin.y, { x: 0, y: 1 }]
+	];
+	const least = Math.min(...edges.map(([far]) => far));
+	const on = edges.filter(([far]) => far === least);
+	const out = pin.faces || on.length > 1 ? pinFacing(pin) : on[0][1];
+	const p = transformPoint(out.x, out.y, instance.rotation, instance.mirrored);
+	return { x: Math.round(p.x), y: Math.round(p.y) };
+}
+
 /** Where the hole of a circuit board's pin is, from the board's centre: its own, or the tip moved in by the lead. */
 export function boardHole(board: BoardShape, pin: BoardPin): Point {
 	if (pin.hole) return pin.hole;
@@ -3157,7 +3176,9 @@ export const MARKERS = new Set(['probe', 'port', 'label']);
 /**
  * A label's tag, in its own frame: a stalk from the pin, then a box the name
  * is written in. Turned upright the box goes across the stalk instead of
- * along it, so the name, which is always written across the page, fits.
+ * along it, so the name, which is written across the page, fits. Upright and
+ * beside another it stays along the stalk, and the name reads upwards
+ * (`narrowLabels`).
  */
 export const LABEL_TAG = {
 	along: { stalk: 6, box: { x: 6, y: -7, w: 40, h: 14 } },
@@ -3165,9 +3186,62 @@ export const LABEL_TAG = {
 	chars: 7
 };
 
-/** Whether a label is turned upright, with its tag across its stalk. */
-export const labelAcross = (instance: Instance) =>
-	instance.kind === 'label' && (instance.rotation === 90 || instance.rotation === 270);
+const upright = (instance: Instance) => instance.kind === 'label' && (instance.rotation === 90 || instance.rotation === 270);
+
+const NONE_NARROW: ReadonlySet<string> = new Set();
+
+/** Whether a label is turned upright, with its tag across its stalk. Not one of the `narrow`, which are along it. */
+export const labelAcross = (instance: Instance, narrow: ReadonlySet<string> = NONE_NARROW) => upright(instance) && !narrow.has(instance.id);
+
+interface Extent {
+	left: number;
+	right: number;
+	top: number;
+	bottom: number;
+}
+
+/** What an upright label draws, on the page: its stalk, and its tag. */
+function tagExtents(label: Instance, { stalk, box }: { stalk: number; box: { x: number; y: number; w: number; h: number } }): Extent[] {
+	const between = (x1: number, y1: number, x2: number, y2: number): Extent => {
+		const a = transformPoint(x1, y1, label.rotation, label.mirrored);
+		const b = transformPoint(x2, y2, label.rotation, label.mirrored);
+		return { left: label.x + Math.min(a.x, b.x), right: label.x + Math.max(a.x, b.x), top: label.y + Math.min(a.y, b.y), bottom: label.y + Math.max(a.y, b.y) };
+	};
+	return [between(0, 0, stalk, 0), between(box.x, box.y, box.x + box.w, box.y + box.h)];
+}
+
+const overlap = (some: readonly Extent[], others: readonly Extent[]) =>
+	some.some((a) => others.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+
+/**
+ * The upright labels too close to another for a tag across the stalk, as on two
+ * pins of a header side by side: their tags are along it, by id.
+ *
+ * Both of a pair are, and so is one that a tag along its stalk now reaches;
+ * but not two that face each other on one line, which it would not part. So the
+ * answer is of where the labels are, and not of their order or the zoom.
+ */
+export function narrowLabels(instances: readonly Instance[]): ReadonlySet<string> {
+	const labels = instances.filter(upright).sort((a, b) => a.x - b.x);
+	if (labels.length < 2) return NONE_NARROW;
+	const across = labels.map((label) => tagExtents(label, LABEL_TAG.across));
+	const along = labels.map((label) => tagExtents(label, LABEL_TAG.along));
+	const reach = LABEL_TAG.across.box.h;
+	const narrow = new Set<number>();
+	/** The labels near enough to one to touch it, by their place in `labels`. */
+	const near = (i: number): number[] => {
+		const found: number[] = [];
+		for (let j = i - 1; j >= 0 && labels[i].x - labels[j].x < reach; j--) found.push(j);
+		for (let j = i + 1; j < labels.length && labels[j].x - labels[i].x < reach; j++) found.push(j);
+		return found;
+	};
+	labels.forEach((_, i) => {
+		if (near(i).some((j) => overlap(across[i], across[j]) && !overlap(along[i], along[j]))) narrow.add(i);
+	});
+	// A set is gone through in the order things are added to it, those added on the way too.
+	for (const i of narrow) for (const j of near(i)) if (!narrow.has(j) && overlap(along[i], across[j]) && !overlap(along[i], along[j])) narrow.add(j);
+	return new Set([...narrow].map((i) => labels[i].id));
+}
 
 /**
  * The name a part joins nets by, or null for one that joins nothing by name.
@@ -3358,7 +3432,10 @@ export function chipDefinition(chip: ChipDef): ComponentDef {
 		// the way a model card is; so is a microcontroller's program.
 		params: chip.contents
 			? [{ key: 'contents', label: 'Contents', unit: '', default: '', hidden: true }]
-			: mcu
+			: mcu?.model === 'rp2040'
+				? // A Pico's program sets its own clock, and there is no compiler for it here.
+					[{ key: 'firmware', label: 'Program', unit: '', default: '', hidden: true }]
+				: mcu
 				? [
 						{ key: 'firmware', label: 'Program', unit: '', default: '', hidden: true },
 						{ key: 'sketch', label: 'Sketch', unit: '', default: '', hidden: true },
@@ -3473,17 +3550,18 @@ const LABEL_ACROSS: ComponentDef = {
  * for, so everything that reads geometry — routing, hit testing, connectivity,
  * the labels — has to ask about the instance rather than about the kind. The
  * catalog entry stays the two-input one: that is what the palette offers and
- * what a freshly placed part is.
+ * what a freshly placed part is. A label's box is also of the labels beside it:
+ * `narrow` is `narrowLabels` of the drawing, for who asks about more than its pin.
  */
 let twoChannels: ComponentDef | undefined;
 
 let fourSwitches: ComponentDef | undefined;
 
-export function definitionFor(instance: Instance): ComponentDef {
+export function definitionFor(instance: Instance, narrow?: ReadonlySet<string>): ComponentDef {
 	const base = definitionOf(instance.kind);
 	// A port's flag hangs off whichever side of its pin the signal comes from.
 	if (instance.kind === 'port') return portFlow(instance) === 'out' ? PORT_OUT : base;
-	if (instance.kind === 'label') return labelAcross(instance) ? LABEL_ACROSS : base;
+	if (instance.kind === 'label') return labelAcross(instance, narrow) ? LABEL_ACROSS : base;
 	if (instance.kind === SUPPLY_KIND) return supplyChannels(instance.params) === 2 ? (twoChannels ??= { ...base, pins: supplyPins(2) }) : base;
 	if (instance.kind === DIP_KIND && dipCount(instance) === 4) return (fourSwitches ??= { ...base, pins: dipPins(4), box: { x: -30, y: -40, w: 60, h: 80 } });
 	if (!WIDE_GATES.has(instance.kind)) return base;
