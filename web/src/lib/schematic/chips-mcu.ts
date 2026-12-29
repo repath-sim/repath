@@ -128,6 +128,7 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 		}),
 	'usi-clock': () => t('USI clock from Timer0 not simulated: nothing is shifted.'),
 	'timer2-crystal': () => t('Timer2 crystal mode (AS2) not simulated: Timer2 counts the CPU clock.'),
+	'i2c-stuck': () => t('SCL stays low. The I²C master waits for it, and the program can stop there.'),
 	'i2c-pico': () => t('The I²C master of a Pico does not reach this board: no address from it is answered.'),
 	'usart-clocked': () => t('USART synchronous and SPI modes not simulated: no clock on XCK.'),
 	'sleep-edge': () =>
@@ -139,12 +140,12 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 
 /**
  * Whether a notice is about the simulator leaving something out, rather than
- * about the circuit. An I²C address nobody answers is the second kind: the
- * bus is simulated, and what the notice reports is what a real board would
- * do — silently.
+ * about the circuit. An I²C address nobody answers is the second kind, and so
+ * is a clock held low: the bus is simulated, and what the notice reports is what
+ * a real board would do — silently.
  */
 export function isUnsimulated(peripheral: string): boolean {
-	return peripheral !== 'i2c';
+	return peripheral !== 'i2c' && peripheral !== 'i2c-stuck';
 }
 
 /** The message for a notice, from the engine's name for the peripheral and the chip it is of. */

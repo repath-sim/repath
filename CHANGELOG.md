@@ -17,6 +17,13 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Two boards on I²C work with pull-up resistors
+
+A board as an I²C slave stopped answering when SDA and SCL had resistors to 5 V,
+the ones on an OLED module included: the master read 255 and the slave got
+nothing. It now moves its data bit before it lets the clock go, as the chip does.
+A master that waits for a clock that stays low now says so.
+
 ### 29 December 2026 — An LED dimmed by PWM looks dimmed
 
 An LED on an `analogWrite` pin showed fully lit or dark, by the instant at which
