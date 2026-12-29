@@ -372,7 +372,8 @@ const GLASS = '#08140f';
 const GREEN = '#63e6a5';
 const line = { size: 6, color: GREEN, family: MONO, weight: '600', align: 'left' as const };
 
-registerScreen(COUNTER_KIND, (painter: Painter, instance: Instance, reading: ShownReadout | null) => {
+registerScreen(COUNTER_KIND, (painter: Painter, instance: Instance, shown) => {
+	const reading = shown?.mode === 'readout' ? shown : null;
 	const { x, y, w, h } = COUNTER_SCREEN;
 	painter.rect(COUNTER_SCREEN, { color: GLASS });
 	const period = instance.params.function === 'period';
@@ -382,7 +383,8 @@ registerScreen(COUNTER_KIND, (painter: Painter, instance: Instance, reading: Sho
 	painter.print(unit, { x: x + w - 2, y: y + h - 6 }, { ...line, size: 5, align: 'right' });
 });
 
-registerScreen(WATTMETER_KIND, (painter: Painter, _: Instance, reading: ShownReadout | null) => {
+registerScreen(WATTMETER_KIND, (painter: Painter, _: Instance, shown) => {
+	const reading = shown?.mode === 'readout' ? shown : null;
 	const { x, y, w } = WATTMETER_SCREEN;
 	painter.rect(WATTMETER_SCREEN, { color: GLASS });
 	const units = ['W', 'V', 'A', ''];
