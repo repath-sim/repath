@@ -26,6 +26,7 @@ server refuse to run it, and name the part, the field and what it takes. A file
 with a part that has no place or no parameters is refused as damaged, a
 temperature outside -273 to 1000 °C is refused, and `repath draw` no longer
 writes a picture over a circuit.
+([#285](https://github.com/repath-sim/repath/pull/285))
 
 ### 28 December 2026 — Two agents on one folder lose nothing
 
