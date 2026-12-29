@@ -1120,6 +1120,8 @@
 		"Registers": "Registros",
 		"Regulator": "Regulador",
 		"Relay": "Relé",
+		"Relay module (KY-019)": "Módulo de relé (KY-019)",
+		"One relay with its driver: a high on IN pulls it in": "Un relé con su driver: un nivel alto en IN lo activa",
 		"Replace the board with this schematic. Ctrl+Z restores the board.": "Reemplazar la protoboard por este esquemático. Ctrl+Z restaura la protoboard.",
 		"Replaces the circuit. Ctrl+Z to undo.": "Reemplaza el circuito. Ctrl+Z para deshacer.",
 		"Reset": "Reiniciar",

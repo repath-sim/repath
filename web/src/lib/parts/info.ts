@@ -73,6 +73,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Coil with changeover contacts',
 		keywords: ['coil', 'electromechanical', 'contactor', 'spdt', 'no', 'nc', 'flyback', 'k']
 	},
+	relaymodule: {
+		description: 'One relay with its driver: a high on IN pulls it in',
+		keywords: ['relay', 'module', 'ky-019', 'srd-05vdc', 'arduino', 'kit', 'switch', 'driver']
+	},
 	lamp: {
 		description: 'Filament bulb rated in volts and watts',
 		keywords: ['bulb', 'light', 'incandescent', 'filament', 'indicator', 'torch']

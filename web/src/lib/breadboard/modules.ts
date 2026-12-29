@@ -55,8 +55,10 @@ import { OLED_GLASS, OLED_KIND, OLED_LEGS } from '../schematic/oled';
 import { SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_SHAFT } from '../schematic/servo';
 import { ULTRASONIC_KIND, ULTRASONIC_LEGS } from '../schematic/ultrasonic';
 import { PIXELS_KIND, pixelCount, pixelShape, ringSpots, type PixelShape } from '../schematic/ws2812';
+import { RELAY_MODULE_KIND } from '../schematic/relay-module';
 import { PITCH } from './board';
 import { gateLook } from './carriers';
+import { relayModule } from './kits';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -742,6 +744,7 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[SUPPLY_KIND]: supplyModule(1),
 	[MOTOR_KIND]: MOTOR,
 	relay: RELAY,
+	[RELAY_MODULE_KIND]: relayModule(['VCC', 'GND', 'IN'], ['NO', 'COM', 'NC']),
 	[ULTRASONIC_KIND]: ULTRASONIC,
 	[DHT_KIND]: DHT,
 	[KEYPAD_KIND]: KEYPAD,

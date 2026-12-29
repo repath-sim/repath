@@ -92,6 +92,7 @@ import {
 	ultrasonicLegX
 } from './ultrasonic';
 import { OLED_BOARD, OLED_DOTS, OLED_GLASS, OLED_KIND, OLED_LEG_Y, OLED_LEGS, oledLegX } from './oled';
+import { RELAY_MODULE_KIND } from './relay-module';
 import { DHT_BOARD, DHT_CASE, DHT_KIND, DHT_LEG_Y, DHT_LEGS, dhtLegX, dhtSlots } from './dht22';
 import {
 	PIXEL_BOARD,
@@ -1254,6 +1255,7 @@ export function symbolGeometry(
 	else if (kind === 'tilt') geometry = tiltSymbol(String(params.start ?? 'closed'));
 	else if (kind === 'pushbutton') geometry = switchSymbol('momentary', String(params.start ?? 'open'));
 	else if (kind === 'relay') geometry = relaySymbol(String(params.start ?? 'open'));
+	else if (kind === RELAY_MODULE_KIND) geometry = relayModuleSymbol();
 	else if (kind === 'spdt') geometry = changeoverSymbol(String(params.start ?? 'open'));
 	else if (kind === 'toggle') geometry = toggleSymbol(String(params.state ?? 'low'));
 	else if (kind === 'port') geometry = portSymbol(String(params.flow ?? 'in'));
@@ -1555,6 +1557,25 @@ function servoSymbol(horn: boolean): SymbolGeometry {
  * The contacts are named, since nothing else on the symbol says which of the
  * three is which.
  */
+/** The relay module: its board, the coil its driver works, and the changeover at its terminal. */
+function relayModuleSymbol(): SymbolGeometry {
+	return {
+		shapes: [
+			{ kind: 'rect', x: -30, y: -30, w: 60, h: 60 },
+			path('M-40 -20 H-30 M-40 0 H-30 M-40 20 H-30 M30 -20 H40 M30 0 H40 M30 20 H40'),
+			{ kind: 'rect', x: -10, y: -10, w: 8, h: 20 },
+			path('M2 0 H4 M8 0 H10'),
+			path('M30 -20 H18 V-10 M30 20 H18 V10 M30 0 H24 L17 8'),
+			{ kind: 'circle', cx: 18, cy: -9, r: 1.5 },
+			{ kind: 'circle', cx: 18, cy: 9, r: 1.5 }
+		],
+		labels: [
+			...(['VCC', 'IN', 'GND'] as const).map((text, i) => ({ x: -27, y: -20 + 20 * i + 2.5, text, anchor: 'start' as const, size: 7, fine: true })),
+			...(['NO', 'COM', 'NC'] as const).map((text, i) => ({ x: 27, y: -20 + 20 * i + (i === 1 ? -3 : 2.5), text, anchor: 'end' as const, size: 7, fine: true }))
+		]
+	};
+}
+
 function relaySymbol(start: string): SymbolGeometry {
 	const pulled = start === 'closed';
 	return {

@@ -59,6 +59,7 @@ import { DS18B20_KIND, DS_COLDEST, DS_HOTTEST } from './ds18b20';
 import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, ROOM_LUX } from './photo';
 import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
+import { RELAY_MODULE_KIND } from './relay-module';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -1898,6 +1899,23 @@ export const CATALOG: ComponentDef[] = [
 				nonZero: true
 			}
 		]
+	},
+	{
+		/** A relay on its board with what drives it: see `relay-module.ts`. It has nothing to set. */
+		kind: RELAY_MODULE_KIND,
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Relay module (KY-019)',
+		group: 'modules',
+		prefix: 'K',
+		pins: [
+			analog('VCC', -40, -20),
+			analog('IN', -40, 0),
+			analog('GND', -40, 20),
+			analog('NO', 40, -20),
+			analog('COM', 40, 0),
+			analog('NC', 40, 20)
+		],
+		params: []
 	},
 	{
 		/**

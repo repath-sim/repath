@@ -80,6 +80,7 @@ import {
 	dsSerial
 } from './ds18b20';
 import { netlistOf } from './part-code';
+import { RELAY_MODULE_KIND } from './relay-module';
 import {
 	OLED_ASLEEP,
 	OLED_KIND,
@@ -723,6 +724,20 @@ export const onlyPoint = (name: string, net: string) =>
 const NONE_HEARD: ReadonlySet<string> = new Set();
 
 /**
+ * The two contacts of a relay, moved by the voltage across `coil`, which is the
+ * coil's current. The one that rests closed reads it negated.
+ */
+export function changeover(
+	name: string,
+	{ com, no, nc, coil: [plus, minus], pullIn, dropOut, r_on, r_off }: { com: string; no: string; nc: string; coil: readonly [string, string]; pullIn: number; dropOut: number; r_on: number; r_off: number }
+): unknown[] {
+	return [
+		{ type: 'switch', name: `${name}:no`, a: com, b: no, control_plus: plus, control_minus: minus, model: { v_on: pullIn, v_off: dropOut, r_on, r_off, latch: true } },
+		{ type: 'switch', name: `${name}:nc`, a: com, b: nc, control_plus: minus, control_minus: plus, model: { v_on: -dropOut, v_off: -pullIn, r_on, r_off, latch: true, closed: true } }
+	];
+}
+
+/**
  * `ties` are conductors the drawing does not show, joined to the ones the
  * blocks' unfolding adds: a lowered breadboard's strips, jumpers and legs.
  * The cache needs nothing for them, since it is keyed on the nets they shape.
@@ -861,7 +876,7 @@ function compileFresh(
 			// module on, and the last one in a chain, or the only one, has it open.
 			if (instance.kind === MATRIX_KIND && pin.name === 'DOUT') continue;
 			// Nor is the contact of a relay that a circuit has no use for.
-			if (instance.kind === 'relay' && (pin.name === 'no' || pin.name === 'nc')) continue;
+			if ((instance.kind === 'relay' && (pin.name === 'no' || pin.name === 'nc')) || (instance.kind === RELAY_MODULE_KIND && (pin.name === 'NO' || pin.name === 'NC'))) continue;
 			// Nor is a logic output nothing reads: a flip-flop's Q̅, the spare half
 			// of a dual part, the last stage of a divider whose carry goes nowhere.
 			// A real board leaves those open as a matter of course; what is worth a
@@ -2188,24 +2203,9 @@ function compileFresh(
 					b: analogOf(instance, 'b'),
 					inductance: num(instance, 'coil_l', 0.2)
 				});
-				components.push({
-					type: 'switch',
-					name: `${name}:no`,
-					a: com,
-					b: analogOf(instance, 'no'),
-					control_plus: a,
-					control_minus: mid,
-					model: { v_on: pullIn, v_off: dropOut, r_on, r_off, latch: true }
-				});
-				components.push({
-					type: 'switch',
-					name: `${name}:nc`,
-					a: com,
-					b: analogOf(instance, 'nc'),
-					control_plus: mid,
-					control_minus: a,
-					model: { v_on: -dropOut, v_off: -pullIn, r_on, r_off, latch: true, closed: true }
-				});
+				components.push(
+					...changeover(name, { com, no: analogOf(instance, 'no'), nc: analogOf(instance, 'nc'), coil: [a, mid], pullIn, dropOut, r_on, r_off })
+				);
 				break;
 			}
 			case 'vsource':

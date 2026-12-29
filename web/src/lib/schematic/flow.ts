@@ -37,6 +37,7 @@ import { DEFAULT_FAMILY, logicFamily, type LogicFamily } from './logic';
 import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS } from './led';
 import { CURRENT_FLOOR } from './animate';
 import { HAND_FLOW, HAND_KINDS } from './hands';
+import { RELAY_MODULE_KIND } from './relay-module';
 import { MOTOR_KIND, isSpeed } from './motor';
 import { LineIndex, type Connectivity } from './nets';
 import type { NetNames } from './netlist';
@@ -106,6 +107,21 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 		['no', 1, ':no'],
 		['com', -1, ':nc'],
 		['nc', 1, ':nc']
+	],
+	// The coil, its two LEDs and the flyback diode off VCC, and all of it back out at GND.
+	[RELAY_MODULE_KIND]: [
+		['VCC', -1],
+		['VCC', -1, ':PWR'],
+		['VCC', -1, ':IN'],
+		['VCC', 1, ':flyback'],
+		['GND', 1, ':PWR'],
+		['GND', 1, ':q'],
+		['GND', 1, ':be'],
+		['IN', -1, ':signal'],
+		['COM', -1, ':no'],
+		['NO', 1, ':no'],
+		['COM', -1, ':nc'],
+		['NC', 1, ':nc']
 	],
 	battery: [['plus', -1], ['minus', 1]],
 	bargraph: BARS.flatMap((bar, index) => {
@@ -446,6 +462,13 @@ export function prepareFlow(
 			for (const [i, segment] of SEGMENTS.entries()) {
 				const at = elementByName.get(i === 0 ? instance.name : `${instance.name}:${segment}`);
 				if (at !== undefined) segmentElement.set(`${instance.id}:${segment}`, at);
+			}
+		}
+		// A relay module's two LEDs, named as they are printed.
+		if (instance.kind === RELAY_MODULE_KIND) {
+			for (const light of ['PWR', 'IN']) {
+				const at = elementByName.get(`${instance.name}:${light}`);
+				if (at !== undefined) segmentElement.set(`${instance.id}:${light}`, at);
 			}
 		}
 		// A motor's speed, as the current of the resistor that senses it.
