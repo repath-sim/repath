@@ -68,6 +68,7 @@ const ACSR: u8 = 0x50;
 const CLKPR: u8 = 0x61;
 const ASSR: u8 = 0xB6;
 const TWAR: u8 = 0xBA;
+const TWAMR: u8 = 0xBD;
 const MCUSR: u8 = 0x54;
 /// MCUSR's reset flags: power-on, external, watchdog.
 const PORF: u8 = 1 << 0;
@@ -256,9 +257,9 @@ pub enum Peripheral {
     /// Timer2 set to count a watch crystal (ASSR's AS2): it goes on counting
     /// the CPU's clock.
     Timer2Crystal,
-    /// The TWI given an address of its own, as `Wire.begin(address)` does: it
-    /// is a master only, and answers none.
-    I2cSlave,
+    /// The TWI given an address of its own with a Pico's controller on its
+    /// lines, which does not hear it.
+    I2cPico,
     /// A USART set to clock XCK, synchronous or as an SPI master: it goes on
     /// sending as an asynchronous one.
     UsartClocked,
@@ -286,7 +287,7 @@ impl Peripheral {
             Self::UsiClock => "usi-clock",
             Self::SleepEdge => "sleep-edge",
             Self::Timer2Crystal => "timer2-crystal",
-            Self::I2cSlave => "i2c-slave",
+            Self::I2cPico => "i2c-pico",
             Self::UsartClocked => "usart-clocked",
         }
     }
@@ -577,6 +578,8 @@ pub struct Machine<C: Chip> {
     capture_due: [u64; 4],
     /// The capture pins whose edges the run under way could tell apart.
     captures_seen: C::Pins,
+    /// Whether it heard the lines of a shared bus.
+    twi_seen: bool,
     /// The earliest cycle at which a peripheral has something to do.
     next_event: u64,
     /// The next cycle a receiver samples its pin at.
@@ -703,6 +706,7 @@ impl<C: Chip> Machine<C> {
             pcmsk: [0; 3],
             capture_due: [u64::MAX; 4],
             captures_seen: C::Pins::default(),
+            twi_seen: false,
             next_event: u64::MAX,
             next_sample: u64::MAX,
             none_asking: false,
@@ -725,6 +729,10 @@ impl<C: Chip> Machine<C> {
         };
         let clkpr = if C::TINY { tiny::CLKPR } else { CLKPR };
         machine.data.as_mut()[usize::from(clkpr)] = select;
+        if !C::TINY {
+            // TWAR is all ones out of reset.
+            machine.data.as_mut()[usize::from(TWAR)] = 0xFE;
+        }
         machine
     }
 
@@ -769,6 +777,7 @@ impl<C: Chip> Machine<C> {
         fresh.ss_seen = self.ss_seen;
         fresh.irq_armed_seen = self.irq_armed_seen;
         fresh.captures_seen = self.captures_seen;
+        fresh.twi_seen = self.twi_seen;
         fresh.rx_seen = self.rx_seen;
         fresh.bootloader = self.bootloader;
         fresh.refresh_next_event();
@@ -923,6 +932,10 @@ impl<C: Chip> Machine<C> {
             // Drawn or not: a program reads its idle lines the same either way.
             let up = if self.twi.bus.has_pull_ups() { Self::twi_pins() } else { out.pullup };
             out.held_up = up & Self::twi_pins() & !out.driven;
+        } else if self.twi.bus.is_shared() {
+            // The modules on the lines answer from this chip, its TWI off or not.
+            let low = self.twi.low();
+            out.driven |= C::Pins::pin(C::SDA).when(low.sda) | C::Pins::pin(C::SCL).when(low.scl);
         }
         for (usart, &(rxd, txd)) in self.usarts.as_ref().iter().zip(C::USARTS) {
             // The receiver makes RXD an input whatever DDRx says, its pull-up
@@ -996,6 +1009,7 @@ impl<C: Chip> Machine<C> {
             self.usi_edges(changed, after);
         }
         self.capture_edges(changed, after, at);
+        self.twi_edges(changed, after, at);
         // A flag goes up whether or not its interrupt is enabled: enabling it
         // afterwards runs the vector at once, and a program may only poll.
         for (n, &pin) in C::EXTERNAL.iter().enumerate() {
@@ -1032,6 +1046,19 @@ impl<C: Chip> Machine<C> {
                 self.pcifr |= 1 << group;
             }
         }
+    }
+
+    /// SDA and SCL of a bus another chip is on moved: what listens here hears it.
+    fn twi_edges(&mut self, changed: C::Pins, after: C::Pins, at: u64) {
+        if !self.twi.hears() || !(changed & Self::twi_pins()).any() {
+            return;
+        }
+        let high = |pin| (after & C::Pins::pin(pin)).any();
+        let (sda, scl) = (high(C::SDA), high(C::SCL));
+        let registers = self.data.as_ref();
+        let (address, mask) = (registers[usize::from(TWAR)], registers[usize::from(TWAMR)]);
+        let time = self.clock.time_of(at);
+        self.twi.see(sda, scl, address, mask, at, time);
     }
 
     /// The input capture's side of an edge: the one ICESn asks for is taken
@@ -1129,6 +1156,7 @@ impl<C: Chip> Machine<C> {
         self.irq_armed_seen = self.pin_irqs_armed() || C::TINY && self.usi.active();
         self.rx_seen = self.receiving();
         self.captures_seen = self.capturing();
+        self.twi_seen = self.twi.hears();
         self.reclocked = false;
     }
 
@@ -1144,6 +1172,7 @@ impl<C: Chip> Machine<C> {
             || self.last_input_read.is_some_and(|at| at >= cycle)
             || (self.rx_seen & changed).any()
             || (self.captures_seen & changed).any()
+            || self.twi_seen && (changed & Self::twi_pins()).any()
             || self.last_miso_read.is_some_and(|at| at >= cycle)
                 && (changed & pin(C::SPI.miso)).any()
             || self.ss_seen && (changed & pin(C::SPI.ss)).any()
@@ -1545,8 +1574,8 @@ impl<C: Chip> Machine<C> {
             TWDR => self.twi.write_data(v),
             TWAR => {
                 // 0xFE is what it holds at reset.
-                if v != 0xFE {
-                    self.note(Peripheral::I2cSlave);
+                if v != 0xFE && self.twi.bus.has_pico() {
+                    self.note(Peripheral::I2cPico);
                 }
                 self.data[usize::from(a)] = v;
             }
@@ -1679,6 +1708,7 @@ impl<C: Chip> Machine<C> {
         }
         self.rx_seen |= self.receiving();
         self.captures_seen |= self.capturing();
+        self.twi_seen |= self.twi.hears();
         if self.ss_listening() {
             self.ss_seen = true;
             self.check_ss(self.cycle);
@@ -1759,7 +1789,7 @@ impl<C: Chip> Machine<C> {
             }
         }
         if self.twi.next_event() <= at {
-            if !self.twi.bus.is_empty() {
+            if !self.twi.bus.is_empty() && !self.twi.bus.is_shared() {
                 self.last_twi_read = Some(at);
                 let out = self.outputs();
                 let PinLevels { high, floating } = self.inputs;
@@ -2031,6 +2061,8 @@ impl<C: Chip> Machine<C> {
         self.eimsk != 0 && self.pending_external().is_some()
             || self.pcifr & self.pcicr != 0
             || self.watchdog.pending()
+            // A TWI's address is matched with no clock.
+            || self.twi.addressed_interrupt()
             || C::TINY && self.usi.start_interrupt()
             || self.sleep == Sleep::Quiet && (self.adc.interrupt() || self.eeprom.interrupt())
     }
@@ -2082,7 +2114,7 @@ impl<C: Chip> Machine<C> {
                     break;
                 }
                 // The same for what holds SDA and SCL.
-                if at >= limit && self.twi.next_event() == at && !self.twi.bus.is_empty() {
+                if at >= limit && self.twi.next_event() == at && self.twi.bus.is_attached() {
                     break;
                 }
                 // A conversion cannot finish without what it sampled, and only
@@ -2414,8 +2446,11 @@ pub(super) mod tests {
             m.notices.iter().map(|n| n.1).collect::<Vec<_>>()
         };
         // A master's Wire.begin() and Serial.begin() with each frame it has.
-        assert_eq!(said(&[(TWAR, 0xFE), (UCSR0C, 0x06), (UCSR0C, 0x3E)]), []);
-        assert_eq!(said(&[(TWAR, 8 << 1)]), [Peripheral::I2cSlave]);
+        assert_eq!(said(&[(TWAR, 8 << 1), (UCSR0C, 0x06), (UCSR0C, 0x3E)]), []);
+        let mut beside_a_pico = machine(&[0xCFFF]);
+        beside_a_pico.twi.bus.set_pico(true);
+        beside_a_pico.write(u16::from(TWAR), 8 << 1);
+        assert_eq!(beside_a_pico.notices[0].1, Peripheral::I2cPico);
         assert_eq!(said(&[(UCSR0C, 0x46)]), [Peripheral::UsartClocked], "synchronous");
         assert_eq!(said(&[(UCSR0C, 0xC0)]), [Peripheral::UsartClocked], "SPI master");
     }

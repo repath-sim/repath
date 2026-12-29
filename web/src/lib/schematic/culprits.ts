@@ -121,6 +121,18 @@ export function locateFailure(
 	};
 }
 
+/** Why a run of the drawing failed, naming its parts and nets where the engine says which. */
+export function failureReason(
+	cause: unknown,
+	compiled: Pick<CompileResult, 'names' | 'connectivity'>,
+	schematic: Schematic
+): string {
+	const failure = (cause as { failure?: SolveFailure | null } | null)?.failure;
+	const located = failure ? locateFailure(failure, compiled, schematic) : null;
+	if (located && located.nets.length + located.parts.length > 0) return located.message;
+	return cause instanceof Error ? cause.message : String(cause);
+}
+
 function describe(failure: SolveFailure, parts: readonly string[], nets: readonly string[]): string {
 	const names = listed(nets);
 	const net = nets.length === 1 ? later('the net {name}', { name: names }) : later('the nets {names}', { names });

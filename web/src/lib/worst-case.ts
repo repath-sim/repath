@@ -88,6 +88,8 @@ export interface Search {
 	runs: number;
 	/** Runs that gave no figure. The worst case may be among them. */
 	failed: number;
+	/** What the first run that threw said. */
+	reason: string;
 	stopped: boolean;
 }
 
@@ -105,11 +107,19 @@ export async function searchWorstCase(
 	const done = new Map<string, Values | null>();
 	let runs = 0;
 	let failed = 0;
+	let reason = '';
 	const evaluate = async (at: number[]): Promise<Values | null> => {
 		const key = at.join(' ');
 		if (done.has(key)) return done.get(key)!;
 		if (stopped()) throw new Stopped();
-		const values = await run(at);
+		let values: Values | null = null;
+		try {
+			values = await run(at);
+		} catch (cause) {
+			reason ||= cause instanceof Error ? cause.message : String(cause);
+		}
+		// One cut short by the stop is not one that gave nothing.
+		if (!values && stopped()) throw new Stopped();
 		runs++;
 		if (!values || values.some((value) => value === null)) failed++;
 		done.set(key, values);
@@ -255,7 +265,9 @@ export async function searchWorstCase(
 		}
 	} catch (cause) {
 		if (!(cause instanceof Stopped)) throw cause;
-		return { ranges, runs, failed, stopped: true };
+		return { ranges, runs, failed, reason, stopped: true };
 	}
-	return { ranges, runs, failed, stopped: false };
+	// One figure has no range: the lowest and the highest would be that one.
+	if (runs - failed < 2) ranges.fill(null);
+	return { ranges, runs, failed, reason, stopped: false };
 }
