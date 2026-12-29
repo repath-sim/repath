@@ -24,8 +24,10 @@
  * backwards and die of that too; here they simply block.
  */
 
+import { LEDMATRIX_KIND } from './led-matrix';
 import type { TransientRun } from '$lib/engine';
-import type { Instance, Schematic } from './model';
+import { ELECTROLYTIC_KIND } from './electrolytic';
+import { chipOf, type Instance, type Schematic } from './model';
 
 export interface LedColour {
 	value: string;
@@ -157,7 +159,16 @@ export function rgbLight(id: string, currents: ReadonlyMap<string, number>, burn
 	return mixedLight(RGB_CHANNELS.map(({ key }) => (burnt(`${id}:${key}`) ? 0 : lightLevel(currents.get(`${id}:${key}`) ?? 0))));
 }
 
-const BY_VALUE = new Map(LED_COLOURS.map((c) => [c.value, c] as const));
+/**
+ * An infrared LED, Vishay's TSAL6200: 1.35 V at 100 mA, its continuous limit,
+ * and about 1.2 V at 20 mA (vishay.com/docs/81010/tsal6200.pdf). Its light is
+ * not seen: the colour is what a camera shows of it. Only the plain LED has
+ * it, so it is not among `LED_COLOURS`.
+ */
+export const INFRARED_LED: LedColour = { value: 'infrared', label: 'Infrared', vf: 1.2, rgb: [122, 92, 200] };
+export const INFRARED_RATED = 0.1;
+
+const BY_VALUE = new Map([...LED_COLOURS, INFRARED_LED].map((c) => [c.value, c] as const));
 
 /** The named colour, falling back to red rather than throwing on an old file. */
 /**
@@ -334,8 +345,12 @@ export interface Burnout {
 	 * `b`, `3g`, `7`. Absent for a part that is one LED, or a fuse.
 	 */
 	segment?: string;
-	/** An LED burns out; a fuse blows, and was meant to. */
-	kind: 'led' | 'fuse';
+	/** The die that went, of a part with two of different colours. */
+	colour?: string;
+	/** An LED burns out; a fuse blows, and was meant to; an electrolytic opens at its top. */
+	kind: 'led' | 'fuse' | 'capacitor';
+	/** What ruined a capacitor: it was the wrong way round, or over its rating. */
+	cause?: 'reverse' | 'surge';
 	/** Simulated time at which the overcurrent finished it off. */
 	time: number;
 	/** Largest forward current reached up to that moment. */
@@ -356,7 +371,8 @@ const PACKAGES: Readonly<Record<string, { first: string; describe: (key: string)
 		first: `${DIGITS[0]}${SEGMENTS[0]}`,
 		describe: (key) => `digit ${key[0]}, segment ${key.slice(1)}`
 	},
-	bargraph: { first: String(BARS[0]), describe: (key) => `bar ${key}` }
+	bargraph: { first: String(BARS[0]), describe: (key) => `bar ${key}` },
+	[LEDMATRIX_KIND]: { first: '11', describe: (key) => `row ${key[0]}, column ${key[1]}` }
 };
 
 /**
@@ -375,10 +391,13 @@ const PACKAGES: Readonly<Record<string, { first: string; describe: (key: string)
  * reported against nothing: results outlive edits, so a run can be describing a
  * component that has since been deleted or renamed.
  */
+/** A chip with an LED inside that lights a transistor: it burns as an LED does. */
+const coupled = (kind: string): boolean => !!chipOf(kind)?.analog?.some((block) => block.kind === 'coupler');
+
 export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[] {
 	const byName = new Map(
 		schematic.instances
-			.filter((i) => i.kind === 'led' || i.kind === 'fuse' || i.kind in PACKAGES)
+			.filter((i) => i.kind === 'led' || i.kind === 'bicolour' || i.kind === 'fuse' || i.kind === ELECTROLYTIC_KIND || i.kind in PACKAGES || coupled(i.kind))
 			.map((i) => [i.name, i] as const)
 	);
 
@@ -401,6 +420,21 @@ export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[]
 			const segment = whole ? pack.first : failure.name.slice(colon + 1);
 			burnout.segment = segment;
 			burnout.name = `${instance.name} ${pack.describe(segment)}`;
+		}
+		// One lens: whichever of its two goes first is the part gone.
+		if (instance.kind === 'bicolour') {
+			if (out.some((other) => other.instanceId === instance.id)) continue;
+			burnout.name = instance.name;
+			burnout.colour = failure.name.endsWith(':green') ? 'green' : 'red';
+		}
+		// The LED inside a chip goes by the chip's name, not by the name of its device.
+		if (coupled(instance.kind)) burnout.name = instance.name;
+		if (instance.kind === ELECTROLYTIC_KIND) {
+			// Once: a supply that swings can do it both ways.
+			if (out.some((other) => other.instanceId === instance.id)) continue;
+			burnout.kind = 'capacitor';
+			burnout.name = instance.name;
+			burnout.cause = failure.name.endsWith(':reverse') ? 'reverse' : 'surge';
 		}
 		out.push(burnout);
 	}

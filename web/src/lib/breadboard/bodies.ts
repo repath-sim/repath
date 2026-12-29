@@ -144,6 +144,7 @@ export function bodyOn(part: Instance, legs: readonly Point[]): Body | null {
 			return axial(first, last, length * MM, radius * MM);
 		}
 		case 'led':
+		case 'bicolour':
 		case 'phototransistor':
 		case 'rgbled': {
 			// The flange, the widest of it, flat on the side of the last leg, or of an RGB one's first.

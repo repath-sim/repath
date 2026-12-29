@@ -45,6 +45,12 @@ export function isScheduled(instance: Instance): boolean {
 }
 
 /**
+ * When an operation by hand lands. A run that has not moved yet is at zero, and
+ * an operation there is none at all: the run starts as the part is drawn.
+ */
+export const inRun = (at: number): number => Math.max(at, 1e-9);
+
+/**
  * Every instant the contacts change position, soonest first.
  *
  * Two kinds of thing end up in one list, deliberately. There is the operation

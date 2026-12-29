@@ -327,6 +327,12 @@ export type AnalogBlock =
 	 */
 	| { kind: 'led'; anode: string; cathode: string; colour: string; light: string }
 	| { kind: 'npn' | 'pnp'; collector: string; base: string; emitter: string; beta?: number }
+	/**
+	 * An LED that lights a phototransistor, with nothing electrical between them.
+	 * The collector takes `ratio` times the LED's current. The LED drops `vf` at
+	 * 20 mA and fails above `rated`.
+	 */
+	| { kind: 'coupler'; anode: string; cathode: string; collector: string; base: string; emitter: string; ratio: number; vf: number; rated: number }
 	| { kind: 'opamp'; plus: string; minus: string; out: string; spec: OpAmpSpec }
 	| {
 			kind: 'switch';
@@ -360,6 +366,8 @@ export function analogTerminals(block: AnalogBlock): string[] {
 		case 'npn':
 		case 'pnp':
 			return [block.collector, block.base, block.emitter];
+		case 'coupler':
+			return [block.anode, block.cathode, block.collector, block.base, block.emitter];
 		case 'opamp':
 			return [block.plus, block.minus, block.out];
 		case 'switch':

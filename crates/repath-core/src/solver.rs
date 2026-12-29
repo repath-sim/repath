@@ -2091,7 +2091,14 @@ impl Simulator {
         self.hand_over_crossings(circuit, 0.0, &mut stats);
         // A chip stopped before its first instruction is found stopped by the
         // first piece of the run.
-        let _ = self.settle_to(circuit, 0.0, &mut result, &mut stats, &mut ledger, cfg.max_step);
+        let settled =
+            self.settle_to(circuit, 0.0, &mut result, &mut stats, &mut ledger, cfg.max_step);
+        // Logic that reads an analog voltage has its inputs only now, and takes
+        // its starting levels from them as the rest did.
+        if settled.is_ok() && !circuit.adcs().is_empty() && circuit.digital.drive_start_levels() {
+            let _ =
+                self.settle_to(circuit, 0.0, &mut result, &mut stats, &mut ledger, cfg.max_step);
+        }
         unsettled(circuit)?;
 
         // Measured against the step ceiling rather than the run length, because a
@@ -2394,6 +2401,12 @@ impl Simulator {
             // Attempt the step, backing off if Newton refuses to converge.
             let mut attempt = step;
             let mut integration = integration;
+            // Set once no step was short enough, with what that failure is to be
+            // reported as. The steps are then tried again with short moves and many
+            // of them. Nodes that only junctions hold store nothing, so a jump in
+            // what is around them is as far at any step, and Newton walks a
+            // junction down by its thermal voltage an iteration.
+            let mut collapsed: Option<(f64, Culprits)> = None;
             loop {
                 // Every attempt starts from the last accepted timepoint and from
                 // nothing else. The unknowns were always put back; the devices were
@@ -2405,7 +2418,14 @@ impl Simulator {
                     element.rewind();
                 }
                 self.hold_averages(circuit, &run.ledger.pacing, t, attempt);
-                match self.newton(
+                let mut iterations = self.config.transient_max_iterations;
+                if collapsed.is_some() {
+                    self.damping = Some(DAMPED_STEP);
+                    self.last_step.clear();
+                    // Ten times those that can be accepted: the first never is.
+                    iterations = iterations.saturating_sub(1) * 10;
+                }
+                let solved = self.newton(
                     circuit,
                     Mode::Transient,
                     integration,
@@ -2413,9 +2433,11 @@ impl Simulator {
                     attempt,
                     self.config.gmin,
                     1.0,
-                    self.config.transient_max_iterations,
+                    iterations,
                     &mut stats,
-                ) {
+                );
+                self.damping = None;
+                match solved {
                     Ok(_) => {
                         // Solved is not yet accepted. The step was sized from the
                         // history before it, which cannot see an onset that starts
@@ -2459,21 +2481,25 @@ impl Simulator {
                         integration = Integration::BackwardEuler;
                         euler_steps = euler_steps.max(2);
                         if attempt < step_floor(min_step, t) {
-                            restore(run, t, dt, euler_steps, stats);
+                            if let Some((shortest, culprits)) = collapsed.take() {
+                                restore(run, t, dt, euler_steps, stats);
+                                // What the run holds is the last timepoint it
+                                // actually solved.
+                                self.x.copy_from_slice(&self.x_accepted);
+                                return Err(SimError::TimestepTooSmall {
+                                    time: t,
+                                    step: shortest,
+                                    culprits,
+                                });
+                            }
+                            // Read now, from the iterate that failed without help.
                             let culprits = match self.explain(circuit, failed) {
                                 SimError::NoConvergence { culprits, .. }
                                 | SimError::NonFinite { culprits, .. } => culprits,
                                 _ => Culprits::default(),
                             };
-                            // The failed iterate has been read for the
-                            // explanation; what the run holds is the last
-                            // timepoint it actually solved.
-                            self.x.copy_from_slice(&self.x_accepted);
-                            return Err(SimError::TimestepTooSmall {
-                                time: t,
-                                step: attempt,
-                                culprits,
-                            });
+                            collapsed = Some((attempt, culprits));
+                            attempt = step;
                         }
                     }
                     Err(other) => {
