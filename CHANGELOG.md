@@ -21,7 +21,7 @@ then. Each group's date is the day its last entry reached `main`.
 
 In a CSV file, a math trace or a current that comes from an I²C line is empty
 over the transfers that a long window does not draw, as the voltages are.
-(PRNUMBER)
+([#371](https://github.com/repath-sim/repath/pull/371))
 
 ### 29 December 2026 — The decoder on a phone, and files that say what they do not know
 
