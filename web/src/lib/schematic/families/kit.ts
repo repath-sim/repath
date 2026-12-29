@@ -5,6 +5,7 @@
 
 import { later } from '$lib/i18n';
 import type { Painter } from '$lib/canvas';
+import '$lib/breadboard/shapes/kit';
 import { remoteModule, stepperModule, tm1637Module } from '$lib/breadboard/kits';
 import { registerModule } from '$lib/breadboard/modules';
 import { DIGITS, digitSegment, ledModelAt, ledRating, SEGMENTS } from '../led';

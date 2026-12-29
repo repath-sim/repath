@@ -4,6 +4,7 @@
  */
 
 import { registerModule } from '$lib/breadboard/modules';
+import { sensedOn } from '$lib/breadboard/sensor-faces';
 import { gasModule, sensorModule, touchModule, waterModule } from '$lib/breadboard/sensors';
 import { later } from '$lib/i18n';
 import { COMPARATOR, COMPARATOR_SENSORS, CONTACT_AT, sensedShare, thresholdOf, type ComparatorSensor } from '../comparator-sensors';
@@ -143,7 +144,7 @@ function comparatorModule(part: Netlisting): void {
 }
 for (const [kind, { head, legs }] of Object.entries(COMPARATOR_SENSORS)) {
 	registerNetlist(kind, comparatorModule);
-	registerModule(kind, head === 'gas' ? gasModule(legs) : sensorModule(head, legs));
+	registerModule(kind, { ...(head === 'gas' ? gasModule(legs) : sensorModule(head, legs)), sensed: sensedOn(kind) });
 }
 
 /** The nodes of VCC and GND, or null and a warning where the module has no supply. */
@@ -193,8 +194,8 @@ function touchSensor(part: Netlisting): void {
 }
 registerNetlist(WATER_KIND, waterSensor);
 registerNetlist(TOUCH_KIND, touchSensor);
-registerModule(WATER_KIND, waterModule(['S', 'VCC', 'GND']));
-registerModule(TOUCH_KIND, touchModule(['GND', 'VCC', 'IO']));
+registerModule(WATER_KIND, { ...waterModule(['S', 'VCC', 'GND']), sensed: sensedOn(WATER_KIND) });
+registerModule(TOUCH_KIND, { ...touchModule(['GND', 'VCC', 'IO']), sensed: sensedOn(TOUCH_KIND) });
 
 /** What a sensor's board senses, as short as its box takes. */
 const SENSOR_WORDS: Record<ComparatorSensor['head'], string> = { gas: 'GAS', soil: 'SOIL', rain: 'RAIN', flame: 'FLAME', sound: 'SOUND', hall: 'HALL', reed: 'REED', line: 'LINE', obstacle: 'OBST', vibration: 'VIB' };

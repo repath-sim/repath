@@ -1,7 +1,7 @@
 /**
- * What a run changes on the modules of the kit and on its sensors, from above,
- * with the sizes of `kits.ts` and `sensors.ts`. The origin of the painter is at the middle of the module. The 3D
- * view paints an LCD with the same.
+ * What a run changes on the modules of the kit, from above, with the sizes of
+ * `kits.ts`. The origin of the painter is at the middle of the module. The 3D
+ * view paints an LCD with the same. The sensors' are in `sensor-faces.ts`.
  */
 
 import type { Vec2 } from '../canvas/geometry';
@@ -9,9 +9,7 @@ import type { Painter } from '../canvas/painter';
 import { shownCells, type LcdFrame } from '../schematic/lcd';
 import { PITCH } from './board';
 import type { Lamp } from './displays';
-import { BOARD_COLOURS } from './colours';
 import { LCD_SIZES, RELAY_ARM, STEPPER, lcdView, matrix1088Lamps, stepperFlag, tm1637Lamps, tm1637Level, type Tm1637Shown } from './kits';
-import { HEADS, TOUCH, reedBlades, sensorPlaces, wetOn, type Plated } from './sensors';
 
 const MM = PITCH / 2.54;
 const GAP = 0.05;
@@ -78,22 +76,3 @@ export const paintTm1637 = (painter: Painter, shown: Tm1637Shown, ink: (level: n
 
 /** The flag on the shaft of a stepper motor, turned so far clockwise from straight up. */
 export const paintStepperFlag = (painter: Painter, degrees: number, colour: string): void => line(painter, STEPPER.shaft, stepperFlag(degrees), colour, STEPPER.flag[1]);
-
-/** The blades of a reed switch on a board with so many pins. */
-export function paintReed(painter: Painter, closed: boolean, count: number, colour: string): void {
-	const { middle, top } = sensorPlaces('reed', count);
-	const at = ({ x, y }: Vec2): Vec2 => ({ x: (middle + x) * MM, y: (top + HEADS.reed.y + y) * MM });
-	for (const { from, to } of reedBlades(closed)) line(painter, at(from), at(to), colour, 0.35 * MM);
-}
-
-/** The water on a sensor, `amount` from 0 to 1. */
-export function paintWet(painter: Painter, sensor: Plated | 'water', amount: number, count = 4): void {
-	const fill = { color: BOARD_COLOURS.water, alpha: 0.45 };
-	const { rects, drops } = wetOn(sensor, amount, count);
-	for (const rect of rects) painter.rect(rect, fill);
-	for (const { x, y, r } of drops) painter.circle({ x, y }, r, { ...fill, alpha: 0.7 });
-}
-
-/** A ring round a pad that is touched. */
-export const paintTouch = (painter: Painter, colour: string): void =>
-	painter.circle({ x: 0, y: TOUCH.pad.y * MM }, (TOUCH.pad.radius + 0.7) * MM, undefined, { color: colour, width: 0.8 * MM * painter.viewport.scale });
