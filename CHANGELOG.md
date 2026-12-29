@@ -22,11 +22,13 @@ then. Each group's date is the day its last entry reached `main`.
 An LED on an `analogWrite` pin showed fully lit or dark, by the instant at which
 a frame ended. A dimmer did not dim, and on a slow device the LED could stay dark
 for many seconds. It now shows its mean over the frame.
+([#361](https://github.com/repath-sim/repath/pull/361))
 
 ### 29 December 2026 — The last drawing you open is the one that stays
 
 A link followed while a file waits for its parts is no longer replaced by the
 file. An embed that cannot get the code of a part now has a "Try again" button.
+([#361](https://github.com/repath-sim/repath/pull/361))
 
 ### 29 December 2026 — Changes while a breadboard is made
 
@@ -161,6 +163,7 @@ takes more lines, in place of "…".
 A 1-Wire or DHT line whose record begins while it is low no longer shows a reset
 or a start of many seconds, then bytes that were not sent. A ROM code that a
 reset cuts short now shows as a part of a frame.
+([#348](https://github.com/repath-sim/repath/pull/348))
 
 ### 29 December 2026 — A smaller first visit
 
