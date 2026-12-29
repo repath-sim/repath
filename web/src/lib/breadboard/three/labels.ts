@@ -22,6 +22,9 @@ export const isPrintOnly = (texture: string): boolean => texture === LABELS || t
 /** The texture a board's print is painted to, by the kind of board. */
 export const holderPrint = (kind: string) => `holder-print/${kind}`;
 
+/** The same with its keys lit, as the ones that are held are. */
+export const litPrint = (kind: string) => `lit-print/${kind}`;
+
 /** The texture a carrier's print is painted to, by all that is on it. */
 export const carrierPrintName = (print: string) => `${CARRIER_PRINT}${print}`;
 export const CARRIER_PRINT = 'carrier-print/';

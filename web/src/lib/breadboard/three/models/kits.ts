@@ -5,11 +5,13 @@
  */
 
 import type { Rect } from '../../../canvas/geometry';
+import { IR_REMOTE_KIND } from '../../../schematic/infrared';
 import { BOARD_COLOURS } from '../../colours';
 import type { Lamp } from '../../displays';
 import { DHT11, LCD_HEIGHT, LCD_SIZES, MATRIX_1088, RELAY_ARM, RELAY_KIT, REMOTE, STEPPER, STEPPER_WIRES, TM1637, dht11Slots, lcdBezel, lcdView, matrix1088Lamps, remoteKey, tm1637Lamps, tm1637Level, type Tm1637Shown } from '../../kits';
 import { PITCH } from '../../board';
 import { INKS } from '../inks';
+import { holderPrint, litPrint } from '../labels';
 import { SKIN, moved, slab, turned, type Piece, type PieceMaterial } from '../pieces';
 import { MM, PCB_TOP, SOCKET_TOP } from '../space';
 import { cable, standing, type Standing } from './soldered';
@@ -221,6 +223,35 @@ export function remoteStanding(): Standing[] {
 		standing('window', boxOf(window), TABLE + 2 * MM, top - 2 * MM, [block(window, TABLE + 2 * MM, top - 2 * MM, '#3a1420', 'gloss')])
 	];
 }
+
+/** How far the keys are out of the case, and how far one that is held goes in. */
+const KEY_RISE = 1 * MM;
+const KEY_TRAVEL = 0.7 * MM;
+
+/** Its keys, each with its own part of the print on it: a held one is down and lit. */
+export const remoteKeys = (count: number, held: readonly number[]): Piece[] =>
+	Array.from({ length: count }, (_, index): Piece => {
+		const { x, y } = remoteKey(index);
+		const { body, height, key } = REMOTE;
+		const down = held.includes(index);
+		return {
+			shape: 'extrude',
+			geometry: {
+				outline: KEY_OUTLINE,
+				depth: KEY_RISE,
+				bevel: 0.25 * MM,
+				texture: {
+					name: (down ? litPrint : holderPrint)(IR_REMOTE_KIND),
+					region: [(x - key - body.x) / body.w, (y - key - body.y) / body.h, (x + key - body.x) / body.w, (y + key - body.y) / body.h]
+				}
+			},
+			at: { position: [x, TABLE + height - (down ? KEY_TRAVEL : 0), y] },
+			material: 'print',
+			colour: '#3d434d',
+			role: 'cap'
+		};
+	});
+const KEY_OUTLINE = Array.from({ length: 32 }, (_, i) => ({ x: REMOTE.key * Math.cos((i * Math.PI) / 16), y: REMOTE.key * Math.sin((i * Math.PI) / 16) }));
 
 /** A ring round each key that is held, as a held key of a keypad has. */
 export const remoteMarks = (held: readonly number[], colour: string): Piece[] =>

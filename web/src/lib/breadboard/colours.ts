@@ -80,6 +80,9 @@ export const BOARD_COLOURS = {
 	/** The cover of a DIP switch, and the epoxy of an infrared receiver, which only infrared goes through. */
 	cover: '#b3261e',
 	receiver: '#17181c',
+	/** Its lens, which is as black: lighter here, to be told from its body and from a black jumper beside it. And the light on it. */
+	receiverLens: '#352c4d',
+	receiverGlint: '#b9aede',
 	/** An electrolytic capacitor: its sleeve, the stripe at its minus, and the aluminium of its top. */
 	sleeveOfCan: '#232b40',
 	stripe: '#d9dde3',
