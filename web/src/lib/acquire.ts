@@ -14,7 +14,7 @@
  */
 
 import type { BusLog, BusRequest } from './schematic/adapter';
-import { Capture } from './capture';
+import { Capture, DECODED_DEPTH } from './capture';
 import {
 	EngineError,
 	I2C_DRAWN_STEP,
@@ -27,6 +27,7 @@ import {
 } from './engine';
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
+import type { StepperFrame } from './schematic/stepper-motor';
 import type { DhtFrame } from './schematic/dht22';
 import type { DsFrame } from './schematic/ds18b20';
 import type { OledFrame } from './schematic/oled';
@@ -214,11 +215,16 @@ export class Acquisition {
 		this.capture.window = maxStep * SAMPLES_PER_WINDOW;
 		this.capture.add(this.run.first);
 		this.run.setTraceStep(maxStep);
+		// So that a decoder opened later can read what the lanes only show as bands.
+		this.run.setEdgesAside(DECODED_DEPTH);
 		this.follow();
 	}
 
-	/** Tell the engine what the scope looks at, if that changed: a probe goes in mid-run. */
-	private follow(): void {
+	/**
+	 * Tell the engine what the scope looks at, if that changed: a probe goes in
+	 * mid-run, and a decoder is opened on a run that has stopped.
+	 */
+	follow(): void {
 		const decoded = this.host.decoded?.() ?? [];
 		// Every edge of what a counter reads is asked for too; the scope keeps none of it.
 		const edges = [...decoded, ...(this.host.counted?.() ?? [])];
@@ -226,6 +232,8 @@ export class Acquisition {
 			this.keptNets = edges.join();
 			this.run.keepEdges(edges);
 			this.capture.keep(decoded);
+			// A line read from now on gets back what was folded before.
+			for (const name of decoded) this.capture.unfold(this.run.netNames.indexOf(name), this.run.takeAside(name));
 		}
 		// Within rounding of the step: a window of 10 ms is one.
 		const signals = this.fine <= I2C_DRAWN_STEP * 1.001 ? [...(this.host.watched?.() ?? []), ...decoded] : [];
@@ -347,6 +355,14 @@ export class Acquisition {
 	}
 
 	/** What a MAX7219 matrix lights right now. */
+	stepperState(name: string): StepperFrame | null {
+		return this.run.stepperState(name);
+	}
+
+	tm1637State(name: string): MatrixFrame | null {
+		return this.run.tm1637State(name);
+	}
+
 	max7219State(name: string): MatrixFrame | null {
 		return this.run.max7219State(name);
 	}

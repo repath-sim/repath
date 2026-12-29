@@ -58,6 +58,9 @@ export const EDGE_DEPTH = 5_000;
  */
 export const DECODED_DEPTH = 60_000;
 
+/** The states of an edge set aside, by the number it comes with. */
+const ASIDE_STATES: readonly LogicState[] = ['low', 'high', 'unknown', 'highz'];
+
 /** Buckets of the envelope across one window: more than a screen has pixel columns. */
 export const ENVELOPE_BUCKETS = 2_000;
 
@@ -431,6 +434,42 @@ export class Capture {
 	/** Keep more of these nets' edges, by name, and of no others. */
 	keep(names: readonly string[]): void {
 		this.kept = new Set(names.map((name) => this.netNames.indexOf(name)));
+	}
+
+	/**
+	 * Put back the edges the engine folded into bursts and set aside: what was
+	 * one band is a line that can be read. `aside` is as the engine gives it.
+	 */
+	unfold(net: number, aside: Float64Array): void {
+		if (net < 0) return;
+		// Older than what the record has let go of, the edges between these are gone.
+		let k = 0;
+		while (k < aside.length && aside[k] <= this.completeSince(net)) k += 2;
+		if (k === aside.length) return;
+		const start = aside[k];
+		// What is told edge by edge from there on is no burst any more.
+		const spans = this.bursts[net];
+		while (spans.length > 0 && spans[spans.length - 1].from >= start) spans.pop();
+		const last = spans.at(-1);
+		if (last && last.to > start) last.to = start;
+		// Full, it has let edges go itself: nothing is read from before it.
+		if (aside.length === 2 * DECODED_DEPTH && !(last && last.to === start)) spans.push({ from: start, to: start, edges: 0, high: 0 });
+
+		const events = this.digital[net];
+		const merged: DigitalTransition[] = [];
+		let state = this.opening[net];
+		const add = (time: number, next: LogicState) => {
+			// Where a burst ended, the record says the level the net was left at again.
+			if (next !== state) merged.push({ time, state: (state = next) });
+		};
+		for (const event of events) {
+			for (; k < aside.length && aside[k] <= event.time; k += 2) add(aside[k], ASIDE_STATES[aside[k + 1]]);
+			add(event.time, event.state);
+		}
+		for (; k < aside.length; k += 2) add(aside[k], ASIDE_STATES[aside[k + 1]]);
+		events.length = 0;
+		for (const event of merged) events.push(event);
+		this.cached = null;
 	}
 
 	/** Whether more of a net's edges are kept, reaching back past the samples. */

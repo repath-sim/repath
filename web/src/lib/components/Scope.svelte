@@ -28,12 +28,9 @@
 	import type { DecodeLayer } from './scope/DecoderPanel.svelte';
 	import { DEFAULT_DECODE } from '$lib/decode/settings';
 	import { suggest } from '$lib/decode/suggest';
-	import BodePlot from './BodePlot.svelte';
-	import NoisePlot from './NoisePlot.svelte';
+	import { analysisPlots } from './scope/analysis-plots-in.svelte';
 	import NoiseSummary from './scope/NoiseSummary.svelte';
-	import SweepPlot from './SweepPlot.svelte';
 	import SignalsPanel from './scope/SignalsPanel.svelte';
-	import SpectrumPlot from './scope/SpectrumPlot.svelte';
 	import TriggerPanel from './scope/TriggerPanel.svelte';
 	import { MATH_LIMIT, MATH_SIGNS, combine, mathKey, mathUnit } from '$lib/math-channels';
 	import { screenOf } from '$lib/reference';
@@ -648,6 +645,11 @@
 	 */
 	let dpr = $state(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 	$effect(() => watchPixelRatio(window, (ratio) => (dpr = ratio)));
+	// Each analysis chosen asks again, if its plot did not come.
+	$effect(() => {
+		const other = app.analysis === 'frequency' || app.analysis === 'noise' || app.analysis === 'dc';
+		if (other || (app.spectrum.on && !bare)) untrack(() => void analysisPlots.open());
+	});
 
 	/**
 	 * Size the backing store, and only when the size changes.
@@ -1522,12 +1524,19 @@
 </script>
 
 <div class="scope" class:bare data-scope>
-	{#if app.analysis === 'frequency'}
-		<BodePlot />
-	{:else if app.analysis === 'noise'}
-		<NoisePlot />
-	{:else if app.analysis === 'dc'}
-		<SweepPlot />
+	{#if app.analysis === 'frequency' || app.analysis === 'noise' || app.analysis === 'dc'}
+		{#if analysisPlots.view}
+			{@const plots = analysisPlots.view}
+			{#if app.analysis === 'frequency'}
+				<plots.BodePlot />
+			{:else if app.analysis === 'noise'}
+				<plots.NoisePlot />
+			{:else}
+				<plots.SweepPlot />
+			{/if}
+		{:else if analysisPlots.failed}
+			<p class="problem" role="alert">{t('Cannot load this view. Reload the page.')}</p>
+		{/if}
 	{:else}
 	<div class="stack" class:split={(app.spectrum.on || app.xy) && !bare} class:xy={app.xy && !bare} class:decoding={app.decoder && !bare}>
 	<div class="plot" bind:this={host}>
@@ -1613,16 +1622,21 @@
 		{/if}
 	</div>
 	{#if app.spectrum.on && !bare}
-		<SpectrumPlot
-			time={app.result?.time ?? null}
-			samples={spectrumOf?.samples ?? null}
-			from={fftSpan.from}
-			to={fftSpan.to}
-			whole={fftSpan.whole}
-			colour={spectrumOf?.colour ?? 'currentColor'}
-			unit={spectrumOf?.unit ?? 'V'}
-			sources={sourceItems}
-		/>
+		{#if analysisPlots.view}
+			{@const plots = analysisPlots.view}
+			<plots.SpectrumPlot
+				time={app.result?.time ?? null}
+				samples={spectrumOf?.samples ?? null}
+				from={fftSpan.from}
+				to={fftSpan.to}
+				whole={fftSpan.whole}
+				colour={spectrumOf?.colour ?? 'currentColor'}
+				unit={spectrumOf?.unit ?? 'V'}
+				sources={sourceItems}
+			/>
+		{:else if analysisPlots.failed}
+			<p class="problem" role="alert">{t('Cannot load this view. Reload the page.')}</p>
+		{/if}
 	{/if}
 	{#if app.xy && !bare}
 		<!-- Fetched when it is turned on, as the cursors' and the math channels' panels are. -->

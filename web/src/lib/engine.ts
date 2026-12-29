@@ -18,6 +18,8 @@ import init, {
 } from './wasm/repath.js';
 import type { LcdFrame } from './schematic/lcd';
 import type { MatrixFrame } from './schematic/max7219';
+import { tm1637Device } from './schematic/tm1637';
+import { stepperDevice, type StepperFrame } from './schematic/stepper-motor';
 import type { DhtFrame } from './schematic/dht22';
 import type { DsFrame } from './schematic/ds18b20';
 import type { OledFrame } from './schematic/oled';
@@ -581,6 +583,20 @@ export class LiveRun {
 		};
 	}
 
+	/** What the TM1637 display `name` lights, with its time as `max7219State` gives it. */
+	tm1637State(name: string): MatrixFrame | null {
+		if (this.freed) return null;
+		const state = JSON.parse(this.simulation.tm1637State(tm1637Device(name))) as MatrixFrame | null;
+		return state && { time: state.time, version: state.version, lit: state.lit, duty: state.duty };
+	}
+
+	/** Where the shaft of the stepper motor `name` is: `lit` holds its half steps. */
+	stepperState(name: string): StepperFrame | null {
+		if (this.freed) return null;
+		const state = JSON.parse(this.simulation.stepperState(stepperDevice(name))) as { time: number; version: number; steps: number; fast: number | null } | null;
+		return state && { time: state.time, version: state.version, lit: [state.steps], duty: 1, fast: state.fast };
+	}
+
 	/**
 	 * What a MAX7219 matrix lights, or null when there is none by that name.
 	 * Its time is when the program last changed its registers.
@@ -705,6 +721,17 @@ export class LiveRun {
 	keepEdges(signals: readonly string[]): void {
 		if (this.freed) return;
 		this.simulation.keepEdges([...signals]);
+	}
+
+	/** Set aside, of each net, the newest `depth` edges folded into bursts from here on. */
+	setEdgesAside(depth: number): void {
+		if (this.freed) return;
+		this.simulation.setEdgesAside(depth);
+	}
+
+	/** A net's edges set aside since the last call: each its time, then its state as a number. */
+	takeAside(signal: string): Float64Array {
+		return this.freed ? new Float64Array(0) : this.simulation.takeAside(signal);
 	}
 
 	/** Change the step ceiling from here on: the resolution of what comes next. */
