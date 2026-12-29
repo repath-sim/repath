@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 28 December 2026 — A logic family for each chip
+
+**A new CD4000 chip follows its supply.** On 12 V a CD4069 gives 12 V, switches
+at half of it, and drives an LED as weakly as the real one. Circuits you saved,
+and the examples, run as before.
+
+**Pick a family for one chip.** HC, HCT or LS on a 74 chip, or search for
+74HCT04 or 74LS00. repath warns of a supply outside the family's range, and of
+an output that is more than the next chip's input takes.
+
 ### 28 December 2026 — Analog multiplexers
 
 **Four of them.** The CD4051, CD4052 and CD4053, and the 74HC4067 with its

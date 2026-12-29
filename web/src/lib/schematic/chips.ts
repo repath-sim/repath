@@ -908,7 +908,7 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 		],
 		optional: ['PHI_O', 'PHI_ON'],
 		caveat:
-			'The oscillator switches at the logic family’s levels: use a 5 V or 3.3 V supply and the family of that voltage. A crystal does not set its frequency: use a resistor and a capacitor, or drive PHI_I with a clock.'
+			'A crystal does not set the frequency: use a resistor and a capacitor, or drive PHI_I with a clock. As the drawing, the oscillator needs a 5 V or 3.3 V supply and the family of that voltage.'
 	},
 	{
 		id: '74157',
