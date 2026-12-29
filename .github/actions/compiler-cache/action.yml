@@ -1,0 +1,16 @@
+# What `npm run avr` fetches and makes to compile sketches: the compiler's
+# release, the ATtiny85's files out of Arduino's 37.6 MB archive, and the core
+# and libraries built ahead, which takes a minute or more. The repository is
+# checked out first.
+name: Keep the compiler
+description: A cache of what `npm run avr` keeps in web/.cache/avr.
+
+runs:
+  using: composite
+  steps:
+    # The key names all that they are made from. A key that leaves something out
+    # is found, holds the old build, and is never saved over.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: web/.cache/avr
+        key: avr-${{ hashFiles('web/scripts/attiny.mjs', 'web/scripts/copy-avr.mjs', 'web/scripts/prebuild-avr.mjs', 'web/arduino/**') }}

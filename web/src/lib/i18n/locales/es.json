@@ -653,7 +653,7 @@
 		"Copy embed code: this circuit, live, in a web page": "Copiar código para insertar: este circuito, en vivo, en una página web",
 		"Copy link": "Copiar enlace",
 		"Copy the edit steps as text, for replay": "Copiar los pasos de edición como texto, para repetirlos",
-		"Could not load the breadboard code. Reload the page. {reason}": "No se pudo cargar el código de la protoboard. Recargue la página. {reason}",
+		"Could not load the breadboard code. {reason}": "No se pudo cargar el código de la protoboard. {reason}",
 		"Could not load the language. Try again.": "No se pudo cargar el idioma. Intente de nuevo.",
 		"Could not load the simulation engine. Reload the page. {reason}": "No se pudo cargar el motor de simulación. Recargue la página. {reason}",
 		"Could not make the embed code. {reason}": "No se pudo crear el código para insertar. {reason}",

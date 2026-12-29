@@ -34,6 +34,12 @@ down and lights up: before, nothing changed on it. The receiver's lens is told
 from its body, and a breadboard made from a schematic keeps the jumpers off it.
 ([#354](https://github.com/repath-sim/repath/pull/354))
 
+### 29 December 2026 — "Make a breadboard" works offline
+
+After a first visit, "Make a breadboard" no longer needs the network. If its
+code does not come, you can ask again without a reload.
+([#352](https://github.com/repath-sim/repath/pull/352))
+
 ### 29 December 2026 — Keypad, Stepper and TM1637Display sketches
 
 A sketch from a kit's tutorial for the keypad, the stepper motor or the
