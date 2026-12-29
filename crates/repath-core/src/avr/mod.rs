@@ -260,21 +260,21 @@ impl<C: Chip> Speculation<C> {
 
 /// The supply of a device on the I2C bus: whether it is one, and what is drawn from it.
 #[derive(Debug)]
-struct I2cSupply {
+pub(crate) struct I2cSupply {
     /// The device, by its place on the bus.
-    target: usize,
-    enough: NetId,
-    over: NetId,
-    on: bool,
+    pub(crate) target: usize,
+    pub(crate) enough: NetId,
+    pub(crate) over: NetId,
+    pub(crate) on: bool,
     amps: f64,
     /// What it showed when that was worked out, and when it is to be worked out again.
     look: Look,
-    next: f64,
-    changes: Vec<(f64, f64)>,
+    pub(crate) next: f64,
+    pub(crate) changes: Vec<(f64, f64)>,
 }
 
 impl I2cSupply {
-    fn new(target: usize, enough: NetId, over: NetId) -> Self {
+    pub(crate) fn new(target: usize, enough: NetId, over: NetId) -> Self {
         Self {
             target,
             enough,
@@ -287,7 +287,7 @@ impl I2cSupply {
         }
     }
 
-    fn follow(&mut self, oled: &Ssd1306, at: f64) {
+    pub(crate) fn follow(&mut self, oled: &Ssd1306, at: f64) {
         let look = oled.look(at);
         if look == self.look {
             return;
