@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
+	import { say, t } from '$lib/i18n';
 	import type { Instance } from '$lib/schematic/model';
 	import { DATA_LEGS, MOST_STEPS, formatSteps, parseSteps } from '$lib/schematic/families/patterns';
-	import { app } from '$lib/state.svelte';
+	import { app, LOCKED_NOTE } from '$lib/state.svelte';
 	import { Button, Pressable, TextArea, TextInput } from '$lib/ui';
 	import { fieldLabel, hint, problem, sectionTitle } from './styles';
 
@@ -15,6 +15,9 @@
 	const read = $derived(parseSteps(String(instance.params.pattern ?? '')));
 	const steps = $derived(read.steps);
 	const editable = $derived(app.editable(instance.id, 'pattern'));
+	/** A run locks the pattern: dimmed as the fields below it are. */
+	const dimmed = $derived(editable ? '' : 'opacity-50');
+	const why = $derived(editable ? undefined : say(LOCKED_NOTE));
 	let page = $state(0);
 	const pages = $derived(Math.max(Math.ceil(steps.length / PAGE), 1));
 	const at = $derived(Math.min(page, pages - 1) * PAGE);
@@ -42,7 +45,7 @@
 		<Button size="sm" disabled={at + PAGE >= steps.length} onclick={() => (page = at / PAGE + 1)} aria-label={t('Next steps')}>›</Button>
 	</div>
 
-	<div class="grid items-center gap-px" style="grid-template-columns: auto repeat({PAGE}, minmax(0, 1fr))" role="group" aria-label={t('Pattern')}>
+	<div class="grid items-center gap-px {dimmed}" title={why} style="grid-template-columns: auto repeat({PAGE}, minmax(0, 1fr))" role="group" aria-label={t('Pattern')}>
 		{#each DATA_LEGS as leg, bit (leg)}
 			<!-- From the first column, so that a page with few steps still has a line to a row. -->
 			<span class="col-start-1 pe-1 font-mono text-3xs text-muted">{leg}</span>
@@ -63,7 +66,7 @@
 		{/each}
 	</div>
 
-	<label class="flex items-center gap-2">
+	<label class="flex items-center gap-2 {dimmed}" title={why}>
 		<span class="{fieldLabel} flex-1">{t('Steps')}</span>
 		<TextInput
 			type="number"
@@ -82,7 +85,7 @@
 		<Button size="sm" disabled={!editable} onclick={() => fill(() => 0)}>{t('Clear')}</Button>
 	</div>
 
-	<label class="flex flex-col gap-1">
+	<label class="flex flex-col gap-1 {dimmed}" title={why}>
 		<span class={fieldLabel}>{t('Bytes in hex, one for each step. D0 is bit 0.')}</span>
 		<TextArea
 			rows={3}
