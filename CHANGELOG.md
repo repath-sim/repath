@@ -73,6 +73,12 @@ round, or over its rating, with little to hold the current back, and it opens at
 the top and says which of the two it was.
 ([#305](https://github.com/repath-sim/repath/pull/305))
 
+### 29 December 2026 — A burnt LED in a tangle no longer stops the run
+
+An LED that burned next to wires joined only by other LEDs, as in a matrix with
+rows left open, could end the run with "time step became too small". The run now
+goes on.
+
 ### 29 December 2026 — Monostables
 
 **The 74123, the 4538 and the 4047**, timed by the resistor and the capacitor
