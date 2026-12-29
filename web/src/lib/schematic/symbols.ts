@@ -454,8 +454,8 @@ const STATIC: Record<string, SymbolGeometry> = {
 			sign(10, 34, false)
 		],
 		labels: [
-			{ x: -33, y: -5, text: '~', anchor: 'middle', size: 9 },
-			{ x: 33, y: -5, text: '~', anchor: 'middle', size: 9 }
+			{ x: -33, y: -5, text: '~', anchor: 'middle', size: 9, fine: true },
+			{ x: 33, y: -5, text: '~', anchor: 'middle', size: 9, fine: true }
 		]
 	},
 
