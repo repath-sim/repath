@@ -56,7 +56,7 @@ import {
 	MOTION_LEGS,
 	MOTION_LENS
 } from '../schematic/hands';
-import { LCD_BEZEL, LCD_GLASS, LCD_KIND, LCD_LEGS } from '../schematic/lcd';
+import { LCD_KIND, LCD2004_KIND, LCD_LEGS, LCD_PARALLEL_KIND, LCD_PARALLEL_LEGS, LCD2004_PARALLEL_KIND, LCDS } from '../schematic/lcd';
 import { I2C_MASTER_KIND, I2C_MASTER_LEGS, MASTER_LIGHT, SPI_MASTER_KIND, SPI_MASTER_LEGS } from '../schematic/adapter';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../schematic/max7219';
 import { MOTOR_KIND } from '../schematic/motor';
@@ -68,7 +68,7 @@ import { RELAY_MODULE_KIND } from '../schematic/relay-module';
 import { DIP_KIND, dipCount } from '../schematic/dip-switch';
 import { PITCH } from './board';
 import { gateLook } from './carriers';
-import { dht11Module, relayModule } from './kits';
+import { LCD_SIZES, dht11Module, lcdModule, relayModule } from './kits';
 
 export interface Module extends BoardShape {
 	/** Where the symbol's origin is on the module, and how much larger the module is: what a run shows is drawn there. */
@@ -143,8 +143,8 @@ const LCD: Module = {
 	art: {
 		strokes: [
 			box(-310, -140, 620, 280),
-			boxOf(onFace(LCD_FACE, LCD_BEZEL)),
-			boxOf(onFace(LCD_FACE, LCD_GLASS)),
+			boxOf(onFace(LCD_FACE, LCDS[LCD_KIND].bezel)),
+			boxOf(onFace(LCD_FACE, LCDS[LCD_KIND].glass)),
 			...[-1, 1].flatMap((side) => [circle(side * 294, -124, 11), circle(side * 294, 124, 11)])
 		],
 		fills: [],
@@ -800,6 +800,13 @@ function supplyModule(channels: 1 | 2): Module {
 	};
 }
 
+/** A module drawn to its data sheet, with the glass of its symbol laid over the window in its frame. */
+function glassModule(kind: string, part: keyof typeof LCD_SIZES, legs: readonly string[]): Module {
+	const { glass } = LCDS[kind];
+	const scale = (LCD_SIZES[part].view[0] * MM) / glass.w;
+	return { ...lcdModule(part, legs), face: { x: -(glass.x + glass.w / 2) * scale, y: -(glass.y + glass.h / 2) * scale, scale } };
+}
+
 const TWO_CHANNELS = supplyModule(2);
 
 /**
@@ -866,6 +873,9 @@ const MODULES: Readonly<Record<string, Module>> = {
 	[ENCODER_KIND]: ENCODER,
 	[MOTION_KIND]: MOTION,
 	[LCD_KIND]: LCD,
+	[LCD2004_KIND]: glassModule(LCD2004_KIND, '2004', LCD_LEGS),
+	[LCD_PARALLEL_KIND]: glassModule(LCD_PARALLEL_KIND, '1602', LCD_PARALLEL_LEGS),
+	[LCD2004_PARALLEL_KIND]: glassModule(LCD2004_PARALLEL_KIND, '2004', LCD_PARALLEL_LEGS),
 	[I2C_MASTER_KIND]: master('I2C MASTER', I2C_MASTER_LEGS),
 	[SPI_MASTER_KIND]: master('SPI MASTER', SPI_MASTER_LEGS),
 	[PATTERN_KIND]: master('PATTERN', PATTERN_LEGS, PATTERN_CASE),

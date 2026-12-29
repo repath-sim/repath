@@ -12,6 +12,7 @@ use crate::adapter::{BusAdapter, MOST_READ, Protocol, Request, Wires};
 use crate::avr::{self, AnalogPins, Mcu, Model, Pin, PinNets, UsbSerial};
 use crate::bridge::{LogicFamily, Rails, SupplyTap};
 use crate::buzzer::Buzzer;
+use crate::char_lcd::CharLcd;
 use crate::circuit::Circuit;
 use crate::dht22::{self, Dht22};
 use crate::digital::{
@@ -136,6 +137,26 @@ fn check_values(component: &Component) -> Result<(), NetlistError> {
         }
         None => Ok(()),
     }
+}
+
+/// A character LCD with no size given is a 1602.
+fn lcd_columns() -> usize {
+    16
+}
+
+fn lcd_lines() -> usize {
+    2
+}
+
+/// The glasses there is a module for.
+fn check_glass(name: &str, columns: usize, lines: usize) -> Result<(), NetlistError> {
+    if matches!((columns, lines), (16, 2) | (20, 4)) {
+        return Ok(());
+    }
+    Err(NetlistError::BadValue {
+        component: name.to_string(),
+        reason: format!("an LCD is 16×2 or 20×4, not {columns}×{lines}"),
+    })
 }
 
 fn default_gate_delay() -> f64 {
@@ -653,7 +674,7 @@ pub enum Device {
         #[serde(default)]
         mode: u8,
     },
-    /// A 16×2 character LCD on an I2C backpack. See `i2c::LcdModule`.
+    /// A 16×2 or 20×4 character LCD on an I2C backpack. See `i2c::LcdModule`.
     ///
     /// It is on a microcontroller's bus when its SDA net is on that chip's SDA pin,
     /// PC4 or an ATmega2560's PD1, and its SCL net on its SCL, PC5 or PD0, as the
@@ -668,6 +689,24 @@ pub enum Device {
         sda: Option<String>,
         #[serde(default)]
         scl: Option<String>,
+        #[serde(default = "lcd_columns")]
+        columns: usize,
+        #[serde(default = "lcd_lines")]
+        lines: usize,
+    },
+    /// A character LCD on its own header, wired to the HD44780's bus. See
+    /// `char_lcd::CharLcd`.
+    CharLcd {
+        name: String,
+        #[serde(default = "lcd_columns")]
+        columns: usize,
+        #[serde(default = "lcd_lines")]
+        lines: usize,
+        rs: String,
+        rw: String,
+        e: String,
+        /// D0 to D7.
+        data: [String; 8],
     },
     /// A 128×64 OLED with an SSD1306. See `i2c::Ssd1306`. It is on a bus as an
     /// `I2cLcd` is.
@@ -841,6 +880,7 @@ impl Device {
             | Device::UsbSerial { name, .. }
             | Device::BusAdapter { name, .. }
             | Device::I2cLcd { name, .. }
+            | Device::CharLcd { name, .. }
             | Device::I2cOled { name, .. }
             | Device::Max7219 { name, .. }
             | Device::Buzzer { name, .. }
@@ -1063,10 +1103,10 @@ impl Netlist {
             .devices
             .iter()
             .filter_map(|device| match device {
-                Device::I2cLcd { name, address, sda, scl }
+                Device::I2cLcd { name, address, sda, scl, columns, lines }
                     if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master) =>
                 {
-                    Some(Target::Lcd(LcdModule::new(name, *address)))
+                    Some(Target::Lcd(LcdModule::new(name, *address).with_glass(*columns, *lines)))
                 }
                 Device::I2cOled { name, address, sda, scl, .. }
                     if self.i2c_master(sda.as_ref(), scl.as_ref()) == Some(master) =>
@@ -1644,7 +1684,8 @@ impl Netlist {
                     drawn_by(c, name, (device, part), draws)?;
                 }
             }
-            Device::I2cLcd { name, address, sda, scl } => {
+            Device::I2cLcd { name, address, sda, scl, columns, lines } => {
+                check_glass(name, *columns, *lines)?;
                 if *address > 0x7F {
                     return Err(NetlistError::BadValue {
                         component: name.clone(),
@@ -1654,7 +1695,8 @@ impl Netlist {
                 // On a bus, it is built into its master; otherwise it is kept
                 // where it can be looked at, as nothing ever spoke to it.
                 if self.i2c_master(sda.as_ref(), scl.as_ref()).is_none() {
-                    let target = Target::Lcd(LcdModule::new(name, *address));
+                    let target =
+                        Target::Lcd(LcdModule::new(name, *address).with_glass(*columns, *lines));
                     c.add_device(Box::new(i2c::Unattached::new(target)));
                 }
             }
@@ -1671,6 +1713,12 @@ impl Netlist {
                     let alone = i2c::Unattached::new(target).with_supply(enough, over);
                     c.add_device(Box::new(alone));
                 }
+            }
+            Device::CharLcd { name, columns, lines, rs, rw, e, data } => {
+                check_glass(name, *columns, *lines)?;
+                let control = [c.net(rs), c.net(rw), c.net(e)];
+                let data = std::array::from_fn(|bit| c.net(&data[bit]));
+                c.add_device(Box::new(CharLcd::new(name, *columns, *lines, control, data)));
             }
             Device::Max7219 { name, din, clk, load, dout } => {
                 let (din, clk, load) = (c.net(din), c.net(clk), c.net(load));

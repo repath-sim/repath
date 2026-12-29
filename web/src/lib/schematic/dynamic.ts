@@ -59,9 +59,11 @@ import {
 import { instanceBounds, instancePins } from './scene';
 import { BUZZER_KIND, noteName, toneAt, type BuzzerTrack } from './buzzer';
 import {
-	DOT_SIZE,
-	LCD_GLASS,
 	LCD_KIND,
+	LCDS,
+	LCD2004_KIND,
+	LCD2004_PARALLEL_KIND,
+	LCD_PARALLEL_KIND,
 	dotAt,
 	frameAt,
 	shownCells,
@@ -270,7 +272,7 @@ export type FaceView = Pick<
 
 /** What a module shows at the playback instant: a display's picture, a servo's horn. */
 export function drawFace(painter: Painter, view: FaceView, instance: Instance): void {
-	if (instance.kind === LCD_KIND) drawLcd(painter, view, instance);
+	if (Object.hasOwn(LCDS, instance.kind)) drawLcd(painter, view, instance);
 	else if (instance.kind === MATRIX_KIND) drawMatrix(painter, view, instance);
 	else if (instance.kind === OLED_KIND) drawOled(painter, view, instance);
 	else if (instance.kind === PIXELS_KIND) drawPixels(painter, view, instance);
@@ -281,7 +283,7 @@ export function drawFace(painter: Painter, view: FaceView, instance: Instance): 
 
 /** The part of a display's symbol `drawFace` paints all of. */
 export const SCREENS: Readonly<Record<string, Rect>> = {
-	[LCD_KIND]: LCD_GLASS,
+	...Object.fromEntries(Object.entries(LCDS).map(([kind, { glass }]) => [kind, glass])),
 	[MATRIX_KIND]: MATRIX_FACE,
 	[OLED_KIND]: OLED_GLASS,
 	[METER_KIND]: METER_SCREEN,
@@ -311,10 +313,10 @@ export function screenKey(view: FaceView, { kind, name, params }: Instance): str
 		const reading = view.meters?.get(name);
 		return `${currentLanguage()}/${JSON.stringify(params)}/${reading?.mode === 'readout' ? reading.text : ''}`;
 	}
-	if (kind === LCD_KIND) {
+	if (Object.hasOwn(LCDS, kind)) {
 		const frame = frameAt(view.displays.get(name) ?? [], view.time);
 		const blink = frame?.blink == null ? 0 : Math.floor(view.time / frame.blinkInterval) % 2;
-		return frame && `${frame.version}/${blink}`;
+		return frame && `${frame.version}/${blink}/${frame.backlight}/${frame.contrast ?? 1}`;
 	}
 	if (kind === MATRIX_KIND) {
 		const frame = frameAt(view.matrices?.get(name) ?? [], view.time);
@@ -703,6 +705,9 @@ const LIT = new Set([
 	'lamp',
 	'fuse',
 	LCD_KIND,
+	LCD2004_KIND,
+	LCD_PARALLEL_KIND,
+	LCD2004_PARALLEL_KIND,
 	MATRIX_KIND,
 	OLED_KIND,
 	PIXELS_KIND,
@@ -819,6 +824,8 @@ function drawLcd(painter: Painter, view: FaceView, instance: Instance): void {
 	const unlit = lit ? '#3463de' : '#132042';
 	const ink = lit ? '#eef3ff' : '#55617d';
 	const blocks = lit ? '#b9c9f5' : '#2c3a5e';
+	const lcd = LCDS[instance.kind];
+	const contrast = frame.contrast ?? 1;
 	const cells = shownCells(frame, view.time);
 	const on = new Path2D();
 	const off = new Path2D();
@@ -826,20 +833,23 @@ function drawLcd(painter: Painter, view: FaceView, instance: Instance): void {
 	for (const [cell, rows] of cells.entries()) {
 		for (let row = 0; row < 8; row++) {
 			for (let column = 0; column < 5; column++) {
-				const { x, y } = dotAt(cell, row, column);
+				const { x, y } = dotAt(lcd, cell, row, column);
 				const set = (rows[row] >> (4 - column)) & 1;
-				const target = set ? on : frame.overdriven && cell < 16 ? overdriven : off;
-				target.rect(x, y, DOT_SIZE, DOT_SIZE);
+				// Left in 1-line mode, it shows every dot of the lines that mode has.
+				const rest = frame.overdriven && Math.floor(cell / lcd.columns) % 2 === 0 ? overdriven : off;
+				(set ? on : rest).rect(x, y, lcd.size.x, lcd.size.y);
 			}
 		}
 	}
-	onScreen(painter, instance, LCD_GLASS, instance.rotation, () => {
-		painter.rect(LCD_GLASS, { color: glass });
-		painter.fillPath(off, { color: unlit });
-		// A controller left in 1-line mode shows every dot of the first line:
+	onScreen(painter, instance, lcd.glass, instance.rotation, () => {
+		painter.rect(lcd.glass, { color: glass });
+		// With too little voltage across it, the glass stays plain.
+		if (contrast === 0) return;
+		painter.fillPath(off, { color: unlit, alpha: contrast });
+		// A controller left in 1-line mode shows every dot of its first line:
 		// the row of blocks of a module nothing initialised.
-		painter.fillPath(overdriven, { color: blocks, alpha: 0.85 });
-		painter.fillPath(on, { color: ink });
+		painter.fillPath(overdriven, { color: blocks, alpha: 0.85 * contrast });
+		painter.fillPath(on, { color: ink, alpha: contrast });
 	});
 }
 

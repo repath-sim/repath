@@ -1,21 +1,21 @@
 /**
- * The 16×2 character LCD on an I2C backpack: how it is drawn, and what a run
- * reports about it.
+ * The character LCDs, 16×2 and 20×4, on an I2C backpack or on their own
+ * 16-pin header: how each is drawn, and what a run reports about it.
  *
- * The module is the HD44780 display with a PCF8574 expander soldered to its
- * back, which is how nearly everybody buys one — four wires, GND, VCC, SDA
- * and SCL, instead of sixteen. The engine simulates both chips (`i2c` in
- * repath-core); the editor only places it, wires it, and paints what the
- * engine says the glass shows.
+ * The backpack is a PCF8574 expander soldered to the back, which is how nearly
+ * everybody buys one — four wires, GND, VCC, SDA and SCL, instead of sixteen.
+ * The engine simulates the chips (`i2c` and `char_lcd` in repath-core); the
+ * editor only places a module, wires it, and paints what the engine says the
+ * glass shows.
  */
 
 import type { Rect } from '$lib/canvas';
+import { LCD_SIZES } from '$lib/breadboard/kits';
 
 export const LCD_KIND = 'lcd1602';
-
-/** Columns and lines of the glass. */
-export const LCD_COLUMNS = 16;
-export const LCD_LINES = 2;
+export const LCD2004_KIND = 'lcd2004';
+export const LCD_PARALLEL_KIND = 'lcd1602_parallel';
+export const LCD2004_PARALLEL_KIND = 'lcd2004_parallel';
 
 const hex = (value: number) => `0x${value.toString(16).toUpperCase().padStart(2, '0')}`;
 
@@ -52,37 +52,84 @@ export const LCD_PULL_UP = 4700;
 
 /** The header on the backpack, top to bottom, as printed beside its pins. */
 export const LCD_LEGS = ['GND', 'VCC', 'SDA', 'SCL'] as const;
-/** Where the legs end, left of the board. */
-export const LCD_LEG_X = -120;
 /** Ten apart, on the grid: the header is 2.54 mm on a board 36 mm tall. */
 export const lcdLegY = (index: number) => (index - 1) * 10;
 
-/** The circuit board, the bezel round the glass, and the glass. */
-export const LCD_BOARD: Rect = { x: -100, y: -40, w: 200, h: 80 };
-export const LCD_BEZEL: Rect = { x: -76, y: -26, w: 160, h: 52 };
-export const LCD_GLASS: Rect = { x: -72, y: -20, w: 152, h: 40 };
+/** The module's own header, left to right, as the data sheets number it. */
+export const LCD_PARALLEL_LEGS = ['VSS', 'VDD', 'VO', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'] as const;
+/** Twenty apart, about the middle: ten would leave no room for what is wired to them. */
+export const lcdParallelLegX = (index: number) => (index - 7.5) * 20;
 
-/** From one dot to the next, and the gaps between characters and lines. */
-const DOT = 1.6;
-const CHAR_GAP = 1.2;
-const LINE_GAP = 2.4;
-const CELL_W = 5 * DOT + CHAR_GAP;
-const CELL_H = 8 * DOT + LINE_GAP;
-/** Each dot is a little smaller than its pitch, as on the glass. */
-export const DOT_SIZE = DOT * 0.82;
+export interface LcdModel {
+	columns: number;
+	lines: number;
+	/** On its own 16-pin header, not behind a backpack. */
+	parallel: boolean;
+	/** The circuit board, the bezel round the glass, and the glass. */
+	board: Rect;
+	bezel: Rect;
+	glass: Rect;
+	/** Where the legs end: left of the board, or below it. */
+	legs: number;
+	/** From one dot to the next, from one character and line to the next, and the side of a dot. */
+	dot: { x: number; y: number };
+	cell: { x: number; y: number };
+	size: { x: number; y: number };
+}
 
-const MATRIX_W = LCD_COLUMNS * CELL_W - CHAR_GAP;
-const MATRIX_H = LCD_LINES * CELL_H - LINE_GAP;
-const MATRIX_X = LCD_GLASS.x + (LCD_GLASS.w - MATRIX_W) / 2;
-const MATRIX_Y = LCD_GLASS.y + (LCD_GLASS.h - MATRIX_H) / 2;
+const about = (w: number, h: number): Rect => ({ x: -w / 2, y: -h / 2, w, h });
+
+/** A backpack module: dots 1.6 apart, each a little smaller than its pitch, as on the glass. */
+const backpack = (columns: number, lines: number, board: Rect, bezel: Rect, glass: Rect): LcdModel => ({
+	columns,
+	lines,
+	parallel: false,
+	board,
+	bezel,
+	glass,
+	legs: board.x - 20,
+	dot: { x: 1.6, y: 1.6 },
+	cell: { x: 5 * 1.6 + 1.2, y: 8 * 1.6 + 2.4 },
+	size: { x: 1.6 * 0.82, y: 1.6 * 0.82 }
+});
+
+/** Schematic units to a millimetre of a module drawn to its data sheet's figures. */
+export const LCD_UNITS = 2.5;
+
+function bare(part: keyof typeof LCD_SIZES, board: Rect): LcdModel {
+	const { columns, lines, bezel, view, dot, step } = LCD_SIZES[part];
+	const units = ([x, y]: readonly [number, number]) => ({ x: x * LCD_UNITS, y: y * LCD_UNITS });
+	return {
+		columns,
+		lines,
+		parallel: true,
+		board,
+		bezel: about(bezel[0] * LCD_UNITS, bezel[1] * LCD_UNITS),
+		glass: about(view[0] * LCD_UNITS, view[1] * LCD_UNITS),
+		legs: board.y + board.h + 10,
+		// The dots are 0.05 mm apart.
+		dot: units([dot[0] + 0.05, dot[1] + 0.05]),
+		cell: units(step),
+		size: units(dot)
+	};
+}
+
+export const LCDS: Readonly<Record<string, LcdModel>> = {
+	[LCD_KIND]: backpack(16, 2, { x: -100, y: -40, w: 200, h: 80 }, { x: -76, y: -26, w: 160, h: 52 }, { x: -72, y: -20, w: 152, h: 40 }),
+	[LCD2004_KIND]: backpack(20, 4, { x: -120, y: -70, w: 250, h: 140 }, { x: -96, y: -42, w: 202, h: 75 }, { x: -92, y: -36, w: 192, h: 63 }),
+	// Wider than the module on a bench, for its sixteen legs.
+	[LCD_PARALLEL_KIND]: bare('1602', about(340, 100)),
+	[LCD2004_PARALLEL_KIND]: bare('2004', about(340, 140))
+};
 
 /** The top-left corner of dot (`row`, `column`) of character position `cell`. */
-export function dotAt(cell: number, row: number, column: number): { x: number; y: number } {
-	const line = Math.floor(cell / LCD_COLUMNS);
-	const position = cell % LCD_COLUMNS;
+export function dotAt({ columns, lines, glass, dot, cell: step, size }: LcdModel, cell: number, row: number, column: number): { x: number; y: number } {
+	// The characters sit in the middle of the glass.
+	const width = (columns - 1) * step.x + 4 * dot.x + size.x;
+	const height = (lines - 1) * step.y + 7 * dot.y + size.y;
 	return {
-		x: MATRIX_X + position * CELL_W + column * DOT,
-		y: MATRIX_Y + line * CELL_H + row * DOT
+		x: glass.x + (glass.w - width) / 2 + (cell % columns) * step.x + column * dot.x,
+		y: glass.y + (glass.h - height) / 2 + Math.floor(cell / columns) * step.y + row * dot.y
 	};
 }
 
@@ -94,7 +141,9 @@ export interface LcdFrame {
 	time: number;
 	version: number;
 	backlight: boolean;
-	/** 32 character positions, line by line; eight rows of five dots each, leftmost as bit 4. */
+	/** How well its dots show, 0 to 1, where the circuit sets it with a voltage on VO; 1 when not given. */
+	contrast?: number;
+	/** The character positions, line by line; eight rows of five dots each, leftmost as bit 4. */
 	cells: number[][];
 	cursor: number | null;
 	blink: number | null;
@@ -114,6 +163,7 @@ export const LCD_HISTORY = 4000;
 export function sameGlass(a: LcdFrame, b: LcdFrame): boolean {
 	return (
 		a.backlight === b.backlight &&
+		a.contrast === b.contrast &&
 		a.overdriven === b.overdriven &&
 		a.cursor === b.cursor &&
 		a.blink === b.blink &&
@@ -154,4 +204,38 @@ export function shownCells(frame: LcdFrame, time: number): number[][] {
 		if (cell === frame.cursor) return rows.map((row, i) => (i === 7 ? 0x1f : row));
 		return rows;
 	});
+}
+
+/** Where an LCD on its own header takes its contrast from: the two nodes. */
+export interface GlassSpec {
+	name: string;
+	vdd: string;
+	vo: string;
+}
+
+/**
+ * The bias ladder a module has from VDD down to VO, ohms: five resistors of
+ * 2.2 kΩ. With VO left open there is no voltage across the glass, and nothing
+ * shows.
+ */
+export const LCD_BIAS = 11_000;
+
+/**
+ * In series with the backlight's white LEDs, ohms: 20 mA at the 4.2 V the data
+ * sheet gives between A and K (Vishay LCD-016N002B, edge-lit), and 33 mA of the
+ * 40 mA it allows with 5 V straight on them.
+ */
+export const LCD_BACKLIGHT_SERIES = 55;
+
+/** Current of a module's backlight from which its glass is drawn lit, amperes. */
+export const BACKLIGHT_ON = 0.5e-3;
+
+/**
+ * How well the dots show with `volts` from VDD to VO, the liquid crystal's drive:
+ * the data sheets give 3.7 V for a 1602 (Vishay LCD-016N002B) and 4.5 V for a
+ * 2004 (LCD-020M004B). Nothing shows below 2.5 V and all of it from 3.5 V, in
+ * steps of a twentieth so that noise on VO is not a new picture.
+ */
+export function lcdContrast(volts: number): number {
+	return Math.round(Math.min(Math.max(volts - 2.5, 0), 1) * 20) / 20;
 }

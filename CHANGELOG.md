@@ -26,6 +26,16 @@ TRG. Its lines take the levels of the drawing or of a logic family you choose.
 Data changes as CLK falls, so read it as CLK rises.
 ([#301](https://github.com/repath-sim/repath/pull/301))
 
+### 29 December 2026 — The starter kit's LCD, and a 20×4
+
+**Three more character displays.** The 1602 the kits come with, on its own
+sixteen pins, and the 2004 both ways: on its pins and behind an I²C backpack.
+Wire one as the tutorials do and `LiquidCrystal`, which the editor now compiles
+with, writes to it. The voltage on VO sets how well it shows, so a screen left
+with VO open is as blank as on your desk, and the backlight is the LEDs between
+A and K. The editor says when VO or RW is left open.
+([#302](https://github.com/repath-sim/repath/pull/302))
+
 ### 29 December 2026 — Two more modes that said nothing
 
 **An ATmega sketch that is an I²C slave, or clocks its USART, is now told.**
@@ -41,6 +51,15 @@ first one opens at once, in a tab that has gone offline too. It is not fetched
 ahead when your browser asks to save data. If it does not come, the next time you
 open a board asks for it again; before, only a reload did.
 ([#293](https://github.com/repath-sim/repath/pull/293))
+
+### 29 December 2026 — 27 more logic chips
+
+Open-collector buffers (7406, 7407), latches and registers (7475, 74174, 74175,
+74574, 4015), counters (74191, 74192, 4020, 4024, 4029, 4510, 4516, 4518,
+4520), bus and selector parts (74240, 74257), gates (4072, 4073, 4075, 4082),
+the 4514 decoder, the 4543 display driver and the 74HC4051, 74HC4052 and
+74HC4053 multiplexers. Searching `74hc4051` now gives the HC part, not the
+CD4051. ([#298](https://github.com/repath-sim/repath/pull/298))
 
 ### 29 December 2026 — Knobs stay on the schematic during a run
 

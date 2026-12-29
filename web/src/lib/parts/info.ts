@@ -173,6 +173,21 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Ten LEDs in a row, every anode and cathode brought out',
 		keywords: ['bar graph', 'led bar', 'level meter', 'vu', 'ladder', 'display', 'indicator']
 	},
+	lcd2004: {
+		description: '20×4 characters on an I²C backpack: GND, VCC, SDA, SCL',
+		keywords: [
+			'lcd', '2004', '20x4', 'i2c lcd', 'lcd i2c', 'pcf8574', 'hd44780', 'liquidcrystal',
+			'liquidcrystal_i2c', 'character display', 'display', 'text', 'screen'
+		]
+	},
+	lcd1602_parallel: {
+		description: '16×2 characters on their own 16 pins: HD44780, with contrast and backlight',
+		keywords: ['lcd', '1602', '16x2', '1602a', 'qapass', 'hd44780', 'liquidcrystal', 'parallel lcd', 'character display', 'display', 'text', 'screen', 'arduino kit']
+	},
+	lcd2004_parallel: {
+		description: '20×4 characters on their own 16 pins: HD44780, with contrast and backlight',
+		keywords: ['lcd', '2004', '20x4', '2004a', 'hd44780', 'liquidcrystal', 'parallel lcd', 'character display', 'display', 'text', 'screen']
+	},
 	lcd1602: {
 		description: '16×2 characters on an I²C backpack: GND, VCC, SDA, SCL',
 		keywords: [
