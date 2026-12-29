@@ -31,7 +31,7 @@
 	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
 	import { board3d, wants3d } from '$lib/breadboard/render.svelte';
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
-	import { loadBoards } from '$lib/schematic/board-loader';
+	import { loadBoards, PartsNotLoaded } from '$lib/schematic/board-loader';
 	import { needChips } from '$lib/parts/chips-in.svelte';
 	import { decodeCircuit, shareUrl } from '$lib/share';
 	import { app } from '$lib/state.svelte';
@@ -176,53 +176,79 @@
 		if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
 	}
 
+	/** The last circuit asked for: one that comes after another was asked for is left. */
+	let asked = 0;
+
+	function offerRetry(notice: string, run: () => void) {
+		app.notice = notice;
+		app.retry = { notice, run };
+	}
+
 	async function openLink(hash: string): Promise<boolean> {
+		const mine = ++asked;
+		const release = app.hold();
 		try {
+			const circuit = await decodeCircuit(hash, () => mine === asked);
+			release();
 			arrivingFrom = hash;
-			app.loadShared(await decodeCircuit(hash));
+			app.loadShared(circuit);
 			return true;
 		} catch (cause) {
+			release();
+			if (mine !== asked) return false;
 			arrivingFrom = '';
 			// A notice, not an error: someone who followed a link needs to be told
 			// that what they are looking at is not what they were sent.
 			const why = cause instanceof Error ? cause.message : String(cause);
-			app.notice = t('Could not read the link. This is not the circuit from the link. {reason}', { reason: why });
+			const notice = t('Could not read the link. This is not the circuit from the link. {reason}', { reason: why });
+			if (cause instanceof PartsNotLoaded) offerRetry(notice, () => void openLink(hash));
+			else app.notice = notice;
 			return false;
 		}
 	}
 
-	async function start(store: DraftStore | null) {
+	/** Open what was left, with the sheet held until it has landed or will not: `release` lets go of it. */
+	async function start(store: DraftStore | null, families: Promise<unknown>, release: () => void) {
+		// A link followed while the rest is on its way is what gets opened.
+		const mine = ++asked;
 		const records: DraftRecord[] = store ? await store.all().catch(() => []) : [];
 		const hash = location.hash.length > 2 ? location.hash : '';
 		const choice = chooseStart(records, tabDraft(), hash);
+		// An empty sheet has nothing on its way: it is drawn on at once.
+		if (choice.kind === 'empty') release();
+		// A circuit is opened with the logic families in; a run says so if they cannot be had.
+		else await families;
 
 		let resumed: DraftRecord | null = null;
-		// Code the draft needs that did not come: said, so it does not look lost.
-		let unfetched: unknown;
+		// A draft whose code did not come: left as it is, and asked for again on request.
+		let unfetched: { record: DraftRecord; cause: PartsNotLoaded } | null = null;
 		if (choice.kind === 'draft') {
 			try {
-				await loadBoards(choice.record.doc).catch((cause) => {
-					throw (unfetched = cause);
-				});
-				app.restoreDraft(JSON.parse(choice.record.doc));
-				resumed = choice.record;
-				if (choice.over) {
-					linkBehind = choice.over;
-					app.notice =
-						t('This is the circuit from the link, with your later changes.');
+				await loadBoards(choice.record.doc);
+				release();
+				if (mine === asked) {
+					app.restoreDraft(JSON.parse(choice.record.doc));
+					resumed = choice.record;
+					if (choice.over) {
+						linkBehind = choice.over;
+						app.notice =
+							t('This is the circuit from the link, with your later changes.');
+					}
 				}
 			} catch (cause) {
 				// A draft this build cannot read is left where it is, not deleted: a
 				// newer build may well read it. Fall through as though there were none.
-				console.warn('The saved draft could not be restored.', cause);
+				if (cause instanceof PartsNotLoaded) unfetched = { record: choice.record, cause };
+				else console.warn('The saved draft could not be restored.', cause);
 			}
 		}
-		let origin = resumed?.origin ?? '';
-		if (!resumed && hash) origin = (await openLink(hash)) ? hash : '';
+		release();
+		let origin = resumed?.origin ?? (mine === asked ? '' : arrivingFrom);
+		// Not the link in place of a draft that only has to be asked for again.
+		if (!resumed && !unfetched && hash && mine === asked) origin = (await openLink(hash)) ? hash : '';
 		if (unfetched) {
-			app.notice ??= t('Could not open your saved work. {reason}', {
-				reason: unfetched instanceof Error ? unfetched.message : String(unfetched)
-			});
+			const { record, cause } = unfetched;
+			offerRetry(t('Could not open your saved work. {reason}', { reason: cause.message }), () => void reopen(record.id));
 		}
 
 		if (!store) {
@@ -233,11 +259,18 @@
 		}
 		const id = resumed && (await claim(resumed.id)) ? resumed.id : newDraftId();
 		if (id !== resumed?.id) await claim(id);
-		setTabDraft(id);
+		// With a draft still to be opened, the tab goes on naming it until something else is written.
+		if (!unfetched) setTabDraft(id);
 		draftArrivals = app.arrivals;
 		arrivingFrom = '';
 		saver = new Autosaver(
-			store,
+			{
+				...store,
+				put: (record) => {
+					setTabDraft(record.id);
+					return store.put(record);
+				}
+			},
 			{
 				id,
 				origin,
@@ -260,6 +293,7 @@
 		// change goes.
 		const held = await heldDrafts();
 		const keep = new Set([id, ...held]);
+		if (unfetched) keep.add(unfetched.record.id);
 		// Only what can be read is pruned, and reading a draft with a chip in it
 		// takes the chips' table: fetched for the old ones alone.
 		const past = new Set(staleDrafts(records, keep, () => true));
@@ -273,19 +307,31 @@
 		saverReady = true;
 	}
 
+	/** Ask again for a draft whose code did not come: the page is loaded afresh, on that draft. */
+	async function reopen(id: string) {
+		// What was drawn meanwhile is written first, and stays a draft of its own.
+		await saver?.flush();
+		setTabDraft(id);
+		location.reload();
+	}
+
 	$effect(() => {
 		// The drawing does not wait for the engine. Restoring a draft or opening a
 		// link needs nothing from it, and waiting meant that an engine which failed
 		// to load took the link and the saved work down with it, unexplained.
 		// Nothing simulates until it is asked to, either: opening on a circuit that
 		// is already running gives no moment to look at it before it moves.
-		// A circuit is opened with the logic families in; a run says so if they cannot be had.
-		const started = Promise.all([openDraftStore(), loadFamilies().catch(() => {})])
-			.then(([store]) => start(store))
+		// The sheet is held while the saved work is on its way, or it would replace
+		// what was drawn in the wait. Untracked, or letting go would start over.
+		const release = untrack(() => app.hold());
+		const families = loadFamilies().catch(() => {});
+		const started = openDraftStore()
+			.then((store) => start(store, families, release))
 			.catch((cause) => {
 				const why = cause instanceof Error ? cause.message : String(cause);
 				app.notice = t('Could not open your saved work. {reason}', { reason: why });
-			});
+			})
+			.finally(release);
 		// After what the reader waits for, so they are there without a network later.
 		void started.then(loadExamples);
 		// The chips' table too, which the list of parts has only the names of. One
@@ -346,6 +392,18 @@
 			window.removeEventListener('pagehide', flush);
 			document.removeEventListener('visibilitychange', hidden);
 			window.removeEventListener('hashchange', followed);
+		};
+	});
+
+	/** Whether a drawing has been on its way long enough to say so. */
+	let slow = $state(false);
+	const opening = $derived(app.opening);
+	$effect(() => {
+		if (!opening) return;
+		const timer = setTimeout(() => (slow = true), 400);
+		return () => {
+			clearTimeout(timer);
+			slow = false;
 		};
 	});
 
@@ -485,6 +543,19 @@
 	{#if app.notice}
 		<div class="banner warn" role="alert">
 			{say(app.notice)}
+			{#if app.retry && app.retry.notice === app.notice}
+				<Pressable
+					class="link-behind"
+					onclick={() => {
+						const { run } = app.retry!;
+						app.retry = null;
+						app.notice = null;
+						run();
+					}}
+				>
+					{t('Try again')}
+				</Pressable>
+			{/if}
 			{#if linkBehind}
 				<Pressable
 					class="link-behind"
@@ -511,12 +582,12 @@
 			<strong>{t('Could not simulate.')}</strong>
 			{say(app.failure?.message ?? app.error)}
 		</div>
-	{:else if app.circuit.errors.length > 0}
+	{:else if app.circuit.errors.length > 0 && !app.opening}
 		<div class="banner warn" role="status">{say(app.circuit.errors[0])}</div>
 	{/if}
 
 	<main>
-		<aside class="left" class:open={panel === 'parts'} inert={drawerClosed(narrow, panel, 'parts')}>
+		<aside class="left" class:open={panel === 'parts'} inert={app.opening || drawerClosed(narrow, panel, 'parts')}>
 			<Sidebar />
 			{@render splitter('left', 'right', t('Resize the parts panel'))}
 		</aside>
@@ -525,6 +596,7 @@
 			id="drawing"
 			tabindex="-1"
 			aria-label={t('Canvas')}
+			data-opening={app.opening || undefined}
 			onpointerdowncapture={() => (pressing = true)}
 		>
 			<!--
@@ -606,6 +678,12 @@
 					</div>
 				{/if}
 			{/if}
+			{#if slow}
+				<div class="converting" role="status">
+					<LoaderCircle class="size-4 animate-spin" />
+					{t('Opening the drawing…')}
+				</div>
+			{/if}
 			{#if app.converting}
 				<div class="converting" role="status">
 					<LoaderCircle class="size-4 animate-spin" />
@@ -614,7 +692,7 @@
 			{/if}
 			<SelectionBar paste={pasteByTouch} />
 		</section>
-		<aside class="right" class:open={panel === 'details'} inert={drawerClosed(narrow, panel, 'details')}>
+		<aside class="right" class:open={panel === 'details'} inert={app.opening || drawerClosed(narrow, panel, 'details')}>
 			<Inspector />
 			{@render splitter('right', 'left', t('Resize the details panel'))}
 		</aside>
