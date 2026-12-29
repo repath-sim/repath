@@ -17,6 +17,8 @@ import { SOUND, drawBoardLights, drawFace, drawPixel, pixelsAt, toneText, writeS
 import type { HandState } from '../schematic/hands';
 import { BUZZER_KIND, toneAt, type BuzzerTrack } from '../schematic/buzzer';
 import { MOTOR_KIND } from '../schematic/motor';
+import { RELAY_LED_ON, RELAY_MODULE_KIND } from '../schematic/relay-module';
+import { paintRelayArm } from './kit-faces';
 import type { LcdFrame } from '../schematic/lcd';
 import { boltAcross } from '../schematic/burnout';
 import { FILAMENT, RGB_CHANNELS, RGB_KIND, lampLevel, ledColour, ledInk, lightLevel, rgbLight, type Burnout } from '../schematic/led';
@@ -43,7 +45,8 @@ import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from '
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
 import { caseMarks } from './case-marks';
-import { BUZZER, atRest, caseOf, caseOutlines, casePlace, caseThrown, onCase } from './cases';
+import { BUZZER, atRest, caseOf, caseOutlines, casePlace, caseThrown, dipState, onCase } from './cases';
+import { DIP_KIND, dipCount, dipKeys, dipRest } from '../schematic/dip-switch';
 import { paintBoardPrint } from './print';
 import { BATTERY_BODY, BOARD_BODY, batterySnaps, endPoint, type Table } from './table';
 import { CURRENT_DOT, DOT_SPACING } from '../schematic/animate';
@@ -407,6 +410,15 @@ function drawModules(painter: Painter, view: BreadboardView, live: LiveBoard | n
 				if (colours) drawPixel(painter, middle, colours[i] ?? 0, PIXEL.window);
 			}
 			continue;
+		}
+		// The LEDs on a module's board, and a relay module's contact where it is at the instant.
+		for (const light of module.lights) {
+			const lit = live?.showLight ? lightLevel(live.segmentCurrent.get(`${id}:${light.name}`) ?? 0) : 0;
+			if (lit > 0) painter.circle({ x: at.x + light.x, y: at.y + light.y }, 0.9 * MM, { color: lampInk(ledColour(light.colour).rgb, lit) });
+		}
+		if (instance.kind === RELAY_MODULE_KIND) {
+			const closed = (live?.segmentCurrent.get(`${id}:IN`) ?? 0) > RELAY_LED_ON;
+			painter.transformed(at, 0, () => paintRelayArm(painter, closed, BOARD_COLOURS.silk));
 		}
 		const { dial, face, knobs = [], keys = [] } = module;
 		for (const knob of dial ? [dial, ...knobs] : knobs) painter.transformed({ x: at.x + knob.x, y: at.y + knob.y }, knob.turn(instance.params), () => painter.strokePath(new Path2D(knob.grip), { color: view.theme.symbol, width: 1.5 }));
@@ -1128,7 +1140,7 @@ function drawJumpersOver(painter: Painter, view: BreadboardView, placement: Plac
 
 /** What a run changes in a case: a knob moved over, a fuse blown, a lamp lit, a buzzer sounding. True once its body is painted again. */
 function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, instance: Instance, legs: readonly Point[]): boolean {
-	const { at, angle } = casePlace(instance.kind, legs);
+	const { at, angle } = casePlace(caseKind(instance), legs);
 	switch (instance.kind) {
 		case 'switch':
 		case 'tilt':
@@ -1136,6 +1148,13 @@ function drawLiveCase(painter: Painter, view: BreadboardView, live: LiveBoard, i
 			const thrown = live.pressed.has(instance.id);
 			if (thrown === atRest(instance).thrown) return false;
 			drawCase(painter, instance, legs, partMark(view, instance.id), caseThrown(instance, thrown));
+			return true;
+		}
+		case DIP_KIND: {
+			const closed = live.hands?.get(instance.id)?.down;
+			const rest = dipRest(instance);
+			if (!closed || dipKeys(dipCount(instance)).every((key) => closed.has(key) === rest.has(key))) return false;
+			drawCase(painter, instance, legs, partMark(view, instance.id), dipState(instance, closed));
 			return true;
 		}
 		case 'fuse': {

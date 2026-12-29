@@ -16,6 +16,7 @@ const BOARDS = {
 /** The module each kind's own code is in: see `part-code.ts`. */
 export const CODE: Readonly<Record<string, () => Promise<unknown>>> = {
 	ds18b20: () => import('./families/sensors'),
+	relaymodule: () => import('./families/kit'),
 	i2c_master: () => import('./families/adapters'),
 	spi_master: () => import('./families/adapters')
 };

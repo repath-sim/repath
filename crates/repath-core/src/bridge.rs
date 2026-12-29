@@ -98,6 +98,25 @@ pub struct SupplyTap {
     pub drivers: Vec<DriverId>,
 }
 
+/// The supply legs of an output whose levels follow them through a run: a
+/// rail that sags, or is swept, takes the output with it.
+#[derive(Debug, Clone, Copy)]
+pub struct Rails {
+    pub plus: NodeId,
+    pub minus: NodeId,
+    /// Volts under `plus` of a high, and over `minus` of a low.
+    pub high_drop: f64,
+    pub low_rise: f64,
+}
+
+/// A level on the rails: `volts = plus * V(plus) + minus * V(minus) + rest`.
+#[derive(Debug, Clone, Copy)]
+struct OnRails {
+    plus: f64,
+    minus: f64,
+    rest: f64,
+}
+
 /// Half the width of the smooth corner at which an output turns from sinking
 /// to sourcing, in amps. A sharp corner at zero current is a kink in the
 /// Jacobian; a nanoamp of rounding is far below anything drawn.
@@ -145,6 +164,11 @@ pub struct DacBridge {
     /// Slopes of the sourced and sunk currents against the node voltage at the
     /// last operating point, for the small-signal analysis.
     tap_slopes: (f64, f64),
+    /// Where the levels follow, for an output that does. `from` and `to` stay
+    /// in the family's volts, and are put between these when they are used.
+    rails: Option<Rails>,
+    /// How much of each rail the level had at the last operating point.
+    rail_slopes: (f64, f64),
     /// Ramp endpoints and timing for the transition in progress.
     from: f64,
     to: f64,
@@ -171,6 +195,8 @@ impl DacBridge {
             tap_active: Vec::new(),
             tap_pending: std::collections::VecDeque::new(),
             tap_slopes: (0.0, 0.0),
+            rails: None,
+            rail_slopes: (0.0, 0.0),
         }
     }
 
@@ -182,6 +208,56 @@ impl DacBridge {
 
     pub fn taps(&self) -> &[SupplyTap] {
         &self.taps
+    }
+
+    /// Have the levels follow a package's supply legs.
+    pub fn follow(&mut self, rails: Rails) {
+        self.rails = Some(rails);
+    }
+
+    /// What the legs of an output on rails draw depends on where the rails
+    /// are, and a dropped level has a corner where they are too low for it:
+    /// only an iterated solve is right about either.
+    pub fn is_nonlinear(&self) -> bool {
+        self.rails.is_some()
+    }
+
+    /// Where a level of the family's volts lands on the rails. It keeps its
+    /// share of the swing from low to high.
+    fn on_rails(&self, level: f64, vp: f64, vm: f64) -> OnRails {
+        let Some(rails) = self.rails else { return OnRails { plus: 0.0, minus: 0.0, rest: level } };
+        let swing = self.family.v_high - self.family.v_low;
+        let share = if swing.abs() < 1e-12 { 0.0 } else { (level - self.family.v_low) / swing };
+        // A rail too low to give the drop gives no high.
+        if vp - rails.high_drop < vm + rails.low_rise {
+            return OnRails { plus: 0.0, minus: 1.0, rest: rails.low_rise };
+        }
+        OnRails {
+            plus: share,
+            minus: 1.0 - share,
+            rest: (1.0 - share) * rails.low_rise - share * rails.high_drop,
+        }
+    }
+
+    /// The voltage a level of the family's volts is at, with the rails as they
+    /// are in a solution.
+    fn placed(&self, level: f64, voltage: impl Fn(NodeId) -> f64) -> f64 {
+        let Some(rails) = self.rails else { return level };
+        let (vp, vm) = (voltage(rails.plus), voltage(rails.minus));
+        let on = self.on_rails(level, vp, vm);
+        on.plus * vp + on.minus * vm + on.rest
+    }
+
+    /// The level of the family's volts that a node's voltage is, the other way
+    /// round: for a released output, which drives from where the node was left.
+    fn level_of(&self, volts: f64, voltage: impl Fn(NodeId) -> f64) -> f64 {
+        let Some(rails) = self.rails else { return volts };
+        let low = voltage(rails.minus) + rails.low_rise;
+        let high = voltage(rails.plus) - rails.high_drop;
+        if high - low < 1e-9 {
+            return self.family.v_low;
+        }
+        self.family.v_low + (volts - low) / (high - low) * (self.family.v_high - self.family.v_low)
     }
 
     /// Where a driver sits among the taps, if it belongs to one.
@@ -240,14 +316,14 @@ impl DacBridge {
             .collect()
     }
 
-    /// The output current at node voltage `vn` and instant `t`, positive out of
-    /// the output into its load. Zero while released.
-    fn output_current(&self, vn: f64, t: f64) -> f64 {
+    /// The output current in a solution at instant `t`, positive out of the
+    /// output into its load. Zero while released.
+    fn output_current(&self, voltage: impl Fn(NodeId) -> f64, t: f64) -> f64 {
         if !self.driving {
             return 0.0;
         }
         let g = 1.0 / self.family.r_out.max(1e-6);
-        g * (self.voltage_at(t) - vn)
+        g * (self.placed(self.voltage_at(t), &voltage) - voltage(self.node))
     }
 
     /// The tap currents at a solution, in the order of [`Self::tap_names`]. The
@@ -256,8 +332,8 @@ impl DacBridge {
     /// package into the net. The three add to zero: the package passes on what
     /// it takes in.
     pub fn tap_currents(&self, x: &[f64], t: f64, out: &mut Vec<f64>) {
-        let vn = node_index(self.node).map_or(0.0, |i| x.get(i).copied().unwrap_or(0.0));
-        let (is, ik, _, _) = split_output(self.output_current(vn, t));
+        let voltage = |node| node_index(node).map_or(0.0, |i| x.get(i).copied().unwrap_or(0.0));
+        let (is, ik, _, _) = split_output(self.output_current(voltage, t));
         for k in 0..self.taps.len() {
             let w = self.tap_share(k);
             out.push(w * is);
@@ -266,7 +342,8 @@ impl DacBridge {
         }
     }
 
-    /// Output voltage at time `t`, interpolated across any ramp in progress.
+    /// Output level at time `t`, in the family's volts, interpolated across any
+    /// ramp in progress.
     pub fn voltage_at(&self, t: f64) -> f64 {
         if self.ramp_duration <= 0.0 {
             return self.to;
@@ -388,10 +465,21 @@ impl Element for DacBridge {
             return StampReport::CLEAN;
         }
         let g = 1.0 / self.family.r_out.max(1e-6);
-        let v = self.voltage_at(ctx.time) * ctx.source_scale;
+        let (vp, vm) =
+            self.rails.map_or((0.0, 0.0), |r| (ctx.voltage(r.plus), ctx.voltage(r.minus)));
+        let on = self.on_rails(self.voltage_at(ctx.time), vp, vm);
+        self.rail_slopes = (on.plus, on.minus);
+        // The part that does not come from the rails, which source stepping
+        // has already scaled.
+        let rest = on.rest * ctx.source_scale;
         sys.add_conductance(node, None, g);
         // Norton current source pushing the node toward `v`.
-        sys.add_current(node, None, -g * v);
+        sys.add_current(node, None, -g * rest);
+        let rails = self.rails.map(|r| (node_index(r.plus), node_index(r.minus)));
+        if let Some((high, low)) = rails {
+            sys.add(node, high, -g * on.plus);
+            sys.add(node, low, -g * on.minus);
+        }
 
         // The same current through the package's supply legs: what the output
         // sources is drawn from its positive leg into the reference the Norton
@@ -401,7 +489,7 @@ impl Element for DacBridge {
         // would. Linearised about the iterate, since the split is not linear.
         if !self.taps.is_empty() {
             let vn = ctx.voltage(self.node);
-            let i = g * (v - vn);
+            let i = g * (on.plus * vp + on.minus * vm + rest - vn);
             let (is, ik, dis, dik) = split_output(i);
             // Against the node voltage: the output current falls as the node rises.
             let (js, jk) = (-g * dis, -g * dik);
@@ -418,6 +506,16 @@ impl Element for DacBridge {
                 // Out of the negative leg: `-w * ik`, which is into it.
                 sys.add(minus, node, -w * jk);
                 sys.add_current(minus, None, -w * (ik - jk * vn));
+                // And against the rails, where the level comes from them.
+                if let Some((high, low)) = rails {
+                    let moved = on.plus * vp + on.minus * vm;
+                    sys.add(plus, high, -w * js * on.plus);
+                    sys.add(plus, low, -w * js * on.minus);
+                    sys.add_current(plus, None, w * js * moved);
+                    sys.add(minus, high, w * jk * on.plus);
+                    sys.add(minus, low, w * jk * on.minus);
+                    sys.add_current(minus, None, -w * jk * moved);
+                }
             }
         }
         StampReport::CLEAN
@@ -430,7 +528,7 @@ impl Element for DacBridge {
     /// half-supply pulse, and one short enough step made it a cycle of the pin.
     fn accept(&mut self, ctx: &AcceptCtx) {
         if !self.driving {
-            self.from = ctx.voltage(self.node);
+            self.from = self.level_of(ctx.voltage(self.node), |node| ctx.voltage(node));
             self.to = self.from;
         }
     }
@@ -441,7 +539,14 @@ impl Element for DacBridge {
         let g = if self.driving { 1.0 / self.family.r_out.max(1e-6) } else { 1e-12 };
         let node = node_index(self.node);
         sys.add_admittance(node, None, C64::real(g));
+        let rails = self.rails.map(|r| (node_index(r.plus), node_index(r.minus)));
+        let (up, down) = self.rail_slopes;
         if self.driving {
+            // Ripple on a rail comes out on the output.
+            if let Some((high, low)) = rails {
+                sys.add(node, high, C64::real(-g * up));
+                sys.add(node, low, C64::real(-g * down));
+            }
             let (js, jk) = self.tap_slopes;
             for k in 0..self.taps.len() {
                 let w = self.tap_share(k);
@@ -451,6 +556,12 @@ impl Element for DacBridge {
                 let (plus, minus) = (node_index(self.taps[k].plus), node_index(self.taps[k].minus));
                 sys.add(plus, node, C64::real(w * js));
                 sys.add(minus, node, C64::real(-w * jk));
+                if let Some((high, low)) = rails {
+                    sys.add(plus, high, C64::real(-w * js * up));
+                    sys.add(plus, low, C64::real(-w * js * down));
+                    sys.add(minus, high, C64::real(w * jk * up));
+                    sys.add(minus, low, C64::real(w * jk * down));
+                }
             }
         }
     }
@@ -565,6 +676,26 @@ impl AdcBridge {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_released_output_on_rails_takes_up_from_the_volts_it_was_left_at() {
+        use crate::element::{Integration, Mode};
+        // Levels written for 5 V, on a rail at 2 V: node 1 is the output, node 2 the rail.
+        let mut dac = DacBridge::new("B1", 0, 1, LogicFamily::cmos_5v());
+        dac.follow(Rails { plus: 2, minus: 0, high_drop: 0.0, low_rise: 0.0 });
+        dac.notify(Logic::HighZ, 0.0);
+        let x = [1.5, 2.0];
+        dac.accept(&AcceptCtx {
+            mode: Mode::Transient,
+            integration: Integration::BackwardEuler,
+            time: 1e-6,
+            dt: 1e-9,
+            x: &x,
+        });
+        dac.notify(Logic::Low, 1e-6);
+        let from = dac.placed(dac.voltage_at(1e-6), |node| node_index(node).map_or(0.0, |i| x[i]));
+        assert!((from - 1.5).abs() < 1e-9, "{from}");
+    }
 
     #[test]
     fn dac_ramps_instead_of_jumping() {

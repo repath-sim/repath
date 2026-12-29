@@ -85,7 +85,8 @@ export function relayStanding(): Standing[] {
 	const ways = [-1, 0, 1].map((i) => i * 2 * PITCH);
 	const mouth = 2.6 * MM;
 	return [
-		standing('relay', boxOf(relay), 0, height, [block(relay, 0, height, '#2459a8', 'plastic', 0.6 * MM)]),
+		// The arm is where it rests: a run puts it over.
+		standing('relay', boxOf(relay), 0, height, [block(relay, 0, height, '#2459a8', 'plastic', 0.6 * MM), relayArm(false)]),
 		standing('terminal', boxOf(terminal), 0, TERMINAL_TOP + 0.25 * MM, [
 			block(terminal, 0, TERMINAL_TOP, '#2f7d5a'),
 			// Dark on its top, as a header's holes are: the socket's own mark is on this.
@@ -114,7 +115,7 @@ export function relayArm(closed: boolean): Piece {
 	return {
 		shape: 'box',
 		geometry: { size: [0.35 * MM, 0.1 * MM, Math.hypot(dx, dz) * MM] },
-		at: { position: [((from[0] + to[0]) / 2) * MM, RELAY_KIT.height + 0.06 * MM, ((from[1] + to[1]) / 2) * MM], quaternion: [0, Math.sin(half), 0, Math.cos(half)] },
+		at: { position: [((from[0] + to[0]) / 2) * MM, RELAY_KIT.height + 0.04 * MM, ((from[1] + to[1]) / 2) * MM], quaternion: [0, Math.sin(half), 0, Math.cos(half)] },
 		material: 'mark',
 		role: 'cap',
 		colour: BOARD_COLOURS.silk

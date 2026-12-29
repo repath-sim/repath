@@ -247,9 +247,9 @@ impl Circuit {
         self.built
     }
 
-    /// Whether any element needs Newton iteration.
+    /// Whether anything needs Newton iteration.
     pub fn has_nonlinear(&self) -> bool {
-        self.elements.iter().any(|e| e.is_nonlinear())
+        self.elements.iter().any(|e| e.is_nonlinear()) || self.dacs.iter().any(|d| d.is_nonlinear())
     }
 
     /// Whether any element carries state across timesteps.

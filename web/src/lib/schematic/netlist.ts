@@ -30,10 +30,10 @@ import {
 	spareJack
 } from './instruments';
 import { powered } from './powered';
-import { later } from '../i18n';
+import { later, tr } from '../i18n';
 import { contactControl, restingContact } from './contacts';
 import { BARS, DIGITS, ledDiodeModel, ledModelAt, ledRating, RGB_CHANNELS, RGB_KIND, rgbElement, SEGMENTS, spareColour } from './led';
-import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, PMOS_KP, pointKey, ZENERS } from './model';
+import { blockOf, chipOf, CONTROLLING_KINDS, NMOS_KP, notNumbers, PMOS_KP, pointKey, ZENERS, type ParamDef } from './model';
 import { LCD_KIND, LCD_LEGS, LCD_PULL_UP, lcdAddress } from './lcd';
 import { MATRIX_KIND, MATRIX_LEGS } from './max7219';
 import { LCD_SUPPLY_CURRENT, MATRIX_SUPPLY_CURRENT, quiescentCurrent } from './supply';
@@ -79,7 +79,9 @@ import {
 	DS_LEGS,
 	dsSerial
 } from './ds18b20';
+import { DIP_KIND } from './dip-switch';
 import { familyCode, netlistOf } from './part-code';
+import { RELAY_MODULE_KIND } from './relay-module';
 import {
 	OLED_ASLEEP,
 	OLED_KIND,
@@ -161,7 +163,18 @@ export interface NetNames {
  */
 export const levelSignal = (names: NetNames | undefined): string | undefined => names?.level ?? names?.digital;
 
+/** A field that takes a number and holds something else. */
+export interface Unread {
+	name: string;
+	param: ParamDef;
+	value: unknown;
+	/** The warning that says so, to tell it from the others. */
+	said: string;
+}
+
 export interface CompileResult {
+	/** What the run does not use as written. Each is in `warnings` too. */
+	unread?: Unread[];
 	/** JSON accepted by the engine. `null` when `errors` is non-empty. */
 	netlist: unknown | null;
 	/** Net index -> the names it was given. */
@@ -628,6 +641,7 @@ const NO_DC_PATH = new Set([
 	DS18B20_KIND,
 	OLED_KIND,
 	...HAND_KINDS,
+	DIP_KIND,
 	// Its V jack is 10 MΩ: no supply comes through it. The current jack is linked apart.
 	METER_KIND
 ]);
@@ -727,6 +741,20 @@ export const onlyPoint = (name: string, net: string) =>
 	later('{name} is the only point named {net}, so it joins nothing.', { name, net });
 
 const NONE_HEARD: ReadonlySet<string> = new Set();
+
+/**
+ * The two contacts of a relay, moved by the voltage across `coil`, which is the
+ * coil's current. The one that rests closed reads it negated.
+ */
+export function changeover(
+	name: string,
+	{ com, no, nc, coil: [plus, minus], pullIn, dropOut, r_on, r_off }: { com: string; no: string; nc: string; coil: readonly [string, string]; pullIn: number; dropOut: number; r_on: number; r_off: number }
+): unknown[] {
+	return [
+		{ type: 'switch', name: `${name}:no`, a: com, b: no, control_plus: plus, control_minus: minus, model: { v_on: pullIn, v_off: dropOut, r_on, r_off, latch: true } },
+		{ type: 'switch', name: `${name}:nc`, a: com, b: nc, control_plus: minus, control_minus: plus, model: { v_on: -dropOut, v_off: -pullIn, r_on, r_off, latch: true, closed: true } }
+	];
+}
 
 /**
  * `ties` are conductors the drawing does not show, joined to the ones the
@@ -863,13 +891,15 @@ function compileFresh(
 		for (const pin of def.pins) {
 			// A microcontroller's spare pins are left open on every board there is.
 			if (optional.has(pin.name)) continue;
+			// Nor is a position of a DIP switch that a circuit has no use for.
+			if (instance.kind === DIP_KIND) continue;
 			// Nor is a matrix module's DOUT: it is there to chain the next
 			// module on, and the last one in a chain, or the only one, has it open.
 			if (instance.kind === MATRIX_KIND && pin.name === 'DOUT') continue;
 			// Nor is an SPI master's MISO: many a part is only written to.
 			if (instance.kind === SPI_MASTER_KIND && pin.name === 'MISO') continue;
 			// Nor is the contact of a relay that a circuit has no use for.
-			if (instance.kind === 'relay' && (pin.name === 'no' || pin.name === 'nc')) continue;
+			if ((instance.kind === 'relay' && (pin.name === 'no' || pin.name === 'nc')) || (instance.kind === RELAY_MODULE_KIND && (pin.name === 'NO' || pin.name === 'NC'))) continue;
 			// Nor is a logic output nothing reads: a flip-flop's Q̅, the spare half
 			// of a dual part, the last stage of a divider whose carry goes nowhere.
 			// A real board leaves those open as a matter of course; what is worth a
@@ -1409,9 +1439,13 @@ function compileFresh(
 						net: logicNet(block.net),
 						node: node(block.node),
 						// A leg driven from in here is the 4060's oscillator. Its two inverters keep the
-						// drawing's output resistance: with more, a glitch as the run starts is counted
-						// before the counter has a state, and it never counts again.
-						...(own && legs.has(block.node) && { family: { ...own.drive, r_out: base.r_out } })
+						// drawing's output resistance: the sheet's 1 / (2.2 R C) holds with it, and 400 Ω
+						// on each put the frequency 7 % low at 5 V.
+						...(own &&
+							legs.has(block.node) && {
+								family: { ...own.drive, r_out: base.r_out },
+								...(own.rails && { rails: own.rails })
+							})
 					});
 					break;
 			}
@@ -1690,6 +1724,20 @@ function compileFresh(
 	warnings.push(...families.warnings);
 	const { levels, netRead, extra } = families;
 
+	// The drawing opens as it is, and whoever opens it is told: the part takes
+	// another value in that one's place.
+	const unread = schematic.instances.flatMap((instance) =>
+		notNumbers(instance).map((param): Unread => {
+			const value: unknown = instance.params[param.key];
+			const values = { name: instance.name, field: tr(param.label), value: JSON.stringify(value) };
+			const said = param.unit
+				? later('{name}: {field} is {value}, and it takes a number in {unit}. Set it again.', { ...values, unit: param.unit })
+				: later('{name}: {field} is {value}, and it takes a number. Set it again.', values);
+			return { name: instance.name, param, value, said };
+		})
+	);
+	warnings.push(...unread.map((one) => one.said));
+
 	for (const instance of schematic.instances) {
 		const name = instance.name;
 
@@ -1725,8 +1773,10 @@ function compileFresh(
 			const firstDevice = devices.length;
 			if (chip.power) emitRails(instance, chip.power);
 			emitPullUps(instance, chip);
+			const own = families.levels.get(instance.id);
 			for (const [index, block] of chip.blocks.entries()) {
 				const blockName = index === 0 ? name : `${name}:${index + 1}`;
+				const delay = own ? familyCode()!.delay(own, block, legs) : (block.delay ?? 1e-9);
 				if (block.kind === 'mcu') {
 					emitMcu(instance, chip, block, blockName, net);
 				} else if (block.kind === 'dff') {
@@ -1739,7 +1789,7 @@ function compileFresh(
 						preset: block.preset ? net(block.preset) : null,
 						q: net(block.q!),
 						q_not: net(block.qn!),
-						delay: block.delay ?? 1e-9
+						delay
 					});
 				} else if (block.kind === 'memory') {
 					const address = block.address ?? [];
@@ -1765,7 +1815,7 @@ function compileFresh(
 						write: net(block.write!),
 						contents,
 						blank: chip.contents ? chip.contents.erased : null,
-						delay: block.delay ?? 1e-9,
+						delay,
 						programming: block.programming
 							? {
 									write_time: block.programming.writeTime,
@@ -1784,7 +1834,7 @@ function compileFresh(
 						input: net(block.inputs![0]),
 						enable: net(block.enable!),
 						output: net(block.output!),
-						delay: block.delay ?? 1e-9
+						delay
 					});
 				} else {
 					devices.push({
@@ -1793,7 +1843,7 @@ function compileFresh(
 						kind: block.kind,
 						inputs: (block.inputs ?? []).map(net),
 						output: net(block.output!),
-						delay: block.delay ?? 1e-9
+						delay
 					});
 				}
 			}
@@ -2221,24 +2271,9 @@ function compileFresh(
 					b: analogOf(instance, 'b'),
 					inductance: num(instance, 'coil_l', 0.2)
 				});
-				components.push({
-					type: 'switch',
-					name: `${name}:no`,
-					a: com,
-					b: analogOf(instance, 'no'),
-					control_plus: a,
-					control_minus: mid,
-					model: { v_on: pullIn, v_off: dropOut, r_on, r_off, latch: true }
-				});
-				components.push({
-					type: 'switch',
-					name: `${name}:nc`,
-					a: com,
-					b: analogOf(instance, 'nc'),
-					control_plus: mid,
-					control_minus: a,
-					model: { v_on: -dropOut, v_off: -pullIn, r_on, r_off, latch: true, closed: true }
-				});
+				components.push(
+					...changeover(name, { com, no: analogOf(instance, 'no'), nc: analogOf(instance, 'nc'), coil: [a, mid], pullIn, dropOut, r_on, r_off })
+				);
 				break;
 			}
 			case 'vsource':
@@ -2818,6 +2853,7 @@ function compileFresh(
 				components.push(...handComponents(instance, (leg) => analogOf(instance, leg)));
 				break;
 			}
+			case DIP_KIND:
 			case KEYPAD_KIND:
 			case JOYSTICK_KIND:
 			case ENCODER_KIND:
@@ -3406,7 +3442,9 @@ function compileFresh(
 	/** What a net's logic outputs give, where the chip driving it has a family of its own. */
 	const drivenWith = (net: Net) => {
 		const driver = net.pins.find((ref) => levels.has(ref.instance.id) && familyCode()!.drives(ref));
-		return driver && { family: levels.get(driver.instance.id)!.drive };
+		if (!driver) return undefined;
+		const { drive, rails } = levels.get(driver.instance.id)!;
+		return { family: drive, ...(rails && { rails }) };
 	};
 	const bridges: unknown[] = [...chipBridges];
 	// A bridge is named after its net, and a part can be named anything —
@@ -3504,6 +3542,7 @@ function compileFresh(
 		floatingAt: floatingWith,
 		errors,
 		warnings,
+		unread,
 		connectivity,
 		portFlow,
 		meters,

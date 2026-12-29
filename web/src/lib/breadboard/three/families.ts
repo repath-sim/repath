@@ -18,7 +18,7 @@ interface Families {
 	/** Parts with a case of their own, which plug in. */
 	cases: Pick<typeof import('./models/cases'), 'casePieces'>;
 	/** What stands on the modules beside the board, and what of it a hand or a setting moves. */
-	modules: Pick<typeof import('./models/modules'), 'MODULE_STANDING' | 'capPieces' | 'dialPieces' | 'handMarks'>;
+	modules: Pick<typeof import('./models/modules'), 'MODULE_STANDING' | 'capPieces' | 'dialPieces' | 'handMarks' | 'relayArm'>;
 }
 
 export type Family = keyof Families;

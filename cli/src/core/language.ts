@@ -49,6 +49,9 @@ const JumperShape = z.strictObject({
 
 const Jumpers = z.array(JumperShape).max(400);
 
+/** What the app takes: outside it a file is read as the nearest end. Said when refused, not in the schema. */
+const Celsius = z.number().refine((degrees) => degrees >= -273 && degrees <= 1000, 'The temperature is from -273 to 1000 °C');
+
 const Run = z.strictObject({
 	stop: Value.optional().describe('How long to simulate. Example: "5 ms"'),
 	analysis: z.enum(ANALYSES).optional(),
@@ -58,7 +61,7 @@ const Run = z.strictObject({
 	dc_start: Value.optional(),
 	dc_stop: Value.optional(),
 	dc_step: Value.optional(),
-	temperature: z.number().optional().describe('In °C'),
+	temperature: Celsius.optional().describe('In °C'),
 	logic_family: z.string().optional(),
 	sample: z.number().int().min(0).optional().describe('Seed that spreads values within their tolerance. 0 is nominal')
 });
@@ -107,7 +110,7 @@ export const Patch = z.strictObject({
 			dc_start: nullable(Value),
 			dc_stop: nullable(Value),
 			dc_step: nullable(Value),
-			temperature: nullable(z.number()),
+			temperature: nullable(Celsius),
 			logic_family: nullable(z.string()),
 			sample: nullable(z.number().int().min(0))
 		}),

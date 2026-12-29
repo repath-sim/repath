@@ -18,6 +18,7 @@ import { PITCH } from './board';
 import { carrierOf, isCarried, type Carrier } from './carriers';
 import { packageOf } from './dip';
 import { ACTIVE_BUZZER, BUZZER_KIND } from '../schematic/buzzer';
+import { DIP_KIND, DIP_MOST, dipCount } from '../schematic/dip-switch';
 import { holderShape, lookOf } from './modules';
 
 /** One place on the hole lattice, in pitches from a part's first leg; `row` grows down the board. */
@@ -60,6 +61,16 @@ const row = (apart: number, ...legs: ReadonlyArray<string | { name: string; pin:
 	legs: legs.map((leg) => (typeof leg === 'string' ? { name: leg, pin: leg } : leg)),
 	shape: { kind: 'rigid', at: legs.map((_, i) => ({ col: i * apart, row: 0 })) }
 });
+
+/** A DIP switch straddles the gap: A1 and on along one row, B1 across from it, 7.6 mm away. */
+const dipSwitch = (positions: number): Footprint => {
+	const side = Array.from({ length: positions }, (_, i) => i + 1);
+	const legs = [...side.map((n) => `A${n}`), ...side.toReversed().map((n) => `B${n}`)];
+	return {
+		legs: legs.map((name) => ({ name, pin: name })),
+		shape: { kind: 'rigid', long: true, at: legs.map((_, i) => (i < positions ? { col: i, row: 0 } : { col: 2 * positions - 1 - i, row: -3 })) }
+	};
+};
 
 /** The pin of a leg that is not on one. */
 export const NO_PIN = '';
@@ -184,7 +195,8 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 		legs: ['p1', NO_PIN, 'p2', 's1', NO_PIN, 's2'].map((pin, i) => ({ name: String(i + 1), pin })),
 		shape: { kind: 'rigid', long: true, at: [0, 1, 2, 3, 4, 5].map((i) => (i < 3 ? { col: i, row: 0 } : { col: 5 - i, row: -5 })) }
 	},
-	regulator: to220('7805')
+	regulator: to220('7805'),
+	[DIP_KIND]: dipSwitch(DIP_MOST)
 };
 
 /** The footprints made from the catalog, by kind. */
@@ -253,7 +265,8 @@ export function footprintOf(look: string): Footprint | undefined {
 	const transistor = kind ? TRANSISTORS[kind][number] : undefined;
 	// The active buzzer's pins are 7.6 mm apart.
 	const active = look === `${BUZZER_KIND}-${ACTIVE_BUZZER.part}` ? row(3, 'plus', 'minus') : undefined;
-	const made = regulator ? to220(regulator) : transistor ? to92(...transistor.legs) : (active ?? boardFootprint(look) ?? dipFootprint(look));
+	const four = look === `${DIP_KIND}-4` ? dipSwitch(4) : undefined;
+	const made = regulator ? to220(regulator) : transistor ? to92(...transistor.legs) : (active ?? four ?? boardFootprint(look) ?? dipFootprint(look));
 	if (made) madeFootprints.set(look, made);
 	// Not kept by its look: a subcircuit imported again has other pins under the same one.
 	return made ?? carrierFootprint(look);
@@ -271,6 +284,7 @@ export const footprintFor = (part: Pick<Instance, 'kind' | 'params'>): Footprint
 export function caseKind(part: Pick<Instance, 'kind' | 'params'>): string {
 	const { kind, params } = part;
 	if (kind === BUZZER_KIND && params.part === ACTIVE_BUZZER.part) return 'tmb12a05';
+	if (kind === DIP_KIND) return `dip${dipCount(part)}`;
 	if (kind === 'temperature' || kind === 'ds18b20' || (kind === 'regulator' && params.part === '78L05')) return 'to92';
 	if (kind === 'regulator' && String(params.part).startsWith('AMS1117')) return 'sot223';
 	if (kind === 'npn' || kind === 'pnp' || kind === 'nmos' || kind === 'pmos') return numberedTransistor(part)?.tab ? 'regulator' : 'to92';

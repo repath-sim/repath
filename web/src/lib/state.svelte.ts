@@ -27,7 +27,8 @@ import { locateFailure, type LocatedFailure } from './schematic/culprits';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
 import { contactControlFrom, isHighAt, keptOperations } from './schematic/contacts';
-import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, HAND_KINDS, keptWork, movedBy, type HandState } from './schematic/hands';
+import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
+import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
 import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading } from './meter';
 import { drivesSweep, INSTRUMENT_KINDS, METER_KIND } from './schematic/instruments';
@@ -1258,6 +1259,9 @@ class AppState {
 			this.stop();
 			return;
 		}
+		// Space with a part still on the pointer: a run started now would lock the
+		// drawing under a move that goes on.
+		if (this.dragging) return;
 		// Picking a stopped sweep back up carries on from where it got to. Starting
 		// from nothing is a new run, which is the Run button's job.
 		if (!this.acquiring) {
@@ -3086,7 +3090,7 @@ class AppState {
 
 	/** Every module worked by hand, as it is at an instant, by id. */
 	handsAt(time: number): Map<string, HandState> {
-		return new Map(this.schematic.instances.filter((i) => HAND_KINDS.has(i.kind)).map((i) => [i.id, this.handAt(i, time)]));
+		return new Map(this.schematic.instances.filter((i) => WORKED_KINDS.has(i.kind)).map((i) => [i.id, this.handAt(i, time)]));
 	}
 
 	/**
@@ -3095,8 +3099,16 @@ class AppState {
 	 */
 	work(id: string, control: string): void {
 		const instance = this.schematic.instances.find((i) => i.id === id);
-		if (!instance || !HAND_KINDS.has(instance.kind) || !this.operating || !this.acquiring) return;
+		if (!instance || !WORKED_KINDS.has(instance.kind) || !this.operating || !this.acquiring) return;
 		this.operateAt(instance, this.acquiring.time, control);
+	}
+
+	/** A click on a position of a DIP switch: a hand on it during a run, and with none going, where it starts. */
+	flipPosition(id: string, control: string): void {
+		const instance = this.schematic.instances.find((i) => i.id === id);
+		if (!instance) return;
+		if (this.operating && this.acquiring) this.work(id, control);
+		else this.setParam(id, 'on', dipFlipped(instance, control));
 	}
 
 	/** Whether a push-button is being held down. */

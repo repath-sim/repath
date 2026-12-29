@@ -8,6 +8,7 @@
  */
 
 import { t, tr } from '../i18n';
+import { parseWritten } from '../units';
 import { BARS, DIGITS, LED_COLOURS, RATED, RGB_KIND, RGB_RATED, SEGMENTS } from './led';
 import {
 	addChip,
@@ -73,6 +74,8 @@ import { DS18B20_KIND, DS_COLDEST, DS_HOTTEST } from './ds18b20';
 import { BRIGHTEST, DIMMEST, GL5528, LDR_KIND, PHOTODIODE_KIND, PHOTOTRANSISTOR_KIND, ROOM_LUX } from './photo';
 import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } from './thermistor';
 import { ENCODER_KIND, HAND_KINDS, HAND_SHAPES, handLegX, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
+import { RELAY_MODULE_KIND } from './relay-module';
+import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { LOAD_MOST, MOTOR_KIND, MOTOR_RADIUS } from './motor';
 import {
 	DISTANCE_MOST_CM,
@@ -245,6 +248,44 @@ export interface ParamDef {
 /** What a part has in a field, whether or not it stores it. */
 export function paramValue(instance: Instance, param: ParamDef): number | string {
 	return instance.params[param.key] ?? param.absent ?? param.default;
+}
+
+/** The unit a value is written in. A source's is told by its kind, since the app prints no unit there. */
+export function unitOf(kind: string, param: ParamDef): string {
+	if (param.unit !== '' || (param.key !== 'value' && param.key !== 'offset')) return param.unit;
+	return kind === 'vsource' ? 'V' : kind === 'isource' ? 'A' : '';
+}
+
+/**
+ * A part with its numbers written as text, `4k7` or `4,7 kΩ`, read as the
+ * numbers they say, as a field in the inspector reads them. What says no number
+ * is left as written.
+ */
+export function readWritten(instance: Instance): Instance {
+	if (!BY_KIND.has(instance.kind)) return instance;
+	let params: Instance['params'] | null = null;
+	for (const param of definitionFor(instance).params) {
+		const value: unknown = instance.params[param.key];
+		if (typeof param.default !== 'number' || typeof value !== 'string') continue;
+		// `1,000` is a thousand to one person and one to another.
+		if (/,\d{3}(?!\d)/.test(value)) continue;
+		const read = parseWritten(value, unitOf(instance.kind, param));
+		if (read !== null) (params ??= { ...instance.params })[param.key] = read;
+	}
+	return params ? { ...instance, params } : instance;
+}
+
+/**
+ * The fields of a part that take a number and hold something else, as only a
+ * file edited by hand does. A number written as text is read as one.
+ */
+export function notNumbers(instance: Instance): ParamDef[] {
+	return definitionFor(instance).params.filter((param) => {
+		const value: unknown = instance.params[param.key];
+		if (typeof param.default !== 'number' || value === undefined) return false;
+		const read = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+		return !Number.isFinite(read);
+	});
 }
 
 /** The parameter a part is turned by, if it has a knob. A module with controls of its own is not turned as a whole. */
@@ -619,6 +660,11 @@ export function snap(value: number): number {
 // ---------------------------------------------------------------------------
 // Catalog
 // ---------------------------------------------------------------------------
+
+/** The pins of a DIP switch: `A` down the left, `B` down the right. */
+function dipPins(count: number): PinDef[] {
+	return dipKeys(count).flatMap((key, i) => [analog(`A${key}`, -DIP_REACH, dipRow(i, count)), analog(`B${key}`, DIP_REACH, dipRow(i, count))]);
+}
 
 const analog = (name: string, x: number, y: number): PinDef => ({
 	name,
@@ -1912,6 +1958,59 @@ export const CATALOG: ComponentDef[] = [
 				default: 1e12,
 				min: 0,
 				nonZero: true
+			}
+		]
+	},
+	{
+		/** A relay on its board with what drives it: see `relay-module.ts`. It has nothing to set. */
+		kind: RELAY_MODULE_KIND,
+		box: { x: -40, y: -30, w: 80, h: 60 },
+		label: 'Relay module (KY-019)',
+		group: 'modules',
+		prefix: 'K',
+		pins: [
+			analog('VCC', -40, -20),
+			analog('IN', -40, 0),
+			analog('GND', -40, 20),
+			analog('NO', 40, -20),
+			analog('COM', 40, 0),
+			analog('NC', 40, 20)
+		],
+		params: []
+	},
+	{
+		/** Four or eight switches in one package: see `dip-switch.ts`. */
+		kind: DIP_KIND,
+		box: { x: -30, y: -80, w: 60, h: 160 },
+		label: 'DIP switch',
+		group: 'passive',
+		prefix: 'S',
+		pins: dipPins(8),
+		params: [
+			{
+				key: 'positions',
+				label: 'Positions',
+				unit: '',
+				default: '8',
+				choices: [
+					{ value: '8', label: '8' },
+					{ value: '4', label: '4' }
+				]
+			},
+			{
+				key: 'on',
+				label: 'Closed positions',
+				unit: '',
+				default: '',
+				description: 'Their numbers, for example 1 3. A click on one during a run moves it.'
+			},
+			{
+				key: 'bounce',
+				label: 'Contact bounce',
+				unit: 's',
+				default: 0,
+				min: 0,
+				advanced: true
 			}
 		]
 	},
@@ -3884,12 +3983,15 @@ const LABEL_ACROSS: ComponentDef = {
  */
 let twoChannels: ComponentDef | undefined;
 
+let fourSwitches: ComponentDef | undefined;
+
 export function definitionFor(instance: Instance): ComponentDef {
 	const base = definitionOf(instance.kind);
 	// A port's flag hangs off whichever side of its pin the signal comes from.
 	if (instance.kind === 'port') return portFlow(instance) === 'out' ? PORT_OUT : base;
 	if (instance.kind === 'label') return labelAcross(instance) ? LABEL_ACROSS : base;
 	if (instance.kind === SUPPLY_KIND) return supplyChannels(instance.params) === 2 ? (twoChannels ??= { ...base, pins: supplyPins(2) }) : base;
+	if (instance.kind === DIP_KIND && dipCount(instance) === 4) return (fourSwitches ??= { ...base, pins: dipPins(4), box: { x: -30, y: -40, w: 60, h: 80 } });
 	if (!WIDE_GATES.has(instance.kind)) return base;
 
 	const count = gateInputCount(instance.params);
