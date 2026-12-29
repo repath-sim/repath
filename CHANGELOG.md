@@ -26,6 +26,7 @@ it stops: the timers hold their count, only what needs no clock wakes the chip,
 and ADC noise reduction starts a conversion by itself. `sleep` with interrupts
 off now sleeps until a reset. An edge on an interrupt pin that a real chip does
 not see in power-down is not seen here either, and the run says so.
+([#273](https://github.com/repath-sim/repath/pull/273))
 
 ### 28 December 2026 — A board in 3D fetches the models it has
 
