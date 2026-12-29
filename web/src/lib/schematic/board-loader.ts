@@ -41,8 +41,17 @@ export async function loadChips(priority?: RequestPriority): Promise<void> {
 	for (const chip of (await chipTable(priority)).CHIPS) registerChip(chip);
 }
 
+/** The code a circuit needs did not come: the circuit is as good as it was, and can be asked for again. */
+export class PartsNotLoaded extends Error {}
+
 /** Load what a circuit's text names, before it is read. */
 export async function loadBoards(circuit: string): Promise<void> {
+	await loadNamed(circuit).catch((cause) => {
+		throw new PartsNotLoaded(cause instanceof Error ? cause.message : String(cause));
+	});
+}
+
+async function loadNamed(circuit: string): Promise<void> {
 	const named = (kind: string) => circuit.includes(`"${kind}"`);
 	if (circuit.includes(`"${CHIP_PREFIX}`)) await loadChips();
 	for (const [id, load] of Object.entries(BOARDS)) {
