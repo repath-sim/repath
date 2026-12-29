@@ -27,8 +27,11 @@ import { failureReason, locateFailure, type LocatedFailure } from './schematic/c
 import { Spread } from './spread';
 import { exampleFor } from './example-shelf';
 import { sampleIndexAt } from './schematic/flow';
+import { tm1637Part } from './schematic/tm1637';
+import { STEPPER_STARTS_AT, STEPPER_TURNS_AT, stepperPart, type StepperFrame } from './schematic/stepper-motor';
+import { IR_RECEIVER_KIND, IR_REMOTE_KIND } from './schematic/infrared';
 import { contactControlFrom, inRun, isHighAt, keptOperations } from './schematic/contacts';
-import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
+import { contactElement, contactKeys, contactPoints, controlId, engineLevel, handAt, keptWork, infraredPoints, movedBy, type HandState, WORKED_KINDS } from './schematic/hands';
 import { dipFlipped } from './schematic/dip-switch';
 import { Acquisition, type DebugListener } from './acquire';
 import { dialled, dialSince, METER_RATE, readMeter, readSupply, type Dialled, type InstrumentReading, type ShownCurves } from './meter';
@@ -1510,6 +1513,20 @@ class AppState {
 		return beyondSupplies(connectivity, names, (node) => run.signals.get(`v(${node})`)).map(beyondWarning);
 	});
 
+	/** The stepper motors a run stepped too fast, by name, with the rate of the first such step. */
+	private stalls = $state.raw<Readonly<Record<string, number>>>({});
+
+	private stallWarnings = $derived.by((): string[] =>
+		Object.entries(this.stalls).map(([name, rate]) =>
+			later('{name}: {rate} steps a second is too fast, and the motor misses steps. It starts at up to {starts} and turns at up to {turns}.', {
+				name,
+				rate: Math.round(rate),
+				starts: STEPPER_STARTS_AT,
+				turns: STEPPER_TURNS_AT
+			})
+		)
+	);
+
 	/**
 	 * The compile's warnings, less those a board mistake says better: a short
 	 * is said in strips and jumpers there, not as a wire crossing a part.
@@ -1519,7 +1536,7 @@ class AppState {
 	warnings = $derived.by((): string[] => {
 		const own = this.compiled.warnings;
 		const all = this.depth > 0 ? [...own, ...railWarningsBeyond(own, this.circuit.warnings)] : own;
-		return [...unreplaced(all, this.boardMistakes), ...this.beyondWarnings];
+		return [...unreplaced(all, this.boardMistakes), ...this.beyondWarnings, ...this.stallWarnings];
 	});
 
 	/** The board mistake whose entry is under the pointer, by its id: lit on the board. */
@@ -3116,6 +3133,13 @@ class AppState {
 			const high = engineLevel(instance.kind);
 			acquiring.setWaveform(contactElement(instance.name, key), { type: 'pwl', points: points.slice(from).map(([t, v]) => [t, v * high]) });
 		}
+		if (instance.kind !== IR_REMOTE_KIND) return;
+		// Every receiver hears it: theirs are the contacts that move.
+		const points = infraredPoints(this.schematic.instances, (id) => this.workedOn(id));
+		const heard = points.slice(Math.max(points.findLastIndex(([t]) => t <= acquiring.time), 0));
+		for (const { kind, name } of this.schematic.instances) {
+			if (kind === IR_RECEIVER_KIND) acquiring.setWaveform(contactElement(name, 'rx'), { type: 'pwl', points: heard });
+		}
 	}
 
 	/** What a hand has done to each control of a part during this run. */
@@ -3541,35 +3565,46 @@ class AppState {
 		return null;
 	}
 
-	/** A breadboard is being made of the drawing, and has taken long enough to say so. */
-	converting = $state(false);
+	/** A breadboard is being made of the drawing, and has taken long enough to say so: how far it has got. */
+	converting = $state.raw<{ done: number; total: number } | null>(null);
+	private givenUp = false;
+
+	/** Give up the breadboard being made: the drawing stays as it is. */
+	cancelConversion(): void {
+		this.givenUp = true;
+	}
 
 	/**
 	 * `makeBreadboard`, placing a part at a time with the page let in between,
-	 * so a large circuit shows how far it has got and the page stays alive.
+	 * so a large circuit shows how far it has got and the page stays alive. It
+	 * stops when it is cancelled, and as soon as the drawing changes.
 	 */
-	async makeBreadboardInSteps(steps: typeof conversionSteps): Promise<{ refused: string } | { changes: string[] }> {
+	async makeBreadboardInSteps(steps: typeof conversionSteps): Promise<{ refused: string } | { changes: string[] } | { cancelled: true }> {
 		if (this.dragging) return { refused: MID_DRAG };
 		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
 		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
 		const drawn = JSON.stringify($state.snapshot(this.schematic));
 		const run = steps(JSON.parse(drawn) as Schematic, [...this.probes], freshId, this.logicFamily);
+		const changed = () => JSON.stringify($state.snapshot(this.schematic)) !== drawn;
+		this.givenUp = false;
 		let since = performance.now();
 		let next = run.next();
 		try {
 			while (!next.done) {
 				if (performance.now() - since > CONVERTING_SLICE) {
-					this.converting = true;
+					this.converting = { done: next.value.done, total: next.value.total };
 					await new Promise((resume) => setTimeout(resume));
+					if (this.givenUp) return { cancelled: true };
+					if (changed()) return { refused: later('The drawing changed. Try again.') };
 					since = performance.now();
 				}
 				next = run.next();
 			}
 		} finally {
-			this.converting = false;
+			this.converting = null;
 		}
 		const built = next.value;
-		if (JSON.stringify($state.snapshot(this.schematic)) !== drawn) return { refused: later('The drawing changed. Try again.') };
+		if (changed()) return { refused: later('The drawing changed. Try again.') };
 		return this.makeBreadboard(() => built);
 	}
 
@@ -6618,7 +6653,7 @@ class AppState {
 				this.lcdNames = [...devicesOfType(compiled.netlist, 'i2c_lcd'), ...devicesOfType(compiled.netlist, 'char_lcd')];
 				this.glasses = compiled.glasses;
 				this.lcdHistory = new Map();
-				this.matrixNames = devicesOfType(compiled.netlist, 'max7219');
+				this.matrixNames = [...devicesOfType(compiled.netlist, 'max7219'), ...devicesOfType(compiled.netlist, 'tm1637').map(tm1637Part), ...devicesOfType(compiled.netlist, 'stepper').map(stepperPart)];
 				this.matrixHistory = new Map();
 				this.oledNames = devicesOfType(compiled.netlist, 'i2c_oled').map(oledPart);
 				this.oledHistory = new Map();
@@ -6664,12 +6699,15 @@ class AppState {
 		const compiled = this.compiled;
 		if (tracers.length === 0) return;
 		const turn = ++this.traceTurn;
-		const { traceCurves } = await import('./tracer');
+		// A tab gone offline, or older than what is now served, cannot fetch the tracer.
+		const code = await import('./tracer').catch(() => null);
 		const traces = new Map<string, ShownCurves>();
 		for (const instance of tracers) {
-			const traced = await traceCurves(compiled, instance).catch((cause: unknown) => ({
-				refused: cause instanceof Error ? cause.message : String(cause)
-			}));
+			const traced = code
+				? await code.traceCurves(compiled, instance).catch((cause: unknown) => ({
+						refused: cause instanceof Error ? cause.message : String(cause)
+					}))
+				: { refused: later('Cannot load this view. Reload the page.') };
 			traces.set(instance.name, { mode: 'curves', stamp: turn, traced });
 		}
 		// A trace asked for since is of a newer circuit.
@@ -6812,8 +6850,11 @@ class AppState {
 		// on as the run, and says when its registers last changed: its frames
 		// are placed at that instant.
 		for (const name of this.matrixNames) {
-			const state = acquiring.max7219State(name);
+			const state = acquiring.max7219State(name) ?? acquiring.tm1637State(name) ?? acquiring.stepperState(name);
 			if (!state) continue;
+			// Said once: what the motor does after is the shaft's to show.
+			const { fast } = state as Partial<StepperFrame>;
+			if (fast && !(name in this.stalls)) this.stalls = { ...this.stalls, [name]: fast };
 			const history = this.matrixHistory.get(name) ?? [];
 			const last = history[history.length - 1];
 			if (last && (last.version === state.version || sameMatrix(last, state))) continue;
@@ -7007,6 +7048,7 @@ class AppState {
 		this.lcdHistory = new Map();
 		this.matrixNames = [];
 		this.matrixHistory = new Map();
+		this.stalls = {};
 		this.oledNames = [];
 		this.oledHistory = new Map();
 		this.pixelNames = [];

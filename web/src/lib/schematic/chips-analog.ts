@@ -188,11 +188,9 @@ function pole(com: string, enable: string, select: readonly string[], ends: read
 /** The channels of a ULN2003 or ULN2803: a darlington, its input resistor and its flyback diode. */
 const darlingtons = (channels: number): AnalogBlock[] =>
 	Array.from({ length: channels }, (_, i) => i + 1).flatMap((n): AnalogBlock[] => [
-		{ kind: 'resistor', a: `${n}B`, b: `${n}base`, ohms: 2.7e3 },
-		{ kind: 'resistor', a: `${n}base`, b: 'GND', ohms: 7.2e3 },
-		{ kind: 'npn', collector: `${n}C`, base: `${n}base`, emitter: `${n}mid` },
-		{ kind: 'resistor', a: `${n}mid`, b: 'GND', ohms: 3e3 },
-		{ kind: 'npn', collector: `${n}C`, base: `${n}mid`, emitter: 'GND' },
+		{ kind: 'resistor', a: `${n}B`, b: 'GND', ohms: 4.1e3 },
+		{ kind: 'diode', anode: `${n}C`, cathode: `${n}mid` },
+		{ kind: 'switch', a: `${n}mid`, b: 'GND', control: `${n}B`, reference: 'GND', on: 2, off: 1.4, ron: 1, roff: 1e7 },
 		{ kind: 'diode', anode: `${n}C`, cathode: 'COM' }
 	]);
 

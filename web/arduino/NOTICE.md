@@ -9,9 +9,12 @@
 | Adafruit Unified Sensor | 1.2.0, unmodified; without its examples | Apache-2.0, in `LICENSE.txt` beside it | https://github.com/adafruit/Adafruit_Sensor, commit 4c9ff123f3e11636b0dce56b35ed7096da159b30 |
 | DHT sensor library | 1.4.7, unmodified; without its examples | MIT, in `license.txt` beside it | https://github.com/adafruit/DHT-sensor-library, commit f7d625462e6033f373e51f8c67f88fc429535b47 |
 | DallasTemperature | 3.9.0, unmodified; without its examples. From 4.0 it says MIT, but its sources do not | LGPL-2.1-or-later, in `COPYING` beside it | https://github.com/milesburton/Arduino-Temperature-Control-Library, commit 964939db38a85a9653ea15b286be875f7233aac8 |
+| Keypad | repath's own | MIT | https://github.com/repath-sim/repath |
 | LiquidCrystal | repath's own | MIT | https://github.com/repath-sim/repath |
 | LiquidCrystal_I2C | repath's own | MIT | https://github.com/repath-sim/repath |
 | OneWire | 2.3.8, unmodified; without its examples | MIT, in the header of `OneWire.cpp`, with the notice of Dallas Semiconductor for its CRC | https://github.com/PaulStoffregen/OneWire, commit 72249e22ef9092b0750e303d266199965a89e500 |
+| Stepper | repath's own | MIT | https://github.com/repath-sim/repath |
+| TM1637Display | repath's own | MIT | https://github.com/repath-sim/repath |
 
 # Files for the ATtiny85 added by repath
 

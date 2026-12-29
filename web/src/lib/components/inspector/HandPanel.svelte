@@ -2,6 +2,7 @@
 	import { RotateCcw, RotateCw } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
 	import { ENCODER_DETENTS, ENCODER_KIND, JOYSTICK_KIND, KEYPAD_KEYS, KEYPAD_KIND, MOTION_KIND, motionOut } from '$lib/schematic/hands';
+	import { IR_REMOTE_KIND, remote } from '$lib/schematic/infrared';
 	import type { Instance } from '$lib/schematic/model';
 	import { grasp, type Grasp } from '$lib/schematic/tools/grasp';
 	import { app } from '$lib/state.svelte';
@@ -91,6 +92,12 @@
 		<div class="grid max-w-52 grid-cols-4 gap-1" dir="ltr">
 			{#each KEYPAD_KEYS as key (key)}
 				<Pressable class="{button} px-0" disabled={!ready} data-down={state.down.has(key) ? '' : undefined} {...held(key)}>{key}</Pressable>
+			{/each}
+		</div>
+	{:else if instance.kind === IR_REMOTE_KIND}
+		<div class="grid max-w-44 grid-cols-3 gap-1" dir="ltr">
+			{#each remote.keys as [key, print] (key)}
+				<Pressable class="{button} px-0" disabled={!ready} aria-label={key} data-down={state.down.has(key) ? '' : undefined} {...held(key)}>{print}</Pressable>
 			{/each}
 		</div>
 	{:else if instance.kind === JOYSTICK_KIND}

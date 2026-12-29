@@ -13,6 +13,7 @@
 import type { blockDelay, drives, planFamilies, readingWith } from './chip-levels';
 import type { Painter } from '$lib/canvas';
 import type { ShownCurves, ShownReadout } from '$lib/meter';
+import type { MatrixFrame } from './max7219';
 import type { Instance } from './model';
 import type { Netlisting } from './netlist';
 
@@ -37,6 +38,20 @@ export function registerScreen(kind: string, paint: PartScreen): void {
 }
 
 export const screenOf = (kind: string): PartScreen | undefined => SCREENS.get(kind);
+
+/**
+ * Paints what a part driven on wires of its own shows, in its symbol's place on the
+ * drawing: the frame its driver last reported.
+ */
+export type PartFace = (painter: Painter, instance: Instance, frame: MatrixFrame) => void;
+
+const FACES = new Map<string, PartFace>();
+
+export function registerFace(kind: string, paint: PartFace): void {
+	FACES.set(kind, paint);
+}
+
+export const faceOf = (kind: string): PartFace | undefined => FACES.get(kind);
 
 /** Every kind whose code has been registered. */
 export const netlistKinds = (): string[] => [...NETLISTS.keys()];

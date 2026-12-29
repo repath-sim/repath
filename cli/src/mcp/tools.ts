@@ -497,6 +497,10 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			beyond_supplies: inWords(
 				z.array(z.object({ part: z.string(), pin: z.string(), volts: z.number() })),
 				'Switch legs past a supply'
+			).optional(),
+			missed_steps: inWords(
+				z.array(z.object({ part: z.string(), steps_per_s: z.number(), starts_at: z.number(), turns_at: z.number() })),
+				'Motors stepped too fast'
 			).optional()
 		}),
 		reads: true,

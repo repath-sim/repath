@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ChevronRight, RotateCw, Trash2 } from '@lucide/svelte';
+	import { untrack } from 'svelte';
 	import { t, tn } from '$lib/i18n';
 	import Message from '$lib/i18n/Message.svelte';
 	import { partName } from '$lib/parts/library';
@@ -27,7 +28,7 @@
 	import PartIcon from '../palette/PartIcon.svelte';
 	import BlockPanel from './BlockPanel.svelte';
 	import NameField from './NameField.svelte';
-	import McuPanel from './McuPanel.svelte';
+	import { mcuPanel } from './mcu-panel.svelte';
 	import BusPanel from './BusPanel.svelte';
 	import BuzzerPanel from './BuzzerPanel.svelte';
 	import { MASTER_KINDS } from '$lib/schematic/adapter';
@@ -154,6 +155,11 @@
 	const runsProgram = $derived.by(() => {
 		const chip = chipOf(instance.kind);
 		return chip !== undefined && mcuBlock(chip) !== undefined;
+	});
+	// Each microcontroller selected asks again, if its panel did not come.
+	$effect(() => {
+		void instance.id;
+		if (runsProgram) untrack(() => void mcuPanel.open());
 	});
 </script>
 
@@ -391,7 +397,12 @@
 
 	{#if runsProgram}
 		{#key instance.id}
-			<McuPanel {instance} />
+			{#if mcuPanel.view}
+				{@const McuPanel = mcuPanel.view}
+				<McuPanel {instance} />
+			{:else if mcuPanel.failed}
+				<p role="alert">{t('Cannot load this view. Reload the page.')}</p>
+			{/if}
 		{/key}
 	{/if}
 

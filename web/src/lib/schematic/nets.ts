@@ -14,7 +14,10 @@ import { I2C_MASTER_KIND } from './adapter';
 import { COMPARATOR_SENSORS, comparatorSensor } from './comparator-sensors';
 import { ELECTROLYTIC_KIND } from './electrolytic';
 import { TOUCH_KIND, WATER_KIND } from './pad-sensors';
-import { METER_KIND, REFERENCE_LEADS, SUPPLY_KIND } from './instruments';
+import { TM1637_KIND } from './tm1637';
+import { STEPPER_KIND } from './stepper-motor';
+import { IR_RECEIVER_KIND } from './infrared';
+import { GENERATOR_KIND, METER_KIND, REFERENCE_LEADS, SUPPLY_KIND } from './instruments';
 import {
 	SINGLE_CONTACTS,
 	chipOf,
@@ -1216,6 +1219,9 @@ const NO_DC_PATH = new Set([
 	...Object.keys(COMPARATOR_SENSORS),
 	WATER_KIND,
 	TOUCH_KIND,
+	TM1637_KIND,
+	STEPPER_KIND,
+	IR_RECEIVER_KIND,
 	'varcap',
 	'crystal',
 	'isource',
@@ -1350,10 +1356,17 @@ export function floatingLogicInputs(
 		}
 		// So does a powered sensor board each of its outputs, one way too.
 		const sensed = comparatorSensor(instance.kind);
-		const outputs = sensed ? [sensed.output, 'AO'] : instance.kind === WATER_KIND ? ['S'] : instance.kind === TOUCH_KIND ? ['IO'] : [];
+		const outputs = sensed ? [sensed.output, 'AO'] : instance.kind === WATER_KIND ? ['S'] : instance.kind === TOUCH_KIND ? ['IO'] : instance.kind === IR_RECEIVER_KIND ? ['OUT'] : [];
 		for (const pin of outputs) {
 			const [from, to] = [netOf(instance, 'VCC'), netOf(instance, pin)];
 			if (from !== undefined && to !== undefined) edges.set(from, [...(edges.get(from) ?? []), { to }]);
+		}
+		// A TM1637's board pulls both wires up to its supply.
+		if (instance.kind === TM1637_KIND) {
+			for (const pin of ['CLK', 'DIO']) {
+				const [from, to] = [netOf(instance, 'VCC'), netOf(instance, pin)];
+				if (from !== undefined && to !== undefined) edges.set(from, [...(edges.get(from) ?? []), { to }]);
+			}
 		}
 		// What is inside a module a hand works, a contact while it is closed.
 		for (const { from, to, via, oneWay } of insideOf(instance.kind)) {

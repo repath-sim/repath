@@ -57,6 +57,9 @@ import { THERMISTOR_COLDEST, THERMISTOR_HOTTEST, THERMISTOR_KIND, THERMISTORS } 
 import { ENCODER_KIND, HAND_KINDS, JOYSTICK_KIND, KEYPAD_KIND, MOTION_KIND } from './hands';
 import { RELAY_MODULE_KIND } from './relay-module';
 import { LEDMATRIX_KIND } from './led-matrix';
+import { TM1637_KIND } from './tm1637';
+import { STEPPER_KIND } from './stepper-motor';
+import { IR_RECEIVER_KIND, IR_REMOTE_KIND } from './infrared';
 import { DIP_KIND, DIP_REACH, dipCount, dipKeys, dipRow } from './dip-switch';
 import { ELECTROLYTIC_KIND } from './electrolytic';
 import { BRIDGE_KIND, FLAT_BRIDGE } from './bridge';
@@ -359,6 +362,8 @@ export const READS_ITS_FACE: ReadonlySet<string> = new Set([
 	'lcd1602_parallel',
 	'lcd2004_parallel',
 	'max7219',
+	'tm1637',
+	'stepper',
 	'ssd1306',
 	'multimeter',
 	'generator',
@@ -2667,6 +2672,10 @@ export const CATALOG: ComponentDef[] = [
 	listed({ kind: LCD_PARALLEL_KIND, label: '16×2 LCD', group: 'modules', prefix: 'LCD', toCome: 'LCD' }),
 	listed({ kind: LCD2004_PARALLEL_KIND, label: '20×4 LCD', group: 'modules', prefix: 'LCD', toCome: 'LCD' }),
 	listed({ kind: OLED_KIND, label: '128×64 OLED (SSD1306)', group: 'modules', prefix: 'OLED', toCome: 'OLED' }),
+	listed({ kind: TM1637_KIND, label: '4-digit display (TM1637)', group: 'modules', prefix: 'DS', toCome: '8888' }),
+	listed({ kind: STEPPER_KIND, label: 'Stepper motor (28BYJ-48 and ULN2003)', group: 'modules', prefix: 'M', toCome: 'STEP' }),
+	listed({ kind: IR_RECEIVER_KIND, label: 'IR receiver (38 kHz)', group: 'modules', prefix: 'IR', toCome: 'IR' }),
+	listed({ kind: IR_REMOTE_KIND, label: 'IR remote (21 keys)', group: 'modules', prefix: 'RC', toCome: 'RC' }),
 	listed({ kind: MATRIX_KIND, label: '8×8 LED matrix (MAX7219)', group: 'modules', prefix: 'MX', toCome: '7219' }),
 	listed({ kind: PIXELS_KIND, label: 'Addressable LEDs (WS2812B)', group: 'modules', prefix: 'PX', toCome: 'RGB' }),
 	listed({ kind: TEMPERATURE_KIND, label: 'Temperature sensor', group: 'modules', prefix: 'U', toCome: '°C', params: [TEMPERATURE_PARTS] }),
