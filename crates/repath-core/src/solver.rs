@@ -2394,10 +2394,11 @@ impl Simulator {
             // Attempt the step, backing off if Newton refuses to converge.
             let mut attempt = step;
             let mut integration = integration;
-            // Whether Newton is held to short moves: the last thing tried, where no
-            // step is short enough. Nodes that only junctions hold store nothing,
-            // so a jump in what is around them is as far at any step.
-            let mut held_back = false;
+            // Set once no step was short enough, with what that failure is to be
+            // reported as. Newton is then held to short moves and the steps tried
+            // again: nodes that only junctions hold store nothing, so a jump in
+            // what is around them is as far at any step.
+            let mut collapsed: Option<(f64, Culprits)> = None;
             loop {
                 // Every attempt starts from the last accepted timepoint and from
                 // nothing else. The unknowns were always put back; the devices were
@@ -2409,11 +2410,9 @@ impl Simulator {
                     element.rewind();
                 }
                 self.hold_averages(circuit, &run.ledger.pacing, t, attempt);
-                let mut iterations = self.config.transient_max_iterations;
-                if held_back {
+                if collapsed.is_some() {
                     self.damping = Some(DAMPED_STEP);
                     self.last_step.clear();
-                    iterations *= 10;
                 }
                 let solved = self.newton(
                     circuit,
@@ -2423,7 +2422,7 @@ impl Simulator {
                     attempt,
                     self.config.gmin,
                     1.0,
-                    iterations,
+                    self.config.transient_max_iterations,
                     &mut stats,
                 );
                 self.damping = None;
@@ -2470,27 +2469,26 @@ impl Simulator {
                         // fighting through whatever is happening here.
                         integration = Integration::BackwardEuler;
                         euler_steps = euler_steps.max(2);
-                        if attempt < step_floor(min_step, t) && !held_back {
-                            held_back = true;
-                            attempt = step;
-                            continue;
-                        }
                         if attempt < step_floor(min_step, t) {
-                            restore(run, t, dt, euler_steps, stats);
+                            if let Some((shortest, culprits)) = collapsed.take() {
+                                restore(run, t, dt, euler_steps, stats);
+                                // What the run holds is the last timepoint it
+                                // actually solved.
+                                self.x.copy_from_slice(&self.x_accepted);
+                                return Err(SimError::TimestepTooSmall {
+                                    time: t,
+                                    step: shortest,
+                                    culprits,
+                                });
+                            }
+                            // Read now, from the iterate that failed without help.
                             let culprits = match self.explain(circuit, failed) {
                                 SimError::NoConvergence { culprits, .. }
                                 | SimError::NonFinite { culprits, .. } => culprits,
                                 _ => Culprits::default(),
                             };
-                            // The failed iterate has been read for the
-                            // explanation; what the run holds is the last
-                            // timepoint it actually solved.
-                            self.x.copy_from_slice(&self.x_accepted);
-                            return Err(SimError::TimestepTooSmall {
-                                time: t,
-                                step: attempt,
-                                culprits,
-                            });
+                            collapsed = Some((attempt, culprits));
+                            attempt = step;
                         }
                     }
                     Err(other) => {
