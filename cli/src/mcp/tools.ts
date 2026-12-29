@@ -251,10 +251,10 @@ const all = (files: Workspace, compiles: boolean): Tool[] => [
 		name: 'write_circuit',
 		title: 'Write a circuit',
 		description: `Create a circuit file from named parts and what each pin is on. repath draws it. No coordinates.
-A pin is on a net name ("out") or on another pin ("U1.D13"). GND is 0 V, and every circuit needs it.
+A pin is on a net name ("out") or on another pin ("U1.D13"). GND is 0 V; every circuit needs it.
 Example: {"parts": {"V1": {"type": "vsource", "params": {"value": "9 V"}, "pins": {"plus": "vcc", "minus": "GND"}}, "R1": {"type": "resistor", "params": {"resistance": "4k7"}, "pins": {"a": "vcc", "b": "GND"}}}}
 For a breadboard, add "view": "breadboard". repath picks holes and jumpers, or takes yours. 0 V is the Arduino's GND or a battery's minus.
-At most ${PART_LIMIT} parts. If anything is wrong, nothing is written and every fault is listed. Read the checks in the answer.`,
+At most ${PART_LIMIT} parts. If anything is wrong, nothing is written and all faults are listed. Read the answer's checks.`,
 		inside: { ...within('circuit', ['view', 'parts', 'jumpers', 'probes', 'run']), changes: 'circuit' },
 		input: z.strictObject({
 			file: File,
@@ -446,7 +446,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 							})
 						)
 				}),
-				'passed: each limit was kept and the run ended; results: each with its value'
+				'passed: every limit kept and the run ended; results: each value'
 			).optional(),
 			leds: inWords(
 				z.record(
@@ -458,7 +458,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 						frequency_hz: z.number().optional()
 					})
 				),
-				'Of each LED: max_a, average_a, on_fraction, and frequency_hz if it blinks'
+				'Of each LED: max_a, average_a, on_fraction, frequency_hz if it blinks'
 			).optional(),
 			chips: inWords(
 				z.record(
@@ -471,7 +471,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 						stopped: z.object({ reason: z.string(), time_s: z.number() }).optional()
 					})
 				),
-				'Of each chip: serial, the end of its output; other_serial, of Serial1 to 3; notices, what is not simulated; stopped, if it crashed'
+				'Of each chip: serial, end of output; other_serial, Serial1 to 3; notices, not simulated; stopped, a crash'
 			).optional(),
 			decoded: inWords(
 				z.array(
@@ -492,7 +492,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 			).optional(),
 			beyond_supplies: inWords(
 				z.array(z.object({ part: z.string(), pin: z.string(), volts: z.number() })),
-				'Analog switches given a signal beyond their supplies, which the real part clamps'
+				'Switch legs past a supply'
 			).optional()
 		}),
 		reads: true,
@@ -546,7 +546,7 @@ Example of limits: [{"signal": "V(out)", "min": "3.2 V", "max": "3.4 V"}]`,
 		name: 'share_link',
 		title: 'Make a share link',
 		description:
-			'A link that opens the circuit in repath. The circuit is in the link: nothing is uploaded. It is long: pass it on whole.',
+			'A link that opens the circuit in repath. It holds the circuit: nothing is uploaded. It is long: pass it whole.',
 		input: z.strictObject({
 			file: File,
 			allow_long: z.boolean().default(false).describe(`Return the link even above ${LONG_LINK} characters`)
