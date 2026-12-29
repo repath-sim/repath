@@ -125,6 +125,7 @@ import {
 	GRID,
 	entryKey,
 	keyParts,
+	narrowLabels,
 	newParams,
 	partChoice,
 	presetOf,
@@ -1406,6 +1407,10 @@ class AppState {
 	/** Snapshot taken at the start of a drag; null when nothing is being dragged. */
 	private moveOrigin: MoveOrigin | null = null;
 	private dragStarted = false;
+	/** `narrowLabels` as a drag found them: a label passed on the way does not turn its tag and back. */
+	private narrowBefore = $state.raw<ReadonlySet<string> | null>(null);
+	/** The labels drawn with their tag along the stalk. */
+	narrow = $derived(this.narrowBefore ?? narrowLabels(this.schematic.instances));
 	/**
 	 * The gesture in flight, for the trace.
 	 *
@@ -2624,6 +2629,7 @@ class AppState {
 			bonds.push({ at: { x, y }, wireId: freshId() });
 		}
 
+		this.narrowBefore = this.narrow;
 		this.moveOrigin = {
 			joined: buildConnectivity(this.schematic),
 			instances: new Map(
@@ -2857,6 +2863,7 @@ class AppState {
 		}
 
 		this.moveOrigin = null;
+		this.narrowBefore = null;
 		this.dragStarted = false;
 		this.gesture = null;
 	}
@@ -2933,6 +2940,7 @@ class AppState {
 		if (changed && this.moveOrigin) this.leaveGroups(this.moveOrigin.instances);
 		this.gesture = null;
 		this.moveOrigin = null;
+		this.narrowBefore = null;
 		this.dragStarted = false;
 		// A pin grazing an unrelated wire never gets this far: the check above
 		// refused the drop. What is left to tidy is joints — merging only ever
@@ -3930,7 +3938,7 @@ class AppState {
 		const leaving = new Set<string>();
 		for (const group of this.schematic.groups) {
 			if (group.members.every((id) => moved.has(id))) continue;
-			const frame = groupFrame(group, before);
+			const frame = groupFrame(group, before, this.narrow);
 			if (!frame) continue;
 			for (const id of group.members) {
 				const instance = now.get(id);

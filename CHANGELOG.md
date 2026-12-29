@@ -17,6 +17,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Net labels clear of one another
+
+Net labels on neighbouring pins no longer lie on one another. A label put down
+on a pin points away from the part; turn it with R as before. Upright labels
+side by side, as on the header of an Uno, are drawn narrow with the name
+reading upwards. A part with its pins on the right, such as the infrared
+receiver, has its name above it and not over its pins. Labels already on a
+drawing are not turned. An SVG file now draws an upright label as the screen
+does.
+([#NNN](https://github.com/repath-sim/repath/pull/NNN))
+
 ### 29 December 2026 — Run first, decode after
 
 The decoder now reads what the run went past before you opened it. At a window

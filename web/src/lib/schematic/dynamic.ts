@@ -49,6 +49,7 @@ import {
 	chipOf,
 	definitionFor,
 	definitionOf,
+	narrowLabels,
 	pointKey,
 	transformPoint,
 	wireStart,
@@ -438,7 +439,8 @@ export function readingAnchors(view: DynamicView): Anchors {
 	// very often a pin — which put the reading inside the symbol it belongs to,
 	// overlapping the drawing and, on a source, sitting in the middle of the
 	// circle. A point out on the wiring says the same thing and can be read.
-	const bodies = schematic.instances.map(instanceBounds);
+	const narrow = narrowLabels(schematic.instances);
+	const bodies = schematic.instances.map((instance) => instanceBounds(instance, narrow));
 	const clearOfParts = (p: Vec2) =>
 		!bodies.some(
 			(b) => p.x >= b.x - 6 && p.x <= b.x + b.w + 6 && p.y >= b.y - 14 && p.y <= b.y + b.h + 6
