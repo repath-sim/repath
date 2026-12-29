@@ -15,7 +15,7 @@
  */
 
 import { t } from '../i18n';
-import type { ChipDef } from './chips';
+import type { ChipDef, ChipTable } from './chips';
 
 /** Ports B, C and D as the engine names them. PC6 is the reset leg, wired apart. */
 const PORTS: readonly string[] = [
@@ -127,9 +127,7 @@ const UNSIMULATED: Readonly<Record<string, (chip: ChipDef | undefined) => string
 			port: mcuFacts(chip).ss ?? ''
 		}),
 	'usi-clock': () => t('USI clock from Timer0 not simulated: nothing is shifted.'),
-	'clock-prescaler': () => t('CLKPR not simulated: the chip stays at the clock set here.'),
 	'timer2-crystal': () => t('Timer2 crystal mode (AS2) not simulated: Timer2 counts the CPU clock.'),
-	'input-capture': () => t('Input capture not simulated: its interrupt never runs.'),
 	'i2c-slave': () => t('TWI slave mode not simulated: this chip answers no I²C address.'),
 	'usart-clocked': () => t('USART synchronous and SPI modes not simulated: no clock on XCK.'),
 	'sleep-edge': () =>
@@ -169,15 +167,9 @@ export const MCU_FALLING = 0.43;
 /** The reset leg's own pull-up: the middle of the datasheet's 30 to 60 kΩ. */
 const RESET_PULL_UP_OHMS = 45e3;
 
-export const MCU_CHIPS: readonly ChipDef[] = [
+export const MCU_CHIPS: readonly ChipTable[] = [
 	{
 		id: 'ATmega328P',
-		role: 'microcontrollers',
-		description: 'Arduino Uno microcontroller; runs a sketch compiled in the inspector, or a .hex',
-		aliases: [
-			'arduino', 'uno', 'nano', 'avr', 'atmega', 'atmega328', '328p', '328',
-			'mcu', 'microcontroller', 'micro', 'sketch'
-		],
 		// The 28-leg DIP. Pin 1 is PC6, which an Uno uses as RESET, and both
 		// supplies come in twice: VCC and GND for the digital side, AVCC and a
 		// second ground for port C and the converter. Pin 22 is printed GND on the
@@ -213,9 +205,6 @@ export const MCU_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'ATtiny85',
-		role: 'microcontrollers',
-		description: '8-pin microcontroller; runs a sketch compiled in the inspector, or a .hex',
-		aliases: ['attiny', 'tiny85', 'avr', 'mcu', 'microcontroller', 'micro', 'digispark'],
 		layout: ['RESET', 'PB3', 'PB4', 'GND', 'PB0', 'PB1', 'PB2', 'VCC'],
 		blocks: [
 			{
@@ -233,6 +222,6 @@ export const MCU_CHIPS: readonly ChipDef[] = [
 		optional: [...TINY_PORTS, 'RESET'],
 		boardNames: { RESET: 'PB5' },
 		caveat:
-			"Runs a sketch compiled in the inspector with the Arduino core, or a .hex. A sketch numbers PB0 to PB4 as 0 to 4: analogRead takes A1 to A3, analogWrite gives PWM on 0 and 1 only (on pin 4 too it only switches the pin), tone() plays one pin at a time on Timer1, and there is no Serial, Wire or SPI. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C reaches only the LCD and OLED modules wired to PB0 (SDA) and PB2 (SCL). There is no serial monitor: the chip has no USART. The clock is set in the inspector: the fuses and CLKPR are not simulated, and RESET is not a pin."
+			"Runs a sketch compiled in the inspector with the Arduino core, or a .hex. A sketch numbers PB0 to PB4 as 0 to 4: analogRead takes A1 to A3, analogWrite gives PWM on 0 and 1 only (on pin 4 too it only switches the pin), tone() plays one pin at a time on Timer1, and there is no Serial, Wire or SPI. It has the CPU, PB0 to PB4 and their pull-ups, interrupts, both timers with the PLL, the converter, the USI, the EEPROM, erased at the start of every run, the watchdog and sleep. I²C reaches only the LCD and OLED modules wired to PB0 (SDA) and PB2 (SCL). There is no serial monitor: the chip has no USART. CLKPR divides the clock set in the inspector. At 1 MHz the chip has the CKDIV8 fuse: an 8 MHz clock, with CLKPR at 8. No other fuse is simulated, and RESET is not a pin."
 	}
 ];

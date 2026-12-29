@@ -35,7 +35,7 @@ const USIBR: u8 = 0x30;
 const DI: u32 = 0;
 const DO: u32 = 1;
 const USCK: u32 = 2;
-const CLKPR: u8 = 0x46;
+pub(super) const CLKPR: u8 = 0x46;
 const DIDR0: u8 = 0x34;
 const PCMSK: u8 = 0x35;
 const PINB: u8 = 0x36;
@@ -116,7 +116,7 @@ impl<C: Chip> Machine<C> {
             let out = self.own_outputs();
             let low = out.driven & !out.level;
             let up = |n| !(low & C::Pins::pin(n)).any();
-            let time = self.cycle as f64 / self.frequency;
+            let time = self.clock.time_of(self.cycle);
             // No pull-ups and nothing holding the lines up: an OLED is not heard.
             let resting = self.inputs.high | self.inputs.floating;
             if up(USCK) && up(DI) && !self.twi.bus.has_pull_ups() {
@@ -129,7 +129,7 @@ impl<C: Chip> Machine<C> {
         }
         let now = self.pin_bits();
         if now != seen {
-            self.pin_edges(now ^ seen, now);
+            self.pin_edges(now ^ seen, now, self.cycle);
             self.outputs_dirty = true;
         }
         self.refresh_next_event();
@@ -233,13 +233,7 @@ impl<C: Chip> Machine<C> {
                     self.note(Peripheral::UsiClock);
                 }
             }
-            CLKPR => {
-                // CLKPCE, bit 7, only unlocks: the divisor comes without it.
-                if v & 0x80 == 0 && v & 0x0F != 0 {
-                    self.note(Peripheral::ClockPrescaler);
-                }
-                self.data.as_mut()[usize::from(CLKPR)] = v & 0x0F;
-            }
+            CLKPR => self.write_clock_prescaler(usize::from(CLKPR), v),
             USISR => self.usi.write_status(v),
             USIDR => self.usi.data = v,
             USIBR => {}

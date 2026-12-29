@@ -143,7 +143,7 @@ function gateMark(gate: GateKind, boxed: boolean, or: string, schmitt: boolean):
 }
 
 /** The icon, drawn to fill the 92 by 68 units the palette frames one in. */
-export function chipIcon(chip: ChipDef, standard: 'ansi' | 'iec' | 'gost'): IconDrawing {
+export function chipIcon(chip: Pick<ChipDef, 'id'>, standard: 'ansi' | 'iec' | 'gost'): IconDrawing {
 	const shapes: Shape[] = [
 		{ kind: 'rect', x: -36, y: -22, w: 72, h: 44 },
 		path('M-36 -6 A6 6 0 0 1 -36 6'),

@@ -13,7 +13,7 @@
  * from a sagging battery sags with it.
  */
 
-import type { AnalogBlock, ChipBlock, ChipDef, OpAmpSpec } from './chips';
+import type { AnalogBlock, ChipBlock, ChipTable, OpAmpSpec } from './chips';
 
 /**
  * A comparator inside a package that feeds logic: fast, and swinging between
@@ -202,12 +202,9 @@ const numbered = (name: string, count: number) => Array.from({ length: count }, 
 const HC_MUX_CAVEAT =
 	'Fixed 70 Ω on-resistance, the typical at 4.5 V. A channel changes at once, where the real part takes about 20 ns. A signal beyond VEE or VCC passes, with a warning: the real part conducts there. The control thresholds come from the supply at the start of the run.';
 
-export const ANALOG_CHIPS: readonly ChipDef[] = [
+export const ANALOG_CHIPS: readonly ChipTable[] = [
 	{
 		id: 'NE555',
-		role: 'timers',
-		description: 'Timer: astable, monostable, and everything in between',
-		aliases: ['555', 'lm555', 'timer'],
 		layout: ['GND', 'TRIG', 'OUT', 'RESET', 'CONT', 'THR', 'DIS', 'VCC'],
 		blocks: [
 			// The latch. Trigger wins over threshold when both are asserted, which
@@ -250,45 +247,30 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	// package, several amplifiers, one supply for all of them.
 	{
 		id: 'LM358',
-		role: 'amplifiers',
-		description: 'Dual op-amp, single supply',
-		aliases: ['358', 'lm2904', 'op amp', 'opamp'],
 		layout: DUAL,
 		blocks: [],
 		analog: [amplifier(1, LM358), amplifier(2, LM358)],
 	},
 	{
 		id: 'LM324',
-		role: 'amplifiers',
-		description: 'Quad op-amp, single supply',
-		aliases: ['324', 'op amp', 'opamp'],
 		layout: QUAD,
 		blocks: [],
 		analog: [1, 2, 3, 4].map((n) => amplifier(n, LM358)),
 	},
 	{
 		id: 'TL072',
-		role: 'amplifiers',
-		description: 'Dual JFET-input op-amp, low noise',
-		aliases: ['072', 'tl082', 'op amp', 'opamp', 'jfet'],
 		layout: withNegative(DUAL),
 		blocks: [],
 		analog: [amplifier(1, TL072), amplifier(2, TL072)],
 	},
 	{
 		id: 'TL074',
-		role: 'amplifiers',
-		description: 'Quad JFET-input op-amp, low noise',
-		aliases: ['074', 'tl084', 'op amp', 'opamp', 'jfet'],
 		layout: withNegative(QUAD),
 		blocks: [],
 		analog: [1, 2, 3, 4].map((n) => amplifier(n, TL072)),
 	},
 	{
 		id: 'LM741',
-		role: 'amplifiers',
-		description: 'Single op-amp, the classic',
-		aliases: ['741', 'ua741', 'op amp', 'opamp'],
 		// Pins 1 and 5 are offset null on the real part, for trimming the offset
 		// with a potentiometer; they are not modelled, so they are drawn as not
 		// connected. Pin 8 really is not connected.
@@ -301,9 +283,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	// Comparators: open collector, so the output needs a pull-up to go high.
 	{
 		id: 'LM393',
-		role: 'amplifiers',
-		description: 'Dual comparator, open collector',
-		aliases: ['393', 'lm2903', 'comparator'],
 		layout: DUAL,
 		blocks: [],
 		analog: [...openCollector(1), ...openCollector(2)],
@@ -311,9 +290,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'LM339',
-		role: 'amplifiers',
-		description: 'Quad comparator, open collector',
-		aliases: ['339', 'lm2901', 'comparator'],
 		// Not the op-amp quad's pinout: the supply is on pin 3 and the outputs
 		// come first, two and one in that order.
 		layout: [
@@ -330,9 +306,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	// and an RC on the input makes an oscillator out of one gate.
 	{
 		id: '7414',
-		role: 'gates',
-		description: 'Hex Schmitt-trigger inverter',
-		aliases: ['74hc14', 'schmitt'],
 		layout: ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'],
 		blocks: [1, 2, 3, 4, 5, 6].map(
 			(n): ChipBlock => ({ kind: 'not', inputs: [`${n}in`], output: `${n}Y` })
@@ -343,9 +316,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74132',
-		role: 'gates',
-		description: 'Quad 2-input Schmitt-trigger NAND',
-		aliases: ['74hc132', 'schmitt'],
 		layout: ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'],
 		blocks: [1, 2, 3, 4].map(
 			(n): ChipBlock => ({ kind: 'nand', inputs: [`${n}a`, `${n}b`], output: `${n}Y` })
@@ -358,9 +328,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '40106',
-		role: 'gates',
-		description: 'Hex Schmitt-trigger inverter (CMOS)',
-		aliases: ['cd40106', 'schmitt', '4584'],
 		layout: ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'VSS', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VDD'],
 		blocks: [1, 2, 3, 4, 5, 6].map(
 			(n): ChipBlock => ({ kind: 'not', inputs: [`${n}in`], output: `${n}Y` })
@@ -369,9 +336,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4093',
-		role: 'gates',
-		description: 'Quad 2-input Schmitt-trigger NAND (CMOS)',
-		aliases: ['cd4093', 'schmitt'],
 		layout: ['1A', '1B', '1Y', '2Y', '2A', '2B', 'VSS', '3A', '3B', '3Y', '4Y', '4A', '4B', 'VDD'],
 		blocks: [1, 2, 3, 4].map(
 			(n): ChipBlock => ({ kind: 'nand', inputs: [`${n}a`, `${n}b`], output: `${n}Y` })
@@ -385,9 +349,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	// Switches and drivers.
 	{
 		id: '4066',
-		role: 'analog',
-		description: 'Quad bilateral analog switch (CMOS)',
-		aliases: ['cd4066', '4016', 'analog switch', 'transmission gate'],
 		// Each switch is A to B, either way round, closed while its C is high.
 		layout: ['1A', '1B', '2B', '2A', '2C', '3C', 'VSS', '3A', '3B', '4B', '4A', '4C', '1C', 'VDD'],
 		blocks: [],
@@ -410,9 +371,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4051',
-		role: 'analog',
-		description: '8-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4051', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// COM to the one of CH0 to CH7 that C, B and A name, either way round; none
 		// while INH is high. Signals may go from VEE to VDD, the levels of A, B, C
 		// and INH are the logic's: with VEE on a negative rail, 5 V logic switches
@@ -429,9 +387,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4052',
-		role: 'analog',
-		description: 'Dual 4-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4052', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// Two poles that move together: XCOM to X0 to X3 and YCOM to Y0 to Y3, as B
 		// and A name them. TI CD4052B.
 		layout: [
@@ -446,9 +401,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4053',
-		role: 'analog',
-		description: 'Triple 2-channel analog multiplexer/demultiplexer (CMOS)',
-		aliases: ['cd4053', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// Three changeover switches: ACOM to AX while A is low and to AY while it
 		// is high, and the same for B and C. TI CD4053B.
 		layout: [
@@ -463,9 +415,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74HC4051',
-		role: 'analog',
-		description: '8-channel analog multiplexer/demultiplexer',
-		aliases: ['cd74hc4051', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// The CD4051's legs, a seventh of its resistance and a lower supply: 2 to
 		// 6 V, and up to 10 V from VEE. TI CD74HC4051, SCHS122O.
 		layout: [
@@ -479,9 +428,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74HC4052',
-		role: 'analog',
-		description: 'Dual 4-channel analog multiplexer/demultiplexer',
-		aliases: ['cd74hc4052', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// ACOM to A0 to A3 and BCOM to B0 to B3, as S1 and S0 name them. TI CD74HC4052, SCHS122O.
 		layout: [
 			'B0', 'B2', 'BCOM', 'B3', 'B1', 'E', 'VEE', 'GND',
@@ -494,9 +440,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74HC4053',
-		role: 'analog',
-		description: 'Triple 2-channel analog multiplexer/demultiplexer',
-		aliases: ['cd74hc4053', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// ACOM to A0 or A1 as S0 says, BCOM by S1 and CCOM by S2. TI CD74HC4053, SCHS122O.
 		layout: [
 			'B1', 'B0', 'C1', 'CCOM', 'C0', 'E', 'VEE', 'GND',
@@ -509,9 +452,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '74HC4067',
-		role: 'analog',
-		description: '16-channel analog multiplexer/demultiplexer',
-		aliases: ['4067', 'cd4067', 'cd74hc4067', 'mux', 'multiplexer', 'demultiplexer', 'analog switch'],
 		// COM to the one of CH0 to CH15 that S3 to S0 name, either way round; none
 		// while E is high. The bare chip, in the wide 24-pin package: the module it
 		// is often sold on brings the same signals out under the names SIG and C0
@@ -531,9 +471,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'L293D',
-		role: 'analog',
-		description: 'Quadruple half-H driver with clamp diodes, for motors and relays',
-		aliases: ['l293', 'h-bridge', 'h bridge', 'motor driver', 'sn754410'],
 		// Two supplies: VCC for the logic on pin 16 and VCC2 for the load on pin 8.
 		// The four ground legs in the middle are the heat sink as well as the
 		// ground, and are one node inside.
@@ -570,9 +507,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'ULN2003',
-		role: 'analog',
-		description: 'Seven Darlington drivers, open collector, with flyback diodes',
-		aliases: ['uln2003a', 'darlington', 'relay driver', 'stepper'],
 		// No supply pin: the inputs are driven from logic and the outputs sink
 		// current from whatever the load is on. COM is the common cathode of the
 		// flyback diodes, wired to the load's supply when the loads are coils.
@@ -585,9 +519,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'ULN2803',
-		role: 'analog',
-		description: 'Eight Darlington drivers, open collector, with flyback diodes',
-		aliases: ['uln2803a', 'darlington', 'relay driver', 'led driver'],
 		layout: [
 			'1B', '2B', '3B', '4B', '5B', '6B', '7B', '8B', 'GND',
 			'COM', '8C', '7C', '6C', '5C', '4C', '3C', '2C', '1C'
@@ -597,9 +528,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: 'PC817',
-		role: 'analog',
-		description: 'Optocoupler: an LED and a phototransistor with no connection between them',
-		aliases: ['optocoupler', 'opto-isolator', 'pc817c', 'ltv817', 'el817'],
 		layout: ['A', 'K', 'E', 'C'],
 		blocks: [],
 		analog: [
@@ -611,9 +539,6 @@ export const ANALOG_CHIPS: readonly ChipDef[] = [
 	},
 	{
 		id: '4N35',
-		role: 'analog',
-		description: 'Optocoupler with the base of its phototransistor on a pin',
-		aliases: ['optocoupler', 'opto-isolator', '4n25', '4n28', '4n36', '4n37'],
 		// Pin 3 is not connected inside, and pin 6 is mostly left open.
 		layout: ['A', 'K', 'NC', 'E', 'C', 'B'],
 		optional: ['B'],

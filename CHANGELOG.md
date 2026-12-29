@@ -70,6 +70,13 @@ round, or over its rating, with little to hold the current back, and it opens at
 the top and says which of the two it was.
 ([#305](https://github.com/repath-sim/repath/pull/305))
 
+### 29 December 2026 — A lighter first visit
+
+The editor no longer waits for the tables of the chips before it works, only for
+their names, so more chips do not make the page slower to open. The tables come
+once it has started, or with a circuit that has a chip.
+([#306](https://github.com/repath-sim/repath/pull/306))
+
 ### 29 December 2026 — The starter kit's LCD, and a 20×4
 
 **Three more character displays.** The 1602 the kits come with, on its own
@@ -79,6 +86,17 @@ with, writes to it. The voltage on VO sets how well it shows, so a screen left
 with VO open is as blank as on your desk, and the backlight is the LEDs between
 A and K. The editor says when VO or RW is left open.
 ([#302](https://github.com/repath-sim/repath/pull/302))
+
+### 29 December 2026 — Input capture and CLKPR
+
+**An ATmega sketch can time pulses with input capture, and any sketch can
+divide its own clock.** An edge on ICPn now copies the timer into ICRn, with
+the noise canceller, and CLKPR slows the chip: the timers, the serial ports and
+`delay()` with it, while the watchdog and the EEPROM keep their own time. Both
+were said to be missing, and are now there. CLKPR divides the clock set in the
+inspector; a part set to 1 MHz is taken for a chip as bought, 8 MHz behind the
+CKDIV8 fuse.
+([#303](https://github.com/repath-sim/repath/pull/303))
 
 ### 29 December 2026 — Two more modes that said nothing
 

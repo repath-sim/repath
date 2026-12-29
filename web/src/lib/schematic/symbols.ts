@@ -24,7 +24,7 @@ import {
 	SUBCIRCUIT_PREFIX
 } from './model';
 import { BARS, DIGITS, RGB_CHANNELS, RGB_KIND, SEGMENTS, SEGMENT_SHAPES, digitSegment } from './led';
-import { boardHole, CHIP_BODY_HALF_WIDTH, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Instance, type Rotation, ZENERS } from './model';
+import { boardHole, CHIP_BODY_HALF_WIDTH, CHIP_PREFIX, chipOf, chipPinLayout, chipReach, pinFacing, rotatePoint, type Instance, type Rotation, ZENERS } from './model';
 import { chipName, isUnused, type BoardShape, type ChipDef } from './chip-kinds';
 import { chipIcon } from './chip-icon';
 import type { Rect } from '$lib/canvas';
@@ -1391,6 +1391,11 @@ export function symbolGeometry(
 	}
 	else if (kind.startsWith(SUBCIRCUIT_PREFIX)) geometry = block(kind);
 	else if (kind.startsWith(BLOCK_PREFIX)) geometry = block(kind, true);
+	else if (kind.startsWith(CHIP_PREFIX) && !chipOf(kind)) {
+		// A chip whose table has not come: the palette's icon is all that is asked
+		// of it, and that takes its number alone. Not kept, for the legs to come.
+		return { shapes: [], labels: [], icon: chipIcon({ id: kind.slice(CHIP_PREFIX.length) }, standard) };
+	}
 	else if (chipOf(kind)) {
 		const chip = chipOf(kind)!;
 		geometry = chip.board ? boardSymbol(chip.board) : dip(chip, String(params.family ?? ''));
