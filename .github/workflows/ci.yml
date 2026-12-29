@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+# A push to a pull request ends the run of the one before it: nobody waits for
+# that answer, and its jobs hold places that other runs wait for. A push to
+# `main` is a run of its own, as each one is deployed.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 # What a job needs beyond reading the code, it asks for itself.
 permissions:
   contents: read
@@ -83,8 +90,10 @@ jobs:
       - run: cargo test -p repath-core --lib --features rp2040 --quiet rp2040
         if: env.TESTS_MOUNTED == '1'
 
-  web:
-    name: Web
+  # What `Web` answers for is in two jobs side by side: the build, which the
+  # browser checks wait for, and everything that does not need it.
+  web-tests:
+    name: Web tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -111,15 +120,6 @@ jobs:
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/tests_deploy_key -o IdentitiesOnly=yes"
           git -c url."git@github.com:".insteadOf="https://github.com/" submodule update --init tests
           echo "TESTS_MOUNTED=1" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: ${{ env.RUST_VERSION }}
-          targets: wasm32-unknown-unknown
-      # A key of its own for the engine built with its paths rewritten, or the
-      # cache from before would be restored and never saved over.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          key: remapped
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
@@ -134,36 +134,10 @@ jobs:
       - run: npm run check:version
         working-directory: web
 
-      # The released binary rather than a third-party action: the maintained
-      # ones are still on a runtime GitHub has deprecated, and a pinned tarball
-      # is faster than building from source and one fewer thing to trust.
-      - name: Install wasm-pack
-        run: |
-          archive="$RUNNER_TEMP/wasm-pack.tar.gz"
-          curl -sSfL -o "$archive" "https://github.com/rustwasm/wasm-pack/releases/download/${WASM_PACK_VERSION}/wasm-pack-${WASM_PACK_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          echo "$WASM_PACK_SHA256  $archive" | sha256sum --check --strict
-          sudo tar -xzf "$archive" --strip-components=1 -C /usr/local/bin --wildcards '*/wasm-pack'
-          wasm-pack --version
-
-      # The web app cannot type-check without the generated bindings.
-      # The same script the package is built with, so that the command line's
-      # tests, which build the package, find it built already.
-      - name: Build the engine for the browser
-        run: node web/scripts/wasm.mjs
-      # Nothing fetches it yet. Built here so that it goes on building, and both
-      # builds check which of them holds the Pico.
-      - name: Build the engine with the Pico
-        run: node web/scripts/wasm.mjs --pico
+      - uses: ./.github/actions/engine
 
       - run: npm ci
         working-directory: web
-      # What the build fetches to compile sketches: the compiler's release, and the
-      # ATtiny85's files out of Arduino's 37.6 MB archive. Once for each version of
-      # the scripts that name them. Only what they keep is here, not that archive.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: web/.cache/avr
-          key: avr-${{ hashFiles('web/scripts/attiny.mjs', 'web/scripts/copy-avr.mjs') }}
       - run: npm run check
         working-directory: web
       # Fails for a broken translation, never for a text nobody has translated:
@@ -174,6 +148,37 @@ jobs:
       - run: npm test -- --reporter=dot
         working-directory: web
         if: env.TESTS_MOUNTED == '1'
+      # The command line is the app's own modules without the browser, so a
+      # change to either can break it. Here, because this job has the engine
+      # built. Some of its tests compile sketches, and are skipped without the
+      # compiler, which this puts where they look for it.
+      - uses: ./.github/actions/compiler-cache
+      - run: npm run avr -- production
+        working-directory: web
+      - run: npm ci
+        working-directory: cli
+      - run: npm run check
+        working-directory: cli
+      - run: npm run build
+        working-directory: cli
+      - run: npm test -- --reporter=dot
+        working-directory: cli
+        if: env.TESTS_MOUNTED == '1'
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/engine
+      - run: npm ci
+        working-directory: web
+      - uses: ./.github/actions/compiler-cache
       # The app shows the commit it was built from. On a pull request
       # `GITHUB_SHA` is a merge commit that exists nowhere else, so it is the
       # branch's head that gets named; on a push to `main` it is the commit
@@ -188,33 +193,40 @@ jobs:
       - run: npm run check:bundle
         working-directory: web
 
-      # The command line is the app's own modules without the browser, so a
-      # change to either can break it. Here, because this job has the engine
-      # built and is one a pull request has to pass.
-      - run: npm ci
-        working-directory: cli
-      - run: npm run check
-        working-directory: cli
-      - run: npm run build
-        working-directory: cli
-      - run: npm test -- --reporter=dot
-        working-directory: cli
-        if: env.TESTS_MOUNTED == '1'
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: site
           path: web/build
 
-  # The built site in a real browser: every example opened and run, the editing
-  # gestures, sharing and saving, and the layout at three widths. Its own job,
-  # after the build rather than inside it, so it checks the very artifact the
-  # deploy publishes — served by `vite preview` over that `build/` — and starts
-  # without compiling the engine a second time.
-  browser:
-    name: Browser
-    needs: web
+  # The name a branch rule asks for. It runs whatever happened before it: a
+  # required check that is skipped counts as passed.
+  web:
+    name: Web
+    needs: [web-tests, build]
+    if: always()
     runs-on: ubuntu-latest
+    steps:
+      - name: See that all of it passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+
+  # The built site in a real browser: every example opened and run, the editing
+  # gestures, sharing and saving, and the layout at three widths. After the
+  # build rather than inside it, so it checks the very artifact the deploy
+  # publishes — served by `vite preview` over that `build/` — and starts without
+  # compiling the engine. In shards, which between them run every check once.
+  browser-shards:
+    name: Browser shard ${{ matrix.shard }} of 3
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      # One that fails leaves the other to say what it finds.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # See the engine job. The checks are in the private mount too, so without
@@ -279,7 +291,7 @@ jobs:
       - name: Run the browser checks
         if: env.TESTS_MOUNTED == '1'
         working-directory: web
-        run: npx playwright test
+        run: npx playwright test --shard=${{ matrix.shard }}/3
 
       # A trace and a screenshot of whatever failed, and nothing when nothing
       # did. The traces are recorded without the specs' sources, which are
@@ -287,10 +299,24 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure() && env.TESTS_MOUNTED == '1'
         with:
-          name: browser-failures
+          name: browser-failures-${{ matrix.shard }}
           path: web/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # One name for all the shards, as `Web` is.
+  browser:
+    name: Browser
+    needs: [build, browser-shards]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: See that all of it passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   # Production is a prebuilt upload rather than a build Vercel runs itself, and
   # that is not a shortcut: `web/src/lib/wasm` is generated by wasm-pack and is

@@ -42,11 +42,7 @@ import {
 import {
 	DHT_KIND
 } from './dht22';
-import {
-	DS18B20_KIND,
-	DS_LEGS,
-	dsSerial
-} from './ds18b20';
+import { DS18B20_KIND } from './ds18b20';
 import { DIP_KIND } from './dip-switch';
 import { BRIDGE_DIODES, BRIDGE_KIND } from './bridge';
 import { ELECTROLYTIC_KIND, FAULT_CURRENT, FAULT_HEATING, REVERSE_VOLTS, SURGE_DROP, SURGE_RATIO } from './electrolytic';
