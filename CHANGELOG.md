@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Two boards talk over I²C
+
+**`Wire.begin(address)` now answers.** Wire two boards SDA to SDA and SCL to SCL:
+one can write to the other and read from it, and the one addressed holds the
+clock until its program answers. With another board on the lines, the master
+takes every acknowledge and byte off the wires, and waits while the clock is
+held.
+With two boards, **decode** says which board each bus is on; before, it did not open.
+([#312](https://github.com/repath-sim/repath/pull/312))
+
 ### 29 December 2026 — Modules and big parts laid out clear of each other
 
 "Make a breadboard" keeps the jumpers of several modules between the modules and
