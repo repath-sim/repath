@@ -23,7 +23,7 @@ then. Each group's date is the day its last entry reached `main`.
 as a can as large as its value and its voltage make it. Put it in the wrong way
 round, or over its rating, with little to hold the current back, and it opens at
 the top and says which of the two it was.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#305](https://github.com/repath-sim/repath/pull/305))
 
 ### 29 December 2026 — The starter kit's LCD, and a 20×4
 
