@@ -1409,8 +1409,8 @@ function compileFresh(
 						net: logicNet(block.net),
 						node: node(block.node),
 						// A leg driven from in here is the 4060's oscillator. Its two inverters keep the
-						// drawing's output resistance: with more, a glitch as the run starts is counted
-						// before the counter has a state, and it never counts again.
+						// drawing's output resistance: the sheet's 1 / (2.2 R C) holds with it, and 400 Ω
+						// on each put the frequency 7 % low at 5 V.
 						...(own && legs.has(block.node) && { family: { ...own.drive, r_out: base.r_out } })
 					});
 					break;
