@@ -64,6 +64,7 @@ const PIN_FLOW: Record<string, Array<[pin: string, sign: number, series?: string
 	resistor: [['a', -1], ['b', 1]],
 	capacitor: [['a', -1], ['b', 1]],
 	electrolytic: [['plus', -1], ['minus', 1]],
+	bicolour: [['a', -1], ['b', 1]],
 	// Each diode drains its anode and feeds its cathode.
 	bridge: BRIDGE_DIODES.flatMap(([element, anode, cathode]): Array<[pin: string, sign: number, series?: string]> => [
 		[anode, -1, `:${element}`],

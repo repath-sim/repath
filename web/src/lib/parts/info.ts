@@ -157,6 +157,10 @@ export const PART_INFO: Readonly<Record<string, PartInfo>> = {
 		description: 'Lights with its current; burns out above its rating',
 		keywords: ['light', 'indicator', 'lamp', 'diode', 'red', 'green', 'blue', 'infrared', 'ir']
 	},
+	bicolour: {
+		description: 'Red with the current one way, green with it the other; burns out above its rating',
+		keywords: ['light', 'indicator', 'diode', 'bicolour', 'bicolor', 'dual', 'two colour']
+	},
 	rgbled: {
 		description: 'Red, green and blue LEDs in one 5 mm lens, common cathode or anode',
 		keywords: ['rgb', 'rgb led', 'led', 'colour', 'color', 'multicolour', 'multicolor', 'common cathode', 'common anode', 'light', 'red', 'green', 'blue', 'ky-016']

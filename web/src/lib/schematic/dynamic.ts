@@ -251,7 +251,7 @@ export function drawDynamic(painter: Painter, view: DynamicView, visible: Rect):
 			if (view.showLight) drawBoardLights(painter, view.frame.segmentCurrent, instance, lights);
 			continue;
 		}
-		if (instance.kind === 'led') drawLed(painter, view, instance);
+		if (instance.kind === 'led' || instance.kind === 'bicolour') drawLed(painter, view, instance);
 		else if (instance.kind === RGB_KIND) drawRgb(painter, view, instance);
 		else if (instance.kind === 'display7') drawDigit(painter, view, instance);
 		else if (instance.kind === 'display7x4') drawDigits(painter, view, instance);
@@ -696,6 +696,7 @@ function drawFuse(painter: Painter, view: DynamicView, instance: Instance): void
 /** Parts that give off light, and so are drawn again once something flows. */
 const LIT = new Set([
 	'led',
+	'bicolour',
 	RGB_KIND,
 	'display7',
 	'display7x4',
@@ -973,8 +974,12 @@ function drawLed(painter: Painter, view: DynamicView, instance: Instance): void 
 		});
 		return;
 	}
-	const lit = lightLevel(view.frame.instanceCurrent.get(instance.id) ?? 0);
-	if (lit > 0) drawLight(painter, { x: instance.x, y: instance.y }, ledColour(instance.params.colour).rgb, lit);
+	const current = view.frame.instanceCurrent.get(instance.id) ?? 0;
+	// A two-colour one says by the way its current goes which of its two is lit.
+	const both = instance.kind === 'bicolour';
+	const lit = lightLevel(both ? Math.abs(current) : current);
+	const colour = both ? (current < 0 ? 'green' : 'red') : instance.params.colour;
+	if (lit > 0) drawLight(painter, { x: instance.x, y: instance.y }, ledColour(colour).rgb, lit);
 }
 
 /** The one light three LEDs give, and those of them that have burnt. */

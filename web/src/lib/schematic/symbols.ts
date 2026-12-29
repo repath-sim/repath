@@ -531,6 +531,19 @@ const STATIC: Record<string, SymbolGeometry> = {
 		labels: []
 	},
 
+	// Two LEDs back to back between the same two leads.
+	bicolour: {
+		shapes: [
+			path('M-30 0 H-16 M16 0 H30 M-16 -9 V9 M16 -9 V9'),
+			path('M-16 -9 H-6 M6 -9 H16 M16 9 H6 M-6 9 H-16'),
+			path('M-6 -15 L-6 -3 L6 -9 Z M6 3 L6 15 L-6 9 Z', true),
+			path('M6 -15 V-3 M-6 3 V15'),
+			path('M-4 -18 L1 -23 M-3 -23 H1 V-19'),
+			path('M5 -16 L10 -21 M6 -21 H10 V-17')
+		],
+		labels: []
+	},
+
 	led: {
 		shapes: [
 			path('M-30 0 H-8'),

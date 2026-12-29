@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — A two-colour LED
+
+Two legs and two colours: red with the current one way, green with it the
+other, in a white lens, on the drawing and on the breadboard.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — An infrared LED
 
 The TSAL6200 of remote controls: pick Infrared as an LED's colour, or search

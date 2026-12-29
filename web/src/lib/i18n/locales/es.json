@@ -1952,7 +1952,9 @@
 		"Power darlington: two transistors in one, with a diode across them": "Darlington de potencia: dos transistores en uno, con un diodo en paralelo",
 		"Power darlington, PNP, with a diode across it": "Darlington de potencia PNP, con un diodo en paralelo",
 		"Eight Darlington drivers, open collector, with flyback diodes": "Ocho drivers Darlington, colector abierto, con diodos de rueda libre",
-		"Infrared": "Infrarrojo"
+		"Infrared": "Infrarrojo",
+		"Two-colour LED": "LED bicolor",
+		"Red with the current one way, green with it the other; burns out above its rating": "Rojo con la corriente en un sentido, verde en el otro; se quema por encima de su corriente nominal"
 	},
 	"search": {
 		"128×64 OLED (SSD1306)": "pantalla, gráfica, display",
@@ -1988,6 +1990,7 @@
 		"Electrolytic capacitor": "condensador, electrolítico, polarizado, filtro, fuente",
 		"Bridge rectifier": "rectificador, puente de diodos, graetz, onda completa, fuente",
 		"Darlington NPN": "transistor de potencia, alta ganancia, tip121",
-		"Darlington PNP": "transistor de potencia, alta ganancia, lado alto"
+		"Darlington PNP": "transistor de potencia, alta ganancia, lado alto",
+		"Two-colour LED": "diodo bicolor, dos colores"
 	}
 }

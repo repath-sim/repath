@@ -480,6 +480,7 @@ function valueLabel(instance: Instance): string | null {
 					: formatWithUnit(Number(p.transresistance), 'Ω');
 			return `${factor} × I(${String(p.control ?? '') || '?'})`;
 		}
+		case 'bicolour':
 		case 'led':
 			// The rating rather than the colour: the colour is already on the symbol,
 			// and what is worth reading off a schematic is the number you have to size

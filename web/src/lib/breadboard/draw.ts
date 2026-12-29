@@ -40,7 +40,7 @@ import { holeKey, type Breadboard, type Jumper, type LegEnd, type Placement } fr
 import { stripKey, type BoardMistake } from './mistakes';
 import type { InstrumentReading } from '../meter';
 import { PIXEL, circuitBoard, holderShape, lookOf, moduleOf } from './modules';
-import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, flatLensInk, lampInk, lensColour, lensLight } from './colours';
+import { BICOLOUR_KIND, BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, KEY_LIT, flatLensInk, lampInk, lensColour, lensLight } from './colours';
 import { BUTTON, DIP, DISC, LED, RESISTOR, TO92, TRIMMER, edges, stands } from './bodies';
 import { TOGGLE, carrierOf, isCarried, knobAt } from './carriers';
 import { paintCarrierPrint } from './carrier-print';
@@ -585,6 +585,7 @@ export function drawPart(painter: Painter, view: BreadboardView, placement: Plac
 		case 'capacitor':
 		case 'diode':
 		case 'led':
+		case BICOLOUR_KIND:
 		case 'phototransistor':
 			return drawTwoLegs(painter, instance, legs[0], legs[1], fault);
 		case RGB_KIND:
@@ -828,7 +829,7 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 			painter.rect({ x: length / 2 - 0.35 * wide * PITCH, y: -radius, w: 0.2 * wide * PITCH, h: 2 * radius }, { color: band });
 			if (fault) painter.rect({ x: -length / 2, y: -radius - 2, w: length, h: 2 * radius + 4 }, undefined, { color: fault, width: 1.5 });
 		});
-	} else if (instance.kind === 'led' || instance.kind === 'phototransistor') {
+	} else if (instance.kind === 'led' || instance.kind === BICOLOUR_KIND || instance.kind === 'phototransistor') {
 		drawLegs(painter, mid, [a, b]);
 		reach = LED.radius;
 		painter.transformed(mid, angle, () => {
@@ -1034,6 +1035,7 @@ export function partBody(table: Table, placement: Placement | undefined, instanc
 			return { bounds: around([a, b], radius), hit: (p, tolerance) => segmentDistance(p, a, b) <= radius + tolerance };
 		}
 		case 'led':
+		case BICOLOUR_KIND:
 		case 'phototransistor':
 		case RGB_KIND:
 			return roundBody(middle(legs[0], legs[legs.length - 1]), LED.radius, legs);
@@ -1260,7 +1262,7 @@ export function drawLive(painter: Painter, view: BreadboardView, live: LiveBoard
 			continue;
 		}
 		const display = instance && displayOf(instance.kind);
-		if (!instance || (instance.kind !== 'led' && instance.kind !== RGB_KIND && instance.kind !== 'pushbutton' && !display)) continue;
+		if (!instance || (instance.kind !== 'led' && instance.kind !== BICOLOUR_KIND && instance.kind !== RGB_KIND && instance.kind !== 'pushbutton' && !display)) continue;
 		const legs = legPoints(view.table, placement, instance);
 		if (!legs) continue;
 		if (display) {

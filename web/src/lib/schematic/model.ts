@@ -2582,6 +2582,26 @@ export const CATALOG: ComponentDef[] = [
 		]
 	},
 	{
+		/** Two LEDs in one lens, back to back: red from `a` to `b`, green the other way. */
+		kind: 'bicolour',
+		box: { x: -30, y: -24, w: 60, h: 48 },
+		label: 'Two-colour LED',
+		group: 'semiconductor',
+		prefix: 'D',
+		pins: [analog('a', -30, 0), analog('b', 30, 0)],
+		params: [
+			{
+				key: 'imax',
+				label: 'Rated current',
+				unit: 'A',
+				default: RATED,
+				min: 0,
+				nonZero: true,
+				description: 'Above this, it burns out.'
+			}
+		]
+	},
+	{
 		/** See `bridge.ts`. */
 		kind: BRIDGE_KIND,
 		box: { x: -40, y: -40, w: 80, h: 80 },

@@ -393,7 +393,7 @@ const coupled = (kind: string): boolean => !!chipOf(kind)?.analog?.some((block) 
 export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[] {
 	const byName = new Map(
 		schematic.instances
-			.filter((i) => i.kind === 'led' || i.kind === 'fuse' || i.kind === ELECTROLYTIC_KIND || i.kind in PACKAGES || coupled(i.kind))
+			.filter((i) => i.kind === 'led' || i.kind === 'bicolour' || i.kind === 'fuse' || i.kind === ELECTROLYTIC_KIND || i.kind in PACKAGES || coupled(i.kind))
 			.map((i) => [i.name, i] as const)
 	);
 
@@ -416,6 +416,11 @@ export function findBurnouts(schematic: Schematic, run: TransientRun): Burnout[]
 			const segment = whole ? pack.first : failure.name.slice(colon + 1);
 			burnout.segment = segment;
 			burnout.name = `${instance.name} ${pack.describe(segment)}`;
+		}
+		// One lens: whichever of its two goes first is the part gone.
+		if (instance.kind === 'bicolour') {
+			if (out.some((other) => other.instanceId === instance.id)) continue;
+			burnout.name = instance.name;
 		}
 		if (instance.kind === ELECTROLYTIC_KIND) {
 			// Once: a supply that swings can do it both ways.

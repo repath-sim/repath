@@ -26,7 +26,7 @@ import { chipOf, type Schematic } from '../../schematic/model';
 import { PIXELS_KIND, pixelLight } from '../../schematic/ws2812';
 import { WAVES, WAVE_SWEEP, facesOf, uprightOf, type LiveBoard } from '../draw';
 import { SLIDES, TILT, atRest } from '../cases';
-import { BOARD_COLOURS, lampInk, lensLight } from '../colours';
+import { BICOLOUR_KIND, BOARD_COLOURS, lampInk, lensLight } from '../colours';
 import { crackAcross, displayOf, type Lamp } from '../displays';
 import type { Breadboard } from '../lower';
 import { family } from './families';
@@ -327,7 +327,7 @@ export function liveLook({ schematic, breadboard, scene, holeNet }: LiveSource, 
 			continue;
 		}
 
-		if (item.kind === 'part' && (instance.kind === 'led' || instance.kind === RGB_KIND || instance.kind === 'lamp')) {
+		if (item.kind === 'part' && (instance.kind === 'led' || instance.kind === BICOLOUR_KIND || instance.kind === RGB_KIND || instance.kind === 'lamp')) {
 			const dome = item.pieces.find((piece) => piece.role === 'lens' && piece.shape === 'sphere');
 			const gone = (key: string) => live.time >= (live.burnouts.get(key)?.time ?? Infinity);
 			const three = instance.kind === RGB_KIND;

@@ -104,6 +104,7 @@ export const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
 	diode: pair('anode', 'cathode', 3, 10),
 	// The anode is the long leg, the cathode the short one by the flat side.
 	led: pair('anode', 'cathode', 1, 5),
+	bicolour: pair('a', 'b', 1, 5),
 	// As an LED, with its collector the short leg by the flat side.
 	phototransistor: pair('emitter', 'collector', 1, 5),
 	// The common leg is the longest, and red is by the flat side.

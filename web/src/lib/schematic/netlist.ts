@@ -2578,6 +2578,19 @@ function compileFresh(
 					)
 				});
 				break;
+			// The part's own current is read by a source of 0 V, signed: the drawing
+			// colours it by which way it goes.
+			case 'bicolour': {
+				const middle = `${name}__mid`;
+				const b = analogOf(instance, 'b');
+				const rated = ledRating(instance);
+				components.push(
+					{ type: 'voltage_source', name, plus: analogOf(instance, 'a'), minus: middle, waveform: { type: 'dc', value: 0 }, ac_magnitude: 0, ac_phase: 0 },
+					{ type: 'diode', name: `${name}:red`, anode: middle, cathode: b, model: ledDiodeModel('red', rated) },
+					{ type: 'diode', name: `${name}:green`, anode: b, cathode: middle, model: ledDiodeModel('green', rated) }
+				);
+				break;
+			}
 			case RGB_KIND: {
 				const common = analogOf(instance, 'common');
 				const anodeCommon = instance.params.polarity === 'anode';
