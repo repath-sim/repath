@@ -10,6 +10,9 @@ authors.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+rp2040 = ["repath-core/rp2040"]
+
 [dependencies]
 repath-core = { workspace = true }
 serde = { workspace = true }

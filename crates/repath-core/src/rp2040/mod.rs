@@ -1,6 +1,7 @@
 //! The RP2040, the microcontroller on a Raspberry Pi Pico, so far as it is
 //! simulated: one of its two Cortex-M0+ cores with its NVIC and SysTick, the
-//! flash and SRAM, the SIO and the pins. No circuit holds one yet.
+//! flash and SRAM, the SIO and the pins. A netlist holds one only in an engine
+//! built with the `rp2040` feature.
 //!
 //! Not there: the second core, the boot ROM, the clocks (the core runs at
 //! 125 MHz from reset) and every peripheral not named above. A program that
@@ -10,6 +11,10 @@
 mod asm;
 mod chip;
 mod cpu;
+#[cfg(feature = "rp2040")]
+mod device;
+#[cfg(all(test, feature = "rp2040"))]
+mod device_tests;
 mod gpio;
 mod machine;
 #[cfg(test)]
@@ -21,6 +26,8 @@ mod sio;
 mod tests;
 
 pub use cpu::{Cpu, ENTRY_CYCLES, LR, PC, SP, Trap};
+#[cfg(feature = "rp2040")]
+pub use device::{FREQUENCY, Pico, PinNets};
 pub use gpio::{GPIOS, Pins};
 pub use machine::{Fault, Machine, Stop};
 pub use memory::{Bus, BusFault, FLASH_BASE, FLASH_SIZE, Memory, SRAM_BASE, SRAM_SIZE};
