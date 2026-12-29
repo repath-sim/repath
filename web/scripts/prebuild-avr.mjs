@@ -11,12 +11,15 @@ import { pathToFileURL } from 'node:url';
 
 /**
  * As `SketchTarget` in `src/lib/schematic` has them, with the Uno, which is what a chip
- * with no target is built for. A suite check holds the two to each other.
+ * with no target is built for, each at the clock its chip comes with. A suite check holds
+ * the two to each other. `libraries: false` for a chip the libraries are not written for:
+ * one a sketch includes is built in the page, or says why it cannot be.
  */
 export const BOARDS = [
 	{ mcu: 'atmega328p', fCpu: '16000000L', board: 'AVR_UNO', variant: 'standard' },
 	{ mcu: 'atmega328p', fCpu: '16000000L', board: 'AVR_NANO', variant: 'eightanaloginputs' },
-	{ mcu: 'atmega2560', fCpu: '16000000L', board: 'AVR_MEGA2560', variant: 'mega' }
+	{ mcu: 'atmega2560', fCpu: '16000000L', board: 'AVR_MEGA2560', variant: 'mega' },
+	{ mcu: 'attiny85', fCpu: '8000000L', board: 'AVR_ATTINYX5', variant: 'tinyx5', libraries: false }
 ];
 
 /** How a build is named in the manifest: everything about a board the core is compiled with. */
@@ -70,7 +73,7 @@ function needsOf(libraries) {
 }
 
 /** A ustar archive of `entries`, name → bytes, as the runtime's tar.mjs reads one. */
-function tarOf(entries) {
+export function tarOf(entries) {
 	const blocks = [];
 	for (const [name, bytes] of entries) {
 		if (Buffer.byteLength(name) > 100) throw new Error(`${name}: too long a name for the archive`);
@@ -139,7 +142,8 @@ export async function prebuild(dir, out, { tools: renamed, libraries: own, varia
 			}
 		};
 		const cache = new Map();
-		for (const [name, { headers }] of libraries) {
+		const ahead = board.libraries === false ? [['The core', { headers: [] }]] : libraries;
+		for (const [name, { headers }] of ahead) {
 			const roots = headers.filter((header) => !header.includes('/'));
 			const sketch = `#include <Arduino.h>\n${roots.map((header) => `#include <${header}>\n`).join('')}void setup() {}\nvoid loop() {}\n`;
 			const result = arduino.buildSketch(watched, { sketch, arduino: files, libraries: added, board, cache });

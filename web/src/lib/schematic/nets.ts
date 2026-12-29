@@ -10,6 +10,7 @@
 import { later } from '../i18n';
 import { mcuBlock, positiveSupply } from './chip-kinds';
 import { controlId, HAND_KINDS, insideOf } from './hands';
+import { I2C_MASTER_KIND } from './adapter';
 import { GENERATOR_KIND, METER_KIND, SUPPLY_KIND } from './instruments';
 import {
 	SINGLE_CONTACTS,
@@ -1212,6 +1213,8 @@ const NO_DC_PATH = new Set([
 	'label',
 	'lcd1602',
 	'max7219',
+	'i2c_master',
+	'spi_master',
 	'servo',
 	'temperature',
 	'ultrasonic',
@@ -1231,6 +1234,8 @@ const NO_DC_PATH = new Set([
  */
 function alwaysDrives({ instance, pin }: PinRef): boolean {
 	if (pin.domain !== 'digital' || pin.direction === 'in' || instance.kind === 'tristate') return false;
+	// An I²C master's pull-ups hold its two lines.
+	if (instance.kind === I2C_MASTER_KIND) return true;
 	const chip = chipOf(instance.kind);
 	if (chip && mcuBlock(chip)) return true;
 	return pin.direction === 'out' && !chip?.blocks.some((block) => block.kind === 'tristate' && block.output === pin.name);

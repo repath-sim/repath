@@ -147,6 +147,13 @@ jobs:
 
       - run: npm ci
         working-directory: web
+      # What the build fetches to compile sketches: the compiler's release, and the
+      # ATtiny85's files out of Arduino's 37.6 MB archive. Once for each version of
+      # the scripts that name them. Only what they keep is here, not that archive.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: web/.cache/avr
+          key: avr-${{ hashFiles('web/scripts/attiny.mjs', 'web/scripts/copy-avr.mjs') }}
       - run: npm run check
         working-directory: web
       # Fails for a broken translation, never for a text nobody has translated:

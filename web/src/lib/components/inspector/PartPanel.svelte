@@ -28,7 +28,9 @@
 	import BlockPanel from './BlockPanel.svelte';
 	import NameField from './NameField.svelte';
 	import McuPanel from './McuPanel.svelte';
+	import BusPanel from './BusPanel.svelte';
 	import BuzzerPanel from './BuzzerPanel.svelte';
+	import { MASTER_KINDS } from '$lib/schematic/adapter';
 	import HandPanel from './HandPanel.svelte';
 	import InstrumentPanel from './InstrumentPanel.svelte';
 	import { HAND_KINDS } from '$lib/schematic/hands';
@@ -223,6 +225,10 @@
 				{/each}
 			</Disclosure>
 		</section>
+	{/if}
+
+	{#if MASTER_KINDS.has(instance.kind)}
+		<BusPanel {instance} />
 	{/if}
 
 	<!--

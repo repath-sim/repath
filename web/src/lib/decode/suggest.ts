@@ -7,6 +7,7 @@ import { mcuBlock, mcuLeg } from '../schematic/chip-kinds';
 import { mcuFacts, mcuModel, mcuPin } from '../schematic/chips-mcu';
 import { chipOf, type Instance } from '../schematic/model';
 import { pinKey, probePin, type Connectivity } from '../schematic/nets';
+import { I2C_MASTER_KIND, SPI_MASTER_KIND } from '../schematic/adapter';
 import { MATRIX_KIND } from '../schematic/max7219';
 import type { Protocol, Role } from './settings';
 
@@ -96,6 +97,14 @@ export function suggest(instances: readonly Instance[], connectivity: Connectivi
 				find(instance, 'CS', 'cs', `${instance.name}.CS`)
 			];
 			if (bus[0]?.wired && bus[1]?.wired) add('spi', bus, instance, ['CLK', 'DIN', 'CS']);
+		} else if (instance.kind === I2C_MASTER_KIND) {
+			const own = (leg: string, role: Role) => find(instance, leg, role, `${instance.name}.${leg}`);
+			const bus = [own('SDA', 'sda'), own('SCL', 'scl')];
+			if (bus.every((line) => line?.wired)) add('i2c', bus, instance, ['SDA', 'SCL']);
+		} else if (instance.kind === SPI_MASTER_KIND) {
+			const own = (leg: string, role: Role) => find(instance, leg, role, `${instance.name}.${leg}`);
+			const bus = [own('SCK', 'sck'), own('MOSI', 'mosi'), own('MISO', 'miso'), own('CS', 'cs')];
+			if (bus[0]?.wired && bus[1]?.wired) add('spi', bus, instance, ['SCK', 'MOSI', 'MISO', 'CS']);
 		}
 	}
 
