@@ -49,14 +49,7 @@ fn pulled([blue, pink, yellow, orange]: [bool; 4]) -> Option<i64> {
 
 impl Stepper {
     pub fn new(name: impl Into<String>, inputs: [NetId; 4]) -> Self {
-        Self {
-            name: name.into(),
-            inputs,
-            phase: None,
-            position: 0,
-            version: 0,
-            changed_at: 0.0,
-        }
+        Self { name: name.into(), inputs, phase: None, position: 0, version: 0, changed_at: 0.0 }
     }
 
     /// Half steps from where it started, clockwise.
@@ -183,13 +176,8 @@ mod tests {
     #[test]
     fn two_coils_at_a_time_take_full_steps() {
         // IN1 and IN2, then IN2 and IN3, and on: what `Stepper` sends by (1, 3, 2, 4).
-        let steps: [&[usize]; 5] = [
-            &[BLUE, PINK],
-            &[PINK, YELLOW],
-            &[YELLOW, ORANGE],
-            &[ORANGE, BLUE],
-            &[BLUE, PINK],
-        ];
+        let steps: [&[usize]; 5] =
+            [&[BLUE, PINK], &[PINK, YELLOW], &[YELLOW, ORANGE], &[ORANGE, BLUE], &[BLUE, PINK]];
         assert_eq!(after(&steps), -8);
     }
 
