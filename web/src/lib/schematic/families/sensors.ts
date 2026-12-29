@@ -6,13 +6,15 @@
 import { registerModule } from '$lib/breadboard/modules';
 import { gasModule, sensorModule, touchModule, waterModule } from '$lib/breadboard/sensors';
 import { later } from '$lib/i18n';
-import { COMPARATOR, COMPARATOR_SENSORS, CONTACT_AT, sensedShare, thresholdOf } from '../comparator-sensors';
+import { COMPARATOR, COMPARATOR_SENSORS, CONTACT_AT, sensedShare, thresholdOf, type ComparatorSensor } from '../comparator-sensors';
 import { PAD_LED, TOUCH_KIND, TOUCH_SENSOR, WATER_KIND, WATER_SENSOR } from '../pad-sensors';
-import { DS18B20_KIND, DS_HIGH, DS_LEGS, DS_LOW, DS_STANDBY, DS_SUPPLY, DS_SUPPLY_SLACK, DS_VOLTS_PER_DEGREE, dsDevice, dsSerial } from '../ds18b20';
+import { DS18B20_KIND, DS_HIGH, DS_LEGS, DS_LOW, DS_STANDBY, DS_SUPPLY, DS_SUPPLY_SLACK, DS_VOLTS_PER_DEGREE, dsDevice, dsSerial, DS_COLDEST, DS_HOTTEST } from '../ds18b20';
 import { logicFamily } from '../logic';
 import { chipUnpowered, fed, lone, num, type Netlisting } from '../netlist';
 import { pinKey } from '../nets';
 import { registerNetlist } from '../part-code';
+import { type Shape, type SymbolGeometry, path, registerSymbol, thermometer } from '../symbols';
+import { analog, digitalBoth, registerPart } from '../model';
 
 // The engine's `ds18b20` on DQ, the same way as a DHT22: thresholds of its
 // own, and low or let go. The pull-up is not in it. With VDD on ground it
@@ -193,3 +195,309 @@ registerNetlist(WATER_KIND, waterSensor);
 registerNetlist(TOUCH_KIND, touchSensor);
 registerModule(WATER_KIND, waterModule(['S', 'VCC', 'GND']));
 registerModule(TOUCH_KIND, touchModule(['GND', 'VCC', 'IO']));
+
+/** What a sensor's board senses, as short as its box takes. */
+const SENSOR_WORDS: Record<ComparatorSensor['head'], string> = { gas: 'GAS', soil: 'SOIL', rain: 'RAIN', flame: 'FLAME', sound: 'SOUND', hall: 'HALL', reed: 'REED', line: 'LINE', obstacle: 'OBST', vibration: 'VIB' };
+
+/**
+ * The coil on the left, the changeover on the right, and the dashed line that
+ * says the one works the other. `closed` is the coil pulled in, blade on NO:
+ * the drawing passes that in during a run, the same way it moves a switch.
+ * The contacts are named, since nothing else on the symbol says which of the
+ * three is which.
+ */
+function comparatorSensorSymbol({ head, legs, output }: ComparatorSensor): SymbolGeometry {
+	return sensorBoxSymbol({ word: SENSOR_WORDS[head], output, ao: legs.includes('AO'), comparator: true, lights: [-5, 5] });
+}
+
+/** A sensor's board: its comparator if it has one, what it senses and its LEDs. The word is all that tells one icon from the next. */
+function sensorBoxSymbol({ word, output, ao, comparator, lights }: { word: string; output: string; ao: boolean; comparator: boolean; lights: readonly number[] }): SymbolGeometry {
+	const box: Shape = { kind: 'rect', x: -30, y: -30, w: 60, h: 60 };
+	const leads = path(`M-40 -20 H-30 M-40 20 H-30 M30 -20 H40${ao ? ' M30 20 H40' : ''}`);
+	return {
+		icon: { shapes: [box, leads], labels: [{ x: 0, y: 5, text: word, anchor: 'middle', size: 14 }] },
+		shapes: [
+			box,
+			leads,
+			...(comparator ? [path('M-5 -27 L6 -21.5 L-5 -16 Z')] : []),
+			...lights.map((cx): Shape => ({ kind: 'circle', cx, cy: 22, r: 3 }))
+		],
+		labels: [
+			{ x: -27, y: -17.5, text: 'VCC', anchor: 'start', size: 7, fine: true },
+			{ x: -27, y: 22.5, text: 'GND', anchor: 'start', size: 7, fine: true },
+			{ x: 27, y: -17.5, text: output, anchor: 'end', size: 7, fine: true },
+			...(ao ? [{ x: 27, y: 22.5, text: 'AO', anchor: 'end' as const, size: 7, fine: true }] : []),
+			// In the middle, where however the part is turned it stays.
+			{ x: 0, y: 3, text: word, anchor: 'middle', size: 9, fine: true }
+		]
+	};
+}
+
+// The boards with an LM393: see `comparator-sensors.ts`.
+registerPart({
+	kind: 'gassensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+	params: [
+		{
+			key: 'gas',
+			label: 'Gas',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'watersensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('S', 40, -20)],
+	params: [
+		{
+			key: 'wetness',
+			label: 'Water level',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		}
+	]
+});
+
+registerPart({
+	kind: 'touchsensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('IO', 40, -20)],
+	params: [
+		{
+			key: 'touched',
+			label: 'Touch',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		}
+	]
+});
+
+registerPart({
+	kind: 'soilsensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+	params: [
+		{
+			key: 'wetness',
+			label: 'Wetness',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'rainsensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+	params: [
+		{
+			key: 'wetness',
+			label: 'Wetness',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'flamesensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+	params: [
+		{
+			key: 'flame',
+			label: 'Flame',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'soundsensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+	params: [
+		{
+			key: 'sound',
+			label: 'Sound',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'hallsensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+	params: [
+		{
+			key: 'field',
+			label: 'Magnetic field',
+			unit: '',
+			default: 0,
+			min: -1,
+			max: 1,
+			description: 'Positive is a south pole in front of it.',
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.67, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'reedsensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+	params: [
+		{
+			key: 'magnet',
+			label: 'Magnet',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'linesensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20), analog('AO', 40, 20)],
+	params: [
+		{
+			key: 'reflection',
+			label: 'Reflection',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'obstaclesensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('OUT', 40, -20)],
+	params: [
+		{
+			key: 'nearness',
+			label: 'Nearness',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	kind: 'vibrationsensor',
+	box: { x: -40, y: -30, w: 80, h: 60 },
+	pins: [analog('VCC', -40, -20), analog('GND', -40, 20), analog('DO', 40, -20)],
+	params: [
+		{
+			key: 'shaking',
+			label: 'Shaking',
+			unit: '',
+			default: 0,
+			min: 0,
+			max: 1,
+			knob: true
+		},
+		{ key: 'threshold', label: 'Trimmer', unit: '', default: 0.5, min: 0, max: 1, plain: true, step: 0.05 }
+	]
+});
+
+registerPart({
+	/**
+	 * A DS18B20: it holds DQ low or lets go of it, and the pull-up on the bus,
+	 * which is a part of its own, makes the highs. So DQ always has a node. The
+	 * temperature round it is set by hand. The engine's `ds18b20` answers; see
+	 * `ds18b20.ts`.
+	 */
+	kind: DS18B20_KIND,
+	box: { x: -20, y: -30, w: 50, h: 60 },
+	body: { x: -20, y: -20, w: 40, h: 40 },
+	pins: [analog('VDD', 0, -30), { ...digitalBoth('DQ', 30, 0), node: true }, analog('GND', 0, 30)],
+	params: [
+		{
+			key: 'celsius',
+			label: 'Temperature',
+			unit: '°C',
+			default: 24,
+			min: DS_COLDEST,
+			max: DS_HOTTEST,
+			plain: true,
+			step: 1,
+			knob: true
+		},
+		{
+			key: 'bits',
+			label: 'Resolution',
+			unit: '',
+			default: '12',
+			choices: [
+				{ value: '9', label: '9 bits (0.5 °C, 94 ms)' },
+				{ value: '10', label: '10 bits (0.25 °C, 188 ms)' },
+				{ value: '11', label: '11 bits (0.125 °C, 375 ms)' },
+				{ value: '12', label: '12 bits (0.0625 °C, 750 ms)' }
+			],
+			description: 'At the start of a run. A sketch can change it.'
+		},
+		{
+			key: 'serial',
+			label: 'Serial number',
+			unit: '',
+			default: '',
+			advanced: true,
+			description: '12 hex digits. Empty: one of its own.'
+		}
+	]
+});
+
+// Pulses, for one that sends bits.
+registerSymbol('ds18b20', () => thermometer('DQ', path('M0 -9 H3 V-14 H7 V-9 H10 V-14 H14 V-9 H17')));
+for (const [kind, sensor] of Object.entries(COMPARATOR_SENSORS)) registerSymbol(kind, () => comparatorSensorSymbol(sensor));
+registerSymbol(WATER_KIND, () => sensorBoxSymbol({ word: 'WATER', output: 'S', ao: false, comparator: false, lights: [0] }));
+registerSymbol(TOUCH_KIND, () => sensorBoxSymbol({ word: 'TOUCH', output: 'IO', ao: false, comparator: false, lights: [0] }));

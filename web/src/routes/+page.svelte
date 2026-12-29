@@ -33,6 +33,7 @@
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
 	import { loadBoards, PartsNotLoaded } from '$lib/schematic/board-loader';
 	import { needChips } from '$lib/parts/chips-in.svelte';
+	import { fetchEveryPart } from '$lib/part-loader.svelte';
 	import { decodeCircuit, shareUrl } from '$lib/share';
 	import { app } from '$lib/state.svelte';
 	import type { Point } from '$lib/schematic/model';
@@ -337,6 +338,7 @@
 		// The chips' table too, which the list of parts has only the names of. One
 		// that will not come is said when a chip is picked.
 		void started.then(() => needChips('low')).catch(() => {});
+		void started.then(fetchEveryPart).catch(() => {});
 		ensureEngine().catch(
 			async (cause) => {
 				// After the start, which clears notices as it loads.
