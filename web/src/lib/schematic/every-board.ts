@@ -12,7 +12,9 @@ import './families/analyzers';
 import './families/bench';
 import './families/breakouts';
 import './families/kit';
+import './families/patterns';
 import './families/sensors';
+import './families/tracer';
 
 export { MORE_BOARDS } from './editor-parts';
 

@@ -20,10 +20,11 @@ import { COUNTER_KIND, COUNTER_SCREEN, WATTMETER_KIND, WATTMETER_SCREEN, COUNTER
 import { logicFamily } from '../logic';
 import type { Instance } from '../model';
 import type { Netlisting } from '../netlist';
+import { pinKey } from '../nets';
 import { registerNetlist, registerScreen } from '../part-code';
 import type { RunNames, Tally } from '../readout';
-import { type Rect } from '$lib/canvas';
-import { type Shape, type SymbolGeometry, path, rectShape, registerSymbol } from '../symbols';
+import { readoutSymbol } from '../readout-symbol';
+import { registerSymbol } from '../symbols';
 import { analog, registerPart } from '../model';
 
 const COUNTER_OHMS = 1e6;
@@ -133,8 +134,14 @@ function counter(part: Netlisting): void {
 	const ground = analogOf(instance, 'gnd');
 	const inside = `fc_${instance.id}`;
 	const net = `cnt_${instance.id}`;
+	// Not on a node a logic output drives: 35 pF on its few tens of ohms is a
+	// couple of nanoseconds, which shows nowhere and has the engine follow every
+	// edge, several times slower.
+	const leg = part.connectivity.netOfPin.get(pinKey(instance.id, 'in'));
+	if (leg === undefined || !part.connectivity.nets[leg].hasDigitalOutput) {
+		components.push({ type: 'capacitor', name: `${name}:cin`, a: input, b: ground, capacitance: COUNTER_FARADS });
+	}
 	components.push(
-		{ type: 'capacitor', name: `${name}:cin`, a: input, b: ground, capacitance: COUNTER_FARADS },
 		{ type: 'capacitor', name: `${name}:ac`, a: input, b: inside, capacitance: COUPLING_FARADS },
 		{ type: 'resistor', name, a: inside, b: ground, resistance: COUNTER_OHMS }
 	);
@@ -369,7 +376,8 @@ const GLASS = '#08140f';
 const GREEN = '#63e6a5';
 const line = { size: 6, color: GREEN, family: MONO, weight: '600', align: 'left' as const };
 
-registerScreen(COUNTER_KIND, (painter: Painter, instance: Instance, reading: ShownReadout | null) => {
+registerScreen(COUNTER_KIND, (painter: Painter, instance: Instance, shown) => {
+	const reading = shown?.mode === 'readout' ? shown : null;
 	const { x, y, w, h } = COUNTER_SCREEN;
 	painter.rect(COUNTER_SCREEN, { color: GLASS });
 	const period = instance.params.function === 'period';
@@ -379,7 +387,8 @@ registerScreen(COUNTER_KIND, (painter: Painter, instance: Instance, reading: Sho
 	painter.print(unit, { x: x + w - 2, y: y + h - 6 }, { ...line, size: 5, align: 'right' });
 });
 
-registerScreen(WATTMETER_KIND, (painter: Painter, _: Instance, reading: ShownReadout | null) => {
+registerScreen(WATTMETER_KIND, (painter: Painter, _: Instance, shown) => {
+	const reading = shown?.mode === 'readout' ? shown : null;
 	const { x, y, w } = WATTMETER_SCREEN;
 	painter.rect(WATTMETER_SCREEN, { color: GLASS });
 	const units = ['W', 'V', 'A', ''];
@@ -394,20 +403,6 @@ registerScreen(WATTMETER_KIND, (painter: Painter, _: Instance, reading: ShownRea
 
 registerNetlist(COUNTER_KIND, counter);
 registerNetlist(WATTMETER_KIND, wattmeter);
-
-/** A counter or a wattmeter: a case with its glass, over a row of terminals named. */
-function readoutSymbol(screen: Rect, legs: readonly string[], names: readonly string[], top: number): SymbolGeometry {
-	const jack = -top - 16;
-	const x = (i: number) => (i - (legs.length - 1) / 2) * (legs.length > 2 ? 20 : 40);
-	return {
-		shapes: [
-			rectShape({ x: -40, y: top + 2, w: 80, h: -2 * top - 12 }),
-			rectShape(screen),
-			...legs.flatMap((_, i): Shape[] => [{ kind: 'circle', cx: x(i), cy: jack, r: 3.5 }, path(`M${x(i)} ${jack + 3.5} V${-top}`)])
-		],
-		labels: names.map((text, i) => ({ x: x(i), y: jack - 11, text, size: 6.5, anchor: 'middle' as const, fine: true }))
-	};
-}
 
 registerPart({
 	kind: COUNTER_KIND,
