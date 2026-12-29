@@ -17,6 +17,12 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 29 December 2026 — Large drawings go to a breadboard in half the time
+
+"Make a breadboard" takes half as long, or less, for a drawing of 60 parts or
+more, and the page stops for a shorter time while it works.
+([#PRNUM](https://github.com/repath-sim/repath/pull/PRNUM))
+
 ### 29 December 2026 — Two boards talk over I²C
 
 **`Wire.begin(address)` now answers.** Wire two boards SDA to SDA and SCL to SCL:
