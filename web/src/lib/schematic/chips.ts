@@ -182,6 +182,8 @@ function latch(tag: string, data: string, enable: string, q: string): ChipBlock[
 	];
 }
 
+const SEGMENTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const;
+
 /**
  * The seven equations that turn four bits into a digit.
  *
@@ -534,6 +536,37 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 		]
 	},
 	{
+		id: '74154',
+		role: 'decoders',
+		description: '4-to-16 line decoder/demultiplexer',
+		// The 74138 with a fourth address bit: one of sixteen outputs low, the one
+		// D to A name, while both enables are low. A wide package, 0.6 in between
+		// its rows. TI CD74HC154: about 14 ns, at 5 V.
+		wide: true,
+		layout: [
+			'Y0', 'Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6', 'Y7', 'Y8', 'Y9', 'Y10', 'GND',
+			'Y11', 'Y12', 'Y13', 'Y14', 'Y15', 'G1', 'G2', 'D', 'C', 'B', 'A', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['A'], output: 'an' },
+			{ kind: 'not', inputs: ['B'], output: 'bn' },
+			{ kind: 'not', inputs: ['C'], output: 'cn' },
+			{ kind: 'not', inputs: ['D'], output: 'dn' },
+			{ kind: 'nor', inputs: ['G1', 'G2'], output: 'en' },
+			// Two halves of the address, four lines each, and an output where one of each meet.
+			...[0, 1, 2, 3].flatMap((n): ChipBlock[] => [
+				{ kind: 'and', inputs: ['en', n & 1 ? 'A' : 'an', n & 2 ? 'B' : 'bn'], output: `low${n}` },
+				{ kind: 'and', inputs: [n & 1 ? 'C' : 'cn', n & 2 ? 'D' : 'dn'], output: `high${n}` }
+			]),
+			...Array.from({ length: 16 }, (_, n): ChipBlock => ({
+				kind: 'nand',
+				inputs: [`low${n % 4}`, `high${Math.floor(n / 4)}`],
+				output: `Y${n}`,
+				delay: 14e-9
+			}))
+		]
+	},
+	{
 		id: '4511',
 		role: 'display',
 		description: 'BCD to 7-segment latch/decoder/driver (CMOS)',
@@ -605,6 +638,54 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 		],
 		caveat:
 			'Pin 4 is a blanking input only. Not modelled: the ripple-blanking output and open-collector outputs. Outputs drive both ways.'
+	},
+	{
+		id: '7448',
+		role: 'display',
+		description: 'BCD to 7-segment decoder/driver with pull-ups, for common cathode',
+		// The 7447's legs and digits, the other way up on the way out: a lit
+		// segment is high, through 2 kΩ inside the chip, which is all the current a
+		// segment gets. A common-cathode digit goes straight on.
+		//
+		// Pin 4 is one wire for two things: hold it low to blank, and the chip
+		// pulls it low itself when it blanks a leading zero, for the next one along.
+		// The sheet gives the SN7448 no typical delay; this is its 100 ns limit.
+		layout: [
+			'B', 'C', 'LT', 'BI', 'RBI', 'D', 'A', 'GND',
+			'e', 'd', 'c', 'b', 'a', 'g', 'f', 'VCC'
+		],
+		blocks: [
+			...bcd7seg('A', 'B', 'C', 'D'),
+			{ kind: 'not', inputs: ['LT'], output: 'lamp' },
+			// A zero with RBI low is blanked, unless the lamps are on test.
+			{ kind: 'not', inputs: ['RBI'], output: 'rbin' },
+			{ kind: 'nor', inputs: ['A', 'B', 'C', 'D'], output: 'zero' },
+			{ kind: 'and', inputs: ['rbin', 'zero', 'LT'], output: 'ripple' },
+			// The chip's own blanking goes to the segments directly, not by way of
+			// the pin it pulls: a level read back off a pin arrives after the logic
+			// beside it, and can leave a segment as it was before.
+			{ kind: 'not', inputs: ['blank_n'], output: 'held' },
+			...SEGMENTS.flatMap((seg): ChipBlock[] => [
+				{ kind: 'nor', inputs: ['lamp', `s${seg}`], output: `unlit_${seg}` },
+				{ kind: 'or', inputs: ['held', 'ripple', `unlit_${seg}`], output: `off_${seg}`, delay: 100e-9 }
+			])
+		],
+		analog: [
+			{ kind: 'resistor', a: 'VCC', b: 'BI', ohms: 4e3 },
+			{ kind: 'drive', net: 'ripple', node: 'rbo' },
+			// Latched, and on only above 2.7 V: a drive starts a run at half its
+			// swing, which closed the switch for a nanosecond and left the chip
+			// blanked by its own pin.
+			{ kind: 'switch', a: 'BI', b: 'GND', control: 'rbo', reference: '0', on: 2.7, off: 1, ron: 40, latch: true },
+			{ kind: 'sense', node: 'BI', net: 'blank_n' },
+			...SEGMENTS.flatMap((seg): AnalogBlock[] => [
+				{ kind: 'resistor', a: 'VCC', b: seg, ohms: 2e3 },
+				{ kind: 'drive', net: `off_${seg}`, node: `sink_${seg}` },
+				{ kind: 'switch', a: seg, b: 'GND', control: `sink_${seg}`, reference: '0', on: 2.4, off: 1, ron: 40 }
+			])
+		],
+		// Pin 4 is pulled up inside: left open, nothing is blanked.
+		optional: ['BI']
 	},
 	{
 		id: '74151',
@@ -716,6 +797,118 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 			{ kind: 'and', inputs: ['QB', 'QC', 'qdn'], output: 'dd' },
 			{ kind: 'dff', clock: 'ckb_fall', data: 'dd', reset: 'zero', preset: 'nine', q: 'QD', qn: 'qdn' }
 		]
+	},
+	{
+		id: '7493',
+		role: 'counters',
+		description: '4-bit ripple binary counter, divide-by-two and divide-by-eight',
+		// The 7490's legs less the set-to-nine pair: VCC on 5, GND on 10. QA on
+		// its own, and QB to QD on a second clock: tie QA to CKB to count to
+		// sixteen. Each stage clocks the next, so the bits change one after
+		// another, about 11 ns apart (TI SN7493A: CKB to QB 10 to 14 ns, to QD
+		// 34 ns).
+		layout: [
+			'CKB', 'R01', 'R02', 'NC1', 'VCC', 'NC2', 'NC3',
+			'QC', 'QB', 'GND', 'QD', 'QA', 'NC4', 'CKA'
+		],
+		blocks: [
+			{ kind: 'and', inputs: ['R01', 'R02'], output: 'zero' },
+			{ kind: 'not', inputs: ['CKA'], output: 'cka_fall' },
+			{ kind: 'not', inputs: ['CKB'], output: 'ckb_fall' },
+			{ kind: 'dff', clock: 'cka_fall', data: 'qan', reset: 'zero', q: 'QA', qn: 'qan', delay: 11e-9 },
+			// A complement rising is the bit before it falling.
+			{ kind: 'dff', clock: 'ckb_fall', data: 'qbn', reset: 'zero', q: 'QB', qn: 'qbn', delay: 11e-9 },
+			{ kind: 'dff', clock: 'qbn', data: 'qcn', reset: 'zero', q: 'QC', qn: 'qcn', delay: 11e-9 },
+			{ kind: 'dff', clock: 'qcn', data: 'qdn', reset: 'zero', q: 'QD', qn: 'qdn', delay: 11e-9 }
+		]
+	},
+	{
+		id: '4026',
+		role: 'counters',
+		description: 'Decade counter with 7-segment outputs (CMOS)',
+		// A 4017's counter with a digit's seven segments on the way out: clock it
+		// and a common-cathode digit counts. DEI low darkens the digit without
+		// losing the count; CO rises once every ten, for the next one along. Its 6
+		// has a top bar and its 9 a bottom one, unlike a 7448's.
+		//
+		// TI CD4026B typicals at 5 V: 350 ns from the clock to a segment, 250 ns to CO.
+		layout: [
+			'CLK', 'INH', 'DEI', 'DEO', 'CO', 'f', 'g', 'VSS',
+			'd', 'a', 'e', 'b', 'c', 'UCS', 'RST', 'VDD'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['INH'], output: 'enabled' },
+			{ kind: 'and', inputs: ['CLK', 'enabled'], output: 'tick' },
+			...shiftChain(['j0', 'j1', 'j2', 'j3', 'j4'], 'j4n', 'tick', () => ({ reset: 'RST' })),
+			// n0 to n9 are the counts, decoded as on the 4017.
+			...(
+				[
+					['j0n', 'j4n'], ['j0', 'j1n'], ['j1', 'j2n'], ['j2', 'j3n'], ['j3', 'j4n'],
+					['j0', 'j4'], ['j0n', 'j1'], ['j1n', 'j2'], ['j2n', 'j3'], ['j3n', 'j4']
+				] as const
+			).map((inputs, n): ChipBlock => ({ kind: 'and', inputs, output: `n${n}` })),
+			// Each bar by the counts that leave it dark, but e by the four that light it.
+			{ kind: 'nor', inputs: ['n1', 'n4'], output: 'sa' },
+			{ kind: 'nor', inputs: ['n5', 'n6'], output: 'sb' },
+			{ kind: 'not', inputs: ['n2'], output: 'sc' },
+			{ kind: 'nor', inputs: ['n1', 'n4', 'n7'], output: 'sd' },
+			{ kind: 'or', inputs: ['n0', 'n2', 'n6', 'n8'], output: 'se' },
+			{ kind: 'nor', inputs: ['n1', 'n2', 'n3', 'n7'], output: 'sf' },
+			{ kind: 'nor', inputs: ['n0', 'n1', 'n7'], output: 'sg' },
+			...SEGMENTS.map((seg): ChipBlock => ({ kind: 'and', inputs: ['DEI', `s${seg}`], output: seg, delay: 350e-9 })),
+			{ kind: 'buffer', inputs: ['DEI'], output: 'DEO' },
+			// The c bar whatever DEI says, which is what a divide-by-twelve decodes.
+			{ kind: 'buffer', inputs: ['sc'], output: 'UCS', delay: 350e-9 },
+			{ kind: 'buffer', inputs: ['j4n'], output: 'CO', delay: 250e-9 }
+		],
+		optional: ['DEO', 'CO', 'UCS'],
+		caveat:
+			'The real part returns to the ten-state sequence from any start state. This model starts at zero and stays in the sequence.'
+	},
+	{
+		id: '4060',
+		role: 'counters',
+		description: '14-stage ripple binary counter with oscillator (CMOS)',
+		// Two inverters and a counter. Wire a resistor from PHI_ON and a capacitor
+		// from PHI_O to one point, and a larger resistor from there to PHI_I, and
+		// it oscillates on its own at about 1 / (2.2 R C); or drive PHI_I with a
+		// clock. Q4 is that over 16 and Q14 over 16384; Q11 has no pin. The count
+		// goes on the fall of PHI_I. RST high clears it and stops the oscillator.
+		//
+		// TI CD4060B typicals at 5 V: 370 ns from PHI_I to Q4, then 100 ns a stage.
+		layout: [
+			'Q12', 'Q13', 'Q14', 'Q6', 'Q5', 'Q7', 'Q4', 'VSS',
+			'PHI_O', 'PHI_ON', 'PHI_I', 'RST', 'Q9', 'Q8', 'Q10', 'VDD'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['in'], output: 'inn' },
+			// Stopped, PHI_ON is held high and PHI_O low.
+			{ kind: 'or', inputs: ['inn', 'RST'], output: 'phin' },
+			{ kind: 'not', inputs: ['phin'], output: 'phi' },
+			...Array.from({ length: 14 }, (_, i): ChipBlock => {
+				const n = i + 1;
+				return {
+					kind: 'dff',
+					// PHI_ON rising is PHI_I falling; each stage after goes on the fall
+					// of the one before.
+					clock: n === 1 ? 'phin' : `q${n - 1}n`,
+					data: `q${n}n`,
+					reset: 'RST',
+					q: n <= 3 || n === 11 ? `q${n}` : `Q${n}`,
+					qn: `q${n}n`,
+					delay: n === 1 ? 70e-9 : 100e-9
+				};
+			})
+		],
+		analog: [
+			// The input inverter turns over at half the supply.
+			{ kind: 'sense', node: 'PHI_I', net: 'in', rising: { supply: 0.51 }, falling: { supply: 0.49 } },
+			{ kind: 'drive', net: 'phin', node: 'PHI_ON' },
+			{ kind: 'drive', net: 'phi', node: 'PHI_O' }
+		],
+		optional: ['PHI_O', 'PHI_ON'],
+		caveat:
+			'The oscillator switches at the logic family’s levels: use a 5 V or 3.3 V supply and the family of that voltage. A crystal does not set its frequency: use a resistor and a capacitor, or drive PHI_I with a clock.'
 	},
 	{
 		id: '74157',
@@ -1282,6 +1475,42 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 		// Only a second 595 takes QHS; with one chip on the board it is left open.
 		optional: ['QHS']
 	},
+	{
+		id: '4094',
+		role: 'shift-registers',
+		description: '8-stage shift-and-store bus register, 3-state (CMOS)',
+		// Data moves on each rising edge of CLK; while STR is high the outputs'
+		// latches follow the stages, and OE high puts them on the legs. QS is the
+		// last stage, for a chain; QS2 (Q'S on the data sheet) is the same bit
+		// half a clock later, on the falling edge, for a chain with slow edges.
+		//
+		// The delays are TI's CD4094B typicals at 5 V: 420 ns from the clock to
+		// an output and 290 ns from the strobe, 140 ns from OE, 300 ns to QS and
+		// 230 ns to QS2.
+		layout: [
+			'STR', 'DATA', 'CLK', 'Q1', 'Q2', 'Q3', 'Q4', 'VSS',
+			'QS', 'QS2', 'Q8', 'Q7', 'Q6', 'Q5', 'OE', 'VDD'
+		],
+		blocks: [
+			...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+				kind: 'dff' as const,
+				clock: 'CLK',
+				data: n === 1 ? 'DATA' : `s${n - 1}`,
+				q: `s${n}`,
+				qn: `s${n}n`,
+				delay: 130e-9
+			})),
+			{ kind: 'buffer', inputs: ['s8'], output: 'QS', delay: 170e-9 },
+			{ kind: 'not', inputs: ['CLK'], output: 'clk_fall' },
+			{ kind: 'dff', clock: 'clk_fall', data: 's8', q: 'QS2', qn: 'qs2n', delay: 230e-9 },
+			...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((n): ChipBlock[] => [
+				...latch(`l${n}`, `s${n}`, 'STR', `l${n}q`),
+				{ kind: 'buffer', inputs: [`l${n}q`], output: `h${n}`, delay: 150e-9 },
+				{ kind: 'tristate', inputs: [`h${n}`], enable: 'OE', output: `Q${n}`, delay: 140e-9 }
+			])
+		],
+		optional: ['QS', 'QS2']
+	},
 
 	// JK flip-flops that act on the falling edge.
 	{
@@ -1319,6 +1548,29 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 			'2Q', '2PRE', '2J', '2K', '2CLK', '2CLR', '1CLR', 'VCC'
 		],
 		blocks: [1, 2].flatMap((n) => fallingJk(n, { preset: `${n}PRE`, clear: `${n}CLR` }))
+	},
+	{
+		id: '74273',
+		role: 'flip-flops',
+		description: 'Octal D flip-flop with clear',
+		// One clock and one clear for all eight. CLR low clears at once. TI
+		// SN74HC273: 15 ns from CLK or CLR to an output, at 4.5 V.
+		layout: [
+			'CLR', '1Q', '1D', '2D', '2Q', '3Q', '3D', '4D', '4Q', 'GND',
+			'CLK', '5Q', '5D', '6D', '6Q', '7Q', '7D', '8D', '8Q', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['CLR'], output: 'clear' },
+			...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+				kind: 'dff' as const,
+				clock: 'CLK',
+				data: `${n}D`,
+				reset: 'clear',
+				q: `${n}Q`,
+				qn: `q${n}n`,
+				delay: 15e-9
+			}))
+		]
 	},
 
 	// Three-state buffers, latches and bus drivers: parts that can let go of an
@@ -1427,6 +1679,25 @@ const LOGIC_CHIPS: readonly ChipDef[] = [
 					qn: `f${n}qn`
 				},
 				{ kind: 'tristate' as const, inputs: [`f${n}q`], enable: 'drive', output: `${n}Q` }
+			])
+		]
+	},
+	{
+		id: '74573',
+		role: 'bus',
+		description: 'Octal transparent D latch, 3-state, inputs opposite outputs',
+		// The 74373 with every input on one side of the package and its output
+		// across from it, which is what a board wants. TI SN74HC573A: about 26 ns
+		// from D or LE to an output, 24 ns from OE, at 4.5 V.
+		layout: [
+			'OE', '1D', '2D', '3D', '4D', '5D', '6D', '7D', '8D', 'GND',
+			'LE', '8Q', '7Q', '6Q', '5Q', '4Q', '3Q', '2Q', '1Q', 'VCC'
+		],
+		blocks: [
+			{ kind: 'not', inputs: ['OE'], output: 'drive' },
+			...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((n): ChipBlock[] => [
+				...latch(`l${n}`, `${n}D`, 'LE', `l${n}q`),
+				{ kind: 'tristate', inputs: [`l${n}q`], enable: 'drive', output: `${n}Q`, delay: 24e-9 }
 			])
 		]
 	}

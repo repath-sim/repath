@@ -2,6 +2,14 @@
 	// By chip, so the "changed since the last compile" note survives selecting another part and back.
 	// The program is kept with the sketch: Undo, Clear or Load .hex can replace it afterwards.
 	const compiledSketches = new Map<string, { sketch: string; firmware: string; elf?: Uint8Array }>();
+	/** HEX text as it compares: objcopy ends lines with CRLF, a pasted copy may not. */
+	const sameHex = (hex: string) => hex.replace(/\r\n?/g, '\n').trim();
+
+	/** Whether a chip's program is one compiled here, which is debugged by its sketch. */
+	export function compiledHere(id: string, firmware: string): boolean {
+		const known = compiledSketches.get(id);
+		return !!known?.elf && sameHex(known.firmware) === sameHex(firmware);
+	}
 
 	const blink = `// Blink: turns the LED on pin 13 on and off every second.
 
@@ -49,8 +57,6 @@ void loop() {
 	let loaded = $state(compilerLoaded());
 	let result = $state<{ error: boolean; text: string; diagnostics?: string } | null>(null);
 	let lastCompiled = $state.raw<{ sketch: string; firmware: string; elf?: Uint8Array } | undefined>();
-	/** HEX text as it compares: objcopy ends lines with CRLF, a pasted copy may not. */
-	const sameHex = (hex: string) => hex.replace(/\r\n?/g, '\n').trim();
 	let active: AbortController | undefined;
 
 	onMount(() => {
