@@ -11,6 +11,7 @@
 		"1: CPOL 0, CPHA 1": "1: CPOL 0, CPHA 1",
 		"2": "2",
 		"Closed positions": "Posiciones cerradas",
+		"Could not load the chips. Pick the part again. {reason}": "No se pudieron cargar los chips. Elija la pieza otra vez. {reason}",
 		"DIP switch": "Interruptor DIP",
 		"Four or eight switches in one package": "Cuatro u ocho interruptores en un encapsulado",
 		"One relay with its driver: a high on IN pulls it in": "Un relé con su driver: un nivel alto en IN lo activa",

@@ -31,6 +31,8 @@
 	import { flatBoard } from '$lib/breadboard/flat-board.svelte';
 	import { board3d, wants3d } from '$lib/breadboard/render.svelte';
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
+	import { loadBoards } from '$lib/schematic/board-loader';
+	import { needChips } from '$lib/parts/chips-in.svelte';
 	import { decodeCircuit, shareUrl } from '$lib/share';
 	import { app } from '$lib/state.svelte';
 	import type { Point } from '$lib/schematic/model';
@@ -195,8 +197,13 @@
 		const choice = chooseStart(records, tabDraft(), hash);
 
 		let resumed: DraftRecord | null = null;
+		// Code the draft needs that did not come: said, so it does not look lost.
+		let unfetched: unknown;
 		if (choice.kind === 'draft') {
 			try {
+				await loadBoards(choice.record.doc).catch((cause) => {
+					throw (unfetched = cause);
+				});
 				app.restoreDraft(JSON.parse(choice.record.doc));
 				resumed = choice.record;
 				if (choice.over) {
@@ -212,6 +219,11 @@
 		}
 		let origin = resumed?.origin ?? '';
 		if (!resumed && hash) origin = (await openLink(hash)) ? hash : '';
+		if (unfetched) {
+			app.notice ??= t('Could not open your saved work. {reason}', {
+				reason: unfetched instanceof Error ? unfetched.message : String(unfetched)
+			});
+		}
 
 		if (!store) {
 			// Said after whatever was opened, which clears notices as it loads: the
@@ -247,8 +259,17 @@
 		// Never another open tab's draft, however old: it is where that tab's next
 		// change goes.
 		const held = await heldDrafts();
-		const stale = staleDrafts(records, new Set([id, ...held]), (doc) => app.readsDraft(doc));
-		for (const old of stale) void store.remove(old).catch(() => {});
+		const keep = new Set([id, ...held]);
+		// Only what can be read is pruned, and reading a draft with a chip in it
+		// takes the chips' table: fetched for the old ones alone.
+		const past = new Set(staleDrafts(records, keep, () => true));
+		if (past.size > 0) {
+			void loadBoards(records.filter((record) => past.has(record.id)).map((record) => record.doc).join('\n'))
+				.then(() => {
+					for (const old of staleDrafts(records, keep, (doc) => app.readsDraft(doc))) void store.remove(old).catch(() => {});
+				})
+				.catch(() => {});
+		}
 		saverReady = true;
 	}
 
@@ -267,6 +288,9 @@
 			});
 		// After what the reader waits for, so they are there without a network later.
 		void started.then(loadExamples);
+		// The chips' table too, which the list of parts has only the names of. One
+		// that will not come is said when a chip is picked.
+		void started.then(() => needChips('low')).catch(() => {});
 		ensureEngine().catch(
 			async (cause) => {
 				// After the start, which clears notices as it loads.

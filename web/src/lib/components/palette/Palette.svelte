@@ -3,6 +3,7 @@
 	import { t, tr } from '$lib/i18n';
 	import { entryFor, partName, SECTIONS, searchParts, sectionLabel, type PartEntry, type SectionId } from '$lib/parts/library';
 	import { entryKey, SUBCIRCUIT_PREFIX } from '$lib/schematic/model';
+	import { chipsIn } from '$lib/parts/chips-in.svelte';
 	import { allParts, behindReal, isArmed, noMatch, pickPart, removeDrawingPart } from '$lib/parts/drawing';
 	import { Disclosure, SearchField, toasts } from '$lib/ui';
 	import { recentParts } from '$lib/parts/recent.svelte';
@@ -140,10 +141,13 @@
 		};
 	}
 
-	const tip = (part: PartEntry) =>
-		[partName(part), tr(part.description), part.caveat && tr(part.caveat), removable(part) && t('Right-click to delete')]
+	const tip = (part: PartEntry) => {
+		// Said again once the table is in, with its caveat.
+		chipsIn();
+		return [partName(part), tr(part.description), part.caveat && tr(part.caveat), removable(part) && t('Right-click to delete')]
 			.filter(Boolean)
 			.join(' — ');
+	};
 </script>
 
 <svelte:window onkeydown={onWindowKey} />
