@@ -22,6 +22,7 @@ then. Each group's date is the day its last entry reached `main`.
 After a new version is published, a page that is still open cannot fetch what it
 did not have yet. It now says "repath has a new version. Reload the page.", not
 the address of a file and "404".
+([#346](https://github.com/repath-sim/repath/pull/346))
 
 ### 29 December 2026 — A smaller first visit
 
