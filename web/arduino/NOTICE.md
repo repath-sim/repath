@@ -12,8 +12,24 @@
 | LiquidCrystal_I2C | repath's own | MIT | https://github.com/repath-sim/repath |
 | OneWire | 2.3.8, unmodified; without its examples | MIT, in the header of `OneWire.cpp`, with the notice of Dallas Semiconductor for its CRC | https://github.com/PaulStoffregen/OneWire, commit 72249e22ef9092b0750e303d266199965a89e500 |
 
+# Files for the ATtiny85 added by repath
+
+`install-attiny85.tar` holds files taken unchanged from the avr-gcc that Arduino
+publishes for Linux, `avr-gcc-7.3.0-atmel3.6.1-arduino7-x86_64-pc-linux-gnu.tar.bz2`
+from https://downloads.arduino.cc/tools/ (`web/scripts/attiny.mjs` names each file and
+the archive's SHA-256). They are built from the same GCC and avr-libc as the release's
+compiler, whose sources the release's source tar holds; Arduino's build scripts are at
+https://github.com/arduino/toolchain-avr.
+
+| Files | Licence |
+| --- | --- |
+| `libgcc.a`, `libgcov.a`, the device specs | GPL-3.0-or-later with the GCC Runtime Library Exception, so that a program built with them is not under the GPL |
+| `crtattiny85.o`, `libattiny85.a`, `libc.a`, `libm.a`, `libprintf_*.a`, `libscanf_*.a`, the linker scripts and the headers, from avr-libc 2.0.0 and binutils | BSD-3-Clause (avr-libc), as in its headers; GPL-3.0-or-later (the linker scripts, from binutils) |
+
 # Board files added by repath
 
 | File | Version | Licence | From |
 | --- | --- | --- | --- |
+| `variants/tinyx5/pins_arduino.h`, in `arduino-attiny85.tar`: the pins of an ATtiny85 | repath's own | MIT | https://github.com/repath-sim/repath |
+| `cores/arduino/Tone.cpp`, in `arduino-attiny85.tar`: `tone()` on Timer1, in place of the core's for this chip | repath's own | MIT | https://github.com/repath-sim/repath |
 | `variants/eightanaloginputs/pins_arduino.h`, the pins of a Nano | Arduino AVR Boards 1.8.8, unmodified | LGPL-2.1-or-later, as the Arduino core in the release | https://github.com/arduino/ArduinoCore-avr/tree/1.8.8/variants/eightanaloginputs |

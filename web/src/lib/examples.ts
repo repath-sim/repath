@@ -883,7 +883,7 @@ const POT_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: str
  * What the ATtiny85 fade example runs, assembled by hand like the Uno's and
  * checked against the GNU assembler
  * (`tests/fixtures/example/attiny85-fade.S`). There is no sketch beside it: the
- * inspector does not compile for this chip.
+ * point of it is what a few instructions do to the timer.
  */
 const TINY_FADE_PROGRAM: ReadonlyArray<readonly [words: readonly number[], source: string]> = [
 	[[0x9ab8], 'sbi  DDRB, 0          ; PB0 is an output'],

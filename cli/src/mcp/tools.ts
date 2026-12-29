@@ -329,9 +329,9 @@ All of it is applied, or none. A new value moves nothing. New wiring draws the s
 		name: 'program_chip',
 		title: 'Program an Arduino',
 		description: compiles
-			? `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a sketch, compiled here, or a HEX file.
+			? `Put a program in an Arduino Uno, Nano or Mega, or an AVR chip: a sketch, compiled here, or a HEX file.
 Libraries: ${LIBRARIES.join(', ')}. The first sketch can take a minute; on still_compiling, call again. If it does not compile, nothing is written and the fault says why.`
-			: `Put a program in an Arduino Uno, Nano or Mega, or an ATmega328P: a HEX file, or a sketch.
+			: `Put a program in an Arduino Uno, Nano or Mega, or an AVR chip: a HEX file, or a sketch.
 This install has no Arduino compiler: a sketch is kept in the file as text, and runs only once the person compiles it in the app. The guide says how to test without one.`,
 		input: z.strictObject({
 			file: File,

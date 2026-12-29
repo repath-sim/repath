@@ -28,6 +28,24 @@ the run: a module still starting then, as an LCD is for its first 10 ms, does
 not take it, so press **Send** again.
 ([#272](https://github.com/repath-sim/repath/pull/272))
 
+### 28 December 2026 — Compile a sketch for the ATtiny85
+
+The inspector now compiles for the **ATtiny85**, as it does for the Uno: write
+`setup()` and `loop()`, number PB0 to PB4 as 0 to 4, and press **Compile**.
+`millis`, `delay`, `analogRead` (A1 to A3), `tone()` and `analogWrite` work at
+the chip's clock. `analogWrite` gives PWM on pins 0 and 1; on pin 4 too it only
+switches the pin. There is no `Serial` on this chip. Nothing more is downloaded
+for the other boards.
+([#271](https://github.com/repath-sim/repath/pull/271))
+
+### 28 December 2026 — A board in 3D fetches the models it has
+
+**The first 3D board is a smaller download**: the models of modules, and of parts
+with a case of their own, come only for a circuit that has them, and the rest
+after the board is on the screen. New parts no longer make it larger for
+everyone. If 3D does not load, the board says so during a run too.
+([#269](https://github.com/repath-sim/repath/pull/269))
+
 ### 28 December 2026 — Analog multiplexers
 
 **Four of them.** The CD4051, CD4052 and CD4053, and the 74HC4067 with its
