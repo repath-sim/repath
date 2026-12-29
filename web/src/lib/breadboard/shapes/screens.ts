@@ -5,7 +5,7 @@
  */
 
 import { dht11Module, LCD_SIZES, lcdModule } from '../kits';
-import { box, boxOf, circle, MM, onFace, registerLook, registerModule, row, type Module } from '../modules';
+import { box, boxOf, circle, MM, onFace, registerLook, registerModule, row, SHAPES, type Module } from '../modules';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../../schematic/dht22';
 import { LCD2004_KIND, LCD2004_PARALLEL_KIND, LCD_KIND, LCD_LEGS, LCD_PARALLEL_KIND, LCD_PARALLEL_LEGS, LCDS } from '../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../../schematic/max7219';
@@ -141,3 +141,5 @@ registerModule(ULTRASONIC_KIND, ULTRASONIC);
 registerModule(DHT_KIND, DHT);
 // The other sensor comes on a board of its own.
 registerLook(`${DHT_KIND}-DHT11`, dht11Module(DHT_LEGS));
+
+Object.assign(SHAPES, { DHT_CASE_AT, OLED_PANEL });

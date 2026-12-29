@@ -3,7 +3,7 @@
  * They come with the parts' own code: see `schematic/families/`.
  */
 
-import { box, boxOf, closed, MM, registerModule, roundRect, row, type Module } from '../modules';
+import { box, boxOf, closed, MM, registerModule, roundRect, row, SHAPES, type Module } from '../modules';
 import { PITCH } from '../board';
 import { I2C_MASTER_KIND, I2C_MASTER_LEGS, MASTER_LIGHT, SPI_MASTER_KIND, SPI_MASTER_LEGS } from '../../schematic/adapter';
 
@@ -51,3 +51,5 @@ const master = (name: string, legs: readonly string[]): Module => {
 
 registerModule(I2C_MASTER_KIND, master('I2C MASTER', I2C_MASTER_LEGS));
 registerModule(SPI_MASTER_KIND, master('SPI MASTER', SPI_MASTER_LEGS));
+
+Object.assign(SHAPES, { MASTER_CASE });

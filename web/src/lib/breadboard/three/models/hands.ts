@@ -9,8 +9,7 @@ import { ENCODER_DETENTS, ENCODER_KIND, JOYSTICK_KIND, KEY_SIDE, KEYPAD_KIND, ke
 import type { Rect } from '../../../canvas/geometry';
 import type { Instance } from '../../../schematic/model';
 import { BOARD_COLOURS } from '../../colours';
-import { moduleOf } from '../../modules';
-import { ENCODER_CAN, JOYSTICK_CASE, JOYSTICK_TRACKS } from '../../shapes/kit';
+import { moduleOf, SHAPES } from '../../modules';
 import { moved, slab, turned, type Piece, type PieceMaterial } from '../pieces';
 import { MM, type Vec3 } from '../space';
 import type { Standing } from './soldered';
@@ -52,8 +51,8 @@ function joystick(): Standing[] {
 	const { x, y } = onModule(JOYSTICK_KIND, STICK);
 	return [
 		standing('housing', x, y, 11 * MM, HOUSING + 4 * MM, [
-			block(JOYSTICK_CASE, 0, HOUSING, BLACK),
-			...JOYSTICK_TRACKS.map((track) => block(track, 0, 9 * MM, '#3c6b4a')),
+			block(SHAPES.JOYSTICK_CASE, 0, HOUSING, BLACK),
+			...SHAPES.JOYSTICK_TRACKS.map((track) => block(track, 0, 9 * MM, '#3c6b4a')),
 			lathe(x, y, [[7.8 * MM, HOUSING], [7.4 * MM, HOUSING + 1.6 * MM], [5.5 * MM, HOUSING + 3.2 * MM], [0, HOUSING + 4 * MM]], '#2c3037')
 		])
 	];
@@ -63,7 +62,7 @@ function encoder(): Standing[] {
 	const { x, y } = onModule(ENCODER_KIND, TURN_KNOB);
 	return [
 		standing('encoder', x, y, 7 * MM, KNOB.from, [
-			block(ENCODER_CAN, 0, CAN, BOARD_COLOURS.shell, 'metal'),
+			block(SHAPES.ENCODER_CAN, 0, CAN, BOARD_COLOURS.shell, 'metal'),
 			lathe(x, y, [[3.5 * MM, CAN], [3.5 * MM, KNOB.from + 1 * MM], [0, KNOB.from + 1 * MM]], BOARD_COLOURS.shell, 'metal', 20)
 		])
 	];
@@ -87,10 +86,10 @@ function motion(): Standing[] {
 	];
 }
 
-export const HAND_STANDING: Readonly<Record<string, readonly Standing[]>> = {
-	[JOYSTICK_KIND]: joystick(),
-	[ENCODER_KIND]: encoder(),
-	[MOTION_KIND]: motion()
+export const HAND_STANDING: Readonly<Record<string, () => readonly Standing[]>> = {
+	[JOYSTICK_KIND]: joystick,
+	[ENCODER_KIND]: encoder,
+	[MOTION_KIND]: motion
 };
 
 /** What moves on one, where its settings and the hand on it have it: over the top of its circuit board. */
