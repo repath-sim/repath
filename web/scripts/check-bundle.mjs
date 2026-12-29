@@ -15,6 +15,8 @@
  *    file of its own.
  * 5. An embed fetches the scope only when it has something to plot, and the
  *    editor's menus and lists not even then, until the scope asks.
+ * 6. Each family of 3D models (`three/families.ts`) is a file of its own, within
+ *    a budget of its own: a board in 3D fetches it for a part that needs it.
  *
  * Raising a budget is a decision made in a pull request, as `RUST_VERSION`
  * is in `ci.yml`.
@@ -26,6 +28,8 @@ import { gzipSync } from 'node:zlib';
 
 /** The most the 3D board may add to a visit that opens one, gzipped, in bytes. */
 const BUDGET = 200_000;
+/** The most each family of 3D models may add to that, gzipped, in bytes. */
+const FAMILY_BUDGET = 20_000;
 /** The most scripts an embed may load, gzipped, in bytes. */
 const EMBED_BUDGET = 285_000;
 /** The most scripts a first visit to the editor may load, gzipped, in bytes. */
@@ -34,6 +38,8 @@ const FIRST_BUDGET = 460_000;
 const EMBED_MARK = 'data-embed';
 /** What an embed's first download must not hold, each by a mark only it has. */
 const LATER = { 'the scope': 'data-scope', 'a list to pick from': 'role="listbox"', 'the decoder': 'Go to the next error' };
+/** The families of 3D models, each by a name only it exports. */
+const FAMILY_MARKS = { cases: 'casePieces', modules: 'MODULE_STANDING' };
 /** A name only three.js's renderer has, and that minifying keeps: it is an exported class. */
 const MARK = 'WebGLRenderer';
 
@@ -97,7 +103,11 @@ for (const file of marked) {
 
 // What opening a board in 3D adds: every file that reaches three.js by static imports, which is the 3D
 // component however the build splits it, with all it imports that a first visit had not.
-const reaches = [...sources.keys()].filter((file) => marked.some((mark) => closure([file]).has(mark)));
+// A family of models is told by what it exports: the view only asks for it.
+const exportsName = (file, name) => [...sources.get(file).matchAll(/\bexport\s*\{([^}]*)\}/g)].some(([, names]) => new RegExp(`\\b${name}\\b`).test(names));
+const families = Object.entries(FAMILY_MARKS).map(([name, mark]) => [name, [...sources.keys()].filter((file) => exportsName(file, mark))]);
+const apart = families.flatMap(([, files]) => files);
+const reaches = [...sources.keys()].filter((file) => !apart.includes(file) && marked.some((mark) => closure([file]).has(mark)));
 const added = [...closure(reaches)].filter((file) => !first.has(file));
 const size = added.reduce((sum, file) => sum + gzipped(file), 0);
 const firstSize = [...first].reduce((sum, file) => sum + gzipped(file), 0);
@@ -110,6 +120,19 @@ console.log(`3D board: ${kB(size)} gzipped in ${added.length} scripts (budget ${
 if (size > BUDGET) {
 	console.error(`the 3D board is over its budget by ${kB(size - BUDGET)}`);
 	failed = true;
+}
+for (const [name, files] of families) {
+	if (files.length !== 1 || added.includes(files[0]) || marked.includes(files[0])) {
+		console.error(`the 3D models of ${name} are not in a file of their own`);
+		failed = true;
+		continue;
+	}
+	const more = [...closure(files)].filter((file) => !first.has(file) && !added.includes(file)).reduce((sum, file) => sum + gzipped(file), 0);
+	console.log(`3D models, ${name}: ${kB(more)} gzipped (budget ${kB(FAMILY_BUDGET)})`);
+	if (more > FAMILY_BUDGET) {
+		console.error(`the 3D models of ${name} are over their budget by ${kB(more - FAMILY_BUDGET)}`);
+		failed = true;
+	}
 }
 const embedSize = [...embed].reduce((sum, file) => sum + gzipped(file), 0);
 console.log(`embed: ${kB(embedSize)} gzipped in ${embed.size} scripts (budget ${kB(EMBED_BUDGET)})`);
