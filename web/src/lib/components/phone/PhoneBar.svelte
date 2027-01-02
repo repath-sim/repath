@@ -2,7 +2,6 @@
 <script lang="ts">
 	import { AudioWaveform, Plus } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
-	import { app } from '$lib/state.svelte';
 	import { Button } from '$lib/ui';
 	import RunButton from '../RunButton.svelte';
 	import SetupButton from '../SetupButton.svelte';
@@ -18,18 +17,15 @@
 
 	let { partsOpen, scopeOpen, setupOpen, onparts, onscope, onsetup }: Props = $props();
 
-	/** Restart comes in beside Continue: on a narrow phone the names of these two make room for it. */
-	const tight = $derived(app.stopped);
-	const tab = $derived(`h-[48px] min-w-[64px] flex-col gap-1 px-1.5 text-2xs [&_svg]:size-5 ${tight ? 'max-[430px]:min-w-[44px]' : ''}`);
-	const name = $derived(tight ? 'max-[430px]:sr-only' : '');
+	const tab = 'h-[48px] min-w-[52px] flex-col gap-1 px-1 text-2xs max-[380px]:min-w-[44px] max-[380px]:px-0.5 max-[380px]:text-[10px] [&_svg]:size-5';
 </script>
 
 <nav class="phone-bar" aria-label={t('Phone controls')}>
 	<Button variant="ghost" class={tab} active={partsOpen} aria-expanded={partsOpen} onclick={onparts}>
-		<Plus /><span class={name}>{t('Parts')}</span>
+		<Plus />{t('Parts')}
 	</Button>
 	<Button variant="ghost" class={tab} active={scopeOpen} aria-expanded={scopeOpen} onclick={onscope}>
-		<AudioWaveform /><span class={name}>{t('Scope')}</span>
+		<AudioWaveform />{t('Scope')}
 	</Button>
 	<SetupButton big open={setupOpen} onclick={onsetup} />
 	<RunButton big />
@@ -51,6 +47,14 @@
 			padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
 			border-top: 1px solid var(--border);
 			background: var(--panel-bg);
+		}
+	}
+
+	/* After Stop there are five in a row, and the time has to be read whole. */
+	@media (max-width: 380px) {
+		.phone-bar {
+			gap: 2px;
+			padding-inline: 6px;
 		}
 	}
 </style>

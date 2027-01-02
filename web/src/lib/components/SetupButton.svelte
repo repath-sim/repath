@@ -47,14 +47,15 @@
 	aria-expanded={open}
 	aria-label={t('Run setup')}
 	title={t('Run setup')}
-	class={big ? 'h-[48px] min-w-0 flex-1 shrink flex-col items-end gap-1 px-1 font-mono' : 'h-6.5'}
+	class={big ? 'h-[48px] min-w-[44px] flex-1 shrink flex-col items-end gap-1 px-1' : 'h-6.5'}
 	{onclick}
 >
 	{#if big}
-		<span data-clock={clock ? '' : undefined} class="max-w-full truncate text-fg {clock ? 'text-ui' : 'font-sans text-2xs'}">{clock ?? name}</span>
-		<span class="max-w-full truncate text-3xs {slow ? 'text-(--warn-text)' : ''}">
-			{slow ? t('{percent}% speed', { percent: Math.round(app.keeping * 100) }) : clock ? name : settings}
+		<!-- The name over the time, before a run and in it: what is read at a glance keeps its place. -->
+		<span class="max-w-full truncate text-2xs {slow ? 'text-(--warn-text)' : 'text-muted'}">
+			{slow ? t('{percent}% speed', { percent: Math.round(app.keeping * 100) }) : name}
 		</span>
+		<span data-clock={clock ? '' : undefined} class="max-w-full truncate font-mono text-ui text-fg max-[380px]:text-2xs">{clock ?? settings}</span>
 	{:else}
 		{name}<span class="font-mono font-normal text-muted">{settings}</span><ChevronUp class="text-muted" />
 	{/if}

@@ -1694,7 +1694,7 @@
 
 	{#if !bare}
 	{#snippet tool(name: string, title: string, run: () => void, on: boolean, disabled = false)}
-		<MenuItem onAction={run} {disabled} {title}><span class="w-3 text-accent">{on ? '✓' : ''}</span>{name}</MenuItem>
+		<MenuItem onAction={run} {disabled} {title} class={on ? 'bg-accent/15 font-semibold' : ''}><span class="w-3 text-accent">{on ? '✓' : ''}</span>{name}</MenuItem>
 	{/snippet}
 	<SignalsPanel slim={slim.current}>
 		{#snippet tools()}
