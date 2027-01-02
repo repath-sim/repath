@@ -35,7 +35,7 @@
 			title={app.view === choice.view ? undefined : `${choice.label} (${key})`}
 			disabled={app.opening}
 			onclick={() => void showViewAndReport(app, choice.view)}
-			class="h-6.5 px-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3 {app.view === choice.view ? 'z-10' : ''} {i === 0
+			class="h-6.5 px-2 [@media(pointer:coarse)]:h-[44px] [@media(pointer:coarse)]:px-3 {app.view === choice.view ? 'z-10' : ''} {i === 0
 				? 'rounded-e-none'
 				: '-ms-px rounded-s-none'}"
 		>

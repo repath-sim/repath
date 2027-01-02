@@ -929,6 +929,7 @@
 		right: 0.5rem;
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 0.375rem;
 		z-index: 1;
 		/* Only the buttons take a press: the canvas beside them still does. */
