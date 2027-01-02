@@ -1,5 +1,5 @@
 // A session that took place: the calls an agent made to the MCP server and what it answered, as
-// `site/session/record.mjs` recorded them. Nothing in it is written for the film.
+// `site/session/record.mjs` recorded them. Only the question, in the scores, is written for the film.
 import { readFileSync } from 'node:fs';
 
 const steps = JSON.parse(readFileSync(new URL('../../../../site/session/flasher.json', import.meta.url), 'utf8'));

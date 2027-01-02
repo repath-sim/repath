@@ -143,7 +143,7 @@ if (!flag('join')) {
 	const server = await serve();
 	const failed = [];
 	const work = async () => {
-		const browser = await launch();
+		let browser = await launch();
 		for (let job; (job = jobs.shift()); ) {
 			const { made, scene, times } = job;
 			const began = Date.now();
@@ -166,9 +166,11 @@ if (!flag('join')) {
 				const took = (Date.now() - began) / 1000;
 				console.log(`${label}: ${took.toFixed(0)} s, ${(took / scene.length).toFixed(1)} for each second of film`);
 			} catch (cause) {
-				failed.push(label);
 				console.error(`${label}: ${cause.stack}`);
-				if (!browser.isConnected()) break;
+				// Once more: a page that is taken down by the machine is not a fault of the score.
+				if (job.again || looking) failed.push(label);
+				else jobs.push({ ...job, again: true });
+				if (!browser.isConnected()) browser = await launch();
 				for (const context of browser.contexts()) await context.close();
 			}
 		}

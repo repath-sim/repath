@@ -59,7 +59,7 @@ function locate(spec) {
 window.__inside = {
 	app,
 	locate,
-	ready: Promise.all([ensureEngine(), loadEverything(), document.fonts.ready]),
+	ready: false,
 	names: () => app.schematic.instances.map((each) => `${each.name}:${each.kind}`),
 	async open({ example, circuit }) {
 		if (example) {
@@ -91,3 +91,6 @@ window.__inside = {
 	},
 	fit: (...args) => window.__repath.editor.fit(...args)
 };
+
+await Promise.all([ensureEngine(), loadEverything(), document.fonts.ready]);
+window.__inside.ready = true;

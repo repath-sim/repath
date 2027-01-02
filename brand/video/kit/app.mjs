@@ -97,6 +97,19 @@ export function wire(s, from, to, { reach = 0.35, travel = 0.45 } = {}) {
 	s.drag(from, to, { reach, travel });
 }
 
+/** In the sketch box, which has the focus: pick a word, to type another over it. `after` is what stands before it. */
+export const pickWord = (s, after, word) =>
+	s.do((page, app) =>
+		on.sketch(app).evaluate(
+			(box, [after, word]) => {
+				const at = box.value.indexOf(after + word) + after.length;
+				box.setSelectionRange(at, at + word.length);
+				box.scrollTop = 0;
+			},
+			[after, word]
+		)
+	);
+
 /** From the drawing to the breadboard, and back: one press each way. */
 export const toBreadboard = (s, options) => s.press(on.breadboard, { cue: 'board', ...options });
 export const toSchematic = (s, options) => s.press(on.schematic, { cue: 'board', ...options });

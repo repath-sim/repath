@@ -118,12 +118,6 @@ jobs:
       - name: Draw it
         working-directory: brand/video
         run: node record.mjs "$NAME" --shape "$FORM" --scenes "$SCENES" --workers 2 $QUALITY
-      - name: Keep some stills
-        if: always()
-        working-directory: brand/video
-        run: |
-          node record.mjs "$NAME" --shape "$FORM" --scenes "$SCENES" --workers 2 --size 0.5 --fps 30 --stills
-          node tools/look.mjs "$NAME-$FORM"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -161,6 +155,7 @@ jobs:
         run: |
           node record.mjs "$NAME" --shape "$FORM" --join
           node tools/sheet.mjs "$NAME-$FORM"
+          mkdir -p "out/stills" && ffmpeg -loglevel error -i "out/$NAME-$FORM.mp4" -vf fps=1/5 "out/stills/$NAME-$FORM-%02d.png"
           ls -l out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -168,5 +163,5 @@ jobs:
           path: |
             brand/video/out/*.mp4
             brand/video/out/*-sheet.jpg
-            brand/video/out/*/stills/*.png
+            brand/video/out/stills/*.png
           retention-days: 7

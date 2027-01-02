@@ -1,5 +1,5 @@
 // A word of a sketch is changed, and the lights change. Nothing else is open.
-import { compiled, near, on, pick, shown } from '../../kit/app.mjs';
+import { compiled, near, on, pick, pickWord, shown } from '../../kit/app.mjs';
 import { text } from '../../kit/files.mjs';
 import { ending } from '../../kit/scenes.mjs';
 import { scene, video } from '../../kit/score.mjs';
@@ -30,16 +30,11 @@ export default video({
 				s.look({ part: 'PX1' }, 1.9, 0.01);
 				s.roll();
 				s.wait(1.1);
-				s.look(near(on.sketch, 0, 0), 1.35, 0.8);
+				s.look(null, 1, 0.6);
 				s.press(on.run, { travel: 0.4 });
+				s.look(near(on.sketch, 0, 0), 1.35, 0.6);
 				s.press(near(on.sketch, -20, -10), { travel: 0.5 });
-				s.do((page, app) =>
-					app.evaluate(() => {
-						const box = document.activeElement;
-						const at = box.value.indexOf('= RED') + 2;
-						box.setSelectionRange(at, at + 3);
-					})
-				);
+				pickWord(s, '= ', 'RED');
 				s.wait(0.4);
 				s.type('BLUE', 0.12);
 				s.wait(0.4);

@@ -1,5 +1,5 @@
 // The film that presents repath. What it does, each thing once, and quickly.
-import { compiled, debugging, decoding, near, nearer, on, pick, place, readChecks, shown, spot, toBreadboard, wire } from '../../kit/app.mjs';
+import { compiled, debugging, decoding, near, nearer, on, pick, pickWord, place, readChecks, shown, spot, toBreadboard, wire } from '../../kit/app.mjs';
 import { circuit, text } from '../../kit/files.mjs';
 import { ending, opening } from '../../kit/scenes.mjs';
 import { scene, video } from '../../kit/score.mjs';
@@ -95,11 +95,7 @@ export default video({
 			},
 			(s) => {
 				s.press(near(on.sketch, -20, -10), { travel: 0.4 });
-				s.do((page, app) => app.evaluate(() => {
-					const box = document.activeElement;
-					const at = box.value.indexOf('= RED') + 2;
-					box.setSelectionRange(at, at + 3);
-				}));
+				pickWord(s, '= ', 'RED');
 				s.wait(0.25);
 				s.type('BLUE', 0.09);
 				s.wait(0.15);

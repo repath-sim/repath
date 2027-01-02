@@ -129,7 +129,7 @@ export async function renderScene(browser, scene, { shape, fps, size = 1, wanted
 			await screen.page.locator('#drawing canvas').first().waitFor({ timeout: 120_000 });
 			await screen.page.addScriptTag({ type: 'module', url: INSIDE });
 			await screen.page.waitForFunction(() => window.__inside);
-			await screen.page.evaluate(() => window.__inside.ready.then(() => {}));
+			await screen.page.waitForFunction(() => window.__inside.ready, null, { timeout: 120_000 });
 			await screen.page.evaluate((sizes) => window.__inside.panels(sizes), { ...PANELS, ...scene.panels, ...screen.panels });
 			const open = screen.open ?? (screen === screens[0] ? scene.open : null);
 			if (open && open !== true) await screen.page.evaluate((what) => window.__inside.open(what), open);
@@ -232,6 +232,10 @@ export async function renderScene(browser, scene, { shape, fps, size = 1, wanted
 			});
 		},
 		async down(now, button = 'left') {
+			// Nearer, a button can be out of the picture: the press would go to what is there instead.
+			const { x, y } = onStage(pointer);
+			const [left, top, width, height] = active?.box ?? [0, 0, form.width, form.height];
+			if (x < left || y < top || x > left + width || y > top + height) throw new Error('what it presses is out of the picture');
 			pointer.down = true;
 			if (scene.touch) await touch('touchStart');
 			else {
