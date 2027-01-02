@@ -84,16 +84,28 @@ export class SvgPath {
 	}
 }
 
+/** A colour for an attribute, and how much it covers: a reader of SVG need not know `#rrggbbaa`. */
+function inked(name: 'fill' | 'stroke' | 'stop', colour: string, alpha = 1): string {
+	const [, solid, part] = /^(#[\da-f]{6})([\da-f]{2})$/i.exec(colour) ?? [, colour, 'ff'];
+	const covers = alpha * (parseInt(part!, 16) / 255);
+	return `${name}${name === 'stop' ? '-color' : ''}="${escape(solid!)}"${covers < 1 ? ` ${name}-opacity="${num(covers)}"` : ''}`;
+}
+
+/** Its coordinates are in the frame of what is painted with it, as a canvas has them. */
 class Gradient {
-	readonly stops: string[] = [];
+	private readonly stops: string[] = [];
 
 	constructor(
-		readonly id: string,
-		readonly circle: readonly [number, number, number]
+		private readonly kind: 'linearGradient' | 'radialGradient',
+		private readonly shape: string
 	) {}
 
 	addColorStop(offset: number, colour: string): void {
-		this.stops.push(`<stop offset="${num(offset)}" stop-color="${escape(colour)}"/>`);
+		this.stops.push(`<stop offset="${num(offset)}" ${inked('stop', colour)}/>`);
+	}
+
+	as(id: string): string {
+		return `<${this.kind} id="${id}" gradientUnits="userSpaceOnUse" ${this.shape}>${this.stops.join('')}</${this.kind}>`;
 	}
 }
 
@@ -149,6 +161,8 @@ export class SvgContext {
 	private path = new SvgPath();
 	private readonly saved: State[] = [];
 	private readonly defs: string[] = [];
+	/** The gradients in the file, by what they are: bodies of one size share theirs. */
+	private readonly gradients = new Map<string, string>();
 	private readonly body: string[] = [];
 	private made = 0;
 
@@ -176,6 +190,11 @@ export class SvgContext {
 
 	setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
 		this.transform = [a, b, c, d, e, f];
+	}
+
+	getTransform(): { a: number; b: number; c: number; d: number; e: number; f: number } {
+		const [a, b, c, d, e, f] = this.transform;
+		return { a, b, c, d, e, f };
 	}
 
 	translate(x: number, y: number): void {
@@ -252,7 +271,11 @@ export class SvgContext {
 	}
 
 	createRadialGradient(_x0: number, _y0: number, _r0: number, x: number, y: number, radius: number): Gradient {
-		return new Gradient(`g${++this.made}`, [x, y, radius]);
+		return new Gradient('radialGradient', `cx="${num(x)}" cy="${num(y)}" r="${num(radius)}"`);
+	}
+
+	createLinearGradient(x0: number, y0: number, x1: number, y1: number): Gradient {
+		return new Gradient('linearGradient', `x1="${num(x0)}" y1="${num(y0)}" x2="${num(x1)}" y2="${num(y1)}"`);
 	}
 
 	measureText(text: string): { width: number } {
@@ -260,6 +283,14 @@ export class SvgContext {
 	}
 
 	fillText(text: string, x: number, y: number, maxWidth?: number): void {
+		this.write(text, x, y, this.painted(), maxWidth);
+	}
+
+	strokeText(text: string, x: number, y: number, maxWidth?: number): void {
+		this.write(text, x, y, this.lined(), maxWidth);
+	}
+
+	private write(text: string, x: number, y: number, ink: string, maxWidth?: number): void {
 		const size = this.size();
 		const weight = /^\s*(bold|[1-9]00)\b/.exec(this.font)?.[1];
 		const family = this.font.slice(this.font.indexOf('px') + 2).trim();
@@ -270,7 +301,7 @@ export class SvgContext {
 			weight ? `font-weight="${weight}"` : '',
 			`text-anchor="${ANCHORS[this.textAlign] ?? 'start'}"`,
 			squeezed ? `textLength="${num(maxWidth)}" lengthAdjust="spacingAndGlyphs"` : '',
-			this.painted()
+			ink
 		];
 		this.element('text', attributes.filter(Boolean).join(' '), `${escape(text)}`);
 	}
@@ -285,22 +316,24 @@ export class SvgContext {
 	}
 
 	private painted(): string {
-		let paint = this.fillStyle;
-		if (paint instanceof Gradient) {
-			const { id, circle: [x, y, r], stops } = paint;
-			this.defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${num(x)}" cy="${num(y)}" r="${num(r)}">${stops.join('')}</radialGradient>`);
-			paint = `url(#${id})`;
+		const paint = this.fillStyle;
+		if (!(paint instanceof Gradient)) return inked('fill', paint, this.globalAlpha);
+		const what = paint.as('');
+		let id = this.gradients.get(what);
+		if (!id) {
+			id = `g${++this.made}`;
+			this.gradients.set(what, id);
+			this.defs.push(paint.as(id));
 		}
-		return `fill="${escape(paint)}"${this.globalAlpha < 1 ? ` fill-opacity="${num(this.globalAlpha)}"` : ''}`;
+		return `fill="url(#${id})"${this.globalAlpha < 1 ? ` fill-opacity="${num(this.globalAlpha)}"` : ''}`;
 	}
 
 	private lined(): string {
 		const attributes = [
-			`fill="none" stroke="${escape(this.strokeStyle)}" stroke-width="${num(this.lineWidth)}"`,
+			`fill="none" ${inked('stroke', this.strokeStyle, this.globalAlpha)} stroke-width="${num(this.lineWidth)}"`,
 			this.lineCap === 'butt' ? '' : `stroke-linecap="${this.lineCap}"`,
 			this.lineJoin === 'miter' ? '' : `stroke-linejoin="${this.lineJoin}"`,
-			this.dash.length > 0 ? `stroke-dasharray="${this.dash.map(num).join(' ')}"` : '',
-			this.globalAlpha < 1 ? `stroke-opacity="${num(this.globalAlpha)}"` : ''
+			this.dash.length > 0 ? `stroke-dasharray="${this.dash.map(num).join(' ')}"` : ''
 		];
 		return attributes.filter(Boolean).join(' ');
 	}
