@@ -27,7 +27,7 @@ makes the other drawing again whole: Ctrl+Z takes that back. A circuit that was
 running starts again there, and Undo takes you to where the edit was made. Files
 and links keep both. This takes the place of "Make a breadboard", "Open as
 schematic" and the schematic of a board that could only be looked at.
-([#NUMBER](https://github.com/repath-sim/repath/pull/NUMBER))
+([#380](https://github.com/repath-sim/repath/pull/380))
 
 ### 2 January 2027 — A drag the browser takes away does nothing
 
