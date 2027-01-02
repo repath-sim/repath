@@ -3913,7 +3913,13 @@ class AppState {
 		this.selection = this.stillPresent([...new Set(chosen)]);
 
 		const board = view === 'breadboard' ? way : left;
-		const over = Object.keys(way.twins).length > 0 && board.breadboard ? this.pairing?.across(sheet, { schematic: board.schematic, breadboard: board.breadboard }, way.twins, this.logicFamily) : undefined;
+		const { breadboard } = board;
+		// Asked for only by what did not come from there: it compiles both drawings.
+		let across: Across | undefined;
+		const over = () => {
+			if (Object.keys(way.twins).length === 0 || !breadboard) return undefined;
+			return (across ??= this.pairing?.across(sheet, { schematic: board.schematic, breadboard }, way.twins, this.logicFamily));
+		};
 		const watched = this.takeOver(before, view, over);
 		// A probe that could not be clipped onto the board is plotted there.
 		for (const handle of way.probes ?? []) {
@@ -3931,14 +3937,17 @@ class AppState {
 	 * trace that came from there goes back to what it was; what has nothing to
 	 * stand for it is kept aside for the way back.
 	 */
-	private takeOver(before: KeptDrawing | null, view: CircuitView, over?: Across): { back: Map<string, string>; unseen: Watched } {
+	private takeOver(before: KeptDrawing | null, view: CircuitView, over: () => Across | undefined = () => undefined): { back: Map<string, string>; unseen: Watched } {
 		const back = new Map<string, string>();
 		const unseen: Watched = { probes: [], math: [], xy: null, channels: {} };
 		const parts = new Set(this.schematic.instances.map((i) => i.id));
 		const there = (handle: string) => mapProbePins(handle, (id) => (parts.has(id) ? id : null)) !== null;
 		// A point of one drawing is no place on the other.
 		const pinned = (handle: string | null) => (handle !== null && handle.includes('pin:') && there(handle) ? handle : null);
-		const cross = (handle: string) => (over ? (view === 'breadboard' ? over.toBoard(handle) : over.toSheet(handle)) : handle);
+		const cross = (handle: string) => {
+			const by = over();
+			return by ? (view === 'breadboard' ? by.toBoard(handle) : by.toSheet(handle)) : handle;
+		};
 		const go = (handle: string): string | null => {
 			const was = before?.back.get(handle);
 			if (was === '') return null;
@@ -3980,7 +3989,8 @@ class AppState {
 
 		// What is asked of a source by name is asked of what it is there.
 		const named = (name: string) => {
-			const now = before?.back.get(`name ${name}`) ?? (over ? (view === 'breadboard' ? over.nameOnBoard(name) : over.nameOnSheet(name)) : name);
+			const by = before?.back.has(`name ${name}`) ? undefined : over();
+			const now = before?.back.get(`name ${name}`) ?? (by ? (view === 'breadboard' ? by.nameOnBoard(name) : by.nameOnSheet(name)) : name);
 			back.set(`name ${now}`, name);
 			return now;
 		};
