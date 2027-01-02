@@ -147,7 +147,7 @@ export default video({
 			s.sound('word');
 			s.look(on.xy, 1.5, 2);
 		}),
-		scene('decode', { open: { example: 'uno-led-matrix' }, say: ['A logic analyzer.', 'SPI, I\u00b2C, UART: read for you.'], panels: { scope: 300 }, before: (app) => decoding(app, /SCK D13/, '100u'), chord: 'C' }, (s) => {
+		scene('decode', { open: { example: 'uno-led-matrix' }, say: ['A logic analyzer.', 'SPI, I\u00b2C, UART: read for you.'], panels: { scope: 300 }, before: (app) => decoding(app, /SCK D13/, '30u'), chord: 'C' }, (s) => {
 			s.press(on.run);
 			s.hidePointer();
 			s.wait(2);
@@ -230,8 +230,10 @@ export default video({
 			(s) => {
 				s.press(on.run, { travel: 0.4 });
 				s.wait(0.3);
-				s.drag(spot(0.3, 0.45), spot(0.75, 0.4), { reach: 0.4, travel: 1.5, quiet: true });
-				s.wait(0.5);
+				// One finger builds. Two turn the board.
+				s.fingers(spot(0.5, 0.45), { tilt: -120, seconds: 0.9 });
+				s.fingers(spot(0.5, 0.4), { turn: 80, seconds: 1.3 });
+				s.wait(0.2);
 			}
 		),
 

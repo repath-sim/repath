@@ -4,7 +4,7 @@ import { ending } from '../../kit/scenes.mjs';
 import { scene, video } from '../../kit/score.mjs';
 
 const panels = { scope: 330, left: 120 };
-const bus = (name, example, line, window, words, chord, before = 2.5) =>
+const bus = (name, example, line, window, words, chord, before = 0.4) =>
 	scene(name, { open: { example }, say: words, panels, before: (app) => decoding(app, line, window), chord }, (s) => {
 		s.press(on.run);
 		s.hidePointer();
@@ -20,9 +20,9 @@ export default video({
 	// Upright when the panels of the phone are settled.
 	shapes: ['wide'],
 	scenes: [
-		bus('spi', 'uno-led-matrix', /SCK D13/, '100u', ['What did the Arduino send?', 'SPI, to an LED matrix.'], 'C', 0.5),
-		bus('i2c', 'breadboard-uno-oled', /SDA A4/, '2m', ['I\u00b2C, to a display.'], 'F', 3),
-		bus('uart', 'breadboard-uno-pot', /D1/, '20m', ['Serial, to a computer.'], 'Dm'),
+		bus('spi', 'uno-led-matrix', /SCK D13/, '30u', ['What did the Arduino send?', 'SPI, to an LED matrix.'], 'C'),
+		bus('i2c', 'breadboard-uno-oled', /SDA A4/, '200u', ['I\u00b2C, to a display.'], 'F'),
+		bus('uart', 'breadboard-uno-pot', /D1/, '8m', ['Serial, to a computer.'], 'Dm'),
 		ending('Each byte, read for you.')
 	]
 });

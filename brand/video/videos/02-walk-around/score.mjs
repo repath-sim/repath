@@ -43,6 +43,7 @@ export default video({
 			s.say('From the side.');
 			s.press(on.camera('Low'), { travel: 0.3 });
 			s.wait(1.5);
+			s.say('From anywhere.');
 			s.press(on.camera('Angle'), { travel: 0.3 });
 			s.wait(1);
 		}),
