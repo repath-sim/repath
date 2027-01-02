@@ -29,7 +29,7 @@ jumper tool. A mouse and a pen do what they did.
 A push button held with one finger during a run stayed down when a second finger
 landed. It comes up now. In an embed, a finger that drags from a switch now
 scrolls the page and leaves the switch; a tap throws it.
-(#PR)
+([#378](https://github.com/repath-sim/repath/pull/378))
 
 ### 29 December 2026 — Try again for every view
 
