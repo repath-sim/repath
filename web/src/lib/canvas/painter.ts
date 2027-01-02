@@ -32,7 +32,21 @@ export interface StrokeStyle {
 export interface FillStyle {
 	color: string;
 	alpha?: number;
+	/** In place of the colour, the light and the shade a body there has. */
+	lit?: Light;
 }
+
+/** A body the light falls on: its middle, how far its edge is from there, and whether it is a rod along its own x. */
+export interface Light {
+	x: number;
+	y: number;
+	reach: number;
+	rod?: boolean;
+}
+
+/** From the side the light is on to the other. A rod's brightest line is in from its edge. */
+const SHEEN = [[0, '#ffffff42'], [0.5, '#ffffff00'], [0.5, '#00000000'], [1, '#00000040']] as const;
+const ROD_SHEEN = [[0, '#ffffff1c'], [0.3, '#ffffff80'], [0.55, '#ffffff00'], [0.55, '#00000000'], [1, '#00000066']] as const;
 
 export interface TextStyle {
 	/** Screen pixels. */
@@ -44,6 +58,8 @@ export interface TextStyle {
 	weight?: string;
 	/** Below this rendered size the text is skipped rather than drawn as mush. */
 	minSize?: number;
+	/** A colour round the letters, which clears what they are printed over. */
+	halo?: string;
 	/** Turned a quarter, to read from the bottom to the top. */
 	upwards?: boolean;
 }
@@ -108,8 +124,18 @@ export class Painter {
 	}
 
 	private applyFill(style: FillStyle): void {
-		this.ctx.fillStyle = style.color;
+		this.ctx.fillStyle = style.lit ? this.sheen(style.lit) : style.color;
 		this.ctx.globalAlpha = style.alpha ?? 1;
+	}
+
+	/** The light is at the top left of the screen, however the frame a body is drawn in is turned. */
+	private sheen({ x, y, reach, rod }: Light): CanvasGradient {
+		const { a, b, c, d } = this.ctx.getTransform();
+		const way = rod ? { x: 0, y: Math.sign(c + d) } : { x: a + b, y: c + d };
+		const by = reach / (Math.hypot(way.x, way.y) || 1);
+		const gradient = this.ctx.createLinearGradient(x - way.x * by, y - way.y * by, x + way.x * by, y + way.y * by);
+		for (const [at, colour] of rod ? ROD_SHEEN : SHEEN) gradient.addColorStop(at, colour);
+		return gradient;
 	}
 
 	private reset(): void {
@@ -249,6 +275,12 @@ export class Painter {
 		ctx.fillStyle = style.color;
 		ctx.textAlign = style.align ?? 'center';
 		ctx.textBaseline = style.baseline ?? 'alphabetic';
+		if (style.halo) {
+			ctx.strokeStyle = style.halo;
+			ctx.lineWidth = style.size / 3;
+			ctx.lineJoin = 'round';
+			ctx.strokeText(content, anchor.x, anchor.y);
+		}
 		if (style.upwards) {
 			ctx.translate(anchor.x, anchor.y);
 			ctx.rotate(-Math.PI / 2);

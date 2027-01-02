@@ -239,6 +239,8 @@ export interface BoardPin {
 	path?: string;
 }
 
+export type Paint = string | readonly [colour: string, width: number] | null;
+
 /**
  * The outline of a part that is a board, and where its header pins are.
  *
@@ -278,6 +280,14 @@ export interface BoardShape {
 		strokes: readonly string[];
 		fills: readonly string[];
 		print: ReadonlyArray<{ x: number; y: number; text: string; size: number; onSide?: { x: number; y: number } }>;
+		/**
+		 * What each of the strokes is seen as on a breadboard's table, from above: the
+		 * colour of a thing that stands there, or the colour and the width of a line.
+		 * Null for one that is not seen.
+		 */
+		paint: readonly Paint[];
+		/** What else is seen there, over all of those. */
+		over?: ReadonlyArray<readonly [path: string, colour: string]>;
 	};
 }
 

@@ -36,6 +36,45 @@ export function batterySnaps(at: Point): { plus: Point; minus: Point } {
 	return { plus: { x, y: at.y - 2.5 * PITCH }, minus: { x, y: at.y + 2.5 * PITCH } };
 }
 
+/** How far a snap is out of the block. */
+export const SNAP_LENGTH = 2.6 * MM;
+
+/**
+ * A lead on the flat board, from its snap to its hole: out of the snap, round
+ * the block's end and along the table between the block and the board, never
+ * over the block. The minus goes outside the plus, so that the two do not
+ * cross at the corner. Its bends are cut, as a wire has no sharp one. `other`
+ * is where the battery's other lead ends: in the same column, the plus comes up
+ * beside it.
+ */
+export function batteryLead(at: Point, leg: 'plus' | 'minus', end: Point, other?: Point | null): Point[] {
+	const snap = batterySnaps(at)[leg];
+	const outer = leg === 'minus';
+	const left = snap.x - SNAP_LENGTH - (outer ? 24 : 11);
+	// The leads of the next battery may go over this one's end: they have a way of their own.
+	const odd = Math.round(at.x / (BATTERY_BODY.w + GAP)) % 2 !== 0;
+	const along = at.y - BATTERY_BODY.h / 2 - (outer ? 26 : 14) - (odd ? 24 : 0);
+	const corners = [
+		{ x: snap.x - SNAP_LENGTH, y: snap.y },
+		{ x: left, y: snap.y },
+		{ x: left, y: along },
+		...(!outer && other && Math.abs(other.x - end.x) < PITCH / 2
+			? [{ x: end.x - PITCH / 2, y: along }, { x: end.x - PITCH / 2, y: end.y }]
+			: [{ x: end.x, y: along }]),
+		end
+	];
+	return corners.flatMap((corner, i) => {
+		const [before, after] = [corners[i - 1], corners[i + 1]];
+		if (!before || !after) return [corner];
+		const cut = (to: Point): Point => {
+			const far = Math.hypot(to.x - corner.x, to.y - corner.y);
+			const by = Math.min(5 / (far || 1), 0.5);
+			return { x: corner.x + (to.x - corner.x) * by, y: corner.y + (to.y - corner.y) * by };
+		};
+		return [cut(before), cut(after)];
+	});
+}
+
 export interface Table {
 	/** Every hole and socket where it is drawn, by `holeKey`. */
 	holes: Map<string, Point>;

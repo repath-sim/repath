@@ -109,13 +109,15 @@ const RELAY: Module = {
 	body: { x: -75, y: -104, w: 150, h: 165 },
 	lights: [],
 	colour: '#2459a8',
-	art: { strokes: [box(-75, -104, 150, 165)], fills: [], print: [{ x: 0, y: -38, text: 'RELAY', size: 11 }] }
+	art: { paint: ['#2459a8'], strokes: [box(-75, -104, 150, 165)], fills: [], print: [{ x: 0, y: -38, text: 'RELAY', size: 11 }] }
 };
 
 /** A WS2812B is 5 mm square, with a round window. */
 export const PIXEL = { side: 39, window: 15 };
 
 const PIXEL_COLOUR = '#17191d';
+/** White plastic, as the case of a sensor or of an addressable LED. */
+export const WHITE = '#e8eaee';
 
 const PIXEL_PINS = ['VCC', 'DIN', 'GND', 'DOUT'];
 
@@ -149,7 +151,7 @@ function pixelModule(shape: PixelShape, count: number): Module {
 			pins: row(PIXEL_PINS, 48),
 			body,
 			pixels,
-			art: { strokes: [boxOf(body), ...pixels.map((p) => square(p, PIXEL.side))], fills: [], print: [] }
+			art: { paint: [PIXEL_COLOUR, ...pixels.map(() => WHITE)], strokes: [boxOf(body), ...pixels.map((p) => square(p, PIXEL.side))], fills: [], print: [] }
 		};
 	}
 	const radius = Math.max((count * 60.6) / (2 * Math.PI), 48);
@@ -170,6 +172,7 @@ function pixelModule(shape: PixelShape, count: number): Module {
 		body: { x: middle - outer, y: -outer, w: 2 * outer, h: outer + bottom },
 		pixels,
 		art: {
+			paint: [PIXEL_COLOUR, ...(inner > 20 ? [null] : []), ...pixels.map(() => WHITE)],
 			strokes: [
 				`M${round.join(' L')} L${middle + half} ${bottom} L${middle - half} ${bottom} Z`,
 				// A hole too small for the LEDs to stand round is left out.

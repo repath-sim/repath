@@ -13,6 +13,7 @@ import type { Rect, Vec2 } from '../canvas/geometry';
 import { PITCH } from './board';
 import { BOARD_COLOURS } from './colours';
 import { digit, type Lamp } from './displays';
+import type { Paint } from '../schematic/chip-kinds';
 import type { Cable, Module } from './modules';
 
 const MM = PITCH / 2.54;
@@ -36,6 +37,16 @@ const pins = (names: readonly string[], x: number, y: number, step = PITCH) => O
 /** A row about the middle, level with the board's columns. */
 const row = (names: readonly string[], y: number) => pins(names, -Math.floor(names.length / 2) * PITCH, y);
 const printed = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, name]));
+
+/** A hole through a board: the dark under it. */
+const HOLE = '#101215';
+const FOUR_HOLES = Array<string>(4).fill(HOLE);
+/** The same with the one at the lower left under what stands there. */
+const UNDER = [HOLE, null, HOLE, HOLE];
+/** A screw terminal, the white of a case, and a line printed on a dark one. */
+const GREEN = '#2f7d5a';
+const WHITE = '#e8eaee';
+const MARK = ['#e9f2f1', 2] as const;
 
 // ---- DHT11 ---------------------------------------------------------------
 
@@ -64,7 +75,7 @@ export function dht11Module(legs: readonly string[]): Module {
 		body: DHT11.board,
 		lights: [],
 		colour: '#1f4f9a',
-		art: { strokes: [box(DHT11.board), box(DHT11.case), ...dht11Slots().map(box)], fills: [], print: [{ x: 0, y: 4.9 * MM, text: 'DHT11', size: 9 }] }
+		art: { paint: ['#1f4f9a', '#2f7fc4', ...dht11Slots().map(() => '#143a5e')], strokes: [box(DHT11.board), box(DHT11.case), ...dht11Slots().map(box)], fills: [], print: [{ x: 0, y: 4.9 * MM, text: 'DHT11', size: 9 }] }
 	};
 }
 
@@ -124,7 +135,7 @@ export function lcdModule(part: keyof typeof LCD_SIZES, legs: readonly string[])
 		body: about(w, h),
 		lights: [],
 		colour: '#1f7a4a',
-		art: { strokes: [box(about(w, h)), box(lcdBezel(size)), box(lcdView(size)), ...corners(size.screws[0], size.screws[1], size.screws[2] / 2)], fills: [], print: [] }
+		art: { paint: ['#1f7a4a', BOARD_COLOURS.chip, '#22408f', ...FOUR_HOLES], strokes: [box(about(w, h)), box(lcdBezel(size)), box(lcdView(size)), ...corners(size.screws[0], size.screws[1], size.screws[2] / 2)], fills: [], print: [] }
 	};
 }
 
@@ -170,6 +181,7 @@ export function relayModule(input: readonly string[], contacts: readonly string[
 		colour: '#1b2433',
 		tints: [{ path: box(relay), colour: '#2459a8' }],
 		art: {
+			paint: ['#1b2433', '#2459a8', GREEN, ...contacts.map(() => BOARD_COLOURS.shell), ...Array<Paint>(3).fill(MARK), ['#e9f2f1', 2.5], MARK, MARK, ...FOUR_HOLES],
 			strokes: [
 				box(board),
 				box(relay),
@@ -217,6 +229,7 @@ export function mb102Module(legs: readonly string[]): Module {
 		],
 		colour: '#1b2433',
 		art: {
+			paint: ['#1b2433', BOARD_COLOURS.header, BOARD_COLOURS.shell, BOARD_COLOURS.button, ...UNDER],
 			strokes: [box(board), box(jack), box(usb), box(button), ...corners(48, 28, 1.4)],
 			fills: [],
 			print: [{ x: 10 * MM, y: -5 * MM, text: 'MB102', size: 14 }]
@@ -262,6 +275,7 @@ export function l298nModule(supply: readonly string[], header: readonly string[]
 		colour: '#8f2323',
 		tints: [{ path: box(sink), colour: BOARD_COLOURS.chip }],
 		art: {
+			paint: ['#8f2323', BOARD_COLOURS.chip, GREEN, GREEN, GREEN, ...Array<Paint>(5).fill(['#4b505a', 9]), ...UNDER],
 			strokes: [
 				box(board),
 				box(sink),
@@ -334,7 +348,7 @@ export function tm1637Module(legs: readonly string[]): Module {
 		body: board,
 		lights: [],
 		colour: '#1f4f9a',
-		art: { strokes: [box(board), box(display), ...corners(38, 20, 1.1)], fills: [], print: [{ x: 12 * MM, y: 7.4 * MM, text: 'TM1637', size: 8 }] }
+		art: { paint: ['#1f4f9a', '#17181c', ...FOUR_HOLES], strokes: [box(board), box(display), ...corners(38, 20, 1.1)], fills: [], print: [{ x: 12 * MM, y: 7.4 * MM, text: 'TM1637', size: 8 }] }
 	};
 }
 
@@ -389,7 +403,7 @@ export function matrix1088Module(bottom: readonly string[] = MATRIX_1088_PINS.bo
 		body: board,
 		lights: [],
 		colour: '#1b2433',
-		art: { strokes: [box(board), box(face)], fills: [], print: [] }
+		art: { paint: ['#1b2433', '#17181c'], strokes: [box(board), box(face)], fills: [], print: [] }
 	};
 }
 
@@ -437,6 +451,7 @@ export function stepperFlag(degrees: number): Vec2 {
 export function stepperModule(legs: readonly string[]): Module {
 	const { board, motor, shaft, ears, lid, socket, chip } = STEPPER;
 	const ear = ears.apart / 2 + ears.radius;
+	const half = ears.apart / 2;
 	return {
 		pins: row(legs, 33.8 * MM),
 		lead: 0,
@@ -450,6 +465,7 @@ export function stepperModule(legs: readonly string[]): Module {
 		tops: [{ rect: inner(chip), height: STEPPER.chipTop }],
 		art: {
 			// The board first: it is what the sockets are in.
+			paint: ['#1f6b46', BOARD_COLOURS.shell, null, null, '#aeb4bd', '#dcb863', '#2f6fd6', WHITE, BOARD_COLOURS.chip, ...STEPPER_WIRES.map(({ colour }) => [colour, 6] as const)],
 			strokes: [
 				box(board),
 				circle(motor.x, motor.y, motor.radius),
@@ -462,7 +478,12 @@ export function stepperModule(legs: readonly string[]): Module {
 				...STEPPER_WIRES.map(({ way: [a, b, c, d] }) => `M${a} C${b} ${c} ${d}`)
 			],
 			fills: [],
-			print: [{ x: 0, y: chip.y + chip.h / 2, text: 'ULN2003', size: 9 }]
+			print: [{ x: 0, y: chip.y + chip.h / 2, text: 'ULN2003', size: 9 }],
+			// The strip it is held by, across it from ear to ear.
+			over: [
+				[`M${-half} ${motor.y - ears.radius} H${half} a${ears.radius} ${ears.radius} 0 0 1 0 ${2 * ears.radius} H${-half} a${ears.radius} ${ears.radius} 0 0 1 0 ${-2 * ears.radius} Z`, BOARD_COLOURS.shell],
+				...[-half, half].map((x) => [circle(x, motor.y, ears.hole), HOLE] as const)
+			]
 		}
 	};
 }
@@ -497,6 +518,6 @@ export function remoteModule(keys: readonly string[]): Module {
 		// From the table, and not from the top of a circuit board.
 		tops: [{ rect: inner(body, 1), height: height - 1.6 * MM }],
 		tints: places.map(({ x, y }) => ({ path: circle(x, y, key), colour: '#3d434d' })),
-		art: { strokes: [box(body), ...places.map(({ x, y }) => circle(x, y, key))], fills: [], print: places.map(({ text, x, y }) => ({ x, y, text, size: REMOTE_PRINT[Math.min(text.length, 4) - 1] })) }
+		art: { paint: ['#1d2026', ...places.map(() => '#3d434d')], strokes: [box(body), ...places.map(({ x, y }) => circle(x, y, key))], fills: [], print: places.map(({ text, x, y }) => ({ x, y, text, size: REMOTE_PRINT[Math.min(text.length, 4) - 1] })) }
 	};
 }

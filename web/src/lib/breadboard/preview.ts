@@ -13,7 +13,7 @@ import type { Painter } from '../canvas/painter';
 import { currentTheme } from '../schematic/draw';
 import type { Instance, Point } from '../schematic/model';
 import { PITCH } from './board';
-import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, drawPart, markEnd, type BreadboardView } from './draw';
+import { BOARD_COLOURS, HOLE_SIZE, JUMPER_INK, drawPart, drawWires, markEnd, type BreadboardView } from './draw';
 import type { JumperColour, LegEnd, Placement } from './lower';
 import type { Table } from './table';
 
@@ -92,13 +92,6 @@ function drawInset(painter: Painter, table: Table, world: Point, screen: Point):
 	painter.dot(centre, 2, { color: theme.accent });
 }
 
-/** A jumper being drawn or moved, as it will lie. */
-function drawJumperPreview(painter: Painter, points: readonly Point[], colour: string): void {
-	const scale = painter.viewport.scale;
-	painter.polyline(points, { color: '#15181d', width: 6.5 * scale, alpha: 0.8 });
-	painter.polyline(points, { color: colour, width: 4.5 * scale, alpha: 0.9 });
-}
-
 /** The flat board's way of showing a preview: the painter, over the board it is drawn on. */
 export function drawPreview(painter: Painter, view: BreadboardView, preview: BoardPreview): void {
 	for (const held of [preview, ...(preview.others ?? [])]) {
@@ -106,7 +99,7 @@ export function drawPreview(painter: Painter, view: BreadboardView, preview: Boa
 			const { instance, placement, table } = held.part;
 			drawPart(painter, table ? { ...view, table } : view, placement, instance);
 		}
-		if (held.jumper) drawJumperPreview(painter, held.jumper.path, JUMPER_INK[held.jumper.colour]);
+		if (held.jumper) drawWires(painter, [{ points: held.jumper.path, colour: JUMPER_INK[held.jumper.colour], width: 4.5 }]);
 	}
 	if (preview.box) painter.rect(preview.box, { color: view.theme.accent, alpha: 0.08 }, { color: view.theme.accent, width: 1 });
 	for (const { end, refused } of preview.ends) markEnd(painter, view, end, refused ? view.theme.danger : view.theme.accent);

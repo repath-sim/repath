@@ -16,6 +16,7 @@ import { SHAPES } from './modules';
 import type { Rect, Vec2 } from '../canvas/geometry';
 import { PITCH } from './board';
 import { BOARD_COLOURS } from './colours';
+import type { Paint } from '../schematic/chip-kinds';
 import type { Cable, Module } from './modules';
 
 const MM = PITCH / 2.54;
@@ -35,6 +36,9 @@ const printed = (names: readonly string[]) => Object.fromEntries(names.map((name
 const middleOf = (count: number) => (count % 2 ? 0 : -1.27);
 
 const BLUE = '#1f4f9a';
+/** A hole through a board: the dark under it. */
+const HOLE = '#101215';
+const LEG = [BOARD_COLOURS.leg, 4] as const;
 
 // ---- one board with a comparator ----------------------------------------
 
@@ -187,6 +191,7 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 	// Far enough from the pins to be seen over what is plugged on them. A name is printed to the right of its light.
 	const lit = bottom - (narrow ? 10.9 : 11.4);
 	const [left, right] = narrow ? [-3.8, 0.6] : [-5, 2.6];
+	const paint: Paint[] = [BLUE, '#2f5fa8', BOARD_COLOURS.knob, BOARD_COLOURS.chip, ...small.map(() => '#b59a74'), HOLE];
 	const strokes = [box(board), box(trimmer), ring((trimmer.x + trimmer.w / 2) / MM, (trimmer.y + trimmer.h / 2) / MM, 2.2), box(chip), ...small.map(({ x, y }) => box({ x: x - 5, y: y - 8, w: 10, h: 16 })), hole(middle, screw, narrow ? 1.2 : 1.5)];
 	const plate = head === 'soil' || head === 'rain' ? platePlaces(head, legs.length) : null;
 	let body: Rect = board;
@@ -194,31 +199,42 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 	const reach = (by: number, half = board.w / 2 / MM) => (body = about(middle, (top - by + bottom) / 2, Math.max(2 * half, board.w / MM), bottom - top + by));
 
 	if (plate) {
-		strokes.push(outlined(plate.outline), box(about(middle, top + 1.8, ...PLUG)), box(about((plate.pins[0].x + plate.pins[1].x) / 2 / MM, plate.pins[0].y / MM, ...PLUG)), ...plate.tracks.map(box), ...plateWires(head as Plated, legs.length).map(({ way: [a, b, c, d] }) => `M${a} C${b} ${c} ${d}`));
+		const { bodyColour, track } = PLATES[head as Plated];
+		const wires = plateWires(head as Plated, legs.length);
+		paint.push(bodyColour, BOARD_COLOURS.header, BOARD_COLOURS.header, ...plate.tracks.map(() => track), ...wires.map(({ colour }) => [colour, 7] as const));
+		strokes.push(outlined(plate.outline), box(about(middle, top + 1.8, ...PLUG)), box(about((plate.pins[0].x + plate.pins[1].x) / 2 / MM, plate.pins[0].y / MM, ...PLUG)), ...plate.tracks.map(box), ...wires.map(({ way: [a, b, c, d] }) => `M${a} C${b} ${c} ${d}`));
 		const y = Math.min(plate.bounds.y, board.y) - 5 * MM;
 		body = { x: board.x, y, w: plate.bounds.x + plate.bounds.w - board.x, h: Math.max(plate.bounds.y + plate.bounds.h, board.y + board.h) - y };
 	} else if (head === 'flame' || head === 'obstacle') {
 		const { rim, radius, length, apart } = HEADS.led;
 		for (const x of head === 'flame' ? [middle] : [middle - apart / 2, middle + apart / 2]) {
 			const [base, tip] = [top - 0.4, top - 0.4 - length];
+			// The one that listens is dark, and the one that lights an obstacle clear.
+			const lens = head === 'obstacle' && x < middle ? '#b9c4d6' : '#23262e';
+			paint.push(lens, lens, LEG, LEG);
 			strokes.push(box(about(x, base - 0.5, 2 * rim, 1)), `M${(x - radius) * MM} ${(base - 1) * MM} V${(tip + radius) * MM} A${radius * MM} ${radius * MM} 0 0 1 ${(x + radius) * MM} ${(tip + radius) * MM} V${(base - 1) * MM} Z`, line([x - 1.27, base], [x - 1.27, top + 3]), line([x + 1.27, base], [x + 1.27, top + 3]));
 		}
 		reach(length + 0.4);
 	} else if (head === 'sound') {
 		const { radius, y } = HEADS.can;
+		paint.push(BOARD_COLOURS.shell, '#1a1c20');
 		strokes.push(ring(middle, top + y, radius), ring(middle, top + y, radius - 0.9));
 	} else if (head === 'hall') {
 		const { w, h, legs: step, out: far } = HEADS.hall;
+		paint.push(BOARD_COLOURS.chip, LEG, LEG, LEG);
 		strokes.push(box(about(middle, top - far - h / 2, w, h)), ...[-1, 0, 1].map((i) => line([middle + i * step, top - far], [middle + i * step, top + 2.6])));
 		reach(far + h);
 	} else if (head === 'reed') {
 		const { length, radius, y } = HEADS.reed;
+		paint.push('#7f9a90');
 		strokes.push(box(about(middle, top + y, length, 2 * radius)));
 	} else if (head === 'line') {
 		const { w, h, y, apart, dome } = HEADS.eye;
+		paint.push(BOARD_COLOURS.chip, '#5d6f9a', '#0c0d10');
 		strokes.push(box(about(middle, top + y, w, h)), ...[-1, 1].map((side) => ring(middle + (side * apart) / 2, top + y, dome)));
 	} else {
 		const { length, radius, y } = HEADS.shaken;
+		paint.push(BOARD_COLOURS.shell);
 		strokes.push(box(about(middle, top + y, length, 2 * radius)));
 	}
 	return {
@@ -239,6 +255,7 @@ export function sensorModule(head: SensorHead, legs: readonly string[], [power, 
 		tints: [{ path: box({ ...chip, y: chip.y + 8, h: chip.h - 16 }), colour: BOARD_COLOURS.chip }],
 		tops: [{ rect: { x: chip.x + 3, y: chip.y + 11, w: chip.w - 6, h: chip.h - 22 }, height: SO8_HEIGHT }],
 		art: {
+			paint,
 			strokes,
 			fills: [],
 			print: [
@@ -275,6 +292,7 @@ export function gasModule(legs: readonly string[], [power, output]: readonly [st
 		],
 		colour: BLUE,
 		art: {
+			paint: [BLUE, BOARD_COLOURS.shell, '#8f959e', '#6a7079', HOLE, HOLE],
 			strokes: [box(board), ring(middle, GAS.y, GAS.radius), ring(middle, GAS.y, GAS.mesh[0]), ring(middle, GAS.y, GAS.mesh[1]), ...[-1, 1].map((side) => hole(middle + side * 8, 13.8, 1.3))],
 			fills: [],
 			print: [
@@ -308,6 +326,7 @@ export function waterModule(legs: readonly string[], power = 'PWR'): Module {
 		lights: [{ name: power, x: 6 * MM, y: 18 * MM, colour: 'red' }],
 		colour: '#a8282e',
 		art: {
+			paint: ['#a8282e', ...waterTracks().map(() => '#c9ccd2'), HOLE, HOLE],
 			strokes: [box(board), ...waterTracks().map(box), ...[-1, 1].map((side) => hole(side * 7.4, 28.8, 1.6))],
 			fills: [],
 			print: [
@@ -337,6 +356,7 @@ export function touchModule(legs: readonly string[], output = 'OUT'): Module {
 		lights: [{ name: output, x: 7.4 * MM, y: 6 * MM, colour: 'red' }],
 		colour: BLUE,
 		art: {
+			paint: [BLUE, ...[0, 1, 2, 3, 4].map(() => ['#dcb863', 3] as const), BOARD_COLOURS.chip, HOLE, HOLE, HOLE, HOLE],
 			strokes: [box(board), ...[0, 1, 2, 3, 4].map((i) => ring(0, y, radius - i * 1.1)), box(TOUCH.chip), ...[-1, 1].flatMap((i) => [-1, 1].map((j) => hole(i * 9.8, j * 9.8, 1.1)))],
 			fills: [],
 			print: [{ x: 0, y: 4 * MM, text: 'TOUCH', size: 9 }]

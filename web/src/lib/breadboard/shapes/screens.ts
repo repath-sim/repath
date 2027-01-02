@@ -5,12 +5,17 @@
  */
 
 import { dht11Module, LCD_SIZES, lcdModule } from '../kits';
-import { box, boxOf, circle, MM, onFace, registerLook, registerModule, row, SHAPES, type Module } from '../modules';
+import { box, boxOf, circle, MM, onFace, registerLook, registerModule, row, SHAPES, WHITE, type Module } from '../modules';
+import { BOARD_COLOURS } from '../colours';
 import { DHT_KIND, DHT_LEGS, dhtSlots } from '../../schematic/dht22';
 import { LCD2004_KIND, LCD2004_PARALLEL_KIND, LCD_KIND, LCD_LEGS, LCD_PARALLEL_KIND, LCD_PARALLEL_LEGS, LCDS } from '../../schematic/lcd';
 import { MATRIX_FACE, MATRIX_KIND, MATRIX_LEGS } from '../../schematic/max7219';
 import { OLED_GLASS, OLED_KIND, OLED_LEGS } from '../../schematic/oled';
 import { ULTRASONIC_KIND, ULTRASONIC_LEGS } from '../../schematic/ultrasonic';
+
+const CHIP = BOARD_COLOURS.chip;
+/** A hole through a board: the dark under it. */
+const HOLE = '#101215';
 
 /** A 16×2 module, 80 mm by 36 mm, with the glass a little above the middle. */
 const LCD_FACE = { x: -13, y: -10, scale: 3.3 };
@@ -24,6 +29,7 @@ const LCD: Module = {
 	face: LCD_FACE,
 	colour: '#1f7a4a',
 	art: {
+		paint: ['#1f7a4a', CHIP, '#22408f', ...Array<string>(4).fill(HOLE)],
 		strokes: [
 			box(-310, -140, 620, 280),
 			boxOf(onFace(LCD_FACE, LCDS[LCD_KIND].bezel)),
@@ -47,6 +53,7 @@ const MATRIX: Module = {
 	face: MATRIX_FACE_AT,
 	colour: '#2b3a67',
 	art: {
+		paint: ['#2b3a67', '#17181c', CHIP],
 		strokes: [box(-130, -200, 260, 400), boxOf(onFace(MATRIX_FACE_AT, MATRIX_FACE)), box(-116, 104, 232, 44)],
 		fills: [],
 		print: [{ x: 0, y: 126, text: 'MAX7219', size: 11 }]
@@ -72,6 +79,7 @@ const OLED: Module = {
 	face: OLED_FACE,
 	colour: '#1d3f86',
 	art: {
+		paint: ['#1d3f86', '#14161b', '#05070a'],
 		strokes: [boxOf(OLED_BOARD_AT), boxOf(OLED_PANEL), boxOf(onFace(OLED_FACE, OLED_GLASS))],
 		fills: [],
 		print: []
@@ -89,6 +97,7 @@ const ULTRASONIC: Module = {
 	lights: [],
 	colour: '#1f4f9a',
 	art: {
+		paint: ['#1f4f9a', ...[0, 1].flatMap(() => [BOARD_COLOURS.shell, '#3c4048'])],
 		strokes: [
 			box(-177, -79, 354, 158),
 			...[-1, 1].flatMap((side) => [circle(side * CAN.x, CAN.y, CAN.r), circle(side * CAN.x, CAN.y, CAN.r - 14)])
@@ -118,6 +127,7 @@ const DHT: Module = {
 	lights: [],
 	colour: '#1f4f9a',
 	art: {
+		paint: ['#1f4f9a', WHITE, ...dhtSlots(DHT_CASE_AT).map(() => '#5a606a')],
 		strokes: [boxOf(DHT_BOARD_AT), boxOf(DHT_CASE_AT), ...dhtSlots(DHT_CASE_AT).map(boxOf)],
 		fills: [],
 		print: [{ x: 0, y: 76, text: 'DHT22', size: 11 }]
