@@ -70,7 +70,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			group: 'Simulation',
 			keywords: ['start', 'simulate', 'play', 'sweep'],
 			shortcut: 'Space',
-			available: () => !app.playing && !app.running && !app.acquiring,
+			available: () => !app.playing && !app.running && !app.stopped,
 			run: () => void app.run()
 		},
 		{
@@ -79,7 +79,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			group: 'Simulation',
 			keywords: ['run', 'resume', 'play', 'start'],
 			shortcut: 'Space',
-			available: () => !app.playing && !app.running && app.acquiring !== null,
+			available: () => app.stopped,
 			run: () => app.togglePlay()
 		},
 		{
@@ -87,7 +87,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			label: 'Restart',
 			group: 'Simulation',
 			keywords: ['run', 'start', 'again', 'from zero'],
-			available: () => app.acquiring !== null,
+			available: () => app.stopped,
 			run: () => void app.run()
 		},
 		{

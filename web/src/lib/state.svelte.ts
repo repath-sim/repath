@@ -1378,9 +1378,9 @@ class AppState {
 		return this.playing && this.keeping < 0.85;
 	}
 
-	/** Whether there is a run to carry on. One that failed has nothing to carry on. */
+	/** Whether there is a run to carry on: one that failed has nothing, and another analysis has no clock. */
 	get stopped(): boolean {
-		return this.acquiring !== null && !this.playing && !this.running && this.error === null;
+		return this.analysis === 'transient' && this.acquiring !== null && !this.playing && !this.running && this.error === null;
 	}
 
 	togglePlay(): void {
@@ -1393,7 +1393,7 @@ class AppState {
 		if (this.dragging) return;
 		// Picking a stopped sweep back up carries on from where it got to. Starting
 		// from nothing is a new run, which is the Run button's job.
-		if (!this.acquiring) {
+		if (!this.acquiring || !this.stopped) {
 			void this.run();
 			return;
 		}
