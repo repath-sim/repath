@@ -10,7 +10,7 @@ export const floatingSurface =
 	'z-50 min-w-40 rounded-lg border border-border bg-raised p-1 text-ui text-fg shadow-popover outline-none';
 
 export const floatingItem = [
-	'flex h-7 cursor-default select-none items-center gap-2 rounded px-2 text-strong outline-none',
+	'flex h-7 narrow:h-[44px] narrow:shrink-0 cursor-default select-none items-center gap-2 rounded px-2 text-strong outline-none',
 	'data-[highlighted]:bg-hover data-[highlighted]:text-fg',
 	'data-[focused]:bg-hover data-[focused]:text-fg',
 	'data-[selected]:text-fg',

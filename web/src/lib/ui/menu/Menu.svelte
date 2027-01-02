@@ -43,7 +43,7 @@
 	<Menu.Content
 		placement="bottom-end"
 		offset={4}
-		class="{floatingSurface} flex max-h-96 flex-col overflow-y-auto"
+		class="{floatingSurface} flex max-h-[min(24rem,80dvh)] narrow:max-h-[75dvh] flex-col overflow-y-auto"
 	>
 		{@render children()}
 	</Menu.Content>

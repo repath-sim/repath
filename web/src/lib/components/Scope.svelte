@@ -4,6 +4,7 @@
 	import { cursorPanel, decoderPanel, mathPanel, xyPlot } from '$lib/components/views.svelte';
 	import { t, tc, tn } from '$lib/i18n';
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { measureBurst, measureLogic } from '$lib/measure';
 	import { DEPTH } from '$lib/capture';
 	import { logicFamily } from '$lib/schematic/logic';
@@ -39,7 +40,7 @@
 	import { screenOf } from '$lib/reference';
 	import { cursorNear, cursorTags, newCursors, pixelOf, sampleAt, valueOfPixel, type Band, type CursorHandle, type Cursors } from '$lib/scope-cursors';
 	import { TRACE_COLOURS } from '$lib/theme';
-	import { Button, Menu, MenuGroup, MenuItem } from '$lib/ui';
+	import { Button, MenuGroup, MenuItem, MenuSeparator } from '$lib/ui';
 	import { toasts } from '$lib/ui/toast/toasts.svelte';
 	import { CANVAS_PALETTE } from '$lib/theme';
 
@@ -545,6 +546,11 @@
 	 * other time.
 	 */
 	let measuring = $state(false);
+
+	/** A phone has no width for a list beside the plot: see `SignalsPanel`. */
+	const slim = new MediaQuery('max-width: 700px');
+	/** Whether the trigger's knobs were asked for there. */
+	let triggering = $state(false);
 
 	const measurements = $derived.by(() => {
 		const run = app.result;
@@ -1554,7 +1560,7 @@
 			<p class="problem" role="alert"><NotLoaded view={analysisPlots} said={t('Cannot load this view. Reload the page.')} /></p>
 		{/if}
 	{:else}
-	<div class="stack" class:split={(app.spectrum.on || app.xy) && !bare} class:xy={app.xy && !bare} class:decoding={app.decoder && !bare}>
+	<div class="stack" class:sheet={slim.current && !bare} class:split={(app.spectrum.on || app.xy) && !bare} class:xy={app.xy && !bare} class:decoding={app.decoder && !bare}>
 	<div class="plot" bind:this={host}>
 		<canvas
 			aria-label={t('Scope traces')}
@@ -1687,82 +1693,55 @@
 	{/if}
 
 	{#if !bare}
-	<SignalsPanel bind:measuring bind:separate traceCount={traces.length}>
-		{#snippet actions()}
+	{#snippet tool(name: string, title: string, run: () => void, on: boolean, disabled = false)}
+		<MenuItem onAction={run} {disabled} {title}><span class="w-3 text-accent">{on ? '✓' : ''}</span>{name}</MenuItem>
+	{/snippet}
+	<SignalsPanel slim={slim.current}>
+		{#snippet tools()}
+			{@render tool(t('Measurements'), t('Frequency, period, duty, RMS, rise time, overshoot'), () => (measuring = !measuring), measuring)}
 			{#if app.analysis === 'transient'}
-				<Button
-					size="sm"
-					class="h-5 px-1.5 text-3xs"
-					active={app.spectrum.on}
-					aria-pressed={app.spectrum.on}
-					onclick={() => app.setSpectrum({ on: !app.spectrum.on })}
-					title={t('Spectrum (FFT): tones, levels, THD')}
-				>
-					{tc('button', 'fft')}
-				</Button>
-				<Button
-					size="sm"
-					class="h-5 px-1.5 text-3xs"
-					active={app.decoder !== null}
-					aria-pressed={app.decoder !== null}
-					onclick={() => (app.decoder = app.decoder ? null : { ...DEFAULT_DECODE })}
-					title={t('Logic analyzer: decode buses and part signals')}
-				>
-					{tc('button', 'decode')}
-				</Button>
-				<Button
-					size="sm"
-					class="h-5 px-1.5 text-3xs"
-					disabled={traces.length === 0 || app.math.length >= MATH_LIMIT}
-					onclick={() => {
+				{@render tool(t('Cursors'), t('Cursors: drag two instants and two levels'), () => (cursors = cursors ? null : newCursors()), cursors !== null)}
+				{@render tool(t('Spectrum'), t('Spectrum (FFT): tones, levels, THD'), () => app.setSpectrum({ on: !app.spectrum.on }), app.spectrum.on)}
+				{@render tool(t('Decoder'), t('Logic analyzer: decode buses and part signals'), () => (app.decoder = app.decoder ? null : { ...DEFAULT_DECODE }), app.decoder !== null)}
+				{@render tool(
+					t('Math channel'),
+					t('Add a math channel: A+B, A−B, A×B'),
+					() => {
 						const [a, b = a] = traces.filter((trace) => !trace.key.startsWith('math:'));
 						if (a) app.addMath({ a: a.key, op: a.unit === b.unit ? 'sub' : 'mul', b: b.key });
-					}}
-					title={t('Add a math channel: A+B, A−B, A×B')}
-				>
-					{tc('button', 'math')}
-				</Button>
-				<Button
-					size="sm"
-					class="h-5 px-1.5 text-3xs"
-					active={app.xy !== null}
-					aria-pressed={app.xy !== null}
-					disabled={app.xy === null && traces.length < 2}
-					onclick={() => app.setXy(app.xy ? null : { x: traces[0].key, y: traces[1].key })}
-					title={t('XY display: one trace against another')}
-				>
-					{tc('button', 'xy')}
-				</Button>
-				<Button
-					size="sm"
-					class="h-5 px-1.5 text-3xs"
-					active={cursors !== null}
-					aria-pressed={cursors !== null}
-					onclick={() => (cursors = cursors ? null : newCursors())}
-					title={t('Cursors: drag two instants and two levels')}
-				>
-					{tc('button', 'cursors')}
-				</Button>
-				<Button
-					size="sm"
-					class="h-5 px-1.5 text-3xs"
-					active={app.reference !== null}
-					aria-pressed={app.reference !== null}
-					disabled={app.reference === null && traces.length === 0}
-					onclick={toggleReference}
-					title={app.reference ? t('Delete the reference traces') : t('Keep the traces as a reference')}
-				>
-					{tc('button', 'ref')}
-				</Button>
+					},
+					false,
+					traces.length === 0 || app.math.length >= MATH_LIMIT
+				)}
+				{@render tool(
+					t('XY display'),
+					t('XY display: one trace against another'),
+					() => app.setXy(app.xy ? null : { x: traces[0].key, y: traces[1].key }),
+					app.xy !== null,
+					app.xy === null && traces.length < 2
+				)}
+				{@render tool(
+					t('Reference'),
+					app.reference ? t('Delete the reference traces') : t('Keep the traces as a reference'),
+					toggleReference,
+					app.reference !== null,
+					app.reference === null && traces.length === 0
+				)}
+			{/if}
+			{#if traces.length > 1}
+				{@render tool(t('Separate axes'), t('Give each trace its own scale'), () => (separate = !separate), separate)}
+			{/if}
+			{#if app.analysis === 'transient'}
+				<!-- Beside the plot it is always in view. -->
+				{#if slim.current}{@render tool(t('Trigger'), '', () => (triggering = !triggering), triggering)}{/if}
 				{#if app.result && traces.length + digitalTraces.length > 0}
-					<Menu label={tc('button', 'export')} bare size="sm" class="h-5 px-1.5 text-3xs" title={t('Save the signals as CSV or VCD')}>
+					<MenuSeparator />
+					<MenuGroup label={t('Export')}>
 						{#each [['csv', 'CSV'], ['vcd', 'VCD']] as const as [format, heading] (format)}
-							<MenuGroup label={heading}>
-								<MenuItem onAction={() => exportWaves(format, false)}>{t('{format}: shown span', { format: heading })}</MenuItem>
-								<MenuItem onAction={() => exportWaves(format, true)}>{t('{format}: whole record', { format: heading })}</MenuItem>
-							</MenuGroup>
+							<MenuItem onAction={() => exportWaves(format, false)}>{t('{format}: shown span', { format: heading })}</MenuItem>
+							<MenuItem onAction={() => exportWaves(format, true)}>{t('{format}: whole record', { format: heading })}</MenuItem>
 						{/each}
-					</Menu>
+					</MenuGroup>
 				{/if}
 			{/if}
 		{/snippet}
@@ -1787,13 +1766,15 @@
 					{/snippet}
 				</Deferred>
 			{/if}
-			<TriggerPanel
-				sources={sourceItems}
-				status={triggerFrame?.status ?? null}
-				resolved={triggerLevels}
-				unit={traces[triggerIndex]?.unit ?? 'V'}
-				{arm}
-			/>
+			{#if !slim.current || triggering || app.trigger.mode !== 'off'}
+				<TriggerPanel
+					sources={sourceItems}
+					status={triggerFrame?.status ?? null}
+					resolved={triggerLevels}
+					unit={traces[triggerIndex]?.unit ?? 'V'}
+					{arm}
+				/>
+			{/if}
 		{/if}
 		{#if measurements.length > 0 || logicMeasurements.length > 0}
 			<!--
@@ -2031,18 +2012,26 @@
 	}
 
 	/*
-		A phone has no width for three columns. The plot, what was decoded and the
-		signals each take all of it, one under the other, and the scope scrolls.
+		A phone has no width for columns. The plot takes all of it, with one row
+		under it for the signals, and what is asked for under that. What was decoded
+		is under the plot, and scrolls with it.
 	*/
 	@media (max-width: 700px) {
-		.scope.decoding {
-			display: flex;
-			flex-direction: column;
-			overflow-y: auto;
+		.scope:not(.bare) {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: minmax(0, 1fr) fit-content(55%);
+		}
+
+		/* As many signals side by side as fit. */
+		.measures {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+			gap: 0.6rem 1.25rem;
+			padding: 0.5rem 0.75rem;
 		}
 
 		.scope.decoding > .stack {
-			flex: none;
+			overflow-y: auto;
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: none;
 			grid-auto-rows: 11rem;
@@ -2052,14 +2041,6 @@
 			grid-column: 1;
 			grid-row: auto;
 			width: 100%;
-			border-inline-start: 0;
-			border-block-start: 1px solid var(--border);
-		}
-
-		.scope.decoding > :global(aside) {
-			flex: none;
-			height: auto;
-			overflow: visible;
 			border-inline-start: 0;
 			border-block-start: 1px solid var(--border);
 		}

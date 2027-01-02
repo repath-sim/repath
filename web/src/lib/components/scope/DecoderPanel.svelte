@@ -347,7 +347,7 @@
 				aria-label={t('Protocol')}
 			/>
 		</span>
-		<Button size="sm" class="ms-auto h-6 px-1" onclick={() => (app.decoder = null)} title={t('Close the decoder')} aria-label={t('Close the decoder')}>
+		<Button size="sm" class="ms-auto h-6 px-1 narrow:min-w-[44px]" onclick={() => (app.decoder = null)} title={t('Close the decoder')} aria-label={t('Close the decoder')}>
 			<X />
 		</Button>
 	</div>
@@ -421,7 +421,7 @@
 			</p>
 		{:else}
 			<ol
-				class="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 font-mono"
+				class="listing m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 font-mono"
 				bind:this={list}
 				bind:clientHeight={height}
 				onscroll={scrolled}
