@@ -52,6 +52,18 @@ drawing, which no longer moves when the note comes and goes. "Running. Stop to
 edit." shows when a run refuses an edit, not through the whole run.
 ([#380](https://github.com/repath-sim/repath/pull/380))
 
+### 2 January 2027 — One switch between the schematic and the breadboard
+
+**Schematic | Breadboard** is over every drawing, in the same place. One press
+goes to the other and one press comes back; the key is **S**. Both are drawings
+you edit, and each stays as you left it. A value, a name or a probe changed on
+one is on the other when you go there. A part added, removed or wired another way
+makes the other drawing again whole: Ctrl+Z takes that back. A circuit that was
+running starts again there, and Undo takes you to where the edit was made. Files
+and links keep both. This takes the place of "Make a breadboard", "Open as
+schematic" and the schematic of a board that could only be looked at.
+([#381](https://github.com/repath-sim/repath/pull/381))
+
 ### 2 January 2027 — A drag the browser takes away does nothing
 
 A browser can cancel a finger or a pen in the middle of a drag, for a gesture of

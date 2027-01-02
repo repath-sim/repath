@@ -29,7 +29,7 @@
 
 	// Picking ends with what it was picking on: another document, tool or view, or a run.
 	$effect(() => {
-		void [app.arrivals, app.tool.mode, app.boardView, app.locked];
+		void [app.arrivals, app.tool.mode, app.view, app.locked];
 		untrack(() => (app.selecting = false));
 	});
 
@@ -38,7 +38,7 @@
 	const part = $derived(count === 1 ? (app.selectedInstances[0] ?? null) : null);
 	const value = $derived(part && editableValue(part));
 	/** A run or a view that is only looked at: what is selected can be read, and not moved. */
-	const fixed = $derived(app.locked || app.viewOnly);
+	const fixed = $derived(app.locked);
 	const putDown = () => (app.tool = { mode: 'select' });
 
 	const icon = 'size-[44px] px-0 [&_svg]:size-5';

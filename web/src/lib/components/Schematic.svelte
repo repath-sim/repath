@@ -11,6 +11,7 @@
 	import Message from '$lib/i18n/Message.svelte';
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter, type ViewportState } from '$lib/canvas';
+	import { lastLook, leaveLook } from '$lib/canvas/last-look';
 	import { followDepth } from '$lib/canvas/levels';
 	import { createFlowPlayer, operatedAt } from '$lib/schematic/player';
 	import {
@@ -461,7 +462,7 @@
 				 * this editor rather than a slightly different one.
 				 */
 				replay: async (text: string) => {
-					const { boardFromSchematic } = await loadPlacer();
+					const pairing = await loadPlacer();
 					return app.replay(
 						parseTrace(text),
 						(from, to, settling, prefer) =>
@@ -471,7 +472,7 @@
 								prefer,
 								effort: 4000
 							}),
-						boardFromSchematic
+						pairing
 					);
 				}
 			};
@@ -552,10 +553,18 @@
 	});
 
 	// Recentre on every drawing that arrives whole: an example, a link, a file.
+	// One come back to from its breadboard is where it was left.
 	$effect(() => {
 		const active = editor;
-		void app.arrivals;
-		queueMicrotask(() => active?.fit());
+		const of = String(app.arrivals);
+		queueMicrotask(() => {
+			const left = lastLook<ViewportState>('schematic', of);
+			if (left) active?.lookFrom(left);
+			else active?.fit();
+		});
+		return () => {
+			if (active && app.depth === 0) leaveLook('schematic', of, active.moved);
+		};
 	});
 
 	// Going into a block, the view goes to the block: its inside sits around its

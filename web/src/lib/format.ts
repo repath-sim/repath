@@ -17,6 +17,7 @@
 import { filled, migrateInstance, readWritten, type Instance, type Schematic } from './schematic/model';
 import type { Breadboard } from './breadboard/lower';
 import { readBreadboard } from './breadboard/stored';
+import type { OtherDrawing, Twins } from './breadboard/twins';
 import { documentMustFit } from './schematic/size';
 import { t } from './i18n';
 import type { SpectrumSettings } from './spectrum';
@@ -77,6 +78,8 @@ export interface SharedCircuit {
 	settings?: CircuitSettings;
 	/** Present for a circuit built on a breadboard: where its parts' legs and its jumpers are. */
 	breadboard?: Breadboard;
+	/** The circuit's other drawing, when it has both. */
+	other?: OtherDrawing;
 }
 
 /** One block open for editing: its id, and its insides as they stand. */
@@ -115,6 +118,14 @@ export interface RepathDocument {
 	 * own instances, whose places on the schematic then mean nothing yet.
 	 */
 	breadboard?: Breadboard;
+	/**
+	 * The circuit's other drawing, when it has both: its schematic if
+	 * `breadboard` is here, and its breadboard if not. `schematic`, `breadboard`
+	 * and `probes` are of the drawing that was in view, and say all of the circuit
+	 * without this one, so a build that does not know it loses only that drawing:
+	 * the version does not move for it.
+	 */
+	other?: OtherDrawing;
 	editor?: EditorState;
 }
 
@@ -305,8 +316,37 @@ export function migrate(raw: unknown, what = 'file'): RepathDocument {
 		probes: Array.isArray(doc.probes) ? doc.probes.filter((p): p is string => typeof p === 'string') : [],
 		settings: isObject(doc.settings) ? (doc.settings as CircuitSettings) : {},
 		...(doc.breadboard !== undefined ? { breadboard: readBreadboard(doc.breadboard, what) } : {}),
+		...readOther(doc, written, what),
 		...(editor ? { editor: upgradeLevels(editor, written) } : {})
 	};
+}
+
+/**
+ * The circuit's other drawing, as a field to spread in. One that cannot be read
+ * is left out: the drawing in view is the whole circuit, and opens without it.
+ */
+function readOther(doc: Raw, written: number, what: string): { other?: OtherDrawing } {
+	const raw = doc.other;
+	if (!isObject(raw) || !isObject(raw.schematic) || !Array.isArray(raw.schematic.instances)) return {};
+	// It is the other one of the two, or it is none.
+	if ((raw.breadboard === undefined) === (doc.breadboard === undefined)) return {};
+	const schematic = raw.schematic as unknown as Schematic;
+	const refs = (value: unknown) => Array.isArray(value) && value.every((ref) => ref === null || typeof ref === 'string');
+	try {
+		if (what !== 'saved draft') documentMustFit(schematic);
+		const drawing = upgradeParts(schematic, written);
+		return {
+			other: {
+				schematic: { ...drawing, wires: Array.isArray(drawing.wires) ? drawing.wires : [] },
+				...(raw.breadboard !== undefined ? { breadboard: readBreadboard(raw.breadboard, what) } : {}),
+				twins: Object.fromEntries(Object.entries(isObject(raw.twins) ? raw.twins : {}).filter(([, value]) => refs(value))) as Twins,
+				...(typeof raw.logic === 'string' ? { logic: raw.logic } : {}),
+				...(raw.made === true ? { made: true } : {})
+			}
+		};
+	} catch {
+		return {};
+	}
 }
 
 function readEditor(raw: Raw): EditorState {
@@ -327,6 +367,7 @@ export function toDocument(circuit: SharedCircuit, editor?: EditorState): Repath
 		probes: circuit.probes ?? [],
 		settings: circuit.settings ?? {},
 		...(circuit.breadboard ? { breadboard: circuit.breadboard } : {}),
+		...(circuit.other ? { other: circuit.other } : {}),
 		...(editor ? { editor } : {})
 	};
 }

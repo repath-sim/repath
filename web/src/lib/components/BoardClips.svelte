@@ -32,7 +32,7 @@
 	let held = $state<{ id: string; from: Point; table: Point; to: Point | null } | null>(null);
 
 	const boards = $derived(app.breadboard?.boards ?? []);
-	const shown = $derived(app.onBoard && !app.locked && !app.viewOnly && app.tool.mode !== 'place');
+	const shown = $derived(app.onBoard && !app.locked && app.tool.mode !== 'place');
 
 	/** Where a point of the table is over the view now; `revision` says when that is another place. */
 	function at(point: Point): Point | null {

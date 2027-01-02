@@ -1,6 +1,5 @@
 <script lang="ts">
 	import {
-		CircuitBoard,
 		ClipboardList,
 		CodeXml,
 		Ellipsis,
@@ -14,8 +13,7 @@
 		Search,
 		Share2,
 		SlidersHorizontal,
-		Undo2,
-		Workflow
+		Undo2
 	} from '@lucide/svelte';
 	import { t } from '$lib/i18n';
 	import { Button, Menu, MenuGroup, MenuItem, MenuSeparator, ToolbarSeparator } from '$lib/ui';
@@ -25,15 +23,12 @@
 		clearAndReport,
 		copyEmbedAndReport,
 		copyStepsAndReport,
-		makeBreadboardAndReport,
 		addBoardAndReport,
 		newBreadboardAndReport,
-		openAsSchematicAndReport,
 		openFromFile,
 		saveToFile,
 		shareAndReport
 	} from '$lib/document';
-	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import { app } from '$lib/state.svelte';
 	import DocumentControls from './DocumentControls.svelte';
 	import LanguageItems from './LanguageItems.svelte';
@@ -115,12 +110,8 @@
 			<MenuItem onAction={() => shareAndReport(app, share)}><Share2 /> {t('Copy link')}</MenuItem>
 			<MenuItem onAction={() => copyEmbedAndReport(app)}><CodeXml /> {t('Copy embed code')}</MenuItem>
 			<MenuItem onAction={() => newBreadboardAndReport(app)} disabled={app.locked}><Grid3x3 /> {t('New breadboard')}</MenuItem>
-			{#if offersBreadboard(app)}
-				<MenuItem onAction={() => makeBreadboardAndReport(app)}><CircuitBoard /> {t('Make a breadboard')}</MenuItem>
-			{/if}
-			{#if app.onBoard && !app.viewOnly}
+			{#if app.onBoard}
 				<MenuItem onAction={() => addBoardAndReport(app)} disabled={app.locked}><Plus /> {t('Add a board')}</MenuItem>
-				<MenuItem onAction={() => openAsSchematicAndReport(app)} disabled={app.locked}><Workflow /> {t('Open as schematic')}</MenuItem>
 			{/if}
 			<MenuItem onAction={() => saveToFile(app)}><FileDown /> {t('Save to file')}</MenuItem>
 			<MenuItem onAction={() => openFromFile(app)}><FolderOpen /> {t('Open file…')}</MenuItem>

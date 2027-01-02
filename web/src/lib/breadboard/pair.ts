@@ -1,0 +1,366 @@
+/**
+ * A schematic and a breadboard kept as two drawings of one circuit: what is
+ * edited on the one in view is carried to the other when it is gone to.
+ *
+ * The one in view is right, whatever the other says. The two are compared
+ * through `translate`, which says what each part of the schematic is on a board
+ * and what its pins are joined to; only what differs is changed, so a part, a
+ * wire and a jumper that were put somewhere by hand stay there. Each carry is
+ * checked as a new board is (`boardMismatch`), and one that fails is not used:
+ * null says that the other drawing has to be made again.
+ */
+
+import { later } from '../i18n';
+import { registerBlocks } from '../schematic/blocks';
+import {
+	BLOCK_PREFIX,
+	LABEL_TAG,
+	blockOf,
+	chipOf,
+	definitionFor,
+	isGroundName,
+	netNameOf,
+	nextName,
+	pinPosition,
+	type BlockDef,
+	type Instance,
+	type Schematic
+} from '../schematic/model';
+import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } from '../schematic/nets';
+import { instanceBounds } from '../schematic/scene';
+import { positiveSupply } from '../schematic/chip-kinds';
+import { SUPPLY_KIND, SUPPLY_LEGS } from '../schematic/instruments';
+import { boardMismatch, clipProbes, flatten, missing, sameValues, toBoardPin, translate, type Flat, type Known, type Translation } from './from-schematic';
+import { lowerBreadboard, type Breadboard } from './lower';
+import { placeOnNet } from './schematic';
+import { footprintFor } from './footprints';
+import { CHIPS_OWN, readTwin, type Twins } from './twins';
+
+export { boardFromSchematic, conversionSteps } from './from-schematic';
+export { drawBoard } from './schematic';
+
+/** A breadboard and the parts on it. */
+export interface BoardSide {
+	schematic: Schematic;
+	breadboard: Breadboard;
+}
+
+const copy = <T>(value: T): T => structuredClone(value);
+const knownOf = (board: BoardSide, twins: Twins): Known => ({ twins, parts: new Map(board.schematic.instances.map((i) => [i.id, i])) });
+/** What both have of their own: the definitions of blocks and of imported parts. */
+const library = ({ blocks, subcircuits }: Schematic) => ({ blocks, subcircuits });
+
+/** The legs of a part, to tell whether it still goes in the same holes. */
+const legsOf = (part: Instance) => JSON.stringify([footprintFor(part)?.shape, footprintFor(part)?.legs]);
+
+function joinedOn(board: BoardSide): Connectivity {
+	const lowered = lowerBreadboard(board.schematic, board.breadboard);
+	return buildConnectivity(lowered.schematic, lowered.ties);
+}
+
+/** The source that the chips of the schematic's gates are on, or with none the switches of its toggles: its path there, and its volts here. */
+function feedOf({ schematic: { instances } }: BoardSide, twins: Twins, { netOfPin }: Connectivity): { path: string; volts: number } | undefined {
+	const chip = instances.find((i) => twins[i.id] && chipOf(i.kind)) ?? instances.find((i) => i.kind === 'spdt');
+	const supply = chip && (chip.kind === 'spdt' ? 'no' : positiveSupply(chipOf(chip.kind)!));
+	const net = supply && netOfPin.get(pinKey(chip.id, supply));
+	for (const source of net === undefined ? [] : instances) {
+		const legs = source.kind === 'battery' ? [['plus', 'voltage']] : source.kind === SUPPLY_KIND ? [[SUPPLY_LEGS[0][0], 'voltage'], [SUPPLY_LEGS[1][0], 'voltage2']] : [];
+		for (const [n, [leg, volts]] of legs.entries()) {
+			if (netOfPin.get(pinKey(source.id, leg)) !== net) continue;
+			const ref = (twins[source.id] ?? [source.id]).find((one) => one !== null && readTwin(one).at === n);
+			return ref ? { path: readTwin(ref).path, volts: Number(source.params[volts]) } : undefined;
+		}
+	}
+	return undefined;
+}
+
+/** Why the two are not one circuit, or null when they are. A leg in the air is for the board to say. */
+export function differs(sheet: Schematic, board: BoardSide, twins: Twins, logic: string): string | null {
+	return boardMismatch(sheet, { ...board, twins, logic }, { loose: true, feeds: feedOf(board, twins, joinedOn(board))?.path });
+}
+
+/** The board's connectivity, and the name the schematic's side has for each of its nets. */
+function netsOf(board: BoardSide, { nets }: Translation): { found: Connectivity; nameOf: (net: number | undefined) => string | undefined } {
+	const found = joinedOn(board);
+	return {
+		found,
+		nameOf: (net) => {
+			for (const ref of net === undefined ? [] : found.nets[net].pins) {
+				const name = nets.get(pinKey(ref.instance.id, ref.pin.name));
+				if (name !== undefined) return name;
+			}
+			return undefined;
+		}
+	};
+}
+
+/**
+ * The board with what was edited on the schematic, or why it cannot be one; null
+ * when it has to be made again.
+ */
+export function boardFollows(sheet: Schematic, board: BoardSide, twins: Twins, logic: string, newId: () => string): (BoardSide & { twins: Twins }) | { refused: string } | null {
+	const known = knownOf(board, twins);
+	const flat = flatten(sheet, known);
+	if (flat.cycles.length > 0) return { refused: later('{name} is placed inside itself. Delete the copy inside it.', { name: flat.cycles[0] }) };
+	const feed = feedOf(board, twins, joinedOn(board));
+	const source = feed && flat.drawing.instances.find((i) => (flat.paths.get(i.id) ?? i.id) === feed.path);
+	const volts = source && Math.abs(Number(source.params.voltage ?? source.params.value));
+	// Chips stay on the source they are on, unless it is made one they cannot take.
+	const stays = volts === feed?.volts || volts === 5 || volts === 3.3;
+	const translation = translate(flat, logic, stays ? { ...known, feeds: feed?.path } : known);
+	const without = missing(translation);
+	if (without) return { refused: without };
+
+	const probes = board.schematic.instances.filter((i) => i.kind === 'probe');
+	const parts = board.schematic.instances.filter((i) => i.kind !== 'probe');
+	const wanted = new Map(translation.instances.map((i) => [i.id, i]));
+	if (wanted.size !== parts.length) return null;
+	const instances: Instance[] = [];
+	for (const part of parts) {
+		const now = wanted.get(part.id);
+		if (!now || now.kind !== part.kind) return null;
+		const next = { ...part, name: now.name, params: { ...now.params } };
+		if (legsOf(next) !== legsOf(part)) return null;
+		instances.push(next);
+	}
+	const clips = new Set(probes.map((i) => i.id));
+	const bare: BoardSide = {
+		schematic: { ...board.schematic, ...library(sheet), instances },
+		breadboard: { ...board.breadboard, placements: board.breadboard.placements.filter((p) => !clips.has(p.part)) }
+	};
+	const { found, nameOf } = netsOf({ schematic: { ...bare.schematic, instances: [...instances, ...probes] }, breadboard: board.breadboard }, translation);
+	const tags = clipProbes(flat, translation, bare.breadboard, newId, {
+		probes,
+		placements: board.breadboard.placements,
+		twins,
+		netOf: (probe) => nameOf(found.netOfPin.get(pinKey(probe, 'p')))
+	});
+	const next = {
+		schematic: { ...bare.schematic, instances: [...instances, ...tags.probes] },
+		breadboard: { ...bare.breadboard, placements: [...bare.breadboard.placements, ...tags.placements] },
+		twins: { ...translation.twins, ...tags.twins }
+	};
+	return differs(sheet, next, next.twins, logic) ? null : next;
+}
+
+/** A name for a block made out of another: the same, with the next number. */
+function nextBlockName(blocks: readonly BlockDef[], name: string): string {
+	const taken = new Set(blocks.map((b) => b.name));
+	for (let n = 2; ; n++) if (!taken.has(`${name} ${n}`)) return `${name} ${n}`;
+}
+
+/**
+ * The part at a path of the schematic, to be changed in place. One inside a
+ * block that is placed more than once gets a block of its own first: the other
+ * copies stay as they are.
+ */
+function partAt(sheet: Schematic, path: string, newId: () => string): Instance | undefined {
+	const [first, ...inside] = path.split('/');
+	let part = sheet.instances.find((i) => i.id === first);
+	for (const id of inside) {
+		let block = part && blockOf(sheet, part.kind);
+		if (!part || !block) return undefined;
+		const kind = part.kind;
+		const copies = [...sheet.instances, ...(sheet.blocks ?? []).flatMap((b) => b.instances)].filter((i) => i.kind === kind).length;
+		if (copies > 1) {
+			block = { ...copy(block), id: newId(), name: nextBlockName(sheet.blocks ?? [], block.name) };
+			sheet.blocks = [...(sheet.blocks ?? []), block];
+			part.kind = BLOCK_PREFIX + block.id;
+		}
+		part = block.instances.find((i) => i.id === id);
+	}
+	return part;
+}
+
+/** The values of a source that gives what a generator is set to. Whether it does is for the check to say. */
+function sourceFrom({ params }: Instance): Instance['params'] | null {
+	const [amplitude, offset] = [Number(params.amplitude), Number(params.offset)];
+	if (params.waveform === 'sine' && amplitude === 0) return { waveform: 'dc', value: offset };
+	if (params.waveform === 'sine') return { waveform: 'sine', value: amplitude / 2, offset, frequency: params.frequency };
+	if (params.waveform === 'square') return { waveform: 'pulse', value: amplitude, offset: offset - amplitude / 2, frequency: params.frequency, duty: params.duty };
+	return null;
+}
+
+/** Set the parts of the schematic that `now`, a part of the board, stands for to what it is set to. False when they cannot be. */
+function setSources(sheet: Schematic, now: Instance, refs: readonly string[], newId: () => string): boolean {
+	for (const ref of refs) {
+		const { path, at } = readTwin(ref);
+		if (path === CHIPS_OWN) continue;
+		const source = partAt(sheet, path, newId);
+		if (!source) return false;
+		const sign = (key: string) => (Number(source.params[key]) < 0 ? -1 : 1);
+		if (now.kind === 'battery' || now.kind === SUPPLY_KIND) {
+			const volts = Number(now.params[at === 0 ? 'voltage' : 'voltage2']);
+			const key = source.kind === 'supply' ? 'voltage' : 'value';
+			source.params[key] = sign(key) * volts;
+		} else if (now.kind === 'spdt' && source.kind === 'toggle') {
+			source.params.state = now.params.start === 'closed' ? 'high' : 'low';
+		} else if (now.kind === 'generator' && source.kind === 'clock') {
+			source.params = { ...source.params, frequency: now.params.frequency, duty: now.params.duty };
+		} else if (now.kind === 'generator' && source.kind === 'vsource') {
+			const set = sourceFrom(now);
+			if (!set) return false;
+			source.params = { ...source.params, ...set };
+		} else return false;
+	}
+	return true;
+}
+
+/**
+ * The schematic with what was edited on the board, or null when it has to be
+ * drawn again. `logic` is the family the two were last the same in.
+ */
+export function sheetFollows(board: BoardSide, before: Schematic, twins: Twins, logic: string, newId: () => string): { schematic: Schematic; twins: Twins } | null {
+	const sheet: Schematic = { ...copy(before), ...copy(library(board.schematic)) };
+	registerBlocks(sheet);
+	const known: Known = { ...knownOf(board, twins), feeds: feedOf(board, twins, joinedOn(board))?.path };
+	const flat = flatten(sheet, known);
+	if (flat.cycles.length > 0) return null;
+	const expected = translate(flat, logic, known).instances;
+	const parts = board.schematic.instances.filter((i) => i.kind !== 'probe');
+	if (expected.length !== parts.length) return null;
+	for (const was of expected) {
+		const now = known.parts.get(was.id);
+		if (!now || now.kind !== was.kind) return null;
+		const refs = (twins[now.id] ?? [now.id]).filter((ref) => ref !== null);
+		const same = sameValues(now.params, was.params);
+		if (same && now.name === was.name) continue;
+		const own = refs.length === 1 ? partAt(sheet, readTwin(refs[0]).path, newId) : undefined;
+		if (own && own.kind !== 'supply' && now.name !== was.name) own.name = innerName(now.name, was.name);
+		if (same) continue;
+		if (own?.kind === now.kind) own.params = { ...now.params };
+		else if (!setSources(sheet, now, refs, newId)) return null;
+	}
+	registerBlocks(sheet);
+	apartNames(sheet, new Set(expected.map((i) => i.id)));
+	if (differs(sheet, board, twins, logic)) return null;
+	const probed = probesFollow(board, sheet, twins, logic);
+	return probed;
+}
+
+/** A name of a part inside a block, without the name of the box that the board puts before it. */
+function innerName(name: string, was: string): string {
+	const box = was.slice(0, was.lastIndexOf('.') + 1);
+	return name.startsWith(box) ? name.slice(box.length) : name.slice(name.lastIndexOf('.') + 1);
+}
+
+/** A name given on the board can be that of a symbol the board does not show: the symbol takes another. */
+function apartNames(sheet: Schematic, parts: ReadonlySet<string>): void {
+	const taken = new Set(sheet.instances.filter((i) => parts.has(i.id)).map((i) => i.name));
+	for (const symbol of sheet.instances) {
+		if (parts.has(symbol.id) || !taken.has(symbol.name)) continue;
+		symbol.name = nextName(sheet.instances, symbol.kind);
+	}
+}
+
+/** The probes of the board as symbols of the schematic: moved, added and taken away as they were there. */
+function probesFollow(board: BoardSide, sheet: Schematic, twins: Twins, logic: string): { schematic: Schematic; twins: Twins } {
+	const known = { ...knownOf(board, twins), feeds: feedOf(board, twins, joinedOn(board))?.path };
+	const flat = flatten(sheet, known);
+	const translation = translate(flat, logic, known);
+	const { found, nameOf } = netsOf(board, translation);
+	const probes = board.schematic.instances.filter((i) => i.kind === 'probe');
+	const ids = new Set(probes.map((i) => i.id));
+	const holds = (next: Schematic) => differs(next, board, twins, logic) === null;
+	const left = Object.fromEntries(Object.entries(twins).filter(([id]) => known.parts.has(id)));
+
+	// A label stands for the name of a net: its tag on the board renames it, or takes it away.
+	for (const [id, refs] of Object.entries(twins)) {
+		const label = refs.length === 1 && refs[0] ? sheet.instances.find((i) => i.id === refs[0] && i.kind === 'label') : undefined;
+		const name = label && netNameOf(label);
+		if (!label || !name) continue;
+		const now = String(known.parts.get(id)?.params.label ?? '').replace(/\s+/g, '');
+		if (now === name) continue;
+		const alike = (i: Instance) => i.kind === 'label' && netNameOf(i) === name;
+		const renamed = now !== '' && now.length <= LABEL_TAG.chars && !isGroundName(now) && !sheet.instances.some((i) => netNameOf(i) === now);
+		if (now !== '' && !renamed) continue;
+		const instances = renamed
+			? sheet.instances.map((i) => (alike(i) ? { ...i, params: { ...i.params, net: now } } : i))
+			: sheet.instances.filter((i) => !alike(i));
+		if (holds({ ...sheet, instances })) sheet = { ...sheet, instances };
+		// Labels that join by their name stay, and are no longer a name on the board.
+		else if (now === '') for (const i of sheet.instances) if (alike(i)) left[i.id] = [];
+	}
+
+	// A probe that is gone from the board goes from the drawing, if it was ever on it.
+	for (const { id } of sheet.instances) if (!ids.has(id) && twins[id]?.length === 0) left[id] = [];
+	sheet = { ...sheet, instances: sheet.instances.filter((i) => i.kind !== 'probe' || ids.has(i.id) || left[i.id]) };
+
+	/** The nets of the schematic by the name both sides have for them. */
+	const here = new Map<string, number[]>();
+	for (const [key, to] of translation.pins) {
+		const name = translation.nets.get(pinKey(to.part, to.pin));
+		const net = flat.connectivity.netOfPin.get(key);
+		if (name !== undefined && net !== undefined) here.set(name, [...(here.get(name) ?? []), net]);
+	}
+	for (const probe of probes) {
+		if (left[probe.id]) continue;
+		const name = nameOf(found.netOfPin.get(pinKey(probe.id, 'p')));
+		const nets = (name === undefined ? undefined : here.get(name)) ?? [];
+		const own = buildConnectivity(sheet);
+		const symbol = sheet.instances.find((i) => i.id === probe.id);
+		if (symbol) {
+			const at = flat.connectivity.netOfPin.get(pinKey(symbol.id, 'p'));
+			const given = sheet.instances.find((i) => i.kind === 'label' && flat.connectivity.netOfPin.get(pinKey(i.id, 'p')) === at);
+			const shown = String(symbol.params.label || '').trim() || (given && netNameOf(given)) || '';
+			const params = probe.params.label === shown ? { ...probe.params, label: symbol.params.label } : { ...probe.params };
+			sheet = { ...sheet, instances: sheet.instances.map((i) => (i === symbol ? { ...i, name: probe.name, params } : i)) };
+			if (at !== undefined && (nets.includes(at) || nets.length === 0)) continue;
+		}
+		const rest = { ...sheet, instances: sheet.instances.filter((i) => i.id !== probe.id) };
+		const pins = rest.instances.flatMap((part) =>
+			definitionFor(part).pins.flatMap((pin) => {
+				const net = flat.connectivity.netOfPin.get(pinKey(part.id, pin.name));
+				return net !== undefined && nets.includes(net) ? [{ at: pinPosition(part, pin), net: own.netOfPin.get(pinKey(part.id, pin.name)) }] : [];
+			})
+		);
+		const boxes = rest.instances.map((i) => instanceBounds(i));
+		for (const at of placeOnNet(rest, buildConnectivity(rest), probe, pins, boxes)) {
+			const next = { ...rest, instances: [...rest.instances, { ...probe, x: at.x, y: at.y, rotation: 0 as const }] };
+			// Where two wires cross without joining, a pin would join them.
+			if (!holds(next)) continue;
+			sheet = next;
+			break;
+		}
+	}
+	return { schematic: sheet, twins: left };
+}
+
+/** What a pin and a name of one drawing are on the other. */
+export interface Across {
+	toBoard: (handle: string) => string | null;
+	toSheet: (handle: string) => string | null;
+	nameOnBoard: (name: string) => string;
+	nameOnSheet: (name: string) => string;
+}
+
+export function across(sheet: Schematic, board: BoardSide, twins: Twins, logic: string): Across {
+	const known: Known = { ...knownOf(board, twins), feeds: feedOf(board, twins, joinedOn(board))?.path };
+	const flat: Flat = flatten(sheet, known);
+	const translation = translate(flat, logic, known);
+	const move = toBoardPin(flat, translation);
+	const has = (part: Instance | undefined, pin: string) => part !== undefined && definitionFor(part).pins.some((p) => p.name === pin);
+	const parts = new Map(flat.drawing.instances.map((i) => [i.id, i]));
+	const back = new Map([...translation.pins].map(([key, to]) => [pinKey(to.part, to.pin), key]));
+	const handleOf = (key: string) => {
+		const cut = key.indexOf(':');
+		return probePin(flat.paths.get(key.slice(0, cut)) ?? key.slice(0, cut), key.slice(cut + 1));
+	};
+	return {
+		toBoard: (handle) => {
+			const there = flat.handle(handle);
+			return there === null ? null : mapProbePins(there, (id, pin) => (known.parts.get(id)?.kind === 'probe' ? probePin(id, pin) : move(id, pin)));
+		},
+		toSheet: (handle) =>
+			mapProbePins(handle, (id, pin) => {
+				if (has(parts.get(id), pin) && parts.get(id)!.kind === known.parts.get(id)?.kind) return handleOf(pinKey(id, pin));
+				const own = back.get(pinKey(id, pin));
+				if (own) return handleOf(own);
+				const net = translation.nets.get(pinKey(id, pin));
+				const other = net === undefined ? undefined : [...translation.pins].find(([, to]) => translation.nets.get(pinKey(to.part, to.pin)) === net);
+				return other ? handleOf(other[0]) : null;
+			}),
+		nameOnBoard: (name) => translation.renamed.get(name) ?? name,
+		nameOnSheet: (name) => [...translation.renamed].find(([, now]) => now === name)?.[0] ?? name
+	};
+}

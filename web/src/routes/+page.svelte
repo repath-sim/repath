@@ -5,13 +5,13 @@
 	import Deferred from '$lib/components/Deferred.svelte';
 	import Playback from '$lib/components/Playback.svelte';
 	import { runSetup } from '$lib/components/views.svelte';
-	import BoardSchematic from '$lib/components/BoardSchematic.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import HandCard from '$lib/components/phone/HandCard.svelte';
 	import PhoneBar from '$lib/components/phone/PhoneBar.svelte';
 	import SheetTop from '$lib/components/phone/SheetTop.svelte';
 	import RunNote from '$lib/components/RunNote.svelte';
 	import StartHere from '$lib/components/StartHere.svelte';
+	import ViewSwitch from '$lib/components/ViewSwitch.svelte';
 	import Scope from '$lib/components/Scope.svelte';
 	import Toolbar from '$lib/components/toolbar/Toolbar.svelte';
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
@@ -48,9 +48,7 @@
 	import { decodeCircuit, shareUrl } from '$lib/share';
 	import { app } from '$lib/state.svelte';
 	import type { Point } from '$lib/schematic/model';
-	import { offersBreadboard } from '$lib/breadboard/convertible';
-	import { makeBreadboardAndReport } from '$lib/document';
-	import { CircuitBoard, ClipboardPaste, LoaderCircle, Maximize, TriangleAlert } from '@lucide/svelte';
+	import { ClipboardPaste, LoaderCircle, Maximize, TriangleAlert } from '@lucide/svelte';
 	import { DRAWER_QUERY, drawerClosed, type Drawer } from '$lib/drawers';
 
 	let schematic = $state<{ fitToContent(): void; viewCentre?(): Point | undefined; revealSelection?(): void } | null>(null);
@@ -81,7 +79,7 @@
 		board3d.load();
 		if (board3d.view && !pressing) shown3d = true;
 	});
-	const asksFlat = $derived(app.onBoard && app.boardView === 'board' && !shown3d);
+	const asksFlat = $derived(app.onBoard && !shown3d);
 	$effect(() => {
 		// Each circuit that is opened asks again, if it did not come.
 		void app.arrivals;
@@ -516,6 +514,8 @@
 				return;
 			}
 			lastSignature = app.netlistSignature;
+			// Going to the circuit's other drawing has started its run already.
+			if (app.retuneLive()) return;
 			// A different circuit is a different run: the samples on screen were
 			// solved for the old one, and carrying them over would be a chart of two
 			// circuits spliced together. So a sweep that is going starts again from
@@ -670,14 +670,8 @@
 			onpointerdowncapture={() => (pressing = true)}
 			{@attach noFling}
 		>
-			<!--
-				A circuit built on a breadboard is shown on it, and compiled from it,
-				or as the schematic drawn from it, which is only looked at.
-			-->
-			{#if app.breadboard && app.depth === 0}
-				{#if app.boardView === 'schematic'}
-					<BoardSchematic bind:this={schematic} />
-				{:else if shown3d && board3d.view}
+			{#if app.onBoard}
+				{#if shown3d && board3d.view}
 					{@const Board3D = board3d.view}
 					<Board3D bind:this={stage3d} onLost={() => board3d.fallBack()} />
 				{:else}
@@ -689,21 +683,12 @@
 						<p class="converting" role="alert"><NotLoaded view={flatBoard} said={t('Cannot load the board. Reload the page.')} /></p>
 					{/if}
 				{/if}
-				<div class="views">
-				<div class="flex" role="group" aria-label={t('View')}>
-					{#each [{ view: 'board', label: t('Board') }, { view: 'schematic', label: t('Schematic') }] as const as choice, i (choice.view)}
-						<Button
-							size="sm"
-							active={app.boardView === choice.view}
-							aria-pressed={app.boardView === choice.view}
-							onclick={() => (app.boardView = choice.view)}
-							class="h-6.5 px-2 {app.boardView === choice.view ? 'z-10' : ''} {i === 0 ? 'rounded-e-none' : '-ms-px rounded-s-none'}"
-						>
-							{choice.label}
-						</Button>
-					{/each}
-				</div>
-				{#if app.boardView === 'board'}
+			{:else}
+				<Schematic bind:this={schematic} />
+			{/if}
+			<div class="views">
+				<ViewSwitch />
+				{#if app.onBoard}
 					<!--
 						How the board is drawn. Flat is the one that always works, so it is a choice and not a camera preset.
 					-->
@@ -737,18 +722,7 @@
 						</div>
 					{/if}
 				{/if}
-				</div>
-			{:else}
-				<Schematic bind:this={schematic} />
-				<!-- Where a board has its Board and Schematic buttons, for who looks for the board there. -->
-				{#if offersBreadboard(app)}
-					<div class="views">
-						<Button size="sm" class="h-6.5 px-2 narrow:h-[44px]" onclick={() => makeBreadboardAndReport(app)}>
-							<CircuitBoard /> {t('Make a breadboard')}
-						</Button>
-					</div>
-				{/if}
-			{/if}
+			</div>
 			{#if slow}
 				<div class="converting" role="status">
 					<LoaderCircle class="size-4 animate-spin" />
@@ -783,7 +757,7 @@
 						<TriangleAlert />{wrong.count}
 					</Button>
 				{/if}
-				{#if app.hasClipboard && !app.locked && !app.viewOnly}
+				{#if app.hasClipboard && !app.locked}
 					<Button class="size-[44px] px-0 [&_svg]:size-4.5" onclick={pasteByTouch} aria-label={t('Paste')} title={t('Paste')}><ClipboardPaste /></Button>
 				{/if}
 			</div>
@@ -988,6 +962,7 @@
 		right: 0.5rem;
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 0.375rem;
 		z-index: 1;
 		/* Only the buttons take a press: the canvas beside them still does. */
