@@ -168,9 +168,10 @@
 		};
 		const up = (event: PointerEvent) => {
 			if (event.pointerType === 'touch') fingers = Math.max(0, fingers - 1);
-			// Nothing here says anything about a picked part.
-			queueMicrotask(() => (app.selection = []));
 		};
+		// Nothing here says anything about a picked part. Heard after the drawing:
+		// a tap held back is given to its tool only at the release.
+		const unpick = () => (app.selection = []);
 		const move = (event: PointerEvent) => {
 			const pressed = event.buttons === 1 && !event.altKey;
 			if (pressed && fingers < 2 && !holding()) event.stopPropagation();
@@ -182,12 +183,16 @@
 		element.addEventListener('pointermove', move, true);
 		element.addEventListener('pointerup', up, true);
 		element.addEventListener('pointercancel', up, true);
+		element.addEventListener('pointerup', unpick);
+		element.addEventListener('pointercancel', unpick);
 		element.addEventListener('touchstart', touch, { capture: true, passive: false });
 		return () => {
 			element.removeEventListener('pointerdown', down, true);
 			element.removeEventListener('pointermove', move, true);
 			element.removeEventListener('pointerup', up, true);
 			element.removeEventListener('pointercancel', up, true);
+			element.removeEventListener('pointerup', unpick);
+			element.removeEventListener('pointercancel', unpick);
 			element.removeEventListener('touchstart', touch, true);
 		};
 	});

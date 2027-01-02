@@ -17,6 +17,20 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — One finger moves the view, not your circuit
+
+On a phone or a tablet, a drag that started on a part moved the part, so that
+panning rearranged the circuit. One finger now drags only what is selected: tap a
+part to select it, then drag it, or rest the finger on it and then drag. From
+anything else the drag moves the view. A drag from a pin still draws a wire, from
+nearer the pin than before. On a breadboard, a finger draws a jumper with the
+jumper tool. A mouse and a pen do what they did.
+
+A push button held with one finger during a run stayed down when a second finger
+landed. It comes up now. In an embed, a finger that drags from a switch now
+scrolls the page and leaves the switch; a tap throws it.
+([#378](https://github.com/repath-sim/repath/pull/378))
+
 ### 29 December 2026 — Try again for every view
 
 The XY display, the decoder, the serial plot and the panels of the pattern

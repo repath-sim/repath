@@ -353,6 +353,7 @@ would show you.
 | Connect two things | drag from one pin to another — no tool to switch to first |
 | Branch off a wire | pick **Wire** in the palette (or press `W`) and drag from any point on one |
 | Move a wire | drag it; a leg with corners reshapes, a straight one slides |
+| Drag with a finger | tap to select, then drag; a drag from a pin draws a wire |
 | Place several of a part | hold `Shift` — otherwise the cursor comes back after one |
 | Report something odd | **File → Copy the steps taken** copies everything you did, as text, so it can be replayed exactly |
 | Save / open a file | `Ctrl+S` / `Ctrl+O`, or the **File** menu |
@@ -362,7 +363,7 @@ would show you.
 | Select | click, `Shift`-click or `Ctrl`-click to add or remove one, or drag a box around things |
 | Rotate / delete | `R` / `Del` |
 | Flip | `H` turns the selection over left to right, `Shift`+`H` top to bottom. The mirror is of the drawing, wires and all, so the circuit is not reconnected; a part whose two ends mean different things — a diode, a transistor, a source — puts up a notice instead of being flipped into a different circuit |
-| Pan | middle-drag, or `Alt`-drag |
+| Pan | middle-drag, or `Alt`-drag; with one finger, drag anything that is not selected |
 | Zoom | scroll — `Shift`-scroll pans sideways |
 | Fit to the drawing | `F` |
 | Back to selecting | `V` or `Esc` |

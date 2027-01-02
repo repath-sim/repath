@@ -150,6 +150,7 @@ export class Editor3D {
 			this.host.hover(null);
 		},
 		cancel: (ctx) => this.tool?.cancel?.(ctx),
+		takesDrag: (pointer, ctx) => this.tool?.takesDrag?.(pointer, ctx) ?? true,
 		longPress: (pointer, ctx) => this.tool?.longPress?.(pointer, ctx) ?? null,
 		keyDown: (event, ctx) => this.tool?.keyDown?.(event, ctx),
 		wheel: (wheel, ctx) => this.tool?.wheel?.(wheel, ctx)
