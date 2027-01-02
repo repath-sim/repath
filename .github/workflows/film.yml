@@ -18,10 +18,6 @@ on:
         type: choice
         options: [draft, full]
         default: draft
-  # TEMPORARY: a workflow that is not on main yet cannot be started by hand. Out before the pull request.
-  push:
-    branches: [brand/film-2]
-    paths: ['brand/video/**', '.github/workflows/film.yml']
 
 concurrency:
   group: film-${{ github.ref }}
