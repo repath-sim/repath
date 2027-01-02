@@ -15,6 +15,7 @@ export const spot = (fx, fy) => ({ spot: [fx, fy] });
 export const on = {
 	// --- The run
 	run: (app) => app.getByTitle(/^(Run from the start|Stop and hold the screen)/),
+	window: (app) => app.getByRole('textbox', { name: 'Timebase' }),
 	reset: button('Reset'),
 	speed: (name) => inGroup('Sweep speed', name),
 
@@ -109,12 +110,34 @@ export async function compiled(app, sketch) {
 	await on.compiled(app).waitFor({ timeout: 300_000 });
 }
 
+/** The debugger open on a sketch, which it compiles first. */
+export async function debugging(app, name, sketch) {
+	await pick(app, name);
+	await compiled(app, sketch);
+	await on.debug(app).click();
+	await on.debugger(app).waitFor();
+}
+
+/** The logic analyzer, reading the bus whose line is named. `window` is a shorter one for the scope, to see its bits. */
+export async function decoding(app, bus, window) {
+	if (window) await on.window(app).fill(window).then(() => on.window(app).press('Enter'));
+	await on.tool('decode')(app).click();
+	await on.bus(bus)(app).click();
+}
+
 /** Show a breadboard as `3d` or `flat`, and wait until it is drawn. */
 export async function shown(app, render) {
 	await app.evaluate((value) => window.__inside.app.setBoardRender(value), render);
 	await app.locator(render === '3d' ? 'canvas[data-layer="three"][data-frames]' : 'canvas[data-layer="board"]').waitFor({ timeout: 60_000 });
 }
 
+/** The camera of the 3D view nearer, from where it stands: `times` as near. */
+export const nearer = (app, times) =>
+	app.evaluate((factor) => {
+		window.__editor3d.rig.dolly(1 / factor);
+	}, times);
+
+/** Pick a part, with nobody seen to press it. */
 export const pick = (app, name) =>
 	app.evaluate((wanted) => {
 		const { app } = window.__inside;

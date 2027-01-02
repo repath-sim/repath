@@ -1,0 +1,198 @@
+{
+  "format": "repath",
+  "version": 4,
+  "schematic": {
+    "instances": [
+      {
+        "id": "part-V1",
+        "kind": "vsource",
+        "name": "V1",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "waveform": "sine",
+          "value": 2,
+          "offset": 0,
+          "frequency": 300,
+          "phase": 0,
+          "duty": 0.5,
+          "ac": 0
+        },
+        "mirrored": false
+      },
+      {
+        "id": "part-V2",
+        "kind": "vsource",
+        "name": "V2",
+        "x": 140,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "waveform": "sine",
+          "value": 2,
+          "offset": 0,
+          "frequency": 200,
+          "phase": 0,
+          "duty": 0.5,
+          "ac": 0
+        },
+        "mirrored": false
+      },
+      {
+        "id": "part-R1",
+        "kind": "resistor",
+        "name": "R1",
+        "x": -80,
+        "y": 0,
+        "rotation": 90,
+        "params": {
+          "resistance": 10000,
+          "tolerance": 1,
+          "tc1": 0
+        },
+        "mirrored": false
+      },
+      {
+        "id": "part-R2",
+        "kind": "resistor",
+        "name": "R2",
+        "x": 140,
+        "y": 100,
+        "rotation": 90,
+        "params": {
+          "resistance": 10000,
+          "tolerance": 1,
+          "tc1": 0
+        },
+        "mirrored": false
+      },
+      {
+        "id": "mark-1",
+        "kind": "ground",
+        "name": "GND1",
+        "x": 0,
+        "y": 40,
+        "rotation": 0,
+        "params": {}
+      },
+      {
+        "id": "mark-2",
+        "kind": "ground",
+        "name": "GND2",
+        "x": -80,
+        "y": 40,
+        "rotation": 0,
+        "params": {}
+      },
+      {
+        "id": "mark-3",
+        "kind": "ground",
+        "name": "GND3",
+        "x": 140,
+        "y": 40,
+        "rotation": 0,
+        "params": {}
+      },
+      {
+        "id": "mark-4",
+        "kind": "ground",
+        "name": "GND4",
+        "x": 140,
+        "y": 140,
+        "rotation": 0,
+        "params": {}
+      },
+      {
+        "id": "mark-5",
+        "kind": "label",
+        "name": "NET1",
+        "x": -70,
+        "y": -30,
+        "rotation": 270,
+        "params": {
+          "net": "x"
+        }
+      },
+      {
+        "id": "mark-6",
+        "kind": "label",
+        "name": "NET24",
+        "x": 150,
+        "y": -30,
+        "rotation": 270,
+        "params": {
+          "net": "y"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wire-1",
+        "points": [
+          {
+            "x": -80,
+            "y": -30
+          },
+          {
+            "x": -70,
+            "y": -30
+          }
+        ]
+      },
+      {
+        "id": "wire-2",
+        "points": [
+          {
+            "x": -70,
+            "y": -30
+          },
+          {
+            "x": 0,
+            "y": -30
+          }
+        ]
+      },
+      {
+        "id": "wire-3",
+        "points": [
+          {
+            "x": 140,
+            "y": -30
+          },
+          {
+            "x": 150,
+            "y": -30
+          }
+        ]
+      },
+      {
+        "id": "wire-4",
+        "points": [
+          {
+            "x": 150,
+            "y": -30
+          },
+          {
+            "x": 160,
+            "y": -30
+          },
+          {
+            "x": 160,
+            "y": 70
+          },
+          {
+            "x": 140,
+            "y": 70
+          }
+        ]
+      }
+    ]
+  },
+  "stopTime": 0.02,
+  "probes": [
+    "pin:part-V1:plus",
+    "pin:part-V2:plus"
+  ],
+  "settings": {}
+}

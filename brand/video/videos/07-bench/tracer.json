@@ -1,0 +1,134 @@
+{
+  "format": "repath",
+  "version": 4,
+  "schematic": {
+    "instances": [
+      {
+        "id": "part-TR1",
+        "kind": "tracer",
+        "name": "TR1",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "device": "npn",
+          "volts": 10,
+          "base_step": 0.00002,
+          "gate_start": 2,
+          "gate_step": 0.5,
+          "curves": 5
+        },
+        "mirrored": false
+      },
+      {
+        "id": "part-Q1",
+        "kind": "npn",
+        "name": "Q1",
+        "x": -30,
+        "y": 100,
+        "rotation": 0,
+        "params": {
+          "bf": 200,
+          "is": 6.73e-15,
+          "vaf": 100,
+          "cjc": 3.6e-12,
+          "tf": 3.01e-10,
+          "spice": "",
+          "part": "2N3904"
+        },
+        "mirrored": true
+      },
+      {
+        "id": "mark-1",
+        "kind": "ground",
+        "name": "GND1",
+        "x": 20,
+        "y": 60,
+        "rotation": 0,
+        "params": {}
+      },
+      {
+        "id": "mark-2",
+        "kind": "ground",
+        "name": "GND2",
+        "x": -40,
+        "y": 140,
+        "rotation": 0,
+        "params": {}
+      },
+      {
+        "id": "mark-3",
+        "kind": "label",
+        "name": "NET2",
+        "x": -40,
+        "y": 60,
+        "rotation": 180,
+        "params": {
+          "net": "c"
+        }
+      },
+      {
+        "id": "mark-4",
+        "kind": "label",
+        "name": "NET26",
+        "x": 0,
+        "y": 100,
+        "rotation": 0,
+        "params": {
+          "net": "b"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wire-1",
+        "points": [
+          {
+            "x": -40,
+            "y": 70
+          },
+          {
+            "x": -40,
+            "y": 60
+          }
+        ]
+      },
+      {
+        "id": "wire-2",
+        "points": [
+          {
+            "x": -40,
+            "y": 60
+          },
+          {
+            "x": -40,
+            "y": 50
+          },
+          {
+            "x": -20,
+            "y": 50
+          }
+        ]
+      },
+      {
+        "id": "wire-3",
+        "points": [
+          {
+            "x": 0,
+            "y": 50
+          },
+          {
+            "x": 0,
+            "y": 100
+          }
+        ]
+      }
+    ]
+  },
+  "stopTime": 0.001,
+  "probes": [
+    "pin:part-TR1:C",
+    "pin:part-TR1:B"
+  ],
+  "settings": {}
+}

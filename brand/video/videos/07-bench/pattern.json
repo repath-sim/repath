@@ -1,0 +1,663 @@
+{
+  "format": "repath",
+  "version": 4,
+  "schematic": {
+    "instances": [
+      {
+        "id": "part-PG1",
+        "kind": "pattern",
+        "name": "PG1",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "rate": 12,
+          "mode": "loop",
+          "trigger": "none",
+          "levels": "drawing",
+          "pattern": "18 24 42 81 42 24"
+        }
+      },
+      {
+        "id": "part-R1",
+        "kind": "resistor",
+        "name": "R1",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 330,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D1",
+        "kind": "led",
+        "name": "D1",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "green",
+          "imax": 0.03,
+          "spice": ""
+        }
+      },
+      {
+        "id": "part-R2",
+        "kind": "resistor",
+        "name": "R2",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 330,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D2",
+        "kind": "led",
+        "name": "D2",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "blue",
+          "imax": 0.03,
+          "spice": ""
+        }
+      },
+      {
+        "id": "part-R3",
+        "kind": "resistor",
+        "name": "R3",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 330,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D3",
+        "kind": "led",
+        "name": "D3",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "green",
+          "imax": 0.03,
+          "spice": ""
+        }
+      },
+      {
+        "id": "part-R4",
+        "kind": "resistor",
+        "name": "R4",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 330,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D4",
+        "kind": "led",
+        "name": "D4",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "blue",
+          "imax": 0.03,
+          "spice": ""
+        }
+      },
+      {
+        "id": "part-R5",
+        "kind": "resistor",
+        "name": "R5",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 330,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D5",
+        "kind": "led",
+        "name": "D5",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "green",
+          "imax": 0.03,
+          "spice": ""
+        }
+      },
+      {
+        "id": "part-R6",
+        "kind": "resistor",
+        "name": "R6",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 330,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D6",
+        "kind": "led",
+        "name": "D6",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "blue",
+          "imax": 0.03,
+          "spice": ""
+        }
+      },
+      {
+        "id": "part-R7",
+        "kind": "resistor",
+        "name": "R7",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 330,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D7",
+        "kind": "led",
+        "name": "D7",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "green",
+          "imax": 0.03,
+          "spice": ""
+        }
+      },
+      {
+        "id": "part-R8",
+        "kind": "resistor",
+        "name": "R8",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 330,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D8",
+        "kind": "led",
+        "name": "D8",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "blue",
+          "imax": 0.03,
+          "spice": ""
+        }
+      }
+    ],
+    "wires": []
+  },
+  "stopTime": 2,
+  "probes": [
+    "pin:part-PG1:D0",
+    "pin:part-PG1:D1",
+    "pin:part-PG1:D2",
+    "pin:part-PG1:D3",
+    "pin:part-PG1:D4",
+    "pin:part-PG1:D5",
+    "pin:part-PG1:D6",
+    "pin:part-PG1:D7"
+  ],
+  "settings": {},
+  "breadboard": {
+    "boards": [
+      {
+        "id": "board",
+        "x": 0,
+        "y": 0,
+        "size": "830",
+        "rails": "continuous"
+      }
+    ],
+    "placements": [
+      {
+        "part": "part-R1",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "h4"
+          },
+          "b": {
+            "on": "board",
+            "hole": "h8"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D1",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "g8"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "g10"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-R2",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "e4"
+          },
+          "b": {
+            "on": "board",
+            "hole": "e8"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D2",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "d8"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "d10"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-R3",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "h12"
+          },
+          "b": {
+            "on": "board",
+            "hole": "h16"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D3",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "g16"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "g18"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-R4",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "e12"
+          },
+          "b": {
+            "on": "board",
+            "hole": "e16"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D4",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "d16"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "d18"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-R5",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "h20"
+          },
+          "b": {
+            "on": "board",
+            "hole": "h24"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D5",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "g24"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "g26"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-R6",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "g2"
+          },
+          "b": {
+            "on": "board",
+            "hole": "g6"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D6",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "j6"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "j10"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-R7",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "b2"
+          },
+          "b": {
+            "on": "board",
+            "hole": "b6"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D7",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "a6"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "a10"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-R8",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "e20"
+          },
+          "b": {
+            "on": "board",
+            "hole": "e24"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D8",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "d24"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "d26"
+          }
+        },
+        "rotation": 0
+      }
+    ],
+    "jumpers": [
+      {
+        "id": "jumper-1",
+        "from": {
+          "on": "board",
+          "hole": "j4"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "D0"
+        },
+        "colour": "green"
+      },
+      {
+        "id": "jumper-2",
+        "from": {
+          "on": "board",
+          "hole": "d4"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "D1"
+        },
+        "colour": "yellow"
+      },
+      {
+        "id": "jumper-3",
+        "from": {
+          "on": "board",
+          "hole": "j12"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "D2"
+        },
+        "colour": "blue"
+      },
+      {
+        "id": "jumper-4",
+        "from": {
+          "on": "board",
+          "hole": "d12"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "D3"
+        },
+        "colour": "orange"
+      },
+      {
+        "id": "jumper-5",
+        "from": {
+          "on": "board",
+          "hole": "j20"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "D4"
+        },
+        "colour": "white"
+      },
+      {
+        "id": "jumper-6",
+        "from": {
+          "on": "board",
+          "hole": "j2"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "D5"
+        },
+        "colour": "green"
+      },
+      {
+        "id": "jumper-7",
+        "from": {
+          "on": "board",
+          "hole": "e2"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "D6"
+        },
+        "colour": "yellow"
+      },
+      {
+        "id": "jumper-8",
+        "from": {
+          "on": "board",
+          "hole": "d20"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "D7"
+        },
+        "colour": "blue"
+      },
+      {
+        "id": "jumper-9",
+        "from": {
+          "on": "board",
+          "hole": "top-14"
+        },
+        "to": {
+          "on": "board",
+          "hole": "e18"
+        },
+        "colour": "black"
+      },
+      {
+        "id": "jumper-10",
+        "from": {
+          "on": "board",
+          "hole": "top-13"
+        },
+        "to": {
+          "on": "board",
+          "hole": "j18"
+        },
+        "colour": "black"
+      },
+      {
+        "id": "jumper-11",
+        "from": {
+          "on": "board",
+          "hole": "top-20"
+        },
+        "to": {
+          "on": "board",
+          "hole": "e26"
+        },
+        "colour": "black"
+      },
+      {
+        "id": "jumper-12",
+        "from": {
+          "on": "board",
+          "hole": "top-21"
+        },
+        "to": {
+          "on": "board",
+          "hole": "j26"
+        },
+        "colour": "black"
+      },
+      {
+        "id": "jumper-13",
+        "from": {
+          "on": "board",
+          "hole": "top-7"
+        },
+        "to": {
+          "on": "board",
+          "hole": "e10"
+        },
+        "colour": "black"
+      },
+      {
+        "id": "jumper-14",
+        "from": {
+          "on": "board",
+          "hole": "top-6"
+        },
+        "to": {
+          "on": "board",
+          "hole": "i10"
+        },
+        "colour": "black"
+      },
+      {
+        "id": "jumper-15",
+        "from": {
+          "on": "board",
+          "hole": "top-8"
+        },
+        "to": {
+          "on": "part-PG1",
+          "hole": "GND"
+        },
+        "colour": "black"
+      }
+    ]
+  }
+}

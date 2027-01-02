@@ -1,0 +1,143 @@
+{
+  "format": "repath",
+  "version": 4,
+  "schematic": {
+    "instances": [
+      {
+        "id": "part-BT1",
+        "kind": "battery",
+        "name": "BT1",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "voltage": 9,
+          "r_int": 1.5
+        }
+      },
+      {
+        "id": "part-R1",
+        "kind": "resistor",
+        "name": "R1",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "resistance": 470,
+          "tolerance": 1,
+          "tc1": 0
+        }
+      },
+      {
+        "id": "part-D1",
+        "kind": "led",
+        "name": "D1",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "params": {
+          "colour": "green",
+          "imax": 0.03,
+          "spice": ""
+        }
+      }
+    ],
+    "wires": []
+  },
+  "stopTime": 0.002,
+  "probes": [],
+  "settings": {},
+  "breadboard": {
+    "boards": [
+      {
+        "id": "board",
+        "x": 0,
+        "y": 0,
+        "size": "830",
+        "rails": "continuous"
+      }
+    ],
+    "placements": [
+      {
+        "part": "part-BT1",
+        "legs": {
+          "plus": {
+            "on": "board",
+            "hole": "bottom+9"
+          },
+          "minus": {
+            "on": "board",
+            "hole": "bottom-10"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-R1",
+        "legs": {
+          "a": {
+            "on": "board",
+            "hole": "c24"
+          },
+          "b": {
+            "on": "board",
+            "hole": "c28"
+          }
+        },
+        "rotation": 0
+      },
+      {
+        "part": "part-D1",
+        "legs": {
+          "anode": {
+            "on": "board",
+            "hole": "d28"
+          },
+          "cathode": {
+            "on": "board",
+            "hole": "d30"
+          }
+        },
+        "rotation": 0
+      }
+    ],
+    "jumpers": [
+      {
+        "id": "jumper-1",
+        "from": {
+          "on": "board",
+          "hole": "top+19"
+        },
+        "to": {
+          "on": "board",
+          "hole": "j24"
+        },
+        "colour": "red"
+      },
+      {
+        "id": "jumper-2",
+        "from": {
+          "on": "board",
+          "hole": "f24"
+        },
+        "to": {
+          "on": "board",
+          "hole": "e24"
+        },
+        "colour": "red"
+      },
+      {
+        "id": "jumper-3",
+        "from": {
+          "on": "board",
+          "hole": "bottom-24"
+        },
+        "to": {
+          "on": "board",
+          "hole": "a30"
+        },
+        "colour": "black"
+      }
+    ]
+  }
+}

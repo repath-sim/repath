@@ -1,0 +1,15 @@
+{
+  "format": "repath",
+  "version": 4,
+  "schematic": {
+    "instances": [
+      { "id": "v1", "kind": "vsource", "name": "V1", "x": 100, "y": 200, "rotation": 0, "params": { "waveform": "dc", "value": 5 } },
+      { "id": "d1", "kind": "led", "name": "D1", "x": 300, "y": 230, "rotation": 90, "params": { "colour": "red" } },
+      { "id": "g1", "kind": "ground", "name": "GND1", "x": 100, "y": 300, "rotation": 0, "params": {} }
+    ],
+    "wires": [{ "id": "w1", "points": [{ "x": 100, "y": 230 }, { "x": 100, "y": 290 }] }]
+  },
+  "stopTime": 0.002,
+  "probes": [],
+  "settings": {}
+}

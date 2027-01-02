@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 const INSIDE = `/@fs/${join(dirname(fileURLToPath(import.meta.url)), 'page', 'inside.js').replaceAll('\\', '/')}`;
 const { chromium } = await fromWeb('playwright');
 
+/** How big the panels of the app are, where a scene does not say: the drawing has the most of it. */
+const PANELS = { left: 180, right: 224, scope: 190 };
+
 // A hand is slow at both ends of its way.
 const glide = (p) => p * p * p * (p * (p * 6 - 15) + 10);
 const mix = (a, b, p) => a + (b - a) * p;
@@ -73,7 +76,11 @@ export async function renderScene(browser, scene, { shape, fps, size = 1, wanted
 		([ratio]) => {
 			if (window === window.top) return;
 			Object.defineProperty(window, 'devicePixelRatio', { get: () => ratio });
-			// The app draws a 3D board coarse where no GPU is. A film has the time to draw it fine.
+			// The app draws a 3D board coarse where no GPU is, and opens it flat. A film has the time.
+			const give = HTMLCanvasElement.prototype.getContext;
+			HTMLCanvasElement.prototype.getContext = function (kind, options) {
+				return give.call(this, kind, options && { ...options, failIfMajorPerformanceCaveat: false });
+			};
 			const read = WebGL2RenderingContext.prototype.getParameter;
 			WebGL2RenderingContext.prototype.getParameter = function (name) {
 				const value = read.call(this, name);
@@ -121,7 +128,7 @@ export async function renderScene(browser, scene, { shape, fps, size = 1, wanted
 			await screen.page.addScriptTag({ type: 'module', url: INSIDE });
 			await screen.page.waitForFunction(() => window.__inside);
 			await screen.page.evaluate(() => window.__inside.ready.then(() => {}));
-			if (screen.panels ?? scene.panels) await screen.page.evaluate((sizes) => window.__inside.panels(sizes), screen.panels ?? scene.panels);
+			await screen.page.evaluate((sizes) => window.__inside.panels(sizes), { ...PANELS, ...scene.panels, ...screen.panels });
 			const open = screen.open ?? (screen === screens[0] ? scene.open : null);
 			if (open && open !== true) await screen.page.evaluate((what) => window.__inside.open(what), open);
 		}
