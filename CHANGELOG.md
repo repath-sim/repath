@@ -25,8 +25,9 @@ remove goes with its own wires or jumpers, a connection you change changes only
 there, and the rest stays where you put it. New parts get wires; a name is used
 only where no clean wire goes. The other drawing is made again whole only where
 it cannot say what you did, as when gates lose their supply, and Ctrl+Z takes that
-back. A trace on a tag, a source turned round and the logic family of an opened
-file also stay right on the other drawing.
+back. Going back to the breadboard in 3D no longer makes its picture from nothing,
+so it is there much sooner. A trace on a tag, a source turned round and the logic
+family of an opened file also stay right on the other drawing.
 ([#PR](https://github.com/repath-sim/repath/pull/PR))
 
 ### 2 January 2027 — One switch between the schematic and the breadboard

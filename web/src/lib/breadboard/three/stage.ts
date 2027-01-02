@@ -226,7 +226,9 @@ export class Stage {
 	/** Called after each frame, with what it cost. */
 	onFrame: ((info: StageInfo) => void) | null = null;
 
-	private readonly canvas: HTMLCanvasElement;
+	readonly canvas: HTMLCanvasElement;
+	/** Whether the print is in its own font: `repaint` is called once that has come. */
+	inFont = false;
 	private readonly scene = new Scene();
 	private readonly camera = new PerspectiveCamera((FIELD_OF_VIEW * 180) / Math.PI, 1, 1, 10000);
 	/** The camera of the inset above a finger: straight down, and flat, so a hole is where it is under it. */
@@ -666,6 +668,7 @@ export class Stage {
 
 	/** Paint the named textures again: the font they are printed in has arrived. */
 	repaint(): void {
+		this.inFont = true;
 		for (const [name, texture] of this.textures) {
 			const paint = painterOf(name);
 			if (!paint) continue;
@@ -767,6 +770,18 @@ export class Stage {
 		renderer.render(this.scene, looking);
 		renderer.setScissorTest(false);
 		renderer.setViewport(0, 0, width, height);
+	}
+
+	/** Whether the browser has taken the context away. */
+	get lost(): boolean {
+		return this.renderer.getContext().isContextLost();
+	}
+
+	/** Draw nothing more until it is asked for again. */
+	rest(): void {
+		cancelAnimationFrame(this.queued);
+		this.queued = 0;
+		this.onFrame = null;
 	}
 
 	/** Free everything and give the context back: a browser allows about sixteen. */
