@@ -23,7 +23,7 @@ import {
 	type Schematic,
 	type Wire
 } from '../schematic/model';
-import { buildConnectivity, liesWithin, pinKey, probePin, tidiedWires, type Connectivity } from '../schematic/nets';
+import { liesWithin, pinKey, probePin, tidiedWires, type Connectivity } from '../schematic/nets';
 import { SUPPLY_KIND } from '../schematic/instruments';
 import { placeIn } from '../schematic/place-in';
 import { ZERO, gateIn, type Flat, type Translation } from './from-schematic';
@@ -383,7 +383,7 @@ export function mendSheet(
 	if (!drawing) return null;
 
 	const there = new Set(drawing.instances.map((i) => i.id));
-	if (shows) twins[own!.id] = drawing.instances.filter((i) => i.kind === 'supply' && i.id !== '' && supplyNets.get(netNameOf(i)!) === feed).map((i) => i.id);
+	if (shows) twins[own!.id] = drawing.instances.filter((i) => i.kind === 'supply' && supplyNets.get(netNameOf(i)!) === feed).map((i) => i.id);
 	// A name made here only draws what the board has joined: it is no tag there.
 	for (const part of drawing.instances) if (part.kind === 'label' && !sheet.instances.some((i) => i.id === part.id)) twins[part.id] = [];
 	const groups = sheet.groups?.map((group) => ({ ...group, members: group.members.filter((id) => there.has(id)) })).filter((group) => group.members.length > 0);

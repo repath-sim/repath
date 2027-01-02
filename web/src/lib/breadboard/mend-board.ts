@@ -163,7 +163,7 @@ export function mendBoard(
 		});
 		const ends = jumpers.map((jumper) => [nodeOf(jumper.from), nodeOf(jumper.to)] as const);
 		spreadNets(label, ends);
-		jumpers = jumpers.filter((jumper, i) => {
+		jumpers = jumpers.filter((_, i) => {
 			const [a, b] = ends[i];
 			const apart = a !== null && b !== null && label.has(a) && label.has(b) && label.get(a) !== label.get(b);
 			if (apart) for (const node of [a, b]) touched.add(node);

@@ -58,7 +58,7 @@ import { holderShape, lookOf } from './modules';
 import { endPoint, layTable } from './table';
 import { MAX_BOARDS, drain, layOut, type Placing } from './place';
 import { partOver } from './room';
-import { CHIPS_OWN, readTwin, type Twins } from './twins';
+import { CHIPS_OWN, type Twins } from './twins';
 
 export interface BuiltBoard {
 	/** The document's drawing as a board has it: the parts alone, no wires. */
