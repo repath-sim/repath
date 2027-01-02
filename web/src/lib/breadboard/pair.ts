@@ -30,8 +30,10 @@ import { buildConnectivity, mapProbePins, pinKey, probePin, type Connectivity } 
 import { instanceBounds } from '../schematic/scene';
 import { positiveSupply } from '../schematic/chip-kinds';
 import { SUPPLY_KIND, SUPPLY_LEGS } from '../schematic/instruments';
-import { boardMismatch, clipProbes, flatten, missing, sameValues, toBoardPin, translate, type Flat, type Known, type Translation } from './from-schematic';
-import { lowerBreadboard, type Breadboard } from './lower';
+import { ZERO, boardMismatch, clipProbes, flatten, missing, sameValues, toBoardPin, translate, type Flat, type Known, type Translation } from './from-schematic';
+import { holeKey, lowerBreadboard, type Breadboard } from './lower';
+import { mendBoard } from './mend-board';
+import { joinedAlike, mendSheet } from './mend-sheet';
 import { placeOnNet } from './schematic';
 import { footprintFor } from './footprints';
 import { CHIPS_OWN, readTwin, type Twins } from './twins';
@@ -125,25 +127,33 @@ export function boardFollows(sheet: Schematic, board: BoardSide, twins: Twins, l
 	const probes = board.schematic.instances.filter((i) => i.kind === 'probe');
 	const parts = board.schematic.instances.filter((i) => i.kind !== 'probe');
 	const wanted = new Map(translation.instances.map((i) => [i.id, i]));
-	if (wanted.size !== parts.length) return null;
-	const instances: Instance[] = [];
-	for (const part of parts) {
-		const now = wanted.get(part.id);
-		if (!now || now.kind !== part.kind) return null;
-		const next = { ...part, name: now.name, params: { ...now.params } };
-		if (legsOf(next) !== legsOf(part)) return null;
-		instances.push(next);
-	}
+	const there = new Set(parts.map((i) => i.id));
+	const instances: Instance[] = [
+		...parts.flatMap((part) => {
+			const now = wanted.get(part.id);
+			return now ? [now.kind === part.kind ? { ...part, name: now.name, params: { ...now.params } } : now] : [];
+		}),
+		...translation.instances.filter((i) => !there.has(i.id))
+	];
 	const clips = new Set(probes.map((i) => i.id));
 	const bare: BoardSide = {
 		schematic: { ...board.schematic, ...library(sheet), instances },
 		breadboard: { ...board.breadboard, placements: board.breadboard.placements.filter((p) => !clips.has(p.part)) }
 	};
-	const { found, nameOf } = netsOf({ schematic: { ...bare.schematic, instances: [...instances, ...probes] }, breadboard: board.breadboard }, translation);
+	const clipped = board.breadboard.placements.filter((p) => clips.has(p.part));
+	const fits = instances.length === parts.length && instances.every((part, i) => part.kind === parts[i].kind && legsOf(part) === legsOf(parts[i]));
+	if (!fits || differs(sheet, bare, translation.twins, logic)) {
+		const holes = clipped.flatMap((p) => Object.values(p.legs).flatMap((end) => ('on' in end ? [holeKey(end.on, end.hole)] : [])));
+		const mended = mendBoard({ ...board.schematic, instances: parts }, bare.breadboard, { ...translation, instances, ground: ZERO }, new Set(holes), newId);
+		if (!mended) return null;
+		bare.breadboard = mended;
+	}
+	const probed = { schematic: { ...bare.schematic, instances: [...instances, ...probes] }, breadboard: { ...bare.breadboard, placements: [...bare.breadboard.placements, ...clipped] } };
+	const { found, nameOf } = netsOf(probed, translation);
 	const shown = sheetNets(flat, translation);
 	const tags = clipProbes(flat, translation, bare.breadboard, newId, {
 		probes,
-		placements: board.breadboard.placements,
+		placements: clipped,
 		twins,
 		// The supply of the chips can be on the board alone: a probe there is on nothing of the schematic.
 		netOf: (probe) => {
@@ -227,17 +237,33 @@ function setSources(sheet: Schematic, now: Instance, refs: readonly string[], ne
  * drawn again. `logic` is the family the two were last the same in.
  */
 export function sheetFollows(board: BoardSide, before: Schematic, twins: Twins, logic: string, newId: () => string): { schematic: Schematic; twins: Twins } | null {
-	const sheet: Schematic = { ...copy(before), ...copy(library(board.schematic)) };
+	let sheet: Schematic = { ...copy(before), ...copy(library(board.schematic)) };
 	registerBlocks(sheet);
-	const known: Known = { ...knownOf(board, twins), feeds: feedOf(board, twins, joinedOn(board))?.path };
-	const flat = flatten(sheet, known);
-	if (flat.cycles.length > 0) return null;
-	const expected = translate(flat, logic, known).instances;
-	const parts = board.schematic.instances.filter((i) => i.kind !== 'probe');
-	if (expected.length !== parts.length) return null;
+	const found = joinedOn(board);
+	const parts = new Map(board.schematic.instances.flatMap((i) => (i.kind === 'probe' ? [] : [[i.id, i]])));
+	const meaning = () => {
+		const known: Known = { ...knownOf(board, twins), feeds: feedOf(board, twins, found)?.path };
+		const flat = flatten(sheet, known);
+		return flat.cycles.length > 0 ? null : { flat, translation: translate(flat, logic, known) };
+	};
+	let says = meaning();
+	if (!says) return null;
+	const alike = ({ translation }: NonNullable<typeof says>) =>
+		translation.instances.length === parts.size && translation.instances.every((i) => parts.get(i.id)?.kind === i.kind) && joinedAlike(found, translation);
+	if (!alike(says)) {
+		const mended = mendSheet(sheet, { parts, found, twins }, says.flat, says.translation, newId);
+		if (!mended) return null;
+		sheet = mended.schematic;
+		twins = mended.twins;
+		says = meaning();
+		if (!says || !alike(says)) return null;
+		// What stands for what is read off the new drawing; the names of nets are kept as they were.
+		const symbols = Object.entries(twins).filter(([id, refs]) => !parts.has(id) && (refs.length === 0 || sheet.instances.some((i) => i.id === refs[0])));
+		twins = { ...says.translation.twins, ...Object.fromEntries(symbols) };
+	}
+	const expected = says.translation.instances;
 	for (const was of expected) {
-		const now = known.parts.get(was.id);
-		if (!now || now.kind !== was.kind) return null;
+		const now = parts.get(was.id)!;
 		const refs = (twins[now.id] ?? [now.id]).filter((ref) => ref !== null);
 		const same = sameValues(now.params, was.params);
 		if (same && now.name === was.name) continue;

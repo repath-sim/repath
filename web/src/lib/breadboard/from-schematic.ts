@@ -94,7 +94,7 @@ export type Conversion = BuiltBoard | { refused: string };
 export const BOARD_DIFFERS = later('Cannot make a breadboard of this circuit: the result does not match the schematic.');
 
 /** The nets of 0 V and of the chips' supply, whatever the drawing calls them. */
-const ZERO = '0V';
+export const ZERO = '0V';
 const VCC = 'vcc';
 
 // ---- what a gate is ----------------------------------------------------------
@@ -186,6 +186,21 @@ function unitsOf(gate: Instance, netAt: (pin: string) => string, fresh: () => st
 	}
 	units.push(unit(chips[2], [so, from('B', inputs[inputs.length - 1]), from('Y', 'y')]));
 	return units;
+}
+
+/** The gate that one unit of a chip is, and the leg each of its pins is on; null for a chip that holds no gates. */
+export function gateIn(chip: string, unit: number): { kind: string; inputs?: number; legs: Map<string, string> } | null {
+	const id = chip.slice(CHIP_PREFIX.length);
+	const { units: size } = PACKAGES[id] ?? { units: 0 };
+	if (unit >= size) return null;
+	const sizes = Object.entries(GATE_CHIPS).flatMap(([kind, chips]) => Object.keys(chips).map((n) => ({ kind, inputs: Number(n) })));
+	for (const gate of [...sizes, ...['not', 'buffer', 'tristate', 'dff'].map((kind) => ({ kind, inputs: undefined }))]) {
+		const params = { ...defaultParams(gate.kind), ...(gate.inputs ? { inputs: gate.inputs } : {}) };
+		const [only, more] = unitsOf({ id: '', kind: gate.kind, name: '', x: 0, y: 0, rotation: 0, params }, () => '', () => '');
+		if (more || only.chip !== id) continue;
+		return { ...gate, legs: new Map(only.legs.flatMap(({ leg, pin }) => (pin ? [[pin, size === 1 ? leg : `${unit + 1}${leg}`] as const] : []))) };
+	}
+	return null;
 }
 
 const isGate = (kind: string) => kind in GATE_CHIPS || kind === 'not' || kind === 'buffer' || kind === 'tristate' || kind === 'dff';

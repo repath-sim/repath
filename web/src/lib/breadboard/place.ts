@@ -23,10 +23,11 @@ import type { Vec2 } from '../canvas/geometry';
 import { chipOf, definitionFor, type Instance, type Point, type Rotation, type Schematic } from '../schematic/model';
 import { COLUMNS, HOLES, PITCH, holeOffset, parseHole, stripOf, type Board } from './board';
 import { bodyOn, clash, covers, edges, type Body } from './bodies';
+import { addAt } from './clip';
 import { DISPLAY_KINDS } from './displays';
 import { turnStep } from './edit';
 import { footprintFor, type Footprint } from './footprints';
-import { referenceSources, type Jumper, type JumperColour, type LegEnd, type Placement } from './lower';
+import { holeKey, referenceSources, type Breadboard, type Jumper, type JumperColour, type LegEnd, type Placement } from './lower';
 import { holderShape, lookOf, moduleOf } from './modules';
 import { BOARD_BODY, endPoint, layTable } from './table';
 
@@ -42,12 +43,32 @@ export interface PlaceInput {
 	/** Of a board's pins that are one copper, the ones the drawing had wired, to take a socket of. */
 	wired: (part: Instance, pin: string) => boolean;
 	newId: () => string;
+	onto?: Occupied;
+}
+
+/**
+ * A board with parts on it already: they stay where they are, with their
+ * jumpers, and only the others are placed, among them. What is joined on it
+ * must be right as far as it goes; a net that is in pieces is joined.
+ */
+export interface Occupied {
+	breadboard: Breadboard;
+	/** Holes to leave free though no part is in them, as a probe's, by `holeKey`. */
+	taken: ReadonlySet<string>;
+	/** Where the legs of a part that is placed again were: it stays as near as it can. */
+	were: ReadonlyMap<string, readonly Point[]>;
 }
 
 export interface Layout {
 	boards: Board[];
 	placements: Placement[];
 	jumpers: Jumper[];
+}
+
+/** How many parts found no room, and the nets on a board already that have no hole left. */
+export interface Unplaced {
+	unplaced: number;
+	full?: string[];
 }
 
 /** How many boards a circuit may take. */
@@ -168,6 +189,21 @@ interface Wire {
 	path: Point[];
 	box: Box;
 }
+
+/** What is joined on a board that has parts on it. */
+interface Standing {
+	/** The strips of each net, in the pieces that are one conductor each. */
+	pieces: Map<string, string[][]>;
+	/** Strips with a jumper in them and no part. */
+	idle: string[];
+	/** The sockets that are still to be wired. */
+	open: Socket[];
+	/** Jumpers from socket to socket that make way for another end. */
+	undone: Set<Jumper>;
+}
+
+/** The first of the pins that are one copper with this one. */
+const copperOf = (part: Instance, pin: string) => chipOf(part.kind)?.joined?.find((list) => list.includes(pin))?.[0] ?? pin;
 
 interface State {
 	lattice: Lattice;
@@ -449,12 +485,16 @@ export function drain<T>(task: Generator<unknown, T>): T {
 }
 
 /** Place the parts and lay the jumpers, yielding as it goes. */
-export function* layOut(input: PlaceInput): Generator<Placing, Layout | { unplaced: number }> {
+export function* layOut(input: PlaceInput): Generator<Placing, Layout | Unplaced> {
+	if (input.onto) {
+		const among: Layout | Unplaced = yield* layOnto(input, FIRST_COLUMN);
+		return 'unplaced' in among && !among.full ? yield* layOnto(input, 1) : among;
+	}
 	const battery = input.schematic.instances.some((part) => part.kind === 'battery');
 	let passed = 0;
 	let shown = 0;
 	/** The passes share the one count: nobody waiting has a use for their number. */
-	function* counted(pass: Generator<PassProgress, Layout | { unplaced: number }>): Generator<Placing, Layout | { unplaced: number }> {
+	function* counted(pass: Generator<PassProgress, Layout | Unplaced>): Generator<Placing, Layout | Unplaced> {
 		const index = passed++;
 		for (let next = pass.next(); ; next = pass.next()) {
 			if (next.done) return next.value;
@@ -466,15 +506,15 @@ export function* layOut(input: PlaceInput): Generator<Placing, Layout | { unplac
 		}
 	}
 	// Past the battery first; a circuit that needs those columns, or another board for them, takes them.
-	let best: Layout | { unplaced: number } = yield* counted(layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN));
+	let best: Layout | Unplaced = yield* counted(layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN));
 	if (battery && ('unplaced' in best || best.boards.length > 1)) {
-		const again: Layout | { unplaced: number } = yield* counted(layOnto(input, FIRST_COLUMN));
+		const again: Layout | Unplaced = yield* counted(layOnto(input, FIRST_COLUMN));
 		if (!('unplaced' in again) && ('unplaced' in best || again.boards.length < best.boards.length)) best = again;
 		else if ('unplaced' in again && 'unplaced' in best && again.unplaced < best.unplaced) best = again;
 	}
 	// A circuit that leaves columns free on its one board is placed again with room between its parts.
 	if (!('unplaced' in best) && best.boards.length === 1 && lastColumn(best) <= COLUMNS - SPARE) {
-		const spread: Layout | { unplaced: number } = yield* counted(layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN, true));
+		const spread: Layout | Unplaced = yield* counted(layOnto(input, battery ? PAST_BATTERY : FIRST_COLUMN, true));
 		if (!('unplaced' in spread) && spread.boards.length === 1) best = spread;
 	}
 	return best;
@@ -490,22 +530,33 @@ function lastColumn({ placements }: Layout): number {
  * One pass over the parts, with every board there may be; those nothing came
  * to are left off. `loose` keeps parts further from one another.
  */
-function* layOnto(input: PlaceInput, start: number, loose = false): Generator<PassProgress, Layout | { unplaced: number }> {
-	const count = MAX_BOARDS;
-	const { schematic, netOf, ground, supplies } = input;
+function* layOnto(input: PlaceInput, start: number, loose = false): Generator<PassProgress, Layout | Unplaced> {
+	const { schematic, netOf, ground, supplies, onto } = input;
+	const there = onto?.breadboard.boards ?? [];
+	const count = onto ? Math.max(there.length, Math.min(MAX_BOARDS, there.length + 1)) : MAX_BOARDS;
 	const main = supplies[0] ?? null;
 	const lattice = latticeOf(count);
-	const boards: Board[] = Array.from({ length: count }, (_, i) => ({ id: input.newId(), x: 0, y: i * STEP * PITCH, size: '830', rails: 'continuous' }));
+	const boards: Board[] = Array.from(
+		{ length: count },
+		(_, i) => there[i] ?? { id: input.newId(), ...(onto ? addAt(there, 'below') : { x: 0, y: i * STEP * PITCH }), size: '830', rails: 'continuous' }
+	);
+	/** How far each board is from where it would be in one column of them, which is how they are looked at here. */
+	const shifts = boards.map(({ x, y }, i) => ({ x, y: y - i * STEP * PITCH }));
+	/** On a board that is there already, the net of each rail that has one. */
+	const railNets = new Map<string, string>();
 	/** The bottom rail of a net and the top one, on one of the boards. */
-	const railsOf = (net: string, board: number): [string, string] | [] =>
-		net === ground ? [`${board}/bottom -`, `${board}/top -`] : net === main ? [`${board}/bottom +`, `${board}/top +`] : [];
-	const isRail = (net: string) => net === ground || net === main;
+	const railsOf = (net: string, board: number): string[] => {
+		if (onto) return [...railNets].flatMap(([strip, on]) => (on === net && strip.startsWith(`${board}/`) ? [strip] : []));
+		return net === ground ? [`${board}/bottom -`, `${board}/top -`] : net === main ? [`${board}/bottom +`, `${board}/top +`] : [];
+	};
+	const isRail = (net: string) => (onto ? [...railNets.values()].includes(net) : net === ground || net === main);
 
 	const colours = new Map<string, JumperColour>();
 	const colourOf = (net: string): JumperColour => {
+		if (colours.has(net)) return colours.get(net)!;
 		if (net === ground) return 'black';
 		if (supplies.includes(net)) return 'red';
-		if (!colours.has(net)) colours.set(net, SIGNAL_COLOURS[colours.size % SIGNAL_COLOURS.length]);
+		colours.set(net, SIGNAL_COLOURS[colours.size % SIGNAL_COLOURS.length]);
 		return colours.get(net)!;
 	};
 
@@ -513,8 +564,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	const plugged: Plugged[] = [];
 	const sockets: Socket[] = [];
 	schematic.instances.forEach((part, order) => {
-		const joined = chipOf(part.kind)?.joined ?? [];
-		const copper = (pin: string) => joined.find((list) => list.includes(pin))?.[0] ?? pin;
+		const copper = (pin: string) => copperOf(part, pin);
 		const footprint = footprintFor(part);
 		if (footprint) {
 			const groups: Group[] = [];
@@ -553,7 +603,10 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	const sighted = (net: string) => places.set(net, (places.get(net) ?? 0) + 1);
 	for (const { groups } of plugged) groups.forEach((g) => sighted(g.net));
 	sockets.forEach((s) => sighted(s.net));
-	const wanted = sockets.filter((s) => places.get(s.net)! > 1);
+	const stays = new Set(onto?.breadboard.placements.map((p) => p.part));
+	const coming = plugged.filter((p) => !stays.has(p.part.id));
+	const standing = onto && survey(onto);
+	const wanted = standing?.open ?? sockets.filter((s) => places.get(s.net)! > 1);
 	/**
 	 * Whether 0 V is on one part alone, which holds it itself, as a board on USB
 	 * does: a jumper from it to an empty rail would be a loose end.
@@ -583,11 +636,11 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 		remaining: new Map(),
 		work: 0
 	};
-	for (const { groups } of plugged) {
+	for (const { groups } of coming) {
 		for (const g of groups) state.remaining.set(g.net, (state.remaining.get(g.net) ?? 0) + 1);
 	}
 	// The rails are strips of their nets from the start.
-	for (const net of [ground, main]) {
+	for (const net of onto ? [] : [ground, main]) {
 		if (net === null) continue;
 		const rails = boards.map((_, board) => railsOf(net, board)[0]!);
 		state.linked.set(net, rails);
@@ -597,13 +650,14 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	const placements: Placement[] = [];
 	const jumpers: Jumper[] = [];
 	const addJumper = (net: string, from: LegEnd, to: LegEnd, path: Point[]) => {
-		const bends = path.slice(1, -1);
+		const [a, b] = [from, to].map((end) => ('on' in end ? boards.findIndex((board) => board.id === end.on) : -1));
+		const [by, other] = [shifts[Math.max(a, 0)], shifts[Math.max(b, 0)]];
+		// Between two boards that do not lie as they are looked at here, a corner would be anywhere.
+		const bends = by.x === other.x && by.y === other.y ? path.slice(1, -1).map((p) => ({ x: p.x + by.x, y: p.y + by.y })) : [];
 		jumpers.push({ id: input.newId(), from, to, colour: colourOf(net), ...(bends.length > 0 ? { bends } : {}) });
 		state.wires.push({ path, box: boxAround(path) });
-		for (const end of [from, to]) {
-			const board = 'on' in end ? boards.findIndex((b) => b.id === end.on) : -1;
-			if (board >= 0) state.used.add(`${board}:${(end as { hole: string }).hole}`);
-		}
+		if (a >= 0) state.used.add(`${a}:${(from as { hole: string }).hole}`);
+		if (b >= 0) state.used.add(`${b}:${(to as { hole: string }).hole}`);
 	};
 	const hole = (spot: Spot): LegEnd => ({ on: boards[spot.board].id, hole: spot.name });
 	const lay = (net: string, link: Link) => addJumper(net, hole(link.from), hole(link.to), [point(link.from), ...link.bends, point(link.to)]);
@@ -630,6 +684,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	 * wired to the top. One dropped can leave another so.
 	 */
 	const used = (): Jumper[] => {
+		if (onto) return [...onto.breadboard.jumpers.filter((jumper) => !standing!.undone.has(jumper)), ...jumpers];
 		let kept = jumpers;
 		const lonely = (jumper: Jumper, { board, strip }: Pick<Spot, 'board' | 'strip'>) => {
 			const on = boards[board].id;
@@ -691,7 +746,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	const isLong = (p: Plugged) => p.footprint.shape.kind === 'rigid' && Boolean(p.footprint.shape.long);
 	const queue: Plugged[] = [];
 	{
-		const rest = new Set([...plugged].sort(atHand));
+		const rest = new Set([...coming].sort(atHand));
 		const take = (p: Plugged) => {
 			rest.delete(p);
 			queue.push(p);
@@ -717,7 +772,9 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	}
 
 	// ---- where each goes --------------------------------------------------
-	const table = layTable(schematic, { boards, placements: [], jumpers: [] });
+	const table = layTable(schematic, { boards: onto ? there : boards, placements: [], jumpers: [] });
+	const stuck = standing && settle(onto, standing);
+	if (stuck) return { unplaced: coming.length, full: [stuck] };
 	const moduleNets = new Set(wanted.filter((s) => moduleOf(lookOf(s.holder))).map((s) => s.net));
 
 	let placing = 0;
@@ -731,6 +788,8 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	for (const [i, item] of queue.entries()) {
 		placing = i;
 		yield progress();
+		const full = onto ? item.groups.flatMap(({ net }) => (isFull(net) ? [net] : [])) : [];
+		if (full.length > 0) return { unplaced: queue.length - i, full };
 		const put = (yield* bestPlace(item, false)) ?? (yield* bestPlace(item, true));
 		if (!put) return { unplaced: queue.length - i };
 		commit(item, put);
@@ -893,6 +952,14 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 		return cost;
 	}
 
+	/** How far a part that is placed again is from where it was, leg by leg. */
+	function strayed(item: Plugged, spots: readonly Spot[]): number {
+		const were = onto?.were.get(item.part.id);
+		if (!were) return 0;
+		const away = (spot: Spot, was: Point) => Math.hypot(point(spot).x + shifts[spot.board].x - was.x, point(spot).y + shifts[spot.board].y - was.y) / PITCH;
+		return spots.reduce((sum, spot, i) => sum + Math.min(30, away(spot, were[i] ?? were[0])), 0);
+	}
+
 	function isLongPart(item: Plugged): boolean {
 		return item.footprint.shape.kind === 'rigid' && Boolean(item.footprint.shape.long);
 	}
@@ -1002,7 +1069,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 
 	function* bestPlace(item: Plugged, anywhere: boolean): Generator<PassProgress, Choice | null> {
 		// A board nothing is on yet is looked at once those before it have no room near what they hold.
-		const used = state.frontier.reduce((highest, col, board) => (col >= start ? board : highest), 0);
+		const used = state.frontier.reduce((highest, col, board) => (col >= start ? board : highest), Math.max(0, there.length - 1));
 		const last = (board: number) =>
 			board > used + (anywhere ? 1 : 0) ? 0 : anywhere ? COLUMNS : Math.min(COLUMNS, state.frontier[board] + 9);
 		// The cheapest by the legs alone, then each of those looked at in full: the first few,
@@ -1020,7 +1087,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 		for (const way of ways(item, last)) {
 			if (++looked % WAYS_A_STEP === 0) yield progress();
 			if (!allowed(item, way.spots)) continue;
-			const cost = roughCost(item, way.spots, way.rotation);
+			const cost = roughCost(item, way.spots, way.rotation) + strayed(item, way.spots);
 			if (cost >= worst) continue;
 			kept.push({ ...way, cost });
 			if (kept.length >= 4 * KEEP) trim();
@@ -1075,7 +1142,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	/** The strips of a net a group may be wired to: of its rails, the one of its own board and half. */
 	function reachable(net: string, at: readonly Spot[]): string[] {
 		const linked = state.linked.get(net) ?? [];
-		if (!isRail(net)) return linked;
+		if (onto || !isRail(net)) return linked;
 		const [low, high] = railsOf(net, at[0].board) as [string, string];
 		const rail = at.every(isTop) && linked.includes(high) ? high : low;
 		return [rail, ...linked.filter((strip) => !isRailStrip(strip))];
@@ -1119,7 +1186,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 				state.linked.set(net, [...new Set([...linked, ...strips])]);
 				continue;
 			}
-			if (isRail(net) && at.every(isTop)) bridge(net, at[0].board);
+			if (!onto && isRail(net) && at.every(isTop)) bridge(net, at[0].board);
 			const link = bestLink(state, at.flatMap((s) => freeIn(state, s.strip, new Set(), new Set())), reachable(net, at), new Set());
 			// `fullCost` kept a hole at both ends.
 			if (link) lay(net, link);
@@ -1134,11 +1201,12 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 	const onGround = new Set(
 		plugged.filter((p) => givers.has(p.part.id) && p.groupOf[p.footprint.legs.findIndex((leg) => leg.pin === 'minus')].net === ground).map((p) => p.part.id)
 	);
-	placements.sort((a, b) => Number(onGround.has(b.part)) - Number(onGround.has(a.part)));
+	const first = (list: Placement[]) => list.sort((a, b) => Number(onGround.has(b.part)) - Number(onGround.has(a.part)));
 
 	// Every board's rails are one board's, joined one to the next: as far as the last board anything is on.
 	const ends = [...placements.flatMap((p) => Object.values(p.legs)), ...jumpers.flatMap((j) => [j.from, j.to])];
 	const last = Math.max(0, ...ends.map((end) => ('on' in end ? boards.findIndex((b) => b.id === end.on) : -1)));
+	if (onto) return { boards: boards.slice(0, Math.max(there.length, last + 1)), placements: first([...onto.breadboard.placements, ...placements]), jumpers: used() };
 	// Before the feeds within a board, so that one kept for a rail nothing uses keeps none of these.
 	const inner = railFeeds.splice(0);
 	for (const net of [ground, main]) {
@@ -1146,17 +1214,175 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 		for (let board = 1; board <= last; board++) feed(net, railsOf(net, board - 1)[0]!, railsOf(net, board)[0]!);
 	}
 	railFeeds.push(...inner);
-	return { boards: boards.slice(0, last + 1), placements, jumpers: used() };
+	return { boards: boards.slice(0, last + 1), placements: first(placements), jumpers: used() };
+
+	/** What a place on the board is one conductor with by itself: its strip, or the pins of a part beside it that are one copper. */
+	function nodeOf(end: LegEnd): string | null {
+		if (!('on' in end)) return null;
+		const board = there.findIndex((b) => b.id === end.on);
+		if (board >= 0) return `${board}/${stripOf(end.hole)}`;
+		const holder = schematic.instances.find((i) => i.id === end.on);
+		return holder ? `${end.on}:${copperOf(holder, end.hole)}` : null;
+	}
+
+	/** What is joined on a board that is there already: the strips of each net, piece by piece, and the sockets still to be wired. */
+	function survey({ breadboard }: Occupied): Standing {
+		const parent = new Map<string, string>();
+		const root = (node: string): string => {
+			while (parent.get(node) !== node) node = parent.get(node)!;
+			return node;
+		};
+		const add = (node: string) => parent.has(node) || parent.set(node, node);
+		const join = (a: string, b: string) => {
+			[a, b].forEach(add);
+			parent.set(root(a), root(b));
+		};
+		const nets = new Map<string, string>();
+		for (const { part, footprint, groupOf } of plugged) {
+			const legs = breadboard.placements.find((p) => p.part === part.id)?.legs;
+			const first = new Map<Group, string>();
+			for (const [i, leg] of footprint.legs.entries()) {
+				const node = legs?.[leg.name] && nodeOf(legs[leg.name]);
+				if (!node) continue;
+				join(node, first.get(groupOf[i]) ?? node);
+				first.set(groupOf[i], node);
+				nets.set(node, groupOf[i].net);
+			}
+		}
+		const socketAt = new Map<string, Socket>();
+		for (const socket of sockets) {
+			const node = `${socket.holder.id}:${copperOf(socket.holder, socket.pins[0])}`;
+			add(node);
+			socketAt.set(node, socket);
+			nets.set(node, socket.net);
+		}
+		const busy = new Set<string>();
+		const ends = [...breadboard.placements.flatMap((p) => Object.values(p.legs)), ...breadboard.jumpers.flatMap((j) => [j.from, j.to])];
+		for (const end of ends) if ('on' in end) busy.add(holeKey(end.on, end.hole));
+		for (const { from, to } of breadboard.jumpers) {
+			const [a, b] = [nodeOf(from), nodeOf(to)];
+			if (a && b) join(a, b);
+			else if (a ?? b) add((a ?? b)!);
+		}
+		const pieces = new Map<string, string[]>();
+		for (const node of parent.keys()) pieces.set(root(node), [...(pieces.get(root(node)) ?? []), node]);
+
+		const found: Standing = { pieces: new Map(), idle: [], open: [], undone: new Set() };
+		for (const nodes of pieces.values()) {
+			const net = nodes.map((node) => nets.get(node)).find((name) => name !== undefined);
+			const strips = nodes.filter((node) => !socketAt.has(node));
+			if (net === undefined) {
+				found.idle.push(...strips);
+				continue;
+			}
+			if (strips.length > 0) {
+				found.pieces.set(net, [...(found.pieces.get(net) ?? []), strips]);
+				continue;
+			}
+			// Sockets alone: with nothing else on the net, or joined to each other only.
+			const own = nodes.map((node) => socketAt.get(node)!);
+			if (own.length === places.get(net)) continue;
+			const free = (socket: Socket) => ({ ...socket, pins: socket.pins.filter((pin) => !busy.has(holeKey(socket.holder.id, pin))) });
+			const spare = own.map(free).find(({ pins }) => pins.length > 0);
+			if (spare) {
+				found.open.push(spare);
+				continue;
+			}
+			// Each has one hole and it is taken: what joined them makes way for a strip to meet in.
+			for (const jumper of breadboard.jumpers) if (nodes.includes(nodeOf(jumper.from)!)) found.undone.add(jumper);
+			found.open.push(...own);
+		}
+		return found;
+	}
+
+	/** Whether a net that is on the board has no hole left to join it by. */
+	function isFull(net: string): boolean {
+		const linked = state.linked.get(net) ?? [];
+		return linked.length > 0 && linked.every((strip) => freeIn(state, strip, new Set(), new Set()).length === 0);
+	}
+
+	/** Put what is on the board already into the state, and join what is in pieces. The net of a piece that has no hole left for that, or null. */
+	function settle({ breadboard, taken }: Occupied, { pieces, idle, undone }: Standing): string | null {
+		const spotOf = (end: LegEnd) => ('on' in end ? lattice.byKey.get(`${there.findIndex((b) => b.id === end.on)}:${end.hole}`) : undefined);
+		const at = (end: LegEnd): Point | null => {
+			const spot = spotOf(end);
+			const beside = spot ? null : endPoint(table, end);
+			return spot ? point(spot) : beside && { x: beside.x - shifts[0].x, y: beside.y - shifts[0].y };
+		};
+		for (const strip of idle) state.stripNet.set(strip, `strip ${strip}`);
+		for (const [net, list] of pieces) {
+			for (const strip of list.flat()) {
+				state.stripNet.set(strip, net);
+				if (isRailStrip(strip)) railNets.set(strip, net);
+			}
+			list.sort((a, b) => b.length - a.length);
+			state.linked.set(net, list[0]);
+		}
+		for (const key of taken) {
+			const cut = key.indexOf(':');
+			const spot = spotOf({ on: key.slice(0, cut), hole: key.slice(cut + 1) });
+			if (spot) state.used.add(spot.key);
+		}
+		const bodies: Array<{ item: Plugged; body: Body }> = [];
+		for (const item of plugged) {
+			const placement = breadboard.placements.find((p) => p.part === item.part.id);
+			if (!placement) continue;
+			const ends = item.footprint.legs.map((leg) => placement.legs[leg.name]);
+			const spots = ends.flatMap((end) => spotOf(end) ?? []);
+			for (const spot of spots) state.used.add(spot.key);
+			const points = ends.map(at);
+			if (!points.every((p): p is Point => p !== null)) continue;
+			state.legs.push(...points);
+			const body = bodyOn(item.part, points);
+			if (body) bodies.push({ item, body });
+			if (item.part.kind === 'battery') continue;
+			if (item.footprint.shape.kind === 'flexible') state.leads.push([points[0], points[1]]);
+			for (const { board, col } of spots) state.frontier[board] = Math.max(state.frontier[board], col);
+		}
+		for (const jumper of breadboard.jumpers) {
+			if (undone.has(jumper)) continue;
+			const [from, to] = [at(jumper.from), at(jumper.to)];
+			for (const end of [jumper.from, jumper.to]) {
+				const spot = spotOf(end);
+				if (!spot) continue;
+				state.used.add(spot.key);
+				const net = state.stripNet.get(spot.strip);
+				if (net !== undefined && !colours.has(net)) colours.set(net, jumper.colour);
+			}
+			if (!from || !to) continue;
+			const board = 'on' in jumper.from ? there.findIndex((b) => b.id === (jumper.from as { on: string }).on) : -1;
+			const by = shifts[Math.max(board, 0)];
+			const path = [from, ...(jumper.bends ?? []).map((p) => ({ x: p.x - by.x, y: p.y - by.y })), to];
+			state.wires.push({ path, box: boxAround(path) });
+		}
+		for (const { item, body } of bodies) {
+			const box = boxOf(body);
+			state.bodies.push({ body, box, handled: HANDLED.has(item.part.kind) });
+			for (const spot of under(lattice, body, box)) if (!state.used.has(spot.key)) state.blocked.add(spot.key);
+		}
+		for (const [net, list] of pieces) {
+			for (const strips of list.slice(1)) {
+				const link = bestLink(state, strips.flatMap((strip) => freeIn(state, strip, new Set(), new Set())), state.linked.get(net)!, new Set());
+				if (!link) return net;
+				lay(net, link);
+				state.linked.set(net, [...state.linked.get(net)!, ...strips]);
+			}
+		}
+		return null;
+	}
 
 	function wireSockets(): boolean {
-		const at = (socket: Socket, pin: string): Point => endPoint(table, { on: socket.holder.id, hole: pin })!;
+		const at = (socket: Socket, pin: string): Point => {
+			const { x, y } = endPoint(table, { on: socket.holder.id, hole: pin })!;
+			return { x: x - shifts[0].x, y: y - shifts[0].y };
+		};
 		/** Which way out of its part a socket is, towards the board. */
 		const side = (socket: Socket, pin: string): 'above' | 'top' | 'bottom' | 'right' => {
 			const shape = holderShape(lookOf(socket.holder))!;
 			if (moduleOf(lookOf(socket.holder))) return 'above';
 			const centre = table.holders.get(socket.holder.id)!;
 			const p = at(socket, pin);
-			const offset = { x: p.x - centre.x, y: p.y - centre.y };
+			const offset = { x: p.x + shifts[0].x - centre.x, y: p.y + shifts[0].y - centre.y };
 			const top = offset.y - shape.body.y;
 			const bottom = shape.body.y + shape.body.h - offset.y;
 			const right = shape.body.x + shape.body.w - offset.x;
@@ -1174,7 +1400,7 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 		const toHole: Socket[] = [];
 		for (const net of new Set(wanted.map((s) => s.net))) {
 			const all = wanted.filter((s) => s.net === net);
-			if (isRail(net) || plugged.some((p) => p.groups.some((g) => g.net === net))) toHole.push(...all);
+			if (onto ? state.linked.has(net) : isRail(net) || plugged.some((p) => p.groups.some((g) => g.net === net))) toHole.push(...all);
 			// Two sockets and nothing else: one jumper between them.
 			else if (all.length === 2) direct.push([all[0], all[1]]);
 			else {
@@ -1200,9 +1426,9 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 				const from = at(socket, pin);
 				const way = side(socket, pin);
 				// The sockets are beside the first board, so it is its rails they go to.
-				if (isRail(net) && way === 'above' && !bridge(net, 0)) return false;
+				if (!onto && isRail(net) && way === 'above' && !bridge(net, 0)) return false;
 				const linked = state.linked.get(net)!;
-				const strips = isRail(net) ? [railsOf(net, 0)[way === 'above' ? 1 : 0]!] : linked;
+				const strips = !onto && isRail(net) ? [railsOf(net, 0)[way === 'above' ? 1 : 0]!] : linked;
 				for (const strip of strips) {
 					if (!linked.includes(strip)) continue;
 					const near = Math.max(1, Math.min(COLUMNS, Math.round(from.x / PITCH) + 1));
@@ -1233,7 +1459,12 @@ function* layOnto(input: PlaceInput, start: number, loose = false): Generator<Pa
 		for (const run of [...runs].sort((a, b) => b.from.x - a.from.x)) {
 			const out = outside(run.socket, run.pin);
 			const straight = out === null && Math.abs(run.from.x - point(run.to).x) < PITCH;
-			const lane = run.side !== 'above' ? (lanes.get(run.side) ?? 0) : straight ? 0 : freeLane(out ?? run.from.x, point(run.to).x);
+			/** Among jumpers that are there already, the lane where the fewest are in the way. */
+			const clear = () => {
+				const costs = Array.from({ length: 6 }, (_, n) => wireCost(state, socketPath(run.from, run.side, point(run.to), n, out)));
+				return costs.indexOf(Math.min(...costs));
+			};
+			const lane = onto ? clear() : run.side !== 'above' ? (lanes.get(run.side) ?? 0) : straight ? 0 : freeLane(out ?? run.from.x, point(run.to).x);
 			lanes.set(run.side, Math.max(lanes.get(run.side) ?? 0, lane + 1));
 			const path = socketPath(run.from, run.side, point(run.to), lane, out);
 			addJumper(run.socket.net, { on: run.socket.holder.id, hole: run.pin }, hole(run.to), path);
