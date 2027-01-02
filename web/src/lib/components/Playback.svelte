@@ -14,6 +14,7 @@
 	 */
 	import { ChevronDown } from '@lucide/svelte';
 	import { Button, ToolbarSeparator } from '$lib/ui';
+	import { overflowHint } from '$lib/ui/overflow';
 	import { layout } from '$lib/layout.svelte';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
@@ -31,7 +32,10 @@
 	const started = $derived(app.acquiring !== null);
 </script>
 
-<div class="flex items-center gap-1.5 bg-panel px-2.5 py-1 text-2xs narrow:hidden {layout.scopeOpen ? 'border-b border-border' : ''}">
+<div
+	use:overflowHint
+	class="scroll-row flex items-center gap-1.5 bg-panel px-2.5 py-1 text-2xs *:shrink-0 narrow:hidden {layout.scopeOpen ? 'border-b border-border' : ''}"
+>
 	<!-- Outside the analysis switch: a frequency sweep is started here too. -->
 	<RunButton />
 	<SetupButton bind:element={button} open={setting} onclick={() => (setting = !setting)} />
@@ -42,7 +46,7 @@
 	{/if}
 	{#if app.analysis === 'transient'}
 		<!-- Running, the clock is the one number on the panel that is moving. -->
-		<span class="min-w-[4.5rem] text-end font-mono {app.playing ? 'text-fg' : 'text-muted'}">
+		<span data-clock class="min-w-[4.5rem] text-end font-mono {app.playing ? 'text-fg' : 'text-muted'}">
 			{formatWithUnit(app.playbackTime, 's', 3)}
 		</span>
 		{#if app.lagging}

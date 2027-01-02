@@ -32,7 +32,7 @@
 		title={t('Run from the start')}
 		aria-label={t('Restart')}
 	>
-		<RotateCcw />{#if !big}{t('Restart')}{/if}
+		<RotateCcw />{#if !big}<span class="max-[1023px]:hidden">{t('Restart')}</span>{/if}
 	</Button>
 {/snippet}
 

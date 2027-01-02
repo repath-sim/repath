@@ -210,5 +210,5 @@
 {#if anchor}
 	<Popover {anchor} {close} aria-label={t('Run setup')} class="flex w-88 flex-col gap-1 p-3">{@render content()}</Popover>
 {:else}
-	<div class="flex flex-col overflow-y-auto px-3 pt-[26px] pb-3 text-ui">{@render content()}</div>
+	<div class="flex flex-col overflow-y-auto px-3 pb-3 text-ui">{@render content()}</div>
 {/if}

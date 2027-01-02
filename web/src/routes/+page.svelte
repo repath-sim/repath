@@ -160,9 +160,10 @@
 		if (untrack(() => panel) === 'setup') panel = null;
 	});
 	/** The sheet keeps what is in it while it slides away. */
-	let setupSeen = $state(false);
+	/** How often the setup was opened: each time it starts from its top. */
+	let setups = $state(0);
 	$effect(() => {
-		if (panel === 'setup') setupSeen = true;
+		if (panel === 'setup') untrack(() => setups++);
 	});
 	const scopeOpen = $derived(layout.scopeOpen && (!narrow || scopeDue));
 	function toggleScope() {
@@ -800,10 +801,10 @@
 		</aside>
 		{#if narrow}
 			<aside class="setup sheet" class:open={panel === 'setup'} class:tall inert={drawerClosed(narrow, panel, 'setup')} aria-label={t('Run setup')}>
-				<SheetTop bind:tall close={() => (panel = null)} />
-				{#if setupSeen}
+				<SheetTop bind:tall close={() => (panel = null)} title={t('Run setup')} />
+				{#if setups > 0}
 					<Deferred view={runSetup} class="p-4" said={t('Cannot load this view. Reload the page.')}>
-						{#snippet children(RunSetup)}<RunSetup close={() => (panel = null)} />{/snippet}
+						{#snippet children(RunSetup)}{#key setups}<RunSetup close={() => (panel = null)} />{/key}{/snippet}
 					</Deferred>
 				{/if}
 			</aside>

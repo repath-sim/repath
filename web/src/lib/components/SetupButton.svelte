@@ -51,7 +51,7 @@
 	{onclick}
 >
 	{#if big}
-		<span class="max-w-full truncate text-fg {clock ? 'text-ui' : 'font-sans text-2xs'}">{clock ?? name}</span>
+		<span data-clock={clock ? '' : undefined} class="max-w-full truncate text-fg {clock ? 'text-ui' : 'font-sans text-2xs'}">{clock ?? name}</span>
 		<span class="max-w-full truncate text-3xs {slow ? 'text-(--warn-text)' : ''}">
 			{slow ? t('{percent}% speed', { percent: Math.round(app.keeping * 100) }) : clock ? name : settings}
 		</span>
