@@ -54,6 +54,9 @@
 	import { currentMarks } from '$lib/current';
 	import { formatWithUnit, parseQuantity } from '$lib/units';
 
+	/** `head` is how high the notice across the top is, for what else stands there to stand under it. */
+	let { head = $bindable(0) }: { head?: number } = $props();
+
 	let host = $state<HTMLDivElement | null>(null);
 	/**
 	 * `$state.raw` rather than `$state`: reassignment is reactive, so the sync
@@ -902,7 +905,7 @@
 		too, since nothing on the canvas is the drawing to click on.
 	-->
 	{#if app.inside}
-		<div class="inside">
+		<div class="inside" bind:offsetHeight={head}>
 			<span>
 				<Message text={'Inside {block}. Edits change every copy. Wire a pin to a {port} to add a pin to the box.'}>
 					{#snippet block()}<strong>{app.inside?.name}</strong>{/snippet}
@@ -1002,6 +1005,12 @@
 		cursor: pointer;
 		white-space: nowrap;
 		transition: background-color var(--duration-fast) var(--ease-out-strong);
+	}
+
+	@media (max-width: 900px) {
+		.inside :global(button) {
+			min-height: 44px;
+		}
 	}
 
 	.inside :global(button:hover) {

@@ -134,6 +134,7 @@
 	}
 
 	let handHeight = $state(0);
+	let headHeight = $state(0);
 
 	/** A button over the corner of the drawing, which only says its picture. */
 	const corner = 'size-6.5 px-0 narrow:size-[44px] narrow:[&_svg]:size-4.5 [@media(pointer:coarse)]:size-[44px]';
@@ -673,6 +674,7 @@
 			aria-label={t('Canvas')}
 			data-opening={app.opening || undefined}
 			style:--hand={handHeight > 0 ? `${handHeight + 4}px` : null}
+			style:--head={app.inside ? `${headHeight}px` : null}
 			onpointerdowncapture={() => (pressing = true)}
 			{@attach noFling}
 		>
@@ -690,7 +692,7 @@
 					{/if}
 				{/if}
 			{:else}
-				<Schematic bind:this={schematic} />
+				<Schematic bind:this={schematic} bind:head={headHeight} />
 			{/if}
 			{#if slow}
 				<div class="converting" role="status">
@@ -756,7 +758,7 @@
 					</Deferred>
 				{/if}
 			</aside>
-			<aside class="setup sheet" class:open={panel === 'settings'} class:tall inert={drawerClosed(narrow, panel, 'settings')} aria-label={t('Settings')}>
+			<aside class="settings sheet" class:open={panel === 'settings'} class:tall inert={drawerClosed(narrow, panel, 'settings')} aria-label={t('Settings')}>
 				<SheetTop bind:tall close={() => (panel = null)} title={t('Settings')} />
 				{#if opened.settings > 0}
 					<Deferred view={settings} class="p-4" said={t('Cannot load this view. Reload the page.')}>
@@ -941,7 +943,7 @@
 	/* How the drawing is shown, and what is wrong with it, over its corner. */
 	.corner {
 		position: absolute;
-		top: 8px;
+		top: calc(8px + var(--head, 0px));
 		inset-inline-end: 8px;
 		z-index: 1;
 		display: flex;
@@ -1073,9 +1075,7 @@
 			padding-bottom: var(--sheet);
 		}
 
-		.left,
-		.right,
-		.setup {
+		.sheet {
 			display: grid;
 			position: fixed;
 			inset-inline: 0;
