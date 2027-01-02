@@ -1428,6 +1428,18 @@ class AppState {
 		this.live = false;
 	}
 
+	/** Whether Space carries on a stopped run rather than starting one. */
+	get resumes(): boolean {
+		return this.acquiring !== null && this.analysis === 'transient';
+	}
+
+	/** Space on the drawing. Another analysis has nothing to carry on, whatever the transient left. */
+	playKey(): void {
+		// `togglePlay` holds back while a part is on the pointer.
+		if (this.playing || this.dragging || this.analysis === 'transient') this.togglePlay();
+		else void this.run();
+	}
+
 	togglePlay(): void {
 		if (this.playing) {
 			this.stop();

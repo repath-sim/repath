@@ -26,7 +26,9 @@
 		? t('Stop and hold the screen (Space)')
 		: app.depth > 0
 			? t('Leave the block to run the circuit')
-			: t('Run from the start (Space)')}
+			: app.resumes
+				? t('Run from the start')
+				: t('Run from the start (Space)')}
 >
 	<svg viewBox="0 0 12 12" aria-hidden="true" class="fill-current">
 		{#if app.running}

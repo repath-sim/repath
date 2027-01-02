@@ -69,7 +69,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			// Space starts a run only when there is no stopped one to pick up:
 			// with one, it resumes, which is not what this command does.
 			get shortcut() {
-				return app.acquiring ? undefined : 'Space';
+				return app.resumes ? undefined : 'Space';
 			},
 			run: () => void app.run()
 		},

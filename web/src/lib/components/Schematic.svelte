@@ -881,7 +881,7 @@
 				// Only reaches here when no tool claimed it — the wire tool uses
 				// Space to flip its bend while a run is in progress.
 				event.preventDefault();
-				app.togglePlay();
+				app.playKey();
 				break;
 			case 'v':
 			case 'V':

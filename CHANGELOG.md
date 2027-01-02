@@ -17,6 +17,16 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — Small faults
+
+A sketch that is stopped in the debugger is shown again when you select its chip
+again. Before, the panel stayed empty. A long name in the list of parts, such as
+**Phototransistor**, is now all in its tile. On a phone, **Export as SVG** is in
+the menu, and in English the **Scope** button is in view without a sideways
+scroll. The tip of **Run** no longer gives `Space` after **Stop**, where `Space`
+resumes. In a frequency, DC or noise analysis, `Space` now does what **Run** does:
+before, it carried on a stopped transient run that was not in view.
+
 ### 2 January 2027 — The flat breadboard looks like the parts on your desk
 
 The flat view had coloured parts on the board and white outlines beside it. Now

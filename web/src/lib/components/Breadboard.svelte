@@ -440,7 +440,7 @@
 			case ' ':
 				if (target?.closest('button, a[href], [role="button"]')) return;
 				event.preventDefault();
-				app.togglePlay();
+				app.playKey();
 				break;
 			case 'f':
 			case 'F':

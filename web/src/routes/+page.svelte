@@ -1075,6 +1075,19 @@
 		}
 	}
 
+	/* Or Scope, the last button, is off the end of the row. Where the row has room, the buttons take it. */
+	@media (max-width: 520px) {
+		.phone-bar {
+			gap: 0.15rem;
+		}
+
+		.phone-bar > :global(button) {
+			flex-grow: 1;
+			min-width: 2rem;
+			padding-inline: 0.3rem;
+		}
+	}
+
 	/* The plot and what was decoded are one under the other: see `Scope.svelte`. */
 	@media (max-width: 700px) {
 		.scope-host:has(:global(.scope.decoding)) {
