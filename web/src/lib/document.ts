@@ -1,5 +1,5 @@
 import { later, say, sentences, t, tn } from '$lib/i18n';
-import { CANNOT_DRAW, type App } from '$lib/state.svelte';
+import { CANNOT_DRAW, type App, type CircuitView } from '$lib/state.svelte';
 import { drawBoard } from '$lib/breadboard/schematic';
 import { toasts } from '$lib/ui/toast/toasts.svelte';
 import { embedCode } from '$lib/embed';
@@ -178,13 +178,14 @@ export async function shareAndReport(app: App, share: () => Promise<string>): Pr
  * Copy the HTML that puts this circuit in another page, live.
  *
  * With the scope if the scope is open here: what is copied looks like what is
- * on screen. Unlike Share it leaves the draft alone, since nobody comes back
- * to an embed to go on editing.
+ * on screen, and not the circuit's other drawing, which an embed never shows.
+ * Unlike Share it leaves the draft alone, since nobody comes back to an embed
+ * to go on editing.
  */
 export async function copyEmbedAndReport(app: App): Promise<void> {
 	let code: string;
 	try {
-		code = embedCode(await shareUrl(app.toDocument(), new URL(location.href)), { scope: layout.scopeOpen });
+		code = embedCode(await shareUrl({ ...app.toDocument(), other: undefined }, new URL(location.href)), { scope: layout.scopeOpen });
 	} catch (cause) {
 		app.notice = t('Could not make the embed code. {reason}', {
 			reason: cause instanceof Error ? cause.message : String(cause)
@@ -218,42 +219,39 @@ export function newBreadboardAndReport(app: App): void {
 	toasts.show(refused ?? t('New breadboard. Ctrl+Z to undo.'));
 }
 
-let loading = false;
+let going = false;
 
 /**
- * Put a breadboard made of the drawing in its place, as one step. The placing
- * is loaded when first asked for. A refusal names parts, so it stays on screen.
+ * Go to the circuit's other drawing. What makes a board, and carries edits from
+ * one to the other, is loaded when first needed. A refusal names parts, so it
+ * stays on screen.
  */
-export async function makeBreadboardAndReport(app: App): Promise<void> {
-	if (loading || app.converting) return;
-	loading = true;
-	// What was asked is of this drawing, not of one that arrives while the code loads.
-	const asked = app.arrivals;
-	let placer: Awaited<ReturnType<typeof loadPlacer>>;
+export async function showViewAndReport(app: App, view: CircuitView): Promise<void> {
+	if (going || app.view === view) return;
+	going = true;
+	let missed = false;
 	try {
-		placer = await loadPlacer();
+		const gone = await app.showView(view, () =>
+			loadPlacer().catch((cause) => {
+				missed = true;
+				throw cause;
+			})
+		);
+		if (gone.refused) app.notice = gone.refused;
+		else if (gone.again) {
+			const made = view === 'breadboard' ? later('Made the breadboard again.') : later('Drew the schematic again.');
+			toasts.show(say(sentences([made, later('Ctrl+Z to undo.')])));
+		} else if (gone.changes?.length) toasts.show(say(sentences([...gone.changes])));
 	} catch (cause) {
+		if (!missed) throw cause;
 		const notice = t('Could not load the breadboard code. {reason}', {
 			reason: cause instanceof Error ? cause.message : String(cause)
 		});
 		app.notice = notice;
-		app.retry = { notice, run: () => void makeBreadboardAndReport(app) };
-		return;
+		app.retry = { notice, run: () => void showViewAndReport(app, view) };
 	} finally {
-		loading = false;
+		going = false;
 	}
-	if (app.arrivals !== asked) return;
-	const made = await app.makeBreadboardInSteps(placer.conversionSteps);
-	// Whoever cancelled knows.
-	if ('cancelled' in made) return;
-	if ('refused' in made) app.notice = made.refused;
-	else toasts.show(say(sentences([later('Made a breadboard.'), ...made.changes, later('Ctrl+Z to undo.')])));
-}
-
-/** Put the board's schematic in place of the board, as one step. */
-export function openAsSchematicAndReport(app: App): void {
-	const refused = app.openAsSchematic();
-	toasts.show(refused ?? t('Opened as a schematic. Ctrl+Z to undo.'));
 }
 
 export async function copyStepsAndReport(app: App): Promise<void> {

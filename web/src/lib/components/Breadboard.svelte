@@ -10,7 +10,8 @@
 	 */
 	import { say as inLanguage, t } from '$lib/i18n';
 	import { untrack } from 'svelte';
-	import { CanvasEditor, type Painter, type Rect, type SceneItem, type SnapPoint, type Tool } from '$lib/canvas';
+	import { CanvasEditor, type Painter, type Rect, type SceneItem, type SnapPoint, type Tool, type ViewportState } from '$lib/canvas';
+	import { lastLook, leaveLook } from '$lib/canvas/last-look';
 	import { BOARD_LAYERS, drawTable, partBody, type BreadboardView, type LiveBoard } from '$lib/breadboard/draw';
 	import { PITCH } from '$lib/breadboard/board';
 	import { jumperPath, onBoard, segmentDistance } from '$lib/breadboard/edit';
@@ -317,11 +318,16 @@
 	// A board arrives whole, so it is fitted, as the schematic fits a drawing; and so are boards clipped anew.
 	$effect(() => {
 		const active = editor;
-		void [app.arrivals, app.boardsChanged];
+		const of = `${app.arrivals} ${app.boardsChanged}`;
 		queueMicrotask(() => {
-			active?.fit();
+			const left = lastLook<ViewportState>('board', of);
+			if (left) active?.lookFrom(left);
+			else active?.fit();
 			untrack(moved);
 		});
+		return () => {
+			if (active) leaveLook('board', of, active.moved);
+		};
 	});
 
 	$effect(() => {

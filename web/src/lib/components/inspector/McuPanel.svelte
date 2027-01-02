@@ -55,7 +55,14 @@
 	 * drawing. A Pico's is opened from a UF2 file, and kept as base64 of what
 	 * that writes to the flash.
 	 */
-	let { instance }: { instance: Instance } = $props();
+	let {
+		instance,
+		only
+	}: {
+		instance: Instance;
+		/** One half of it, for a sheet on a phone: the program, or what is said on the serial port. */
+		only?: 'code' | 'serial';
+	} = $props();
 
 	const chip = $derived(chipOf(instance.kind));
 	const facts = $derived(mcuFacts(chip));
@@ -182,12 +189,15 @@
 	}
 </script>
 
-{#if disassembling && listing}
+{#if only === 'serial'}
+	{#if !ran || !loaded}<p class={hint}>{loaded ? t('Press Run to simulate.') : t('No program. All pins are high-Z.')}</p>{/if}
+{:else if disassembling && listing}
 	<listing.default {instance} {model} />
 {:else if facts.compiles}
-	<McuSketch {instance} />
+	<McuSketch {instance} fill={only === 'code'} />
 {/if}
 
+{#if only !== 'serial'}
 <section class="flex flex-col gap-1.5">
 	<h3 class={sectionTitle}>{t('Program')}</h3>
 	{#if !loaded}
@@ -281,6 +291,7 @@
 		</p>
 	{/if}
 </section>
+{/if}
 
 {#if ran && loaded && circuit.length > 0}
 	<section class="flex flex-col gap-1.5">
@@ -321,8 +332,8 @@
 	</p>
 {/if}
 
-{#if ran && loaded && !summary?.problem && facts.serial.length > 0}
-	<section class="flex flex-col gap-1.5">
+{#if only !== 'code' && ran && loaded && !summary?.problem && facts.serial.length > 0}
+	<section class="flex flex-col gap-1.5 {only ? 'min-h-full shrink-0' : ''}">
 		<div class="flex items-center justify-between gap-2">
 			<h3 class={sectionTitle}>{t('Serial')}</h3>
 			<div class="flex items-center gap-1.5">
@@ -355,7 +366,9 @@
 		<!-- Turned over, so that the newest line stays in view with nothing scrolling it. -->
 		<pre
 			aria-label={t('Serial output')}
-			class="m-0 flex max-h-40 min-h-12 flex-col-reverse overflow-auto rounded-control border border-border bg-canvas px-2 py-1.5 font-mono text-3xs leading-normal whitespace-pre-wrap break-all text-fg"><span class="mb-auto">{log?.text[port] ?? ''}</span></pre>
+			class="m-0 flex {only
+				? 'h-24 min-h-24 flex-1 text-ui'
+				: 'max-h-40 min-h-12 text-3xs'} flex-col-reverse overflow-auto rounded-control border border-border bg-canvas px-2 py-1.5 font-mono leading-normal whitespace-pre-wrap break-all text-fg"><span class="mb-auto">{log?.text[port] ?? ''}</span></pre>
 		<form
 			class="flex gap-1.5"
 			onsubmit={(e) => {

@@ -524,7 +524,7 @@
 	}
 
 	/* One row on a phone: wrapped, the settings left the plot no height at all. */
-	@media (max-width: 900px) {
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
 		.controls {
 			flex-wrap: nowrap;
 		}

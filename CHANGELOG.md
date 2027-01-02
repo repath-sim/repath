@@ -17,6 +17,59 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — A phone held sideways, and room to type
+
+Held sideways, a phone now has its buttons in a rail at the side, and the scope or a
+panel beside the drawing, from the top of the screen to the foot. Before, they took
+the little height there was from one another.
+
+With the keyboard open, the bar and the scope give their place to what you type in.
+
+A tap on an Arduino, or another chip that runs a program, offers Code and Serial. Each
+has a sheet of its own: the sketch with almost all the screen, the serial port with
+the circuit still in view above it.
+
+Back on Android closes the sheet, the list or the menu that is open, and puts down the
+part in your hand. Before, it left repath.
+
+A sketch that is stopped in the debugger is shown again when you come back to its
+chip. Before, the panel stayed empty.
+([#383](https://github.com/repath-sim/repath/pull/383))
+
+### 2 January 2027 — Fewer buttons around the drawing, and a board that fits a phone
+
+Schematic and Breadboard are now at the top, beside the name. How the drawing is
+shown is behind one button over its corner: the voltage, current, values and light,
+and on a breadboard 3D or flat and the camera. The button says which view is on. The
+symbols and the language are in Settings. Copy embed code and Clear circuit are in
+the File menu.
+
+On a phone held upright a long breadboard stands upright too, so that it is almost
+twice as large. It stays whole when the scope opens, and the buttons do not cover it.
+Parts and Scope keep their names after Stop, and the name of the analysis is always
+above the time.
+
+The panels that open from a button are reached with `Tab`, and `Esc` goes back to the
+button. The commands have the same names as the buttons.
+([#383](https://github.com/repath-sim/repath/pull/383))
+
+### 2 January 2027 — One place for what a run is, and a scope that fits a phone
+
+What a run is set to is now behind one button beside Run: the analysis and its
+range, the temperature, the logic family and the part tolerances, with Single and
+Reset. The button says what is set. On a phone it has the clock too, and opens a
+sheet with the speed and the overlays. The bar at the top is left for the document.
+
+After Stop, the blue button is Continue, as `Space` always was; Restart is beside
+it.
+
+The tools of the scope have names, in one list called Measure: Measurements,
+Cursors, Spectrum, Decoder, Math channel, XY display, Reference, Separate axes and
+Export. On a phone the plot has the full width. Under it is one row with that list
+and a button for each signal, which opens its gain, its position and the way to
+take it off. The rows of every menu there are 44 pixels high.
+([#383](https://github.com/repath-sim/repath/pull/383))
+
 ### 2 January 2027 — A phone layout for a thumb
 
 On a phone the drawing now has most of the screen. Under it is one bar: Parts,
@@ -34,6 +87,19 @@ that it is empty. What a circuit still lacks, such as a ground, is a note over t
 drawing, which no longer moves when the note comes and goes. "Running. Stop to
 edit." shows when a run refuses an edit, not through the whole run.
 ([#380](https://github.com/repath-sim/repath/pull/380))
+
+### 2 January 2027 — One switch between the schematic and the breadboard
+
+**Schematic | Breadboard** is over every drawing, in the same place. One press
+goes to the other and one press comes back; the key is **S**. Both are drawings
+you edit, and each stays as you left it. A value, a name or a probe changed on
+one is on the other when you go there. A part added, removed or wired another way
+makes the other drawing again whole: Ctrl+Z takes that back. A circuit that was
+running starts again there, and Undo takes you to where the edit was made. Files
+keep both. Links do too, unless the other drawing makes the link too long: save a
+file to send both. This takes the place of "Make a breadboard", "Open as
+schematic" and the schematic of a board that could only be looked at.
+([#381](https://github.com/repath-sim/repath/pull/381))
 
 ### 2 January 2027 — A drag the browser takes away does nothing
 

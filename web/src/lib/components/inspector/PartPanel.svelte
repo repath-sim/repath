@@ -42,9 +42,10 @@
 	import MemoryContents from './MemoryContents.svelte';
 	import ParamField from './ParamField.svelte';
 	import SpiceCard from './SpiceCard.svelte';
+	import ProgramButtons from '../phone/ProgramButtons.svelte';
 	import { hint } from './styles';
 
-	let { instance }: { instance: Instance } = $props();
+	let { instance, program }: { instance: Instance; program?: (sheet: 'code' | 'serial') => void } = $props();
 
 	const def = $derived(definitionFor(instance));
 	/** The leads whose current can go on the scope. */
@@ -405,7 +406,9 @@
 		{/key}
 	{/if}
 
-	{#if runsProgram}
+	{#if runsProgram && program}
+		<ProgramButtons {instance} open={program} class="flex-1" />
+	{:else if runsProgram}
 		{#key instance.id}
 			{#if mcuPanel.view}
 				{@const McuPanel = mcuPanel.view}
@@ -430,20 +433,17 @@
 		<CurrentLeads options={currentLeads} />
 	{/if}
 
-	<!-- The schematic drawn from a board and the 3D board are only looked at: a part is turned or taken away on the flat board. -->
-	{#if !app.viewOnly}
-		<div class="flex gap-1.5">
-			<Button
-				class="flex-1"
-				disabled={app.locked || (app.onBoard && !footprintOf(instance.kind))}
-				onclick={() => app.rotateSelection()}
-				title={!app.onBoard ? t('Rotate 90°; wires follow') : turnOf(instance.kind) === 180 ? t('Turn end for end') : t('Turn a quarter turn, or swap the legs')}
-			>
-				<RotateCw /> {t('Rotate')} <kbd class="font-mono text-3xs text-muted">R</kbd>
-			</Button>
-			<Button class="flex-1 text-danger" disabled={app.locked} onclick={() => app.deleteSelection()}>
-				<Trash2 /> {t('Delete')} <kbd class="font-mono text-3xs text-muted">{t('Del')}</kbd>
-			</Button>
-		</div>
-	{/if}
+	<div class="flex gap-1.5">
+		<Button
+			class="flex-1"
+			disabled={app.locked || (app.onBoard && !footprintOf(instance.kind))}
+			onclick={() => app.rotateSelection()}
+			title={!app.onBoard ? t('Rotate 90°; wires follow') : turnOf(instance.kind) === 180 ? t('Turn end for end') : t('Turn a quarter turn, or swap the legs')}
+		>
+			<RotateCw /> {t('Rotate')} <kbd class="font-mono text-3xs text-muted">R</kbd>
+		</Button>
+		<Button class="flex-1 text-danger" disabled={app.locked} onclick={() => app.deleteSelection()}>
+			<Trash2 /> {t('Delete')} <kbd class="font-mono text-3xs text-muted">{t('Del')}</kbd>
+		</Button>
+	</div>
 </div>

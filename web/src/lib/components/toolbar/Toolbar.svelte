@@ -1,44 +1,38 @@
 <script lang="ts">
 	import {
-		CircuitBoard,
 		ClipboardList,
 		CodeXml,
 		Ellipsis,
 		Eraser,
 		FileDown,
+		FileImage,
 		FolderOpen,
 		Grid3x3,
 		ListOrdered,
 		Plus,
 		Redo2,
 		Search,
+		Settings as Gear,
 		Share2,
 		SlidersHorizontal,
-		Undo2,
-		Workflow
+		Undo2
 	} from '@lucide/svelte';
 	import { t } from '$lib/i18n';
-	import { Button, Menu, MenuGroup, MenuItem, MenuSeparator, ToolbarSeparator } from '$lib/ui';
-	import { overflowHint } from '$lib/ui/overflow';
-	import { LANGUAGES } from '$lib/i18n/languages';
-	import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
+	import { Button, Menu, MenuItem, MenuSeparator, ToolbarSeparator } from '$lib/ui';
 	import {
 		clearAndReport,
 		copyEmbedAndReport,
 		copyStepsAndReport,
-		makeBreadboardAndReport,
 		addBoardAndReport,
 		newBreadboardAndReport,
-		openAsSchematicAndReport,
 		openFromFile,
+		saveSvgToFile,
 		saveToFile,
 		shareAndReport
 	} from '$lib/document';
-	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import { app } from '$lib/state.svelte';
-	import AnalysisControls from './AnalysisControls.svelte';
 	import DocumentControls from './DocumentControls.svelte';
-	import LanguageItems from './LanguageItems.svelte';
+	import ViewSwitch from '../ViewSwitch.svelte';
 
 	type Props = {
 		share: () => Promise<string>;
@@ -46,22 +40,19 @@
 		onFind: () => void;
 		/** Open the details, on a narrow screen with nothing selected. */
 		onDetails: () => void;
+		/** Open the settings, which on a narrow screen are a sheet. */
+		onSettings: () => void;
 	};
 
-	let { share, onFind, onDetails }: Props = $props();
+	let { share, onFind, onDetails, onSettings }: Props = $props();
 
+	const empty = $derived(app.schematic.instances.length === 0 && app.schematic.wires.length === 0);
 	const thumb = 'size-[44px] [&_svg]:size-4.5';
 </script>
 
 <!--
-	Two halves: what the simulation is set up to do on the left, and what
-	happens to the document on the right. Run itself is under the drawing, with
-	the rest of the transport.
-
-	Where there is not room for both, the simulation settings scroll sideways,
-	faded at the edge that has more; the document's controls never scroll away,
-	and on a narrow screen fold into one menu. Scrolling the whole row hid File
-	and Share off the right edge, with nothing to say they were there.
+	The document: what it is, and what happens to it. What is run on it is set
+	beside Run, under the drawing. On a narrow screen the rest folds into one menu.
 -->
 <header
 	class="flex items-center gap-4 border-b border-border bg-panel px-3 py-1.5 max-[1200px]:gap-2 narrow:h-[49px] narrow:py-0 narrow:ps-2.5 narrow:pe-1"
@@ -91,26 +82,24 @@
 				stroke-linejoin="round"
 			/>
 		</svg>
-		repath
+		<!-- On a phone the two drawings need the room more. -->
+		<span class="max-[430px]:sr-only sideways:max-[760px]:sr-only">repath</span>
 	</strong>
 
-	<div
-		use:overflowHint
-		class="scroll-row relative -my-0.5 flex min-w-0 flex-1 items-center gap-1.5 p-0.5"
-	>
-		<AnalysisControls />
-	</div>
+	<ViewSwitch />
+
+	<span class="flex-1"></span>
 
 	<div class="flex shrink-0 items-center gap-1.5 narrow:hidden">
 		<!-- Where everything else is: every part, every command, by name. -->
 		<Button
-			class="w-52 justify-start font-normal text-muted max-[1200px]:w-auto"
+			class="w-52 justify-start font-normal text-muted max-[1023px]:w-auto"
 			onclick={onFind}
 			title={t('Find part or command (Ctrl+K)')}
 		>
 			<Search />
-			<span class="max-[1200px]:hidden">{t('Find…')}</span>
-			<kbd class="ms-auto font-mono text-3xs max-[1200px]:hidden">Ctrl K</kbd>
+			<span class="max-[1023px]:hidden">{t('Find…')}</span>
+			<kbd class="ms-auto font-mono text-3xs max-[1023px]:hidden">Ctrl K</kbd>
 		</Button>
 		<ToolbarSeparator />
 		<DocumentControls {share} />
@@ -120,48 +109,27 @@
 		<Button variant="ghost" size="icon" class={thumb} disabled={!app.canUndo} onclick={() => app.undo()} aria-label={t('Undo')}>
 			<Undo2 />
 		</Button>
-		<Button variant="ghost" size="icon" class={thumb} onclick={onFind} title={t('Find part or command')} aria-label={t('Find part or command')}>
-			<Search />
-		</Button>
 		{#snippet more()}<Ellipsis />{/snippet}
 		<Menu label={more} bare size="icon" class={thumb} variant="ghost" aria-label={t('File, share and edit')} title={t('File, share and edit')}>
-			<MenuItem onAction={() => shareAndReport(app, share)}><Share2 /> {t('Copy link')}</MenuItem>
-			<MenuItem onAction={() => copyEmbedAndReport(app)}><CodeXml /> {t('Copy embed code')}</MenuItem>
+			<MenuItem onAction={onFind}><Search /> {t('Find part or command')}</MenuItem>
+			<MenuItem onAction={onDetails}><SlidersHorizontal /> {t('Details')}</MenuItem>
+			<MenuItem onAction={() => app.redo()} disabled={!app.canRedo}><Redo2 /> {t('Redo')}</MenuItem>
+			<MenuItem onAction={() => clearAndReport(app)} disabled={empty || app.opening}><Eraser /> {t('Clear circuit')}</MenuItem>
+			<MenuSeparator />
+			<MenuItem onAction={() => shareAndReport(app, share)}><Share2 /> {t('Share')}</MenuItem>
+			<MenuItem onAction={() => copyEmbedAndReport(app)} disabled={empty}><CodeXml /> {t('Copy embed code')}</MenuItem>
+			<MenuSeparator />
 			<MenuItem onAction={() => newBreadboardAndReport(app)} disabled={app.locked}><Grid3x3 /> {t('New breadboard')}</MenuItem>
-			{#if offersBreadboard(app)}
-				<MenuItem onAction={() => makeBreadboardAndReport(app)}><CircuitBoard /> {t('Make a breadboard')}</MenuItem>
-			{/if}
-			{#if app.onBoard && !app.viewOnly}
+			{#if app.onBoard}
 				<MenuItem onAction={() => addBoardAndReport(app)} disabled={app.locked}><Plus /> {t('Add a board')}</MenuItem>
-				<MenuItem onAction={() => openAsSchematicAndReport(app)} disabled={app.locked}><Workflow /> {t('Open as schematic')}</MenuItem>
 			{/if}
 			<MenuItem onAction={() => saveToFile(app)}><FileDown /> {t('Save to file')}</MenuItem>
 			<MenuItem onAction={() => openFromFile(app)}><FolderOpen /> {t('Open file…')}</MenuItem>
+			<MenuItem onAction={() => saveSvgToFile(app)}><FileImage /> {t('Export as SVG')}</MenuItem>
 			<MenuItem onAction={() => (app.partsListOpen = true)}><ClipboardList /> {t('Parts list')}</MenuItem>
 			<MenuItem onAction={() => copyStepsAndReport(app)}><ListOrdered /> {t('Copy edit steps')}</MenuItem>
-			<MenuItem onAction={onDetails}><SlidersHorizontal /> {t('Details')}</MenuItem>
 			<MenuSeparator />
-			<MenuItem onAction={() => app.undo()}><Undo2 /> {t('Undo')}</MenuItem>
-			<MenuItem onAction={() => app.redo()}><Redo2 /> {t('Redo')}</MenuItem>
-			<MenuItem
-				disabled={app.opening || (app.schematic.instances.length === 0 && app.schematic.wires.length === 0)}
-				onAction={() => clearAndReport(app)}
-			>
-				<Eraser /> {t('Clear circuit')}
-			</MenuItem>
-			<MenuSeparator />
-			<MenuGroup label={t('Symbols')}>
-				{#each SYMBOL_STANDARDS as standard (standard.value)}
-					<MenuItem onAction={() => app.setSymbolStandard(standard.value)}>
-						<span class="w-3 text-accent">{app.symbolStandard === standard.value ? '✓' : ''}</span>
-						{standard.label}
-					</MenuItem>
-				{/each}
-			</MenuGroup>
-			{#if LANGUAGES.length > 1}
-				<MenuSeparator />
-				<LanguageItems />
-			{/if}
+			<MenuItem onAction={onSettings}><Gear /> {t('Settings')}</MenuItem>
 		</Menu>
 	</div>
 </header>

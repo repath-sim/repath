@@ -49,6 +49,8 @@ export interface Pose {
 export interface ViewSize {
 	width: number;
 	height: number;
+	/** What buttons cover of it at the top, which a fit leaves free. */
+	covered?: number;
 }
 
 /** Where the camera is and which way its axes point, in the scene. */
@@ -69,7 +71,7 @@ export interface Ray {
 
 export type Preset = 'top' | 'angle' | 'low' | 'fit';
 
-/** The tilt of each preset that has one; every one of them faces the front. */
+/** The tilt of each preset that has one. */
 export const PRESET_TILT: Readonly<Record<Exclude<Preset, 'fit'>, number>> = {
 	top: 0,
 	angle: (50 * Math.PI) / 180,
@@ -156,6 +158,7 @@ export function fitPose(bounds: Rect, size: ViewSize, turn: number, tilt: number
 	const half = halfExtent(size);
 	const hx = half.x * (1 - FIT_MARGIN);
 	const hy = half.y * (1 - FIT_MARGIN);
+	const top = Math.min(hy, half.y * (1 - (2 * (size.covered ?? 0)) / Math.max(size.height, 1)));
 	// Each corner in the camera's own axes. The eye is found in them too: for
 	// every corner, |corner - eye| across is at most the depth between them
 	// times the half extent, and the same up and down.
@@ -171,12 +174,12 @@ export function fitPose(bounds: Rect, size: ViewSize, turn: number, tilt: number
 		const [cx, cy, cz] = [dot(corner, right), dot(corner, up), dot(corner, back)];
 		a = Math.max(a, cx + cz * hx);
 		b = Math.max(b, -cx + cz * hx);
-		c = Math.max(c, cy + cz * hy);
+		c = Math.max(c, cy + cz * top);
 		d = Math.max(d, -cy + cz * hy);
 	}
+	const ez = Math.max((a + b) / (2 * hx), (c + d) / (top + hy));
 	const ex = (a - b) / 2;
-	const ey = (c - d) / 2;
-	const ez = Math.max((a + b) / (2 * hx), (c + d) / (2 * hy));
+	const ey = (c - d + ez * (hy - top)) / 2;
 	const eye: Vec3 = [
 		right[0] * ex + up[0] * ey + back[0] * ez,
 		right[1] * ex + up[1] * ey + back[1] * ez,
@@ -185,6 +188,20 @@ export function fitPose(bounds: Rect, size: ViewSize, turn: number, tilt: number
 	// The target is where the eye looks at the table.
 	const distance = eye[1] / back[1];
 	return { target: { x: eye[0] - back[0] * distance, y: eye[2] - back[2] * distance }, turn, tilt, distance };
+}
+
+/** How much nearer a quarter turn has to bring the camera to be worth it. */
+const WORTH_TURNING = 0.8;
+
+/**
+ * The turn a board is framed at. A board is long and a phone is held upright:
+ * there its length goes up the screen, and a hole is twice the size. Its print
+ * then reads from the right, as the upright text of a drawing does.
+ */
+function facing(bounds: Rect, size: ViewSize, tilt: number, over: readonly Vec3[]): number {
+	const quarter = -Math.PI / 2;
+	const nearer = fitPose(bounds, size, quarter, tilt, over).distance / fitPose(bounds, size, 0, tilt, over).distance;
+	return nearer < WORTH_TURNING ? quarter : 0;
 }
 
 /** A pose part of the way from one to another, for a preset that moves. The turn goes the short way round. */
@@ -229,11 +246,21 @@ export class OrbitRig {
 	/** The pose a preset asks for: it frames the bounds; Fit keeps the turn and the tilt. */
 	presetPose(preset: Preset): Pose {
 		if (preset === 'fit') return fitPose(this.bounds, this.size, this.pose.turn, this.pose.tilt, this.over);
-		return fitPose(this.bounds, this.size, 0, PRESET_TILT[preset], this.over);
+		const tilt = PRESET_TILT[preset];
+		return fitPose(this.bounds, this.size, facing(this.bounds, this.size, tilt, this.over), tilt, this.over);
 	}
 
 	preset(preset: Preset): void {
 		this.pose = this.presetPose(preset);
+	}
+
+	/**
+	 * What was framed, framed again in a view of another size. A board seen from the
+	 * front turns upright when that has become worth it. It does not turn back:
+	 * the scope comes and goes with every run, and a hole is as large either way.
+	 */
+	reframed({ turn, tilt }: Pose): Pose {
+		return fitPose(this.bounds, this.size, turn === 0 ? facing(this.bounds, this.size, tilt, this.over) : turn, tilt, this.over);
 	}
 
 	/** Turn about the target and tilt, in radians. */

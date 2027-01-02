@@ -411,7 +411,7 @@ export function createSelectTool(): Tool {
 		// A finger that stays put starts selecting several. A wire, a knob, a
 		// held button and a label are each something a resting finger is doing.
 		longPress(pointer, ctx) {
-			if (app.selecting || app.locked || app.viewOnly) return null;
+			if (app.selecting || app.locked) return null;
 			if (mode !== 'idle' && mode !== 'move') return null;
 			const before = app.selection;
 			const under = ctx.scene.top(pointer.world, ctx.tolerance)?.id;

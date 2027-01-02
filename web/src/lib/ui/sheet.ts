@@ -4,6 +4,8 @@
  * heading rather than where the finger left it.
  */
 
+import { SIDEWAYS_QUERY } from '$lib/drawers';
+
 export type Detent = 'closed' | 'half' | 'tall';
 
 /** Where a sheet goes when let go: `moved` is down in pixels, `speed` in pixels a millisecond. */
@@ -21,6 +23,8 @@ export function sheetHandle(at: () => 'half' | 'tall', go: (to: Detent) => void)
 
 		const down = (event: PointerEvent) => {
 			if (held || !event.isPrimary || (event.target as Element).closest('button')) return;
+			// Beside the drawing it has all the height there is.
+			if (window.matchMedia(SIDEWAYS_QUERY).matches) return;
 			held = { id: event.pointerId, y: event.clientY, height: sheet.offsetHeight, last: event.clientY, time: event.timeStamp, speed: 0 };
 			handle.setPointerCapture(event.pointerId);
 			sheet.style.transition = 'none';

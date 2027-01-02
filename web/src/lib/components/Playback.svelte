@@ -1,142 +1,60 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
 	/**
-	 * The instrument's front panel, under the drawing.
+	 * The instrument's front panel, under the drawing: the run, what it is set
+	 * to, its clock and its speed.
 	 *
-	 * Run and Stop are one button, and it is here, first on the panel: two Run
-	 * buttons that did different things — one started over, one carried on — was
-	 * one too many. Beside it is what a scope has beside them: carry on from
-	 * where a stopped sweep got to, capture one window, put the run away. There is no
-	 * scrubber, because there is nothing to scrub: the newest instant is the
-	 * only one that exists while it runs, and the way to look back is to stop.
+	 * There is no scrubber, because there is nothing to scrub: the newest
+	 * instant is the only one that exists while it runs, and the way to look
+	 * back is to stop.
 	 *
 	 * It is also the scope's title bar, so it stays when the scope is folded
-	 * away: the overlays and the transport are what a folded scope still needs.
+	 * away: the transport is what a folded scope still needs.
+	 * A phone has the run in its bar, and the rest in the sheet that sets it.
 	 */
-	import { ChevronDown, Play, RotateCcw, StepForward, Volume2, VolumeX } from '@lucide/svelte';
+	import { ChevronDown } from '@lucide/svelte';
 	import { Button, ToolbarSeparator } from '$lib/ui';
 	import { overflowHint } from '$lib/ui/overflow';
-	import { VOLTAGE_SCALE } from '$lib/schematic/animate';
-	import { BUZZER_KIND } from '$lib/schematic/buzzer';
 	import { layout } from '$lib/layout.svelte';
 	import { app } from '$lib/state.svelte';
-	import { formatValue, formatWithUnit } from '$lib/units';
+	import { formatWithUnit } from '$lib/units';
+	import Deferred from './Deferred.svelte';
 	import RunButton from './RunButton.svelte';
+	import SetupButton from './SetupButton.svelte';
+	import Speed from './Speed.svelte';
+	import { runSetup } from './views.svelte';
 
-	/** A multiple of the four-second sweep, or a second per second. */
-	const SPEEDS: Array<number | 'real'> = [0.25, 1, 4, 'real'];
-
-	/** What a setting comes to, against the clock on the wall, with this window. */
-	function against(speed: number | 'real'): string {
-		const rate = speed === 'real' ? 1 : (app.stopTime / 4) * speed;
-		if (Math.abs(rate - 1) < 1e-9) return t('real time');
-		return rate > 1
-			? t('{rate}× real time', { rate: formatValue(rate, 3) })
-			: t('{fraction} real time', { fraction: `1/${formatValue(1 / rate, 3)}` });
-	}
-
-	function describe(speed: number | 'real'): string {
-		if (speed === 'real') return t('Real time: 1 s simulated per 1 s');
-		return t('{speed}×: one window per {seconds} s ({against})', {
-			speed,
-			seconds: formatValue(4 / speed, 2),
-			against: against(speed)
-		});
-	}
+	let setting = $state(false);
+	let button = $state<HTMLButtonElement | null>(null);
+	$effect(() => runSetup.prepare());
 
 	const started = $derived(app.acquiring !== null);
-	/**
-	 * How far behind the timebase the engine is running, once it is far enough
-	 * behind to be worth saying. A stiff circuit cannot always be solved as fast
-	 * as it is being asked for, and that shows up as slow motion — better named
-	 * than left for somebody to discover by timing it against a clock.
-	 */
-	const keeping = $derived.by(() => {
-		// The clock is what changes every frame; the acquisition object is the same
-		// one throughout, and a plain field on it would never announce itself.
-		void app.playbackTime;
-		return app.acquiring?.keeping ?? 1;
-	});
-	const lagging = $derived(app.playing && keeping < 0.85);
-
-	/** Whether there is anything to hear: the sound switch is only on the panel then. */
-	const audible = $derived(app.schematic.instances.some((instance) => instance.kind === BUZZER_KIND));
-
-	const layers = $derived([
-		{ key: 'showVoltage', label: t('Voltage'), title: t('Colour wires by voltage') },
-		{ key: 'showCurrent', label: t('Current'), title: t('Animate current in wires') },
-		{
-			key: 'showValues',
-			label: t('Values'),
-			title: t('Show net voltages and part currents')
-		},
-		{ key: 'showLight', label: t('Light'), title: t('Light LEDs by their current') }
-	] as const);
 </script>
 
 <div
 	use:overflowHint
-	class="scroll-row flex items-center gap-1.5 bg-panel px-2.5 py-1 text-2xs narrow:*:shrink-0 {layout.scopeOpen
-		? 'border-b border-border'
-		: ''}"
+	class="scroll-row flex items-center gap-1.5 bg-panel px-2.5 py-1 text-2xs *:shrink-0 narrow:hidden {layout.scopeOpen ? 'border-b border-border' : ''}"
 >
 	<!-- Outside the analysis switch: a frequency sweep is started here too. -->
-	<!-- A phone has it in its bar. -->
-	<RunButton class="narrow:hidden" />
-	{#if app.analysis !== 'transient'}
-		<span class="eyebrow">
-			{app.analysis === 'dc' ? t('DC sweep') : app.analysis === 'noise' ? t('Noise') : t('Frequency response')}
-		</span>
-		<span class="flex-1"></span>
-	{:else}
-		{#if started && !app.playing}
-			<Button size="sm" class="h-6.5" onclick={() => app.togglePlay()} title={t('Continue (Space)')}>
-				<Play class="fill-current" /> {t('Resume')}
-			</Button>
-		{/if}
-		<Button
-			size="sm"
-			class="h-6.5"
-			onclick={() => app.single()}
-			disabled={app.playing}
-			title={t('Run one window, then stop')}
-		>
-			<StepForward /> {t('Single')}
-		</Button>
-		<!--
-			The way out that Stop is not. Stop freezes the sweep to be looked at; this
-			puts the run away altogether — clock at zero, scope empty, switches back
-			where they are drawn.
-		-->
-		<Button
-			size="sm"
-			class="h-6.5"
-			onclick={() => app.reset()}
-			disabled={!started}
-			title={t('Discard the run and go back to t = 0')}
-		>
-			<RotateCcw /> {t('Reset')}
-		</Button>
-
+	<RunButton />
+	<SetupButton bind:element={button} open={setting} onclick={() => (setting = !setting)} />
+	{#if setting && button}
+		<Deferred view={runSetup} said={t('Cannot load this view. Reload the page.')}>
+			{#snippet children(RunSetup)}<RunSetup anchor={button} close={() => (setting = false)} />{/snippet}
+		</Deferred>
+	{/if}
+	{#if app.analysis === 'transient'}
 		<!-- Running, the clock is the one number on the panel that is moving. -->
-		<!-- On a phone the speed goes under the clock, and wraps to its width, so it moves no button.
-		     No taller than the buttons: it comes and goes in a run, and the board over it would change size each time. -->
-		<span class="flex items-center gap-1.5 narrow:h-6.5 narrow:flex-col narrow:items-end narrow:justify-center narrow:gap-0 narrow:leading-none">
-			<span class="min-w-[4.5rem] text-end font-mono {app.playing ? 'text-fg' : 'text-muted'}">
-				{formatWithUnit(app.playbackTime, 's', 3)}
-			</span>
-			{#if lagging}
-				<span
-					class="whitespace-nowrap text-(--warn-text) narrow:w-0 narrow:min-w-full narrow:text-end narrow:text-3xs narrow:leading-none narrow:whitespace-normal"
-					title={t('The run is slower than the selected speed')}
-				>
-					{t('{percent}% speed', { percent: Math.round(keeping * 100) })}
-				</span>
-			{/if}
+		<span data-clock class="min-w-[4.5rem] text-end font-mono {app.playing ? 'text-fg' : 'text-muted'}">
+			{formatWithUnit(app.playbackTime, 's', 3)}
 		</span>
-		{#if !lagging && started && !app.playing}
+		{#if app.lagging}
+			<span class="whitespace-nowrap text-(--warn-text)" title={t('The run is slower than the selected speed')}>
+				{t('{percent}% speed', { percent: Math.round(app.keeping * 100) })}
+			</span>
+		{:else if started && !app.playing}
 			<!-- A hint is what goes first where the row is short of room; where it stopped stays longer. -->
-			<span class="whitespace-nowrap text-muted {app.debugger?.line ? 'narrow:hidden' : 'max-[1200px]:hidden'}">
+			<span class="whitespace-nowrap text-muted {app.debugger?.line ? '' : 'max-[1200px]:hidden'}">
 				{app.debugger?.line
 					? t('stopped at line {line}', { line: app.debugger.line })
 					: t('stopped · drag the scope to pan')}
@@ -144,90 +62,16 @@
 		{/if}
 
 		<span class="flex-1"></span>
-
-		<!--
-			Off until clicked: a page may only start making sound after a click, and
-			one that beeps the moment an example opens is one people close.
-		-->
-		{#if audible}
-			<Button
-				size="sm"
-				class="h-6.5"
-				active={app.soundOn}
-				aria-pressed={app.soundOn}
-				onclick={() => void app.setSound(!app.soundOn)}
-				title={app.soundOn ? t('Mute buzzers') : t('Play buzzers')}
-			>
-				{#if app.soundOn}<Volume2 /> {t('Sound')}{:else}<VolumeX /> {t('Sound')}{/if}
-			</Button>
-		{/if}
-
-		<!--
-			How fast the sweep goes, and what that comes to against a clock: a wide
-			window at 1× runs many times faster than real time, a narrow one many
-			times slower, and the number is the only way to know which.
-		-->
-		<span
-			class="font-mono text-3xs whitespace-nowrap text-muted"
-			title={t('Simulated time vs real time')}
-		>
-			{against(app.playbackSpeed)}
-		</span>
-		<div class="flex" role="group" aria-label={t('Sweep speed')}>
-			{#each SPEEDS as speed, i (speed)}
-				<Button
-					size="sm"
-					active={app.playbackSpeed === speed}
-					aria-pressed={app.playbackSpeed === speed}
-					onclick={() => (app.playbackSpeed = speed)}
-					title={describe(speed)}
-					class="h-6.5 px-1.5 font-mono {app.playbackSpeed === speed ? 'z-10' : ''} {i > 0
-						? '-ms-px rounded-s-none'
-						: ''} {i < SPEEDS.length - 1
-						? 'rounded-e-none'
-						: ''}"
-				>
-					{speed === 'real' ? '1:1' : `${speed}×`}
-				</Button>
-			{/each}
-		</div>
-
-		<ToolbarSeparator />
-
-		<div class="flex gap-1" role="group" aria-label={t('Live overlay')}>
-			{#each layers as layer (layer.key)}
-				<Button
-					size="sm"
-					class="h-6.5"
-					active={app[layer.key]}
-					aria-pressed={app[layer.key]}
-					onclick={() => (app[layer.key] = !app[layer.key])}
-					title={layer.title}
-				>
-					{#if layer.key === 'showVoltage'}
-						<span
-							class="inline-block h-2 w-5 rounded-xs"
-							style:background="linear-gradient(90deg, {VOLTAGE_SCALE.negative}, {VOLTAGE_SCALE.neutral}, {VOLTAGE_SCALE.positive})"
-						></span>
-					{:else if layer.key === 'showCurrent'}
-						<span class="tracking-[-1px] text-(--overlay-amps)" aria-hidden="true">•••</span>
-					{:else if layer.key === 'showValues'}
-						<span class="font-mono text-3xs text-(--overlay-volts)" aria-hidden="true">5V</span>
-					{:else}
-						<span class="text-(--overlay-glow) [text-shadow:0_0_5px_var(--overlay-glow)]" aria-hidden="true">●</span>
-					{/if}
-					{layer.label}
-				</Button>
-			{/each}
-		</div>
+		<Speed />
+	{:else}
+		<span class="flex-1"></span>
 	{/if}
 
-	<ToolbarSeparator class="narrow:hidden" />
-	<!-- The phone bar has its own Scope button, and the scope its own row there. -->
+	<ToolbarSeparator />
 	<Button
 		variant="ghost"
 		size="icon"
-		class="size-6.5 narrow:hidden"
+		class="size-6.5"
 		aria-expanded={layout.scopeOpen}
 		onclick={() => layout.toggleScope()}
 		title={layout.scopeOpen ? t('Hide scope') : t('Show scope')}

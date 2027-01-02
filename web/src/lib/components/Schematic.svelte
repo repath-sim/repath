@@ -11,6 +11,7 @@
 	import Message from '$lib/i18n/Message.svelte';
 	import { untrack } from 'svelte';
 	import { CanvasEditor, type Painter, type ViewportState } from '$lib/canvas';
+	import { lastLook, leaveLook } from '$lib/canvas/last-look';
 	import { followDepth } from '$lib/canvas/levels';
 	import { createFlowPlayer, operatedAt } from '$lib/schematic/player';
 	import {
@@ -52,6 +53,9 @@
 	import { app } from '$lib/state.svelte';
 	import { currentMarks } from '$lib/current';
 	import { formatWithUnit, parseQuantity } from '$lib/units';
+
+	/** `head` is how high the notice across the top is, for what else stands there to stand under it. */
+	let { head = $bindable(0) }: { head?: number } = $props();
 
 	let host = $state<HTMLDivElement | null>(null);
 	/**
@@ -461,7 +465,7 @@
 				 * this editor rather than a slightly different one.
 				 */
 				replay: async (text: string) => {
-					const { boardFromSchematic } = await loadPlacer();
+					const pairing = await loadPlacer();
 					return app.replay(
 						parseTrace(text),
 						(from, to, settling, prefer) =>
@@ -471,7 +475,7 @@
 								prefer,
 								effort: 4000
 							}),
-						boardFromSchematic
+						pairing
 					);
 				}
 			};
@@ -552,10 +556,18 @@
 	});
 
 	// Recentre on every drawing that arrives whole: an example, a link, a file.
+	// One come back to from its breadboard is where it was left.
 	$effect(() => {
 		const active = editor;
-		void app.arrivals;
-		queueMicrotask(() => active?.fit());
+		const of = String(app.arrivals);
+		queueMicrotask(() => {
+			const left = lastLook<ViewportState>('schematic', of);
+			if (left) active?.lookFrom(left);
+			else active?.fit();
+		});
+		return () => {
+			if (active && app.depth === 0) leaveLook('schematic', of, active.moved);
+		};
 	});
 
 	// Going into a block, the view goes to the block: its inside sits around its
@@ -893,7 +905,7 @@
 		too, since nothing on the canvas is the drawing to click on.
 	-->
 	{#if app.inside}
-		<div class="inside">
+		<div class="inside" bind:offsetHeight={head}>
 			<span>
 				<Message text={'Inside {block}. Edits change every copy. Wire a pin to a {port} to add a pin to the box.'}>
 					{#snippet block()}<strong>{app.inside?.name}</strong>{/snippet}
@@ -993,6 +1005,12 @@
 		cursor: pointer;
 		white-space: nowrap;
 		transition: background-color var(--duration-fast) var(--ease-out-strong);
+	}
+
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
+		.inside :global(button) {
+			min-height: 44px;
+		}
 	}
 
 	.inside :global(button:hover) {

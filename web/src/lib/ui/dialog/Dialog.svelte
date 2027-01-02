@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Dialog } from '@human-kit/ui';
 	import { untrack, type Snippet } from 'svelte';
+	import { onBack } from '../back';
 
 	/**
 	 * A modal panel over a dimmed app. Escape and a press outside close it,
@@ -30,6 +31,9 @@
 			const focused = document.activeElement;
 			returnTo = focused instanceof HTMLElement && focused !== document.body ? focused : null;
 		});
+	});
+	$effect(() => {
+		if (open) return onBack(() => (open = false));
 	});
 </script>
 

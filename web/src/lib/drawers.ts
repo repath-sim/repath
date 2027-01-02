@@ -16,10 +16,20 @@
  * means `width < 900px`, while these queries said `max-width: 900px`: at
  * exactly 900 px the page had the phone bar and drawers of a narrow screen
  * under the toolbar of a wide one, with the More menu nowhere.
+ *
+ * And a phone held sideways, which can be wider than that and has no height for
+ * what a wide screen puts one over the other. Not as wide as a tablet, whose
+ * keyboard would otherwise change the layout under what is being typed.
  */
-export const DRAWER_QUERY = '(max-width: 900px)';
+export const DRAWER_QUERY = '(max-width: 900px), (max-width: 959px) and (max-height: 500px)';
 
-export type Drawer = 'parts' | 'details';
+/**
+ * A phone held sideways: its bar is a rail, and a sheet stands beside the
+ * drawing. Not one held upright with its keyboard open, which is as low.
+ */
+export const SIDEWAYS_QUERY = '(min-width: 560px) and (max-width: 959px) and (max-height: 500px)';
+
+export type Drawer = 'parts' | 'details' | 'setup' | 'settings' | 'code' | 'serial';
 
 /** Whether `side` is a drawer that is closed, and so to be made inert. */
 export function drawerClosed(narrow: boolean, open: Drawer | null, side: Drawer): boolean {

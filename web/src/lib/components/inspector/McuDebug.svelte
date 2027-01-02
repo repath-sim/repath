@@ -39,6 +39,8 @@
 	/** The text each variable had at the stop before, to mark the ones that are new. */
 	let before = $state.raw<ReadonlyMap<string, string>>(new Map());
 	let beforeData = $state.raw<ArrayLike<number> | null>(null);
+	/** Before the effect, which sets it at once when the panel is opened on a stopped sketch. */
+	let picked = $state(0);
 	$effect.pre(() => {
 		if (!now) {
 			if (!app.acquiring) last = null;
@@ -51,7 +53,6 @@
 		});
 	});
 	const view = $derived(now ?? (app.acquiring ? last : null));
-	let picked = $state(0);
 	const frame = $derived(view?.frames[picked]);
 	const locals = $derived(view && chip && frame ? chip.values.locals(view.snapshot, view.frames, frame) : []);
 

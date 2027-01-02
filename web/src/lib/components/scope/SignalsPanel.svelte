@@ -3,7 +3,7 @@
 	import { overflowHint } from '$lib/ui/overflow';
 	import { ArrowDown, ArrowUp, Minus, Plus, Search, X } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
-	import { Button, Pressable, TextInput } from '$lib/ui';
+	import { Button, Menu, Pressable, TextInput } from '$lib/ui';
 	import { netLabel } from '$lib/schematic/nets';
 	import { search } from '$lib/search';
 	import { app } from '$lib/state.svelte';
@@ -18,25 +18,16 @@
 	 * circuit has hundreds.
 	 */
 	type Props = {
-		measuring: boolean;
-		separate: boolean;
-		/** How many analog traces are up, which is when a shared axis is a choice. */
-		traceCount: number;
+		/** Under the plot and as wide, on a phone: one row, and below it what was asked for. */
+		slim: boolean;
+		/** What can be done with the traces, for the menu: the scope's own. */
+		tools: Snippet;
 		/** The measurement rows, drawn by the scope that computes them. */
 		measures?: Snippet;
-		/** More buttons for the header, from the plot they act on. */
-		actions?: Snippet;
 		footer?: Snippet;
 	};
 
-	let {
-		measuring = $bindable(),
-		separate = $bindable(),
-		traceCount,
-		measures,
-		actions,
-		footer
-	}: Props = $props();
+	let { slim, tools, measures, footer }: Props = $props();
 
 	interface Candidate {
 		index: number;
@@ -84,6 +75,11 @@
 	const plotted = $derived([...app.activeProbes, ...app.currentProbes]);
 	const currentKeys = $derived(new Set(app.currentProbes.map((p) => p.key)));
 
+	/** On a phone: the signal whose knobs are out, and whether one is being added. */
+	let picked = $state<string | null>(null);
+	let adding = $state(false);
+	const held = $derived(plotted.find((probe) => probe.key === picked));
+
 	/** The leads whose current can be added, listed only for what is typed: a drawing has many. */
 	const leads = $derived.by(() => {
 		// None inside a block, which is not run.
@@ -121,126 +117,25 @@
 	{/if}
 {/snippet}
 
-<aside class="flex h-full min-h-0 flex-col overflow-y-auto border-s border-border bg-panel text-3xs">
-	<!-- On a phone the buttons are one row that scrolls: wrapped, they pushed the signals out of view. -->
-	<header
-		use:overflowHint
-		class="scroll-row flex shrink-0 flex-wrap items-center gap-1 px-2.5 pt-2 pb-1 narrow:flex-nowrap narrow:*:shrink-0"
-	>
-		<h3 class="m-0 me-auto eyebrow">
-			{t('Signals')}
-		</h3>
-		<Button
-			size="sm"
-			class="h-5 px-1.5 text-3xs"
-			active={measuring}
-			aria-pressed={measuring}
-			onclick={() => (measuring = !measuring)}
-			title={t('Frequency, period, duty, RMS, rise time, overshoot')}
-		>
-			{tc('button', 'measure')}
+{#snippet knobs(probe: (typeof plotted)[number], size: string)}
+	{#if probe.analog}
+		<Button variant="ghost" size="icon" class={size} onclick={() => app.adjustGain(probe.key, -1)} title={t('Less gain')} aria-label={t('Less gain on {name}', { name: probe.label })}>
+			<Minus />
 		</Button>
-		{#if traceCount > 1}
-			<Button
-				size="sm"
-				class="h-5 px-1.5 text-3xs"
-				active={separate}
-				aria-pressed={separate}
-				onclick={() => (separate = !separate)}
-				title={separate
-					? t('Use one axis for all traces')
-					: t('Give each trace its own scale')}
-			>
-				<!--
-					One name, pressed or not. Named for the state it was in, the
-					button read "shared, not pressed" to a screen reader while the
-					axis was shared — the opposite of what was on screen.
-				-->
-				{tc('button', 'split')}
-			</Button>
-		{/if}
-		{@render actions?.()}
-	</header>
+		<span class="min-w-6 text-center font-mono text-3xs">×{app.channels[probe.key]?.gain ?? 1}</span>
+		<Button variant="ghost" size="icon" class={size} onclick={() => app.adjustGain(probe.key, 1)} title={t('More gain')} aria-label={t('More gain on {name}', { name: probe.label })}>
+			<Plus />
+		</Button>
+	{/if}
+	<Button variant="ghost" size="icon" class={size} onclick={() => app.adjustOffset(probe.key, 1)} title={t('Move up')} aria-label={t('Move {name} up', { name: probe.label })}>
+		<ArrowUp />
+	</Button>
+	<Button variant="ghost" size="icon" class={size} onclick={() => app.adjustOffset(probe.key, -1)} title={t('Move down')} aria-label={t('Move {name} down', { name: probe.label })}>
+		<ArrowDown />
+	</Button>
+{/snippet}
 
-	<!--
-		Pointing at a name lights that net up on the schematic: a label can only
-		say so much in the width of a sidebar, and the drawing says the rest. And
-		back the other way: pointing at a wire lights its name here.
-	-->
-	<ul class="m-0 flex list-none flex-col gap-0.5 px-1.5 py-0">
-		{#each plotted as probe (probe.key)}
-			{@const current = currentKeys.has(probe.key)}
-			{@const c = current ? undefined : byIndex.get(probe.netIndex)}
-			{@const knob = app.channels[probe.key] ?? { gain: 1, offset: 0 }}
-			{@const turned = (probe.analog && knob.gain !== 1) || knob.offset !== 0}
-			<li
-				class="group rounded-md px-1 py-1 hover:bg-hover {app.hoverNet === probe.netIndex
-					? 'bg-hover ring-1 ring-accent/60'
-					: ''}"
-				onpointerenter={() => (app.hoverNet = probe.netIndex)}
-				onpointerleave={() => (app.hoverNet = null)}
-			>
-				<div class="flex items-center gap-1.5">
-					<span class="size-2.5 shrink-0 rounded-sm" style:background={probe.colour}></span>
-					<span class="min-w-0 flex-1 truncate font-mono text-fg" title={probe.label}>{probe.label}</span>
-					{#if c}{@render badge(c)}{/if}
-					{#if c || current}
-						{@const placed = app.isPlacedProbe(probe.key)}
-						{@const what = placed ? t('Delete probe {name}', { name: probe.label }) : t('Stop plotting {name}', { name: probe.label })}
-						<Pressable
-							type="button"
-							class="flex cursor-pointer border-0 bg-transparent p-0 text-muted opacity-60 group-hover:opacity-100 hover:text-fg"
-							title={what}
-							aria-label={what}
-							onclick={() => app.unplot(probe.key)}
-						>
-							<X class="size-3.5" />
-						</Pressable>
-					{/if}
-				</div>
-				<!--
-					The knobs. Automatic is the right default — nobody wants to set up a
-					scope before seeing anything — but a scope you cannot turn is a
-					picture of a scope. Gain only where there is an amplitude: a logic
-					lane is two levels, and a knob that moves nothing on screen teaches
-					you that the panel lies.
-				-->
-				<!-- Out of the way until wanted, unless they are turned: then they say so. -->
-				<div
-					class="mt-0.5 items-center gap-0.5 ps-4 text-muted group-focus-within:flex group-hover:flex [@media(pointer:coarse)]:flex {turned
-						? 'flex'
-						: 'hidden'}"
-				>
-					{#if probe.analog}
-						<Button variant="ghost" size="icon" class="size-5" onclick={() => app.adjustGain(probe.key, -1)} title={t('Less gain')} aria-label={t('Less gain on {name}', { name: probe.label })}>
-							<Minus />
-						</Button>
-						<span class="min-w-6 text-center font-mono text-3xs">×{knob.gain}</span>
-						<Button variant="ghost" size="icon" class="size-5" onclick={() => app.adjustGain(probe.key, 1)} title={t('More gain')} aria-label={t('More gain on {name}', { name: probe.label })}>
-							<Plus />
-						</Button>
-					{/if}
-					<Button variant="ghost" size="icon" class="size-5" onclick={() => app.adjustOffset(probe.key, 1)} title={t('Move up')} aria-label={t('Move {name} up', { name: probe.label })}>
-						<ArrowUp />
-					</Button>
-					<Button variant="ghost" size="icon" class="size-5" onclick={() => app.adjustOffset(probe.key, -1)} title={t('Move down')} aria-label={t('Move {name} down', { name: probe.label })}>
-						<ArrowDown />
-					</Button>
-					{#if turned}
-						<Pressable
-							type="button"
-							class="ms-auto cursor-pointer border-0 bg-transparent p-0 font-mono text-3xs text-accent hover:underline"
-							onclick={() => app.resetChannel(probe.key)}
-							title={t('Reset to automatic')}>{tc('scale', 'auto')}</Pressable
-						>
-					{/if}
-				</div>
-			</li>
-		{:else}
-			<li class="px-1 py-1 text-muted">{t('Nothing plotted.')}</li>
-		{/each}
-	</ul>
-
+{#snippet adder()}
 	{#if app.schematic.instances.length > 0}
 		<section class="mt-2 flex flex-col gap-1 border-t border-border px-1.5 pt-2">
 			<label
@@ -309,7 +204,9 @@
 			{/if}
 		</section>
 	{/if}
+{/snippet}
 
+{#snippet currents()}
 	{#if app.analysis === 'dc'}
 		<!--
 			What each part carries, against the sweep: the other half of an I-V
@@ -356,7 +253,114 @@
 			</ul>
 		</section>
 	{/if}
+{/snippet}
 
+{#if slim}
+<aside class="sheet flex min-h-0 flex-col overflow-y-auto border-t border-border bg-panel text-2xs">
+	<div use:overflowHint class="scroll-row flex shrink-0 items-center gap-1.5 px-2 py-1 *:shrink-0">
+		<Menu label={t('Measure')} size="touch">{@render tools()}</Menu>
+		{#each plotted as probe (probe.key)}
+			<Button
+				size="touch"
+				class="font-mono text-2xs"
+				active={picked === probe.key}
+				aria-expanded={picked === probe.key}
+				onclick={() => (picked = picked === probe.key ? null : probe.key)}
+			>
+				<span class="size-2.5 rounded-sm" style:background={probe.colour}></span>
+				<span class="max-w-36 truncate">{probe.label}</span>
+			</Button>
+		{/each}
+		<Button size="touch" class="text-2xs" active={adding} aria-expanded={adding} onclick={() => (adding = !adding)}><Plus />{t('Signal')}</Button>
+	</div>
+	{#if held}
+		{@const gone = app.isPlacedProbe(held.key) ? t('Delete probe {name}', { name: held.label }) : t('Stop plotting {name}', { name: held.label })}
+		<div class="flex shrink-0 items-center px-2 pb-1">
+			{@render knobs(held, 'size-[44px]')}
+			<Button variant="ghost" class="h-[44px]" onclick={() => app.resetChannel(held.key)} title={t('Reset to automatic')}>{t('Auto')}</Button>
+			<Button variant="ghost" class="ms-auto size-[44px] text-danger" onclick={() => app.unplot(held.key)} title={gone} aria-label={gone}><X /></Button>
+		</div>
+	{/if}
+	{#if adding}{@render adder()}{/if}
+	{@render currents()}
+	{@render measures?.()}
+</aside>
+{:else}
+<aside class="flex h-full min-h-0 flex-col overflow-y-auto border-s border-border bg-panel text-3xs">
+	<header class="flex shrink-0 items-center gap-1 px-2.5 pt-2 pb-1">
+		<h3 class="m-0 me-auto eyebrow">{t('Signals')}</h3>
+		<Menu label={t('Measure')} size="sm">{@render tools()}</Menu>
+	</header>
+
+	<!--
+		Pointing at a name lights that net up on the schematic: a label can only
+		say so much in the width of a sidebar, and the drawing says the rest. And
+		back the other way: pointing at a wire lights its name here.
+	-->
+	<ul class="m-0 flex list-none flex-col gap-0.5 px-1.5 py-0">
+		{#each plotted as probe (probe.key)}
+			{@const current = currentKeys.has(probe.key)}
+			{@const c = current ? undefined : byIndex.get(probe.netIndex)}
+			{@const knob = app.channels[probe.key] ?? { gain: 1, offset: 0 }}
+			{@const turned = (probe.analog && knob.gain !== 1) || knob.offset !== 0}
+			<li
+				class="group rounded-md px-1 py-1 hover:bg-hover {app.hoverNet === probe.netIndex
+					? 'bg-hover ring-1 ring-accent/60'
+					: ''}"
+				onpointerenter={() => (app.hoverNet = probe.netIndex)}
+				onpointerleave={() => (app.hoverNet = null)}
+			>
+				<div class="flex items-center gap-1.5">
+					<span class="size-2.5 shrink-0 rounded-sm" style:background={probe.colour}></span>
+					<span class="min-w-0 flex-1 truncate font-mono text-fg" title={probe.label}>{probe.label}</span>
+					{#if c}{@render badge(c)}{/if}
+					{#if c || current}
+						{@const placed = app.isPlacedProbe(probe.key)}
+						{@const what = placed ? t('Delete probe {name}', { name: probe.label }) : t('Stop plotting {name}', { name: probe.label })}
+						<Pressable
+							type="button"
+							class="flex cursor-pointer border-0 bg-transparent p-0 text-muted opacity-60 group-hover:opacity-100 hover:text-fg"
+							title={what}
+							aria-label={what}
+							onclick={() => app.unplot(probe.key)}
+						>
+							<X class="size-3.5" />
+						</Pressable>
+					{/if}
+				</div>
+				<!--
+					The knobs. Automatic is the right default — nobody wants to set up a
+					scope before seeing anything — but a scope you cannot turn is a
+					picture of a scope. Gain only where there is an amplitude: a logic
+					lane is two levels, and a knob that moves nothing on screen teaches
+					you that the panel lies.
+				-->
+				<!-- Out of the way until wanted, unless they are turned: then they say so. -->
+				<div
+					class="mt-0.5 items-center gap-0.5 ps-4 text-muted group-focus-within:flex group-hover:flex [@media(pointer:coarse)]:flex {turned
+						? 'flex'
+						: 'hidden'}"
+				>
+					{@render knobs(probe, 'size-5')}
+					{#if turned}
+						<Pressable
+							type="button"
+							class="ms-auto cursor-pointer border-0 bg-transparent p-0 font-mono text-3xs text-accent hover:underline"
+							onclick={() => app.resetChannel(probe.key)}
+							title={t('Reset to automatic')}>{tc('scale', 'auto')}</Pressable
+						>
+					{/if}
+				</div>
+			</li>
+		{:else}
+			<li class="px-1 py-1 text-muted">{t('Nothing plotted.')}</li>
+		{/each}
+	</ul>
+
+	{@render adder()}
+
+	{@render currents()}
 	{@render measures?.()}
 	<div class="mt-auto">{@render footer?.()}</div>
 </aside>
+{/if}

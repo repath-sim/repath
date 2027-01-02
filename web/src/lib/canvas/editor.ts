@@ -224,6 +224,17 @@ export class CanvasEditor {
 		this.fitted = this.viewport.snapshot();
 	}
 
+	/** The view, when somebody has moved it since it was fitted; else null. */
+	get moved(): ViewportState | null {
+		return this.fitted && this.viewport.equals(this.fitted) ? null : this.viewport.snapshot();
+	}
+
+	/** Look from where `moved` said. */
+	lookFrom(view: ViewportState): void {
+		this.viewport.restore(view);
+		this.afterViewportChange();
+	}
+
 	centreOn(world: Vec2): void {
 		this.viewport.centreOn(world, this.surface.size);
 		this.afterViewportChange();

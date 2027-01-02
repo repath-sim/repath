@@ -171,8 +171,17 @@
 	--text-md--line-height: 1.4;
 }
 
-/* The breakpoint the layout changes at, inclusive, as the stylesheets' own `max-width: 900px` is. */
-@custom-variant narrow (@media (max-width: 900px));
+/* Where the layout changes, inclusive, as the stylesheets' own queries are: see `$lib/drawers`. */
+@custom-variant narrow {
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
+		@slot;
+	}
+}
+@custom-variant sideways {
+	@media (min-width: 560px) and (max-width: 959px) and (max-height: 500px) {
+		@slot;
+	}
+}
 
 /* Under a pointer that can hover: a tap leaves the mark of one on what it touched. */
 @custom-variant hovered {
@@ -316,7 +325,7 @@
  * panel it comes from. Not in a `.listing`, where a button is a line of a text.
  * Under 16 px a browser zooms in on a field that is tapped.
  */
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
 	.sheet :is(button, select, .field, [role='option']):not(.listing *) {
 		min-height: 44px;
 	}

@@ -2,20 +2,23 @@
 	import NotLoaded from '$lib/components/NotLoaded.svelte';
 	import Inspector from '$lib/components/inspector/Inspector.svelte';
 	import Sidebar from '$lib/components/palette/Sidebar.svelte';
+	import Deferred from '$lib/components/Deferred.svelte';
 	import Playback from '$lib/components/Playback.svelte';
-	import BoardSchematic from '$lib/components/BoardSchematic.svelte';
+	import { runSetup, settings, worstCase } from '$lib/components/views.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import HandCard from '$lib/components/phone/HandCard.svelte';
 	import PhoneBar from '$lib/components/phone/PhoneBar.svelte';
 	import SheetTop from '$lib/components/phone/SheetTop.svelte';
 	import RunNote from '$lib/components/RunNote.svelte';
+	import Show from '$lib/components/Show.svelte';
+	import SoundButton from '$lib/components/SoundButton.svelte';
 	import StartHere from '$lib/components/StartHere.svelte';
 	import Scope from '$lib/components/Scope.svelte';
 	import Toolbar from '$lib/components/toolbar/Toolbar.svelte';
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
-	import WorstCase from '$lib/components/WorstCase.svelte';
 	import { say, t, tc, tn } from '$lib/i18n';
 	import { Button, Pressable, Splitter, Toaster } from '$lib/ui';
+	import { onBack } from '$lib/ui/back';
 	import { noFling } from '$lib/ui/no-fling';
 	import { untrack } from 'svelte';
 	import { ensureEngine } from '$lib/engine';
@@ -46,10 +49,8 @@
 	import { decodeCircuit, shareUrl } from '$lib/share';
 	import { app } from '$lib/state.svelte';
 	import type { Point } from '$lib/schematic/model';
-	import { offersBreadboard } from '$lib/breadboard/convertible';
-	import { makeBreadboardAndReport } from '$lib/document';
-	import { CircuitBoard, LoaderCircle, Maximize, TriangleAlert } from '@lucide/svelte';
-	import { DRAWER_QUERY, drawerClosed } from '$lib/drawers';
+	import { ClipboardPaste, LoaderCircle, Maximize, TriangleAlert } from '@lucide/svelte';
+	import { DRAWER_QUERY, drawerClosed, type Drawer } from '$lib/drawers';
 
 	let schematic = $state<{ fitToContent(): void; viewCentre?(): Point | undefined; revealSelection?(): void } | null>(null);
 
@@ -79,7 +80,7 @@
 		board3d.load();
 		if (board3d.view && !pressing) shown3d = true;
 	});
-	const asksFlat = $derived(app.onBoard && app.boardView === 'board' && !shown3d);
+	const asksFlat = $derived(app.onBoard && !shown3d);
 	$effect(() => {
 		// Each circuit that is opened asks again, if it did not come.
 		void app.arrivals;
@@ -90,6 +91,10 @@
 	$effect(() => analysisPlots.prepare());
 	// What was chosen before this visit: one chosen now is fetched as it is shown.
 	$effect(() => untrack(() => board3d.prepare()));
+	$effect(() => worstCase.prepare());
+	$effect(() => {
+		if (app.worstCaseOpen) untrack(() => void worstCase.open());
+	});
 	$effect(() => preparePlacer());
 	// On the window: a press that began on the canvas can end anywhere.
 	$effect(() => {
@@ -113,12 +118,53 @@
 	 * picked: what comes next is a tap on the drawing. The details leave the
 	 * drawing what is above them, since what they say is about something on it.
 	 */
-	let panel = $state<'parts' | 'details' | null>(null);
+	let panel = $state<Drawer | null>(null);
 	/** Whether the sheet that is out was pulled up to nearly the whole screen. */
 	let tall = $state(false);
 	$effect(() => {
-		void panel;
-		tall = false;
+		// A sketch is written in as much of the screen as there is.
+		tall = panel === 'code';
+	});
+	$effect(() => {
+		if (narrow && panel) return onBack(() => (panel = null));
+	});
+
+	/** The chip whose program or serial port is in a sheet, and which of the two: kept while it slides away. */
+	let chipSheet = $state.raw<{ id: string; sheet: 'code' | 'serial' } | null>(null);
+	const sheetChip = $derived(app.schematic.instances.find(({ id }) => id === chipSheet?.id) ?? null);
+	function openChip(sheet: 'code' | 'serial') {
+		const [chip] = app.selectedInstances;
+		if (!chip) return;
+		chipSheet = { id: chip.id, sheet };
+		panel = sheet;
+	}
+	$effect(() => {
+		// What it says can be read while another part is tapped; its sketch is compiled for what is selected.
+		const gone = panel === 'serial' ? !sheetChip : panel === 'code' && (!sheetChip || app.selectedInstances[0] !== sheetChip);
+		if (gone) panel = null;
+	});
+
+	/**
+	 * Whether a keyboard covers the foot of a phone. The page is lower by it, so what
+	 * is not typed in gives its place. Only the height tells: a keyboard can be put
+	 * away with the cursor still in the field.
+	 */
+	let keyboard = $state(false);
+	$effect(() => {
+		if (!narrow) return void (keyboard = false);
+		let [width, full] = [window.innerWidth, window.innerHeight];
+		const look = () => {
+			if (window.innerWidth !== width) [width, full] = [window.innerWidth, 0];
+			full = Math.max(full, window.innerHeight);
+			// More than the address bar, which comes and goes as well.
+			keyboard = full - window.innerHeight > 120 && !!document.activeElement?.matches('input, textarea');
+		};
+		window.addEventListener('resize', look);
+		document.addEventListener('focusin', look);
+		return () => {
+			window.removeEventListener('resize', look);
+			document.removeEventListener('focusin', look);
+		};
 	});
 	let sidebar = $state<Sidebar | null>(null);
 
@@ -130,6 +176,10 @@
 	}
 
 	let handHeight = $state(0);
+	let headHeight = $state(0);
+
+	/** A button over the corner of the drawing, which only says its picture. */
+	const corner = 'size-6.5 px-0 narrow:size-[44px] narrow:[&_svg]:size-4.5 [@media(pointer:coarse)]:size-[44px]';
 
 	/** Nothing on the sheet yet: no fault to report, and a place to begin from. */
 	const empty = $derived(app.schematic.instances.length === 0);
@@ -152,7 +202,15 @@
 	 */
 	let scopeDue = $state(false);
 	$effect(() => {
-		if (app.running || app.playing) scopeDue = true;
+		if (!app.running && !app.playing) return;
+		scopeDue = true;
+		// What was set is now to be looked at.
+		if (untrack(() => panel) === 'setup') panel = null;
+	});
+	/** How often each of these was opened: it keeps what is in it while it slides away, and starts from its top. */
+	const opened = $state({ setup: 0, settings: 0 });
+	$effect(() => {
+		if (panel === 'setup' || panel === 'settings') untrack(() => opened[panel as 'setup' | 'settings']++);
 	});
 	const scopeOpen = $derived(layout.scopeOpen && (!narrow || scopeDue));
 	function toggleScope() {
@@ -172,9 +230,13 @@
 		void app.arrivals;
 		panel = null;
 	});
-	// A sketch stopped by the debugger is shown in the details, which can be put away.
+	// A sketch stopped by the debugger is shown in the details, which can be put away, or in its own sheet.
 	$effect(() => {
-		if (app.debugger?.stops) panel = 'details';
+		if (!app.debugger?.stops) return;
+		untrack(() => {
+			if (narrow) openChip('code');
+			else panel = 'details';
+		});
 	});
 
 	/** The name of this tab's draft, kept where a reload of the same tab finds it. */
@@ -505,6 +567,8 @@
 				return;
 			}
 			lastSignature = app.netlistSignature;
+			// Going to the circuit's other drawing has started its run already.
+			if (app.retuneLive()) return;
 			// A different circuit is a different run: the samples on screen were
 			// solved for the old one, and carrying them over would be a chart of two
 			// circuits spliced together. So a sweep that is going starts again from
@@ -592,12 +656,13 @@
 <div
 	class="app"
 	class:scope-folded={!scopeOpen}
-	class:detailed={panel === 'details'}
+	class:detailed={panel !== null && panel !== 'parts'}
+	class:keyboard
 	style:--left-width="{layout.left}px"
 	style:--right-width="{layout.right}px"
 	style:--scope-height="{layout.scope}px"
 >
-	<div class="top"><Toolbar {share} onFind={() => (finding = true)} onDetails={() => (panel = 'details')} /></div>
+	<div class="top"><Toolbar {share} onFind={() => (finding = true)} onDetails={() => (panel = 'details')} onSettings={() => (panel = 'settings')} /></div>
 
 	{#if app.notice}
 		<div class="banner warn" role="alert">
@@ -656,17 +721,12 @@
 			aria-label={t('Canvas')}
 			data-opening={app.opening || undefined}
 			style:--hand={handHeight > 0 ? `${handHeight + 4}px` : null}
+			style:--head={app.inside ? `${headHeight}px` : null}
 			onpointerdowncapture={() => (pressing = true)}
 			{@attach noFling}
 		>
-			<!--
-				A circuit built on a breadboard is shown on it, and compiled from it,
-				or as the schematic drawn from it, which is only looked at.
-			-->
-			{#if app.breadboard && app.depth === 0}
-				{#if app.boardView === 'schematic'}
-					<BoardSchematic bind:this={schematic} />
-				{:else if shown3d && board3d.view}
+			{#if app.onBoard}
+				{#if shown3d && board3d.view}
 					{@const Board3D = board3d.view}
 					<Board3D bind:this={stage3d} onLost={() => board3d.fallBack()} />
 				{:else}
@@ -678,71 +738,17 @@
 						<p class="converting" role="alert"><NotLoaded view={flatBoard} said={t('Cannot load the board. Reload the page.')} /></p>
 					{/if}
 				{/if}
-				<div class="views">
-				<div class="flex" role="group" aria-label={t('View')}>
-					{#each [{ view: 'board', label: t('Board') }, { view: 'schematic', label: t('Schematic') }] as const as choice, i (choice.view)}
-						<Button
-							size="sm"
-							active={app.boardView === choice.view}
-							aria-pressed={app.boardView === choice.view}
-							onclick={() => (app.boardView = choice.view)}
-							class="h-6.5 px-2 {app.boardView === choice.view ? 'z-10' : ''} {i === 0 ? 'rounded-e-none' : '-ms-px rounded-s-none'}"
-						>
-							{choice.label}
-						</Button>
-					{/each}
-				</div>
-				{#if app.boardView === 'board'}
-					<!--
-						How the board is drawn. Flat is the one that always works, so it is a choice and not a camera preset.
-					-->
-					<div class="flex" role="group" aria-label={t('Board drawing')}>
-						{#each [{ render: '3d', label: t('3D') }, { render: 'flat', label: t('Flat') }] as const as choice, i (choice.render)}
-							<Button
-								size="sm"
-								active={app.boardRender === choice.render}
-								aria-pressed={app.boardRender === choice.render}
-								disabled={choice.render === '3d' && board3d.probe === 'none'}
-								title={choice.render === '3d' ? (board3d.note ?? undefined) : undefined}
-								onclick={() => app.setBoardRender(choice.render)}
-								class="h-6.5 px-2 {app.boardRender === choice.render ? 'z-10' : ''} {i === 0 ? 'rounded-e-none' : '-ms-px rounded-s-none'}"
-							>
-								{choice.label}
-							</Button>
-						{/each}
-					</div>
-					{#if shown3d && board3d.view}
-						<div class="flex" role="group" aria-label={t('Camera')}>
-							{#each [{ preset: 'top', label: tc('camera', 'Top'), key: '1' }, { preset: 'angle', label: tc('camera', 'Angle'), key: '2' }, { preset: 'low', label: tc('camera', 'Low'), key: '3' }, { preset: 'fit', label: tc('camera', 'Fit'), key: '0' }] as const as choice, i (choice.preset)}
-								<Button
-									size="sm"
-									title="{choice.label} ({choice.key})"
-									onclick={() => stage3d?.preset(choice.preset)}
-									class="h-6.5 px-2 {i === 0 ? 'rounded-e-none' : i === 3 ? '-ms-px rounded-s-none' : '-ms-px rounded-none'}"
-								>
-									{choice.label}
-								</Button>
-							{/each}
-						</div>
-					{/if}
-				{/if}
-				</div>
 			{:else}
-				<Schematic bind:this={schematic} />
-				<!-- Where a board has its Board and Schematic buttons, for who looks for the board there. -->
-				{#if offersBreadboard(app)}
-					<div class="views">
-						<Button size="sm" class="h-6.5 px-2 narrow:h-[44px]" onclick={() => makeBreadboardAndReport(app)}>
-							<CircuitBoard /> {t('Make a breadboard')}
-						</Button>
-					</div>
-				{/if}
+				<Schematic bind:this={schematic} bind:head={headHeight} />
 			{/if}
 			{#if slow}
 				<div class="converting" role="status">
 					<LoaderCircle class="size-4 animate-spin" />
 					{t('Opening the drawing…')}
 				</div>
+			{/if}
+			{#if app.worstCaseOpen && worstCase.failed}
+				<p class="converting" role="alert"><NotLoaded view={worstCase} said={t('Cannot load this view. Reload the page.')} /></p>
 			{/if}
 			{#if app.converting}
 				<div class="converting">
@@ -757,10 +763,12 @@
 				<StartHere example={() => startWith('examples')} part={() => startWith('parts')} />
 			{/if}
 			<div class="corner">
-				<Button class="size-[44px] px-0 [&_svg]:size-4.5" onclick={() => schematic?.fitToContent()} aria-label={t('Fit')} title={t('Fit circuit to screen')}>
-					<Maximize />
-				</Button>
-				{#if wrong.count > 0}
+				<div class="relative flex gap-2">
+					<Show camera={shown3d && stage3d ? (preset) => stage3d?.preset(preset) : null} />
+					<Button class={corner} onclick={() => schematic?.fitToContent()} aria-label={t('Fit')} title={t('Fit circuit to screen')}><Maximize /></Button>
+				</div>
+				<SoundButton class={corner} />
+				{#if narrow && wrong.count > 0}
 					<Button
 						class="h-[44px] min-w-[44px] px-2 font-mono {wrong.severe ? 'text-danger' : 'text-warn'}"
 						onclick={() => {
@@ -772,19 +780,62 @@
 						<TriangleAlert />{wrong.count}
 					</Button>
 				{/if}
+				{#if narrow && app.hasClipboard && !app.locked}
+					<Button class={corner} onclick={pasteByTouch} aria-label={t('Paste')} title={t('Paste')}><ClipboardPaste /></Button>
+				{/if}
 			</div>
 			<!-- Over the drawing, not above it: it comes and goes as parts do, and a banner would move them each time. -->
 			{#if app.circuit.errors.length > 0 && !empty && !app.opening && !app.error}
 				<p class="lacks" role="status">{say(app.circuit.errors[0])}</p>
 			{/if}
 			<RunNote />
-			<HandCard bind:height={handHeight} paste={pasteByTouch} details={() => (panel = 'details')} />
+			<HandCard bind:height={handHeight} paste={pasteByTouch} details={() => (panel = 'details')} program={openChip} />
 		</section>
 		<aside class="right sheet" class:open={panel === 'details'} class:tall inert={app.opening || drawerClosed(narrow, panel, 'details')}>
 			{#if narrow}<SheetTop bind:tall close={() => (panel = null)} />{/if}
-			<Inspector />
+			<Inspector program={narrow ? openChip : undefined} />
 			{@render splitter('right', 'left', t('Resize the details panel'))}
 		</aside>
+		{#if narrow}
+			<aside class="setup sheet" class:open={panel === 'setup'} class:tall inert={drawerClosed(narrow, panel, 'setup')} aria-label={t('Run setup')}>
+				<SheetTop bind:tall close={() => (panel = null)} title={t('Run setup')} />
+				{#if opened.setup > 0}
+					<Deferred view={runSetup} class="p-4" said={t('Cannot load this view. Reload the page.')}>
+						{#snippet children(RunSetup)}{#key opened.setup}<RunSetup close={() => (panel = null)} />{/key}{/snippet}
+					</Deferred>
+				{/if}
+			</aside>
+			<aside class="settings sheet" class:open={panel === 'settings'} class:tall inert={drawerClosed(narrow, panel, 'settings')} aria-label={t('Settings')}>
+				<SheetTop bind:tall close={() => (panel = null)} title={t('Settings')} />
+				{#if opened.settings > 0}
+					<Deferred view={settings} class="p-4" said={t('Cannot load this view. Reload the page.')}>
+						{#snippet children(Settings)}{#key opened.settings}<Settings />{/key}{/snippet}
+					</Deferred>
+				{/if}
+			</aside>
+			{#each [{ sheet: 'code', name: t('Code') }, { sheet: 'serial', name: t('Serial') }] as const as { sheet, name } (sheet)}
+				{@const chip = chipSheet?.sheet === sheet ? sheetChip : null}
+				<aside
+					class="{sheet} sheet"
+					class:open={panel === sheet}
+					class:tall
+					inert={drawerClosed(narrow, panel, sheet)}
+					aria-label={name}
+					ontransitionend={() => {
+						if (panel !== sheet && chipSheet?.sheet === sheet) chipSheet = null;
+					}}
+				>
+					<SheetTop bind:tall close={() => (panel = null)} title={chip ? `${chip.name}: ${name}` : name} />
+					{#if chip}
+						<div class="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 pt-0">
+							<Deferred view={mcuPanel} said={t('Cannot load this view. Reload the page.')}>
+								{#snippet children(McuPanel)}{#key chip.id}<McuPanel instance={chip} only={sheet} />{/key}{/snippet}
+							</Deferred>
+						</div>
+					{/if}
+				</aside>
+			{/each}
+		{/if}
 		{#if panel === 'parts'}
 			<div class="backdrop" role="presentation" onclick={() => (panel = null)}></div>
 		{/if}
@@ -793,9 +844,10 @@
 	<PhoneBar
 		partsOpen={panel === 'parts'}
 		scopeOpen={scopeOpen && panel === null}
+		setupOpen={panel === 'setup'}
 		onparts={() => (panel = panel === 'parts' ? null : 'parts')}
 		onscope={toggleScope}
-		paste={pasteByTouch}
+		onsetup={() => (panel = panel === 'setup' ? null : 'setup')}
 	/>
 
 	<section class="bottom">
@@ -807,7 +859,10 @@
 	</section>
 </div>
 
-<WorstCase />
+{#if worstCase.view}
+	{@const WorstCase = worstCase.view}
+	<WorstCase />
+{/if}
 
 {#if app.partsListOpen}
 	{#await import('$lib/components/PartsList.svelte') then { default: PartsList }}
@@ -921,8 +976,7 @@
 	}
 
 	/* Phone-only, and folded away on anything wider. */
-	.backdrop,
-	.corner {
+	.backdrop {
 		display: none;
 	}
 
@@ -955,25 +1009,22 @@
 		min-height: 0;
 	}
 
-	/* Board or schematic, over the canvas's top left corner. */
-	.views {
+	/* How the drawing is shown, and what is wrong with it, over its corner. */
+	.corner {
 		position: absolute;
-		top: 0.5rem;
-		left: 0.5rem;
-		right: 0.5rem;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.375rem;
+		top: calc(8px + var(--head, 0px));
+		inset-inline-end: 8px;
 		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 8px;
 		/* Only the buttons take a press: the canvas beside them still does. */
 		pointer-events: none;
 	}
 
-	/* Each group on the canvas's own colour: a white board can lie under them in 3D. */
-	.views > :global(*) {
+	.corner :global(button) {
 		pointer-events: auto;
-		border-radius: var(--radius-sm);
-		background: var(--canvas-bg);
 	}
 
 	/* What the circuit still lacks to run, at the foot of the drawing. */
@@ -1057,7 +1108,7 @@
 		palette and the inspector are sheets that come up from the foot, over the
 		bar with Run on it.
 	*/
-	@media (max-width: 900px) {
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
 		.app {
 			/* The phone bar's own height, and a sheet's. */
 			--bar: calc(59px + env(safe-area-inset-bottom, 0px));
@@ -1093,8 +1144,8 @@
 			padding-bottom: var(--sheet);
 		}
 
-		.left,
-		.right {
+		.sheet {
+			display: grid;
 			position: fixed;
 			inset-inline: 0;
 			bottom: var(--bar);
@@ -1104,6 +1155,7 @@
 			border: 0;
 			border-top: 1px solid var(--border-strong);
 			border-radius: 16px 16px 0 0;
+			background: var(--panel-bg);
 			box-shadow: var(--shadow-drawer);
 			overscroll-behavior: contain;
 			visibility: hidden;
@@ -1132,32 +1184,9 @@
 			background: var(--scrim);
 		}
 
-		.corner {
-			position: absolute;
-			top: 8px;
-			inset-inline-end: 8px;
-			z-index: 1;
-			display: flex;
-			flex-direction: column;
-			align-items: flex-end;
-			gap: 8px;
-		}
-
-		.views {
-			inset-inline: 8px 60px;
-		}
-
-		/* Never more than a third of a short screen, so the drawing keeps some. */
 		.scope-host {
 			flex: none;
-			height: min(200px, 30dvh);
-		}
-	}
-
-	/* A phone held sideways has no height to share. */
-	@media (max-width: 900px) and (max-height: 500px) {
-		.app {
-			--sheet: calc(100dvh - var(--bar) - 49px);
+			height: min(40dvh, 380px);
 		}
 	}
 
@@ -1166,5 +1195,97 @@
 		.scope-host:has(:global(.scope.decoding)) {
 			height: min(420px, 50dvh);
 		}
+	}
+
+	/*
+		A phone held sideways has width and no height: the bar is a rail, and the
+		scope or a sheet stands beside the drawing, from the top of the screen.
+	*/
+	@media (min-width: 560px) and (max-width: 959px) and (max-height: 500px) {
+		.app,
+		.app.scope-folded {
+			--rail: calc(72px + env(safe-area-inset-left, 0px));
+			--side: calc(clamp(300px, 44vw, 420px) + env(safe-area-inset-right, 0px));
+			/* With nothing beside the drawing, its buttons still keep clear of a camera in the screen's edge. */
+			grid-template-columns: var(--rail) minmax(0, 1fr) minmax(env(safe-area-inset-right, 0px), auto);
+			grid-template-rows: auto auto minmax(0, 1fr);
+		}
+
+		.app.detailed {
+			grid-template-columns: var(--rail) minmax(0, 1fr) var(--side);
+		}
+
+		.app.keyboard {
+			--rail: env(safe-area-inset-left, 0px);
+		}
+
+		.app > :global(.phone-bar) {
+			grid-area: 1 / 1 / -1 / 2;
+		}
+
+		.top,
+		.banner,
+		main {
+			grid-column: 2;
+		}
+
+		.detailed main {
+			padding-bottom: 0;
+		}
+
+		.bottom {
+			grid-area: 1 / 3 / -1 / 4;
+			width: var(--side);
+			padding-right: env(safe-area-inset-right, 0px);
+			border-top: 0;
+			border-inline-start: 1px solid var(--border);
+		}
+
+		.scope-host,
+		.scope-host:has(:global(.scope.decoding)) {
+			flex: 1;
+			height: auto;
+		}
+
+		.sheet,
+		.tall {
+			inset-block: 0;
+			inset-inline: auto 0;
+			width: var(--side);
+			height: auto;
+			padding-right: env(safe-area-inset-right, 0px);
+			border-top: 0;
+			border-inline-start: 1px solid var(--border-strong);
+			border-start-end-radius: 0;
+			border-end-start-radius: 16px;
+			transform: translateX(100%);
+		}
+
+		.sheet:dir(rtl) {
+			transform: translateX(-100%);
+		}
+
+		.sheet.open {
+			transform: none;
+		}
+	}
+
+	/* With a keyboard on the screen the field that is typed in has what it leaves, under the top bar. */
+	.keyboard {
+		--bar: 0px;
+		--sheet: calc(100dvh - 49px);
+	}
+
+	.keyboard > :global(.phone-bar),
+	.keyboard .bottom:not(:focus-within) {
+		display: none;
+	}
+
+	.keyboard.detailed main {
+		padding-bottom: 0;
+	}
+
+	.keyboard .scope-host {
+		height: 62dvh;
 	}
 </style>

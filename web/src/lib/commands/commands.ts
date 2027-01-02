@@ -3,14 +3,12 @@ import {
 	clearAndReport,
 	copyEmbedAndReport,
 	copyStepsAndReport,
-	makeBreadboardAndReport,
 	newBreadboardAndReport,
-	openAsSchematicAndReport,
 	openFromFile,
 	saveToFile,
-	shareAndReport
+	shareAndReport,
+	showViewAndReport
 } from '$lib/document';
-import { offersBreadboard } from '$lib/breadboard/convertible';
 import { examples } from '$lib/examples-loader.svelte';
 import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
 import { currentLanguage, t, tr } from '$lib/i18n';
@@ -56,9 +54,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 	const shelf = examples();
 	// While a run locks the drawing, the edits are left out of the list.
 	const editing = () => !app.locked;
-	// The schematic drawn from a board, and the board in 3D, are only looked at: nothing is built or taken away there.
-	const building = () => editing() && !app.viewOnly;
-	const hasSelection = () => building() && app.selection.length > 0;
+	const hasSelection = () => editing() && app.selection.length > 0;
 	// What only a drawing has: a board has no copies, groups or blocks yet.
 	const drawing = () => !app.onBoard;
 
@@ -69,12 +65,25 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			label: 'Run',
 			group: 'Simulation',
 			keywords: ['start', 'simulate', 'play', 'sweep'],
-			available: () => !app.playing && !app.running,
-			// Space starts a run only when there is no stopped one to pick up:
-			// with one, it resumes, which is not what this command does.
-			get shortcut() {
-				return app.acquiring ? undefined : 'Space';
-			},
+			shortcut: 'Space',
+			available: () => !app.playing && !app.running && !app.stopped,
+			run: () => void app.run()
+		},
+		{
+			id: 'continue',
+			label: 'Continue',
+			group: 'Simulation',
+			keywords: ['run', 'resume', 'play', 'start'],
+			shortcut: 'Space',
+			available: () => app.stopped,
+			run: () => app.togglePlay()
+		},
+		{
+			id: 'restart',
+			label: 'Restart',
+			group: 'Simulation',
+			keywords: ['run', 'start', 'again', 'from zero'],
+			available: () => app.stopped,
 			run: () => void app.run()
 		},
 		{
@@ -88,17 +97,17 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 		},
 		{
 			id: 'single',
-			label: 'Single sweep',
+			label: 'Single',
 			group: 'Simulation',
-			keywords: ['once', 'one shot', 'trigger'],
+			keywords: ['once', 'one shot', 'single sweep', 'trigger'],
 			available: () => app.analysis === 'transient',
 			run: () => app.single()
 		},
 		{
 			id: 'reset',
-			label: 'Reset run',
+			label: 'Reset',
 			group: 'Simulation',
-			keywords: ['clear results', 'discard', 'rest'],
+			keywords: ['run', 'clear results', 'discard', 'rest'],
 			run: () => app.reset()
 		},
 		{
@@ -135,38 +144,33 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 		},
 		{
 			id: 'sample',
-			label: 'Sample part values from tolerance',
+			label: 'Tolerance: one sample',
 			group: 'Simulation',
 			keywords: ['monte carlo', 'tolerance', 'random', 'sample'],
 			run: () => app.setSample(app.sample > 0 ? app.sample + 1 : 1)
 		},
 		{
 			id: 'nominal',
-			label: 'Use nominal part values',
+			label: 'Tolerance: nominal',
 			group: 'Simulation',
-			keywords: ['tolerance', 'exact'],
-			available: () => app.sample > 0,
-			run: () => app.setSample(0)
+			keywords: ['exact', 'monte carlo', 'stop'],
+			available: () => app.sample > 0 || app.sweepCount > 0,
+			run: () => {
+				app.setSample(0);
+				app.setSweep(0);
+			}
 		},
 		{
 			id: 'sweep',
-			label: 'Monte Carlo: run many samples',
+			label: 'Tolerance: 25 samples',
 			group: 'Simulation',
 			keywords: ['monte carlo', 'tolerance', 'envelope', 'worst case'],
 			available: () => app.sweepCount === 0,
 			run: () => app.setSweep(25)
 		},
 		{
-			id: 'sweep-off',
-			label: 'Stop Monte Carlo',
-			group: 'Simulation',
-			keywords: ['monte carlo', 'envelope'],
-			available: () => app.sweepCount > 0,
-			run: () => app.setSweep(0)
-		},
-		{
 			id: 'worst-case',
-			label: 'Worst case within tolerances',
+			label: 'Tolerance: worst case',
 			group: 'Simulation',
 			keywords: ['worst case', 'corner', 'tolerance', 'sensitivity'],
 			run: () => (app.worstCaseOpen = true)
@@ -273,24 +277,8 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			label: 'Add a board',
 			group: 'Edit',
 			keywords: ['breadboard', 'board', 'clip', 'protoboard', 'second'],
-			available: () => app.onBoard && building(),
+			available: () => app.onBoard && editing(),
 			run: () => addBoardAndReport(app)
-		},
-		{
-			id: 'make-breadboard',
-			label: 'Make a breadboard',
-			group: 'Edit',
-			keywords: ['board', 'breadboard', 'convert', 'place', 'wire', 'layout', 'build'],
-			available: () => offersBreadboard(app),
-			run: () => makeBreadboardAndReport(app)
-		},
-		{
-			id: 'open-as-schematic',
-			label: 'Open as schematic',
-			group: 'Edit',
-			keywords: ['board', 'breadboard', 'schematic', 'drawing', 'copy', 'convert'],
-			available: () => editing() && app.onBoard,
-			run: () => openAsSchematicAndReport(app)
 		},
 		{
 			id: 'probe-all',
@@ -306,11 +294,29 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			group: 'Edit',
 			shortcut: 'W',
 			keywords: ['connect', 'net', 'branch'],
-			available: building,
+			available: editing,
 			run: () => (app.tool = { mode: 'wire' })
 		},
 
 		// --- View -------------------------------------------------------------
+		{
+			id: 'show-breadboard',
+			label: 'Show the breadboard',
+			group: 'View',
+			shortcut: 'S',
+			keywords: ['board', 'protoboard', 'convert', 'make', 'build', 'switch'],
+			available: () => app.view === 'schematic' && !app.opening,
+			run: () => void showViewAndReport(app, 'breadboard')
+		},
+		{
+			id: 'show-schematic',
+			label: 'Show the schematic',
+			group: 'View',
+			shortcut: 'S',
+			keywords: ['drawing', 'diagram', 'convert', 'switch'],
+			available: () => app.view === 'breadboard' && !app.opening,
+			run: () => void showViewAndReport(app, 'schematic')
+		},
 		{
 			id: 'fit',
 			label: 'Fit circuit to screen',
@@ -409,9 +415,9 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 		},
 		{
 			id: 'share',
-			label: 'Copy link',
+			label: 'Share',
 			group: 'File',
-			keywords: ['share', 'url', 'send'],
+			keywords: ['copy link', 'url', 'send'],
 			run: () => void shareAndReport(app, context.share)
 		},
 		{

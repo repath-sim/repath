@@ -63,15 +63,15 @@ export function readMath(raw: unknown): MathChannel[] {
 }
 
 /**
- * A scope's key with each pin it names changed: a probe's, or a math channel's,
- * which holds those of its two sources.
+ * A scope's key with each trace it names changed: a probe's, or a math channel's,
+ * which holds those of its two sources. Null where one of them is gone.
  */
-function remapKey(key: string, change: (instanceId: string, pinName: string) => string): string {
-	if (!key.startsWith('math:')) return mapProbePins(key, change)!;
+export function mapKey(key: string, change: (handle: string) => string | null): string | null {
+	if (!key.startsWith('math:')) return change(key);
 	const [head, b] = key.split('\n');
 	const op = head.slice('math:'.length, head.indexOf(':', 'math:'.length)) as MathOp;
-	const a = head.slice(`math:${op}:`.length);
-	return mathKey({ a: remapKey(a, change), op, b: remapKey(b, change) });
+	const [first, second] = [mapKey(head.slice(`math:${op}:`.length), change), mapKey(b, change)];
+	return first === null || second === null ? null : mathKey({ a: first, op, b: second });
 }
 
 /**
@@ -85,7 +85,7 @@ export function remapScope<S extends { math?: MathChannel[]; xy?: XyPair }>(
 ): S {
 	// Read first: what a file holds is anyone's.
 	const [math, xy] = [readMath(settings.math), readXy(settings.xy)];
-	const to = (key: string) => remapKey(key, change);
+	const to = (key: string) => mapKey(key, (handle) => mapProbePins(handle, change))!;
 	return {
 		...settings,
 		...(math.length > 0 ? { math: math.map(({ a, op, b }) => ({ a: to(a), op, b: to(b) })) } : {}),

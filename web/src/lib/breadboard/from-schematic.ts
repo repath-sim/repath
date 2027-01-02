@@ -58,6 +58,7 @@ import { holderShape, lookOf } from './modules';
 import { endPoint, layTable } from './table';
 import { MAX_BOARDS, drain, layOut, type Placing } from './place';
 import { partOver } from './room';
+import { CHIPS_OWN, readTwin, type Twins } from './twins';
 
 export interface BuiltBoard {
 	/** The document's drawing as a board has it: the parts alone, no wires. */
@@ -71,6 +72,20 @@ export interface BuiltBoard {
 	changes: string[];
 	/** The logic family it was made for, whose levels a clock's generator gives. */
 	logic: string;
+	/** What its parts stand for on the schematic, where that is another part. */
+	twins: Twins;
+}
+
+/**
+ * A board that is there already, for one made of the schematic it goes with:
+ * what stands for what stays so, and its parts keep what the schematic does not
+ * say of them.
+ */
+export interface Known {
+	twins: Twins;
+	parts: ReadonlyMap<string, Instance>;
+	/** The source of the schematic that its chips are on, by its path, whatever voltage that gives: else they go to one of 5 V. */
+	feeds?: string;
 }
 
 export type Conversion = BuiltBoard | { refused: string };
@@ -177,10 +192,30 @@ const isGate = (kind: string) => kind in GATE_CHIPS || kind === 'not' || kind ==
 
 // ---- the translation ---------------------------------------------------------
 
+/** The parts of a known board by what they stand for, as a reference of `Twins`. */
+function standsFor(known: Known | undefined): Map<string, string[]> {
+	const at = new Map<string, string[]>();
+	for (const [id, refs] of Object.entries(known?.twins ?? {})) {
+		if (!known!.parts.has(id)) continue;
+		for (const ref of refs) if (ref !== null) at.set(ref, [...(at.get(ref) ?? []), id]);
+	}
+	return at;
+}
+
 /** The drawing with its blocks opened out: the same circuit, on one sheet. */
-function flatten(schematic: Schematic) {
+export function flatten(schematic: Schematic, known?: Known) {
 	const unfolded = unfoldBlocks(schematic);
-	const id = (old: string) => old.replaceAll('/', '_');
+	const there = standsFor(known);
+	const ids = new Map<string, string>();
+	/** Where each part is, by the id it has here. */
+	const paths = new Map<string, string>();
+	for (const { id: path, kind } of unfolded.schematic.instances) {
+		// Several supply symbols are one battery, and several gates one chip: those are told apart later.
+		const own = (kind !== 'supply' && !isGate(kind) && there.get(path)?.[0]) || path.replaceAll('/', '_');
+		ids.set(path, own);
+		paths.set(own, path);
+	}
+	const id = (old: string) => ids.get(old) ?? old.replaceAll('/', '_');
 	const flat: Schematic = { ...unfolded.schematic, instances: unfolded.schematic.instances.map((i) => ({ ...i, id: id(i.id) })) };
 	// Found before the ids lose their `/`: it is what keeps a block's labels to itself.
 	const found = buildConnectivity(unfolded.schematic, unfolded.ties);
@@ -200,19 +235,20 @@ function flatten(schematic: Schematic) {
 	return {
 		drawing: flat,
 		connectivity,
+		paths,
 		cycles: unfolded.cycles,
 		/** A probe of the drawing, on the sheet. */
 		handle: (probe: string) => mapProbePins(probe, (part, pin) => probePin(id(part), pin))
 	};
 }
 
-type Flat = ReturnType<typeof flatten>;
+export type Flat = ReturnType<typeof flatten>;
 
 /** Whether an instance of a flat drawing is a part: not a symbol of connections, nor the box of a block. */
 const isPart = (schematic: Schematic, instance: Instance) =>
 	!CONNECTIONS.has(instance.kind) && blockOf(schematic, instance.kind) === null;
 
-interface Translation {
+export interface Translation {
 	/** The parts of the board, in the drawing's order, and the chips after them. */
 	instances: Instance[];
 	/** The net each of their pins has to be on, by `pinKey`. */
@@ -229,6 +265,7 @@ interface Translation {
 	held: Map<string, string[]>;
 	/** Whether something on the board can be the drawing's 0 V. */
 	grounded: boolean;
+	twins: Record<string, Array<string | null>>;
 }
 
 const volts = (part: Instance) => Number(part.kind === 'supply' ? (part.params.voltage ?? 5) : (part.params.value ?? 0));
@@ -274,8 +311,16 @@ function generatorForClock(clock: Instance, logic: string): Record<string, numbe
 }
 
 /** What the parts of a flat drawing are on a board, and which of their pins have to be joined. */
-function translate({ drawing, connectivity }: Flat, logic: string): Translation {
+export function translate({ drawing, connectivity, paths }: Flat, logic: string, known?: Known): Translation {
 	const parts = drawing.instances.filter((part) => isPart(drawing, part));
+	const there = standsFor(known);
+	const pathOf = (part: Instance) => paths.get(part.id) ?? part.id;
+	/** A part as the board has it already: with its own name, and what `set` does not say of its values. */
+	const kept = (part: Instance, set: Instance['params'], named = false): Instance => {
+		const before = known?.parts.get(part.id);
+		if (before?.kind !== part.kind) return part;
+		return { ...part, params: { ...before.params, ...set }, ...(named ? { name: before.name } : {}) };
+	};
 	// Nets that are one on the board though two in the drawing.
 	const same = new Map<string, string>();
 	const find = (net: string): string => {
@@ -334,9 +379,23 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 	/** The sources another part reads the current of, which have to stay sources that report one. */
 	const read = new Set(parts.map((p) => String(p.params.control ?? '')).filter(Boolean));
 	const batteries = new Map<string, Instance>();
+	/** The battery that stands for a rail already, by one of its symbols. */
+	const standing = new Map<string, string>();
+	const spoken = new Set<string>();
+	for (const part of parts) {
+		if (part.kind !== 'supply' || merged.has(part.id)) continue;
+		const key = `${netOf(part, 'v')} ${volts(part)}`;
+		const id = there.get(pathOf(part))?.find((at) => known!.parts.get(at)!.kind === 'battery');
+		if (!id || standing.has(key) || spoken.has(id)) continue;
+		standing.set(key, id);
+		spoken.add(id);
+	}
 	const sources = new Set<string>();
 	/** The batteries made here, by the names in the drawing each one stands for. */
 	const made = new Map<Instance, string[]>();
+	/** And by where those parts are. */
+	const stands = new Map<Instance, string[]>();
+	const twins: Translation['twins'] = {};
 	const units: Unit[] = [];
 	/** The changeover switches that were logic toggles. */
 	const levers: Instance[] = [];
@@ -357,7 +416,11 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 				let battery = batteries.get(key);
 				if (!battery) {
 					battery = become(part, 'battery', { ...defaultParams('battery'), voltage: Math.abs(value) });
+					// Another rail's battery may have the id of a symbol that was on it.
+					battery.id = standing.get(key) ?? (spoken.has(part.id) ? `${part.id}-${instances.length}` : part.id);
 					battery.name = nextName([...drawing.instances, ...instances], 'battery');
+					battery = kept(battery, { voltage: Math.abs(value) }, true);
+					stands.set(battery, []);
 					batteries.set(key, battery);
 					instances.push(battery);
 					sources.add(value > 0 ? plus : ZERO);
@@ -365,6 +428,7 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 					made.set(battery, []);
 				}
 				made.get(battery)!.push(part.name);
+				stands.get(battery)!.push(pathOf(part));
 				const [high, other] = value > 0 ? ['plus', 'minus'] : ['minus', 'plus'];
 				put(part, 'v', battery, high, plus);
 				nets.set(pinKey(battery.id, other), ZERO);
@@ -376,9 +440,10 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 			const steady = String(part.params.waveform ?? 'dc') === 'dc' && Number(part.params.ac ?? 0) === 0;
 			// A battery has no 0 V setting, and a battery reports its current as a source does.
 			if (steady && value !== 0) {
-				const battery = become(part, 'battery', { ...defaultParams('battery'), voltage: Math.abs(value) });
+				const battery = kept(become(part, 'battery', { ...defaultParams('battery'), voltage: Math.abs(value) }), { voltage: Math.abs(value) });
 				instances.push(battery);
 				made.set(battery, [part.name]);
+				stands.set(battery, [pathOf(part)]);
 				// A negative one is a battery the other way round.
 				const [plus, minus] = value > 0 ? ['plus', 'minus'] : ['minus', 'plus'];
 				put(part, 'plus', battery, plus, netOf(part, 'plus'));
@@ -391,6 +456,7 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 			if (generator) {
 				const other = become(part, 'generator', generator);
 				instances.push(other);
+				twins[other.id] = [pathOf(part)];
 				put(part, 'plus', other, 'OUT', netOf(part, 'plus'));
 				put(part, 'minus', other, 'GND', netOf(part, 'minus'));
 				generators.push(part.name);
@@ -400,8 +466,9 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 		// Its two throws are on the rails: the level it starts at is the throw it starts on.
 		if (part.kind === 'toggle') {
 			const start = part.params.state === 'high' ? 'closed' : 'open';
-			const lever = become(part, 'spdt', { ...defaultParams('spdt'), start });
+			const lever = kept(become(part, 'spdt', { ...defaultParams('spdt'), start }), { start });
 			instances.push(lever);
+			twins[lever.id] = [pathOf(part)];
 			put(part, 'y', lever, 'com', netOf(part, 'y'));
 			levers.push(lever);
 			continue;
@@ -409,32 +476,56 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 		// The generator drives a sweep of its own: not beside a source that is swept.
 		const square = part.kind === 'clock' && !parts.some(sweeps) ? generatorForClock(part, logic) : null;
 		if (square) {
+			const before = known?.parts.get(part.id)?.params;
+			// On a board its phase is its own, until the signal is another.
+			if (before && before.frequency === square.frequency && before.duty === square.duty) square.delay = before.delay;
 			const other = become(part, 'generator', square);
 			instances.push(other);
+			twins[other.id] = [pathOf(part)];
 			put(part, 'out', other, 'OUT', netOf(part, 'out'));
 			nets.set(pinKey(other.id, 'GND'), ZERO);
 			generators.push(part.name);
 			continue;
 		}
 		instances.push(part);
+		if (pathOf(part) !== part.id) twins[part.id] = [pathOf(part)];
 		for (const { name } of definitionFor(part).pins) put(part, name, part, name, netOf(part, name));
 		if (part.kind === 'battery') sources.add(netOf(part, 'plus'));
 	}
 
 	// ---- the chips the gates are in
 	const held = new Map<string, string[]>();
-	const chips: Array<{ chip: Instance; id: string; units: Unit[] }> = [];
+	const chips: Array<{ chip: Instance; id: string; units: Array<Unit | undefined> }> = [];
+	/** How the schematic calls each unit: by its gate, and which of the gate's it is. */
+	const refs = new Map<Unit, string>();
+	for (const unit of units) {
+		const nth = units.filter((u) => u.gate === unit.gate).indexOf(unit);
+		refs.set(unit, nth === 0 ? pathOf(unit.gate) : `${pathOf(unit.gate)}#${nth}`);
+	}
+	const chipped = (units: ReadonlyArray<Unit | undefined>) => units.map((unit) => (unit ? refs.get(unit)! : null));
 	const ordered = units
 		.map((unit, i) => ({ unit, i }))
 		.sort((a, b) => a.unit.gate.x - b.unit.gate.x || a.unit.gate.y - b.unit.gate.y || a.i - b.i)
 		.map(({ unit }) => unit);
 	for (const id of new Set(ordered.map((u) => u.chip))) {
-		const all = ordered.filter((u) => u.chip === id);
+		let all = ordered.filter((u) => u.chip === id);
 		const { units: size } = PACKAGES[id];
+		const kind = CHIP_PREFIX + id;
+		// Each gate stays in the unit it is in, and a new one takes a spare unit before a chip more.
+		for (const [was, held] of Object.entries(known?.twins ?? {})) {
+			const before = known!.parts.get(was);
+			if (before?.kind !== kind) continue;
+			const inside = Array.from({ length: size }, (_, n) => all.find((u) => refs.get(u) === held[n]));
+			if (!inside.some(Boolean)) continue;
+			all = all.filter((u) => !inside.includes(u));
+			chips.push({ chip: { ...before }, id, units: inside });
+		}
+		for (const { units: inside } of chips.filter((chip) => chip.id === id)) {
+			for (let n = 0; n < size; n++) inside[n] ??= all.shift();
+		}
 		for (let i = 0; i < all.length; i += size) {
 			const inside = all.slice(i, i + size);
 			const { gate } = inside[0];
-			const kind = CHIP_PREFIX + id;
 			const chip: Instance = {
 				...gate,
 				id: `${gate.id}-${id}-${i / size}`,
@@ -445,6 +536,7 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 				params: asDrawing(defaultParams(kind))
 			};
 			delete chip.labels;
+			while (known?.parts.has(chip.id)) chip.id += '-';
 			chips.push({ chip, id, units: inside });
 		}
 	}
@@ -455,18 +547,32 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 		const five = instances.find(
 			(p) => p.kind === 'battery' && Number(p.params.voltage) === 5 && nets.get(pinKey(p.id, 'minus')) === ZERO
 		);
-		let supply = rails.get(5) ?? (five && nets.get(pinKey(five.id, 'plus'))) ?? rails.get(3.3);
-		if (supply === undefined) {
+		// The one a board has for its chips stays, whatever else comes to give 5 V.
+		const [at, second] = [there.get(CHIPS_OWN)?.[0], there.get(`${CHIPS_OWN}@1`)?.[0]];
+		const own = at !== undefined && known!.parts.get(at)!.kind === 'battery' ? at : undefined;
+		const channel = own ? undefined : at !== undefined ? known!.parts.get(at)!.params.voltage : second !== undefined ? known!.parts.get(second)!.params.voltage2 : undefined;
+		const feeding = known?.feeds === undefined ? undefined : instances.find((i) => i.kind === 'battery' && (stands.get(i)?.includes(known.feeds!) || pathOf(i) === known.feeds));
+		const fed = feeding && nets.get(pinKey(feeding.id, 'plus'));
+		let supply = own || channel !== undefined ? undefined : (fed ?? rails.get(5) ?? (five && nets.get(pinKey(five.id, 'plus'))) ?? rails.get(3.3));
+		if (own) {
+			const battery = { ...known!.parts.get(own)! };
+			instances.push(battery);
+			nets.set(pinKey(battery.id, 'plus'), VCC);
+			nets.set(pinKey(battery.id, 'minus'), ZERO);
+			twins[battery.id] = [CHIPS_OWN];
+			supply = VCC;
+		} else if (supply === undefined) {
 			const battery: Instance = {
 				...first,
 				id: `${first.id}-supply`,
 				kind: 'battery',
 				name: nextName([...drawing.instances, ...instances], 'battery'),
 				x: Math.min(...parts.map((p) => p.x)) - 1,
-				params: { ...defaultParams('battery'), voltage: 5 }
+				params: { ...defaultParams('battery'), voltage: channel ?? 5 }
 			};
 			instances.push(battery);
 			made.set(battery, []);
+			stands.set(battery, [CHIPS_OWN]);
 			nets.set(pinKey(battery.id, 'plus'), VCC);
 			nets.set(pinKey(battery.id, 'minus'), ZERO);
 			supply = VCC;
@@ -499,46 +605,76 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 			for (const { name } of definitionFor(chip).pins) {
 				if (!nets.has(pinKey(chip.id, name))) set(name, `open ${chip.id} ${name}`);
 			}
-			held.set(chip.id, [...new Set(inside.map((u) => u.gate.name))]);
+			held.set(chip.id, [...new Set(inside.flatMap((u) => u?.gate.name ?? []))]);
+			twins[chip.id] = chipped(Array.from({ length: size }, (_, n) => inside[n]));
 		}
 	}
 	// A battery does not stand in for every source: no battery has 7 V, and two
 	// supplies on a bench are one instrument. A source another part reads stays a
 	// battery, which reports its current to it.
 	const bench = [...made.keys()].filter((cell) => !read.has(cell.name) && Number(cell.params.voltage) <= SUPPLY_VOLTS);
-	const toBench = made.size > 1 || bench.some((cell) => !BATTERY_VOLTS.has(Number(cell.params.voltage)));
+	// The channels of a bench supply that is there, and the sources that are not on the board in any way yet.
+	const channels = new Map<string, Array<Instance | undefined>>();
+	const fresh = bench.filter((cell) => {
+		if (known?.parts.get(cell.id)?.kind === 'battery') return false;
+		for (const path of stands.get(cell)!) {
+			for (const n of [0, 1]) {
+				// One that is a supply on its own has its id, and is in no list.
+				const id = [...(there.get(n === 0 ? path : `${path}@${n}`) ?? []), ...(n === 0 ? [path] : [])].find((at) => known?.parts.get(at)?.kind === SUPPLY_KIND);
+				if (!id) continue;
+				const pair = channels.get(id) ?? [];
+				if (pair[n]) continue;
+				pair[n] = cell;
+				channels.set(id, pair);
+				return false;
+			}
+		}
+		return true;
+	});
+	const toBench = (known ? fresh : [...made.keys()]).length > 1 || fresh.some((cell) => !BATTERY_VOLTS.has(Number(cell.params.voltage)));
 	const benched: string[] = [];
-	if (toBench) {
+	if (toBench || channels.size > 0) {
 		// Channel 1's minus is where a board takes its 0 V from.
 		const onGround = (cell: Instance) => Number(nets.get(pinKey(cell.id, 'minus')) === ZERO);
-		bench.sort((a, b) => onGround(b) - onGround(a));
-		for (let i = 0; i < bench.length; i += 2) {
-			const pair = bench.slice(i, i + 2);
-			const name = nextName([...drawing.instances, ...instances], SUPPLY_KIND);
-			const params: Instance['params'] = { ...defaultParams(SUPPLY_KIND), channels: String(pair.length) };
-			const supply: Instance = { ...pair[0], kind: SUPPLY_KIND, name, params };
-			const joined = pair.map((cell) => ['plus', 'minus'].map((pin) => nets.get(pinKey(cell.id, pin))!));
-			for (const cell of pair) for (const pin of ['plus', 'minus']) nets.delete(pinKey(cell.id, pin));
-			instances.splice(instances.indexOf(pair[0]), 1, supply);
-			if (pair[1]) instances.splice(instances.indexOf(pair[1]), 1);
-			pair.forEach((cell, n) => {
+		fresh.sort((a, b) => onGround(b) - onGround(a));
+		const pairs: Array<{ id?: string; cells: Array<Instance | undefined> }> = [...channels].map(([id, cells]) => ({ id, cells }));
+		for (let i = 0; toBench && i < fresh.length; i += 2) pairs.push({ cells: fresh.slice(i, i + 2) });
+		for (const { id, cells } of pairs) {
+			const before = id === undefined ? undefined : known!.parts.get(id);
+			// A channel whose source is gone leaves the other where it is.
+			const pair = cells.map((cell, n) => ({ cell: cell!, n })).filter(({ cell }) => cell);
+			const first = pair[0].cell;
+			const name = before?.name ?? nextName([...drawing.instances, ...instances], SUPPLY_KIND);
+			const params: Instance['params'] = before ? { ...before.params } : { ...defaultParams(SUPPLY_KIND), channels: String(pair.length) };
+			const supply: Instance = { ...first, ...(id === undefined ? {} : { id }), kind: SUPPLY_KIND, name, params };
+			const joined = pair.map(({ cell }) => ['plus', 'minus'].map((pin) => nets.get(pinKey(cell.id, pin))!));
+			for (const { cell } of pair) for (const pin of ['plus', 'minus']) nets.delete(pinKey(cell.id, pin));
+			instances.splice(instances.indexOf(first), 1, supply);
+			if (pair[1]) instances.splice(instances.indexOf(pair[1].cell), 1);
+			pair.forEach(({ cell, n }, i) => {
 				const [plus, minus] = SUPPLY_LEGS[n];
 				const channel = n === 0 ? '' : '2';
 				params[`voltage${channel}`] = cell.params.voltage;
 				// The most it gives, as the ideal source it stands for has no limit.
-				params[`current${channel}`] = SUPPLY_AMPS;
-				nets.set(pinKey(supply.id, plus), joined[n][0]);
-				nets.set(pinKey(supply.id, minus), joined[n][1]);
+				if (!before) params[`current${channel}`] = SUPPLY_AMPS;
+				nets.set(pinKey(supply.id, plus), joined[i][0]);
+				nets.set(pinKey(supply.id, minus), joined[i][1]);
 			});
+			// A channel with nothing to stand for is open.
+			SUPPLY_LEGS.slice(0, Number(params.channels)).forEach((legs, n) => {
+				for (const leg of cells[n] ? [] : legs) nets.set(pinKey(supply.id, leg), `open ${supply.id} ${leg}`);
+			});
+			twins[supply.id] = pair.flatMap(({ cell, n }) => stands.get(cell)!.map((path) => (n === 0 ? path : `${path}@${n}`)));
+			for (const { cell } of pair) stands.delete(cell);
 			// After both are read: channel 1 keeps the id of the first battery.
 			for (const to of pins.values()) {
-				const n = pair.findIndex((cell) => cell.id === to.part);
-				if (n < 0) continue;
-				to.pin = SUPPLY_LEGS[n][to.pin === 'plus' ? 0 : 1];
+				const held = pair.find(({ cell }) => cell.id === to.part);
+				if (!held) continue;
+				to.pin = SUPPLY_LEGS[held.n][to.pin === 'plus' ? 0 : 1];
 				to.part = supply.id;
 			}
 			// What was asked of a source by name is asked of its channel.
-			pair.forEach((cell, n) => {
+			pair.forEach(({ cell, n }) => {
 				const element = n === 0 ? name : `${name}:2`;
 				for (const was of made.get(cell)!) {
 					renamed.set(was, element);
@@ -546,6 +682,14 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 				}
 			});
 		}
+	}
+	for (const [battery, paths] of stands) twins[battery.id] = paths;
+	// A part under the id of what it stands for needs no telling.
+	for (const [id, refs] of Object.entries(twins)) if (refs.length === 1 && refs[0] === id) delete twins[id];
+	// A name given to one of these on the board may be another part's by now.
+	for (const part of known ? instances : []) {
+		if (drawing.instances.some((i) => i.id === part.id && i.name === part.name) || !instances.some((other) => other !== part && other.name === part.name)) continue;
+		part.name = nextName([...drawing.instances, ...instances], part.kind);
 	}
 	for (const [level, net] of rails) if (level > 0) sources.add(find(net));
 
@@ -587,11 +731,11 @@ function translate({ drawing, connectivity }: Flat, logic: string): Translation 
 	// A drawing with a ground and no source: the board has nothing to be 0 V until one is added.
 	const referenced = cells.length > 0 || instances.some((part) => leadOf(part) !== undefined || definitionFor(part).pins.some((pin) => pin.reference));
 	if (!referenced && [...nets.values()].includes(ZERO)) changes.push(NO_SUPPLY);
-	return { instances, nets, pins, absorbed, supplies, renamed, changes, held, grounded };
+	return { instances, nets, pins, absorbed, supplies, renamed, changes, held, grounded, twins };
 }
 
 /** Why there is no board, naming what has no real part to stand for it yet. */
-function missing({ instances, held }: Translation): string | null {
+export function missing({ instances, held }: Translation): string | null {
 	// By what is missing, with the names of what needs it: a name alone tells nobody what it is.
 	const kinds = new Map<string, string[]>();
 	for (const part of instances) {
@@ -608,7 +752,7 @@ function missing({ instances, held }: Translation): string | null {
 }
 
 /** A part's pin on a net, for a probe on it: of a part with two ends before one of a board's pins. */
-function pinOn(instances: readonly Instance[], nets: ReadonlyMap<string, string>, net: string): string | null {
+export function pinOn(instances: readonly Instance[], nets: ReadonlyMap<string, string>, net: string): string | null {
 	let found: { handle: string; pins: number } | null = null;
 	for (const part of instances) {
 		const pins: PinDef[] = definitionFor(part).pins;
@@ -621,7 +765,7 @@ function pinOn(instances: readonly Instance[], nets: ReadonlyMap<string, string>
 }
 
 /** The board's name for a net of the drawing, by the pins on it; null when the board has none of them. */
-function boardNet(connectivity: Connectivity, { nets, pins, absorbed }: Translation, index: number | undefined): string | null {
+export function boardNet(connectivity: Connectivity, { nets, pins, absorbed }: Translation, index: number | undefined): string | null {
 	for (const ref of index === undefined ? [] : connectivity.nets[index].pins) {
 		const there = pins.get(pinKey(ref.instance.id, ref.pin.name));
 		if (there) return nets.get(pinKey(there.part, there.pin))!;
@@ -631,16 +775,28 @@ function boardNet(connectivity: Connectivity, { nets, pins, absorbed }: Translat
 	return null;
 }
 
+/** The probes on a board already, and the net each is on. */
+interface ClippedProbes {
+	probes: readonly Instance[];
+	placements: Breadboard['placements'];
+	twins: Twins;
+	netOf: (probe: string) => string | undefined;
+}
+
 /**
  * The names a drawing gives its nets, clipped onto the board as probes: each
  * probe symbol with its own, and for a labelled net with no probe one that
  * names it and plots nothing. `clipped` is the symbols that went across.
+ * `there` is the probes a board has already: one that is on its net stays in
+ * its hole.
  */
-function clipProbes({ drawing, connectivity }: Flat, translation: Translation, board: Breadboard, newId: () => string) {
+export function clipProbes({ drawing, connectivity, paths }: Flat, translation: Translation, board: Breadboard, newId: () => string, there?: ClippedProbes) {
 	const { instances, nets } = translation;
 	const probes: Instance[] = [];
 	const placements: Breadboard['placements'] = [];
 	const clipped = new Set<string>();
+	/** The labels that the probes made here stand for, and the symbols left out. */
+	const twins: Translation['twins'] = {};
 	const taken = new Set<string>();
 	const key = (end: Extract<LegEnd, { on: string }>) => `${end.on}:${end.hole}`;
 	const used = new Set(
@@ -701,13 +857,40 @@ function clipProbes({ drawing, connectivity }: Flat, translation: Translation, b
 	};
 	const probe = (id: string, name: string, params: Instance['params']): Instance => ({ id, kind: 'probe', name, x: 0, y: 0, rotation: 0, params });
 	const netOf = (symbol: Instance) => connectivity.netOfPin.get(pinKey(symbol.id, 'p'));
-	const labels = drawing.instances.filter((i) => i.kind === 'label' && !isGroundName(netNameOf(i) ?? 'GND'));
+	const standing = (label: Instance) => there?.probes.find((p) => there.twins[p.id]?.includes(paths.get(label.id)!));
+	const labels = drawing.instances.filter((i) => {
+		if (i.kind !== 'label' || isGroundName(netNameOf(i) ?? 'GND')) return false;
+		// One that only draws what the board has joined is not a name for it.
+		const ref = paths.get(i.id)!;
+		if (there?.twins[ref]?.length !== 0) return true;
+		twins[ref] = [];
+		return false;
+	});
 	const named = new Set<number>();
-	for (const symbol of drawing.instances.filter((i) => i.kind === 'probe')) {
+	/** The hole a probe is in, where that is on the net: for one that is on nothing, a strip with nothing in it. */
+	const holeOf = (probe: Instance | undefined, net: string | null): Extract<LegEnd, { on: string }> | null => {
+		const end = probe && there!.netOf(probe.id) === (net ?? undefined) ? there!.placements.find((p) => p.part === probe.id)?.legs.p : undefined;
+		return end && 'on' in end && !taken.has(key(end)) ? end : null;
+	};
+	const symbols = drawing.instances.filter((i) => i.kind === 'probe');
+	// Those that stay have their holes before another is found one.
+	const staying = new Map<string, Extract<LegEnd, { on: string }>>();
+	const stay = (ref: string, probe: Instance | undefined, index: number | undefined) => {
+		const end = holeOf(probe, boardNet(connectivity, translation, index));
+		if (!end) return;
+		taken.add(key(end));
+		staying.set(ref, end);
+	};
+	for (const symbol of symbols) stay(symbol.id, there?.probes.find((p) => p.id === symbol.id), netOf(symbol));
+	for (const label of labels) stay(label.id, standing(label), netOf(label));
+	for (const symbol of symbols) {
 		const index = netOf(symbol);
 		const net = boardNet(connectivity, translation, index);
-		const end = net === null ? null : holeOn(net);
-		if (!end) continue;
+		const end = staying.get(symbol.id) ?? (net === null ? null : holeOn(net));
+		if (!end) {
+			twins[symbol.id] = [];
+			continue;
+		}
 		// Without a name of its own it takes the one its net was given.
 		const given = labels.find((label) => netOf(label) === index);
 		const name = String(symbol.params.label || '').trim() || (given && netNameOf(given)) || '';
@@ -716,25 +899,29 @@ function clipProbes({ drawing, connectivity }: Flat, translation: Translation, b
 		clip(end, probe(symbol.id, symbol.name, { ...symbol.params, label: name }));
 		clipped.add(symbol.id);
 	}
-	for (const label of labels) {
+	// Of the labels of one net, the one that a probe stands for speaks first.
+	for (const label of [...labels].sort((a, b) => Number(staying.has(b.id)) - Number(staying.has(a.id)))) {
 		const index = netOf(label);
 		if (index === undefined || named.has(index)) continue;
 		named.add(index);
 		const net = boardNet(connectivity, translation, index);
-		const end = net === null ? null : holeOn(net);
+		const end = staying.get(label.id) ?? (net === null ? null : holeOn(net));
 		if (!end) continue;
-		const name = nextName([...drawing.instances, ...instances, ...probes], 'probe');
-		clip(end, probe(newId(), name, { ...defaultParams('probe'), label: netNameOf(label)!, trace: 'off' }));
+		const before = staying.has(label.id) ? standing(label)! : undefined;
+		const name = before?.name ?? nextName([...drawing.instances, ...instances, ...probes], 'probe');
+		const made = probe(before?.id ?? newId(), name, { ...(before?.params ?? { ...defaultParams('probe'), trace: 'off' }), label: netNameOf(label)! });
+		twins[made.id] = [paths.get(label.id)!];
+		clip(end, made);
 	}
-	return { probes, placements, clipped };
+	return { probes, placements, clipped, twins };
 }
 
-/** The drawing's probes on the board's pins: symbols that are not clipped on as such, then the plotted pins. */
-function probesOn({ drawing, connectivity, handle }: Flat, translation: Translation, probes: readonly string[], clipped: ReadonlySet<string>): string[] {
+/** Where a pin of the drawing is on the board: on the part that stands for its own, or else on its net. */
+export function toBoardPin({ drawing, connectivity }: Flat, translation: Translation): (id: string, pin: string) => string | null {
 	const { instances, nets, pins, absorbed } = translation;
 	// A probe on a symbol or on a block's box, which the board has not: the net, on a part of it.
 	const symbols = new Set(drawing.instances.filter((i) => !isPart(drawing, i)).map((i) => i.id));
-	const move = (id: string, pin: string): string | null => {
+	return (id, pin) => {
 		const to = pins.get(pinKey(id, pin));
 		if (to) return probePin(to.part, to.pin);
 		const rail = absorbed.get(pinKey(id, pin));
@@ -745,12 +932,24 @@ function probesOn({ drawing, connectivity, handle }: Flat, translation: Translat
 		const net = boardNet(connectivity, translation, index);
 		return net === null ? null : pinOn(instances, nets, net);
 	};
+}
+
+/** The drawing's probes on the board's pins: symbols that are not clipped on as such, then the plotted pins. */
+function probesOn(flat: Flat, translation: Translation, probes: readonly string[], clipped: ReadonlySet<string>): string[] {
+	const { drawing, handle } = flat;
+	const move = toBoardPin(flat, translation);
 	const placed = drawing.instances.filter((i) => i.kind === 'probe' && !clipped.has(i.id)).map((i) => probePin(i.id, 'p'));
 	const moved = [...placed, ...probes.flatMap((p) => handle(p) ?? [])].flatMap((h) => mapProbePins(h, move) ?? []);
 	return [...new Set(moved)];
 }
 
 // ---- the check ---------------------------------------------------------------
+
+/** Whether two parts have the same values, in whatever order they were given. */
+export function sameValues(a: Instance['params'], b: Instance['params']): boolean {
+	const keys = Object.keys(a);
+	return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
 
 /**
  * Why a board does not stand for the drawing it was made from, or null when it
@@ -759,18 +958,24 @@ function probesOn({ drawing, connectivity, handle }: Flat, translation: Translat
  * board exactly when they have to be, and every pin of the drawing is on the
  * net it was on: nets become one only where a supply symbol is a board's pin.
  */
-export function boardMismatch(schematic: Schematic, built: BuiltBoard): string | null {
-	const flat = flatten(schematic);
-	const { instances, nets, pins, grounded } = translate(flat, built.logic);
+export function boardMismatch(
+	schematic: Schematic,
+	built: Pick<BuiltBoard, 'schematic' | 'breadboard' | 'logic' | 'twins'>,
+	/** For a board that somebody has had their hands on: with legs in the air, and the source its chips are on. */
+	{ loose = false, feeds }: { loose?: boolean; feeds?: string } = {}
+): string | null {
+	const known: Known = { twins: built.twins, parts: new Map(built.schematic.instances.map((i) => [i.id, i])), feeds };
+	const flat = flatten(schematic, known);
+	const { instances, nets, pins, grounded } = translate(flat, built.logic, known);
 	// Probes change nothing of what is joined.
 	const byId = new Map(built.schematic.instances.filter((i) => i.kind !== 'probe').map((i) => [i.id, i]));
 	if (byId.size !== instances.length) return 'parts';
 	for (const part of instances) {
 		const there = byId.get(part.id);
-		if (!there || there.kind !== part.kind || there.name !== part.name || JSON.stringify(there.params) !== JSON.stringify(part.params)) {
+		if (!there || there.kind !== part.kind || there.name !== part.name || !sameValues(there.params, part.params)) {
 			return `part ${part.name}`;
 		}
-		if (footprintFor(part) && !built.breadboard.placements.some((p) => p.part === part.id)) return `unplaced ${part.name}`;
+		if (!loose && footprintFor(part) && !built.breadboard.placements.some((p) => p.part === part.id)) return `unplaced ${part.name}`;
 	}
 
 	const lowered = lowerBreadboard(built.schematic, built.breadboard);
@@ -797,6 +1002,7 @@ export function boardMismatch(schematic: Schematic, built: BuiltBoard): string |
 	const merged = mergedWrongly(flat, board, pins);
 	if (merged) return merged;
 
+	if (loose) return null;
 	// And no two legs or jumper ends are in one hole.
 	const ends = [
 		...built.breadboard.placements.filter((p) => byId.has(p.part)).flatMap((p) => Object.values(p.legs)),
@@ -855,6 +1061,8 @@ export function boardFromSchematic(
 	return drain(conversionSteps(schematic, probes, newId, logic));
 }
 
+export type ConversionSteps = typeof conversionSteps;
+
 /** `boardFromSchematic` a part at a time, for a circuit large enough to hold a page up. */
 export function* conversionSteps(
 	schematic: Schematic,
@@ -908,7 +1116,8 @@ export function* conversionSteps(
 		probes: probesOn(flat, translation, probes, tags.clipped),
 		renamed,
 		changes,
-		logic
+		logic,
+		twins: { ...translation.twins, ...tags.twins }
 	};
 	return boardMismatch(schematic, built) ? { refused: BOARD_DIFFERS } : built;
 }

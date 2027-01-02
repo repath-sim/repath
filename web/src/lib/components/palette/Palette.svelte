@@ -100,8 +100,7 @@
 	}
 
 	function pickResult(part: PartEntry | undefined) {
-		// A view that is only looked at takes no part, from the search as from the list.
-		if (!part || app.viewOnly) return;
+		if (!part) return;
 		pick(part.kind, part.part);
 		query = '';
 		searchInput?.blur();
@@ -162,7 +161,7 @@
 		label={partName(part)}
 		title={tip(part)}
 		active={isArmed(app, part.kind, part.part)}
-		disabled={(app.locked && part.kind !== 'probe') || app.viewOnly}
+		disabled={app.locked && part.kind !== 'probe'}
 		onclick={() => pick(part.kind, part.part)}
 		onwant={() => wantPart(part.kind)}
 		oncontextmenu={removable(part)}
@@ -234,7 +233,7 @@
 		{:else}
 			<div class="flex flex-col gap-2">
 				<section>
-					<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1">
+					<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-1">
 						<!--
 							Dragging off a pin already draws a wire, so this is here for the one
 							thing that cannot start: a branch off the middle of an existing wire.
@@ -245,7 +244,7 @@
 							label={app.onBoard ? t('Jumper') : t('Wire')}
 							title={app.onBoard ? t('Draw a jumper from a hole to a hole (W)') : t('Draw a wire, or branch off a wire (W)')}
 							active={app.tool.mode === 'wire'}
-							disabled={app.locked || app.viewOnly}
+							disabled={app.locked}
 							onclick={wire}
 						>
 							{#snippet icon()}
@@ -287,7 +286,7 @@
 						<h3 class="m-0 px-0.5 py-1 eyebrow">
 							{t('Recent')}
 						</h3>
-						<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1">
+						<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-1">
 							{#each recent as part (entryKey(part))}
 								{@render tile(part)}
 							{/each}
@@ -311,7 +310,7 @@
 							{#snippet trigger()}
 								{@render shelfHeading(section.id, tr(section.label), shelf.length)}
 							{/snippet}
-							<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1">
+							<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-1">
 								{#each shelf as part, i (part.kind + ':' + part.label + ':' + part.description)}
 									<!-- A long shelf is filed under headings of its own: chips by what they do. -->
 									{#if part.shelf && part.shelf !== shelf[i - 1]?.shelf}
