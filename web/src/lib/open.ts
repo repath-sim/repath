@@ -8,6 +8,7 @@
 
 import { breadboardRefusal, rekeyBreadboard } from './breadboard/stored';
 import type { Breadboard } from './breadboard/lower';
+import { rekeyTwins, type OtherDrawing } from './breadboard/twins';
 import { DEFAULT_DC_START, DEFAULT_DC_STEP, DEFAULT_DC_STOP } from './dc-sweep';
 import { isAnalysis, type Analysis, type CircuitSettings } from './format';
 import { t } from './i18n';
@@ -45,6 +46,8 @@ export interface OpenedCircuit {
 	probes: string[];
 	/** As the file has them, its scope's names by part pointed at the new ids. */
 	settings?: CircuitSettings;
+	/** Its other drawing, when it has both. A part that is on the two has one id. */
+	other?: OtherDrawing;
 }
 
 /**
@@ -55,7 +58,7 @@ export interface OpenedCircuit {
  * which is global: the last document opened is the one it knows.
  */
 export function openCircuit(
-	parsed: { schematic: Schematic; stopTime?: number; probes?: string[]; settings?: CircuitSettings; breadboard?: Breadboard },
+	parsed: { schematic: Schematic; stopTime?: number; probes?: string[]; settings?: CircuitSettings; breadboard?: Breadboard; other?: OtherDrawing },
 	freshId: () => string
 ): OpenedCircuit {
 	const { schematic } = parsed;
@@ -99,13 +102,7 @@ export function openCircuit(
 
 	// Groups follow their parts to the new ids; one whose parts are all gone
 	// from the file is nothing and is not kept.
-	const groups: PartGroup[] = (schematic.groups ?? [])
-		.map((group) => ({
-			id: freshId(),
-			name: String(group.name ?? ''),
-			members: (group.members ?? []).map((m) => remap.get(m)).filter((m) => m !== undefined)
-		}))
-		.filter((group) => group.members.length > 0);
+	const groups = groupsOf(schematic, remap, freshId);
 
 	const opened: Schematic = { instances, wires, subcircuits, blocks, groups };
 	const breadboard = parsed.breadboard ? rekeyBreadboard(parsed.breadboard, remap, freshId) : null;
@@ -124,8 +121,50 @@ export function openCircuit(
 		// did not survive being saved.
 		probes: remapProbes(parsed.probes ?? [], remap),
 		// The same for the math channels and the XY display.
-		settings: parsed.settings && remapScope(parsed.settings, (id, pin) => probePin(remap.get(id) ?? id, pin))
+		settings: parsed.settings && remapScope(parsed.settings, (id, pin) => probePin(remap.get(id) ?? id, pin)),
+		other: parsed.other && openOther(parsed.other, { subcircuits, blocks }, remap, freshId)
 	};
+}
+
+function groupsOf(schematic: Schematic, remap: ReadonlyMap<string, string>, freshId: () => string): PartGroup[] {
+	return (schematic.groups ?? [])
+		.map((group) => ({
+			id: freshId(),
+			name: String(group.name ?? ''),
+			members: (group.members ?? []).map((m) => remap.get(m)).filter((m) => m !== undefined)
+		}))
+		.filter((group) => group.members.length > 0);
+}
+
+/**
+ * The circuit's other drawing, with the ids the first was given and its
+ * definitions. One that does not hold together is left out: the circuit is whole
+ * without it.
+ */
+function openOther(
+	{ schematic, breadboard, ...rest }: OtherDrawing,
+	library: Pick<Schematic, 'subcircuits' | 'blocks'>,
+	remap: Map<string, string>,
+	freshId: () => string
+): OtherDrawing | undefined {
+	try {
+		if (breadboard && breadboardRefusal(schematic, breadboard)) return undefined;
+		const instances = schematic.instances.map((instance) => {
+			definitionOf(instance.kind);
+			const id = remap.get(instance.id) ?? freshId();
+			remap.set(instance.id, id);
+			return { ...instance, id };
+		});
+		const wires = schematic.wires.map((wire) => normaliseWire(wire, freshId())).filter((wire): wire is Wire => wire !== null);
+		return {
+			...rest,
+			schematic: { instances, wires, ...library, groups: groupsOf(schematic, remap, freshId) },
+			...(breadboard ? { breadboard: rekeyBreadboard(breadboard, remap, freshId) } : {}),
+			twins: rekeyTwins(rest.twins, remap)
+		};
+	} catch {
+		return undefined;
+	}
 }
 
 /**

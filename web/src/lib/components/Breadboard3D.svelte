@@ -17,6 +17,7 @@
 	import { t } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import type { Vec2 } from '$lib/canvas';
+	import { lastLook, leaveLook } from '$lib/canvas/last-look';
 	import { leadArrow, partBody } from '$lib/breadboard/draw';
 	import { onBoard } from '$lib/breadboard/edit';
 	import { holeTitle, type Hovered } from '$lib/breadboard/hover';
@@ -327,13 +328,20 @@
 		return window.matchMedia(DRAWER_QUERY).matches ? 'top' : 'angle';
 	}
 
+	/** The circuit the camera was put there for: another one is looked at afresh. */
+	let framed = '';
+	const circuit = () => `${app.arrivals} ${app.boardsChanged}`;
+
 	/** Put the camera where a board opens, once: when there is a scene to look at and a size to see it in. */
 	function open() {
 		if (posed || !scene || !sized) return;
 		posed = true;
 		if (scene.bounds) rig.bounds = scene.bounds;
 		rig.over = scene.tops;
-		rig.preset(opening());
+		framed = circuit();
+		const left = lastLook<Pose>('3d', framed);
+		if (left) rig.pose = left;
+		else rig.preset(opening());
 	}
 
 	export function preset(name: Preset) {
@@ -411,6 +419,7 @@
 
 		return () => {
 			clearTimeout(waiting);
+			if (moving === 0 && posed) leaveLook('3d', framed, rig.pose);
 			settle();
 			observer.disconnect();
 			element.removeEventListener('webglcontextlost', lost);
@@ -514,13 +523,14 @@
 	$effect(() => {
 		void app.arrivals;
 		queueMicrotask(() => {
-			if (!posed) return;
+			if (!posed || framed === circuit()) return;
 			settle();
 			// Its models are still to come: the camera is put where it opens when they are here.
 			if (!scene) {
 				posed = false;
 				return;
 			}
+			framed = circuit();
 			rig.preset(opening());
 			show();
 		});
@@ -528,8 +538,9 @@
 
 	// Boards clipped anew are all taken in, from the angle the board is seen at.
 	$effect(() => {
-		if (app.boardsChanged === 0) return;
+		if (app.boardsChanged === 0 || untrack(() => framed === circuit())) return;
 		queueMicrotask(() => {
+			framed = circuit();
 			if (posed) preset('fit');
 		});
 	});

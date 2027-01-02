@@ -116,12 +116,10 @@ export type Step =
 	| { op: 'add-board'; x: number; y: number }
 	| { op: 'move-board'; board: number; x: number; y: number }
 	| { op: 'remove-board'; board: number }
-	// A breadboard made of the drawing, in its place: see `App.makeBreadboard`.
+	// Gone to the circuit's other drawing: see `App.showView`.
+	| { op: 'view'; view: 'schematic' | 'breadboard' }
 	// Parts and jumpers of a breadboard moved together, by whole holes.
 	| { op: 'move-on-board'; parts: string[]; jumpers: JumperRef[]; col: number; row: number }
-	| { op: 'make-breadboard' }
-	// The board's schematic put in its place: see `App.openAsSchematic`.
-	| { op: 'schematic' }
 	| { op: 'add'; kind: string; ends: EndToken[]; rotation: Rotation }
 	| { op: 'plug'; part: string; ends: EndToken[]; rotation: Rotation }
 	| { op: 'jumper'; from: EndToken; to: EndToken; colour: string }
@@ -358,10 +356,8 @@ function format(step: Step): string {
 			return `move-board ${step.board} ${step.x},${step.y}`;
 		case 'remove-board':
 			return `remove-board ${step.board}`;
-		case 'schematic':
-			return 'schematic';
-		case 'make-breadboard':
-			return 'make-breadboard';
+		case 'view':
+			return `view ${step.view}`;
 		case 'add':
 			return `add ${step.kind} ${step.ends.join(' ')}${turned(step.rotation)}`;
 		case 'plug':
@@ -546,9 +542,14 @@ function read(op: string, rest: string[], tail: (count: number) => string): Step
 		case 'run':
 		case 'reset':
 		case 'breadboard':
-		case 'schematic':
-		case 'make-breadboard':
 			return { op };
+		case 'view':
+			return { op, view: rest[0] === 'breadboard' ? 'breadboard' : 'schematic' };
+		// What they were before a circuit kept its two drawings.
+		case 'schematic':
+			return { op: 'view', view: 'schematic' };
+		case 'make-breadboard':
+			return { op: 'view', view: 'breadboard' };
 		case 'add-board':
 		case 'move-board': {
 			const [x, y] = (rest[rest.length - 1] ?? '').split(',');

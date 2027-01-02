@@ -200,7 +200,7 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | Breadboard | How far the keys of the infrared remote are out of its case, and how far they go in, are estimates: no maker's drawing was found | None: it is only how they look |
 | Breadboard | In 3D the glass of the multimeter, the signal generator, the power supply, the frequency counter and the wattmeter is dark with no run. The flat view shows their settings then | Run it, or look at the flat view |
 | Breadboard | In the flat view a part's name can be under a wire or a body on a crowded board, and a resistor under a raised KBP206 is drawn over the edge of it | Point at the part to read its name; the 3D view shows which is on top |
-| Breadboard | A block is not on the board as one part | "Make a breadboard" opens it out to its parts, named `B1.R1` |
+| Breadboard | A block is not on the board as one part | The breadboard has its parts, named `B1.R1` |
 | Breadboard | A module beside the board has its sockets on the edge nearest the board, whatever edge its header is on, but for the relay module, which has them at its two sides; in 3D a servo's horn stays at 90° | The flat board and the schematic show the angle. On the bench an LCD's four pins come out of the left of its backpack |
 | Breadboard | The Uno, the modules and a battery's body are laid out beside the boards, not placed by hand; jumpers from the Uno's headers in the examples carry bends that assume that layout | Neither can be moved out of the way. A change to where the Uno is laid out moves its sockets out from under the examples' bends, which still connect but no longer run neatly round the board |
 | Breadboard | In 3D a wire or a leg goes over what it crosses, but not in every case. In 300 random crowded boards, a sleeve sat 1 mm into the case of a transistor 7 times, a leg met a sleeve or the body of a diode 24 times (0.8 mm), and two wires touched twice. The banana plug on a meter's or a generator's jack is wider than what a jumper is routed around, so a lead that crosses right beside it can cut into it. The legs of a held part are not raised until it is let go, and a held jumper can arch differently once it is placed | The board is electrically right; something is drawn a little inside something else |
@@ -208,10 +208,10 @@ Each one should either move into Must/Should below, or be documented in the UI.
 | AI agents | The placer of `cli/` puts parts along the columns only, its jumpers run straight, over parts where they must, and it does not look for the shortest wiring | A crowded board is right but not pretty; the agent, or the person in the app, can name the holes |
 | AI agents | The first sketch ever builds the Arduino core too, which takes from some seconds to a minute or more on a busy machine | It is kept after that. A call that takes more than 50 s is answered with "call again" |
 | AI agents | The placer of `cli/` fills the first breadboard, and uses another for a part only when the first is full or a hole of it is named (`2/c12`) | Name a hole of the second board to start one |
-| Breadboard | "Make a breadboard" stacks its boards on the long side only, up to four, and keeps each part on one board. The sockets of an Uno are wired to the rails of the first | A wide circuit is a tall stack. Clip the boards another way and redo the jumpers that look long |
+| Breadboard | A board made from a schematic has its boards stacked on the long side only, up to four, and keeps each part on one board. The sockets of an Uno are wired to the rails of the first | A wide circuit is a tall stack. Clip the boards another way and redo the jumpers that look long |
 | Breadboard | There is no 400-hole half board | A small circuit is on a long board |
 | Breadboard | A board is moved by the number on it, to the nearest free side; it cannot be left apart from the others, and a part across two boards has to be lifted first | Boards in a file may lie anywhere; only the app clips them |
-| Breadboard | Making a board of a large drawing takes some seconds: about 6 s for 85 parts on two boards. The page says so and lets itself paint between parts | The examples are made at once |
+| Breadboard | Making a board of a large drawing takes some seconds: about 6 s for 85 parts on two boards. The page says so and lets itself paint between parts | The examples are made at once, and going back to a board that is there takes no time |
 | Router | Widening the search box is a fixed ladder (12 then 40 cells) | An obstacle wider than 40 cells is still routed through rather than around |
 | Blocks | A box that grows wider (a longer name, a longer port name) grows over whatever stands beside it | The wires follow the pins; a part under the box has to be moved out by hand. A longer name only grows the box downward, under the ports, for the same reason |
 | Subcircuit | An `X` line inside a definition is reported, not expanded | A subcircuit built out of other subcircuits imports as its outer layer only |
@@ -444,23 +444,18 @@ because each step is what makes the next one worth having:
       does not replay, as the trace starts again at each of them.
 - [x] **A schematic made from a board** (stage 2 of the breadboard design) —
       drawn from the board, in the board's order, supplies as labels, and
-      checked against the board's own partition before it is shown (#128); a
-      Board and Schematic switch, read-only, with the board's run drawn on it
-      (#130); and Open as schematic, which puts it in place of the board as
-      an ordinary drawing (#132). *Open:* the drawing is made again whole on
-      each board edit, so a part added in the middle of a row moves the parts
-      after it; the Uno's symbol is large beside a small circuit, so a fitted
+      checked against the board's own partition before it is shown (#128).
+      *Open:* the Uno's symbol is large beside a small circuit, so a fitted
       view shows the circuit small; a part with three or more pins other than
       a potentiometer is drawn on its own with a label on each pin.
 - [x] **A breadboard made from a schematic** — the parts placed and the jumpers
       laid, checked net for net before it is shown; gates packed into chips,
       sources into a battery or the generator, blocks opened out. *Open:* a
-      part with no footprint refuses the whole circuit; one board only; the
-      drawing is replaced, with undo, not kept beside the board.
-- [ ] **Board and schematic kept in step** (stage 3) — a part added in one
-      view appears unplaced in the other; a connection one has and the other
-      lacks is drawn as a dashed line until someone wires it, never wired for
-      them.
+      part with no footprint refuses the whole circuit.
+- [x] **One circuit, two drawings** (stage 3) — one switch, both editable, each
+      kept as it was left, with values, names and probes carried across.
+      *Open:* a part added or taken away, or a connection changed, makes the
+      other drawing again whole, with Undo; a run starts again on a switch.
 - [ ] **More on the board** — split rails as a board setting, the 400-hole
       board, the plug-in power module (5 V and 3.3 V onto the rails), a
       and the Uno and battery moved by hand. The Nano

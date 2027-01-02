@@ -3,14 +3,12 @@ import {
 	clearAndReport,
 	copyEmbedAndReport,
 	copyStepsAndReport,
-	makeBreadboardAndReport,
 	newBreadboardAndReport,
-	openAsSchematicAndReport,
 	openFromFile,
 	saveToFile,
-	shareAndReport
+	shareAndReport,
+	showViewAndReport
 } from '$lib/document';
-import { offersBreadboard } from '$lib/breadboard/convertible';
 import { examples } from '$lib/examples-loader.svelte';
 import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
 import { currentLanguage, t, tr } from '$lib/i18n';
@@ -56,9 +54,7 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 	const shelf = examples();
 	// While a run locks the drawing, the edits are left out of the list.
 	const editing = () => !app.locked;
-	// The schematic drawn from a board, and the board in 3D, are only looked at: nothing is built or taken away there.
-	const building = () => editing() && !app.viewOnly;
-	const hasSelection = () => building() && app.selection.length > 0;
+	const hasSelection = () => editing() && app.selection.length > 0;
 	// What only a drawing has: a board has no copies, groups or blocks yet.
 	const drawing = () => !app.onBoard;
 
@@ -273,24 +269,8 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			label: 'Add a board',
 			group: 'Edit',
 			keywords: ['breadboard', 'board', 'clip', 'protoboard', 'second'],
-			available: () => app.onBoard && building(),
+			available: () => app.onBoard && editing(),
 			run: () => addBoardAndReport(app)
-		},
-		{
-			id: 'make-breadboard',
-			label: 'Make a breadboard',
-			group: 'Edit',
-			keywords: ['board', 'breadboard', 'convert', 'place', 'wire', 'layout', 'build'],
-			available: () => offersBreadboard(app),
-			run: () => makeBreadboardAndReport(app)
-		},
-		{
-			id: 'open-as-schematic',
-			label: 'Open as schematic',
-			group: 'Edit',
-			keywords: ['board', 'breadboard', 'schematic', 'drawing', 'copy', 'convert'],
-			available: () => editing() && app.onBoard,
-			run: () => openAsSchematicAndReport(app)
 		},
 		{
 			id: 'probe-all',
@@ -306,11 +286,29 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			group: 'Edit',
 			shortcut: 'W',
 			keywords: ['connect', 'net', 'branch'],
-			available: building,
+			available: editing,
 			run: () => (app.tool = { mode: 'wire' })
 		},
 
 		// --- View -------------------------------------------------------------
+		{
+			id: 'show-breadboard',
+			label: 'Show the breadboard',
+			group: 'View',
+			shortcut: 'S',
+			keywords: ['board', 'protoboard', 'convert', 'make', 'build', 'switch'],
+			available: () => app.view === 'schematic' && !app.opening,
+			run: () => void showViewAndReport(app, 'breadboard')
+		},
+		{
+			id: 'show-schematic',
+			label: 'Show the schematic',
+			group: 'View',
+			shortcut: 'S',
+			keywords: ['drawing', 'diagram', 'convert', 'switch'],
+			available: () => app.view === 'breadboard' && !app.opening,
+			run: () => void showViewAndReport(app, 'schematic')
+		},
 		{
 			id: 'fit',
 			label: 'Fit circuit to screen',

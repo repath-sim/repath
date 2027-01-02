@@ -45,6 +45,7 @@ import { lowerBreadboard, type Breadboard, type LegEnd } from './lower';
 import { displayOf } from './displays';
 import { moduleOf } from './modules';
 import { endPoint, layTable } from './table';
+import type { Twins } from './twins';
 
 /** What the drawing adds is known by this prefix: never an id a document gives a part. */
 export const GENERATED = 'generated-';
@@ -154,34 +155,47 @@ function putProbes(drawn: Schematic, probes: readonly Instance[], netOf: (probe:
 			const part = drawn.instances.find((i) => i.id === ref.instance.id);
 			return part ? [{ at: pinPosition(part, ref.pin), net: own.netOfPin.get(pinKey(part.id, ref.pin.name)) }] : [];
 		});
-		const free = (p: Point) => {
-			const box = instanceBounds({ ...probe, x: p.x, y: p.y, rotation: 0 });
-			return boxes.every((o) => box.x >= o.x + o.w || o.x >= box.x + box.w || box.y >= o.y + o.h || o.y >= box.y + box.h);
-		};
-		const put = (at: Point) => {
-			const made = { ...probe, x: at.x, y: at.y, rotation: 0 as const };
-			boxes.push(instanceBounds(made));
-			return [made];
-		};
-		if (pins.length === 0) {
-			// On a strip with nothing else in it: it stands alone, under the drawing.
-			const left = Math.round(Math.min(0, ...boxes.map((b) => b.x)) / 20) * 20;
-			const below = Math.ceil(Math.max(0, ...boxes.map((b) => b.y + b.h)) / 20) * 20 + 60;
-			let at = { x: left, y: below };
-			while (!free(at)) at = { x: at.x + 40, y: below };
-			return put(at);
-		}
-		// Only a wire's ends and corners are on record: they say its net, and any point along it will do.
-		const wired = drawn.wires.filter((wire) => own.netOfPoint.get(pointKey(wire.points[0].x, wire.points[0].y)) === pins[0].net);
-		const along = wired.flatMap((wire) =>
-			wire.points.slice(1).flatMap((b, i) => {
-				const a = wire.points[i];
-				const steps = Math.floor((Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 20);
-				return Array.from({ length: Math.max(0, steps - 1) }, (_, k) => ({ x: a.x + ((b.x - a.x) * (k + 1)) / steps, y: a.y + ((b.y - a.y) * (k + 1)) / steps }));
-			})
-		);
-		return put([...along, ...pins.map((pin) => pin.at)].find(free) ?? pins[0].at);
+		const at = placeOnNet(drawn, own, probe, pins, boxes)[0];
+		const made = { ...probe, x: at.x, y: at.y, rotation: 0 as const };
+		boxes.push(instanceBounds(made));
+		return [made];
 	});
+}
+
+/**
+ * Where on a net a symbol with one pin can go, the best first: along its wires
+ * and then on its pins, where it overlaps nothing, or else on a pin. With no pin
+ * on the net it stands alone, under the drawing.
+ */
+export function placeOnNet(
+	drawn: Schematic,
+	own: Connectivity,
+	symbol: Instance,
+	pins: ReadonlyArray<{ at: Point; net: number | undefined }>,
+	boxes: ReadonlyArray<ReturnType<typeof instanceBounds>>
+): Point[] {
+	const free = (p: Point) => {
+		const box = instanceBounds({ ...symbol, x: p.x, y: p.y, rotation: 0 });
+		return boxes.every((o) => box.x >= o.x + o.w || o.x >= box.x + box.w || box.y >= o.y + o.h || o.y >= box.y + box.h);
+	};
+	if (pins.length === 0) {
+		// On a strip with nothing else in it.
+		const left = Math.round(Math.min(0, ...boxes.map((b) => b.x)) / 20) * 20;
+		const below = Math.ceil(Math.max(0, ...boxes.map((b) => b.y + b.h)) / 20) * 20 + 60;
+		let at = { x: left, y: below };
+		while (!free(at)) at = { x: at.x + 40, y: below };
+		return [at];
+	}
+	// Only a wire's ends and corners are on record: they say its net, and any point along it will do.
+	const wired = drawn.wires.filter((wire) => own.netOfPoint.get(pointKey(wire.points[0].x, wire.points[0].y)) === pins[0].net);
+	const along = wired.flatMap((wire) =>
+		wire.points.slice(1).flatMap((b, i) => {
+			const a = wire.points[i];
+			const steps = Math.floor((Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 20);
+			return Array.from({ length: Math.max(0, steps - 1) }, (_, k) => ({ x: a.x + ((b.x - a.x) * (k + 1)) / steps, y: a.y + ((b.y - a.y) * (k + 1)) / steps }));
+		})
+	);
+	return [...[...along, ...pins.map((pin) => pin.at)].filter(free), ...pins.map((pin) => pin.at)];
 }
 
 function arrangeBoard(schematic: Schematic, breadboard: Breadboard, connectivity: Connectivity, names?: ReadonlyMap<number, string>): Schematic {
@@ -949,53 +963,10 @@ export function generatedMismatch(
 	return `The drawing joins ${drawn}, where the board joins ${board}.`;
 }
 
-/** A board's schematic as it is shown: the drawing, and its nets numbered as the board's. */
+/** A board's schematic, and what on it stands for a part of the board that is another: see `Twins`. */
 export interface BoardDrawing {
 	schematic: Schematic;
-	/**
-	 * The drawing's connectivity, each net numbered as the board's net that
-	 * holds the same pins. What is run is the board, so every result keyed by
-	 * net, a voltage, a probe's colour, a net lit on hover, is the board's and
-	 * lands on the drawing through this.
-	 */
-	connectivity: Connectivity;
-}
-
-/**
- * A drawing's connectivity renumbered onto a board's: each of its nets takes
- * the index of the board's net that holds one of the same pins. The two must
- * already agree (`generatedMismatch`), which makes that one to one but for 0 V,
- * where every ground symbol's net is the board's one ground net. A net of the
- * drawing that holds no pin of the document is left out.
- */
-export function onBoardNets(drawn: Connectivity, board: Connectivity, parts: ReadonlySet<string>): Connectivity {
-	const index = new Map<number, number>();
-	for (const [pin, net] of drawn.netOfPin) {
-		if (index.has(net) || !parts.has(pin.slice(0, pin.lastIndexOf(':')))) continue;
-		const there = board.netOfPin.get(pin);
-		if (there !== undefined) index.set(net, there);
-	}
-	const nets = board.nets.map((net) => ({ ...net, points: [] as string[], pins: [] as typeof net.pins }));
-	for (const net of drawn.nets) {
-		const there = index.get(net.index);
-		if (there === undefined) continue;
-		nets[there].points.push(...net.points);
-		nets[there].pins.push(...net.pins);
-	}
-	const renumber = (map: Map<string, number>) => {
-		const out = new Map<string, number>();
-		for (const [key, net] of map) {
-			const there = index.get(net);
-			if (there !== undefined) out.set(key, there);
-		}
-		return out;
-	};
-	return {
-		nets,
-		netOfPoint: renumber(drawn.netOfPoint),
-		netOfPin: renumber(drawn.netOfPin),
-		...(drawn.lone ? { lone: drawn.lone } : {})
-	};
+	twins: Twins;
 }
 
 /**
@@ -1009,9 +980,17 @@ export function drawBoard(
 	board: Connectivity
 ): BoardDrawing | { refused: string } {
 	const drawn = generateSchematic(schematic, breadboard, board);
-	const connectivity = buildConnectivity(drawn);
-	const refused = generatedMismatch(schematic, drawn, board, connectivity);
+	const refused = generatedMismatch(schematic, drawn, board);
 	if (refused) return { refused };
-	const parts = new Set(schematic.instances.map((part) => part.id));
-	return { schematic: drawn, connectivity: onBoardNets(connectivity, board, parts) };
+	const twins: Record<string, string[]> = Object.fromEntries(drawn.instances.filter((i) => i.kind === 'label').map((i) => [i.id, []]));
+	// A probe that only names its net is the label with that name.
+	for (const probe of schematic.instances) {
+		if (probe.kind !== 'probe' || drawn.instances.some((i) => i.id === probe.id)) continue;
+		const name = String(probe.params.label ?? '').replace(/\s+/g, '');
+		const label = drawn.instances.find((i) => i.kind === 'label' && netNameOf(i) === name);
+		if (!label) continue;
+		twins[probe.id] = [label.id];
+		delete twins[label.id];
+	}
+	return { schematic: drawn, twins };
 }

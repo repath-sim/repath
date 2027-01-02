@@ -60,7 +60,7 @@ This is the rule the rest of the design is built on.
   `holeNet`, the mistake checks in `mistakes.ts`, the generated schematic in
   `schematic.ts`: none of them knows how the board is drawn.
 - **Nothing 3D is stored.** Not the camera, not a part's height, not the arc
-  of a jumper. The camera is a way of looking, as `app.boardView` is: not in
+  of a jumper. The camera is a way of looking: not in
   the document, not in undo, not in a share link.
 - **The table is shared.** `layTable` (`table.ts`) says where every hole,
   socket, Uno and battery is, as a point on the table. The 3D view reads the
