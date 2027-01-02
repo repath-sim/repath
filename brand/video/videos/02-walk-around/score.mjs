@@ -9,7 +9,7 @@ const turn = { button: 'right', quiet: true };
 export default video({
 	title: 'Walk around your breadboard',
 	scenes: [
-		scene('round', { ...setup, say: ['Walk around your breadboard.'], chord: 'F' }, (s) => {
+		scene('round', { ...setup, say: ['Walk around your breadboard.'] }, (s) => {
 			s.press(on.run);
 			s.move(spot(0.3, 0.66), 0.3);
 			s.look(on.drawing, 1.3, 0.01);
@@ -25,7 +25,7 @@ export default video({
 			s.drag(null, spot(0.7, 0.62), { travel: 3.4, ...turn });
 			s.drag(spot(0.68, 0.6), spot(0.45, 0.7), { reach: 0.3, travel: 1.8, ...turn });
 		}),
-		scene('near', { ...setup, say: ['Go near.\u2002Read the chip.'], chord: 'Bb' }, (s) => {
+		scene('near', { ...setup, say: ['Go near.\u2002Read the chip.'] }, (s) => {
 			s.press(on.run);
 			if (!s.touch) s.move({ part: 'U2' }, 0.3);
 			s.wait(0.5);
@@ -34,7 +34,7 @@ export default video({
 			else s.wheel(-900, 3);
 			s.wait(0.6);
 		}),
-		scene('sides', { ...setup, say: ['From the top.'], chord: 'Dm' }, (s) => {
+		scene('sides', { ...setup, say: ['From the top.'] }, (s) => {
 			s.press(on.run);
 			s.wait(0.3);
 			s.roll();

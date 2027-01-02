@@ -9,7 +9,7 @@ export default video({
 	// Upright when the panels of the phone are settled.
 	shapes: ['wide'],
 	scenes: [
-		scene('tracer', { open: { circuit: circuit('07-bench/tracer') }, say: ['What does this transistor do?'], panels: { scopeOpen: false, right: 440 }, before: (app) => pick(app, 'TR1'), chord: 'F' }, (s) => {
+		scene('tracer', { open: { circuit: circuit('07-bench/tracer') }, say: ['What does this transistor do?'], panels: { scopeOpen: false, right: 440 }, before: (app) => pick(app, 'TR1') }, (s) => {
 			s.look(on.drawing, 1.5, 0.01);
 			s.roll();
 			s.sound('word');
@@ -21,7 +21,7 @@ export default video({
 			s.look(on.gain, 2.4, 0.9);
 			s.wait(1.6);
 		}),
-		scene('pattern', { open: { circuit: circuit('07-bench/pattern') }, say: ['Eight lines.\u2002Your pattern.'], panels: { scopeOpen: false }, before: (app) => shown(app, '3d'), heavy: true, chord: 'Dm' }, (s) => {
+		scene('pattern', { open: { circuit: circuit('07-bench/pattern') }, say: ['Eight lines.\u2002Your pattern.'], panels: { scopeOpen: false }, before: (app) => shown(app, '3d'), heavy: true }, (s) => {
 			s.press(on.run);
 			s.hidePointer();
 			s.wait(0.4);

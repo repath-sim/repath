@@ -16,8 +16,7 @@ export default video({
 				say: ['Ask an agent for a circuit.'],
 				card: { name: 'Agent', props: { ask: 'Flash two LEDs in turn, twice a second.', calls: SESSION.slice(0, 6) } },
 				screen: { box: [470, 112, 810, 608], size: [1000, 751] },
-				panels: { scopeOpen: false },
-				chord: 'Bb'
+				panels: { scopeOpen: false }
 			},
 			(s) => {
 				const call = (i, sound, seconds) => {

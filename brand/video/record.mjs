@@ -9,6 +9,8 @@
 //   --size 0.5 --fps 30      a draft
 //   --scenes run,board       only those: the parts are kept in out/<video>-<shape>/
 //   --join                   nothing is drawn: the parts that are there are joined, with the sound
+//   --sound calm|quiet|pulse not the sound that kit/sound.mjs has set for every video
+//   --over a.mp4 --to b.mp4  nothing is drawn: that video, with the sound made again
 //
 //   --matrix                 the work in lots, for .github/workflows/film.yml
 //
@@ -53,6 +55,14 @@ const run = (command, parts) =>
 		child.on('close', (code) => (code ? reject(new Error(`${command} ended with ${code}`)) : resolve()));
 		child.on('error', reject);
 	});
+
+/** The picture as it is, with a sound. */
+const mux = (picture, wav, file) =>
+	// prettier-ignore
+	run(ffmpeg, [
+		'-y', '-loglevel', 'error', ...picture, '-i', wav,
+		'-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', file
+	]);
 
 /** A part of the film, written as it is drawn: no frame is ever a file. */
 function encoder(path) {
@@ -123,6 +133,18 @@ if (flag('matrix')) {
 	process.exit(0);
 }
 
+if (flag('over')) {
+	const { soundOf } = await import('./kit/sound.mjs');
+	if (plans.length !== 1) throw new Error('--over takes one video, in one shape');
+	const [made] = plans;
+	mkdirSync(made.folder, { recursive: true });
+	const wav = join(made.folder, 'sound.wav');
+	writeFileSync(wav, soundOf(made, option('sound')));
+	await mux(['-i', option('over')], wav, option('to'));
+	console.log(`${option('to')}: ${made.length.toFixed(1)} s`);
+	process.exit(0);
+}
+
 const part = (made, scene) => join(made.folder, `${String(scene.index).padStart(2, '0')}-${scene.name}.mp4`);
 
 if (!flag('join')) {
@@ -190,13 +212,9 @@ if (!looking && !only) {
 		const list = join(made.folder, 'parts.txt');
 		writeFileSync(list, made.scenes.map((scene) => `file '${part(made, scene).replaceAll('\\', '/')}'`).join('\n'));
 		const wav = join(made.folder, 'sound.wav');
-		writeFileSync(wav, soundOf(made));
+		writeFileSync(wav, soundOf(made, option('sound')));
 		const file = here('out', `${made.name}-${made.shape}.mp4`);
-		// prettier-ignore
-		await run(ffmpeg, [
-			'-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-i', wav,
-			'-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', file
-		]);
+		await mux(['-f', 'concat', '-safe', '0', '-i', list], wav, file);
 		console.log(`${file}: ${made.length.toFixed(1)} s`);
 	}
 }

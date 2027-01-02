@@ -16,7 +16,6 @@ export default video({
 				say: ['Stop the Arduino at a line.'],
 				panels: { scopeOpen: false, right: 400 },
 				heavy: true,
-				chord: 'Bb',
 				async before(app) {
 					await shown(app, '3d');
 					await debugging(app, 'U1', text('04-debug/count.ino'));

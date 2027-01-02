@@ -16,7 +16,6 @@ export default video({
 				say: ['Change the sketch.'],
 				panels: { scopeOpen: false, right: 400 },
 				heavy: true,
-				chord: 'Dm',
 				async before(app) {
 					await shown(app, '3d');
 					await pick(app, 'U1');

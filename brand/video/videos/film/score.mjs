@@ -11,8 +11,8 @@ const BOARD = { scopeOpen: false };
 const in3d = (app) => shown(app, '3d');
 
 /** One board of the five, for a beat or two. */
-const board = (name, title, open, near, zoom, before = in3d) =>
-	scene(name, { open, say: [title, 'Runs your program.'], panels: BOARD, before, heavy: true, chord: 'Bb' }, (s) => {
+const board = (name, title, open, near, zoom, before = in3d, chapter) =>
+	scene(name, { chapter, open, say: [title, 'Runs your program.'], panels: BOARD, before, heavy: true }, (s) => {
 		s.press(on.run);
 		s.hidePointer();
 		s.look(near, zoom, 0.01);
@@ -29,7 +29,7 @@ export default video({
 	scenes: [
 		opening,
 
-		scene('draw', { open: { circuit: circuit('film/start') }, say: ['Draw a circuit.'], chord: 'Dm' }, (s) => {
+		scene('draw', { chapter: 'build', open: { circuit: circuit('film/start') }, say: ['Draw a circuit.'] }, (s) => {
 			s.do((page, app) => app.evaluate(() => window.__inside.frame(1.5, [200, 220])));
 			s.look(on.drawing, 1.5, 0.01);
 			s.wait(0.1);
@@ -43,7 +43,7 @@ export default video({
 			s.wait(0.2);
 		}),
 
-		scene('live', { open: { example: 'rc-lowpass' }, say: ['It runs as you watch.', 'Voltage is colour. Dots are current.'], chord: 'Bb' }, (s) => {
+		scene('live', { open: { example: 'rc-lowpass' }, say: ['It runs as you watch.', 'Voltage is colour. Dots are current.'] }, (s) => {
 			s.wait(0.1);
 			s.press(on.run, { travel: 0.45 });
 			s.wait(0.7);
@@ -58,7 +58,7 @@ export default video({
 			s.wait(1.5);
 		}),
 
-		scene('board', { open: { example: 'ne555-blinker' }, say: ['One press.\u2002A breadboard.'], panels: BOARD, chord: 'C', heavy: true }, (s) => {
+		scene('board', { chapter: 'breadboard', open: { example: 'ne555-blinker' }, say: ['One press.\u2002A breadboard.'], panels: BOARD, heavy: true }, (s) => {
 			s.wait(0.5);
 			toBreadboard(s);
 			s.wait(1.2);
@@ -67,7 +67,7 @@ export default video({
 			s.wait(0.9);
 		}),
 
-		scene('walk', { open: { example: 'breadboard-counter' }, say: ['Walk around it.'], panels: BOARD, before: in3d, chord: 'F', heavy: true }, (s) => {
+		scene('walk', { open: { example: 'breadboard-counter' }, say: ['Walk around it.'], panels: BOARD, before: in3d, heavy: true }, (s) => {
 			s.press(on.run);
 			s.move(spot(0.3, 0.72), 0.3);
 			s.look(on.drawing, 1.3, 0.01);
@@ -81,10 +81,10 @@ export default video({
 		scene(
 			'sketch',
 			{
+				chapter: 'code',
 				open: { example: 'breadboard-uno-ring' },
 				say: ['Write the sketch.\u2002Run it here.', 'The Arduino compiler is in the page.'],
 				panels: { scopeOpen: false, right: 400 },
-				chord: 'Dm',
 				heavy: true,
 				async before(app) {
 					await in3d(app);
@@ -116,7 +116,6 @@ export default video({
 				open: { example: 'breadboard-uno-blink' },
 				say: ['Stop at a line.\u2002See every variable.'],
 				panels: { scopeOpen: false, right: 400 },
-				chord: 'Bb',
 				heavy: true,
 				async before(app) {
 					await in3d(app);
@@ -137,7 +136,7 @@ export default video({
 		),
 
 		// The instruments, one after the other, a beat or three each.
-		scene('scope', { open: { circuit: circuit('06-scope/lissajous') }, say: ['An oscilloscope.'], panels: { scope: 300 }, chord: 'Gm' }, (s) => {
+		scene('scope', { chapter: 'instruments', open: { circuit: circuit('06-scope/lissajous') }, say: ['An oscilloscope.'], panels: { scope: 300 } }, (s) => {
 			s.press(on.run);
 			s.wait(0.5);
 			s.press(on.tool('xy'));
@@ -147,7 +146,7 @@ export default video({
 			s.sound('word');
 			s.look(on.xy, 1.5, 2);
 		}),
-		scene('decode', { open: { example: 'uno-led-matrix' }, say: ['A logic analyzer.', 'SPI, I\u00b2C, UART: read for you.'], panels: { scope: 300 }, before: (app) => decoding(app, /SCK D13/, '30u'), chord: 'C' }, (s) => {
+		scene('decode', { open: { example: 'uno-led-matrix' }, say: ['A logic analyzer.', 'SPI, I\u00b2C, UART: read for you.'], panels: { scope: 300 }, before: (app) => decoding(app, /SCK D13/, '30u') }, (s) => {
 			s.press(on.run);
 			s.hidePointer();
 			s.wait(2);
@@ -156,13 +155,13 @@ export default video({
 			s.look(near(on.plot, 120, 0), 1.3, 1.4);
 			s.wait(0.6);
 		}),
-		scene('tracer', { open: { circuit: circuit('07-bench/tracer') }, say: ['A curve tracer.'], panels: { scopeOpen: false, right: 400 }, before: (app) => pick(app, 'TR1'), chord: 'F' }, (s) => {
+		scene('tracer', { open: { circuit: circuit('07-bench/tracer') }, say: ['A curve tracer.'], panels: { scopeOpen: false, right: 400 }, before: (app) => pick(app, 'TR1') }, (s) => {
 			s.wait(0.5);
 			s.roll();
 			s.sound('word');
 			s.look(on.curves, 1.6, 1.7);
 		}),
-		scene('pattern', { open: { circuit: circuit('07-bench/pattern') }, say: ['A pattern generator.'], panels: BOARD, before: in3d, heavy: true, chord: 'Dm' }, (s) => {
+		scene('pattern', { open: { circuit: circuit('07-bench/pattern') }, say: ['A pattern generator.'], panels: BOARD, before: in3d, heavy: true }, (s) => {
 			s.press(on.run);
 			s.hidePointer();
 			s.wait(0.4);
@@ -170,7 +169,7 @@ export default video({
 			s.sound('word');
 			s.look(on.drawing, 1.4, 1.7);
 		}),
-		scene('meter', { open: { example: 'breadboard-bench-filter' }, say: ['A multimeter.'], panels: BOARD, before: in3d, heavy: true, chord: 'Bb' }, (s) => {
+		scene('meter', { open: { example: 'breadboard-bench-filter' }, say: ['A multimeter.'], panels: BOARD, before: in3d, heavy: true }, (s) => {
 			s.press(on.run);
 			s.hidePointer();
 			s.wait(10);
@@ -179,16 +178,16 @@ export default video({
 			s.look({ part: 'DMM1' }, 1.9, 1.7);
 		}),
 
-		scene('burn', { open: { circuit: circuit('08-faults/burn') }, say: ['33 \u03a9 is too little.\u2002It burns.'], panels: BOARD, before: in3d, heavy: true, chord: 'Gm' }, (s) => {
+		scene('burn', { chapter: 'faults', open: { circuit: circuit('08-faults/burn') }, say: ['33 \u03a9 is too little.\u2002It burns.'], panels: BOARD, before: in3d, heavy: true }, (s) => {
 			s.move(on.run, 0.3);
 			s.roll();
 			s.press();
 			s.hidePointer();
 			s.look({ part: 'D2' }, 2.1, 0.9);
-			s.sound('bad');
+			s.sound('burn');
 			s.wait(1.4);
 		}),
-		scene('floating', { open: { circuit: circuit('08-faults/floating') }, say: ['A floating pin.\u2002It tells you.'], panels: { ...BOARD, right: 300 }, before: in3d, heavy: true, chord: 'C' }, (s) => {
+		scene('floating', { open: { circuit: circuit('08-faults/floating') }, say: ['A floating pin.\u2002It tells you.'], panels: { ...BOARD, right: 300 }, before: in3d, heavy: true }, (s) => {
 			s.press(on.run);
 			s.wait(3.5);
 			s.roll();
@@ -197,12 +196,12 @@ export default video({
 			s.wait(0.9);
 		}),
 
-		board('uno', 'Arduino Uno.', { example: 'breadboard-uno-stepper' }, { part: 'U1' }, 1.5),
+		board('uno', 'Arduino Uno.', { example: 'breadboard-uno-stepper' }, { part: 'U1' }, 1.5, in3d, 'boards'),
 		board('nano', 'Arduino Nano.', { example: 'breadboard-nano-dimmer' }, { part: 'U1' }, 1.5),
 		board('mega', 'Arduino Mega.', { example: 'breadboard-mega-remote' }, { part: 'U1' }, 1.5),
 		board('attiny', 'ATtiny85.', { example: 'breadboard-attiny-fade' }, { part: 'U1' }, 1.9),
 		board('pico', 'Raspberry Pi Pico.', { example: 'pico-blink' }, { part: 'U1' }, 1.25, null),
-		scene('parts', { open: { example: 'breadboard-counter' }, say: ['255 parts.'], panels: { scopeOpen: false, left: 330 }, before: in3d, heavy: true, chord: 'F' }, (s) => {
+		scene('parts', { open: { example: 'breadboard-counter' }, say: ['255 parts.'], panels: { scopeOpen: false, left: 330 }, before: in3d, heavy: true }, (s) => {
 			s.move(on.palette, 0.01);
 			s.hidePointer();
 			s.look(on.palette, 1.5, 0.01);
@@ -215,6 +214,7 @@ export default video({
 		scene(
 			'phone',
 			{
+				chapter: 'anywhere',
 				open: { example: 'breadboard-uno-servo' },
 				say: ['On your phone too.'],
 				touch: true,
@@ -224,8 +224,7 @@ export default video({
 					await in3d(app);
 					await nearer(app, 1.9);
 				},
-				heavy: true,
-				chord: 'Dm'
+				heavy: true
 			},
 			(s) => {
 				s.press(on.run, { travel: 0.4 });
@@ -245,8 +244,7 @@ export default video({
 				card: { name: 'Agent', props: { ask: 'Flash two LEDs in turn.', calls: SESSION.slice(1, 4) } },
 				screen: { box: [470, 112, 810, 608], size: [1000, 751] },
 				panels: { scopeOpen: false, right: 0, left: 0 },
-				tall: { card: null, screen: {} },
-				chord: 'Bb'
+				tall: { card: null, screen: {} }
 			},
 			(s) => {
 				s.beat('ask', 'press');
@@ -264,7 +262,7 @@ export default video({
 			}
 		),
 
-		scene('free', { card: { name: 'Say', props: { lines: ['No login.', 'No install.', 'Nothing tracked.', 'Open source.'] } }, foot: false, chord: 'C' }, (s) => {
+		scene('free', { chapter: 'free', card: { name: 'Say', props: { lines: ['No login.', 'No install.', 'Nothing tracked.', 'Open source.'] } }, foot: false }, (s) => {
 			s.wait(0.1);
 			for (let i = 0; i < 4; i++) {
 				s.beat(`say-${i}`, 'word');

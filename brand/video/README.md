@@ -29,6 +29,7 @@ node record.mjs 01-breadboard --at 2,5.5 --size 0.5   # look at some moments
 node record.mjs 01-breadboard --size 0.5 --fps 30     # a draft
 node record.mjs 01-breadboard --shape both            # 1920x1080 and 1080x1920
 node tools/sheet.mjs 01-breadboard-wide               # a contact sheet
+node record.mjs film --sound pulse --over a.mp4 --to b.mp4   # the same picture, another sound
 ```
 
 The head of `record.mjs` has every option. Everything goes to `out/`, which is not in git.
@@ -45,7 +46,8 @@ a circuit, a few words and a hand. It starts from nothing, so scenes are drawn i
 - `kit/app.mjs` is **the one file that knows what the app looks like**: where a button is, and how a hand
   places a part or makes a breadboard. When the app changes, change it there and no score changes.
 - `kit/scenes.mjs` has the opening and the end that they share.
-- `kit/sound.mjs` has what each cue sounds like.
+- `kit/sound.mjs` has the sound of every video in one setting, `STYLE`: `calm`, `quiet` or `pulse`. Each is a
+  file of `kit/sound/`. A scene that starts a new `chapter` is where the music changes.
 - `kit/page/` is the stage: the words, the pointer, the finger, and the cards.
 
 A score finds things by role and label, or by the name of a part, a pin or a hole. Never by a place in

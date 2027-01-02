@@ -11,7 +11,7 @@ export default video({
 	// Upright when the panels of the phone are settled.
 	shapes: ['wide'],
 	scenes: [
-		scene('share', { open: { example: 'ne555-blinker' }, say: ['Share a circuit.'], panels: { scopeOpen: false }, chord: 'F' }, (s) => {
+		scene('share', { open: { example: 'ne555-blinker' }, say: ['Share a circuit.'], panels: { scopeOpen: false } }, (s) => {
 			s.press(on.run, { travel: 0.3 });
 			s.wait(0.4);
 			s.press(on.share, { travel: 0.7 });
@@ -27,8 +27,7 @@ export default video({
 					name: 'Article',
 					props: { box: PAGE, gap: 346, title: 'How a resistor saves an LED', before: 'Two LEDs on 5 V. One has 330 \u03a9. The other has 33 \u03a9.', after: 'Press Run to see which one lasts.' }
 				},
-				screens: [{ id: 'embed', url: `/embed?${text('10-link/embed.txt').trim()}`, plain: true, device: 'card', box: [250, 252, 780, 320], size: [780, 320] }],
-				chord: 'Dm'
+				screens: [{ id: 'embed', url: `/embed?${text('10-link/embed.txt').trim()}`, plain: true, device: 'card', box: [250, 252, 780, 320], size: [780, 320] }]
 			},
 			(s) => {
 				s.wait(0.8);

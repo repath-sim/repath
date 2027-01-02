@@ -11,7 +11,7 @@ export default video({
 	// Upright when the panels of the phone are settled.
 	shapes: ['wide'],
 	scenes: [
-		scene('xy', { open: { circuit: circuit('06-scope/lissajous') }, say: ['300 Hz against 200 Hz.'], panels, chord: 'Gm' }, (s) => {
+		scene('xy', { open: { circuit: circuit('06-scope/lissajous') }, say: ['300 Hz against 200 Hz.'], panels }, (s) => {
 			s.press(on.run);
 			s.wait(0.5);
 			s.press(on.tool('xy'));
@@ -21,7 +21,7 @@ export default video({
 			s.look(on.xy, 1.6, 2.5);
 			s.wait(1);
 		}),
-		scene('measure', { open: { example: 'rc-lowpass' }, say: ['It measures.'], panels: { ...panels, scope: 440 }, chord: 'Bb' }, (s) => {
+		scene('measure', { open: { example: 'rc-lowpass' }, say: ['It measures.'], panels: { ...panels, scope: 440 } }, (s) => {
 			s.press(on.run);
 			s.wait(1.5);
 			s.roll();
@@ -29,7 +29,7 @@ export default video({
 			s.look(spot(0.9, 0.8), 1.5, 1);
 			s.wait(1.8);
 		}),
-		scene('math', { open: { example: 'rc-lowpass' }, say: ['It subtracts.', 'What is left is on the resistor.'], panels, chord: 'C' }, (s) => {
+		scene('math', { open: { example: 'rc-lowpass' }, say: ['It subtracts.', 'What is left is on the resistor.'], panels }, (s) => {
 			s.press(on.run);
 			s.wait(2);
 			s.roll();

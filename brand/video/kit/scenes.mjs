@@ -2,7 +2,7 @@
 import { scene } from './score.mjs';
 
 /** The mark is drawn, as the answer of a circuit to a step; then the name, and what it is. */
-export const opening = scene('mark', { card: { name: 'Lockup' }, quiet: true }, (s) => {
+export const opening = scene('mark', { card: { name: 'Lockup' }, chapter: 'opening' }, (s) => {
 	s.wait(0.05);
 	s.beat('level', 'level');
 	s.wait(0.15);
@@ -16,7 +16,7 @@ export const opening = scene('mark', { card: { name: 'Lockup' }, quiet: true }, 
 
 /** The name again, with where it is. `line` is what to remember. */
 export const ending = (line, seconds = 2.7) =>
-	scene('end', { card: { name: 'Lockup', props: { closing: true, line } }, foot: false, quiet: true }, (s) => {
+	scene('end', { card: { name: 'Lockup', props: { closing: true, line } }, foot: false, chapter: 'end' }, (s) => {
 		s.wait(0.05);
 		s.beat('end', 'home');
 		s.wait(0.5);

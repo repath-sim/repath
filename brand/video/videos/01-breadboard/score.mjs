@@ -6,7 +6,7 @@ import { scene, video } from '../../kit/score.mjs';
 export default video({
 	title: 'One press to a breadboard',
 	scenes: [
-		scene('there-and-back', { open: { example: 'ne555-blinker' }, say: ['You drew this.'], panels: { scopeOpen: false }, heavy: true, chord: 'Dm' }, (s) => {
+		scene('there-and-back', { open: { example: 'ne555-blinker' }, say: ['You drew this.'], panels: { scopeOpen: false }, heavy: true }, (s) => {
 			s.look(on.drawing, 1.25, 0.01);
 			s.move(on.breadboard, 0.9);
 			s.look(null, 1, 0.5);
