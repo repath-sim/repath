@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Popover } from '@human-kit/ui';
 	import type { Snippet } from 'svelte';
+	import { onBack } from '../back';
 	import { floatingSurface } from '../surface';
 
 	/**
@@ -22,6 +23,7 @@
 	/** The panel stands at the end of the page: from the button, Tab would go past it. */
 	let start = $state<HTMLElement>();
 	$effect(() => start?.focus({ preventScroll: true }));
+	$effect(() => onBack(() => close()));
 </script>
 
 <!-- A list opened from inside it takes the focus, and is not a reason to close. -->

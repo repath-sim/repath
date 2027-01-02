@@ -1007,7 +1007,7 @@
 		transition: background-color var(--duration-fast) var(--ease-out-strong);
 	}
 
-	@media (max-width: 900px) {
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
 		.inside :global(button) {
 			min-height: 44px;
 		}

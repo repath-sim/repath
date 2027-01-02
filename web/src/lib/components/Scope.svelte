@@ -5,6 +5,7 @@
 	import { t, tc, tn } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { SIDEWAYS_QUERY } from '$lib/drawers';
 	import { measureBurst, measureLogic } from '$lib/measure';
 	import { DEPTH } from '$lib/capture';
 	import { logicFamily } from '$lib/schematic/logic';
@@ -548,7 +549,7 @@
 	let measuring = $state(false);
 
 	/** A phone has no width for a list beside the plot: see `SignalsPanel`. */
-	const slim = new MediaQuery('max-width: 700px');
+	const slim = new MediaQuery(`(max-width: 700px), ${SIDEWAYS_QUERY}`);
 	/** Whether the trigger's knobs were asked for there. */
 	let triggering = $state(false);
 
@@ -1963,7 +1964,7 @@
 		background: var(--panel-bg);
 	}
 
-	@media (max-width: 900px) {
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
 		.scope {
 			grid-template-columns: minmax(0, 1fr) 160px;
 		}
@@ -2001,7 +2002,7 @@
 	}
 
 	/* On a phone it takes the plot's place, as XY does on a bench scope's one screen. */
-	@media (max-width: 700px) {
+	@media (max-width: 700px), (min-width: 560px) and (max-width: 959px) and (max-height: 500px) {
 		.stack.xy:not(.decoding) {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -2016,7 +2017,7 @@
 		under it for the signals, and what is asked for under that. What was decoded
 		is under the plot, and scrolls with it.
 	*/
-	@media (max-width: 700px) {
+	@media (max-width: 700px), (min-width: 560px) and (max-width: 959px) and (max-height: 500px) {
 		.scope:not(.bare) {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: minmax(0, 1fr) fit-content(55%);

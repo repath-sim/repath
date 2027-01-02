@@ -2,6 +2,7 @@
 	import { Menu } from '@human-kit/ui';
 	import { ChevronDown } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
+	import { onBack } from '../back';
 	import { buttonVariants, type ButtonVariants } from '../button/recipe';
 	import { floatingSurface } from '../surface';
 
@@ -29,9 +30,14 @@
 		children,
 		...rest
 	}: Props = $props();
+
+	let open = $state(false);
+	$effect(() => {
+		if (open) return onBack(() => (open = false));
+	});
 </script>
 
-<Menu.Root>
+<Menu.Root bind:open>
 	<Menu.Trigger
 		{title}
 		aria-label={rest['aria-label']}

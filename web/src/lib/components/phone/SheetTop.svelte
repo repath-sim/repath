@@ -44,4 +44,14 @@
 		border-radius: 3px;
 		background: var(--border-strong);
 	}
+
+	@media (min-width: 560px) and (max-width: 959px) and (max-height: 500px) {
+		.edge {
+			cursor: default;
+		}
+
+		.grip {
+			display: none;
+		}
+	}
 </style>

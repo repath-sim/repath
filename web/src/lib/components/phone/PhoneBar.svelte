@@ -36,7 +36,7 @@
 		display: none;
 	}
 
-	@media (max-width: 900px) {
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
 		.phone-bar {
 			position: relative;
 			/* A sheet slides out from behind it. */
@@ -55,6 +55,24 @@
 		.phone-bar {
 			gap: 2px;
 			padding-inline: 6px;
+		}
+	}
+
+	/* Held sideways it is a rail, with Run still in the corner under the thumb. */
+	@media (min-width: 560px) and (max-width: 959px) and (max-height: 500px) {
+		.phone-bar {
+			flex-direction: column;
+			align-items: stretch;
+			padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
+			border-top: 0;
+			border-inline-end: 1px solid var(--border);
+			/* A very low one scrolls, and keeps every button a thumb's size. */
+			overflow-y: auto;
+			scrollbar-width: none;
+		}
+
+		.phone-bar > :global(*) {
+			flex: none;
 		}
 	}
 </style>

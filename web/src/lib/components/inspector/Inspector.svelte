@@ -17,6 +17,9 @@
 	 *
 	 * Each kind of selection has its own panel, so this file only decides which.
 	 */
+	/** `program` is for a phone, where a chip's program and its serial port have a sheet each. */
+	let { program }: { program?: (sheet: 'code' | 'serial') => void } = $props();
+
 	const instance = $derived(app.selectedInstances.length === 1 ? app.selectedInstances[0] : null);
 	const count = $derived(app.selectedInstances.length);
 	/** Several things of a breadboard, parts or jumpers: they move, copy and go as one. */
@@ -68,7 +71,7 @@
 		<WirePanel {wire} />
 	{:else if instance && !several}
 		{#key instance.id}
-			<PartPanel {instance} />
+			<PartPanel {instance} {program} />
 		{/key}
 	{:else if several}
 		{@const jumpersPicked = app.selection.length - count}

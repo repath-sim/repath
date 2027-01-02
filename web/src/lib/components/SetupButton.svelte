@@ -47,12 +47,12 @@
 	aria-expanded={open}
 	aria-label={t('Run setup')}
 	title={t('Run setup')}
-	class={big ? 'h-[48px] min-w-[44px] flex-1 shrink flex-col items-end gap-1 px-1' : 'h-6.5'}
+	class={big ? 'h-[48px] min-w-[44px] flex-1 shrink flex-col items-end gap-1 px-1 sideways:mt-auto sideways:items-center sideways:px-0' : 'h-6.5'}
 	{onclick}
 >
 	{#if big}
 		<!-- The name over the time, before a run and in it: what is read at a glance keeps its place. -->
-		<span class="max-w-full truncate text-2xs {slow ? 'text-(--warn-text)' : 'text-muted'}">
+		<span class="max-w-full truncate text-2xs sideways:text-[10px] {slow ? 'text-(--warn-text)' : 'text-muted'}">
 			{slow ? t('{percent}% speed', { percent: Math.round(app.keeping * 100) }) : name}
 		</span>
 		<span data-clock={clock ? '' : undefined} class="max-w-full truncate font-mono text-ui text-fg max-[380px]:text-2xs">{clock ?? settings}</span>

@@ -10,7 +10,7 @@ import type { Instance } from '$lib/schematic/model';
 /** The scripts and the styles that only this panel needs, from where this one is: `vite.config.ts` writes them in the build. */
 declare const __MCU_PANEL_FILES__: readonly string[];
 
-export const mcuPanel = new DeferredView<Component<{ instance: Instance }>>(
+export const mcuPanel = new DeferredView<Component<{ instance: Instance; only?: 'code' | 'serial' }>>(
 	() => (import.meta.env.PROD ? __MCU_PANEL_FILES__.map((file) => new URL(file, import.meta.url)) : []),
 	() => import('./McuPanel.svelte')
 );

@@ -83,7 +83,7 @@
 			/>
 		</svg>
 		<!-- On a phone the two drawings need the room more. -->
-		<span class="max-[430px]:sr-only">repath</span>
+		<span class="max-[430px]:sr-only sideways:max-[760px]:sr-only">repath</span>
 	</strong>
 
 	<ViewSwitch />

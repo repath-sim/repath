@@ -27,7 +27,7 @@
 {#snippet restart()}
 	<Button
 		size="sm"
-		class={big ? 'h-[48px] w-[44px] rounded-xl px-0 [&_svg]:size-5' : 'h-6.5'}
+		class={big ? 'h-[48px] w-[44px] rounded-xl px-0 sideways:h-[44px] sideways:w-auto [&_svg]:size-5' : 'h-6.5'}
 		onclick={() => app.run()}
 		title={t('Run from the start')}
 		aria-label={t('Restart')}
@@ -42,7 +42,7 @@
 	variant="primary"
 	active={stopping}
 	size="sm"
-	class={big ? 'h-[48px] min-w-[96px] rounded-xl px-3 text-base max-[380px]:min-w-[80px] max-[380px]:px-2 [&_svg]:size-4' : 'h-6.5 min-w-[4.6rem]'}
+	class={big ? 'h-[48px] min-w-[96px] rounded-xl px-3 text-base max-[380px]:min-w-[80px] max-[380px]:px-2 sideways:min-w-0 sideways:gap-1 sideways:px-0 sideways:text-ui [&_svg]:size-4 sideways:[&_svg]:size-3' : 'h-6.5 min-w-[4.6rem]'}
 	pending={app.running}
 	onclick={press}
 	title={app.playing
@@ -54,7 +54,7 @@
 				: t('Run from the start (Space)')}
 >
 	<!-- With Restart beside it, the word alone: a phone has no room for both. -->
-	<svg viewBox="0 0 12 12" aria-hidden="true" class="fill-current {big && app.stopped ? 'max-[430px]:hidden' : ''}">
+	<svg viewBox="0 0 12 12" aria-hidden="true" class="fill-current {big && app.stopped ? 'max-[430px]:hidden sideways:hidden' : ''}">
 		{#if app.running}
 			<circle
 				cx="6"

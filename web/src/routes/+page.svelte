@@ -18,6 +18,7 @@
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
 	import { say, t, tc, tn } from '$lib/i18n';
 	import { Button, Pressable, Splitter, Toaster } from '$lib/ui';
+	import { onBack } from '$lib/ui/back';
 	import { noFling } from '$lib/ui/no-fling';
 	import { untrack } from 'svelte';
 	import { ensureEngine } from '$lib/engine';
@@ -121,8 +122,49 @@
 	/** Whether the sheet that is out was pulled up to nearly the whole screen. */
 	let tall = $state(false);
 	$effect(() => {
-		void panel;
-		tall = false;
+		// A sketch is written in as much of the screen as there is.
+		tall = panel === 'code';
+	});
+	$effect(() => {
+		if (narrow && panel) return onBack(() => (panel = null));
+	});
+
+	/** The chip whose program or serial port is in a sheet, and which of the two: kept while it slides away. */
+	let chipSheet = $state.raw<{ id: string; sheet: 'code' | 'serial' } | null>(null);
+	const sheetChip = $derived(app.schematic.instances.find(({ id }) => id === chipSheet?.id) ?? null);
+	function openChip(sheet: 'code' | 'serial') {
+		const [chip] = app.selectedInstances;
+		if (!chip) return;
+		chipSheet = { id: chip.id, sheet };
+		panel = sheet;
+	}
+	$effect(() => {
+		// What it says can be read while another part is tapped; its sketch is compiled for what is selected.
+		const gone = panel === 'serial' ? !sheetChip : panel === 'code' && (!sheetChip || app.selectedInstances[0] !== sheetChip);
+		if (gone) panel = null;
+	});
+
+	/**
+	 * Whether a keyboard covers the foot of a phone. The page is lower by it, so what
+	 * is not typed in gives its place. Only the height tells: a keyboard can be put
+	 * away with the cursor still in the field.
+	 */
+	let keyboard = $state(false);
+	$effect(() => {
+		if (!narrow) return void (keyboard = false);
+		let [width, full] = [window.innerWidth, window.innerHeight];
+		const look = () => {
+			if (window.innerWidth !== width) [width, full] = [window.innerWidth, 0];
+			full = Math.max(full, window.innerHeight);
+			// More than the address bar, which comes and goes as well.
+			keyboard = full - window.innerHeight > 120 && !!document.activeElement?.matches('input, textarea');
+		};
+		window.addEventListener('resize', look);
+		document.addEventListener('focusin', look);
+		return () => {
+			window.removeEventListener('resize', look);
+			document.removeEventListener('focusin', look);
+		};
 	});
 	let sidebar = $state<Sidebar | null>(null);
 
@@ -188,9 +230,13 @@
 		void app.arrivals;
 		panel = null;
 	});
-	// A sketch stopped by the debugger is shown in the details, which can be put away.
+	// A sketch stopped by the debugger is shown in the details, which can be put away, or in its own sheet.
 	$effect(() => {
-		if (app.debugger?.stops) panel = 'details';
+		if (!app.debugger?.stops) return;
+		untrack(() => {
+			if (narrow) openChip('code');
+			else panel = 'details';
+		});
 	});
 
 	/** The name of this tab's draft, kept where a reload of the same tab finds it. */
@@ -610,7 +656,8 @@
 <div
 	class="app"
 	class:scope-folded={!scopeOpen}
-	class:detailed={panel === 'details' || panel === 'setup' || panel === 'settings'}
+	class:detailed={panel !== null && panel !== 'parts'}
+	class:keyboard
 	style:--left-width="{layout.left}px"
 	style:--right-width="{layout.right}px"
 	style:--scope-height="{layout.scope}px"
@@ -742,11 +789,11 @@
 				<p class="lacks" role="status">{say(app.circuit.errors[0])}</p>
 			{/if}
 			<RunNote />
-			<HandCard bind:height={handHeight} paste={pasteByTouch} details={() => (panel = 'details')} />
+			<HandCard bind:height={handHeight} paste={pasteByTouch} details={() => (panel = 'details')} program={openChip} />
 		</section>
 		<aside class="right sheet" class:open={panel === 'details'} class:tall inert={app.opening || drawerClosed(narrow, panel, 'details')}>
 			{#if narrow}<SheetTop bind:tall close={() => (panel = null)} />{/if}
-			<Inspector />
+			<Inspector program={narrow ? openChip : undefined} />
 			{@render splitter('right', 'left', t('Resize the details panel'))}
 		</aside>
 		{#if narrow}
@@ -766,6 +813,28 @@
 					</Deferred>
 				{/if}
 			</aside>
+			{#each [{ sheet: 'code', name: t('Code') }, { sheet: 'serial', name: t('Serial') }] as const as { sheet, name } (sheet)}
+				{@const chip = chipSheet?.sheet === sheet ? sheetChip : null}
+				<aside
+					class="{sheet} sheet"
+					class:open={panel === sheet}
+					class:tall
+					inert={drawerClosed(narrow, panel, sheet)}
+					aria-label={name}
+					ontransitionend={() => {
+						if (panel !== sheet && chipSheet?.sheet === sheet) chipSheet = null;
+					}}
+				>
+					<SheetTop bind:tall close={() => (panel = null)} title={chip ? `${chip.name}: ${name}` : name} />
+					{#if chip}
+						<div class="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 pt-0">
+							<Deferred view={mcuPanel} said={t('Cannot load this view. Reload the page.')}>
+								{#snippet children(McuPanel)}{#key chip.id}<McuPanel instance={chip} only={sheet} />{/key}{/snippet}
+							</Deferred>
+						</div>
+					{/if}
+				</aside>
+			{/each}
 		{/if}
 		{#if panel === 'parts'}
 			<div class="backdrop" role="presentation" onclick={() => (panel = null)}></div>
@@ -1039,7 +1108,7 @@
 		palette and the inspector are sheets that come up from the foot, over the
 		bar with Run on it.
 	*/
-	@media (max-width: 900px) {
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
 		.app {
 			/* The phone bar's own height, and a sheet's. */
 			--bar: calc(59px + env(safe-area-inset-bottom, 0px));
@@ -1121,21 +1190,102 @@
 		}
 	}
 
-	/* A phone held sideways has no height to share. */
-	@media (max-width: 900px) and (max-height: 500px) {
-		.app {
-			--sheet: calc(100dvh - var(--bar) - 49px);
-		}
-
-		.scope-host {
-			height: 30dvh;
-		}
-	}
-
 	/* The plot and what was decoded are one under the other: see `Scope.svelte`. */
 	@media (max-width: 700px) {
 		.scope-host:has(:global(.scope.decoding)) {
 			height: min(420px, 50dvh);
 		}
+	}
+
+	/*
+		A phone held sideways has width and no height: the bar is a rail, and the
+		scope or a sheet stands beside the drawing, from the top of the screen.
+	*/
+	@media (min-width: 560px) and (max-width: 959px) and (max-height: 500px) {
+		.app,
+		.app.scope-folded {
+			--rail: calc(72px + env(safe-area-inset-left, 0px));
+			--side: calc(clamp(300px, 44vw, 420px) + env(safe-area-inset-right, 0px));
+			/* With nothing beside the drawing, its buttons still keep clear of a camera in the screen's edge. */
+			grid-template-columns: var(--rail) minmax(0, 1fr) minmax(env(safe-area-inset-right, 0px), auto);
+			grid-template-rows: auto auto minmax(0, 1fr);
+		}
+
+		.app.detailed {
+			grid-template-columns: var(--rail) minmax(0, 1fr) var(--side);
+		}
+
+		.app.keyboard {
+			--rail: env(safe-area-inset-left, 0px);
+		}
+
+		.app > :global(.phone-bar) {
+			grid-area: 1 / 1 / -1 / 2;
+		}
+
+		.top,
+		.banner,
+		main {
+			grid-column: 2;
+		}
+
+		.detailed main {
+			padding-bottom: 0;
+		}
+
+		.bottom {
+			grid-area: 1 / 3 / -1 / 4;
+			width: var(--side);
+			padding-right: env(safe-area-inset-right, 0px);
+			border-top: 0;
+			border-inline-start: 1px solid var(--border);
+		}
+
+		.scope-host,
+		.scope-host:has(:global(.scope.decoding)) {
+			flex: 1;
+			height: auto;
+		}
+
+		.sheet,
+		.tall {
+			inset-block: 0;
+			inset-inline: auto 0;
+			width: var(--side);
+			height: auto;
+			padding-right: env(safe-area-inset-right, 0px);
+			border-top: 0;
+			border-inline-start: 1px solid var(--border-strong);
+			border-start-end-radius: 0;
+			border-end-start-radius: 16px;
+			transform: translateX(100%);
+		}
+
+		.sheet:dir(rtl) {
+			transform: translateX(-100%);
+		}
+
+		.sheet.open {
+			transform: none;
+		}
+	}
+
+	/* With a keyboard on the screen the field that is typed in has what it leaves, under the top bar. */
+	.keyboard {
+		--bar: 0px;
+		--sheet: calc(100dvh - 49px);
+	}
+
+	.keyboard > :global(.phone-bar),
+	.keyboard .bottom:not(:focus-within) {
+		display: none;
+	}
+
+	.keyboard.detailed main {
+		padding-bottom: 0;
+	}
+
+	.keyboard .scope-host {
+		height: 62dvh;
 	}
 </style>

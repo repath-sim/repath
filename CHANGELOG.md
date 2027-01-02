@@ -17,6 +17,22 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — A phone held sideways, and room to type
+
+Held sideways, a phone now has its buttons in a rail at the side, and the scope or a
+panel beside the drawing, from the top of the screen to the foot. Before, they took
+the little height there was from one another.
+
+With the keyboard open, the bar and the scope give their place to what you type in.
+
+A tap on an Arduino, or another chip that runs a program, offers Code and Serial. Each
+has a sheet of its own: the sketch with almost all the screen, the serial port with
+the circuit still in view above it.
+
+Back on Android closes the sheet, the list or the menu that is open, and puts down the
+part in your hand. Before, it left repath.
+([#383](https://github.com/repath-sim/repath/pull/383))
+
 ### 2 January 2027 — Fewer buttons around the drawing, and a board that fits a phone
 
 Schematic and Breadboard are now at the top, beside the name. How the drawing is

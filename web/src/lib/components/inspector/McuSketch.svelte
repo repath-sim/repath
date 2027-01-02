@@ -40,7 +40,8 @@ void loop() {
 	import { app } from '$lib/state.svelte';
 	import { hint, problem, sectionTitle } from './styles';
 
-	let { instance }: { instance: Instance } = $props();
+	/** `fill` is for a sheet, where the sketch has all the height and is not dragged taller. */
+	let { instance, fill = false }: { instance: Instance; fill?: boolean } = $props();
 	const saved = $derived(String(instance.params.sketch ?? ''));
 	const firmware = $derived(String(instance.params.firmware ?? ''));
 	let draft = $state<string | null>(null);
@@ -296,7 +297,7 @@ void loop() {
 	}
 </script>
 
-<section bind:this={section} class="flex flex-col gap-1.5">
+<section bind:this={section} class="flex flex-col gap-1.5 {fill ? 'min-h-full shrink-0' : ''}">
 	<div class="flex items-baseline justify-between gap-2">
 		<h3 class={sectionTitle}>{t('Sketch')}</h3>
 		<a
@@ -312,7 +313,7 @@ void loop() {
 	{#if debugging && loadedDebugger}
 		<loadedDebugger.default {instance} edited={sketch !== lastCompiled?.sketch} onedit={edit} />
 	{:else}
-		<div class="flex flex-col">
+		<div class="flex flex-col {fill ? 'flex-1' : ''}">
 			<!-- 10 lines is the least that shows Blink without scrolling; 40 keeps a long sketch from
 				pushing the Program section off the screen. -->
 			<TextArea
@@ -326,35 +327,39 @@ void loop() {
 				onblur={() => saveSketch()}
 				onkeydown={saveShortcut}
 				style={height === null ? undefined : `height: ${height}px`}
-				class="min-h-[10lh] max-h-[40lh] w-full resize-none rounded-t-control border border-b-0 border-border bg-canvas px-2 py-1.5 font-mono text-3xs leading-normal text-fg outline-none field"
+				class="{fill
+					? 'min-h-[6lh] flex-1 rounded-control'
+					: 'min-h-[10lh] max-h-[40lh] rounded-t-control border-b-0'} w-full resize-none border border-border bg-canvas px-2 py-1.5 font-mono text-3xs leading-normal text-fg outline-none field"
 			/>
-			<!-- A focusable separator is a widget in ARIA terms, which the checker does not know. -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-			<div
-				role="separator"
-				tabindex="0"
-				aria-label={t('Resize the sketch box')}
-				aria-orientation="horizontal"
-				aria-valuenow={height ?? box?.offsetHeight ?? 0}
-				aria-valuemin={box ? limits().min : undefined}
-				aria-valuemax={box ? limits().max : undefined}
-				title={t('Drag to resize; double-click to reset')}
-				onpointerdown={grab}
-				onpointermove={pull}
-				onpointerup={release}
-				onpointercancel={release}
-				ondblclick={() => (height = null)}
-				onkeydown={nudge}
-				class="group flex h-2 w-full cursor-ns-resize touch-none items-center justify-center rounded-b-control border border-t-0 border-border bg-panel outline-none select-none hover:bg-hover focus-visible:bg-hover {drag
-					? 'bg-hover'
-					: ''}"
-			>
-				<span
-					class="pointer-events-none h-0.5 w-8 rounded-full bg-muted opacity-60 group-hover:opacity-100 group-focus-visible:opacity-100 {drag
-						? 'opacity-100'
+			{#if !fill}
+				<!-- A focusable separator is a widget in ARIA terms, which the checker does not know. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+				<div
+					role="separator"
+					tabindex="0"
+					aria-label={t('Resize the sketch box')}
+					aria-orientation="horizontal"
+					aria-valuenow={height ?? box?.offsetHeight ?? 0}
+					aria-valuemin={box ? limits().min : undefined}
+					aria-valuemax={box ? limits().max : undefined}
+					title={t('Drag to resize; double-click to reset')}
+					onpointerdown={grab}
+					onpointermove={pull}
+					onpointerup={release}
+					onpointercancel={release}
+					ondblclick={() => (height = null)}
+					onkeydown={nudge}
+					class="group flex h-2 w-full cursor-ns-resize touch-none items-center justify-center rounded-b-control border border-t-0 border-border bg-panel outline-none select-none hover:bg-hover focus-visible:bg-hover {drag
+						? 'bg-hover'
 						: ''}"
-				></span>
-			</div>
+				>
+					<span
+						class="pointer-events-none h-0.5 w-8 rounded-full bg-muted opacity-60 group-hover:opacity-100 group-focus-visible:opacity-100 {drag
+							? 'opacity-100'
+							: ''}"
+					></span>
+				</div>
+			{/if}
 		</div>
 		<div class="flex gap-1.5">
 			<Button size="sm" onclick={compile} disabled={!available || compiling || app.locked || !sketch.trim()}>

@@ -10,19 +10,24 @@
 	import { t, tn } from '$lib/i18n';
 	import { partName } from '$lib/parts/library';
 	import { editableValue } from '$lib/schematic/draw';
-	import { definitionFor, definitionOf } from '$lib/schematic/model';
+	import { mcuBlock } from '$lib/schematic/chip-kinds';
+	import { chipOf, definitionFor, definitionOf } from '$lib/schematic/model';
 	import { app } from '$lib/state.svelte';
 	import { Button, Pressable } from '$lib/ui';
+	import { onBack } from '$lib/ui/back';
 	import PartIcon from '../palette/PartIcon.svelte';
 	import CardValue from './CardValue.svelte';
+	import ProgramButtons from './ProgramButtons.svelte';
 
 	let {
 		paste,
 		details,
+		program,
 		height = $bindable(0)
 	}: {
 		paste(): void;
 		details(): void;
+		program(sheet: 'code' | 'serial'): void;
 		/** How high it is now, for what is said over the drawing to be said above it. */
 		height?: number;
 	} = $props();
@@ -37,9 +42,18 @@
 	const count = $derived(app.selection.length);
 	const part = $derived(count === 1 ? (app.selectedInstances[0] ?? null) : null);
 	const value = $derived(part && editableValue(part));
+	/** One that runs a program: that is what it is tapped for, more than to be turned. */
+	const runs = $derived.by(() => {
+		const chip = part && chipOf(part.kind);
+		return !!chip && mcuBlock(chip) !== undefined;
+	});
 	/** A run or a view that is only looked at: what is selected can be read, and not moved. */
 	const fixed = $derived(app.locked);
 	const putDown = () => (app.tool = { mode: 'select' });
+	$effect(() => {
+		if (app.selecting) return onBack(() => app.stopSelecting());
+		if (app.tool.mode !== 'select') return onBack(putDown);
+	});
 
 	const icon = 'size-[44px] px-0 [&_svg]:size-5';
 </script>
@@ -99,8 +113,9 @@
 			{#if part && value}
 				{#key part.id}<CardValue {part} key={value.key} unit={value.unit} />{/key}
 			{/if}
+			{#if part && runs}<ProgramButtons instance={part} open={program} />{/if}
 			{#if !fixed}
-				{#if app.selectedInstances.length > 0}
+				{#if app.selectedInstances.length > 0 && !runs}
 					{@render act(RotateCw, t('Rotate'), () => app.rotateSelection())}
 					{#if app.onBoard}
 						<!-- A part in a board is not flipped, and a finger has no Ctrl+D. -->
@@ -145,7 +160,7 @@
 		justify-content: center;
 	}
 
-	@media (max-width: 900px) {
+	@media (max-width: 900px), (max-width: 959px) and (max-height: 500px) {
 		.card {
 			display: flex;
 		}

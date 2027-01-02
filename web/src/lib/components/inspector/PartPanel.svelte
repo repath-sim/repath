@@ -42,9 +42,10 @@
 	import MemoryContents from './MemoryContents.svelte';
 	import ParamField from './ParamField.svelte';
 	import SpiceCard from './SpiceCard.svelte';
+	import ProgramButtons from '../phone/ProgramButtons.svelte';
 	import { hint } from './styles';
 
-	let { instance }: { instance: Instance } = $props();
+	let { instance, program }: { instance: Instance; program?: (sheet: 'code' | 'serial') => void } = $props();
 
 	const def = $derived(definitionFor(instance));
 	/** The leads whose current can go on the scope. */
@@ -405,7 +406,9 @@
 		{/key}
 	{/if}
 
-	{#if runsProgram}
+	{#if runsProgram && program}
+		<ProgramButtons {instance} open={program} class="flex-1" />
+	{:else if runsProgram}
 		{#key instance.id}
 			{#if mcuPanel.view}
 				{@const McuPanel = mcuPanel.view}
