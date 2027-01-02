@@ -22,11 +22,27 @@ then. Each group's date is the day its last entry reached `main`.
 **Schematic | Breadboard** is over every drawing, in the same place. One press
 goes to the other and one press comes back; the key is **S**. Both are drawings
 you edit, and each stays as you left it. A value, a name or a probe changed on
-one is on the other when you go there. A run goes on, and Undo takes you to where
-the edit was made. Files and links keep both. This takes the place of "Make a
+one is on the other when you go there. A part added, removed or wired another way
+makes the other drawing again whole: Ctrl+Z takes that back. A circuit that was
+running starts again there, and Undo takes you to where the edit was made. Files
+and links keep both. This takes the place of "Make a
 breadboard", "Open as schematic" and the schematic of a board that could only be
 looked at.
-([#379](https://github.com/repath-sim/repath/pull/379))
+([#NUMBER](https://github.com/repath-sim/repath/pull/NUMBER))
+
+### 2 January 2027 — One finger moves the view, not your circuit
+
+On a phone or a tablet, a drag that started on a part moved the part, so that
+panning rearranged the circuit. One finger now drags only what is selected: tap a
+part to select it, then drag it, or rest the finger on it and then drag. From
+anything else the drag moves the view. A drag from a pin still draws a wire, from
+nearer the pin than before. On a breadboard, a finger draws a jumper with the
+jumper tool. A mouse and a pen do what they did.
+
+A push button held with one finger during a run stayed down when a second finger
+landed. It comes up now. In an embed, a finger that drags from a switch now
+scrolls the page and leaves the switch; a tap throws it.
+([#378](https://github.com/repath-sim/repath/pull/378))
 
 ### 29 December 2026 — Try again for every view
 

@@ -89,6 +89,13 @@ export interface Tool {
 	cancel?(ctx: ToolContext): void;
 
 	/**
+	 * Whether a finger's drag from here is the tool's to make. Where it is not,
+	 * the drag moves the view and the tool sees only a tap. Absent: a drag is
+	 * the tool's wherever the press lands on something.
+	 */
+	takesDrag?(pointer: EditorPointer, ctx: ToolContext): boolean;
+
+	/**
 	 * A finger has rested on one spot. A tool that takes it for something
 	 * returns how to take that back, and keeps what the press had begun: if the
 	 * finger then goes somewhere it was a drag, and goes on as one; lifted
