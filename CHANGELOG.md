@@ -17,6 +17,15 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — A drag the browser takes away does nothing
+
+A browser can cancel a finger or a pen in the middle of a drag, for a gesture of
+its own. The drawing took that for a release, and kept a move, a wire or a
+selection that you did not finish. The drag is now called off and what it changed
+goes back, at no cost to undo. A knob turned during a run goes back too, also with
+`Esc` or a second finger.
+(#PR)
+
 ### 2 January 2027 — One finger moves the view, not your circuit
 
 On a phone or a tablet, a drag that started on a part moved the part, so that

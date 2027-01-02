@@ -87,6 +87,15 @@ export function createDrawnTool(source: DrawnSource): Tool {
 		gesture = { mode: 'idle' };
 	};
 
+	/** Let go of a gesture that is called off, and turn back a knob it had turned. */
+	const callOff = () => {
+		if (gesture.mode === 'turn' && !gesture.first) {
+			app.turn(gesture.part, gesture.key, gesture.from, false);
+			app.takeBackStep();
+		}
+		release();
+	};
+
 	return {
 		name: 'drawn',
 		cursor: 'default',
@@ -146,7 +155,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 		},
 
 		cancel() {
-			release();
+			callOff();
 		},
 
 		deactivate(ctx: ToolContext) {
@@ -165,7 +174,7 @@ export function createDrawnTool(source: DrawnSource): Tool {
 
 		keyDown(event: KeyboardEvent) {
 			if (event.key !== 'Escape' || gesture.mode === 'idle') return false;
-			release();
+			callOff();
 			return true;
 		},
 

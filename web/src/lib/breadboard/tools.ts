@@ -270,6 +270,15 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		if (gesture.mode === 'hold') gesture.hand.cancel();
 	}
 
+	/** Let go of a gesture that is called off, and turn back a knob it had turned. */
+	function callOff() {
+		if (gesture.mode === 'turn' && !gesture.first) {
+			app.turn(gesture.part, gesture.key, gesture.from, false);
+			app.takeBackStep();
+		}
+		letGo();
+	}
+
 	function reset(ctx: ToolContext) {
 		gesture = { mode: 'idle' };
 		ctx.invalidate('overlay');
@@ -528,10 +537,10 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			if (done.mode === 'press') return app.releaseButton();
 			if (done.mode === 'hold') {
 				ctx.setCursor('default');
-				return pointer.native?.type === 'pointercancel' ? done.hand.cancel() : done.hand.drop();
+				return done.hand.drop();
 			}
-			// A cancelled pointer drops nothing, and nothing is dropped on a board an undo has replaced.
-			if (!board || pointer.native?.type === 'pointercancel' || board.breadboard !== startedOn) return;
+			// Nothing is dropped on a board an undo has replaced.
+			if (!board || board.breadboard !== startedOn) return;
 			switch (done.mode) {
 				case 'move':
 				case 'bend':
@@ -574,7 +583,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		},
 
 		cancel(ctx) {
-			letGo();
+			callOff();
 			reset(ctx);
 		},
 
@@ -628,7 +637,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 
 		keyDown(event, ctx) {
 			if (event.key !== 'Escape' || gesture.mode === 'idle') return false;
-			letGo();
+			callOff();
 			reset(ctx);
 			return true;
 		},

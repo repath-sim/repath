@@ -83,8 +83,9 @@ export interface Tool {
 	/**
 	 * Abandon whatever gesture is in flight, as if the press never happened.
 	 *
-	 * Called when the editor takes the pointer away from the tool — a second
-	 * finger landing turns a drag into a pinch — so no pointer-up is coming.
+	 * Called when the pointer is taken away from the tool — a second finger
+	 * turns a drag into a pinch, or the browser cancels it — so no pointer-up
+	 * is coming.
 	 */
 	cancel?(ctx: ToolContext): void;
 
