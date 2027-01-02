@@ -388,7 +388,7 @@
 	.note {
 		position: absolute;
 		left: 50%;
-		bottom: calc(0.75rem + var(--foot, 0px));
+		bottom: 0.75rem;
 		transform: translateX(-50%);
 		margin: 0;
 		padding: 0.2rem 0.6rem;

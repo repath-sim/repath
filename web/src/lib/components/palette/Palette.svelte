@@ -234,7 +234,7 @@
 		{:else}
 			<div class="flex flex-col gap-2">
 				<section>
-					<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1">
+					<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1">
 						<!--
 							Dragging off a pin already draws a wire, so this is here for the one
 							thing that cannot start: a branch off the middle of an existing wire.
@@ -287,7 +287,7 @@
 						<h3 class="m-0 px-0.5 py-1 eyebrow">
 							{t('Recent')}
 						</h3>
-						<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1">
+						<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1">
 							{#each recent as part (entryKey(part))}
 								{@render tile(part)}
 							{/each}
@@ -311,7 +311,7 @@
 							{#snippet trigger()}
 								{@render shelfHeading(section.id, tr(section.label), shelf.length)}
 							{/snippet}
-							<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] narrow:grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1">
+							<div class="grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1">
 								{#each shelf as part, i (part.kind + ':' + part.label + ':' + part.description)}
 									<!-- A long shelf is filed under headings of its own: chips by what they do. -->
 									{#if part.shelf && part.shelf !== shelf[i - 1]?.shelf}

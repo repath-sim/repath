@@ -44,7 +44,7 @@
 		{#if value}
 			<SearchField.Clear
 				aria-label={t('Clear the search')}
-				class="flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-fg narrow:w-[44px] narrow:justify-center narrow:-me-2"
+				class="flex cursor-pointer border-0 bg-transparent p-0 text-muted hover:text-fg"
 			>
 				<X class="size-3.5" />
 			</SearchField.Clear>

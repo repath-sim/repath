@@ -35,7 +35,7 @@
 			aria-label={rest['aria-label']}
 			spellcheck="false"
 			class={prominent
-				? 'w-full min-w-0 rounded-control border border-transparent bg-transparent px-1 py-0.5 font-mono text-md font-semibold text-fg outline-none hover:border-border-strong focus:border-accent narrow:min-h-[44px]'
+				? 'w-full min-w-0 rounded-control border border-transparent bg-transparent px-1 py-0.5 font-mono text-md font-semibold text-fg outline-none hover:border-border-strong focus:border-accent'
 				: fieldInput}
 			onchange={(e) => {
 				const field = e.currentTarget;

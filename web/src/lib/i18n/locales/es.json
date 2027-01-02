@@ -1,11 +1,6 @@
 {
 	"@language": "es",
 	"messages": {
-		"Add a part": "Agregar un componente",
-		"Drag from hole to hole": "Arrastre de un agujero a otro",
-		"Drag from pin to pin": "Arrastre de un pin a otro",
-		"Open an example": "Abrir un ejemplo",
-		"Tap to place": "Toque para colocar",
 		"A Raspberry Pi Pico blinks its own LED and one on GP15 once a second, and says blink on serial. C source: /examples/pico-blink.c": "Una Raspberry Pi Pico hace parpadear su LED y uno en GP15 una vez por segundo, y envía blink por el puerto serie. Fuente en C: /examples/pico-blink.c",
 		"Boards": "Placas",
 		"Coil {ohms}": "Bobina {ohms}",
@@ -437,7 +432,6 @@
 		"not a position": "no es una posición",
 		"{done} of {total}": "{done} de {total}",
 		"{count} jumpers": "{count} puentes",
-		"{count} problems": {"one":"{count} problema","other":"{count} problemas"},
 		"{count} parts": {"one":"{count} componente","other":"{count} componentes"},
 		"{count} selected": {
 			"one": "{count} seleccionado",
