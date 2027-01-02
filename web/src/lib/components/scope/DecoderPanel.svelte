@@ -412,7 +412,7 @@
 		{#if listed.length === 0}
 			<p class="m-0 text-muted" role="status">
 				{unrecorded
-					? t('This run did not record {pin}. Press Run to record it.', { pin: unrecorded })
+					? t('This run did not record {pin}. Press Restart to record it.', { pin: unrecorded })
 					: moving
 						? t('Waiting for the start of the next transfer.')
 						: app.running
