@@ -333,7 +333,9 @@ function readOther(doc: Raw, written: number, what: string): { other?: OtherDraw
 	const schematic = raw.schematic as unknown as Schematic;
 	const refs = (value: unknown) => Array.isArray(value) && value.every((ref) => ref === null || typeof ref === 'string');
 	try {
-		if (what !== 'saved draft') documentMustFit(schematic);
+		// With the blocks of the drawing in view, which are the ones it is opened with.
+		const { blocks, subcircuits } = doc.schematic as Schematic;
+		if (what !== 'saved draft') documentMustFit({ ...schematic, blocks, subcircuits });
 		const drawing = upgradeParts(schematic, written);
 		return {
 			other: {

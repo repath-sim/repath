@@ -94,6 +94,17 @@ function netsOf(board: BoardSide, { nets }: Translation): { found: Connectivity;
 	};
 }
 
+/** The nets of the schematic by the name both sides have for them. */
+function sheetNets({ connectivity }: Flat, { pins, nets, absorbed }: Translation): Map<string, number[]> {
+	const here = new Map<string, number[]>();
+	const names = [...[...pins].map(([key, to]) => [key, nets.get(pinKey(to.part, to.pin))] as const), ...absorbed];
+	for (const [key, name] of names) {
+		const net = connectivity.netOfPin.get(key);
+		if (name !== undefined && net !== undefined) here.set(name, [...(here.get(name) ?? []), net]);
+	}
+	return here;
+}
+
 /**
  * The board with what was edited on the schematic, or why it cannot be one; null
  * when it has to be made again.
@@ -129,11 +140,16 @@ export function boardFollows(sheet: Schematic, board: BoardSide, twins: Twins, l
 		breadboard: { ...board.breadboard, placements: board.breadboard.placements.filter((p) => !clips.has(p.part)) }
 	};
 	const { found, nameOf } = netsOf({ schematic: { ...bare.schematic, instances: [...instances, ...probes] }, breadboard: board.breadboard }, translation);
+	const shown = sheetNets(flat, translation);
 	const tags = clipProbes(flat, translation, bare.breadboard, newId, {
 		probes,
 		placements: board.breadboard.placements,
 		twins,
-		netOf: (probe) => nameOf(found.netOfPin.get(pinKey(probe, 'p')))
+		// The supply of the chips can be on the board alone: a probe there is on nothing of the schematic.
+		netOf: (probe) => {
+			const name = nameOf(found.netOfPin.get(pinKey(probe, 'p')));
+			return name !== undefined && shown.has(name) ? name : undefined;
+		}
 	});
 	const next = {
 		schematic: { ...bare.schematic, instances: [...instances, ...tags.probes] },
@@ -254,7 +270,7 @@ function apartNames(sheet: Schematic, parts: ReadonlySet<string>): void {
 }
 
 /** The probes of the board as symbols of the schematic: moved, added and taken away as they were there. */
-function probesFollow(board: BoardSide, sheet: Schematic, twins: Twins, logic: string): { schematic: Schematic; twins: Twins } {
+function probesFollow(board: BoardSide, sheet: Schematic, twins: Twins, logic: string): { schematic: Schematic; twins: Twins } | null {
 	const known = { ...knownOf(board, twins), feeds: feedOf(board, twins, joinedOn(board))?.path };
 	const flat = flatten(sheet, known);
 	const translation = translate(flat, logic, known);
@@ -286,42 +302,64 @@ function probesFollow(board: BoardSide, sheet: Schematic, twins: Twins, logic: s
 	for (const { id } of sheet.instances) if (!ids.has(id) && twins[id]?.length === 0) left[id] = [];
 	sheet = { ...sheet, instances: sheet.instances.filter((i) => i.kind !== 'probe' || ids.has(i.id) || left[i.id]) };
 
-	/** The nets of the schematic by the name both sides have for them. */
-	const here = new Map<string, number[]>();
-	for (const [key, to] of translation.pins) {
-		const name = translation.nets.get(pinKey(to.part, to.pin));
-		const net = flat.connectivity.netOfPin.get(key);
-		if (name !== undefined && net !== undefined) here.set(name, [...(here.get(name) ?? []), net]);
-	}
-	for (const probe of probes) {
-		if (left[probe.id]) continue;
-		const name = nameOf(found.netOfPin.get(pinKey(probe.id, 'p')));
-		const nets = (name === undefined ? undefined : here.get(name)) ?? [];
+	const here = sheetNets(flat, translation);
+	/** Whether a symbol is on the net that the board has its probe on, or on nothing where that is not on the schematic. */
+	const onNet = (at: number, nets: number[]) => (nets.length > 0 ? nets.includes(at) : flat.connectivity.nets[at].pins.length === 1);
+	/** The net of a pin of the schematic: the flat drawing has some parts under the ids of the board. */
+	const netAt = (id: string, pin: string) => flat.connectivity.netOfPin.get(flat.handle(probePin(id, pin))!.slice('pin:'.length));
+	const netsOn = (probe: Instance) => here.get(nameOf(found.netOfPin.get(pinKey(probe.id, 'p'))) ?? '') ?? [];
+	/** The schematic with a symbol put on one of these nets, or null where it would join others. */
+	const put = (symbol: Instance, nets: number[]): Schematic | null => {
 		const own = buildConnectivity(sheet);
-		const symbol = sheet.instances.find((i) => i.id === probe.id);
-		if (symbol) {
-			const at = flat.connectivity.netOfPin.get(pinKey(symbol.id, 'p'));
-			const given = sheet.instances.find((i) => i.kind === 'label' && flat.connectivity.netOfPin.get(pinKey(i.id, 'p')) === at);
-			const shown = String(symbol.params.label || '').trim() || (given && netNameOf(given)) || '';
-			const params = probe.params.label === shown ? { ...probe.params, label: symbol.params.label } : { ...probe.params };
-			sheet = { ...sheet, instances: sheet.instances.map((i) => (i === symbol ? { ...i, name: probe.name, params } : i)) };
-			if (at !== undefined && (nets.includes(at) || nets.length === 0)) continue;
-		}
-		const rest = { ...sheet, instances: sheet.instances.filter((i) => i.id !== probe.id) };
+		const rest = { ...sheet, instances: sheet.instances.filter((i) => i.id !== symbol.id) };
 		const pins = rest.instances.flatMap((part) =>
 			definitionFor(part).pins.flatMap((pin) => {
-				const net = flat.connectivity.netOfPin.get(pinKey(part.id, pin.name));
+				const net = netAt(part.id, pin.name);
 				return net !== undefined && nets.includes(net) ? [{ at: pinPosition(part, pin), net: own.netOfPin.get(pinKey(part.id, pin.name)) }] : [];
 			})
 		);
 		const boxes = rest.instances.map((i) => instanceBounds(i));
-		for (const at of placeOnNet(rest, buildConnectivity(rest), probe, pins, boxes)) {
-			const next = { ...rest, instances: [...rest.instances, { ...probe, x: at.x, y: at.y, rotation: 0 as const }] };
+		for (const at of placeOnNet(rest, buildConnectivity(rest), symbol, pins, boxes)) {
+			const next = { ...rest, instances: [...rest.instances, { ...symbol, x: at.x, y: at.y, rotation: 0 as const }] };
 			// Where two wires cross without joining, a pin would join them.
-			if (!holds(next)) continue;
-			sheet = next;
-			break;
+			if (holds(next)) return next;
 		}
+		return null;
+	};
+
+	// A tag that was moved takes its label with it.
+	for (const probe of probes) {
+		const ref = left[probe.id]?.[0];
+		const label = ref ? sheet.instances.find((i) => i.id === ref && i.kind === 'label') : undefined;
+		const at = label && netAt(label.id, 'p');
+		if (!label || at === undefined || onNet(at, netsOn(probe))) continue;
+		const alike = sheet.instances.filter((i) => i.kind === 'label' && netNameOf(i) === netNameOf(label));
+		if (alike.length > 1) {
+			// These join by their name and stay: the tag is a probe of its own from here on.
+			for (const { id } of alike) left[id] = [];
+			delete left[probe.id];
+			continue;
+		}
+		const next = put(label, netsOn(probe));
+		if (!next) return null;
+		sheet = next;
+	}
+
+	for (const probe of probes) {
+		if (left[probe.id]) continue;
+		const nets = netsOn(probe);
+		const symbol = sheet.instances.find((i) => i.id === probe.id);
+		if (symbol) {
+			const at = netAt(symbol.id, 'p');
+			const given = sheet.instances.find((i) => i.kind === 'label' && netAt(i.id, 'p') === at);
+			const shown = String(symbol.params.label || '').trim() || (given && netNameOf(given)) || '';
+			const params = probe.params.label === shown ? { ...probe.params, label: symbol.params.label } : { ...probe.params };
+			sheet = { ...sheet, instances: sheet.instances.map((i) => (i === symbol ? { ...i, name: probe.name, params } : i)) };
+			if (at !== undefined && onNet(at, nets)) continue;
+		}
+		const next = put(probe, nets);
+		if (!next) return null;
+		sheet = next;
 	}
 	return { schematic: sheet, twins: left };
 }
@@ -349,11 +387,14 @@ export function across(sheet: Schematic, board: BoardSide, twins: Twins, logic: 
 	return {
 		toBoard: (handle) => {
 			const there = flat.handle(handle);
-			return there === null ? null : mapProbePins(there, (id, pin) => (known.parts.get(id)?.kind === 'probe' ? probePin(id, pin) : move(id, pin)));
+			return there === null ? null : mapProbePins(there, (id, pin) => (known.parts.get(id)?.kind === 'probe' && parts.get(id)?.kind !== 'label' ? probePin(id, pin) : move(id, pin)));
 		},
 		toSheet: (handle) =>
 			mapProbePins(handle, (id, pin) => {
 				if (has(parts.get(id), pin) && parts.get(id)!.kind === known.parts.get(id)?.kind) return handleOf(pinKey(id, pin));
+				// The tag of a label is that label there.
+				const label = twins[id]?.length === 1 ? sheet.instances.find((i) => i.id === twins[id][0] && i.kind === 'label') : undefined;
+				if (label) return probePin(label.id, 'p');
 				const own = back.get(pinKey(id, pin));
 				if (own) return handleOf(own);
 				const net = translation.nets.get(pinKey(id, pin));
