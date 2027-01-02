@@ -13,6 +13,7 @@
 		Redo2,
 		Search,
 		Share2,
+		SlidersHorizontal,
 		Undo2,
 		Workflow
 	} from '@lucide/svelte';
@@ -43,9 +44,13 @@
 		share: () => Promise<string>;
 		/** Open the command palette. */
 		onFind: () => void;
+		/** Open the details, on a narrow screen with nothing selected. */
+		onDetails: () => void;
 	};
 
-	let { share, onFind }: Props = $props();
+	let { share, onFind, onDetails }: Props = $props();
+
+	const thumb = 'size-[44px] [&_svg]:size-4.5';
 </script>
 
 <!--
@@ -59,7 +64,7 @@
 	and Share off the right edge, with nothing to say they were there.
 -->
 <header
-	class="flex items-center gap-4 border-b border-border bg-panel px-3 py-1.5 max-[1200px]:gap-2 narrow:px-2.5"
+	class="flex items-center gap-4 border-b border-border bg-panel px-3 py-1.5 max-[1200px]:gap-2 narrow:h-[49px] narrow:py-0 narrow:ps-2.5 narrow:pe-1"
 >
 	<!--
 		The mark from brand/mark/repath-mark.svg, drawn with the small cut's
@@ -111,12 +116,15 @@
 		<DocumentControls {share} />
 	</div>
 
-	<div class="hidden shrink-0 items-center gap-1 narrow:flex">
-		<Button variant="ghost" size="icon" onclick={onFind} title={t('Find part or command')} aria-label={t('Find part or command')}>
+	<div class="hidden shrink-0 items-center narrow:flex">
+		<Button variant="ghost" size="icon" class={thumb} disabled={!app.canUndo} onclick={() => app.undo()} aria-label={t('Undo')}>
+			<Undo2 />
+		</Button>
+		<Button variant="ghost" size="icon" class={thumb} onclick={onFind} title={t('Find part or command')} aria-label={t('Find part or command')}>
 			<Search />
 		</Button>
 		{#snippet more()}<Ellipsis />{/snippet}
-		<Menu label={more} bare size="icon" variant="ghost" aria-label={t('File, share and edit')} title={t('File, share and edit')}>
+		<Menu label={more} bare size="icon" class={thumb} variant="ghost" aria-label={t('File, share and edit')} title={t('File, share and edit')}>
 			<MenuItem onAction={() => shareAndReport(app, share)}><Share2 /> {t('Copy link')}</MenuItem>
 			<MenuItem onAction={() => copyEmbedAndReport(app)}><CodeXml /> {t('Copy embed code')}</MenuItem>
 			<MenuItem onAction={() => newBreadboardAndReport(app)} disabled={app.locked}><Grid3x3 /> {t('New breadboard')}</MenuItem>
@@ -131,6 +139,7 @@
 			<MenuItem onAction={() => openFromFile(app)}><FolderOpen /> {t('Open file…')}</MenuItem>
 			<MenuItem onAction={() => (app.partsListOpen = true)}><ClipboardList /> {t('Parts list')}</MenuItem>
 			<MenuItem onAction={() => copyStepsAndReport(app)}><ListOrdered /> {t('Copy edit steps')}</MenuItem>
+			<MenuItem onAction={onDetails}><SlidersHorizontal /> {t('Details')}</MenuItem>
 			<MenuSeparator />
 			<MenuItem onAction={() => app.undo()}><Undo2 /> {t('Undo')}</MenuItem>
 			<MenuItem onAction={() => app.redo()}><Redo2 /> {t('Redo')}</MenuItem>

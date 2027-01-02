@@ -6,6 +6,7 @@
 	import { isUnsimulated, unsimulatedMessage } from '$lib/schematic/chips-mcu';
 	import { burnoutKey } from '$lib/schematic/led';
 	import { chipOf } from '$lib/schematic/model';
+	import { chipNotices, logicUnread, stoppedChips } from '$lib/issues';
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 
@@ -19,11 +20,7 @@
 	const SHOWN = 6;
 	const warnings = $derived(app.warnings);
 	/** A frequency sweep or a noise analysis taken with some of the logic unread. */
-	const logicUnread = $derived(
-		app.analysis === 'frequency'
-			? !!app.acResult?.logicUnread
-			: app.analysis === 'noise' && !!app.noiseResult?.traces.some((trace) => trace.run.logicUnread)
-	);
+	const unread = $derived(logicUnread(app));
 	/**
 	 * What is wrong on the breadboard, in its strips and holes. Each is marked
 	 * on the board; hovering one here marks it in the accent, as hovering a
@@ -41,19 +38,13 @@
 	const reversed = $derived(burnouts.some((b) => b.cause === 'reverse'));
 	const surged = $derived(burnouts.some((b) => b.cause === 'surge'));
 	/** Microcontrollers whose CPU stopped during the run: shown whatever is selected. */
-	const stopped = $derived(
-		Object.entries(app.mcuLogs).flatMap(([name, log]) => (log.fault ? [{ name, ...log.fault }] : []))
-	);
+	const stopped = $derived(stoppedChips(app));
 	/**
 	 * Parts of a chip its program used that are not simulated. Not a fault —
 	 * the program runs on — but what it reads from them is not what a real chip
 	 * would read, and that is easy to take for a result.
 	 */
-	const notices = $derived(
-		Object.entries(app.mcuLogs).flatMap(([name, log]) =>
-			log.notices.map((notice) => ({ name, peripheral: notice.peripheral }))
-		)
-	);
+	const notices = $derived(chipNotices(app));
 	const chipNamed = (name: string) => chipOf(app.schematic.instances.find((instance) => instance.name === name)?.kind ?? '');
 	const unsimulated = $derived(notices.filter((notice) => isUnsimulated(notice.peripheral)));
 	/**
@@ -195,7 +186,7 @@
 	</section>
 {/if}
 
-{#if logicUnread}
+{#if unread}
 	<section class="flex gap-1.5 rounded-md border border-warn/30 bg-warn/5 p-2 text-2xs leading-snug text-strong">
 		<Info class="size-3.5 shrink-0 text-warn" />
 		<p class="m-0">{t('Some logic has no rest state. Its inputs are not read.')}</p>

@@ -3,6 +3,9 @@
 	import { Button } from '$lib/ui';
 	import { app } from '$lib/state.svelte';
 
+	/** `big` is the one in the phone bar, for a thumb. */
+	let { big = false, class: className = '' }: { big?: boolean; class?: string } = $props();
+
 	/*
 		One button for the whole thing. Running is a state you are in or out of,
 		and having to hunt for a different control to leave it is what made a
@@ -19,7 +22,7 @@
 	variant="primary"
 	active={stopping}
 	size="sm"
-	class="h-6.5 min-w-[4.6rem]"
+	class="{big ? 'h-[48px] min-w-[96px] rounded-xl text-base [&_svg]:size-4' : 'h-6.5 min-w-[4.6rem]'} {className}"
 	pending={app.running}
 	onclick={() => (stopping ? app.stop() : app.run())}
 	title={app.playing

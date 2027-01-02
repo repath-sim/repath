@@ -114,12 +114,9 @@
 
 	/** What the board last refused, said at its foot for a moment. */
 	let note = $state<string | null>(null);
-	/** Whether it is said over the note that there is a run. */
-	let noteFirst = $state(false);
 	let noteTimer: ReturnType<typeof setTimeout> | undefined;
 	function say(text: string, first = false) {
 		note = text;
-		noteFirst = first;
 		clearTimeout(noteTimer);
 		// Longer for what nobody asked for: it is not looked for.
 		noteTimer = setTimeout(() => (note = null), first ? 6000 : 3200);
@@ -381,18 +378,6 @@
 		};
 	});
 
-	/** Whether the run note is drawing the eye: for a moment after an edit was refused, as on the schematic. */
-	let nudged = $state(false);
-	let refusalsSeen = 0;
-	$effect(() => {
-		const count = app.refusals;
-		if (count === refusalsSeen) return;
-		refusalsSeen = count;
-		nudged = true;
-		const settle = setTimeout(() => (nudged = false), 900);
-		return () => clearTimeout(settle);
-	});
-
 	export function fitToContent() {
 		editor?.fit();
 	}
@@ -466,9 +451,7 @@
 <div class="stage">
 	<div class="host" bind:this={host} role="application" aria-label={t('Breadboard')} data-render="flat"></div>
 	{#if editor}<BoardClips {project} {unproject} {revision} />{/if}
-	{#if app.locked && !app.playerOnly && !app.opening && !(note && noteFirst)}
-		<p class="note" role="status" data-nudged={nudged ? '' : undefined}>{t('Running. Stop to edit.')}</p>
-	{:else if note}
+	{#if note}
 		<p class="note" role="status" data-testid="board-note">{inLanguage(note)}</p>
 	{/if}
 	{#if readout}
@@ -527,7 +510,7 @@
 	.note {
 		position: absolute;
 		left: 50%;
-		bottom: 0.75rem;
+		bottom: calc(0.75rem + var(--foot, 0px));
 		transform: translateX(-50%);
 		max-width: calc(100% - 1.5rem);
 		margin: 0;
@@ -543,9 +526,5 @@
 		transition-property: color, border-color;
 		transition-duration: var(--duration-base);
 		transition-timing-function: var(--ease-out-strong);
-	}
-
-	.note[data-nudged] {
-		border-color: var(--accent);
 	}
 </style>

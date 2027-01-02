@@ -17,6 +17,24 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — A phone layout for a thumb
+
+On a phone the drawing now has most of the screen. Under it is one bar: Parts,
+Scope and Run. What is in your hand has a card at the foot of the drawing: a part
+to put down, the wire tool, or the selected part with its value to type over and
+Rotate, Flip, Delete and Details beside it. Parts and Details are sheets that come
+up from the bar; drag one up for more of it, or down to put it away. The scope
+waits for the first run. What a thumb uses there is at least 44 pixels high.
+
+A tap after a quick drag is no longer lost: Chrome took it as the one that stops a
+scroll, and the button under it did nothing.
+
+On every screen, an empty sheet offers an example or a part, in place of a warning
+that it is empty. What a circuit still lacks, such as a ground, is a note over the
+drawing, which no longer moves when the note comes and goes. "Running. Stop to
+edit." shows when a run refuses an edit, not through the whole run.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 29 December 2026 — Try again for every view
 
 The XY display, the decoder, the serial plot and the panels of the pattern

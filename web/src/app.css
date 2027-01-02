@@ -174,6 +174,15 @@
 /* The breakpoint the layout changes at, inclusive, as the stylesheets' own `max-width: 900px` is. */
 @custom-variant narrow (@media (max-width: 900px));
 
+/* Under a pointer that can hover: a tap leaves the mark of one on what it touched. */
+@custom-variant hovered {
+	@media (hover: hover) {
+		&[data-hovered] {
+			@slot;
+		}
+	}
+}
+
 /* A section's title: small capitals above what they name. */
 @utility eyebrow {
 	font-size: var(--text-3xs);
@@ -288,12 +297,31 @@
 		}
 	}
 
+	/* A press is answered by the control itself, not by the browser's grey flash. */
+	html {
+		-webkit-tap-highlight-color: transparent;
+	}
+
 	/* A tap is a tap: no waiting to see whether it was the first half of a zoom. */
 	button,
 	select,
 	input,
 	label {
 		touch-action: manipulation;
+	}
+}
+
+/*
+ * In a sheet on a phone a control is a thumb's height, whatever it is in the
+ * panel it comes from. Under 16 px a browser zooms in on a field that is tapped.
+ */
+@media (max-width: 900px) {
+	.sheet :is(button, select, .field, [role='option']) {
+		min-height: 44px;
+	}
+
+	.sheet :is(input, select, textarea) {
+		font-size: 16px;
 	}
 }
 
