@@ -28,7 +28,7 @@ it cannot say what you did, as when gates lose their supply, and Ctrl+Z takes th
 back. Going back to the breadboard in 3D no longer makes its picture from nothing,
 so it is there much sooner. A trace on a tag, a source turned round and the logic
 family of an opened file also stay right on the other drawing.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#385](https://github.com/repath-sim/repath/pull/385))
 
 ### 2 January 2027 — One switch between the schematic and the breadboard
 
