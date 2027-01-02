@@ -26,6 +26,7 @@ the menu, and in English the **Scope** button is in view without a sideways
 scroll. The tip of **Run** no longer gives `Space` after **Stop**, where `Space`
 resumes. In a frequency, DC or noise analysis, `Space` now does what **Run** does:
 before, it carried on a stopped transient run that was not in view.
+([#386](https://github.com/repath-sim/repath/pull/386))
 
 ### 2 January 2027 — The flat breadboard looks like the parts on your desk
 
