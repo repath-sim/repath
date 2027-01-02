@@ -236,7 +236,7 @@ function setSources(sheet: Schematic, now: Instance, refs: readonly string[], ne
  * The schematic with what was edited on the board, or null when it has to be
  * drawn again. `logic` is the family the two were last the same in.
  */
-export function sheetFollows(board: BoardSide, before: Schematic, twins: Twins, logic: string, newId: () => string): { schematic: Schematic; twins: Twins } | null {
+export function sheetFollows(board: BoardSide, before: Schematic, twins: Twins, logic: string, newId: () => string): SheetSide | null {
 	let sheet: Schematic = { ...copy(before), ...copy(library(board.schematic)) };
 	registerBlocks(sheet);
 	const found = joinedOn(board);
@@ -295,8 +295,15 @@ function apartNames(sheet: Schematic, parts: ReadonlySet<string>): void {
 	}
 }
 
+/** A schematic that follows its board, what stands for what, and the pins on it to plot. */
+export interface SheetSide {
+	schematic: Schematic;
+	twins: Twins;
+	probes: string[];
+}
+
 /** The probes of the board as symbols of the schematic: moved, added and taken away as they were there. */
-function probesFollow(board: BoardSide, sheet: Schematic, twins: Twins, logic: string): { schematic: Schematic; twins: Twins } | null {
+function probesFollow(board: BoardSide, sheet: Schematic, twins: Twins, logic: string): SheetSide | null {
 	const known = { ...knownOf(board, twins), feeds: feedOf(board, twins, joinedOn(board))?.path };
 	const flat = flatten(sheet, known);
 	const translation = translate(flat, logic, known);
@@ -387,7 +394,12 @@ function probesFollow(board: BoardSide, sheet: Schematic, twins: Twins, logic: s
 		if (!next) return null;
 		sheet = next;
 	}
-	return { schematic: sheet, twins: left };
+	// A label has no trace of its own: one that its tag on the board has is plotted.
+	const traced = Object.entries(left).flatMap(([id, refs]) => {
+		const label = known.parts.get(id)?.kind === 'probe' && known.parts.get(id)!.params.trace !== 'off' && sheet.instances.find((i) => i.id === refs[0] && i.kind === 'label');
+		return label ? [probePin(label.id, 'p')] : [];
+	});
+	return { schematic: sheet, twins: left, probes: traced };
 }
 
 /** What a pin and a name of one drawing are on the other. */
