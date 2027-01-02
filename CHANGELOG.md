@@ -31,6 +31,9 @@ the circuit still in view above it.
 
 Back on Android closes the sheet, the list or the menu that is open, and puts down the
 part in your hand. Before, it left repath.
+
+A sketch that is stopped in the debugger is shown again when you come back to its
+chip. Before, the panel stayed empty.
 ([#383](https://github.com/repath-sim/repath/pull/383))
 
 ### 2 January 2027 — Fewer buttons around the drawing, and a board that fits a phone
