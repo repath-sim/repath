@@ -25,10 +25,18 @@ you edit, and each stays as you left it. A value, a name or a probe changed on
 one is on the other when you go there. A part added, removed or wired another way
 makes the other drawing again whole: Ctrl+Z takes that back. A circuit that was
 running starts again there, and Undo takes you to where the edit was made. Files
-and links keep both. This takes the place of "Make a
-breadboard", "Open as schematic" and the schematic of a board that could only be
-looked at.
+and links keep both. This takes the place of "Make a breadboard", "Open as
+schematic" and the schematic of a board that could only be looked at.
 ([#NUMBER](https://github.com/repath-sim/repath/pull/NUMBER))
+
+### 2 January 2027 — A drag the browser takes away does nothing
+
+A browser can cancel a finger or a pen in the middle of a drag, for a gesture of
+its own. The drawing took that for a release, and kept a move, a wire or a
+selection that you did not finish. The drag is now called off and what it changed
+goes back, at no cost to undo. A knob turned during a run goes back too, also with
+`Esc` or a second finger.
+([#379](https://github.com/repath-sim/repath/pull/379))
 
 ### 2 January 2027 — One finger moves the view, not your circuit
 

@@ -1963,6 +1963,11 @@ class AppState {
 		this.future = this.clearedFuture;
 	}
 
+	/** For a gesture called off, once it has put back what it changed: it costs no undo step. */
+	takeBackStep(): void {
+		this.withdrawCheckpoint(this.snapshot());
+	}
+
 	/** Each level under the open one, its drawing and its probes, as text: what a step's `levels` holds. */
 	private levelDocs(): string[] {
 		return this.outside.map((frame) =>

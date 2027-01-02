@@ -465,7 +465,9 @@ export class Pointers {
 			this.owner.setCursor(this.owner.tool()?.cursor ?? null);
 			return;
 		}
-		this.owner.tool()?.pointerUp?.(pointer, this.owner.context());
+		// Taken away by the browser, not lifted: there is no release to act on.
+		if (event.type === 'pointercancel') this.owner.tool()?.cancel?.(this.owner.context());
+		else this.owner.tool()?.pointerUp?.(pointer, this.owner.context());
 	};
 
 	/**

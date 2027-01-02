@@ -326,7 +326,6 @@ export function createSelectTool(): Tool {
 		};
 	}
 
-	/** Drop the gesture in flight, putting back whatever it had started to move. */
 	/**
 	 * The pin a press wires from. A finger reaches less far than the pick does,
 	 * and on a part only the end nearer the pin than the middle is the pin's, so
@@ -355,6 +354,7 @@ export function createSelectTool(): Tool {
 		return item !== null && item !== undefined && selected(item.id);
 	}
 
+	/** Drop the gesture in flight, putting back whatever it had started to move. */
 	function abandon(ctx: ToolContext): boolean {
 		if (mode === 'idle') return false;
 		if (mode === 'move') app.cancelMove();
@@ -363,6 +363,11 @@ export function createSelectTool(): Tool {
 		// Escape mid-drag puts the label back where the drag found it.
 		if (mode === 'label' && draggedLabel && moved) {
 			app.moveLabel(draggedLabel.id, draggedLabel.slot, draggedLabel.from, false);
+			app.takeBackStep();
+		}
+		if (mode === 'turn' && turning && !turning.first) {
+			app.turn(turning.id, turning.key, turning.from, false);
+			app.takeBackStep();
 		}
 		draggedLabel = null;
 		turning = null;
