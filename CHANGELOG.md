@@ -17,6 +17,23 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — One place for what a run is, and a scope that fits a phone
+
+What a run is set to is now behind one button beside Run: the analysis and its
+range, the temperature, the logic family and the part tolerances, with Single and
+Reset. The button says what is set. On a phone it has the clock too, and opens a
+sheet with the speed and the overlays. The bar at the top is left for the document.
+
+After Stop, the blue button is Continue, as `Space` always was; Restart is beside
+it.
+
+The tools of the scope have names, in one list called Measure: Measurements,
+Cursors, Spectrum, Decoder, Math channel, XY display, Reference, Separate axes and
+Export. On a phone the plot has the full width. Under it is one row with that list
+and a button for each signal, which opens its gain, its position and the way to
+take it off. The rows of every menu there are 44 pixels high.
+([#383](https://github.com/repath-sim/repath/pull/383))
+
 ### 2 January 2027 — A phone layout for a thumb
 
 On a phone the drawing now has most of the screen. Under it is one bar: Parts,
