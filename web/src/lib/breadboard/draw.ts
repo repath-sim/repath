@@ -1037,8 +1037,12 @@ function drawTwoLegs(painter: Painter, instance: Instance, a: Point, b: Point, f
 		const { length, radius, body, band, lead, wide } = diodeSize(instance);
 		const wire = (1.6 * lead) / 0.3;
 		if (stands(span, length)) {
-			// Its cathode is up, with the other lead bent over from it.
-			drawBody(painter, a, angle, disc(radius), body, { fault, high: 5, lit: about(radius), detail: () => painter.circle({ x: 0, y: 0 }, radius - 1.5, undefined, { color: band, width: px(painter, 2) }) });
+			// Its cathode is up, with the other lead bent over from it: the band is round the end that is seen.
+			const ring = () => {
+				painter.circle({ x: 0, y: 0 }, radius, { color: band });
+				painter.circle({ x: 0, y: 0 }, radius - 2.5, { color: body });
+			};
+			drawBody(painter, a, angle, disc(radius), body, { fault, high: 5, lit: about(radius), detail: ring });
 			drawLegs(painter, a, [b], wire);
 			return;
 		}
