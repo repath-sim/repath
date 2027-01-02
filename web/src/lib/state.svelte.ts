@@ -1361,6 +1361,28 @@ class AppState {
 		this.live = false;
 	}
 
+	/** How fast the engine goes, against what is asked of it: 1 where it keeps up. */
+	get keeping(): number {
+		// The clock is what changes every frame; the acquisition object is the same
+		// one throughout, and a plain field on it would never announce itself.
+		void this.playbackTime;
+		return this.acquiring?.keeping ?? 1;
+	}
+
+	/**
+	 * Whether it is far enough behind to be worth saying. A stiff circuit cannot
+	 * always be solved as fast as it is asked for, and that shows up as slow
+	 * motion — better named than left for somebody to find by a clock.
+	 */
+	get lagging(): boolean {
+		return this.playing && this.keeping < 0.85;
+	}
+
+	/** Whether there is a run to carry on. One that failed has nothing to carry on. */
+	get stopped(): boolean {
+		return this.acquiring !== null && !this.playing && !this.running && this.error === null;
+	}
+
 	togglePlay(): void {
 		if (this.playing) {
 			this.stop();

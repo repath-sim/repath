@@ -2,7 +2,9 @@
 	import NotLoaded from '$lib/components/NotLoaded.svelte';
 	import Inspector from '$lib/components/inspector/Inspector.svelte';
 	import Sidebar from '$lib/components/palette/Sidebar.svelte';
+	import Deferred from '$lib/components/Deferred.svelte';
 	import Playback from '$lib/components/Playback.svelte';
+	import { runSetup } from '$lib/components/views.svelte';
 	import BoardSchematic from '$lib/components/BoardSchematic.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import HandCard from '$lib/components/phone/HandCard.svelte';
@@ -48,8 +50,8 @@
 	import type { Point } from '$lib/schematic/model';
 	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import { makeBreadboardAndReport } from '$lib/document';
-	import { CircuitBoard, LoaderCircle, Maximize, TriangleAlert } from '@lucide/svelte';
-	import { DRAWER_QUERY, drawerClosed } from '$lib/drawers';
+	import { CircuitBoard, ClipboardPaste, LoaderCircle, Maximize, TriangleAlert } from '@lucide/svelte';
+	import { DRAWER_QUERY, drawerClosed, type Drawer } from '$lib/drawers';
 
 	let schematic = $state<{ fitToContent(): void; viewCentre?(): Point | undefined; revealSelection?(): void } | null>(null);
 
@@ -113,7 +115,7 @@
 	 * picked: what comes next is a tap on the drawing. The details leave the
 	 * drawing what is above them, since what they say is about something on it.
 	 */
-	let panel = $state<'parts' | 'details' | null>(null);
+	let panel = $state<Drawer | null>(null);
 	/** Whether the sheet that is out was pulled up to nearly the whole screen. */
 	let tall = $state(false);
 	$effect(() => {
@@ -152,7 +154,15 @@
 	 */
 	let scopeDue = $state(false);
 	$effect(() => {
-		if (app.running || app.playing) scopeDue = true;
+		if (!app.running && !app.playing) return;
+		scopeDue = true;
+		// What was set is now to be looked at.
+		if (untrack(() => panel) === 'setup') panel = null;
+	});
+	/** The sheet keeps what is in it while it slides away. */
+	let setupSeen = $state(false);
+	$effect(() => {
+		if (panel === 'setup') setupSeen = true;
 	});
 	const scopeOpen = $derived(layout.scopeOpen && (!narrow || scopeDue));
 	function toggleScope() {
@@ -592,7 +602,7 @@
 <div
 	class="app"
 	class:scope-folded={!scopeOpen}
-	class:detailed={panel === 'details'}
+	class:detailed={panel === 'details' || panel === 'setup'}
 	style:--left-width="{layout.left}px"
 	style:--right-width="{layout.right}px"
 	style:--scope-height="{layout.scope}px"
@@ -772,6 +782,9 @@
 						<TriangleAlert />{wrong.count}
 					</Button>
 				{/if}
+				{#if app.hasClipboard && !app.locked && !app.viewOnly}
+					<Button class="size-[44px] px-0 [&_svg]:size-4.5" onclick={pasteByTouch} aria-label={t('Paste')} title={t('Paste')}><ClipboardPaste /></Button>
+				{/if}
 			</div>
 			<!-- Over the drawing, not above it: it comes and goes as parts do, and a banner would move them each time. -->
 			{#if app.circuit.errors.length > 0 && !empty && !app.opening && !app.error}
@@ -785,6 +798,16 @@
 			<Inspector />
 			{@render splitter('right', 'left', t('Resize the details panel'))}
 		</aside>
+		{#if narrow}
+			<aside class="setup sheet" class:open={panel === 'setup'} class:tall inert={drawerClosed(narrow, panel, 'setup')} aria-label={t('Run setup')}>
+				<SheetTop bind:tall close={() => (panel = null)} />
+				{#if setupSeen}
+					<Deferred view={runSetup} class="p-4" said={t('Cannot load this view. Reload the page.')}>
+						{#snippet children(RunSetup)}<RunSetup close={() => (panel = null)} />{/snippet}
+					</Deferred>
+				{/if}
+			</aside>
+		{/if}
 		{#if panel === 'parts'}
 			<div class="backdrop" role="presentation" onclick={() => (panel = null)}></div>
 		{/if}
@@ -793,9 +816,10 @@
 	<PhoneBar
 		partsOpen={panel === 'parts'}
 		scopeOpen={scopeOpen && panel === null}
+		setupOpen={panel === 'setup'}
 		onparts={() => (panel = panel === 'parts' ? null : 'parts')}
 		onscope={toggleScope}
-		paste={pasteByTouch}
+		onsetup={() => (panel = panel === 'setup' ? null : 'setup')}
 	/>
 
 	<section class="bottom">
@@ -1094,7 +1118,9 @@
 		}
 
 		.left,
-		.right {
+		.right,
+		.setup {
+			display: grid;
 			position: fixed;
 			inset-inline: 0;
 			bottom: var(--bar);
@@ -1104,6 +1130,7 @@
 			border: 0;
 			border-top: 1px solid var(--border-strong);
 			border-radius: 16px 16px 0 0;
+			background: var(--panel-bg);
 			box-shadow: var(--shadow-drawer);
 			overscroll-behavior: contain;
 			visibility: hidden;
@@ -1147,10 +1174,9 @@
 			inset-inline: 8px 60px;
 		}
 
-		/* Never more than a third of a short screen, so the drawing keeps some. */
 		.scope-host {
 			flex: none;
-			height: min(200px, 30dvh);
+			height: min(40dvh, 380px);
 		}
 	}
 
@@ -1158,6 +1184,10 @@
 	@media (max-width: 900px) and (max-height: 500px) {
 		.app {
 			--sheet: calc(100dvh - var(--bar) - 49px);
+		}
+
+		.scope-host {
+			height: 30dvh;
 		}
 	}
 

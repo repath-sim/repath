@@ -69,12 +69,25 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			label: 'Run',
 			group: 'Simulation',
 			keywords: ['start', 'simulate', 'play', 'sweep'],
-			available: () => !app.playing && !app.running,
-			// Space starts a run only when there is no stopped one to pick up:
-			// with one, it resumes, which is not what this command does.
-			get shortcut() {
-				return app.acquiring ? undefined : 'Space';
-			},
+			shortcut: 'Space',
+			available: () => !app.playing && !app.running && !app.acquiring,
+			run: () => void app.run()
+		},
+		{
+			id: 'continue',
+			label: 'Continue',
+			group: 'Simulation',
+			keywords: ['run', 'resume', 'play', 'start'],
+			shortcut: 'Space',
+			available: () => !app.playing && !app.running && app.acquiring !== null,
+			run: () => app.togglePlay()
+		},
+		{
+			id: 'restart',
+			label: 'Restart',
+			group: 'Simulation',
+			keywords: ['run', 'start', 'again', 'from zero'],
+			available: () => app.acquiring !== null,
 			run: () => void app.run()
 		},
 		{

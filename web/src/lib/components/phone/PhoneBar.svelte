@@ -1,37 +1,37 @@
 <!-- The foot of a phone, where the thumb is: what opens over the drawing, and Run. -->
 <script lang="ts">
-	import { AudioWaveform, ClipboardPaste, Plus } from '@lucide/svelte';
+	import { AudioWaveform, Plus } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
 	import { app } from '$lib/state.svelte';
 	import { Button } from '$lib/ui';
 	import RunButton from '../RunButton.svelte';
+	import SetupButton from '../SetupButton.svelte';
 
 	type Props = {
 		partsOpen: boolean;
 		scopeOpen: boolean;
+		setupOpen: boolean;
 		onparts(): void;
 		onscope(): void;
-		paste(): void;
+		onsetup(): void;
 	};
 
-	let { partsOpen, scopeOpen, onparts, onscope, paste }: Props = $props();
+	let { partsOpen, scopeOpen, setupOpen, onparts, onscope, onsetup }: Props = $props();
 
-	const tab = 'h-[48px] min-w-[64px] flex-col gap-1 px-1.5 text-2xs [&_svg]:size-5';
+	/** Restart comes in beside Continue: on a narrow phone the names of these two make room for it. */
+	const tight = $derived(app.stopped);
+	const tab = $derived(`h-[48px] min-w-[64px] flex-col gap-1 px-1.5 text-2xs [&_svg]:size-5 ${tight ? 'max-[430px]:min-w-[44px]' : ''}`);
+	const name = $derived(tight ? 'max-[430px]:sr-only' : '');
 </script>
 
 <nav class="phone-bar" aria-label={t('Phone controls')}>
 	<Button variant="ghost" class={tab} active={partsOpen} aria-expanded={partsOpen} onclick={onparts}>
-		<Plus />{t('Parts')}
+		<Plus /><span class={name}>{t('Parts')}</span>
 	</Button>
 	<Button variant="ghost" class={tab} active={scopeOpen} aria-expanded={scopeOpen} onclick={onscope}>
-		<AudioWaveform />{t('Scope')}
+		<AudioWaveform /><span class={name}>{t('Scope')}</span>
 	</Button>
-	{#if app.hasClipboard}
-		<Button variant="ghost" class={tab} disabled={app.locked || app.viewOnly} onclick={paste}>
-			<ClipboardPaste />{t('Paste')}
-		</Button>
-	{/if}
-	<span class="flex-1"></span>
+	<SetupButton big open={setupOpen} onclick={onsetup} />
 	<RunButton big />
 </nav>
 

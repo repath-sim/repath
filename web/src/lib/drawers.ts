@@ -19,7 +19,7 @@
  */
 export const DRAWER_QUERY = '(max-width: 900px)';
 
-export type Drawer = 'parts' | 'details';
+export type Drawer = 'parts' | 'details' | 'setup';
 
 /** Whether `side` is a drawer that is closed, and so to be made inert. */
 export function drawerClosed(narrow: boolean, open: Drawer | null, side: Drawer): boolean {

@@ -17,6 +17,7 @@ declare const __XY_PLOT_FILES__: readonly string[];
 declare const __DECODER_PANEL_FILES__: readonly string[];
 declare const __MATH_PANEL_FILES__: readonly string[];
 declare const __CURSOR_PANEL_FILES__: readonly string[];
+declare const __RUN_SETUP_FILES__: readonly string[];
 
 const beside = (files: readonly string[]) => files.map((file) => new URL(file, import.meta.url));
 
@@ -47,6 +48,11 @@ export const mathPanel = new DeferredView<typeof import('./scope/MathPanel.svelt
 export const cursorPanel = new DeferredView<typeof import('./scope/CursorPanel.svelte').default>(
 	() => (import.meta.env.PROD ? beside(__CURSOR_PANEL_FILES__) : []),
 	() => import('./scope/CursorPanel.svelte')
+);
+
+export const runSetup = new DeferredView<typeof import('./RunSetup.svelte').default>(
+	() => (import.meta.env.PROD ? beside(__RUN_SETUP_FILES__) : []),
+	() => import('./RunSetup.svelte')
 );
 
 /** The disassembly and the debugger are opened by a button, which asks again when pressed again. */

@@ -19,7 +19,6 @@
 	} from '@lucide/svelte';
 	import { t } from '$lib/i18n';
 	import { Button, Menu, MenuGroup, MenuItem, MenuSeparator, ToolbarSeparator } from '$lib/ui';
-	import { overflowHint } from '$lib/ui/overflow';
 	import { LANGUAGES } from '$lib/i18n/languages';
 	import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
 	import {
@@ -36,7 +35,6 @@
 	} from '$lib/document';
 	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import { app } from '$lib/state.svelte';
-	import AnalysisControls from './AnalysisControls.svelte';
 	import DocumentControls from './DocumentControls.svelte';
 	import LanguageItems from './LanguageItems.svelte';
 
@@ -54,14 +52,8 @@
 </script>
 
 <!--
-	Two halves: what the simulation is set up to do on the left, and what
-	happens to the document on the right. Run itself is under the drawing, with
-	the rest of the transport.
-
-	Where there is not room for both, the simulation settings scroll sideways,
-	faded at the edge that has more; the document's controls never scroll away,
-	and on a narrow screen fold into one menu. Scrolling the whole row hid File
-	and Share off the right edge, with nothing to say they were there.
+	The document: what it is, and what happens to it. What is run on it is set
+	beside Run, under the drawing. On a narrow screen the rest folds into one menu.
 -->
 <header
 	class="flex items-center gap-4 border-b border-border bg-panel px-3 py-1.5 max-[1200px]:gap-2 narrow:h-[49px] narrow:py-0 narrow:ps-2.5 narrow:pe-1"
@@ -94,12 +86,7 @@
 		repath
 	</strong>
 
-	<div
-		use:overflowHint
-		class="scroll-row relative -my-0.5 flex min-w-0 flex-1 items-center gap-1.5 p-0.5"
-	>
-		<AnalysisControls />
-	</div>
+	<span class="flex-1"></span>
 
 	<div class="flex shrink-0 items-center gap-1.5 narrow:hidden">
 		<!-- Where everything else is: every part, every command, by name. -->
