@@ -4,6 +4,7 @@
  */
 
 import { box, boxOf, circle, closed, grown, JACK, MM, onFace, registerLook, registerModule, roundRect, row, SHAPES, type Module, type Rectangle } from '../modules';
+import { BOARD_COLOURS } from '../colours';
 import type { Vec2 } from '../../canvas/geometry';
 import type { Instance } from '../../schematic/model';
 import {
@@ -29,6 +30,10 @@ import {
 	WATTMETER_SCREEN,
 	type MeterMode
 } from '../../schematic/instruments';
+
+/** The frame of a glass, and the print on a dark face. */
+const DARK = '#101215';
+const PRINT = ['#e9ecf0', 3] as const;
 
 /**
  * A handheld multimeter lying face up, 70 mm by 126 mm, its jacks on the edge
@@ -101,6 +106,11 @@ const METER_MODULE: Module = {
 	dial: { ...METER_DIAL, grip: `${closed(METER_GRIP)} M0 -94 V-24`, turn: (params) => dialTurn(meterMode(params.mode)) },
 	colour: '#2b2e35',
 	art: {
+		paint: [
+			'#e0a516', '#2b2e35', DARK, '#1c1f25',
+			...functionPlaces.map(() => PRINT), ...functionPlaces.flatMap(({ mark }) => (mark ? [PRINT] : [])), ...METER_LEGS.map(() => PRINT),
+			...METER_LEGS.flatMap((leg) => [leg === 'COM' ? DARK : POST_INK.plus, '#07080a'])
+		],
 		strokes: [
 			closed(METER_HOLSTER),
 			closed(METER_FRONT),
@@ -162,6 +172,12 @@ const GENERATOR_MODULE: Module = {
 	casing: { face: 28 * MM, sockets: 26 * MM },
 	colour: '#262b33',
 	art: {
+		paint: [
+			'#d3d6da', '#262b33', DARK, '#4a505b', [PRINT[0], 5],
+			...GENERATOR_KEYS.map(() => '#5a626c'), ...GENERATOR_KEYS.map(() => PRINT),
+			BOARD_COLOURS.shell, BOARD_COLOURS.shell, DARK,
+			POST_INK.plus, '#07080a', POST_INK.minus, '#07080a'
+		],
 		strokes: [
 			closed(GENERATOR_CASE),
 			closed(GENERATOR_FRONT),
@@ -252,6 +268,12 @@ function supplyModule(channels: 1 | 2): Module {
 		colour: '#dfe2e6',
 		ink: '#20242b',
 		art: {
+			paint: [
+				'#3a3f48', '#dfe2e6', DARK,
+				...knobs.map(() => '#2b2f37'), ...keys.map(() => '#5a626c'),
+				...posts.flatMap(({ colour }) => [colour, '#07080a']),
+				...(channels === 2 ? [['#aab0b9', 2] as const] : [])
+			],
 			strokes: [
 				closed(SUPPLY_CASE),
 				closed(SUPPLY_FRONT),
@@ -305,6 +327,7 @@ function benchModule(title: string, screen: Rectangle, posts: ReadonlyArray<{ le
 		colour: '#dfe2e6',
 		ink: '#20242b',
 		art: {
+			paint: ['#3a3f48', '#dfe2e6', DARK, ...placed.flatMap(({ colour }) => [colour, '#07080a'])],
 			strokes: [closed(outline), closed(front), closed(bezel), ...placed.flatMap(({ x, y, r }) => [r, JACK.well].map((radius) => circle(x, y, radius)))],
 			fills: [],
 			print: [{ x: 0, y: at.y + 50, text: title, size: 24 }]

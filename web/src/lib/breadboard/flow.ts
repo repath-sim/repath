@@ -13,13 +13,12 @@ import { definitionFor, type Instance, type Point, type Schematic } from '../sch
 import { dotLook, DOT_SPACING, isFlowing, type AnimationState } from '../schematic/animate';
 import type { FlowFrame } from '../schematic/flow';
 import { buildRuns, dotRow, pieceDots, type Leg, type Run, type Terms } from '../schematic/runs';
-import { jumperPath, type Body } from './edit';
+import { jumperPath } from './edit';
 import { bodyOn, edges, type Body as PartOutlines } from './bodies';
 import { stripOf } from './board';
-import { partBody } from './draw';
 import { footprintFor } from './footprints';
 import type { Breadboard, LegEnd } from './lower';
-import { batterySnaps, endPoint, type Table } from './table';
+import { batteryLead, endPoint, type Table } from './table';
 
 /** Where a leg of a run lies on the conductor it is a stretch of: what the 3D view draws along its own wire. */
 export interface Stretch {
@@ -35,8 +34,6 @@ export interface Stretch {
 export interface BoardPaths {
 	runs: Run[];
 	stretches: Map<string, Stretch>;
-	/** Whether a place on a jumper is under a part. */
-	covered(x: number, y: number): boolean;
 }
 
 /** The dots of a run of a board at one frame. */
@@ -93,7 +90,7 @@ export function boardPaths(
 		return a && b && path ? [{ id: jumper.id, edge: link(a, b), path }] : [];
 	});
 
-	const leads: Array<{ part: Instance; leg: string; edge: Edge; hole: Point; to: Point }> = [];
+	const leads: Array<{ part: Instance; leg: string; edge: Edge; path: Point[] }> = [];
 	for (const placement of breadboard.placements) {
 		const part = instances.get(placement.part);
 		const footprint = part && footprintFor(part);
@@ -114,12 +111,11 @@ export function boardPaths(
 			const hole = at[i];
 			if (!hole) return;
 			if (battery) {
-				const snaps = batterySnaps(battery);
-				leads.push({ part, leg: leg.name, edge, hole, to: leg.name === 'minus' ? snaps.minus : snaps.plus });
+				leads.push({ part, leg: leg.name, edge, path: batteryLead(battery, leg.name === 'minus' ? 'minus' : 'plus', hole, at[1 - i]).reverse() });
 				return;
 			}
 			const other = footprint.shape.kind === 'flexible' ? at[1 - i] : null;
-			if (other) leads.push({ part, leg: leg.name, edge, hole, to: reach(hole, other, body) });
+			if (other) leads.push({ part, leg: leg.name, edge, path: [hole, reach(hole, other, body)] });
 		});
 	}
 
@@ -172,31 +168,25 @@ export function boardPaths(
 
 	const legs: Leg[] = [];
 	const stretches = new Map<string, Stretch>();
-	const add = (key: string, a: Point, b: Point, from: string, to: string, terms: Terms) =>
-		legs.push({ key, ax: a.x, ay: a.y, bx: b.x, by: b.y, from, to, wire: null, terms });
 
-	for (const { id, edge, path } of jumpers) {
-		const terms = carried(edge);
-		if (!terms) continue;
+	/** A conductor through the corners of its path, each straight piece a leg of its own. */
+	const lay = (key: string, id: string, hole: Point | null, path: readonly Point[], from: string, to: string, edge: Edge) => {
 		const lengths = path.slice(1).map((point, i) => Math.hypot(point.x - path[i].x, point.y - path[i].y));
 		const total = lengths.reduce((sum, length) => sum + length, 0);
+		const terms = !hole || total >= SHORTEST ? carried(edge) : null;
+		if (!terms) return;
 		let along = 0;
 		lengths.forEach((length, i) => {
-			const key = `j:${id}#${i}`;
-			add(key, path[i], path[i + 1], i === 0 ? edge.a : `${id}@${i}`, i === lengths.length - 1 ? edge.b : `${id}@${i + 1}`, terms);
-			stretches.set(key, { id, hole: null, from: along, total });
+			const own = hole && i === 0 ? key : `${key}#${i}`;
+			const [a, b] = [path[i], path[i + 1]];
+			legs.push({ key: own, ax: a.x, ay: a.y, bx: b.x, by: b.y, from: i === 0 ? from : `${key}@${i}`, to: i === lengths.length - 1 ? to : `${key}@${i + 1}`, wire: null, terms });
+			stretches.set(own, { id, hole, from: along, total });
 			along += length;
 		});
-	}
-	for (const { part, leg, edge, hole, to } of leads) {
-		const total = Math.hypot(to.x - hole.x, to.y - hole.y);
-		const terms = total >= SHORTEST ? carried(edge) : null;
-		if (!terms) continue;
-		const key = `i:${part.id}:${leg}`;
-		// Both leads end at the part, so that one current through it is one row.
-		add(key, hole, to, edge.a, `c:${part.id}`, terms);
-		stretches.set(key, { id: part.id, hole, from: 0, total });
-	}
+	};
+	for (const { id, edge, path } of jumpers) lay(`j:${id}`, id, null, path, edge.a, edge.b, edge);
+	// Both leads end at the part, so that one current through it is one row.
+	for (const { part, leg, edge, path } of leads) lay(`i:${part.id}:${leg}`, part.id, path[0], path, edge.a, `c:${part.id}`, edge);
 
 	// One row goes on through a place only where all that arrives leaves by one
 	// way: a strip with two things in it, a bend, or a part with two pins.
@@ -205,15 +195,7 @@ export function boardPaths(
 		return (next.get(point)?.length ?? 2) === 2;
 	});
 
-	const bodies: Body[] = breadboard.placements.flatMap((placement) => {
-		const part = instances.get(placement.part);
-		const body = part && partBody(table, placement, part);
-		return body ? [body] : [];
-	});
-	const covered = (x: number, y: number) =>
-		bodies.some(({ bounds, hit }) => x >= bounds.x && x <= bounds.x + bounds.w && y >= bounds.y && y <= bounds.y + bounds.h && hit({ x, y }, 0));
-
-	return { runs, stretches, covered };
+	return { runs, stretches };
 }
 
 /** Where a lead from a hole towards the other goes into the part's body. */
@@ -244,10 +226,7 @@ export function currentDots(current: BoardCurrent, each: (x: number, y: number, 
 		if (!look) continue;
 		const row = dotRow(run, phaseOf(current, run), DOT_SPACING);
 		for (const piece of run.pieces) {
-			const lead = piece.leg.key.startsWith('i:');
-			pieceDots(run, piece, row, (x, y) => {
-				if (lead || !paths.covered(x, y)) each(x, y, look.radius, look.alpha, piece.leg);
-			});
+			pieceDots(run, piece, row, (x, y) => each(x, y, look.radius, look.alpha, piece.leg));
 		}
 	}
 }

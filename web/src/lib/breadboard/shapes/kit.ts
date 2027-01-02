@@ -3,7 +3,8 @@
  * They come with the parts' own code: see `schematic/families/`.
  */
 
-import { box, boxOf, circle, curve, onFace, registerModule, row, SHAPES, type Cable, type Module, type Rectangle } from '../modules';
+import { box, boxOf, circle, curve, onFace, registerModule, row, SHAPES, WHITE, type Cable, type Module, type Rectangle } from '../modules';
+import { BOARD_COLOURS } from '../colours';
 import { l298nModule, matrix1088Module, mb102Module, relayModule } from '../kits';
 import { PITCH } from '../board';
 import {
@@ -18,7 +19,9 @@ import {
 	KEYPAD_LEGS,
 	MOTION_KIND,
 	MOTION_LEGS,
-	MOTION_LENS
+	MOTION_LENS,
+	STICK,
+	TURN_KNOB
 } from '../../schematic/hands';
 import { MOTOR_KIND } from '../../schematic/motor';
 import { SERVO360_KIND, SERVO_BODY, SERVO_BOSS, SERVO_KIND, SERVO_LEGS, SERVO_SHAFT } from '../../schematic/servo';
@@ -26,6 +29,9 @@ import { RELAY_MODULE_KIND } from '../../schematic/relay-module';
 import { MB102_KIND, MB102_LEGS } from '../../schematic/mb102';
 import { L298N_KIND, L298N_POWER, L298N_INPUTS, L298N_OUTPUTS } from '../../schematic/l298n';
 import { LEDMATRIX_KIND } from '../../schematic/led-matrix';
+
+/** A hole through a board: the dark under it. */
+const HOLE = '#101215';
 
 /** An SG90, 23 mm by 12 mm with an ear at each end, and its cable down to a plug. */
 const SERVO_FACE = { x: -15, y: -20, scale: 2.25 };
@@ -62,6 +68,7 @@ const SERVO: Module = {
 	colour: '#26282c',
 	art: {
 		// The plug first: it is what the sockets are in.
+		paint: ['#26282c', '#2f5fa8', '#2f5fa8', '#2f5fa8', '#3d6fbb', ['#7a4a2a', 7], ['#c8342b', 7], ['#e8861f', 7]],
 		strokes: [
 			boxOf(PLUG),
 			boxOf(SERVO_CASE),
@@ -106,6 +113,7 @@ const KEYPAD: Module = {
 		...KEYPAD_KEYS.map((key) => ({ path: boxOf(keyBox(key)), colour: /\d/.test(key) ? '#2459a8' : '#b3302a' }))
 	],
 	art: {
+		paint: ['#1b1f26', ['#3a414c', 2], ...KEYPAD_LEGS.map(() => ['#8b939f', 4] as const), ...KEYPAD_KEYS.map((key) => (/\d/.test(key) ? '#2459a8' : '#b3302a'))],
 		strokes: [
 			`M${KEYPAD_PANEL.x} ${KEYPAD_PANEL.y} H${KEYPAD_PANEL.x + KEYPAD_PANEL.w} V${KEYPAD_RIBBON.y} H${KEYPAD_RIBBON.x + KEYPAD_RIBBON.w} V${KEYPAD_PLUG.y} H${KEYPAD_PLUG.x + KEYPAD_PLUG.w} V${KEYPAD_PLUG.y + KEYPAD_PLUG.h} H${KEYPAD_PLUG.x} V${KEYPAD_PLUG.y} H${KEYPAD_RIBBON.x} V${KEYPAD_RIBBON.y} H${KEYPAD_PANEL.x} Z`,
 			`M${KEYPAD_RIBBON.x} ${KEYPAD_RIBBON.y} h${KEYPAD_RIBBON.w} M${KEYPAD_PLUG.x} ${KEYPAD_PLUG.y} h${KEYPAD_PLUG.w}`,
@@ -144,6 +152,8 @@ const JOYSTICK: Module = {
 	face: JOYSTICK_FACE,
 	colour: '#23262d',
 	art: {
+		paint: ['#23262d', '#3a3e47', '#2f6a55', '#2f6a55', ...Array<string>(4).fill(HOLE)],
+		over: [[circle(JOYSTICK_FACE.x + STICK.x * JOYSTICK_FACE.scale, JOYSTICK_FACE.y + STICK.y * JOYSTICK_FACE.scale, JOYSTICK_CASE.w / 2 - 3), '#16181c']],
 		strokes: [
 			boxOf(JOYSTICK_BOARD),
 			boxOf(JOYSTICK_CASE),
@@ -174,6 +184,8 @@ const ENCODER: Module = {
 	face: ENCODER_FACE,
 	colour: '#23262d',
 	art: {
+		paint: ['#23262d', BOARD_COLOURS.shell, HOLE, HOLE],
+		over: [[circle(ENCODER_FACE.x + TURN_KNOB.x * ENCODER_FACE.scale, ENCODER_FACE.y + TURN_KNOB.y * ENCODER_FACE.scale, TURN_KNOB.r * ENCODER_FACE.scale), '#3c414a']],
 		strokes: [
 			boxOf(ENCODER_BOARD),
 			boxOf(ENCODER_CAN),
@@ -199,6 +211,7 @@ const MOTION: Module = {
 	face: MOTION_FACE,
 	colour: '#1f6b3f',
 	art: {
+		paint: ['#1f6b3f', WHITE, '#f4f5f7', HOLE, HOLE],
 		strokes: [
 			boxOf(MOTION_BOARD),
 			...[MOTION_LENS.r, 14].map((r) => circle(MOTION_FACE.x + MOTION_LENS.x * MOTION_FACE.scale, MOTION_FACE.y + MOTION_LENS.y * MOTION_FACE.scale, r * MOTION_FACE.scale)),
@@ -242,6 +255,8 @@ const MOTOR: Module = {
 	colour: '#8d949e',
 	art: {
 		// The plug first: it is what the sockets are in.
+		over: [[box(MOTOR_CASE.x + MOTOR_CASE.w - 24, MOTOR_CASE.y, 24, MOTOR_CASE.h), '#2b2e35'], [box(MOTOR_CASE.x - 10, MOTOR_CASE.y + 42, 10, 46), BOARD_COLOURS.brass]],
+		paint: ['#26282c', BOARD_COLOURS.shell, '#9aa1ac', ['#c8342b', 7], ['#2b2e35', 7]],
 		strokes: [boxOf(MOTOR_PLUG), boxOf(MOTOR_CASE), box(MOTOR_CASE.x - 63, MOTOR_CASE.y + 57, 63, 16), ...MOTOR_LEADS.map(curve)],
 		fills: [],
 		print: []

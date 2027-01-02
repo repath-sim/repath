@@ -14,7 +14,8 @@
  * Circuit: https://docs.arduino.cc/resources/schematics/A000067-schematics.pdf, Rev3e
  */
 
-import { BUFFERED_L, circle, headerBoxes, powerLight, resetPullUp, row } from './boards';
+import { BUFFERED_L, circle, headerBoxes, INK, PCB, powerLight, resetPullUp, row } from './boards';
+import type { BoardShape, Paint } from './chip-kinds';
 import type { BoardPin, ChipDef } from './chips';
 
 /** Every port pin by the header pin it comes out on. */
@@ -119,7 +120,14 @@ const chipLegs = Array.from({ length: 25 }, (_, i) => (i - 12) * CHIP.pitch)
 	)
 	.join(' ');
 
-const ART = {
+const ART: BoardShape['art'] = {
+	paint: [
+		PCB,
+		...[LEFT, RIGHT, BOTTOM].flatMap((names) => headerBoxes(names, 0, 0)).map(() => INK.header), INK.header,
+		INK.shell, INK.mouth, INK.header, [INK.seam, 3], INK.shell, INK.reset,
+		INK.chip, [INK.pin, 2], INK.chip, INK.header, INK.shell, INK.chip, INK.shell, INK.shell, INK.header, INK.part, INK.part,
+		...Array<Paint>(6).fill(INK.mouth)
+	],
 	strokes: [
 		'M-392 -210 H372 A8 8 0 0 1 380 -202 V-110 L400 -90 V180 L380 200 V202 A8 8 0 0 1 372 210 H-392 A8 8 0 0 1 -400 202 V-202 A8 8 0 0 1 -392 -210 Z',
 		...headerBoxes(LEFT, LEFT_HOLES, -ROW),

@@ -11,6 +11,7 @@
  */
 
 import type { AnalogBlock, ChipBlock, ChipDef, OpAmpSpec } from './chips';
+import type { BoardShape, Paint } from './chip-kinds';
 import { ARDUINO_NAMES } from './chips-mcu';
 
 /**
@@ -57,6 +58,10 @@ export const ON_BOARD_328P: ChipBlock = {
  * 45 kΩ. A button from RESET to ground works against both.
  */
 export const resetPullUp = (ohms: number) => 1 / (1 / ohms + 1 / 45e3);
+
+/** An Uno's circuit board, and what stands on a board, by what it is: the colours they have in 3D. */
+export const PCB = '#1d7a7e';
+export const INK = { header: '#1d1f23', chip: '#25272c', shell: '#c5c9cf', mouth: '#101215', seam: '#3b4048', pin: '#c9ced6', reset: '#b3302a', part: '#b59a74', gold: '#dcb863' } as const;
 
 /** Header pitch, a tenth of an inch, as a chip's legs are. */
 export const PITCH = 20;
@@ -123,7 +128,14 @@ export function headerBoxes(names: readonly string[], start: number, y: number):
  * the analog header, the ICSP header on the right and the four mounting
  * holes. No logo: what makes it recognisable is where things are.
  */
-const UNO_ART = {
+const UNO_ART: BoardShape['art'] = {
+	paint: [
+		PCB,
+		...Array<Paint>(4).fill(INK.header),
+		INK.shell, INK.mouth, INK.header, [INK.seam, 3], INK.shell, INK.reset,
+		INK.chip, INK.mouth, [INK.pin, 5], INK.header,
+		...Array<Paint>(4).fill(INK.mouth)
+	],
 	strokes: [
 		'M-244 -190 H236 L250 -176 V176 L236 190 H-244 A6 6 0 0 1 -250 184 V-184 A6 6 0 0 1 -244 -190 Z',
 		...headerBoxes(TOP, TOP_START, -EDGE + LEAD),

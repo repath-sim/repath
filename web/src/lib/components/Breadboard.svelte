@@ -172,9 +172,9 @@
 		theme = readTheme(host);
 		setCurrentTheme(theme);
 		const painted = Object.entries(BOARD_LAYERS).map(([layer, draw]) => {
-			const paint = (painter: Painter) => {
+			const paint = (painter: Painter, e: CanvasEditor) => {
 				const shown = view();
-				if (shown) draw(painter, shown, live);
+				if (shown) draw(painter, { ...shown, visible: e.visibleBounds }, live);
 			};
 			return [layer, paint] as const;
 		});

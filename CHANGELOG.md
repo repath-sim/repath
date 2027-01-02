@@ -17,6 +17,19 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — The flat breadboard looks like the parts on your desk
+
+The flat view had coloured parts on the board and white outlines beside it. Now
+both are drawn in one way, with the light from the top left and the colours of
+the 3D view. A battery is a 9 V block with its two snaps, **+** and **−** on it,
+and a red and a black lead that go round it to the rails. An Uno, a module or an
+instrument has its own colour, its black sockets and what stands on it. Jumpers
+lie over the parts they cross, with a pin and a sleeve at each end. An LED is a
+lens with a flat side, bright as a whole when it is lit. Each name is by its part
+and not on a hole, another part or another name, and you can read it with the
+whole board on the screen.
+([#384](https://github.com/repath-sim/repath/pull/384))
+
 ### 2 January 2027 — One switch between the schematic and the breadboard
 
 **Schematic | Breadboard** is over every drawing, in the same place. One press

@@ -71,6 +71,7 @@ const master = (name: string, legs: readonly string[], shape: typeof MASTER_CASE
 		...(glazed ? { face: glazed.face } : {}),
 		tops: [{ rect: plate, height }],
 		art: {
+			paint: ['#d3d6da', '#262b33', '#aeb4bd', ...(glazed ? ['#101215'] : [])],
 			strokes: [closed(roundRect(body, round)), boxOf(plate), box(middle - usb.w / 2, body.y - usb.out, usb.w, usb.out), ...(glazed ? [closed(adapterBezel(glazed))] : [])],
 			fills: [],
 			print: [

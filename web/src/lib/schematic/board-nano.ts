@@ -8,7 +8,8 @@
  * Circuit: https://docs.arduino.cc/resources/schematics/A000005-schematics.pdf, V3.3
  */
 
-import { circle, ON_BOARD_328P, PITCH, PORT_NAMES, powerLight, resetPullUp, row } from './boards';
+import { circle, INK, ON_BOARD_328P, PCB, PITCH, PORT_NAMES, powerLight, resetPullUp, row } from './boards';
+import type { BoardShape } from './chip-kinds';
 import type { ChipDef } from './chips';
 
 const TOP: readonly string[] = [
@@ -38,7 +39,11 @@ const LIGHTS = [
  * 43.2 mm by 18 mm: the Mini-B socket out over the left edge, the chip turned
  * an eighth, its resonator, the reset button, the LEDs, the ICSP header.
  */
-const ART = {
+const ART: BoardShape['art'] = {
+	paint: [
+		PCB, INK.shell, INK.mouth, INK.chip, [INK.pin, 2.4], INK.shell, INK.shell, INK.reset, INK.part, INK.part, INK.header,
+		...[-1, 1].flatMap(() => [...TOP.map(() => INK.gold), INK.mouth, INK.mouth])
+	],
 	strokes: [
 		'M-170 -71 H170 V71 H-170 Z',
 		// USB Mini-B, and its mouth.

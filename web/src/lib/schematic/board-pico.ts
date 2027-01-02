@@ -6,8 +6,8 @@
  * figures 2 to 4. What figure 3 gives no number for is measured on it.
  */
 
-import { circle, PITCH, row } from './boards';
-import type { BoardShape } from './chip-kinds';
+import { circle, INK, PITCH, row } from './boards';
+import type { BoardShape, Paint } from './chip-kinds';
 
 /** Pins 1 to 20, from the USB end. */
 const BOTTOM: readonly string[] = [
@@ -101,6 +101,11 @@ export const PICO_SHAPE: BoardShape = {
 	silkscreen: SILKSCREEN,
 	colour: '#1d6b3f',
 	art: {
+		paint: [
+			'#1d6b3f', INK.shell, INK.shell, INK.chip, '#4a4e57', INK.chip, INK.part, INK.part, INK.chip, INK.chip, INK.shell,
+			...PICO_DEBUG.map(() => INK.gold), '#e8eaee',
+			...Array<Paint>(40).fill(INK.gold), ...Array<Paint>(4).fill(INK.mouth)
+		],
 		strokes: [
 			`M${-X} ${-Y} H${X} V${Y} H${-X} Z`,
 			...[PICO_PARTS.usb, PICO_PARTS.bootsel, PICO_PARTS.converter, PICO_PARTS.coil, PICO_PARTS.diode, ...PICO_PARTS.capacitors].map(box),
