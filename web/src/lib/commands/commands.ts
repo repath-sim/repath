@@ -97,17 +97,17 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 		},
 		{
 			id: 'single',
-			label: 'Single sweep',
+			label: 'Single',
 			group: 'Simulation',
-			keywords: ['once', 'one shot', 'trigger'],
+			keywords: ['once', 'one shot', 'single sweep', 'trigger'],
 			available: () => app.analysis === 'transient',
 			run: () => app.single()
 		},
 		{
 			id: 'reset',
-			label: 'Reset run',
+			label: 'Reset',
 			group: 'Simulation',
-			keywords: ['clear results', 'discard', 'rest'],
+			keywords: ['run', 'clear results', 'discard', 'rest'],
 			run: () => app.reset()
 		},
 		{
@@ -144,38 +144,33 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 		},
 		{
 			id: 'sample',
-			label: 'Sample part values from tolerance',
+			label: 'Tolerance: one sample',
 			group: 'Simulation',
 			keywords: ['monte carlo', 'tolerance', 'random', 'sample'],
 			run: () => app.setSample(app.sample > 0 ? app.sample + 1 : 1)
 		},
 		{
 			id: 'nominal',
-			label: 'Use nominal part values',
+			label: 'Tolerance: nominal',
 			group: 'Simulation',
-			keywords: ['tolerance', 'exact'],
-			available: () => app.sample > 0,
-			run: () => app.setSample(0)
+			keywords: ['exact', 'monte carlo', 'stop'],
+			available: () => app.sample > 0 || app.sweepCount > 0,
+			run: () => {
+				app.setSample(0);
+				app.setSweep(0);
+			}
 		},
 		{
 			id: 'sweep',
-			label: 'Monte Carlo: run many samples',
+			label: 'Tolerance: 25 samples',
 			group: 'Simulation',
 			keywords: ['monte carlo', 'tolerance', 'envelope', 'worst case'],
 			available: () => app.sweepCount === 0,
 			run: () => app.setSweep(25)
 		},
 		{
-			id: 'sweep-off',
-			label: 'Stop Monte Carlo',
-			group: 'Simulation',
-			keywords: ['monte carlo', 'envelope'],
-			available: () => app.sweepCount > 0,
-			run: () => app.setSweep(0)
-		},
-		{
 			id: 'worst-case',
-			label: 'Worst case within tolerances',
+			label: 'Tolerance: worst case',
 			group: 'Simulation',
 			keywords: ['worst case', 'corner', 'tolerance', 'sensitivity'],
 			run: () => (app.worstCaseOpen = true)
@@ -420,9 +415,9 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 		},
 		{
 			id: 'share',
-			label: 'Copy link',
+			label: 'Share',
 			group: 'File',
-			keywords: ['share', 'url', 'send'],
+			keywords: ['copy link', 'url', 'send'],
 			run: () => void shareAndReport(app, context.share)
 		},
 		{

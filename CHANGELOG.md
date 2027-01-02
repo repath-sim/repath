@@ -17,6 +17,23 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — Fewer buttons around the drawing, and a board that fits a phone
+
+Schematic and Breadboard are now at the top, beside the name. How the drawing is
+shown is behind one button over its corner: the voltage, current, values and light,
+and on a breadboard 3D or flat and the camera. The button says which view is on. The
+symbols and the language are in Settings. Copy embed code and Clear circuit are in
+the File menu.
+
+On a phone held upright a long breadboard stands upright too, so that it is almost
+twice as large. It stays whole when the scope opens, and the buttons do not cover it.
+Parts and Scope keep their names after Stop, and the name of the analysis is always
+above the time.
+
+The panels that open from a button are reached with `Tab`, and `Esc` goes back to the
+button. The commands have the same names as the buttons.
+([#383](https://github.com/repath-sim/repath/pull/383))
+
 ### 2 January 2027 — One place for what a run is, and a scope that fits a phone
 
 What a run is set to is now behind one button beside Run: the analysis and its
