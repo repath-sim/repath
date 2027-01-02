@@ -292,10 +292,27 @@
 		moving = 0;
 	}
 
+	/** The pose that frames the board, and the one last set on the way there: another one is from a hand on the camera. */
+	let framing: { to: Pose; at: Pose } | null = null;
+	function put(pose: Pose, to = pose) {
+		rig.pose = pose;
+		framing = { to, at: pose };
+	}
+
+	/** A sheet or the scope takes some of the height: a board that was whole stays whole. */
+	function reframe() {
+		if (!framing || rig.pose !== framing.at || editor?.holding) return;
+		const pose = rig.reframed(framing.to);
+		if (pose.turn === framing.to.turn) {
+			settle();
+			put(pose);
+		} else moveTo(pose);
+	}
+
 	function moveTo(pose: Pose) {
 		settle();
 		if (reducedMotion()) {
-			rig.pose = pose;
+			put(pose);
 			show();
 			return;
 		}
@@ -304,7 +321,7 @@
 		const step = (now: number) => {
 			const t = Math.min((now - began) / PRESET_TIME, 1);
 			// Ease out: quick away, slow to rest.
-			rig.pose = mixPose(from, pose, 1 - (1 - t) ** 3);
+			put(t < 1 ? mixPose(from, pose, 1 - (1 - t) ** 3) : pose, pose);
 			show();
 			moving = t < 1 ? requestAnimationFrame(step) : 0;
 		};
@@ -329,7 +346,7 @@
 		framed = circuit();
 		const left = lastLook<Pose>('3d', framed);
 		if (left) rig.pose = left;
-		else rig.preset(opening());
+		else put(rig.presetPose(opening()));
 	}
 
 	export function preset(name: Preset) {
@@ -376,10 +393,11 @@
 		const observer = new ResizeObserver(([entry]) => {
 			const { width, height } = entry.contentRect;
 			if (width <= 0 || height <= 0) return;
-			rig.size = { width, height };
+			rig.size = { width, height, covered: window.matchMedia(DRAWER_QUERY).matches ? 60 : 0 };
 			sized = true;
 			created.resize(width, height, drawnRatio(webglProbe(), window.devicePixelRatio || 1));
 			untrack(open);
+			if (posed) reframe();
 			show();
 			// The canvas is empty from the resize on, and the observer reports before the paint:
 			// drawn on the next frame, each change of size would show as a flash.
@@ -519,7 +537,7 @@
 				return;
 			}
 			framed = circuit();
-			rig.preset(opening());
+			put(rig.presetPose(opening()));
 			show();
 		});
 	});
