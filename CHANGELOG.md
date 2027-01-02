@@ -27,7 +27,7 @@ instrument has its own colour, its black sockets and what stands on it. Jumpers
 lie over the parts they cross, with a pin and a sleeve at each end. An LED is a
 lens with a flat side, bright as a whole when it is lit. Each name is by its part
 and not on a hole, another part or another name, and you can read it with the
-whole board on the screen.
+whole board on the screen. An SVG or a PNG from `repath draw` looks the same.
 ([#384](https://github.com/repath-sim/repath/pull/384))
 
 ### 2 January 2027 — One switch between the schematic and the breadboard
