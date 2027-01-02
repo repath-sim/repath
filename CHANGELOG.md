@@ -17,17 +17,28 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — The schematic you drew stays when you wire the breadboard
+
+Add an LED on the breadboard and go back: your schematic is as you drew it, with
+the LED beside what it is joined to. It is the same the other way. A part you
+remove goes with its own wires or jumpers, a connection you change changes only
+there, and the rest stays where you put it. New parts get wires; a name is used
+only where no clean wire goes. The other drawing is made again whole only where
+it cannot say what you did, as when gates lose their supply, and Ctrl+Z takes that
+back. A trace on a tag, a source turned round and the logic family of an opened
+file also stay right on the other drawing.
+([#PR](https://github.com/repath-sim/repath/pull/PR))
+
 ### 2 January 2027 — One switch between the schematic and the breadboard
 
 **Schematic | Breadboard** is over every drawing, in the same place. One press
 goes to the other and one press comes back; the key is **S**. Both are drawings
 you edit, and each stays as you left it. A value, a name or a probe changed on
-one is on the other when you go there. A part added, removed or wired another way
-makes the other drawing again whole: Ctrl+Z takes that back. A circuit that was
-running starts again there, and Undo takes you to where the edit was made. Files
-keep both. Links do too, unless the other drawing makes the link too long: save a
-file to send both. This takes the place of "Make a breadboard", "Open as
-schematic" and the schematic of a board that could only be looked at.
+one is on the other when you go there. A circuit that was running starts again
+there, and Undo takes you to where the edit was made. Files keep both. Links do
+too, unless the other drawing makes the link too long: save a file to send both.
+This takes the place of "Make a breadboard", "Open as schematic" and the
+schematic of a board that could only be looked at.
 ([#381](https://github.com/repath-sim/repath/pull/381))
 
 ### 2 January 2027 — A drag the browser takes away does nothing

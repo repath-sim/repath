@@ -128,6 +128,14 @@ export function placeIn(drawing: Schematic, parts: readonly Instance[], near: Re
 			0
 		);
 	};
+	let texts: { of: Instance[]; boxes: Box[] } | null = null;
+	/** How many of the names and values that are drawn a wire would go over. */
+	const overText = (path: readonly Point[]) => {
+		if (texts?.of !== instances) texts = { of: instances, boxes: instances.flatMap(print) };
+		return texts.boxes.filter((text) => path.slice(1).some((p, i) => meet(text, boxOf(path[i], p), 1))).length;
+	};
+	/** What a wire costs the eye: its way, its bends, and what it goes over. */
+	const costOf = (path: readonly Point[], own: ReadonlySet<string>) => length(path) + 15 * (path.length - 2) + 60 * crossings(path, own) + 90 * overText(path);
 	/** A wire from a pin to a piece of its net, if a clean one goes. */
 	const wireTo = (from: Point, piece: { index: number; pins: readonly Spot[] }): { wire: Wire; cost: number } | null => {
 		const own = new Set(wiresOn(piece.index).map((w) => w.id));
@@ -144,7 +152,7 @@ export function placeIn(drawing: Schematic, parts: readonly Instance[], near: Re
 				!crossesBody({ ...drawing, instances, wires }, path, options) &&
 				!joinsSomething({ ...drawing, instances, wires }, path, options);
 			if (!clean) continue;
-			const cost = length(path) + 60 * crossings(path, own) + 15 * (path.length - 2);
+			const cost = costOf(path, own);
 			if (!best || cost < best.cost) best = { wire: { id: newId(), points: path }, cost };
 		}
 		return best;
@@ -339,7 +347,7 @@ export function placeIn(drawing: Schematic, parts: readonly Instance[], near: Re
 				const [more, drawn] = [instances.slice(before.instances.length), wires.slice(before.wires.length)];
 				const names = more.filter((i) => i.kind === 'label').length;
 				const own = new Set(wires.slice(before.wires.length).map((w) => w.id));
-				const cost = drawn.reduce((sum, w) => sum + length(w.points) + 15 * (w.points.length - 2) + 60 * crossings(w.points, own), 0) + 200 * names + (was ? distance(at, was) : 0);
+				const cost = drawn.reduce((sum, w) => sum + costOf(w.points, own), 0) + 200 * names + (was ? distance(at, was) : 0);
 				if (!best || cost < best.cost) best = { instances, wires, cost };
 			}
 			({ instances, wires } = before);
