@@ -3825,7 +3825,8 @@ class AppState {
 		const probes = [...this.probes];
 		const family = this.logicFamily;
 		const run = way.make(probes);
-		const changed = () => this.logicFamily !== family || this.drawingText() !== drawn;
+		// Another circuit can have the same drawing in view, and its own other one.
+		const changed = () => this.arrivals !== arrivals || this.logicFamily !== family || this.drawingText() !== drawn;
 		this.givenUp = false;
 		let since = performance.now();
 		let next = run.next();
@@ -3834,8 +3835,7 @@ class AppState {
 				if (performance.now() - since > CONVERTING_SLICE) {
 					this.converting = { done: next.value.done, total: next.value.total };
 					await new Promise((resume) => setTimeout(resume));
-					// Another circuit can have the same drawing in view, and its own other one.
-					if (this.givenUp || this.arrivals !== arrivals) return { cancelled: true };
+					if (this.givenUp) return { cancelled: true };
 					if (changed()) return { refused: later('The drawing changed. Try again.') };
 					probes.splice(0, probes.length, ...this.probes);
 					since = performance.now();
