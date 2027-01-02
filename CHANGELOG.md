@@ -60,7 +60,8 @@ you edit, and each stays as you left it. A value, a name or a probe changed on
 one is on the other when you go there. A part added, removed or wired another way
 makes the other drawing again whole: Ctrl+Z takes that back. A circuit that was
 running starts again there, and Undo takes you to where the edit was made. Files
-and links keep both. This takes the place of "Make a breadboard", "Open as
+keep both. Links do too, unless the other drawing makes the link too long: save a
+file to send both. This takes the place of "Make a breadboard", "Open as
 schematic" and the schematic of a board that could only be looked at.
 ([#381](https://github.com/repath-sim/repath/pull/381))
 

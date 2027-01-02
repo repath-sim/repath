@@ -688,7 +688,7 @@ export function translate({ drawing, connectivity, paths }: Flat, logic: string,
 	for (const [id, refs] of Object.entries(twins)) if (refs.length === 1 && refs[0] === id) delete twins[id];
 	// A name given to one of these on the board may be another part's by now.
 	for (const part of known ? instances : []) {
-		if (paths.has(part.id) || !instances.some((other) => other !== part && other.name === part.name)) continue;
+		if (drawing.instances.some((i) => i.id === part.id && i.name === part.name) || !instances.some((other) => other !== part && other.name === part.name)) continue;
 		part.name = nextName([...drawing.instances, ...instances], part.kind);
 	}
 	for (const [level, net] of rails) if (level > 0) sources.add(find(net));
@@ -905,7 +905,7 @@ export function clipProbes({ drawing, connectivity, paths }: Flat, translation: 
 		if (index === undefined || named.has(index)) continue;
 		named.add(index);
 		const net = boardNet(connectivity, translation, index);
-		const end = net === null ? null : (staying.get(label.id) ?? holeOn(net));
+		const end = staying.get(label.id) ?? (net === null ? null : holeOn(net));
 		if (!end) continue;
 		const before = staying.has(label.id) ? standing(label)! : undefined;
 		const name = before?.name ?? nextName([...drawing.instances, ...instances, ...probes], 'probe');

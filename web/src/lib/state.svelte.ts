@@ -2076,14 +2076,15 @@ class AppState {
 	 * goes there, so what it changes is seen: returns what was kept of it
 	 * here, for what is watched to follow.
 	 */
-	private restoreDrawing(step: HistoryEntry): KeptDrawing | null {
+	private restoreDrawing(step: HistoryEntry): { from: KeptDrawing | null } | null {
 		const crosses = (step.breadboard !== undefined) !== (this.breadboard !== null);
-		const kept = crosses ? this.kept : null;
+		const from = this.kept;
 		this.schematic = adopt(JSON.parse(step.document) as Schematic);
 		this.breadboard = step.breadboard ? (JSON.parse(step.breadboard) as Breadboard) : null;
 		this.kept = step.kept;
-		if (crosses) this.tool = SELECT_TOOL;
-		return kept;
+		if (!crosses) return null;
+		this.tool = SELECT_TOOL;
+		return { from };
 	}
 
 	undo(): void {
@@ -3833,7 +3834,8 @@ class AppState {
 				if (performance.now() - since > CONVERTING_SLICE) {
 					this.converting = { done: next.value.done, total: next.value.total };
 					await new Promise((resume) => setTimeout(resume));
-					if (this.givenUp) return { cancelled: true };
+					// Another circuit can have the same drawing in view, and its own other one.
+					if (this.givenUp || this.arrivals !== arrivals) return { cancelled: true };
 					if (changed()) return { refused: later('The drawing changed. Try again.') };
 					probes.splice(0, probes.length, ...this.probes);
 					since = performance.now();
@@ -3878,7 +3880,9 @@ class AppState {
 		if (this.playerOnly || this.opening) return { refused: LOCKED_NOTE };
 		while (this.depth > 0) this.leaveBlock();
 		const kept = this.kept;
-		if (kept && kept.base === this.drawingText()) return { ...kept, made: kept.made ?? false };
+		// A clock on the board has the levels of the family it was made in.
+		const levelled = view === 'schematic' || (kept?.logic ?? this.logicFamily) === this.logicFamily;
+		if (kept && levelled && kept.base === this.drawingText()) return { ...kept, made: kept.made ?? false };
 
 		const here = $state.snapshot(this.schematic) as Schematic;
 		const { blocks, subcircuits } = here;
@@ -3907,7 +3911,7 @@ class AppState {
 		const breadboard = $state.snapshot(this.breadboard) as Breadboard;
 		if (kept) {
 			const followed = pairing.sheetFollows({ schematic: here, breadboard }, kept.schematic, kept.twins, kept.logic ?? this.logicFamily, freshId);
-			if (followed) return { ...followed, made: kept.made ?? false };
+			if (followed) return { ...followed, logic: kept.logic, made: kept.made ?? false };
 		}
 		const drawing = pairing.drawBoard(here, breadboard, this.compiledBreadboard!.compiled.connectivity);
 		if ('refused' in drawing) return { refused: CANNOT_DRAW };
@@ -3929,7 +3933,8 @@ class AppState {
 			schematic: $state.snapshot(this.schematic) as Schematic,
 			...(this.breadboard ? { breadboard: $state.snapshot(this.breadboard) as Breadboard } : {}),
 			twins: way.twins,
-			logic: this.logicFamily,
+			// The board left is still in the family it was last made or edited for.
+			logic: view === 'schematic' ? (way.logic ?? this.logicFamily) : this.logicFamily,
 			made: before?.mine === true && !touched
 		};
 		const chosen = this.selection.flatMap((id) => [id, ...standing(way.twins, id, view)]);
@@ -3940,14 +3945,7 @@ class AppState {
 		this.selection = this.stillPresent([...new Set(chosen)]);
 
 		const board = view === 'breadboard' ? way : left;
-		const { breadboard } = board;
-		// Asked for only by what did not come from there: it compiles both drawings.
-		let across: Across | undefined;
-		const over = () => {
-			if (Object.keys(way.twins).length === 0 || !breadboard) return undefined;
-			return (across ??= this.pairing?.across(sheet, { schematic: board.schematic, breadboard }, way.twins, this.logicFamily));
-		};
-		const watched = this.takeOver(before, view, over);
+		const watched = this.takeOver(before, view, this.acrossOf(sheet, board, way.twins));
 		// A probe that could not be clipped onto the board is plotted there.
 		for (const handle of way.probes ?? []) {
 			if (this.probes.includes(handle)) continue;
@@ -3957,6 +3955,17 @@ class AppState {
 		this.kept = { ...left, ...watched, base: this.drawingText(), mine: way.made };
 		this.goOn();
 		return { changes: way.changes, again: way.again };
+	}
+
+	/** What the pins and names of one drawing of a pair are on the other. */
+	private acrossOf(sheet: Schematic | undefined, board: { schematic: Schematic; breadboard?: Breadboard } | null, twins: Twins): () => Across | undefined {
+		const breadboard = board?.breadboard;
+		// Asked for only by what did not come from there: it compiles both drawings.
+		let across: Across | undefined;
+		return () => {
+			if (!sheet || !board || !breadboard || Object.keys(twins).length === 0) return undefined;
+			return (across ??= this.pairing?.across(sheet, { schematic: board.schematic, breadboard }, twins, this.logicFamily));
+		};
 	}
 
 	/**
@@ -4029,9 +4038,11 @@ class AppState {
 	}
 
 	/** After a step of the history that goes to the other drawing, which has its probes but not the rest of what is watched. */
-	private followOver(crossed: KeptDrawing): void {
-		const { probes } = this;
-		this.takeOver(crossed, this.view);
+	private followOver({ from }: { from: KeptDrawing | null }): void {
+		const { probes, view, kept } = this;
+		const shown = { schematic: $state.snapshot(this.schematic) as Schematic, ...(this.breadboard ? { breadboard: $state.snapshot(this.breadboard) as Breadboard } : {}) };
+		const [sheet, board] = view === 'breadboard' ? [kept, shown] : [shown, kept];
+		this.takeOver(from, view, this.acrossOf(sheet?.schematic, board, kept?.twins ?? {}));
 		this.probes = probes;
 		this.goOn();
 	}
