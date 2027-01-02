@@ -5,18 +5,14 @@
 	import Playback from '$lib/components/Playback.svelte';
 	import BoardSchematic from '$lib/components/BoardSchematic.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
-	import HandCard from '$lib/components/phone/HandCard.svelte';
-	import PhoneBar from '$lib/components/phone/PhoneBar.svelte';
-	import SheetTop from '$lib/components/phone/SheetTop.svelte';
-	import RunNote from '$lib/components/RunNote.svelte';
-	import StartHere from '$lib/components/StartHere.svelte';
+	import SelectionBar from '$lib/components/SelectionBar.svelte';
 	import Scope from '$lib/components/Scope.svelte';
 	import Toolbar from '$lib/components/toolbar/Toolbar.svelte';
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
 	import WorstCase from '$lib/components/WorstCase.svelte';
-	import { say, t, tc, tn } from '$lib/i18n';
+	import { say, t, tc } from '$lib/i18n';
 	import { Button, Pressable, Splitter, Toaster } from '$lib/ui';
-	import { noFling } from '$lib/ui/no-fling';
+	import { overflowHint } from '$lib/ui/overflow';
 	import { untrack } from 'svelte';
 	import { ensureEngine } from '$lib/engine';
 	import { loadFamilies } from '$lib/family-loader.svelte';
@@ -38,7 +34,6 @@
 	import { mcuPanel } from '$lib/components/inspector/mcu-panel.svelte';
 	import { analysisPlots } from '$lib/components/scope/analysis-plots-in.svelte';
 	import { board3d, wants3d } from '$lib/breadboard/render.svelte';
-	import { problems } from '$lib/issues';
 	import { PANEL_LIMITS, layout, type Panel } from '$lib/layout.svelte';
 	import { loadBoards, PartsNotLoaded } from '$lib/schematic/board-loader';
 	import { needChips } from '$lib/parts/chips-in.svelte';
@@ -48,7 +43,7 @@
 	import type { Point } from '$lib/schematic/model';
 	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import { makeBreadboardAndReport } from '$lib/document';
-	import { CircuitBoard, LoaderCircle, Maximize, TriangleAlert } from '@lucide/svelte';
+	import { CircuitBoard, LoaderCircle } from '@lucide/svelte';
 	import { DRAWER_QUERY, drawerClosed } from '$lib/drawers';
 
 	let schematic = $state<{ fitToContent(): void; viewCentre?(): Point | undefined; revealSelection?(): void } | null>(null);
@@ -108,61 +103,24 @@
 	/**
 	 * Which side panel is out, on a screen too narrow to keep both open.
 	 *
-	 * On a phone the palette and the inspector are sheets that come up from the
-	 * foot, one at a time. The parts go over the drawing and away when one is
-	 * picked: what comes next is a tap on the drawing. The details leave the
-	 * drawing what is above them, since what they say is about something on it.
+	 * On a phone the palette and the inspector slide over the drawing rather
+	 * than sitting beside it, one at a time, and go back when a part is picked:
+	 * the next thing after choosing a part is tapping the drawing, and the panel
+	 * would be covering it.
 	 */
 	let panel = $state<'parts' | 'details' | null>(null);
-	/** Whether the sheet that is out was pulled up to nearly the whole screen. */
-	let tall = $state(false);
-	$effect(() => {
-		void panel;
-		tall = false;
-	});
-	let sidebar = $state<Sidebar | null>(null);
-
-	/** From an empty sheet, to a shelf with something to put on it. */
-	function startWith(shelf: 'examples' | 'parts') {
-		// On a phone the cursor in the search would bring the keyboard up over the parts.
-		sidebar?.show(shelf, shelf === 'parts' && !narrow);
-		if (narrow) panel = 'parts';
-	}
-
-	let handHeight = $state(0);
-
-	/** Nothing on the sheet yet: no fault to report, and a place to begin from. */
-	const empty = $derived(app.schematic.instances.length === 0);
-	const wrong = $derived(problems(app));
 	/** Whether the command palette is open. */
 	let finding = $state(false);
 
 	/** Whether the side panels are drawers: see `drawerClosed`. */
-	let narrow = $state(window.matchMedia(DRAWER_QUERY).matches);
+	let narrow = $state(false);
 	$effect(() => {
 		const query = window.matchMedia(DRAWER_QUERY);
+		narrow = query.matches;
 		const follow = (event: MediaQueryListEvent) => (narrow = event.matches);
 		query.addEventListener('change', follow);
 		return () => query.removeEventListener('change', follow);
 	});
-
-	/**
-	 * Whether the scope is out. A narrow screen has no room for an empty one: it
-	 * waits there for the first run, or for its button. Put away by hand it stays away.
-	 */
-	let scopeDue = $state(false);
-	$effect(() => {
-		if (app.running || app.playing) scopeDue = true;
-	});
-	const scopeOpen = $derived(layout.scopeOpen && (!narrow || scopeDue));
-	function toggleScope() {
-		// Under a sheet it is asked for, not put away.
-		const covered = panel !== null && scopeOpen;
-		panel = null;
-		if (covered) return;
-		if (scopeOpen || !layout.scopeOpen) layout.toggleScope();
-		scopeDue = true;
-	}
 
 	$effect(() => {
 		if (app.tool.mode !== 'select') panel = null;
@@ -591,13 +549,12 @@
 
 <div
 	class="app"
-	class:scope-folded={!scopeOpen}
-	class:detailed={panel === 'details'}
+	class:scope-folded={!layout.scopeOpen}
 	style:--left-width="{layout.left}px"
 	style:--right-width="{layout.right}px"
 	style:--scope-height="{layout.scope}px"
 >
-	<div class="top"><Toolbar {share} onFind={() => (finding = true)} onDetails={() => (panel = 'details')} /></div>
+	<div class="top"><Toolbar {share} onFind={() => (finding = true)} /></div>
 
 	{#if app.notice}
 		<div class="banner warn" role="alert">
@@ -641,12 +598,13 @@
 			<strong>{t('Could not simulate.')}</strong>
 			{say(app.failure?.message ?? app.error)}
 		</div>
+	{:else if app.circuit.errors.length > 0 && !app.opening}
+		<div class="banner warn" role="status">{say(app.circuit.errors[0])}</div>
 	{/if}
 
 	<main>
-		<aside class="left sheet" class:open={panel === 'parts'} class:tall inert={app.opening || drawerClosed(narrow, panel, 'parts')}>
-			{#if narrow}<SheetTop bind:tall close={() => (panel = null)} />{/if}
-			<Sidebar bind:this={sidebar} />
+		<aside class="left" class:open={panel === 'parts'} inert={app.opening || drawerClosed(narrow, panel, 'parts')}>
+			<Sidebar />
 			{@render splitter('left', 'right', t('Resize the parts panel'))}
 		</aside>
 		<section
@@ -655,9 +613,7 @@
 			tabindex="-1"
 			aria-label={t('Canvas')}
 			data-opening={app.opening || undefined}
-			style:--hand={handHeight > 0 ? `${handHeight + 4}px` : null}
 			onpointerdowncapture={() => (pressing = true)}
-			{@attach noFling}
 		>
 			<!--
 				A circuit built on a breadboard is shown on it, and compiled from it,
@@ -732,7 +688,7 @@
 				<!-- Where a board has its Board and Schematic buttons, for who looks for the board there. -->
 				{#if offersBreadboard(app)}
 					<div class="views">
-						<Button size="sm" class="h-6.5 px-2 narrow:h-[44px]" onclick={() => makeBreadboardAndReport(app)}>
+						<Button size="sm" class="h-6.5 px-2" onclick={() => makeBreadboardAndReport(app)}>
 							<CircuitBoard /> {t('Make a breadboard')}
 						</Button>
 					</div>
@@ -753,53 +709,86 @@
 					<Button size="sm" onclick={() => app.cancelConversion()}>{t('Cancel')}</Button>
 				</div>
 			{/if}
-			{#if empty && !app.breadboard && !app.inside && !app.locked && app.tool.mode === 'select'}
-				<StartHere example={() => startWith('examples')} part={() => startWith('parts')} />
-			{/if}
-			<div class="corner">
-				<Button class="size-[44px] px-0 [&_svg]:size-4.5" onclick={() => schematic?.fitToContent()} aria-label={t('Fit')} title={t('Fit circuit to screen')}>
-					<Maximize />
-				</Button>
-				{#if wrong.count > 0}
-					<Button
-						class="h-[44px] min-w-[44px] px-2 font-mono {wrong.severe ? 'text-danger' : 'text-warn'}"
-						onclick={() => {
-							app.selection = [];
-							panel = 'details';
-						}}
-						aria-label={tn(wrong.count, '{count} problem', '{count} problems')}
-					>
-						<TriangleAlert />{wrong.count}
-					</Button>
-				{/if}
-			</div>
-			<!-- Over the drawing, not above it: it comes and goes as parts do, and a banner would move them each time. -->
-			{#if app.circuit.errors.length > 0 && !empty && !app.opening && !app.error}
-				<p class="lacks" role="status">{say(app.circuit.errors[0])}</p>
-			{/if}
-			<RunNote />
-			<HandCard bind:height={handHeight} paste={pasteByTouch} details={() => (panel = 'details')} />
+			<SelectionBar paste={pasteByTouch} />
 		</section>
-		<aside class="right sheet" class:open={panel === 'details'} class:tall inert={app.opening || drawerClosed(narrow, panel, 'details')}>
-			{#if narrow}<SheetTop bind:tall close={() => (panel = null)} />{/if}
+		<aside class="right" class:open={panel === 'details'} inert={app.opening || drawerClosed(narrow, panel, 'details')}>
 			<Inspector />
 			{@render splitter('right', 'left', t('Resize the details panel'))}
 		</aside>
-		{#if panel === 'parts'}
-			<div class="backdrop" role="presentation" onclick={() => (panel = null)}></div>
+		{#if panel}
+			<Pressable class="backdrop" aria-label={t('Close the panel')} onclick={() => (panel = null)}></Pressable>
 		{/if}
 	</main>
 
-	<PhoneBar
-		partsOpen={panel === 'parts'}
-		scopeOpen={scopeOpen && panel === null}
-		onparts={() => (panel = panel === 'parts' ? null : 'parts')}
-		onscope={toggleScope}
-		paste={pasteByTouch}
-	/>
+	<!--
+		What a phone has no room or keys for. The panels are one tap away instead
+		of always open; Rotate, Flip, Delete and Fit stand in for R, H, Del and F;
+		and the scope can be put away so the drawing gets the whole screen.
+	-->
+	<nav use:overflowHint class="phone-bar scroll-row" aria-label={t('Phone controls')}>
+		<Button size="touch" active={panel === 'parts'} onclick={() => (panel = panel === 'parts' ? null : 'parts')}>
+			{t('Parts')}
+		</Button>
+		<Button
+			size="touch"
+			active={panel === 'details'}
+			onclick={() => (panel = panel === 'details' ? null : 'details')}
+		>
+			{t('Details')}
+		</Button>
+		<span class="flex-1"></span>
+		<Button
+			size="touch"
+			disabled={app.selection.length === 0 || app.locked || app.viewOnly}
+			onclick={() => app.rotateSelection()}
+			title={t('Rotate 90°; wires follow')}
+		>
+			{t('Rotate')}
+		</Button>
+		{#if app.onBoard}
+			<!-- A part in a board is not flipped, and a finger has no Ctrl+D. -->
+			<Button
+				size="touch"
+				disabled={app.selection.length === 0 || app.locked || app.viewOnly}
+				onclick={() => app.duplicateSelection()}
+			>
+				{t('Duplicate')}
+			</Button>
+		{:else}
+			<Button
+				size="touch"
+				disabled={app.selection.length === 0 || app.locked || app.viewOnly}
+				onclick={() => app.flipSelection('h')}
+				title={t('Flip left to right; the circuit stays as it is')}
+			>
+				{t('Flip')}
+			</Button>
+		{/if}
+		<Button
+			size="touch"
+			class="text-danger"
+			disabled={app.selection.length === 0 || app.locked || app.viewOnly}
+			onclick={() => app.deleteSelection()}
+		>
+			{t('Delete')}
+		</Button>
+		{#if app.hasClipboard}
+			<Button size="touch" disabled={app.locked || app.viewOnly} onclick={pasteByTouch}>{t('Paste')}</Button>
+		{/if}
+		<span class="flex-1"></span>
+		<Button size="touch" onclick={() => schematic?.fitToContent()} title={t('Fit circuit to screen')}>{t('Fit')}</Button>
+		<Button
+			size="touch"
+			active={layout.scopeOpen}
+			onclick={() => layout.toggleScope()}
+			title={layout.scopeOpen ? t('Hide scope') : t('Show scope')}
+		>
+			{t('Scope')}
+		</Button>
+	</nav>
 
 	<section class="bottom">
-		{#if scopeOpen}
+		{#if layout.scopeOpen}
 			{@render splitter('scope', 'up', t('Resize the scope'))}
 		{/if}
 		<Playback />
@@ -852,6 +841,9 @@
 	}
 	main {
 		grid-row: 3;
+	}
+	.phone-bar {
+		grid-row: 4;
 	}
 	.bottom {
 		grid-row: 5;
@@ -921,8 +913,8 @@
 	}
 
 	/* Phone-only, and folded away on anything wider. */
-	.backdrop,
-	.corner {
+	.phone-bar,
+	main :global(.backdrop) {
 		display: none;
 	}
 
@@ -976,35 +968,6 @@
 		background: var(--canvas-bg);
 	}
 
-	/* What the circuit still lacks to run, at the foot of the drawing. */
-	.lacks {
-		position: absolute;
-		left: 50%;
-		bottom: calc(0.75rem + var(--hand, 0px));
-		z-index: 1;
-		translate: -50%;
-		width: max-content;
-		max-width: calc(100% - 16px);
-		margin: 0;
-		padding: 0.3rem 0.75rem;
-		border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
-		border-radius: 1rem;
-		background: var(--raised);
-		font-size: var(--text-2xs);
-		line-height: 1.35;
-		text-align: center;
-		pointer-events: none;
-	}
-
-	/* Other notes go over it, and it over what is in the hand. */
-	.canvas {
-		--foot: var(--hand, 0px);
-	}
-
-	.canvas:has(.lacks) {
-		--foot: calc(var(--hand, 0px) + 36px);
-	}
-
 	.converting {
 		position: absolute;
 		top: 50%;
@@ -1054,97 +1017,76 @@
 
 	/*
 		A phone, or a tablet held upright. The drawing takes the whole width; the
-		palette and the inspector are sheets that come up from the foot, over the
-		bar with Run on it.
+		palette and inspector become drawers over it; the keys that have no key
+		become a row of buttons; and the header scrolls sideways rather than
+		wrapping into a wall of controls.
 	*/
 	@media (max-width: 900px) {
 		.app {
-			/* The phone bar's own height, and a sheet's. */
-			--bar: calc(59px + env(safe-area-inset-bottom, 0px));
-			--sheet: 46dvh;
-		}
-
-		.app,
-		.app.scope-folded {
 			grid-template-rows: auto auto minmax(0, 1fr) auto auto;
-		}
-
-		.app > :global(.phone-bar) {
-			grid-row: 5;
-		}
-
-		.bottom {
-			grid-row: 4;
-		}
-
-		/* Run is in the bar, so with the scope away there is nothing to keep a title bar for. */
-		.scope-folded .bottom,
-		.detailed .bottom {
-			display: none;
 		}
 
 		main {
 			grid-template-columns: minmax(0, 1fr);
-			/* The sheets wait just outside; the page must not scroll to them. */
+			/* The drawers wait just outside; the page must not scroll to them. */
 			overflow: hidden;
 		}
 
-		.detailed main {
-			padding-bottom: var(--sheet);
-		}
-
+		/* The whole height of the screen rather than the drawing's: on a phone
+		   held sideways the drawing can be a hundred pixels tall, and a drawer
+		   that size is no drawer. */
 		.left,
 		.right {
 			position: fixed;
-			inset-inline: 0;
-			bottom: var(--bar);
+			top: 0;
+			bottom: 0;
+			width: min(300px, 85%);
 			z-index: 40;
-			height: var(--sheet);
-			grid-template-rows: auto minmax(0, 1fr);
-			border: 0;
-			border-top: 1px solid var(--border-strong);
-			border-radius: 16px 16px 0 0;
+			transition: transform var(--duration-slow) var(--ease-drawer);
 			box-shadow: var(--shadow-drawer);
-			overscroll-behavior: contain;
-			visibility: hidden;
-			transform: translateY(100%);
-			transition:
-				transform 300ms var(--ease-drawer),
-				height 300ms var(--ease-drawer),
-				visibility 0s 300ms;
 		}
 
-		.open {
-			visibility: visible;
+		.left {
+			inset-inline-start: 0;
+			transform: translateX(-100%);
+		}
+
+		.right {
+			inset-inline-end: 0;
+			transform: translateX(100%);
+		}
+
+		.left:dir(rtl) {
+			transform: translateX(100%);
+		}
+
+		.right:dir(rtl) {
+			transform: translateX(-100%);
+		}
+
+		.left.open,
+		.right.open {
 			transform: none;
-			transition-delay: 0s;
 		}
 
-		.tall {
-			height: calc(100dvh - var(--bar) - 56px);
-		}
-
-		.backdrop {
+		main :global(.backdrop) {
 			display: block;
 			position: fixed;
 			inset: 0;
 			z-index: 39;
+			border: none;
+			padding: 0;
 			background: var(--scrim);
+			cursor: pointer;
 		}
 
-		.corner {
-			position: absolute;
-			top: 8px;
-			inset-inline-end: 8px;
-			z-index: 1;
+		.phone-bar {
 			display: flex;
-			flex-direction: column;
-			align-items: flex-end;
-			gap: 8px;
-		}
-
-		.views {
-			inset-inline: 8px 60px;
+			align-items: center;
+			gap: 0.3rem;
+			padding: 0.3rem 0.5rem;
+			background: var(--panel-bg);
+			border-top: 1px solid var(--border);
 		}
 
 		/* Never more than a third of a short screen, so the drawing keeps some. */
@@ -1152,12 +1094,9 @@
 			flex: none;
 			height: min(200px, 30dvh);
 		}
-	}
 
-	/* A phone held sideways has no height to share. */
-	@media (max-width: 900px) and (max-height: 500px) {
-		.app {
-			--sheet: calc(100dvh - var(--bar) - 49px);
+		.app.scope-folded {
+			grid-template-rows: auto auto minmax(0, 1fr) auto auto;
 		}
 	}
 

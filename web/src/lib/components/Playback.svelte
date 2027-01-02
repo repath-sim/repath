@@ -81,8 +81,7 @@
 		: ''}"
 >
 	<!-- Outside the analysis switch: a frequency sweep is started here too. -->
-	<!-- A phone has it in its bar. -->
-	<RunButton class="narrow:hidden" />
+	<RunButton />
 	{#if app.analysis !== 'transient'}
 		<span class="eyebrow">
 			{app.analysis === 'dc' ? t('DC sweep') : app.analysis === 'noise' ? t('Noise') : t('Frequency response')}

@@ -24,24 +24,24 @@ export const buttonVariants = tv({
 		variant: {
 			/** The ordinary control: a raised chip on the panel. */
 			default:
-				'border-border bg-control text-fg hovered:border-border-strong hovered:bg-hover data-[pressed]:bg-hover',
+				'border-border bg-control text-fg data-[hovered]:border-border-strong data-[hovered]:bg-hover data-[pressed]:bg-hover',
 			/** The one thing on the screen the user came to press. */
 			primary:
-				'border-accent bg-accent font-semibold text-accent-fg hovered:bg-accent/88',
+				'border-accent bg-accent font-semibold text-accent-fg data-[hovered]:bg-accent/88',
 			/** Quiet until touched: toolbar icons, dismiss crosses. */
 			ghost:
-				'border-transparent bg-transparent text-muted hovered:bg-hover hovered:text-fg data-[pressed]:bg-hover'
+				'border-transparent bg-transparent text-muted data-[hovered]:bg-hover data-[hovered]:text-fg data-[pressed]:bg-hover'
 		},
 		size: {
 			default: 'h-7 px-2.5 text-ui',
 			sm: 'h-6 px-2 text-2xs',
 			icon: 'size-7 px-0',
-			/** A finger's width. In pixels: the root font is smaller than a browser's. */
-			touch: 'min-h-[44px] px-3 text-ui'
+			/** A finger's width, for the phone bar. */
+			touch: 'min-h-10 px-3 text-ui'
 		},
 		/** Lit while a mode the button controls is on. */
 		active: {
-			true: 'border-accent/70 bg-accent/15 text-fg hovered:border-accent hovered:bg-accent/22',
+			true: 'border-accent/70 bg-accent/15 text-fg data-[hovered]:border-accent data-[hovered]:bg-accent/22',
 			false: ''
 		}
 	},
@@ -51,7 +51,7 @@ export const buttonVariants = tv({
 		{
 			variant: 'primary',
 			active: true,
-			class: 'bg-transparent text-accent hovered:bg-accent/10'
+			class: 'bg-transparent text-accent data-[hovered]:bg-accent/10'
 		}
 	],
 	defaultVariants: { variant: 'default', size: 'default', active: false }
