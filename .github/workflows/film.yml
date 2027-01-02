@@ -1,0 +1,172 @@
+name: Film
+
+# Draws the videos of brand/video, which takes a processor longer than anybody's own should be
+# kept busy. Started by hand: nothing that is merged waits for it.
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: A folder of brand/video/videos, or all
+        default: all
+      shape:
+        description: The shape
+        type: choice
+        options: [both, wide, tall]
+        default: both
+      quality:
+        description: A draft is half the size, at 30 frames a second
+        type: choice
+        options: [draft, full]
+        default: draft
+  # TEMPORARY: a workflow that is not on main yet cannot be started by hand. Out before the pull request.
+  push:
+    branches: [brand/film-2]
+    paths: ['brand/video/**', '.github/workflows/film.yml']
+
+concurrency:
+  group: film-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# The same as in ci.yml, which says why each one is pinned.
+env:
+  CARGO_TERM_COLOR: always
+  WASM_PACK_VERSION: v0.15.0
+  WASM_PACK_SHA256: c09f971ecaed9a2efc80fdcea7a00ef6b53c7fadc8c57d1f61b53a6aa66b668a
+  RUST_VERSION: 1.98.0
+  VIDEO: ${{ inputs.video || 'all' }}
+  SHAPE: ${{ inputs.shape || 'both' }}
+  QUALITY: ${{ inputs.quality == 'full' && '--size 1 --fps 60' || '--size 0.5 --fps 30' }}
+
+jobs:
+  # What every part needs and no part should build again: the two engines and the compiler.
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+      videos: ${{ steps.plan.outputs.videos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - id: plan
+        working-directory: brand/video
+        run: node record.mjs "$VIDEO" --shape "$SHAPE" --matrix | tee -a "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/engine
+      - run: npm ci
+        working-directory: web
+      - uses: ./.github/actions/compiler-cache
+      - run: npm run avr -- production
+        working-directory: web
+      - run: tar -cf app.tar web/src/lib/wasm web/src/lib/wasm-pico web/static/avr
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: app
+          path: app.tar
+          retention-days: 1
+
+  part:
+    name: ${{ matrix.part.name }} ${{ matrix.part.shape }} ${{ matrix.part.lot }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      # The runners are shared with the checks of every pull request.
+      max-parallel: 10
+      matrix:
+        part: ${{ fromJSON(needs.prepare.outputs.parts) }}
+    env:
+      NAME: ${{ matrix.part.name }}
+      FORM: ${{ matrix.part.shape }}
+      SCENES: ${{ matrix.part.scenes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: app
+      - run: tar -xf app.tar
+      - name: Read the Playwright version
+        id: playwright
+        working-directory: web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        working-directory: web
+        run: npx playwright install --only-shell chromium
+      - uses: ./.github/actions/browser-packages
+      - name: Install ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg)
+      - name: Draw it
+        working-directory: brand/video
+        run: node record.mjs "$NAME" --shape "$FORM" --scenes "$SCENES" --workers 2 $QUALITY
+      - name: Keep some stills
+        if: always()
+        working-directory: brand/video
+        run: |
+          node record.mjs "$NAME" --shape "$FORM" --scenes "$SCENES" --workers 2 --size 0.5 --fps 30 --stills
+          node tools/look.mjs "$NAME-$FORM"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: part-${{ matrix.part.name }}-${{ matrix.part.shape }}-${{ matrix.part.lot }}
+          path: brand/video/out/
+          retention-days: 1
+
+  join:
+    name: Join ${{ matrix.video.name }} ${{ matrix.video.shape }}
+    needs: [prepare, part]
+    # A part that failed leaves its own video without one, and not the others.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        video: ${{ fromJSON(needs.prepare.outputs.videos) }}
+    env:
+      NAME: ${{ matrix.video.name }}
+      FORM: ${{ matrix.video.shape }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: part-${{ matrix.video.name }}-${{ matrix.video.shape }}-*
+          merge-multiple: true
+          path: brand/video/out
+      - name: Install ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg)
+      - name: Join the parts, with the sound
+        working-directory: brand/video
+        run: |
+          node record.mjs "$NAME" --shape "$FORM" --join
+          node tools/sheet.mjs "$NAME-$FORM"
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.video.name }}-${{ matrix.video.shape }}
+          path: |
+            brand/video/out/*.mp4
+            brand/video/out/*-sheet.jpg
+            brand/video/out/*/stills/*.png
+          retention-days: 7

@@ -1,201 +1,201 @@
-// Renders the film frame by frame. The clock of the page is taken over and moved by exactly
-// 1/FPS per frame, and each animation with it, so the result does not depend on how fast this
-// machine is: the app in the film runs its circuits against that clock, not the real one.
+// Renders the videos.
 //
-//   node record.mjs                     -> out/repath.mp4
-//   node record.mjs --stills            -> out/stills/<seconds>.png, two per beat, no video
-//   node record.mjs --range 8,10,0.1    the frames of that span, as stills
-//   node record.mjs --at 1.5,22.75      those moments, as stills
+//   node record.mjs film                 -> out/film-wide.mp4, with its sound
+//   node record.mjs all --shape both     each video, in each of its shapes
+//   node record.mjs film --list          the scenes, and when each one starts
 //
-// Needs `npm ci` and `npm run wasm` in web/, and ffmpeg on the PATH (or its path in FFMPEG).
+//   --shape wide|tall|both   1920x1080, 1080x1920
+//   --workers 2              how many browsers draw at once, a scene each
+//   --size 0.5 --fps 30      a draft
+//   --scenes run,board       only those: the parts are kept in out/<video>-<shape>/
+//   --join                   nothing is drawn: the parts that are there are joined, with the sound
+//
+//   --matrix                 the work in lots, for .github/workflows/film.yml
+//
+// To look and not to render, in out/<video>-<shape>/stills/:
+//   --at 1.5,22.75           those moments
+//   --range 8,10,0.1         that span
+//   --stills                 each scene, near its start, its middle and its end
+//
+// Needs `npm ci`, `npm run wasm` and `npm run avr` in web/, and ffmpeg on the PATH (or in FFMPEG).
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { cues, DURATION as FULL, FPS, HEIGHT, SCALE, WIDTH } from './score.mjs';
-import { fromWeb, serve } from './serve.mjs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { FPS, SHAPES, plan } from './kit/score.mjs';
 
-const { chromium } = await fromWeb('playwright');
+const here = (...parts) => join(fileURLToPath(new URL('.', import.meta.url)), ...parts);
 const ffmpeg = process.env.FFMPEG ?? 'ffmpeg';
-
 const args = process.argv.slice(2);
-const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const stills = args.includes('--stills') || args.includes('--range') || args.includes('--at');
-const DURATION = Number(process.env.DURATION ?? FULL);
-const OUTPUT = 'out/repath.mp4';
-const STILLS = 'out/stills';
+const flag = (name) => args.includes(`--${name}`);
+const option = (name, fallback) => (flag(name) ? args[args.indexOf(`--${name}`) + 1] : fallback);
 
-// With `--stills`, one frame is kept shortly after each beat and none is encoded.
-// With `--range from,to,step` (seconds) the frames of that span are kept instead.
-// With `--at a,b,c` (seconds), those moments.
-const range = option('--range')?.split(',').map(Number) ?? null;
-const at = option('--at')?.split(',').map(Number) ?? null;
-const stillTimes = new Set(
-	at
-		? at.map((t) => Math.round(t * FPS))
-		: range
-			? Array.from({ length: Math.floor((range[1] - range[0]) / range[2] + 1e-6) + 1 }, (_, i) =>
-					Math.round((range[0] + i * range[2]) * FPS)
-				)
-			: cues
-					.filter(([, [action]]) => action === 'beat')
-					.flatMap(([t]) => [Math.round((t + 0.5) * FPS), Math.round((t + 1.6) * FPS)])
-);
-const lastFrame = at
-	? Math.round(Math.max(...at) * FPS) + 1
-	: range
-		? Math.round(range[1] * FPS) + 1
-		: Infinity;
-
-const server = await serve();
-// The browser itself runs at the scale of the film. If the scale were only emulated, each
-// screenshot would change it for an instant, and the page would take that for the pointer
-// leaving: whatever the app shows under the pointer would be gone from every frame.
-const browser = await chromium.launch({
-	args: ['--disable-lcd-text', `--force-device-scale-factor=${SCALE}`]
-});
-const context = await browser.newContext({
-	viewport: { width: WIDTH, height: HEIGHT },
-	deviceScaleFactor: SCALE,
-	locale: 'en-US',
-	timezoneId: 'UTC'
-});
-const page = await context.newPage();
-page.on('pageerror', (error) => console.error('page error:', error.message));
-await page.clock.install({ time: new Date('2026-12-07T09:00:00Z') });
-await page.goto(server.resolvedUrls.local[0]);
-// The engine, the fonts and the app are all there before the first frame, so none arrives in
-// the middle of the film at a moment that depends on this machine.
-await page.waitForFunction(() => window.__film?.ready, null, { timeout: 60_000 });
-await page.evaluate(() => Promise.all([...document.fonts].map((face) => face.load())));
-await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
-
-const cdp = await context.newCDPSession(page);
-
-// Each animation and transition is paused when it is first seen, and moved by hand.
-function step(ms) {
-	// A screenshot waits for a new frame, and a still picture gives none. One corner pixel
-	// changes by a step that the eye cannot see, thus each frame is a new one.
-	const dot = (window.__dot ??= document.body.appendChild(document.createElement('i')));
-	dot.style.cssText = `position:fixed;right:0;bottom:0;width:1px;height:1px;z-index:9999;background:rgb(128 128 128/${(window.__flip = !window.__flip) ? 0.004 : 0.008})`;
-	const seen = (window.__seen ??= new WeakMap());
-	for (const animation of document.getAnimations()) {
-		const at = seen.has(animation) ? seen.get(animation) + ms : 0;
-		seen.set(animation, at);
-		animation.pause();
-		if (at >= animation.effect.getComputedTiming().endTime) animation.finish();
-		else animation.currentTime = at;
-	}
+const named = args[0];
+const all = readdirSync(here('videos')).filter((name) => existsSync(here('videos', name, 'score.mjs')));
+if (!named || named.startsWith('--') || (named !== 'all' && !all.includes(named))) {
+	console.error(`Which one? all, ${all.join(', ')}`);
+	process.exit(1);
 }
+const shapes = { both: ['wide', 'tall'] }[option('shape', 'wide')] ?? [option('shape', 'wide')];
+const fps = Number(option('fps', FPS));
+const size = Number(option('size', 1));
+const workers = Number(option('workers', 1));
+const only = option('scenes')?.split(',');
+const range = option('range')?.split(',').map(Number);
+const moments =
+	option('at')?.split(',').map(Number) ??
+	(range && Array.from({ length: Math.floor((range[1] - range[0]) / range[2] + 1e-6) + 1 }, (_, i) => range[0] + i * range[2]));
+const looking = moments || flag('stills');
 
-// --- The pointer -------------------------------------------------------------------------
-// A real one: the app answers it with its own hover, press and drag. The film draws an arrow
-// where it is. It travels as a hand does, slow at both ends.
+const run = (command, parts) =>
+	new Promise((resolve, reject) => {
+		const child = spawn(command, parts, { stdio: ['ignore', 'inherit', 'inherit'] });
+		child.on('close', (code) => (code ? reject(new Error(`${command} ended with ${code}`)) : resolve()));
+		child.on('error', reject);
+	});
 
-const pointer = { x: WIDTH / 2, y: HEIGHT + 40, from: null, to: null, start: 0, frames: 0 };
-const glide = (p) => p * p * p * (p * (p * 6 - 15) + 10);
-
-// Where a target is, in pixels of the frame: a place, a part of the page, or a thing on the
-// canvas that only the film's own page can find.
-async function locate(target) {
-	if (Array.isArray(target)) return target;
-	if (typeof target === 'string' || target.css) {
-		const box = await page.locator(target.css ?? target).first().boundingBox();
-		if (!box) throw new Error(`Nothing to point at: ${target.css ?? target}`);
-		return [box.x + box.width / 2 + (target.dx ?? 0), box.y + box.height / 2 + (target.dy ?? 0)];
-	}
-	const found = await page.evaluate((spec) => window.__film.locate(spec), target);
-	if (!found) throw new Error(`Nothing to point at: ${JSON.stringify(target)}`);
-	return found;
-}
-
-const actions = {
-	beat: (name) => page.evaluate((n) => window.__beat(n), name),
-	call: (name, ...rest) => page.evaluate(([n, a]) => window.__film.call[n](...a), [name, rest]),
-	key: (name) => page.keyboard.press(name),
-	down: () => page.mouse.down(),
-	up: () => page.mouse.up(),
-	async move(target, seconds = 0, frame) {
-		const [x, y] = await locate(target);
-		Object.assign(pointer, {
-			from: [pointer.x, pointer.y],
-			to: [x, y],
-			start: frame,
-			frames: Math.max(1, Math.round(seconds * FPS))
-		});
-	}
-};
-
-async function movePointer(frame) {
-	if (!pointer.to) return;
-	const p = Math.min(1, (frame - pointer.start + 1) / pointer.frames);
-	const e = glide(p);
-	pointer.x = pointer.from[0] + (pointer.to[0] - pointer.from[0]) * e;
-	pointer.y = pointer.from[1] + (pointer.to[1] - pointer.from[1]) * e;
-	if (p >= 1) pointer.to = null;
-	await page.mouse.move(pointer.x, pointer.y);
-}
-
-// --- The frames --------------------------------------------------------------------------
-
-let encoder;
-if (stills) {
-	mkdirSync(STILLS, { recursive: true });
-} else {
-	mkdirSync('out', { recursive: true });
-	encoder = spawn(
+/** A part of the film, written as it is drawn: no frame is ever a file. */
+function encoder(path) {
+	const child = spawn(
 		ffmpeg,
 		// prettier-ignore
 		[
 			'-y', '-loglevel', 'error',
-			'-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-',
-			// X re-encodes every upload: a high-quality H.264 source in yuv420p survives it best.
-			'-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p',
-			'-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-			'-movflags', '+faststart', OUTPUT
+			'-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-',
+			// The pictures are RGB. Without the matrix by name, ffmpeg uses the one of standard television.
+			'-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+			'-c:v', 'libx264', '-preset', 'slow', '-crf', size < 1 ? '20' : '15', '-threads', size < 1 ? '2' : '0',
+			'-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', path
 		],
 		{ stdio: ['pipe', 'inherit', 'inherit'] }
 	);
+	const closed = new Promise((resolve, reject) => child.on('close', (code) => (code ? reject(new Error(`ffmpeg ended with ${code}`)) : resolve())));
+	return {
+		write: (png) => child.stdin.write(png) || new Promise((resolve) => child.stdin.once('drain', resolve)),
+		end: () => (child.stdin.end(), closed)
+	};
 }
 
-const total = DURATION * FPS;
-let next = 0;
-
-for (let frame = 0; frame < Math.min(total, lastFrame); frame++) {
-	while (next < cues.length && Math.round(cues[next][0] * FPS) <= frame) {
-		const [action, ...rest] = cues[next][1];
-		await actions[action](...rest, frame);
-		next++;
+const plans = [];
+for (const name of named === 'all' ? all : [named]) {
+	const { default: spec } = await import(pathToFileURL(here('videos', name, 'score.mjs')).href);
+	for (const shape of shapes) {
+		if (spec.shapes && !spec.shapes.includes(shape)) continue;
+		const made = { ...plan(spec, shape), name, folder: here('out', `${name}-${shape}`) };
+		// What was written and not what was asked for: a part is whole frames.
+		let start = 0;
+		for (const scene of made.scenes) {
+			scene.frames = Math.round(scene.length * FPS);
+			scene.length = scene.frames / FPS;
+			scene.start = start;
+			start += scene.length;
+		}
+		made.length = start;
+		plans.push(made);
 	}
-	await movePointer(frame);
-	// A frame is 16.67 ms. The clock of the page counts whole ones: 17, 17, 16, and again.
-	const ms = frame % 3 === 2 ? 16 : 17;
-	await page.clock.runFor(ms);
-	await page.evaluate(step, ms);
-
-	if (stills && !stillTimes.has(frame)) {
-		// The page lays itself out when a frame is drawn, and what follows a change of size (the
-		// canvas of the app, for one) waits for that. A frame that is not kept is drawn all the
-		// same, one pixel of it, so a still shows what the film will.
-		await cdp.send('Page.captureScreenshot', {
-			format: 'png',
-			clip: { x: 0, y: 0, width: 1, height: 1, scale: 1 }
-		});
-		continue;
-	}
-
-	const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
-	const png = Buffer.from(data, 'base64');
-	if (stills) {
-		writeFileSync(`${STILLS}/${(frame / FPS).toFixed(2).padStart(5, '0')}.png`, png);
-	} else if (!encoder.stdin.write(png)) {
-		await new Promise((resolve) => encoder.stdin.once('drain', resolve));
-	}
-	if (frame % 300 === 0) console.log(`${Math.round((frame / total) * 100)}%`);
 }
 
-if (encoder) {
-	encoder.stdin.end();
-	await new Promise((resolve) => encoder.on('close', resolve));
+if (flag('list')) {
+	for (const { name, shape, length, scenes } of plans) {
+		console.log(`${name} ${shape}: ${length.toFixed(2)} s`);
+		for (const { index, name, start, length, say } of scenes)
+			console.log(`  ${String(index).padStart(2)} ${start.toFixed(2).padStart(6)} ${length.toFixed(2).padStart(6)}  ${name.padEnd(14)} ${say?.[0]?.replace('\n', ' ') ?? ''}`);
+	}
+	process.exit(0);
 }
-await browser.close();
-await server.close();
-console.log('done');
+
+// For the workflow: the work in lots that a machine draws in some minutes each. A board in 3D takes
+// several times as long as the rest where no GPU is.
+if (flag('matrix')) {
+	const LOT = Number(option('lot', 14));
+	const lots = [];
+	for (const { name, shape, scenes } of plans) {
+		let lot = null;
+		for (const { index, length, heavy } of scenes) {
+			const cost = length * (heavy ? 3 : 1);
+			if (!lot || lot.cost + cost > LOT) lots.push((lot = { name, shape, scenes: [], cost: 0, lot: lots.filter((each) => each.name === name && each.shape === shape).length }));
+			lot.scenes.push(index);
+			lot.cost += cost;
+		}
+	}
+	console.log(`parts=${JSON.stringify(lots.map(({ cost, scenes, ...rest }) => ({ ...rest, scenes: scenes.join(',') })))}`);
+	console.log(`videos=${JSON.stringify(plans.map(({ name, shape }) => ({ name, shape })))}`);
+	process.exit(0);
+}
+
+const part = (made, scene) => join(made.folder, `${String(scene.index).padStart(2, '0')}-${scene.name}.mp4`);
+
+if (!flag('join')) {
+	const { serve } = await import('./kit/serve.mjs');
+	const { launch, renderScene } = await import('./kit/scene.mjs');
+	const jobs = [];
+	for (const made of plans) {
+		mkdirSync(join(made.folder, 'stills'), { recursive: true });
+		for (const scene of made.scenes) {
+			if (only && !only.includes(scene.name) && !only.includes(String(scene.index))) continue;
+			const times = moments?.filter((t) => t >= scene.start && t < scene.start + scene.length).map((t) => t - scene.start) ?? [0.35, scene.length / 2, scene.length - 0.1];
+			if (looking && times.length === 0) continue;
+			jobs.push({ made, scene, times });
+		}
+	}
+	// The longest first, so that no browser is left with one at the end.
+	jobs.sort((a, b) => b.scene.length - a.scene.length);
+	const server = await serve();
+	const failed = [];
+	const work = async () => {
+		const browser = await launch();
+		for (let job; (job = jobs.shift()); ) {
+			const { made, scene, times } = job;
+			const began = Date.now();
+			const label = `${made.name}-${made.shape} ${scene.name}`;
+			const options = { shape: made.shape, fps, size, log: (text) => console.log(`${label}: ${text}`) };
+			try {
+				if (looking) {
+					const frames = new Set(times.map((t) => Math.round(t * fps)));
+					await renderScene(browser, scene, {
+						...options,
+						wanted: (index) => frames.has(index),
+						last: Math.max(...frames),
+						frame: (png, index) => writeFileSync(join(made.folder, 'stills', `${(scene.start + index / fps).toFixed(2).padStart(5, '0')}-${scene.name}.png`), png)
+					});
+				} else {
+					const file = encoder(part(made, scene));
+					await renderScene(browser, scene, { ...options, frame: (png) => file.write(png) });
+					await file.end();
+				}
+				const took = (Date.now() - began) / 1000;
+				console.log(`${label}: ${took.toFixed(0)} s, ${(took / scene.length).toFixed(1)} for each second of film`);
+			} catch (cause) {
+				failed.push(label);
+				console.error(`${label}: ${cause.stack}`);
+				if (!browser.isConnected()) break;
+				for (const context of browser.contexts()) await context.close();
+			}
+		}
+		await browser.close();
+	};
+	await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, work));
+	await server.close();
+	if (failed.length > 0) {
+		console.error(`Not rendered: ${failed.join(', ')}`);
+		process.exit(1);
+	}
+}
+
+if (!looking && !only) {
+	const { soundOf } = await import('./kit/sound.mjs');
+	for (const made of plans) {
+		const list = join(made.folder, 'parts.txt');
+		writeFileSync(list, made.scenes.map((scene) => `file '${part(made, scene).replaceAll('\\', '/')}'`).join('\n'));
+		const wav = join(made.folder, 'sound.wav');
+		writeFileSync(wav, soundOf(made));
+		const file = here('out', `${made.name}-${made.shape}.mp4`);
+		// prettier-ignore
+		await run(ffmpeg, [
+			'-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-i', wav,
+			'-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', file
+		]);
+		console.log(`${file}: ${made.length.toFixed(1)} s`);
+	}
+}
+process.exit(0);
