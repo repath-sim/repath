@@ -175,7 +175,7 @@
 	<!-- Not a table: a list of instructions, each with the button that stops at it. -->
 	<div
 		bind:this={list}
-		class="overflow-auto rounded-control border border-border bg-canvas font-mono text-3xs"
+		class="listing overflow-auto rounded-control border border-border bg-canvas font-mono text-3xs"
 		style:height={`${Math.min(ROWS, Math.max(1, shown.listing.at.length)) * ROW + 2}px`}
 		onscroll={() => (scrolled = list?.scrollTop ?? 0)}
 		role="group"

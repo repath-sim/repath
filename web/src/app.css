@@ -313,10 +313,11 @@
 
 /*
  * In a sheet on a phone a control is a thumb's height, whatever it is in the
- * panel it comes from. Under 16 px a browser zooms in on a field that is tapped.
+ * panel it comes from. Not in a `.listing`, where a button is a line of a text.
+ * Under 16 px a browser zooms in on a field that is tapped.
  */
 @media (max-width: 900px) {
-	.sheet :is(button, select, .field, [role='option']) {
+	.sheet :is(button, select, .field, [role='option']):not(.listing *) {
 		min-height: 44px;
 	}
 

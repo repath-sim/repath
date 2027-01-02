@@ -262,7 +262,7 @@
 	<!-- Not a table: a list of lines, each with the button that stops at it. -->
 	<div
 		bind:this={list}
-		class="max-h-[18lh] min-h-[8lh] overflow-auto rounded-control border border-border bg-canvas py-1 font-mono text-3xs leading-normal"
+		class="listing max-h-[18lh] min-h-[8lh] overflow-auto rounded-control border border-border bg-canvas py-1 font-mono text-3xs leading-normal"
 		role="group"
 		aria-label={t('Compiled sketch')}
 	>
