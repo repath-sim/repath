@@ -74,7 +74,7 @@
 				: t('There is no current figure for this jumper.')}
 		</p>
 	{/if}
-	<Button class="text-danger" disabled={app.locked || app.viewOnly} onclick={() => app.deleteSelection()}>
+	<Button class="text-danger" disabled={app.locked} onclick={() => app.deleteSelection()}>
 		<Trash2 /> {t('Delete')} <kbd class="font-mono text-3xs text-muted">{t('Del')}</kbd>
 	</Button>
 </section>

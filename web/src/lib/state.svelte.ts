@@ -58,7 +58,7 @@ import {
 import { noiseInputs, noiseNets, noiseSource, type NoiseRun } from './noise';
 import { DEFAULT_TRIGGER, compactTrigger, readTrigger, type TriggerSettings } from './trigger';
 import { DEFAULT_SPECTRUM, compactSpectrum, readSpectrum, type SpectrumSettings } from './spectrum';
-import { MATH_LIMIT, mathKey, readMath, type MathChannel, type XyPair } from './math-channels';
+import { MATH_LIMIT, mapKey, mathKey, readMath, type MathChannel, type XyPair } from './math-channels';
 import type { ReferenceTrace } from './reference';
 import type { DecodeSettings } from './decode/settings';
 import {
@@ -202,9 +202,11 @@ import {
 import { onBoard, sameEnd, turnedPlacement } from './breadboard/edit';
 import { layTable } from './breadboard/table';
 import { findMistakes, reversedLeds, unreplaced, type BoardMistake } from './breadboard/mistakes';
-import { drawBoard, type BoardDrawing } from './breadboard/schematic';
-import type { boardFromSchematic, conversionSteps } from './breadboard/from-schematic';
+import type { ConversionSteps } from './breadboard/from-schematic';
+import type { Across } from './breadboard/pair';
+import { readTwin, type OtherDrawing, type Twins } from './breadboard/twins';
 import { PITCH, type Board } from './breadboard/board';
+import { partsOf } from './breadboard/convertible';
 import { addAt, freeAt, heldBy, movedBoard, pulled, removedBoard, rerouted, straddling } from './breadboard/clip';
 import { busRequest, MASTER_KINDS, type BusLog } from './schematic/adapter';
 import { serialBytes, usbSerialName, type LineEnding } from './schematic/serial';
@@ -222,6 +224,7 @@ import {
 	tidiedWires,
 	unexpectedJoin,
 	liesWithin,
+	mapProbePins,
 	type Connectivity,
 	type Net
 } from './schematic/nets';
@@ -366,6 +369,11 @@ interface HistoryEntry {
 	 */
 	breadboard?: string;
 	/**
+	 * The circuit's other drawing at the time. Shared by every step made in one
+	 * stay on this one, so it is not counted against the size of the history.
+	 */
+	kept: KeptDrawing | null;
+	/**
 	 * The probes picked on this level, which are as much the document as its
 	 * parts: a file keeps them. Held apart from the drawing, so undo put back a
 	 * renamed port without the probe on it, which went on following the new
@@ -395,6 +403,65 @@ interface HistoryEntry {
 	/** The window before a step that widened it, by putting the first board on the drawing. */
 	window?: number;
 }
+
+/** The two drawings a circuit has. */
+export type CircuitView = 'schematic' | 'breadboard';
+
+/** What makes a board of a schematic and carries edits between the two: loaded when it is first needed. */
+export type Pairing = typeof import('./breadboard/pair');
+
+/** How going to the other drawing went: nothing to say, or what became of it. */
+export interface Shown {
+	/** Why it did not. */
+	refused?: string;
+	/** It was given up on. */
+	cancelled?: boolean;
+	/** What is another thing on the breadboard made just now than it is on the schematic. */
+	changes?: readonly string[];
+	/** One that was arranged by hand could not follow and was made again, which Undo takes back. */
+	again?: boolean;
+}
+
+/** What is watched on a drawing, by what each trace is of there: see `AppState.takeOver`. */
+interface Watched {
+	probes: string[];
+	math: MathChannel[];
+	xy: XyPair | null;
+	channels: Record<string, { gain: number; offset: number }>;
+}
+
+/** The drawing not in view, with what is needed to go back to it as it was left. */
+interface KeptDrawing extends OtherDrawing {
+	/** The one in view, as text, when the two were last one circuit: as long as it is this, nothing is to be carried. Absent for one from a file. */
+	base?: string;
+	/** Whether the one in view then was as repath made it. */
+	mine?: boolean;
+	/** What each trace and name here is there. */
+	back: ReadonlyMap<string, string>;
+	/** What was watched there and has nothing to stand for it here. */
+	unseen: Watched;
+}
+
+/** The other drawing, ready to be put in view. */
+interface Way extends OtherDrawing {
+	made: boolean;
+	again?: boolean;
+	changes?: readonly string[];
+	probes?: readonly string[];
+}
+
+/** What the part `id` of one drawing stands for on the one gone to. */
+function standing(twins: Twins, id: string, view: CircuitView): string[] {
+	const own = (ref: string | null) => (ref === null ? '' : readTwin(ref).path.split('/')[0]);
+	if (view === 'schematic') return (twins[id] ?? []).map(own);
+	return Object.keys(twins).filter((part) => twins[part].some((ref) => own(ref) === id));
+}
+
+const firstBoard = (): Board => ({ id: freshId(), x: 0, y: 0, size: '830', rails: 'continuous' });
+
+const NOTHING_WATCHED: Watched = { probes: [], math: [], xy: null, channels: {} };
+
+const keptFrom = (other: OtherDrawing | undefined): KeptDrawing | null => (other ? { ...other, back: new Map(), unseen: NOTHING_WATCHED } : null);
 
 /** What goes with a drawing besides its parts: what is watched and how it is run. */
 interface DocumentAround {
@@ -573,11 +640,11 @@ class AppState {
 	 */
 	breadboard = $state<Breadboard | null>(null);
 	/**
-	 * Which way a circuit on a board is looked at: on the board, or as the
-	 * schematic drawn from it. A way of looking, not part of the document: it is
-	 * not saved or undone, and every circuit that arrives opens on its board.
+	 * The circuit's other drawing, once it has two: the schematic while the
+	 * board is in view, and the board while the schematic is. It is as it was
+	 * left, and what is edited meanwhile is carried to it when it is gone to.
 	 */
-	boardView = $state<'board' | 'schematic'>('board');
+	private kept = $state.raw<KeptDrawing | null>(null);
 	/**
 	 * How the board is drawn, in 3D or flat. The reader's choice and not the
 	 * circuit's: kept per browser, never saved with a document or put in a
@@ -1518,27 +1585,6 @@ class AppState {
 		return compileBreadboard(this.schematic, this.breadboard, kelvin, this.sample, this.logicFamily, this.heard);
 	});
 
-	/**
-	 * The schematic drawn from the board, while it is shown: made from the
-	 * board's own connectivity, so its nets are the board's. Why it could not
-	 * be drawn, when it does not stand for the board.
-	 */
-	boardDrawing = $derived.by((): BoardDrawing | { refused: string } | null => {
-		const board = this.compiledBreadboard;
-		if (!board || !this.breadboard || this.boardView !== 'schematic') return null;
-		return drawBoard(this.schematic, this.breadboard, board.compiled.connectivity);
-	});
-
-	/** Whether the circuit on the board is shown as its schematic, which is only looked at. */
-	get onDrawing(): boolean {
-		return this.onBoard && this.boardView === 'schematic';
-	}
-
-	/** Whether what is on screen is only looked at: the schematic drawn from the board. */
-	get viewOnly(): boolean {
-		return this.onDrawing;
-	}
-
 	compiled = $derived.by(() => {
 		familiesLoaded();
 		partsLoaded();
@@ -1802,6 +1848,11 @@ class AppState {
 		return this.breadboard !== null && this.depth === 0;
 	}
 
+	/** Which of the circuit's two drawings is in view. */
+	get view(): CircuitView {
+		return this.onBoard ? 'breadboard' : 'schematic';
+	}
+
 	/**
 	 * The group the selection *is*, if it is exactly one: every member selected
 	 * and no part selected from outside it. Anything looser is a selection that
@@ -1837,6 +1888,7 @@ class AppState {
 		return {
 			document: JSON.stringify($state.snapshot(this.schematic)),
 			...(this.breadboard ? { breadboard: JSON.stringify($state.snapshot(this.breadboard)) } : {}),
+			kept: this.kept,
 			probes: [...this.probes],
 			selection: [...this.selection],
 			...(around
@@ -1867,7 +1919,10 @@ class AppState {
 		const entry = this.snapshot(around);
 		// An operation that changed nothing should not cost an undo press.
 		const top = this.past[this.past.length - 1];
-		if (top && sameState(top, entry)) return;
+		if (top && sameState(top, entry)) {
+			top.kept = entry.kept;
+			return;
+		}
 		this.remember(entry);
 	}
 
@@ -1989,6 +2044,21 @@ class AppState {
 		if (were && are && are !== were) this.boardsChanged++;
 	}
 
+	/**
+	 * Put back the drawing of a step. One made on the circuit's other drawing
+	 * goes there, so what it changes is seen: returns what was kept of it
+	 * here, for what is watched to follow.
+	 */
+	private restoreDrawing(step: HistoryEntry): KeptDrawing | null {
+		const crosses = (step.breadboard !== undefined) !== (this.breadboard !== null);
+		const kept = crosses ? this.kept : null;
+		this.schematic = adopt(JSON.parse(step.document) as Schematic);
+		this.breadboard = step.breadboard ? (JSON.parse(step.breadboard) as Breadboard) : null;
+		this.kept = step.kept;
+		if (crosses) this.tool = SELECT_TOOL;
+		return kept;
+	}
+
 	undo(): void {
 		if (this.dragging) return;
 		if (this.refuse()) return;
@@ -2002,10 +2072,10 @@ class AppState {
 		this.swapWindow(previous, now);
 		this.future.push(now);
 		this.historyChanged();
-		this.schematic = adopt(JSON.parse(previous.document) as Schematic);
-		this.breadboard = previous.breadboard ? (JSON.parse(previous.breadboard) as Breadboard) : null;
+		const crossed = this.restoreDrawing(previous);
 		this.probes = [...previous.probes];
 		if (previous.around) this.restoreAround(previous.around);
+		else if (crossed) this.followOver(crossed);
 		this.takeInBoards(boards);
 		// Put the selection back too: undoing a nudge and finding nothing selected
 		// means re-picking the thing you were working on every single time.
@@ -2025,10 +2095,10 @@ class AppState {
 		this.past.push(now);
 		this.historyChanged();
 		this.historyBytes += entryBytes(now);
-		this.schematic = adopt(JSON.parse(next.document) as Schematic);
-		this.breadboard = next.breadboard ? (JSON.parse(next.breadboard) as Breadboard) : null;
+		const crossed = this.restoreDrawing(next);
 		this.probes = [...next.probes];
 		if (next.around) this.restoreAround(next.around);
+		else if (crossed) this.followOver(crossed);
 		this.takeInBoards(boards);
 		this.selection = this.stillPresent(next.selection);
 	}
@@ -3595,7 +3665,7 @@ class AppState {
 		if (this.refuse()) return LOCKED_NOTE;
 		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
-		if (!breadboard || this.depth > 0 || this.viewOnly) return NO_BOARD;
+		if (!breadboard || this.depth > 0) return NO_BOARD;
 		const at = typeof where === 'string' ? addAt(breadboard.boards, where) : { x: where.x, y: where.y };
 		if (!freeAt(breadboard.boards, at)) return later('There is a board there already.');
 		this.trace.record({ op: 'add-board', x: at.x, y: at.y });
@@ -3613,7 +3683,7 @@ class AppState {
 		if (this.refuse()) return LOCKED_NOTE;
 		if (this.dragging) return MID_DRAG;
 		const breadboard = this.breadboard;
-		if (!breadboard || this.depth > 0 || this.viewOnly) return NO_BOARD;
+		if (!breadboard || this.depth > 0) return NO_BOARD;
 		const at = breadboard.boards.findIndex((board) => board.id === id);
 		const board = breadboard.boards[at];
 		if (!board || (board.x === to.x && board.y === to.y)) return null;
@@ -3637,7 +3707,7 @@ class AppState {
 		if (this.refuse()) return { refused: LOCKED_NOTE };
 		if (this.dragging) return { refused: MID_DRAG };
 		const breadboard = this.breadboard;
-		if (!breadboard || this.depth > 0 || this.viewOnly) return { refused: NO_BOARD };
+		if (!breadboard || this.depth > 0) return { refused: NO_BOARD };
 		const at = breadboard.boards.findIndex((board) => board.id === id);
 		if (at < 0) return { refused: NO_BOARD };
 		if (breadboard.boards.length === 1) return { refused: later('The only board stays.') };
@@ -3678,12 +3748,11 @@ class AppState {
 		this.clear();
 		this.trace.record({ op: 'breadboard' });
 		this.breadboard = {
-			boards: [{ id: freshId(), x: 0, y: 0, size: '830', rails: 'continuous' }],
+			boards: [firstBoard()],
 			placements: [],
 			jumpers: []
 		};
 		// Fitted as any board that arrives is, wherever the last one was in view.
-		this.boardView = 'board';
 		this.arrivals++;
 		return null;
 	}
@@ -3697,21 +3766,38 @@ class AppState {
 		this.givenUp = true;
 	}
 
+	/** What carries edits between the two drawings, once it is here. */
+	private pairing: Pairing | null = null;
+
 	/**
-	 * `makeBreadboard`, placing a part at a time with the page let in between,
-	 * so a large circuit shows how far it has got and the page stays alive. It
-	 * stops when it is cancelled, and as soon as the drawing changes.
+	 * Go to the circuit's other drawing: from the schematic to the breadboard,
+	 * and back. Each stays as it was left, with what was edited on the other
+	 * carried to it; one that is not there yet is made. Going is no step of the
+	 * history. `load` brings what makes a board and carries edits, which a
+	 * circuit with neither to do never asks for.
+	 *
+	 * A board is placed a part at a time with the page let in between, so a large
+	 * circuit shows how far it has got. That stops when it is cancelled, and as
+	 * soon as the drawing changes.
 	 */
-	async makeBreadboardInSteps(steps: typeof conversionSteps): Promise<{ refused: string } | { changes: string[] } | { cancelled: true }> {
-		if (this.dragging) return { refused: MID_DRAG };
-		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
-		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
-		const drawn = JSON.stringify($state.snapshot(this.schematic));
+	async showView(view: CircuitView, load: () => Promise<Pairing>): Promise<Shown> {
+		if (view === this.view) return {};
+		const arrivals = this.arrivals;
+		let way = this.wayTo(view);
+		if (way === null) {
+			this.pairing = await load();
+			if (view === this.view || this.arrivals !== arrivals) return { cancelled: true };
+			way = this.wayTo(view)!;
+		}
+		if ('refused' in way) return way;
+		if (!('make' in way)) return this.takeWay(view, way);
+
+		const drawn = this.drawingText();
 		// Read when the parts are placed, so what is plotted until then is carried over.
 		const probes = [...this.probes];
 		const family = this.logicFamily;
-		const run = steps(JSON.parse(drawn) as Schematic, probes, freshId, family);
-		const changed = () => this.logicFamily !== family || JSON.stringify($state.snapshot(this.schematic)) !== drawn;
+		const run = way.make(probes);
+		const changed = () => this.logicFamily !== family || this.drawingText() !== drawn;
 		this.givenUp = false;
 		let since = performance.now();
 		let next = run.next();
@@ -3732,78 +3818,197 @@ class AppState {
 		}
 		const built = next.value;
 		if (changed()) return { refused: later('The drawing changed. Try again.') };
-		return this.makeBreadboard(() => built);
+		return 'refused' in built ? built : this.takeWay(view, { ...built, made: true, again: way.again });
+	}
+
+	/** `showView` at once, for a replay: with what it needs handed in. */
+	showViewNow(view: CircuitView, pairing: Pairing | null = null): Shown {
+		if (view === this.view) return {};
+		this.pairing ??= pairing;
+		const way = this.wayTo(view);
+		if (way === null) return { refused: 'the placer is not loaded' };
+		if ('refused' in way) return way;
+		if (!('make' in way)) return this.takeWay(view, way);
+		const run = way.make([...this.probes]);
+		let next = run.next();
+		while (!next.done) next = run.next();
+		const built = next.value;
+		return 'refused' in built ? built : this.takeWay(view, { ...built, made: true, again: way.again });
+	}
+
+	/** The drawing in view as text, to tell whether anything on it has changed. */
+	private drawingText(): string {
+		return JSON.stringify([$state.snapshot(this.schematic), $state.snapshot(this.breadboard)]);
 	}
 
 	/**
-	 * Put a breadboard made of the drawing in its place, in one step that can
-	 * be undone: the same parts, placed and wired. A run is stopped first, as
-	 * the board is another thing to run. Why not, when the drawing has parts
-	 * with no real one, in which case nothing changes. `build` does the
-	 * placing, and is handed in so that only who asks for it loads it.
+	 * How the other drawing is to be had: as it was left, with what was edited
+	 * here, or made from this one, which takes a while for a board. Null when
+	 * what does that is not loaded yet.
 	 */
-	makeBreadboard(build: typeof boardFromSchematic): { refused: string } | { changes: string[] } {
+	private wayTo(view: CircuitView): Way | { make: (probes: string[]) => ReturnType<ConversionSteps>; again: boolean } | { refused: string } | null {
 		if (this.dragging) return { refused: MID_DRAG };
-		// A run that is still loading the engine would start on the board.
-		if (this.playerOnly || this.running) return { refused: LOCKED_NOTE };
-		if (this.breadboard || this.depth > 0) return { refused: later('Open a schematic first.') };
-		const built = build($state.snapshot(this.schematic) as Schematic, [...this.probes], freshId, this.logicFamily);
-		if ('refused' in built) return built;
-		this.stop();
-		this.trace.record({ op: 'make-breadboard' });
-		this.checkpoint(true);
-		this.schematic = adopt(built.schematic);
-		this.breadboard = built.breadboard;
-		this.probes = built.probes;
-		this.selection = [];
-		this.tool = SELECT_TOOL;
-		// What is asked of a supply by name is asked of the battery it is now.
-		const named = (name: string) => built.renamed.get(name) ?? name;
-		this.dcSource = named(this.dcSource);
-		this.noiseInput = named(this.noiseInput);
-		this.dcCurrents = this.dcCurrents.map(named);
-		this.live = false;
-		this.discardRun();
-		this.acResult = null;
-		this.dcResult = null;
-		this.noiseResult = null;
-		this.boardView = 'board';
-		this.arrivals++;
-		return { changes: built.changes };
+		if (this.playerOnly || this.opening) return { refused: LOCKED_NOTE };
+		while (this.depth > 0) this.leaveBlock();
+		const kept = this.kept;
+		if (kept && kept.base === this.drawingText()) return { ...kept, made: kept.made ?? false };
+
+		const here = $state.snapshot(this.schematic) as Schematic;
+		const { blocks, subcircuits } = here;
+		// With no parts there is nothing to carry, and nothing to load for it.
+		if (partsOf(here).length === 0) {
+			const empty = kept && partsOf(kept.schematic).length === 0;
+			if (view === 'schematic') {
+				return { schematic: empty ? kept.schematic : { instances: [], wires: [], blocks, subcircuits }, twins: {}, made: false };
+			}
+			const boards = kept?.breadboard?.boards ?? [firstBoard()];
+			return { schematic: { instances: [], wires: [], blocks, subcircuits }, breadboard: { boards, placements: [], jumpers: [] }, twins: {}, made: false };
+		}
+		const again = kept !== null && !kept.made;
+		if (view === 'breadboard') {
+			const { pairing, logicFamily } = this;
+			if (!pairing) return null;
+			if (kept?.breadboard) {
+				const board = { schematic: kept.schematic, breadboard: kept.breadboard };
+				const followed = pairing.boardFollows(here, board, kept.twins, logicFamily, freshId);
+				if (followed) return 'refused' in followed ? followed : { ...followed, made: kept.made ?? false };
+			}
+			return { make: (probes) => pairing.conversionSteps(here, probes, freshId, logicFamily), again };
+		}
+		const { pairing } = this;
+		if (!pairing) return null;
+		const breadboard = $state.snapshot(this.breadboard) as Breadboard;
+		if (kept) {
+			const followed = pairing.sheetFollows({ schematic: here, breadboard }, kept.schematic, kept.twins, kept.logic ?? this.logicFamily, freshId);
+			if (followed) return { ...followed, made: kept.made ?? false };
+		}
+		const drawing = pairing.drawBoard(here, breadboard, this.compiledBreadboard!.compiled.connectivity);
+		if ('refused' in drawing) return { refused: CANNOT_DRAW };
+		return { ...drawing, made: true, again };
 	}
 
 	/**
-	 * Put the schematic drawn from the board in place of the board, as an
-	 * ordinary drawing that can be edited, in one step that can be undone. Its
-	 * labels and ground symbols become parts of the drawing; the board is gone.
-	 * Why not, when there is no board or it cannot be drawn.
+	 * Put the other drawing in view, with the one that was kept as it is. What
+	 * is watched and selected goes with it, and a run that was going goes on.
 	 */
-	openAsSchematic(): string | null {
-		if (this.dragging) return MID_DRAG;
-		// A run that is still loading the engine is not locked yet, and would
-		// start on the drawing once it had it.
-		if (this.refuse() || this.running) return LOCKED_NOTE;
-		const breadboard = this.breadboard;
-		const board = this.compiledBreadboard;
-		if (!breadboard || !board || this.depth > 0) return later('Open a board first.');
-		const drawing = drawBoard(this.schematic, breadboard, board.compiled.connectivity);
-		if ('refused' in drawing) return CANNOT_DRAW;
-		this.trace.record({ op: 'schematic' });
-		this.checkpoint(true);
-		this.schematic = adopt($state.snapshot(drawing.schematic) as Schematic);
-		this.breadboard = null;
-		this.boardView = 'board';
-		this.selection = [];
-		// A probe is on a net of the board; the drawing has its own.
-		this.probes = [];
-		this.live = false;
+	private takeWay(view: CircuitView, way: Way): Shown {
+		const sheet = view === 'breadboard' ? ($state.snapshot(this.schematic) as Schematic) : way.schematic;
+		// One arranged by hand that is made again can be had back.
+		if (way.again) this.checkpoint();
+		this.trace.record({ op: 'view', view });
+		const before = this.kept;
+		const touched = before?.base !== this.drawingText();
+		const left = {
+			schematic: $state.snapshot(this.schematic) as Schematic,
+			...(this.breadboard ? { breadboard: $state.snapshot(this.breadboard) as Breadboard } : {}),
+			twins: way.twins,
+			logic: this.logicFamily,
+			made: before?.mine === true && !touched
+		};
+		const chosen = this.selection.flatMap((id) => [id, ...standing(way.twins, id, view)]);
+		this.schematic = adopt(structuredClone(way.schematic));
+		this.breadboard = way.breadboard ? structuredClone(way.breadboard) : null;
+		this.tool = SELECT_TOOL;
+		this.selecting = false;
+		this.selection = this.stillPresent([...new Set(chosen)]);
+
+		const board = view === 'breadboard' ? way : left;
+		const over = Object.keys(way.twins).length > 0 && board.breadboard ? this.pairing?.across(sheet, { schematic: board.schematic, breadboard: board.breadboard }, way.twins, this.logicFamily) : undefined;
+		const watched = this.takeOver(before, view, over);
+		// A probe that could not be clipped onto the board is plotted there.
+		for (const handle of way.probes ?? []) {
+			if (this.probes.includes(handle)) continue;
+			this.probes.push(handle);
+			watched.back.set(handle, '');
+		}
+		this.kept = { ...left, ...watched, base: this.drawingText(), mine: way.made };
+		this.goOn();
+		return { changes: way.changes, again: way.again };
+	}
+
+	/**
+	 * Point what is watched here at the drawing that has just come into view. A
+	 * trace that came from there goes back to what it was; what has nothing to
+	 * stand for it is kept aside for the way back.
+	 */
+	private takeOver(before: KeptDrawing | null, view: CircuitView, over?: Across): { back: Map<string, string>; unseen: Watched } {
+		const back = new Map<string, string>();
+		const unseen: Watched = { probes: [], math: [], xy: null, channels: {} };
+		const parts = new Set(this.schematic.instances.map((i) => i.id));
+		const there = (handle: string) => mapProbePins(handle, (id) => (parts.has(id) ? id : null)) !== null;
+		// A point of one drawing is no place on the other.
+		const pinned = (handle: string | null) => (handle !== null && handle.includes('pin:') && there(handle) ? handle : null);
+		const cross = (handle: string) => (over ? (view === 'breadboard' ? over.toBoard(handle) : over.toSheet(handle)) : handle);
+		const go = (handle: string): string | null => {
+			const was = before?.back.get(handle);
+			if (was === '') return null;
+			const now = was !== undefined && there(was) ? was : pinned(cross(handle));
+			if (now !== null && !back.has(now)) back.set(now, handle);
+			return now;
+		};
+		const aside = before?.unseen ?? NOTHING_WATCHED;
+
+		const probes: string[] = [];
+		for (const handle of this.probes) {
+			const now = go(handle);
+			if (now !== null && !probes.includes(now)) probes.push(now);
+			else if (before?.back.get(handle) !== '') unseen.probes.push(handle);
+		}
+		this.probes = [...probes, ...aside.probes.filter((handle) => there(handle) && !probes.includes(handle))];
+
+		const math: MathChannel[] = [];
+		for (const channel of this.math) {
+			const [a, b] = [go(channel.a), go(channel.b)];
+			if (a !== null && b !== null) math.push({ ...channel, a, b });
+			else unseen.math.push(channel);
+		}
+		this.math = readMath([...math, ...aside.math]);
+
+		const channels: Watched['channels'] = { ...aside.channels };
+		for (const [key, knobs] of Object.entries(this.channels)) {
+			const now = mapKey(key, go);
+			if (now !== null) channels[now] = knobs;
+			else unseen.channels[key] = knobs;
+		}
+		this.channels = channels;
+
+		if (this.xy) {
+			const [x, y] = [mapKey(this.xy.x, go), mapKey(this.xy.y, go)];
+			if (x === null || y === null) unseen.xy = this.xy;
+			this.xy = x !== null && y !== null ? { x, y } : null;
+		} else this.xy = aside.xy;
+
+		// What is asked of a source by name is asked of what it is there.
+		const named = (name: string) => {
+			const now = before?.back.get(`name ${name}`) ?? (over ? (view === 'breadboard' ? over.nameOnBoard(name) : over.nameOnSheet(name)) : name);
+			back.set(`name ${now}`, name);
+			return now;
+		};
+		if (this.dcSource) this.dcSource = named(this.dcSource);
+		if (this.noiseInput) this.noiseInput = named(this.noiseInput);
+		this.dcCurrents = this.dcCurrents.map(named);
+		this.reference = null;
+		return { back, unseen };
+	}
+
+	/** After a step of the history that goes to the other drawing, which has its probes but not the rest of what is watched. */
+	private followOver(crossed: KeptDrawing): void {
+		const { probes } = this;
+		this.takeOver(crossed, this.view);
+		this.probes = probes;
+		this.goOn();
+	}
+
+	/** Run the drawing that came into view if the other was running. Its nets have other names, so what was recorded is put away. */
+	private goOn(): void {
+		const { acquiring } = this;
+		const going = this.live && (this.running || acquiring === null || acquiring.sweeping || acquiring.single);
 		this.discardRun();
-		// A sweep of the board is not a sweep of the drawing.
 		this.acResult = null;
 		this.dcResult = null;
 		this.noiseResult = null;
-		this.arrivals++;
-		return null;
+		this.live = false;
+		if (going) void this.run({ quiet: true, single: acquiring?.single ?? false });
 	}
 
 	/** Something the board refused, to be said beside it. `first` is before the note that there is a run, which hides any other. */
@@ -4955,7 +5160,7 @@ class AppState {
 			blocks: this.schematic.blocks
 		};
 		// The board is the document's own drawing's: clearing a block's inside leaves it.
-		if (this.depth === 0) this.breadboard = null;
+		if (this.depth === 0) this.breadboard = this.kept = null;
 		this.selection = [];
 		this.probes = [];
 		// An empty sheet has nothing to keep in step with: an edit after this
@@ -5086,7 +5291,7 @@ class AppState {
 	/** Copy the selection. Returns false when there was nothing to copy. */
 	copySelection(): boolean {
 		if (this.selection.length === 0) return false;
-		const board = this.onBoard && !this.viewOnly ? this.boardCopy() : null;
+		const board = this.onBoard ? this.boardCopy() : null;
 		const chosen = board?.chosen ?? new Set(this.selection);
 		// A jumper into a socket of a board that stays is selected and cannot be
 		// carried: copying nothing would empty the clipboard and write down a
@@ -5205,7 +5410,7 @@ class AppState {
 	 */
 	paste(at?: { x: number; y: number }): void {
 		if (this.refuse()) return;
-		if (!this.clipboard || this.dragging || this.viewOnly) return;
+		if (!this.clipboard || this.dragging) return;
 		const clipboard = this.clipboard;
 		const { instances, wires } = clipboard;
 		if (this.onBoard) {
@@ -5676,6 +5881,7 @@ class AppState {
 			this.checkpoint(true);
 			this.schematic = schematic;
 			this.breadboard = example.breadboard?.(schematic) ?? null;
+			this.kept = null;
 			this.tidyWires();
 			this.stopTime = example.stopTime;
 			this.windowChosen = false;
@@ -5713,6 +5919,7 @@ class AppState {
 			this.historyBytes = 0;
 			this.schematic = adopt(circuit.schematic);
 			this.breadboard = circuit.breadboard ?? null;
+			this.kept = keptFrom(circuit.other);
 			settleBlocks(this.schematic);
 			this.tidyWires();
 			// Asked once here, so a part the catalog does not know throws now,
@@ -5751,6 +5958,7 @@ class AppState {
 		const before = {
 			schematic: this.schematic,
 			breadboard: this.breadboard,
+			kept: this.kept,
 			probes: this.probes,
 			selection: this.selection,
 			past: [...this.past],
@@ -5781,6 +5989,7 @@ class AppState {
 			for (const frame of this.outside) adopt(frame.schematic);
 			this.schematic = adopt(before.schematic);
 			this.breadboard = before.breadboard;
+			this.kept = before.kept;
 			this.probes = before.probes;
 			this.selection = before.selection;
 			this.stopTime = before.stopTime;
@@ -5790,7 +5999,6 @@ class AppState {
 			this.notice = before.notice;
 			throw cause;
 		}
-		this.boardView = 'board';
 		this.arrivals++;
 	}
 
@@ -5854,7 +6062,8 @@ class AppState {
 			stopTime: this.stopTime,
 			probes: [...level.probes],
 			settings: this.settings(),
-			...this.breadboardField(level.schematic)
+			...this.breadboardField(level.schematic),
+			...this.otherField()
 		});
 	}
 
@@ -5862,6 +6071,21 @@ class AppState {
 	private breadboardField(schematic: Schematic): { breadboard?: Breadboard } {
 		if (!this.breadboard) return {};
 		return { breadboard: keptBreadboard(schematic, $state.snapshot(this.breadboard) as Breadboard) };
+	}
+
+	/** The circuit's other drawing as it goes into a document, as a field to spread in; nothing with only one. */
+	private otherField(): { other?: OtherDrawing } {
+		if (!this.kept) return {};
+		const { schematic, breadboard, twins, logic, made } = this.kept;
+		return {
+			other: {
+				schematic,
+				...(breadboard ? { breadboard: keptBreadboard(schematic, breadboard) } : {}),
+				twins,
+				...(logic !== undefined && logic !== this.logicFamily ? { logic } : {}),
+				...(made ? { made } : {})
+			}
+		};
 	}
 
 	/**
@@ -5922,7 +6146,7 @@ class AppState {
 
 	private openParsed(
 		schematic: Schematic,
-		parsed: { stopTime?: number; probes?: string[]; settings?: CircuitSettings; breadboard?: Breadboard }
+		parsed: { stopTime?: number; probes?: string[]; settings?: CircuitSettings; breadboard?: Breadboard; other?: OtherDrawing }
 	): void {
 		const opened = openCircuit({ ...parsed, schematic }, freshId);
 		this.leaveEverything();
@@ -5931,6 +6155,7 @@ class AppState {
 		this.historyBytes = 0;
 		this.schematic = opened.schematic;
 		this.breadboard = opened.breadboard;
+		this.kept = keptFrom(opened.other);
 		this.stopTime = opened.stopTime;
 		this.windowChosen = false;
 		this.exampleId = '';
@@ -5980,7 +6205,8 @@ class AppState {
 					stopTime: this.stopTime,
 					probes: root.probes,
 					settings: this.settings(),
-					...this.breadboardField(root.schematic)
+					...this.breadboardField(root.schematic),
+					...this.otherField()
 				},
 				{ exampleId: this.exampleId, channels: this.channels, levels: open }
 			)
@@ -6033,6 +6259,7 @@ class AppState {
 		this.historyBytes = 0;
 		this.schematic = adopt(doc.schematic);
 		this.breadboard = doc.breadboard ?? null;
+		this.kept = keptFrom(doc.other);
 		this.probes = doc.probes;
 		this.exampleId = editor?.exampleId ?? '';
 		this.stopTime = doc.stopTime;
@@ -6172,7 +6399,7 @@ class AppState {
 	 * is not there means the replay had already diverged from the recording before
 	 * whatever anyone was trying to look at.
 	 */
-	replay(steps: readonly Step[], route: RouteBetween, build?: typeof boardFromSchematic): { done: number; failed?: string } {
+	replay(steps: readonly Step[], route: RouteBetween, pairing?: Pairing): { done: number; failed?: string } {
 		const partId = (name: string) => this.schematic.instances.find((i) => i.name === name)?.id;
 		const wireId = (token: string) => {
 			const [ref, nth = '1'] = token.split('#');
@@ -6210,14 +6437,9 @@ class AppState {
 					if (refused) return stop(refused);
 					break;
 				}
-				case 'make-breadboard': {
-					const made = build ? this.makeBreadboard(build) : { refused: 'the placer is not loaded' };
-					if ('refused' in made) return stop(made.refused);
-					break;
-				}
-				case 'schematic': {
-					const refused = this.openAsSchematic();
-					if (refused) return stop(refused);
+				case 'view': {
+					const gone = this.showViewNow(step.view, pairing);
+					if (gone.refused) return stop(gone.refused);
 					break;
 				}
 				case 'add': {

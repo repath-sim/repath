@@ -12,7 +12,7 @@
 
 	// Picking ends with what it was picking on: another document, tool or view, or a run.
 	$effect(() => {
-		void [app.arrivals, app.tool.mode, app.boardView, app.locked];
+		void [app.arrivals, app.tool.mode, app.view, app.locked];
 		untrack(() => (app.selecting = false));
 	});
 

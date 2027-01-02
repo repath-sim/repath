@@ -89,25 +89,23 @@
 				.filter((each) => each !== null)
 				.join(' · ')}
 		</h3>
-		{#if !app.viewOnly}
-			<div class="flex flex-wrap gap-1.5">
-				{#if app.selectedGroup}
-					<Button class="flex-1" disabled={app.locked} onclick={() => app.ungroupSelection()}>
-						<Ungroup /> {t('Ungroup')}
-					</Button>
-				{:else if count > 1}
-					<Button class="flex-1" disabled={app.locked} onclick={() => app.groupSelection()}>
-						<Group /> {tc('button', 'Group')}
-					</Button>
-				{/if}
-				<Button class="flex-1" disabled={app.locked} onclick={() => app.duplicateSelection()}>
-					<Copy /> {t('Duplicate')}
+		<div class="flex flex-wrap gap-1.5">
+			{#if app.selectedGroup}
+				<Button class="flex-1" disabled={app.locked} onclick={() => app.ungroupSelection()}>
+					<Ungroup /> {t('Ungroup')}
 				</Button>
-				<Button class="flex-1 text-danger" disabled={app.locked} onclick={() => app.deleteSelection()}>
-					<Trash2 /> {t('Delete')}
+			{:else if count > 1}
+				<Button class="flex-1" disabled={app.locked} onclick={() => app.groupSelection()}>
+					<Group /> {tc('button', 'Group')}
 				</Button>
-			</div>
-		{/if}
+			{/if}
+			<Button class="flex-1" disabled={app.locked} onclick={() => app.duplicateSelection()}>
+				<Copy /> {t('Duplicate')}
+			</Button>
+			<Button class="flex-1 text-danger" disabled={app.locked} onclick={() => app.deleteSelection()}>
+				<Trash2 /> {t('Delete')}
+			</Button>
+		</div>
 		<p class="{hint} [@media(pointer:coarse)]:hidden">
 			{t('Drag to move them together. Arrows: one hole.')}
 		</p>
@@ -159,9 +157,7 @@
 			<ul class="m-0 flex list-none flex-col gap-1 p-0 text-3xs text-muted">
 				<li><kbd class={kbd}>/</kbd> {tc('key', 'find part')}</li>
 				<li><kbd class={kbd}>{t('Ctrl')}</kbd>+<kbd class={kbd}>K</kbd> {tc('key', 'find part or command')}</li>
-				{#if app.onDrawing}
-					<li>{t('Click a part: select · in a run: operate')}</li>
-				{:else if app.onBoard && app.board3d}
+				{#if app.onBoard && app.board3d}
 					<li>{t('Drag from a hole: jumper')}</li>
 					<li>{t('Drag a leg end: bend · drag a part: move')}</li>
 					<li>{t('Right drag: turn · middle drag: pan · wheel: zoom')}</li>

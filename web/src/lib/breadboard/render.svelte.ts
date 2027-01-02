@@ -28,15 +28,15 @@ export type Board3DView = Component<
 export const FELL_BACK = later('3D did not load. Showing the flat board.');
 
 /**
- * Whether a board is to be shown in 3D now: there is one, it is the view
- * shown, 3D is chosen, and this browser can. The browser is asked last, and
+ * Whether a board is to be shown in 3D now: it is the view shown,
+ * 3D is chosen, and this browser can. The browser is asked last, and
  * only then: a schematic costs no probe.
  */
 export function wants3d(
-	state: { onBoard: boolean; boardView: 'board' | 'schematic'; boardRender: '3d' | 'flat' },
+	state: { onBoard: boolean; boardRender: '3d' | 'flat' },
 	probe: () => Probe
 ): boolean {
-	return state.onBoard && state.boardView === 'board' && state.boardRender === '3d' && probe() !== 'none';
+	return state.onBoard && state.boardRender === '3d' && probe() !== 'none';
 }
 
 const fetchView = fetchFirst(

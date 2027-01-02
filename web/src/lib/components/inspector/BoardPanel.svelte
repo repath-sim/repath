@@ -29,8 +29,8 @@
 	{#if !only}
 		<p class={hint}>{t('Drag its number to clip it elsewhere. Only jumpers connect one board to another.')}</p>
 	{/if}
-	<Button disabled={app.locked || app.viewOnly} onclick={add}><Plus /> {t('Add a board')}</Button>
-	<Button class="text-danger" disabled={app.locked || app.viewOnly || only} onclick={() => app.deleteSelection()}>
+	<Button disabled={app.locked} onclick={add}><Plus /> {t('Add a board')}</Button>
+	<Button class="text-danger" disabled={app.locked || only} onclick={() => app.deleteSelection()}>
 		<Trash2 /> {t('Remove board')} <kbd class="font-mono text-3xs text-muted">{t('Del')}</kbd>
 	</Button>
 </section>

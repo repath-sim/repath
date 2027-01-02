@@ -17,6 +17,17 @@ then. Each group's date is the day its last entry reached `main`.
 
 ## Unreleased
 
+### 2 January 2027 — One switch between the schematic and the breadboard
+
+**Schematic | Breadboard** is over every drawing, in the same place. One press
+goes to the other and one press comes back; the key is **S**. Both are drawings
+you edit, and each stays as you left it. A value, a name or a probe changed on
+one is on the other when you go there. A run goes on, and Undo takes you to where
+the edit was made. Files and links keep both. This takes the place of "Make a
+breadboard", "Open as schematic" and the schematic of a board that could only be
+looked at.
+([#379](https://github.com/repath-sim/repath/pull/379))
+
 ### 29 December 2026 — Try again for every view
 
 The XY display, the decoder, the serial plot and the panels of the pattern

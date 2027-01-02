@@ -582,7 +582,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		// selecting several. On a hole it is about to draw a jumper.
 		longPress(pointer, ctx) {
 			const board = current(source);
-			if (!board || app.selecting || app.locked || app.viewOnly || app.tool.mode !== 'select') return null;
+			if (!board || app.selecting || app.locked || app.tool.mode !== 'select') return null;
 			const under = pick(board, pointer, ctx);
 			const id = idOf(under);
 			if (under && !id) return null;

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CircuitBoard, ClipboardList, CodeXml, Eraser, FileDown, FileImage, FolderOpen, Grid3x3, ListOrdered, Plus, Redo2, Share2, Undo2, Workflow } from '@lucide/svelte';
+	import { ClipboardList, CodeXml, Eraser, FileDown, FileImage, FolderOpen, Grid3x3, ListOrdered, Plus, Redo2, Share2, Undo2 } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
 	import { Button, Menu, MenuItem, MenuSeparator, Select, ToolbarSeparator } from '$lib/ui';
 	import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
@@ -7,17 +7,14 @@
 		clearAndReport,
 		copyEmbedAndReport,
 		copyStepsAndReport,
-		makeBreadboardAndReport,
 		addBoardAndReport,
 		newBreadboardAndReport,
-		openAsSchematicAndReport,
 		openFromFile,
 		saveSvgToFile,
 		saveToFile,
 		shareAndReport
 	} from '$lib/document';
 	import { app } from '$lib/state.svelte';
-	import { offersBreadboard } from '$lib/breadboard/convertible';
 	import LanguageMenu from './LanguageMenu.svelte';
 
 	type Props = {
@@ -83,12 +80,8 @@
 
 <Menu label={t('File')}>
 	<MenuItem onAction={() => newBreadboardAndReport(app)} disabled={app.locked}><Grid3x3 /> {t('New breadboard')}</MenuItem>
-	{#if offersBreadboard(app)}
-		<MenuItem onAction={() => makeBreadboardAndReport(app)}><CircuitBoard /> {t('Make a breadboard')}</MenuItem>
-	{/if}
-	{#if app.onBoard && !app.viewOnly}
+	{#if app.onBoard}
 		<MenuItem onAction={() => addBoardAndReport(app)} disabled={app.locked}><Plus /> {t('Add a board')}</MenuItem>
-		<MenuItem onAction={() => openAsSchematicAndReport(app)} disabled={app.locked}><Workflow /> {t('Open as schematic')}</MenuItem>
 	{/if}
 	<MenuSeparator />
 	<MenuItem onAction={() => saveToFile(app)} shortcut="Ctrl+S"><FileDown /> {t('Save to file')}</MenuItem>

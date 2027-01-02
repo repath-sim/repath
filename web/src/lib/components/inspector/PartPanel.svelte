@@ -430,20 +430,17 @@
 		<CurrentLeads options={currentLeads} />
 	{/if}
 
-	<!-- The schematic drawn from a board and the 3D board are only looked at: a part is turned or taken away on the flat board. -->
-	{#if !app.viewOnly}
-		<div class="flex gap-1.5">
-			<Button
-				class="flex-1"
-				disabled={app.locked || (app.onBoard && !footprintOf(instance.kind))}
-				onclick={() => app.rotateSelection()}
-				title={!app.onBoard ? t('Rotate 90°; wires follow') : turnOf(instance.kind) === 180 ? t('Turn end for end') : t('Turn a quarter turn, or swap the legs')}
-			>
-				<RotateCw /> {t('Rotate')} <kbd class="font-mono text-3xs text-muted">R</kbd>
-			</Button>
-			<Button class="flex-1 text-danger" disabled={app.locked} onclick={() => app.deleteSelection()}>
-				<Trash2 /> {t('Delete')} <kbd class="font-mono text-3xs text-muted">{t('Del')}</kbd>
-			</Button>
-		</div>
-	{/if}
+	<div class="flex gap-1.5">
+		<Button
+			class="flex-1"
+			disabled={app.locked || (app.onBoard && !footprintOf(instance.kind))}
+			onclick={() => app.rotateSelection()}
+			title={!app.onBoard ? t('Rotate 90°; wires follow') : turnOf(instance.kind) === 180 ? t('Turn end for end') : t('Turn a quarter turn, or swap the legs')}
+		>
+			<RotateCw /> {t('Rotate')} <kbd class="font-mono text-3xs text-muted">R</kbd>
+		</Button>
+		<Button class="flex-1 text-danger" disabled={app.locked} onclick={() => app.deleteSelection()}>
+			<Trash2 /> {t('Delete')} <kbd class="font-mono text-3xs text-muted">{t('Del')}</kbd>
+		</Button>
+	</div>
 </div>

@@ -2,7 +2,8 @@
 
 **Status: stages 1 and 2 are done** (#120 to #125, the six steps under
 "Stage 1, PR by PR"; #128, #130 and #132, the three under "Stage 2, PR by
-PR"). Stage 3 is not started; what is left is in
+PR"). Stage 3 is in "Two drawings of one circuit", which took the place of the
+read-only schematic of stage 2; what is left is in
 [BACKLOG.md](../../BACKLOG.md).
 
 Written for review before any of it was built. Every claim about the code as
@@ -291,7 +292,7 @@ the clock, the toggle, and every imported subcircuit.
   pin says "ideal, no supply pins".
 - **Nothing goes under one**, however thin: it would not be seen.
 - **A block is not on a carrier.** It is a drawing that is opened and changed in
-  place, which a board has no room for. "Make a breadboard" opens it out.
+  place, which a board has no room for. The breadboard has its parts.
 
 ## Placement
 
@@ -373,6 +374,29 @@ version: `migrate_v2_to_v3` is the identity (a v2 document is a v3 one with no
 breadboard), and a v2 build refuses a v3 document with the usual reason.
 Every saved document is written as format 3, with a board or not, as the
 format always writes its current version.
+
+**The other drawing** of a circuit that has both is one more optional field:
+
+```ts
+	/** The drawing not in view: the schematic where `breadboard` is present, and the board where it is not. */
+	other?: {
+		schematic: Schematic;
+		breadboard?: Breadboard;
+		/** By the id of a part of the board, what it stands for on the schematic: `breadboard/twins.ts`. */
+		twins: Record<string, Array<string | null>>;
+		/** The logic family the two were last the same in, when it is not the circuit's. */
+		logic?: string;
+		/** As repath made it: nobody has touched it. */
+		made?: boolean;
+	};
+```
+
+It is no new version: an older build ignores it and opens the drawing in view,
+which is the whole circuit. One that is damaged is left out for the same reason.
+A part that is the same on both has one id. A link has it too (key `o`), with the
+parts the two share written once; not when it is `made`, since it is made again
+the same, and not when it alone takes the link past the 8000 characters that
+survive being pasted. An embed has only the drawing in view.
 
 ## From holes to a netlist
 
@@ -635,8 +659,8 @@ schematic `x`, `y`, `rotation` and the wires.
   part that was already placed, so one more resistor does not throw the whole
   drawing about. (Changed when stage 2 started: generated whole, in the
   board's order, and stored nowhere. See "Stage 2, PR by PR".)
-- **Read-only.** The generated schematic is a view, not an editable drawing.
-  "Open as schematic" copies it into a new, ordinary schematic document.
+- **Read-only.** The generated schematic was a view, not an editable drawing.
+  It is an ordinary one since "Two drawings of one circuit".
 - **Checked.** The generated schematic and the lowered board must group the
   document's own instances' pins into the same nets: `pinPartition` over those
   pins only. Ground symbols are left out of that comparison, since the
@@ -662,6 +686,11 @@ Risks:
   as it comes, and that is a known limitation, not a goal.
 
 ## Stage 3: both ways
+
+What follows is the plan as it was first written. What was built is in "Two
+drawings of one circuit": connections are carried, not shown missing, because a
+person who goes to the other drawing wants the circuit there, and each carry is
+proven by the same check as a new board.
 
 Each view keeps its own geometry. What they share is the instances (from stage
 1) and, when they agree, the netlist.
@@ -693,13 +722,50 @@ Risks:
 - **Undo** must undo a change in both views as one step. History stores whole
   documents, so it does, but the cost of a snapshot grows with the board.
 
+## Two drawings of one circuit
+
+One control over the canvas, **Schematic | Breadboard**, on every sheet, an
+empty one too (`ViewSwitch.svelte`; the key is S). One press goes and one comes
+back, and both are edited as any drawing. The one in view is
+`app.schematic` with `app.breadboard`; the other is kept beside it
+(`AppState.kept`) as it was left.
+
+**Nothing edited, nothing done.** What is kept says which text of the drawing in
+view it is the same circuit as. While that is unchanged, going swaps the two.
+
+**An edit is carried when the other is gone to** (`breadboard/pair.ts`), never
+before. `translate` says what each part of the schematic is on a board and what
+its pins are joined to, as when a board is made; told what the board has
+(`Known`), it keeps the gates in their packages, the names and what the
+schematic does not say. Then:
+
+- to the board (`boardFollows`): names and values by part, probes by net;
+- to the schematic (`sheetFollows`): the same the other way, a battery to all the
+  supply symbols it stands for, a generator to its source, a changeover switch to
+  its toggle. A part in a block that is placed twice gets a block of its own.
+
+Each result is checked by `boardMismatch`, the check of a new board. Where it
+fails, or the two have other parts or connections, the other drawing is made
+again whole. If somebody had arranged it, that is said and is a step of undo.
+
+**Twins** (`breadboard/twins.ts`) are what ties them: parts that are one on both
+have one id, and a part of the board that stands for something else lists it.
+
+**Undo.** Going is no step. An entry of the history is the drawing in view and
+the one kept, so undoing an edit made on the other side goes there.
+
+**A run** starts again on the drawing gone to, if it was going: a battery has
+1.5 Ω inside and a supply symbol none, so the two are not the same netlist. What
+is plotted, the math channels, XY, the knobs of each trace, the swept source
+and the selection go along by pin; what has nothing to stand for it there is
+kept for the way back.
+
+**When it cannot go**, the drawing stays in view and the notice names the part.
+
 ## A board from a schematic
 
-"Make a breadboard" puts a board in place of the drawing, as one step of undo.
 The board takes the drawing's parts with their names and values, so a sketch,
-a colour or a set fault goes with them. The drawing itself is not kept beside
-the board: a board document's schematic is generated from the board, and two
-drawings of one circuit would drift apart at the first edit.
+a colour or a set fault goes with them.
 
 **All of the circuit or none of it.** A board with a part missing is a wrong
 circuit, so a part with no way across is named and nothing changes.
@@ -751,7 +817,7 @@ again with room between its parts. It is a function of the drawing, so the same
 drawing gives the same board.
 
 **A large drawing.** Placing is a generator that stops before each part.
-`boardFromSchematic` runs it through at once, for a trace's replay and the
+`boardFromSchematic` runs it through at once, for the command line and the
 tests; the app steps it, showing "Making the breadboard…" and letting the page
 paint, and drops the board if the drawing changed meanwhile.
 
@@ -859,7 +925,9 @@ the names, the format), so they are where review is worth most.
 
 Written when stage 2 started, after "Net names that join" (#126). Where it
 differs from the section above, this is what was decided; the decisions are
-listed at the end of it, under "Decided for stage 2".
+listed at the end of it, under "Decided for stage 2". The read-only view and its
+"Open as schematic" are gone since: see "Two drawings of one circuit". How the
+schematic is laid out and checked is as here.
 
 ### How it is seen
 

@@ -18,6 +18,7 @@ import {
 	type BlockDef,
 	type Instance,
 	type PartGroup,
+	type Schematic,
 	type Wire
 } from './schematic/model';
 import { t } from './i18n';
@@ -38,6 +39,7 @@ import {
 } from './format';
 import type { Breadboard, Jumper, LegEnd, Placement } from './breadboard/lower';
 import { readBreadboard } from './breadboard/stored';
+import { CHIPS_OWN, readTwin, type OtherDrawing } from './breadboard/twins';
 
 export type { CircuitSettings, SharedCircuit } from './format';
 
@@ -210,16 +212,19 @@ function unpackBlock(packed: TravellingBlock, id: () => string): BlockDef {
 	const [bid, name, instances, wires, groups] = packed;
 	const unpacked = instances.map((packedInstance) => unpackInstance(packedInstance, id()));
 	const block: BlockDef = { id: bid, name, instances: unpacked, wires: unpackWires(wires, id) };
-	const kept = (groups ?? [])
-		.map(([groupName, members]) => ({
-			id: id(),
-			name: groupName,
-			members: members.map((m) => unpacked[m]?.id).filter((m) => m !== undefined)
-		}))
-		.filter((group) => group.members.length > 0);
+	const kept = unpackGroups(groups, unpacked, id);
 	if (kept.length > 0) block.groups = kept;
 	return block;
 }
+
+const unpackGroups = (groups: readonly TravellingGroup[] | undefined, instances: readonly Instance[], id: () => string): PartGroup[] =>
+	(groups ?? [])
+		.map(([name, members]) => ({
+			id: id(),
+			name,
+			members: members.map((m) => instances[m]?.id).filter((m) => m !== undefined)
+		}))
+		.filter((group) => group.members.length > 0);
 
 function unpackInstance(
 	[kind, name, x, y, rotation, params, labels, mirrored]: TravellingInstance,
@@ -321,6 +326,99 @@ function unpackBreadboard(raw: unknown, instances: readonly Instance[], id: () =
 	return { boards, placements, jumpers } as Breadboard;
 }
 
+/**
+ * The circuit's other drawing as it travels. A part that is on both is its
+ * index in the first and where it is here: it is written out again only where it
+ * has other values. What a part stands for is a path of indexes, as `2/0#1`.
+ */
+type TravellingOther = {
+	i: Array<[number, number, number, number, (Instance['labels'] | null)?, boolean?] | [number, TravellingInstance]>;
+	w: number[][];
+	g?: TravellingGroup[];
+	d?: TravellingBreadboard;
+	t: Array<[string, Array<string | null>]>;
+	l?: string;
+};
+
+/** A reference of `Twins` with each id of its path changed, or null when one is not there. */
+function mapTwin(ref: string, schematic: Schematic, change: (id: string, among: readonly Instance[]) => [string, Instance] | null): string | null {
+	const { path } = readTwin(ref);
+	if (path === CHIPS_OWN) return ref;
+	let among: readonly Instance[] = schematic.instances;
+	const out: string[] = [];
+	for (const id of path.split('/')) {
+		const found = change(id, among);
+		if (!found) return null;
+		out.push(found[0]);
+		among = (schematic.blocks ?? []).find((b) => BLOCK_PREFIX + b.id === found[1].kind)?.instances ?? [];
+	}
+	return out.join('/') + ref.slice(path.length);
+}
+
+const toIndex = (id: string, among: readonly Instance[]): [string, Instance] | null => {
+	const at = among.findIndex((i) => i.id === id);
+	return at < 0 ? null : [String(at), among[at]];
+};
+const toId = (at: string, among: readonly Instance[]): [string, Instance] | null => (among[Number(at)] ? [among[Number(at)].id, among[Number(at)]] : null);
+
+function packOther({ schematic, breadboard, twins, logic }: OtherDrawing, first: Schematic, at: ReadonlyMap<string, number>): TravellingOther {
+	const own = new Map(schematic.instances.map((n, index) => [n.id, index] as const));
+	const [sheet, board] = breadboard ? [first, schematic] : [schematic, first];
+	const same = (a: Instance, b: Instance) => JSON.stringify([a.kind, a.name, a.params]) === JSON.stringify([b.kind, b.name, b.params]);
+	return {
+		i: schematic.instances.map((n) => {
+			const index = at.get(n.id) ?? -1;
+			if (index < 0 || !same(n, first.instances[index])) return [index, packInstance(n)];
+			if (n.mirrored) return [index, n.x, n.y, n.rotation, n.labels ?? null, true];
+			return n.labels ? [index, n.x, n.y, n.rotation, n.labels] : [index, n.x, n.y, n.rotation];
+		}),
+		w: schematic.wires.map(packWire),
+		...(schematic.groups?.length ? { g: packGroups(schematic.groups, schematic.instances) } : {}),
+		...(breadboard ? { d: packBreadboard(breadboard, own) } : {}),
+		t: Object.entries(twins).flatMap(([id, refs]): TravellingOther['t'] => {
+			// A symbol that the board does not show is one of the schematic's.
+			const shown = board.instances.some((i) => i.id === id);
+			const key = mapTwin(id, shown ? board : sheet, toIndex);
+			return key === null ? [] : [[shown ? key : `-${key}`, refs.map((ref) => (ref === null ? null : mapTwin(ref, sheet, toIndex)))]];
+		}),
+		...(logic !== undefined ? { l: logic } : {})
+	};
+}
+
+/** The other drawing of a link, its parts with the ids those of the first have been given. */
+function unpackOther(raw: unknown, first: Schematic, id: () => string): OtherDrawing {
+	const data = raw as TravellingOther;
+	checkWires(data.w, 'the other drawing');
+	if (data.g !== undefined) checkGroups(data.g, 'the other drawing');
+	const instances = data.i.map((packed): Instance => {
+		const shared = first.instances[packed[0]];
+		if (Array.isArray(packed[1])) {
+			checkInstance(packed[1], 'the other drawing');
+			return unpackInstance(packed[1], shared?.id ?? id());
+		}
+		const [, x, y, rotation, labels, mirrored] = packed as [number, number, number, number, (Instance['labels'] | null)?, boolean?];
+		const moved: TravellingInstance = [shared.kind, shared.name, x, y, rotation, { ...shared.params }, labels, mirrored];
+		checkInstance(moved, 'the other drawing');
+		return unpackInstance(moved, shared.id);
+	});
+	const schematic: Schematic = {
+		subcircuits: first.subcircuits,
+		blocks: first.blocks,
+		instances,
+		wires: unpackWires(data.w, id),
+		groups: unpackGroups(data.g, instances, id)
+	};
+	const breadboard = data.d === undefined ? undefined : unpackBreadboard(data.d, instances, id);
+	const [sheet, board] = breadboard ? [first, schematic] : [schematic, first];
+	const twins = Object.fromEntries(
+		data.t.flatMap(([key, refs]) => {
+			const part = key.startsWith('-') ? mapTwin(key.slice(1), sheet, toId) : mapTwin(key, board, toId);
+			return part === null ? [] : [[part, refs.map((ref) => (ref === null ? null : mapTwin(ref, sheet, toId)))]];
+		})
+	);
+	return { schematic, ...(breadboard ? { breadboard } : {}), twins, ...(typeof data.l === 'string' ? { logic: data.l } : {}) };
+}
+
 function compact(circuit: SharedCircuit): unknown {
 	// Probes name a pin by *which* instance rather than by its id, because ids are
 	// exactly what does not travel: they are dropped here and minted again on the
@@ -365,7 +463,9 @@ function compact(circuit: SharedCircuit): unknown {
 		// What the scope works out and plots names its parts by index too.
 		s: circuit.settings && remapScope(circuit.settings, (id, pin) => probePin(String(at.get(id) ?? id), pin)),
 		// Only on a circuit built on a breadboard, so no other link grows.
-		...(circuit.breadboard ? { d: packBreadboard(circuit.breadboard, at) } : {})
+		...(circuit.breadboard ? { d: packBreadboard(circuit.breadboard, at) } : {}),
+		// Left out where repath made it: it makes the same one again.
+		...(circuit.other && !circuit.other.made ? { o: packOther(circuit.other, circuit.schematic, at) } : {})
 	};
 }
 
@@ -539,6 +639,7 @@ function expand(raw: unknown): SharedCircuit {
 		g?: Array<[string, number[]]>;
 		s?: unknown;
 		d?: unknown;
+		o?: unknown;
 	};
 	// Every link so far has said which version it is; one that does not is
 	// treated as the oldest there is, and walked up like any other.
@@ -585,6 +686,12 @@ function expand(raw: unknown): SharedCircuit {
 
 	const instances = (data.i ?? []).map((packed) => unpackInstance(packed, id()));
 	const breadboard = data.d === undefined ? undefined : unpackBreadboard(data.d, instances, id);
+	const schematic: Schematic = { subcircuits, blocks, instances, wires: unpackWires(data.w, id), groups: unpackGroups(data.g, instances, id) };
+	// The drawing in view is the whole circuit: one that is damaged beside it is left out.
+	let other: OtherDrawing | undefined;
+	try {
+		if (data.o !== undefined) other = unpackOther(data.o, schematic, id);
+	} catch {}
 
 	// Unpacked into the document it was written as, then brought up to date.
 	const doc = migrate(
@@ -608,19 +715,8 @@ function expand(raw: unknown): SharedCircuit {
 				const instance = instances[entry[0]];
 				return instance ? [probePin(instance.id, entry[1])] : [];
 			}),
-			schematic: {
-				subcircuits,
-				blocks,
-				instances,
-				wires: unpackWires(data.w, id),
-				groups: (data.g ?? [])
-					.map(([name, members]) => ({
-						id: id(),
-						name,
-						members: members.map((index) => instances[index]?.id).filter((m) => m !== undefined)
-					}))
-					.filter((group) => group.members.length > 0)
-			},
+			schematic,
+			...(other ? { other } : {}),
 			...(breadboard ? { breadboard } : {})
 		},
 		'link'
@@ -630,7 +726,8 @@ function expand(raw: unknown): SharedCircuit {
 		stopTime: doc.stopTime,
 		probes: doc.probes,
 		settings: doc.settings,
-		...(doc.breadboard ? { breadboard: doc.breadboard } : {})
+		...(doc.breadboard ? { breadboard: doc.breadboard } : {}),
+		...(doc.other ? { other: doc.other } : {})
 	};
 }
 
@@ -674,8 +771,15 @@ export async function decodeCircuit(fragment: string, wanted: () => boolean = ()
 	return expand(JSON.parse(json));
 }
 
-/** Full shareable URL for a circuit, based on the page's current location. */
+/**
+ * Full shareable URL for a circuit, based on the page's current location. The
+ * drawing not in view goes too, unless it is what makes the link too long to
+ * arrive: it is made again from the one in view.
+ */
 export async function shareUrl(circuit: SharedCircuit, base: URL): Promise<string> {
-	const fragment = await encodeCircuit(circuit);
-	return `${base.origin}${base.pathname}#${fragment}`;
+	const link = async (shared: SharedCircuit) => `${base.origin}${base.pathname}#${await encodeCircuit(shared)}`;
+	const both = await link(circuit);
+	if (both.length <= LONG_LINK || !circuit.other) return both;
+	const alone = await link({ ...circuit, other: undefined });
+	return alone.length <= LONG_LINK ? alone : both;
 }
