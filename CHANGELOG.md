@@ -24,7 +24,7 @@ its own. The drawing took that for a release, and kept a move, a wire or a
 selection that you did not finish. The drag is now called off and what it changed
 goes back, at no cost to undo. A knob turned during a run goes back too, also with
 `Esc` or a second finger.
-(#PR)
+([#379](https://github.com/repath-sim/repath/pull/379))
 
 ### 2 January 2027 — One finger moves the view, not your circuit
 
