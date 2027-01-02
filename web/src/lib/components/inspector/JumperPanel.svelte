@@ -58,7 +58,7 @@
 					aria-label={tr(colour)}
 					title={tr(colour)}
 					disabled={app.locked}
-					class="size-6 cursor-pointer rounded-full border border-border p-0 outline-offset-1 aria-checked:outline-2 aria-checked:outline-accent disabled:cursor-default disabled:opacity-50"
+					class="size-6 narrow:size-[44px] cursor-pointer rounded-full border border-border p-0 outline-offset-1 aria-checked:outline-2 aria-checked:outline-accent disabled:cursor-default disabled:opacity-50"
 					style="background: {JUMPER_INK[colour]}"
 					onclick={() => app.setJumperColour(jumper.id, colour)}
 				/>

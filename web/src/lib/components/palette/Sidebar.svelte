@@ -38,6 +38,12 @@
 	/** Whether the parts list should take the focus when it next comes up. */
 	let searching = $state(false);
 
+	/** Turn to a shelf for who is starting. `find` puts the cursor in the parts' search. */
+	export function show(next: Tab, find = false) {
+		searching = find;
+		choose(next);
+	}
+
 	/**
 	 * `/` on the examples tab: the parts list is not mounted there to hear it,
 	 * so the sidebar turns to it, and the list puts its search box in focus.

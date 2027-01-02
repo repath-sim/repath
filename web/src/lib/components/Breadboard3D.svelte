@@ -184,18 +184,6 @@
 		if (said) untrack(() => say(said.text));
 	});
 
-	/** Whether the run note is drawing the eye: for a moment after an edit was refused, as on the flat board. */
-	let nudged = $state(false);
-	let refusalsSeen = 0;
-	$effect(() => {
-		const count = app.refusals;
-		if (count === refusalsSeen) return;
-		refusalsSeen = count;
-		nudged = true;
-		const settle = setTimeout(() => (nudged = false), 900);
-		return () => clearTimeout(settle);
-	});
-
 	const source: BoardSource = {
 		table: () => table,
 		say,
@@ -635,9 +623,7 @@
 	{#if inset}
 		<div class="inset" data-testid="touch-inset" style="left: {inset.x}px; top: {inset.y}px; width: {inset.size}px; height: {inset.size}px"></div>
 	{/if}
-	{#if app.locked && !app.opening}
-		<p class="note" role="status" data-nudged={nudged ? '' : undefined}>Running. Stop to edit.</p>
-	{:else if note}
+	{#if note}
 		<p class="note" role="status" data-testid="board-note">{note}</p>
 	{/if}
 	{#if readout}
@@ -711,7 +697,7 @@
 	.note {
 		position: absolute;
 		left: 50%;
-		bottom: 0.75rem;
+		bottom: calc(0.75rem + var(--foot, 0px));
 		transform: translateX(-50%);
 		max-width: calc(100% - 1.5rem);
 		margin: 0;
@@ -725,12 +711,5 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		pointer-events: none;
-		transition-property: color, border-color;
-		transition-duration: var(--duration-base);
-		transition-timing-function: var(--ease-out-strong);
-	}
-
-	.note[data-nudged] {
-		border-color: var(--accent);
 	}
 </style>

@@ -141,7 +141,11 @@
 				#shell .frame {
 					grid-template-rows: auto minmax(0, 1fr) auto auto !important;
 				}
+				#shell .top {
+					height: 49px;
+				}
 				#shell .top svg {
+					top: calc(0.666rem + 7px);
 					inset-inline-start: 0.625rem;
 				}
 				#shell:dir(rtl) .top svg {
@@ -151,18 +155,16 @@
 					grid-template-columns: minmax(0, 1fr);
 				}
 				#shell .left,
-				#shell .right {
+				#shell .right,
+				#shell .bottom {
 					display: none;
 				}
 				#shell .phone {
 					grid-row: 3;
 					display: block;
-					height: calc(3.1rem + 1px);
+					height: calc(59px + env(safe-area-inset-bottom, 0px));
 					background: var(--surface);
 					border-top: var(--line);
-				}
-				#shell:not(.folded) .bottom {
-					height: calc(2.2rem + 1px + min(200px, 30dvh));
 				}
 			}
 		</style>
