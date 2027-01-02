@@ -401,6 +401,13 @@ export function buildCommands(app: App, context: CommandContext): Command[] {
 			run: () => openFromFile(app)
 		},
 		{
+			id: 'parts-list',
+			label: 'Parts list',
+			group: 'File',
+			keywords: ['bom', 'bill of materials', 'csv', 'shopping'],
+			run: () => (app.partsListOpen = true)
+		},
+		{
 			id: 'share',
 			label: 'Copy link',
 			group: 'File',

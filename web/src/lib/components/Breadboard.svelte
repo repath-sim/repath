@@ -107,7 +107,8 @@
 			selection,
 			currentMarks: marks,
 			mistakes: app.boardMistakes,
-			hoverMistake: app.hoverMistake
+			hoverMistake: app.hoverMistake,
+			curves: app.freshTraces
 		};
 	}
 
@@ -300,7 +301,7 @@
 	});
 
 	$effect(() => {
-		void [app.hoverNet, app.symbolStandard, faultNets, faultParts, compiled, selection, marks, drawnText(app.schematic), app.boardMistakes, app.hoverMistake];
+		void [app.hoverNet, app.symbolStandard, faultNets, faultParts, compiled, selection, marks, drawnText(app.schematic), app.boardMistakes, app.hoverMistake, app.freshTraces];
 		editor?.invalidate('board', 'voltages', 'parts', 'dynamic');
 	});
 

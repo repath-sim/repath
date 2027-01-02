@@ -431,9 +431,12 @@ export class Capture {
 		}
 	}
 
-	/** Keep more of these nets' edges, by name, and of no others. */
+	/**
+	 * Keep more of these nets' edges too, by name. Never fewer: what a decoder
+	 * has read stays when it is shut.
+	 */
 	keep(names: readonly string[]): void {
-		this.kept = new Set(names.map((name) => this.netNames.indexOf(name)));
+		for (const name of names) this.kept.add(this.netNames.indexOf(name));
 	}
 
 	/** Put back the edges the engine folded and set aside: what was one band is a line that can be read. */

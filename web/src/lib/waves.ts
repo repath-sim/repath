@@ -29,6 +29,21 @@ function unseenAt(unseen: Unseen | undefined, t: number): boolean {
 	return k >= 0 && t < unseen[2 * k + 1];
 }
 
+/** The stretches of any of them, for what is worked out of several signals. */
+export function either(spans: ReadonlyArray<Unseen | undefined>): Unseen | undefined {
+	const pairs: Array<[number, number]> = [];
+	for (const span of spans) for (let k = 0; span && k < span.length; k += 2) pairs.push([span[k], span[k + 1]]);
+	if (pairs.length === 0) return undefined;
+	// One after the other with none over the next, as `unseenAt` reads them.
+	pairs.sort((a, b) => a[0] - b[0]);
+	const merged = [...pairs[0]];
+	for (const [from, to] of pairs) {
+		if (from > merged[merged.length - 1]) merged.push(from, to);
+		else if (to > merged[merged.length - 1]) merged[merged.length - 1] = to;
+	}
+	return merged;
+}
+
 /** Whether any of the file's lines was not drawn somewhere in the stretch. */
 export function hasUnseen(waves: Waves, asked: Stretch): boolean {
 	const { from, to } = keptStretch(waves, asked);
@@ -113,7 +128,7 @@ function changesOf({ events, bursts, since, unseen }: LogicWave, { from, to }: S
 const number = (value: number, digits: number): string => (Number.isFinite(value) ? String(Number(value.toPrecision(digits))) : '');
 
 /** A cell that no spreadsheet takes for a formula, quoted where it has to be. */
-function cell(text: string): string {
+export function cell(text: string): string {
 	const safe = /^[=+\-@\t\r]/.test(text) ? ` ${text}` : text;
 	return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }

@@ -1,5 +1,7 @@
 <script lang="ts">
 	/** What each instrument reads or puts out, with what it does to the circuit. */
+	import Deferred from '$lib/components/Deferred.svelte';
+	import { patternPanel, tracerPanel } from '$lib/components/views.svelte';
 	import { t, tr } from '$lib/i18n';
 	import { METER_WINDOW, supplyText } from '$lib/meter';
 	import { unfoldBlocks } from '$lib/schematic/blocks';
@@ -73,17 +75,13 @@
 
 {#if instance.kind === PATTERN_KIND}
 	<!-- An editor of its own, fetched when one is looked at. -->
-	{#await import('./PatternPanel.svelte') then { default: PatternPanel }}
-		<PatternPanel {instance} />
-	{:catch}
-		<p role="alert">{t('Cannot load this view. Reload the page.')}</p>
-	{/await}
+	<Deferred view={patternPanel} said={t('Cannot load this view. Reload the page.')}>
+		{#snippet children(PatternPanel)}<PatternPanel {instance} />{/snippet}
+	</Deferred>
 {:else if instance.kind === TRACER_KIND}
-	{#await import('./TracerPanel.svelte') then { default: TracerPanel }}
-		<TracerPanel {instance} />
-	{:catch}
-		<p role="alert">{t('Cannot load this view. Reload the page.')}</p>
-	{/await}
+	<Deferred view={tracerPanel} said={t('Cannot load this view. Reload the page.')}>
+		{#snippet children(TracerPanel)}<TracerPanel {instance} />{/snippet}
+	</Deferred>
 {:else if meter}
 	<div class="flex flex-col gap-1.5 rounded-md border border-border bg-canvas px-2 py-1.5">
 		<p class="m-0 text-end font-mono text-xl text-fg" data-testid="meter-reading">

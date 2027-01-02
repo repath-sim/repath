@@ -47,7 +47,7 @@ export class BoardRun {
 	});
 	private readonly burnouts = $derived(burnoutsById(app.burnouts));
 	/** The floating nets for one set of closed contacts, kept until either changes. */
-	private floating: { compiled: unknown; closed: string; nets: Set<number> } | null = null;
+	private floating: { compiled: unknown; closed: string; loose: ReadonlySet<string>; nets: Set<number> } | null = null;
 
 	/** Forget where the playhead was: the next sample starts a run afresh. */
 	reset(): void {
@@ -90,8 +90,9 @@ export class BoardRun {
 			if (MASTER_KINDS.has(kind) && sendsAt(app.busLogs[name], busRequest(kind, params).request.clock, time, SEEN * app.playbackRate)) sending.add(id);
 		}
 		const key = [...closed].sort().join(',');
-		if (this.floating?.compiled !== board.compiled || this.floating.closed !== key) {
-			this.floating = { compiled: board.compiled, closed: key, nets: board.compiled.floatingAt(closed) };
+		const loose = app.loosePins;
+		if (this.floating?.compiled !== board.compiled || this.floating.closed !== key || this.floating.loose !== loose) {
+			this.floating = { compiled: board.compiled, closed: key, loose, nets: board.compiled.floatingAt(closed, loose) };
 		}
 		return {
 			current: app.showCurrent ? { paths, animation, frame: sampled, scale } : null,
@@ -108,7 +109,7 @@ export class BoardRun {
 			pixels: app.pixelHistory,
 			servos: app.servoHistory,
 			buzzers: app.buzzerTracks,
-			meters: app.meterReadings,
+			meters: app.readings,
 			pressed,
 			sending,
 			hands,

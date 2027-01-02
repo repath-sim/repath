@@ -537,6 +537,12 @@ impl Model {
         (bits(port) >> bit & 1 != 0).then_some(Pin(port as u8 * 8 + bit))
     }
 
+    /// Every port pin the chip has a leg for.
+    pub fn pins(self) -> impl Iterator<Item = Pin> {
+        let ports = self.ports().0.len() as u8;
+        (0..8 * ports).map(Pin).filter(move |&pin| self.pin(&self.pin_name(pin)) == Some(pin))
+    }
+
     pub fn pin_name(self, pin: Pin) -> String {
         format!("P{}{}", char::from(self.ports().0[usize::from(pin.0 / 8)]), pin.0 % 8)
     }

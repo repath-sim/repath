@@ -2102,6 +2102,20 @@ const THERMOMETER_PROGRAM: ReadonlyArray<readonly [words: readonly number[], sou
 	[[0x9508], 'ret']
 ];
 
+/**
+ * The flash image of the Pico's example, in base64: 256 zero bytes where a boot
+ * stage goes, then `web/static/examples/pico-blink.c` built as it says there.
+ */
+const PICO_BLINK =
+	'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+	'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+	'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+	'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgBCBBAQAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+	'AAAAAAAAAAAAAAAAAAAAAN0BABAZSRpICGAaSQpo0kMCQvvRGEgFIQFgGEiBZwIhAWAXSRdKimAXSEMjQ2I0I4NicCPDYhVLA2MK' +
+	'YBRJCmhTQlNBC2AAKgfRYiIBIRFLAmBaXEkcByn60Q9ID0lBYAAhgWAHIQFgML/95wDwAEAgAUAACMAAQMxAAUAEQAFAHAAA0ACA' +
+	'AAIAQANAAQMAAAAAACAsAgAQEOAA4B+8vgANSAFoSRwBYAUpFNEAIQFgCkgLSQFgC0gBaEpCSkECYAApCNFiIQEgB0oISxFgGVxA' +
+	'HAco+tFwRwQAACAcAADQAIAAAgAAACAAQANALAIAEGJsaW5rCgA=';
+
 export const EXAMPLES: Example[] = [
 	{
 		id: 'rc-lowpass',
@@ -2830,6 +2844,34 @@ export const EXAMPLES: Example[] = [
 					[760, 430, 790, 430],
 					[850, 430, 880, 430],
 					[880, 430, 880, 440]
+				]
+			)
+	},
+
+	{
+		id: 'pico-blink',
+		name: 'Raspberry Pi Pico: blink',
+		description:
+			'A Raspberry Pi Pico blinks its own LED and one on GP15 once a second, and says blink on serial. C source: /examples/pico-blink.c',
+		stopTime: 4,
+		build: () =>
+			build(
+				[
+					{ kind: 'ic:RaspberryPiPico', name: 'U1', x: 500, y: 320, params: { firmware: PICO_BLINK } },
+					{ kind: 'resistor', name: 'R1', x: 790, y: 480, params: { resistance: 330 } },
+					{ kind: 'led', name: 'D1', x: 880, y: 480, params: { colour: 'red' } },
+					{ kind: 'probe', name: 'GP15', x: 730, y: 480 }
+				],
+				[
+					// GP15, pin 20, through a resistor and an LED to GND, pin 18.
+					[690, 420, 690, 480],
+					[690, 480, 730, 480],
+					[730, 480, 760, 480],
+					[820, 480, 850, 480],
+					[910, 480, 940, 480],
+					[940, 480, 940, 540],
+					[940, 540, 650, 540],
+					[650, 540, 650, 420]
 				]
 			)
 	},
