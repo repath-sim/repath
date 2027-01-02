@@ -25,7 +25,7 @@ export default video({
 				say: ['Put it in your page.\u2002It runs.'],
 				card: {
 					name: 'Article',
-					props: { box: PAGE, gap: 330, title: 'How a resistor saves an LED', before: 'Two LEDs on 5 V. One has 330 \u03a9. The other has 33 \u03a9.', after: 'Press Run to see which one lasts.' }
+					props: { box: PAGE, gap: 346, title: 'How a resistor saves an LED', before: 'Two LEDs on 5 V. One has 330 \u03a9. The other has 33 \u03a9.', after: 'Press Run to see which one lasts.' }
 				},
 				screens: [{ id: 'embed', url: `/embed?${text('10-link/embed.txt').trim()}`, plain: true, device: 'card', box: [250, 252, 780, 320], size: [780, 320] }],
 				chord: 'Dm'

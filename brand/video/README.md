@@ -1,41 +1,54 @@
-# The film
+# Videos
 
-The film that presents repath, and the project that renders it. 1920 by 1080, 60 frames a second,
-50 seconds.
+The film that presents repath, and ten short videos of one feature each. They are the real app with a
+real pointer and real keys: a score moves them, the clock of the page is moved by hand, and each frame
+is drawn when it is due. The sound is made from the same score. No music, picture or recording is
+downloaded.
 
-It is made of the app itself. The page of the film mounts the page of the app from `web/`, with
-its engine, and what happens in it is done with a real pointer and real keys: the parts are put
-down, the wires are routed and the circuits are solved while the film is recorded.
+| Folder | What it says |
+|---|---|
+| `film` | Everything once, in 72 s |
+| `01-breadboard` | A drawing becomes a breadboard, and is a drawing again |
+| `02-walk-around` | A breadboard in 3D has a back |
+| `03-sketch` | An Arduino sketch is changed, compiled and run in the page |
+| `04-debug` | A sketch stops at a line and shows its variables |
+| `05-decode` | SPI, I²C and a serial line, read |
+| `06-scope` | XY, measurements and math |
+| `07-bench` | A curve tracer and a pattern generator |
+| `08-faults` | An LED burns, a pin floats, a rail has no power |
+| `09-agent` | A recorded session of an agent on the MCP server |
+| `10-link` | A link that holds the circuit, and a live circuit in a page |
 
-- `out/` — the finished film, in three files: the silent master (`repath.mp4`), the one with
-  sound (`repath-sound.mp4`) and the cut for X (`repath-x.mp4`).
-- `score.mjs` — what happens, and when. The picture and the sound both read it.
-- `src/` — the page: the stage, the words over each chapter, the mark, the pointer.
-- `serve.mjs` — serves that page on 127.0.0.1:5199.
-- `record.mjs` — renders the film frame by frame in a headless browser and hands the frames to
-  ffmpeg. The clock of the page is moved by hand, so the result is the same on every machine.
-- `sound.mjs` — the sound, made from the score.
-- `tools/` — the cut for X, and a sheet of stills.
+## Draw them
 
-## To render it again
-
-The film takes what it needs from the app in `web/`, so build the engine and install the app's
-dependencies first. It also needs `ffmpeg` on the PATH (or its path in `FFMPEG`).
-
-```sh
-(cd web && npm ci && npm run wasm)
-cd brand/video
-node record.mjs        # out/repath.mp4
-node sound.mjs         # out/repath-sound.mp4
-node tools/x.mjs       # out/repath-x.mp4
-```
-
-To look at one moment and not the whole film:
+Needs `npm ci`, `npm run wasm` and `npm run avr` in `web/`, and ffmpeg on the PATH or in `FFMPEG`.
 
 ```sh
-node record.mjs --at 12.5,22.9          # out/stills/<seconds>.png
-node record.mjs --range 6,14,0.25
-node serve.mjs                          # the page in a browser; add ?at=<beat> to the address
+node record.mjs 01-breadboard --list              # the scenes, and when each one starts
+node record.mjs 01-breadboard --at 2,5.5 --size 0.5   # look at some moments
+node record.mjs 01-breadboard --size 0.5 --fps 30     # a draft
+node record.mjs 01-breadboard --shape both            # 1920x1080 and 1080x1920
+node tools/sheet.mjs 01-breadboard-wide               # a contact sheet
 ```
 
-One render at a time: each one holds port 5199.
+The head of `record.mjs` has every option. Everything goes to `out/`, which is not in git.
+
+A full render keeps a processor busy for a long time, so the **Film** workflow does it: each video is cut
+in lots, drawn side by side, and joined. Its artifacts are kept for 7 days.
+
+## Write one
+
+A video is a folder in `videos/` with a `score.mjs`, and the circuits and sketches it needs. A scene is
+a circuit, a few words and a hand. It starts from nothing, so scenes are drawn in any order.
+
+- `kit/score.mjs` is how a score is written, and the two shapes.
+- `kit/app.mjs` is **the one file that knows what the app looks like**: where a button is, and how a hand
+  places a part or makes a breadboard. When the app changes, change it there and no score changes.
+- `kit/scenes.mjs` has the opening and the end that they share.
+- `kit/sound.mjs` has what each cue sounds like.
+- `kit/page/` is the stage: the words, the pointer, the finger, and the cards.
+
+A score finds things by role and label, or by the name of a part, a pin or a hole. Never by a place in
+pixels.
+
+Words are few and large: a video has to work with no sound. They must be true of the app that is online.

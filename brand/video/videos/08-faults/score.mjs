@@ -1,5 +1,5 @@
 // Mistakes that cost nothing here, and say what they are.
-import { on, shown } from '../../kit/app.mjs';
+import { on, readChecks, shown } from '../../kit/app.mjs';
 import { circuit } from '../../kit/files.mjs';
 import { ending } from '../../kit/scenes.mjs';
 import { scene, video } from '../../kit/score.mjs';
@@ -28,7 +28,7 @@ export default video({
 			s.wait(1.6);
 			s.say('A floating pin.\u2002It tells you.');
 			s.sound('bad');
-			s.look(on.checks, 1.9, 1);
+			readChecks(s, 1.6);
 			s.wait(2);
 		}),
 		scene('unpowered', { ...setup('unpowered'), say: ['Nothing lights.\u2002Why?'], chord: 'Bb' }, (s) => {
@@ -38,7 +38,7 @@ export default video({
 			s.look(on.drawing, 1.3, 1.5);
 			s.say('The wrong rail.\u2002It tells you.');
 			s.sound('bad');
-			s.look(on.checks, 1.9, 1);
+			readChecks(s, 1.6);
 			s.wait(2);
 		}),
 		ending('Break it here first.')

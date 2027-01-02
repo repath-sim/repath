@@ -17,6 +17,8 @@ const bus = (name, example, line, window, words, chord, before = 2.5) =>
 
 export default video({
 	title: 'A logic analyzer that reads the bus',
+	// Upright when the panels of the phone are settled.
+	shapes: ['wide'],
 	scenes: [
 		bus('spi', 'uno-led-matrix', /SCK D13/, '100u', ['What did the Arduino send?', 'SPI, to an LED matrix.'], 'C', 0.5),
 		bus('i2c', 'breadboard-uno-oled', /SDA A4/, '2m', ['I\u00b2C, to a display.'], 'F', 3),

@@ -67,7 +67,7 @@ export const on = {
 	gain: (app) => app.getByTestId('tracer-gain'),
 
 	// --- What it says
-	checks: (app) => app.getByText(/^(Check the wiring|Check the board)/),
+	checks: (app) => app.getByText(/Check the (wiring|board)/),
 	share: (app) => app.getByRole('button', { name: /^Share/ }),
 	text: (text) => (app) => app.getByText(text).first()
 };
@@ -100,6 +100,17 @@ export function wire(s, from, to, { reach = 0.35, travel = 0.45 } = {}) {
 /** From the drawing to the breadboard, and back: one press each way. */
 export const toBreadboard = (s, options) => s.press(on.breadboard, { cue: 'board', ...options });
 export const toSchematic = (s, options) => s.press(on.schematic, { cue: 'board', ...options });
+
+/** Go and read what the app says is wrong. On a phone it is behind a button. */
+export function readChecks(s, zoom) {
+	if (s.touch) {
+		s.look(null, 1, 0.4);
+		s.press(on.details, { travel: 0.4 });
+		s.hidePointer();
+		s.wait(0.4);
+	}
+	s.look(on.checks, s.touch ? 1.25 : zoom, 1);
+}
 
 // --- Before a scene: what is set up with nobody watching. `app` is the page of the app. -----
 

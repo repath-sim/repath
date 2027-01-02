@@ -12,6 +12,7 @@
 </script>
 
 <div class="stage" class:tall={stage.shape === 'tall'}>
+	{#if Card}<Card {...stage.card.props} />{/if}
 	{#each stage.screens as screen (screen.id)}
 		<div
 			class="screen {screen.device}"
@@ -25,7 +26,6 @@
 			<iframe title={screen.id} name={screen.id} src={screen.url} style:width="{screen.size[0]}px" style:height="{screen.size[1]}px"></iframe>
 		</div>
 	{/each}
-	{#if Card}<Card {...stage.card.props} />{/if}
 	<Words />
 	{#if stage.foot > 0}
 		<footer style:height="{stage.foot}px">

@@ -8,6 +8,8 @@ const panels = { scope: 330, left: 120 };
 
 export default video({
 	title: 'An oscilloscope in the browser',
+	// Upright when the panels of the phone are settled.
+	shapes: ['wide'],
 	scenes: [
 		scene('xy', { open: { circuit: circuit('06-scope/lissajous') }, say: ['300 Hz against 200 Hz.'], panels, chord: 'Gm' }, (s) => {
 			s.press(on.run);

@@ -70,7 +70,9 @@ export async function renderScene(browser, scene, { shape, fps, size = 1, wanted
 		isMobile: scene.touch,
 		locale: 'en-US',
 		timezoneId: 'UTC',
-		colorScheme: 'dark'
+		colorScheme: 'dark',
+		// Without it, Share cannot copy and shows the address of this server.
+		permissions: ['clipboard-read', 'clipboard-write']
 	});
 	await context.addInitScript(
 		([ratio]) => {
@@ -244,6 +246,26 @@ export async function renderScene(browser, scene, { shape, fps, size = 1, wanted
 			if (scene.touch) await touch('touchEnd');
 			else await page.mouse.up({ button });
 			await show();
+		},
+		async fingers(now, about, { turn, spread, tilt, gap }, seconds) {
+			const centre = await locate(about);
+			const at = (p) => {
+				const angle = (-60 + turn * p) * (Math.PI / 180);
+				const far = (gap / 2) * (1 + (spread - 1) * p);
+				return [1, -1].map((side) => onStage({ x: centre.x + side * far * Math.cos(angle), y: centre.y + tilt * p + side * far * Math.sin(angle) }));
+			};
+			const send = async (type, pair) => {
+				await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : pair.map(({ x, y }, id) => ({ x, y, id: id + 1 })) });
+				await page.evaluate((values) => window.__stage.point(values), { ...pair[0], other: pair[1], down: type !== 'touchEnd', shown: type !== 'touchEnd' });
+			};
+			pointer.shown = false;
+			await send('touchStart', at(0));
+			tween(seconds, now, async (p) => {
+				await send('touchMove', at(glide(p)));
+				if (p < 1) return;
+				await send('touchEnd', at(1));
+				await page.evaluate(() => window.__stage.point({ other: null }));
+			});
 		},
 		key: (now, name) => page.keyboard.press(name),
 		wheel(now, pixels, seconds) {

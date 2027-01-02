@@ -14,7 +14,7 @@ export const stage = $state({
 	card: null,
 	/** The moments of the card that have come. */
 	beats: [],
-	pointer: { x: 0, y: 0, down: false, shown: false, kind: 'arrow' },
+	pointer: { x: 0, y: 0, down: false, shown: false, kind: 'arrow', other: null },
 	fade: 0
 });
 

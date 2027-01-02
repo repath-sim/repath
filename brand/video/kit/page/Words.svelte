@@ -3,6 +3,8 @@
 
 	// The words over the window: few and large, so that the film is understood with no sound.
 	const words = $derived(stage.words);
+	// Two sentences are side by side where there is room, and one under the other where there is not.
+	const lines = $derived(words.title.split(stage.shape === 'tall' ? /\n|\u2002/ : '\n'));
 </script>
 
 <header
@@ -13,7 +15,7 @@
 >
 	{#key words.turn}
 		<h1>
-			{#each words.title.split('\n') as line, i (i)}
+			{#each lines as line, i (i)}
 				<span><i style:animation-delay="{i * 0.07}s">{line}</i></span>
 			{/each}
 		</h1>

@@ -32,6 +32,11 @@ const stage = () => ({
 	name: 'film-stage',
 	// Before the app's own pages, one of which answers every address.
 	enforce: 'pre',
+	// Not built, the page of the embed meets an import cycle from the wrong side. It starts as the
+	// page of the app does. The built app has no such order.
+	transform(code, id) {
+		if (slashes(id).endsWith('/routes/embed/+page.svelte')) return code.replace(/<script lang="ts">/, "$&\n\timport '$$lib/components/inspector/Inspector.svelte';");
+	},
 	configureServer(server) {
 		server.middlewares.use(async (request, response, next) => {
 			if (request.url.split('?')[0] !== '/__stage') return next();

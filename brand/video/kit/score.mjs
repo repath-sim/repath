@@ -109,6 +109,11 @@ class Take {
 		this.cue('wheel', pixels, seconds);
 		this.t += seconds;
 	}
+	/** Two fingers on the glass, about a target: `turn` degrees around it, and `spread` times as far apart. */
+	fingers(about, { turn = 0, spread = 1, tilt = 0, seconds = 1.5, gap = 110 } = {}) {
+		this.cue('fingers', about, { turn, spread, tilt, gap }, seconds);
+		this.t += seconds + 0.1;
+	}
 	/** The camera goes nearer: `zoom` times as near, with the target in the middle. With no target, the whole window. */
 	look(target, zoom = 1, seconds = 0.9) {
 		this.cue('look', target, zoom, seconds);

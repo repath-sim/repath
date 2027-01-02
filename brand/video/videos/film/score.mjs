@@ -1,5 +1,5 @@
 // The film that presents repath. What it does, each thing once, and quickly.
-import { compiled, debugging, decoding, near, nearer, on, pick, place, shown, spot, toBreadboard, wire } from '../../kit/app.mjs';
+import { compiled, debugging, decoding, near, nearer, on, pick, place, readChecks, shown, spot, toBreadboard, wire } from '../../kit/app.mjs';
 import { circuit, text } from '../../kit/files.mjs';
 import { ending, opening } from '../../kit/scenes.mjs';
 import { scene, video } from '../../kit/score.mjs';
@@ -197,7 +197,7 @@ export default video({
 			s.wait(3.5);
 			s.roll();
 			s.sound('bad');
-			s.look(on.checks, 1.7, 1.3);
+			readChecks(s, 1.7);
 			s.wait(0.9);
 		}),
 

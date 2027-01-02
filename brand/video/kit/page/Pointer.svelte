@@ -13,6 +13,9 @@
 		<i></i>
 	{/if}
 </div>
+{#if pointer.other}
+	<div class="pointer finger shown" class:down={pointer.down} style:transform="translate({pointer.other.x}px, {pointer.other.y}px)"><i></i></div>
+{/if}
 
 <style>
 	.pointer {
