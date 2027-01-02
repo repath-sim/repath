@@ -16,7 +16,16 @@
 	import PartIcon from '../palette/PartIcon.svelte';
 	import CardValue from './CardValue.svelte';
 
-	let { paste, details }: { paste(): void; details(): void } = $props();
+	let {
+		paste,
+		details,
+		height = $bindable(0)
+	}: {
+		paste(): void;
+		details(): void;
+		/** How high it is now, for what is said over the drawing to be said above it. */
+		height?: number;
+	} = $props();
 
 	// Picking ends with what it was picking on: another document, tool or view, or a run.
 	$effect(() => {
@@ -41,81 +50,88 @@
 	<Button variant="ghost" class="{icon} {tone}" aria-label={label} title={label} {disabled} onclick={run}><Icon /></Button>
 {/snippet}
 
-{#if app.selecting}
-	<div class="card several" role="toolbar" aria-label={t('Selection')}>
-		<span class="count" role="status">{tn(count, '{count} selected', '{count} selected')}</span>
-		{@render act(RotateCw, t('Rotate'), () => app.rotateSelection(), count === 0)}
-		{@render act(Copy, t('Copy'), () => app.copySelection(), count === 0)}
-		{@render act(ClipboardPaste, t('Paste'), paste, !app.hasClipboard)}
-		<Button size="touch" variant="ghost" disabled={count === 0} onclick={() => app.duplicateSelection()}>{t('Duplicate')}</Button>
-		{@render act(
-			Trash2,
-			t('Delete'),
-			() => {
-				app.deleteSelection();
-				app.stopSelecting();
-			},
-			count === 0,
-			'text-danger'
-		)}
-		<Button size="touch" variant="primary" onclick={() => app.stopSelecting()}>{t('Done')}</Button>
-	</div>
-{:else if placing}
-	<div class="card" role="toolbar" aria-label={t('Tap to place')}>
-		<PartIcon kind={placing.kind} class="h-[34px] w-[46px] shrink-0 [--symbol-stroke:var(--symbol)]" />
-		<span class="who">
-			<strong>{t('Tap to place')}</strong>
-			<span>{placing.part ?? partName(definitionOf(placing.kind))}</span>
-		</span>
-		{@render act(X, t('Cancel'), putDown)}
-	</div>
-{:else if app.tool.mode === 'wire'}
-	<div class="card" role="toolbar" aria-label={t('Wire')}>
-		<span class="who"><strong>{app.onBoard ? t('Drag from hole to hole') : t('Drag from pin to pin')}</strong></span>
-		<Button size="touch" onclick={putDown}>{t('Done')}</Button>
-	</div>
-{:else if count > 0}
-	<div class="card" role="toolbar" aria-label={t('Selection')}>
-		<Pressable class="who" onclick={details}>
-			{#if part}
-				<strong>{part.name}</strong>
-				<span>{partName(definitionFor(part))}</span>
-			{:else if count > 1}
-				<strong>{tn(count, '{count} selected', '{count} selected')}</strong>
-			{:else}
-				<strong>{app.selectedBoard ? t('Board') : app.onBoard ? t('Jumper') : t('Wire')}</strong>
-			{/if}
-		</Pressable>
-		{#if part && value}
-			{#key part.id}<CardValue {part} key={value.key} unit={value.unit} />{/key}
-		{/if}
-		{#if !fixed}
-			{#if app.selectedInstances.length > 0}
-				{@render act(RotateCw, t('Rotate'), () => app.rotateSelection())}
-				{#if app.onBoard}
-					<!-- A part in a board is not flipped, and a finger has no Ctrl+D. -->
-					{@render act(Copy, t('Duplicate'), () => app.duplicateSelection())}
+<div class="hand" bind:offsetHeight={height}>
+	{#if app.selecting}
+		<div class="card several" role="toolbar" aria-label={t('Selection')}>
+			<span class="count" role="status">{tn(count, '{count} selected', '{count} selected')}</span>
+			{@render act(RotateCw, t('Rotate'), () => app.rotateSelection(), count === 0)}
+			{@render act(Copy, t('Copy'), () => app.copySelection(), count === 0)}
+			{@render act(ClipboardPaste, t('Paste'), paste, !app.hasClipboard)}
+			<Button size="touch" variant="ghost" disabled={count === 0} onclick={() => app.duplicateSelection()}>{t('Duplicate')}</Button>
+			{@render act(
+				Trash2,
+				t('Delete'),
+				() => {
+					app.deleteSelection();
+					app.stopSelecting();
+				},
+				count === 0,
+				'text-danger'
+			)}
+			<Button size="touch" variant="primary" onclick={() => app.stopSelecting()}>{t('Done')}</Button>
+		</div>
+	{:else if placing}
+		<div class="card" role="toolbar" aria-label={t('Tap to place')}>
+			<PartIcon kind={placing.kind} class="h-[34px] w-[46px] shrink-0 [--symbol-stroke:var(--symbol)]" />
+			<span class="who">
+				<strong>{t('Tap to place')}</strong>
+				<span>{placing.part ?? partName(definitionOf(placing.kind))}</span>
+			</span>
+			{@render act(X, t('Cancel'), putDown)}
+		</div>
+	{:else if app.tool.mode === 'wire'}
+		<div class="card" role="toolbar" aria-label={t('Wire')}>
+			<span class="who"><strong>{app.onBoard ? t('Drag from hole to hole') : t('Drag from pin to pin')}</strong></span>
+			<Button size="touch" onclick={putDown}>{t('Done')}</Button>
+		</div>
+	{:else if count > 0}
+		<div class="card" role="toolbar" aria-label={t('Selection')}>
+			<Pressable class="who" onclick={details}>
+				{#if part}
+					<strong>{part.name}</strong>
+					<span>{partName(definitionFor(part))}</span>
+				{:else if count > 1}
+					<strong>{tn(count, '{count} selected', '{count} selected')}</strong>
 				{:else}
-					{@render act(FlipHorizontal2, t('Flip'), () => app.flipSelection('h'))}
+					<strong>{app.selectedBoard ? t('Board') : app.onBoard ? t('Jumper') : t('Wire')}</strong>
 				{/if}
+			</Pressable>
+			{#if part && value}
+				{#key part.id}<CardValue {part} key={value.key} unit={value.unit} />{/key}
 			{/if}
-			{@render act(Trash2, t('Delete'), () => app.deleteSelection(), false, 'text-danger')}
-		{/if}
-		{@render act(Ellipsis, t('Details'), details)}
-	</div>
-{/if}
+			{#if !fixed}
+				{#if app.selectedInstances.length > 0}
+					{@render act(RotateCw, t('Rotate'), () => app.rotateSelection())}
+					{#if app.onBoard}
+						<!-- A part in a board is not flipped, and a finger has no Ctrl+D. -->
+						{@render act(Copy, t('Duplicate'), () => app.duplicateSelection())}
+					{:else}
+						{@render act(FlipHorizontal2, t('Flip'), () => app.flipSelection('h'))}
+					{/if}
+				{/if}
+				{@render act(Trash2, t('Delete'), () => app.deleteSelection(), false, 'text-danger')}
+			{/if}
+			{@render act(Ellipsis, t('Details'), details)}
+		</div>
+	{/if}
+</div>
 
 <style>
-	.card {
+	.hand {
 		position: absolute;
 		inset-inline: 8px;
 		bottom: 8px;
 		z-index: 3;
+		pointer-events: none;
+	}
+
+	.card {
 		display: none;
 		align-items: center;
 		width: fit-content;
-		max-width: calc(100% - 16px);
+		max-width: 100%;
 		margin-inline: auto;
+		pointer-events: auto;
 		padding: 4px;
 		border: 1px solid var(--border-strong);
 		border-radius: 14px;

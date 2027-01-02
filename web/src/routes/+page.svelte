@@ -129,6 +129,8 @@
 		if (narrow) panel = 'parts';
 	}
 
+	let handHeight = $state(0);
+
 	/** Nothing on the sheet yet: no fault to report, and a place to begin from. */
 	const empty = $derived(app.schematic.instances.length === 0);
 	const wrong = $derived(problems(app));
@@ -653,6 +655,7 @@
 			tabindex="-1"
 			aria-label={t('Canvas')}
 			data-opening={app.opening || undefined}
+			style:--hand={handHeight > 0 ? `${handHeight + 4}px` : null}
 			onpointerdowncapture={() => (pressing = true)}
 			{@attach noFling}
 		>
@@ -775,7 +778,7 @@
 				<p class="lacks" role="status">{say(app.circuit.errors[0])}</p>
 			{/if}
 			<RunNote />
-			<HandCard paste={pasteByTouch} details={() => (panel = 'details')} />
+			<HandCard bind:height={handHeight} paste={pasteByTouch} details={() => (panel = 'details')} />
 		</section>
 		<aside class="right sheet" class:open={panel === 'details'} class:tall inert={app.opening || drawerClosed(narrow, panel, 'details')}>
 			{#if narrow}<SheetTop bind:tall close={() => (panel = null)} />{/if}
@@ -1142,10 +1145,6 @@
 
 		.views {
 			inset-inline: 8px 60px;
-		}
-
-		.canvas:has(:global([role='toolbar'])) {
-			--hand: 58px;
 		}
 
 		/* Never more than a third of a short screen, so the drawing keeps some. */
