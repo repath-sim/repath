@@ -83,10 +83,18 @@ export interface Tool {
 	/**
 	 * Abandon whatever gesture is in flight, as if the press never happened.
 	 *
-	 * Called when the editor takes the pointer away from the tool — a second
-	 * finger landing turns a drag into a pinch — so no pointer-up is coming.
+	 * Called when the pointer is taken away from the tool — a second finger
+	 * turns a drag into a pinch, or the browser cancels it — so no pointer-up
+	 * is coming.
 	 */
 	cancel?(ctx: ToolContext): void;
+
+	/**
+	 * Whether a finger's drag from here is the tool's to make. Where it is not,
+	 * the drag moves the view and the tool sees only a tap. Absent: a drag is
+	 * the tool's wherever the press lands on something.
+	 */
+	takesDrag?(pointer: EditorPointer, ctx: ToolContext): boolean;
 
 	/**
 	 * A finger has rested on one spot. A tool that takes it for something

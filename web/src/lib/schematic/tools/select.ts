@@ -33,8 +33,9 @@ import { elbow, fallback, lastResort, previewRouter, routeWire } from '../route'
 import { groupLabelAt } from '../groups';
 import { blockOf } from '../model';
 import { controlAt } from '../hands';
+import { DIP_KIND } from '../dip-switch';
 import { onPart, type SchematicItem } from '../scene';
-import { graspAt, rollOver, type Grasp } from './grasp';
+import { controlUnder, graspAt, rollOver, type Grasp } from './grasp';
 import { connectsAt, drawSnapHint, netAt } from './shared';
 
 /**
@@ -71,6 +72,9 @@ const PIN_REACH = 1.1;
  */
 const SELECTED_PIN_REACH = 0.5;
 
+/** How much of the pick's reach a finger has to wire from a pin. */
+const FINGER_PIN_REACH = 0.85;
+
 /**
  * Explored-cell cap for a route computed mid-drag.
  *
@@ -95,6 +99,8 @@ function extending(pointer: EditorPointer): boolean {
 	return pointer.shift || pointer.ctrl || pointer.meta;
 }
 
+const byFinger = (pointer: EditorPointer) => pointer.native?.pointerType === 'touch';
+
 export function createSelectTool(): Tool {
 	let mode: Mode = 'idle';
 	let marquee: Rect | null = null;
@@ -114,6 +120,8 @@ export function createSelectTool(): Tool {
 	let hoveredPin: SnapTarget | null = null;
 	/** In-flight wire started by dragging off a pin or an existing wire. */
 	let wireFrom: Point | null = null;
+	/** The part whose pin the wire in flight started at. */
+	let wireOwner: string | null = null;
 	/** Shift was held: skip the router and draw the plain elbow. */
 	let handRouted = false;
 	/** The new wire's route, kept while its ends stay put; started afresh with each wire. */
@@ -318,13 +326,48 @@ export function createSelectTool(): Tool {
 		};
 	}
 
+	/**
+	 * The pin a press wires from. A finger reaches less far than the pick does,
+	 * and on a part only the end nearer the pin than the middle is the pin's, so
+	 * that a pan started on a body or beside it is not taken for a wire.
+	 */
+	function wiringPin(pointer: EditorPointer, ctx: ToolContext): SnapTarget | null {
+		const pin = pinUnder(pointer, ctx);
+		if (!pin || !byFinger(pointer)) return pin;
+		const away = Math.hypot(pin.x - pointer.world.x, pin.y - pointer.world.y);
+		if (away > ctx.tolerance * FINGER_PIN_REACH) return null;
+		const item = ctx.scene.top(pointer.world, ctx.tolerance);
+		if (item?.kind !== 'instance') return pin;
+		const { x, y, w, h } = item.bounds;
+		return away <= Math.hypot(x + w / 2 - pointer.world.x, y + h / 2 - pointer.world.y) ? pin : null;
+	}
+
+	/** Whether what a drag from here would move is selected already. */
+	function onSelection(pointer: EditorPointer, ctx: ToolContext): boolean {
+		const selected = (id: string) => app.selection.includes(id);
+		const onScreen = (world: Point) => ctx.viewport.toScreen(world);
+		const group = groupLabelAt(app.schematic, pointer.screen, onScreen, ctx.viewport.scale);
+		if (group) return app.withGroups(group.members).every(selected);
+		const printed = labelAt(app.schematic, pointer.screen, onScreen, ctx.viewport.scale);
+		if (printed) return selected(printed.instance.id);
+		const item = ctx.scene.top(pointer.world, ctx.tolerance);
+		return item !== null && item !== undefined && selected(item.id);
+	}
+
 	/** Drop the gesture in flight, putting back whatever it had started to move. */
 	function abandon(ctx: ToolContext): boolean {
 		if (mode === 'idle') return false;
 		if (mode === 'move') app.cancelMove();
+		// A push button held by a press that is called off must not stay down.
+		if (mode === 'operate') app.releaseButton();
 		// Escape mid-drag puts the label back where the drag found it.
 		if (mode === 'label' && draggedLabel && moved) {
 			app.moveLabel(draggedLabel.id, draggedLabel.slot, draggedLabel.from, false);
+			app.takeBackStep();
+		}
+		if (mode === 'turn' && turning && !turning.first) {
+			app.turn(turning.id, turning.key, turning.from, false);
+			app.takeBackStep();
 		}
 		draggedLabel = null;
 		turning = null;
@@ -351,13 +394,30 @@ export function createSelectTool(): Tool {
 			abandon(ctx);
 		},
 
+		// By finger a drag moves only what is selected, or wires from a pin. In a
+		// run what is held or turned answers the first press.
+		takesDrag(pointer, ctx) {
+			if (app.locked) {
+				const item = ctx.scene.top(pointer.world, ctx.tolerance);
+				const part = item && app.schematic.instances.find((i) => i.id === item.id);
+				if (!part) return false;
+				if (part.kind === 'pushbutton' || knobFor(part)) return true;
+				// A DIP position is a switch: a tap puts it over.
+				return part.kind !== DIP_KIND && controlUnder(part, onPart(part, pointer.world)) !== null;
+			}
+			return (!app.selecting && wiringPin(pointer, ctx) !== null) || onSelection(pointer, ctx);
+		},
+
 		// A finger that stays put starts selecting several. A wire, a knob, a
 		// held button and a label are each something a resting finger is doing.
 		longPress(pointer, ctx) {
 			if (app.selecting || app.locked || app.viewOnly) return null;
 			if (mode !== 'idle' && mode !== 'move') return null;
 			const before = app.selection;
-			app.startSelecting(ctx.scene.top(pointer.world, ctx.tolerance)?.id);
+			const under = ctx.scene.top(pointer.world, ctx.tolerance)?.id;
+			// A rest on a thing that is not picked picks it alone, not on top of what was.
+			if (under && !before.includes(under)) app.selection = [];
+			app.startSelecting(under);
 			ctx.invalidate('schematic', 'overlay');
 			return () => {
 				app.selecting = false;
@@ -412,9 +472,10 @@ export function createSelectTool(): Tool {
 
 			// A pin under the cursor means the gesture is a connection, not a move.
 			// While several are being picked a tap is only ever a pick.
-			const pin = app.selecting ? null : pinUnder(pointer, ctx);
+			const pin = app.selecting ? null : wiringPin(pointer, ctx);
 			if (pin) {
 				mode = 'wire';
+				wireOwner = pin.ownerId ?? null;
 				wireFrom = { x: pin.x, y: pin.y };
 				wireTo = pin;
 				handRouted = pointer.shift;
@@ -681,6 +742,9 @@ export function createSelectTool(): Tool {
 					if (connectsAt({ x: to.x, y: to.y }, ctx.snap)) {
 						app.addWirePath(wirePath({ x: to.x, y: to.y }, ctx));
 					}
+				} else if (byFinger(pointer) && wireOwner) {
+					// A tap selects, at a pin as anywhere else on the part.
+					app.selection = [wireOwner];
 				}
 				wireFrom = null;
 				wireTo = null;

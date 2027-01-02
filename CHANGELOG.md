@@ -35,6 +35,29 @@ drawing, which no longer moves when the note comes and goes. "Running. Stop to
 edit." shows when a run refuses an edit, not through the whole run.
 ([#PR](https://github.com/repath-sim/repath/pull/PR))
 
+### 2 January 2027 — A drag the browser takes away does nothing
+
+A browser can cancel a finger or a pen in the middle of a drag, for a gesture of
+its own. The drawing took that for a release, and kept a move, a wire or a
+selection that you did not finish. The drag is now called off and what it changed
+goes back, at no cost to undo. A knob turned during a run goes back too, also with
+`Esc` or a second finger.
+([#379](https://github.com/repath-sim/repath/pull/379))
+
+### 2 January 2027 — One finger moves the view, not your circuit
+
+On a phone or a tablet, a drag that started on a part moved the part, so that
+panning rearranged the circuit. One finger now drags only what is selected: tap a
+part to select it, then drag it, or rest the finger on it and then drag. From
+anything else the drag moves the view. A drag from a pin still draws a wire, from
+nearer the pin than before. On a breadboard, a finger draws a jumper with the
+jumper tool. A mouse and a pen do what they did.
+
+A push button held with one finger during a run stayed down when a second finger
+landed. It comes up now. In an embed, a finger that drags from a switch now
+scrolls the page and leaves the switch; a tap throws it.
+([#378](https://github.com/repath-sim/repath/pull/378))
+
 ### 29 December 2026 — Try again for every view
 
 The XY display, the decoder, the serial plot and the panels of the pattern

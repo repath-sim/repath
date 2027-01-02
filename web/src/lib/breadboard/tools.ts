@@ -270,6 +270,15 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		if (gesture.mode === 'hold') gesture.hand.cancel();
 	}
 
+	/** Let go of a gesture that is called off, and turn back a knob it had turned. */
+	function callOff() {
+		if (gesture.mode === 'turn' && !gesture.first) {
+			app.turn(gesture.part, gesture.key, gesture.from, false);
+			app.takeBackStep();
+		}
+		letGo();
+	}
+
 	function reset(ctx: ToolContext) {
 		gesture = { mode: 'idle' };
 		ctx.invalidate('overlay');
@@ -528,10 +537,10 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			if (done.mode === 'press') return app.releaseButton();
 			if (done.mode === 'hold') {
 				ctx.setCursor('default');
-				return pointer.native?.type === 'pointercancel' ? done.hand.cancel() : done.hand.drop();
+				return done.hand.drop();
 			}
-			// A cancelled pointer drops nothing, and nothing is dropped on a board an undo has replaced.
-			if (!board || pointer.native?.type === 'pointercancel' || board.breadboard !== startedOn) return;
+			// Nothing is dropped on a board an undo has replaced.
+			if (!board || board.breadboard !== startedOn) return;
 			switch (done.mode) {
 				case 'move':
 				case 'bend':
@@ -574,12 +583,29 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 		},
 
 		cancel(ctx) {
-			letGo();
+			callOff();
 			reset(ctx);
 		},
 
+		// By finger only what is selected is moved. The jumper tool draws from a
+		// hole, and in a run what is held or turned answers the first press.
+		takesDrag(pointer, ctx) {
+			const board = current(source);
+			if (!board) return true;
+			if (app.locked) {
+				const worked = handUnder(board, pointer, ctx.tolerance);
+				// A DIP position is a switch: a tap puts it over.
+				if (worked && worked.part.kind !== DIP_KIND) return true;
+				const seen = source.pick ? source.pick(pointer) : null;
+				return buttonUnder(board, pointer, seen) !== null || knobUnder(board, pointer, seen, ctx) !== null;
+			}
+			if (app.tool.mode === 'wire' && holeAt(board.table, board.breadboard, pointer.world)) return true;
+			const id = idOf(pick(board, pointer, ctx));
+			return id !== null && app.selection.includes(id);
+		},
+
 		// A finger that stays put on a part, a jumper or bare table starts
-		// selecting several. On a hole it is about to draw a jumper.
+		// selecting several. On a hole it does not.
 		longPress(pointer, ctx) {
 			const board = current(source);
 			if (!board || app.selecting || app.locked || app.viewOnly || app.tool.mode !== 'select') return null;
@@ -587,6 +613,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 			const id = idOf(under);
 			if (under && !id) return null;
 			const before = app.selection;
+			if (id && !before.includes(id)) app.selection = [];
 			app.startSelecting(id ?? undefined);
 			ctx.invalidate('overlay');
 			return () => {
@@ -610,7 +637,7 @@ export function createBoardTool(source: BoardSource = {}): BoardTool {
 
 		keyDown(event, ctx) {
 			if (event.key !== 'Escape' || gesture.mode === 'idle') return false;
-			letGo();
+			callOff();
 			reset(ctx);
 			return true;
 		},

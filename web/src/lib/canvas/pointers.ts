@@ -138,6 +138,8 @@ export class Pointers {
 		 * where it landed, at which point the tool gets the tap it was owed.
 		 */
 		deferred: PointerEvent | null;
+		/** Held back off something that is not selected: a rest before the drag gives it to the tool after all. */
+		spared: boolean;
 		/**
 		 * The tool took the finger for one that rests: how to take that back,
 		 * should it go somewhere after all. Lifted where it is, the press is over.
@@ -299,7 +301,11 @@ export class Pointers {
 		this.lastPress = { time: event.timeStamp, x: screen.x, y: screen.y, count: this.clickCount };
 
 		// An owner that reads the world on a plane of its own fixes it here, so the press is read on it.
-		const claim = this.owner.claim?.(event, screen) ?? this.claim(event, this.owner.toWorld(screen));
+		let claim = this.owner.claim?.(event, screen) ?? this.claim(event, this.owner.toWorld(screen));
+		// A thumb that means to move the view must not edit what it happens to land on.
+		const spared =
+			claim === 'tool' && this.touching && this.owner.tool()?.takesDrag?.(this.toPointer(event, screen), this.owner.context()) === false;
+		if (spared) claim = 'hold';
 		const world = this.owner.toWorld(screen);
 		const panning = claim === 'pan';
 		const orbiting = claim === 'orbit';
@@ -315,6 +321,7 @@ export class Pointers {
 			orbiting,
 			then: claim === 'hold-orbit' ? 'orbit' : 'pan',
 			deferred: deferred ? event : null,
+			spared,
 			held: null
 		};
 		this.capture(event.pointerId, true);
@@ -360,8 +367,16 @@ export class Pointers {
 		if (gesture && Math.hypot(screen.x - gesture.pressScreen.x, screen.y - gesture.pressScreen.y) > LONG_PRESS_SLOP) {
 			this.stopResting();
 			// Held and then moved: a drag all along, which goes on from where the tool left it.
-			gesture.held?.();
-			gesture.held = null;
+			if (gesture.held) {
+				gesture.held();
+				gesture.held = null;
+				// A finger that rested on a thing before it went means the thing, not the view.
+				if (gesture.spared && gesture.deferred) {
+					const down = gesture.deferred;
+					gesture.deferred = null;
+					this.owner.tool()?.pointerDown?.(this.toPointer(down, gesture.pressScreen), this.owner.context());
+				}
+			}
 		}
 
 		if (gesture?.deferred) {
@@ -450,7 +465,9 @@ export class Pointers {
 			this.owner.setCursor(this.owner.tool()?.cursor ?? null);
 			return;
 		}
-		this.owner.tool()?.pointerUp?.(pointer, this.owner.context());
+		// Taken away by the browser, not lifted: there is no release to act on.
+		if (event.type === 'pointercancel') this.owner.tool()?.cancel?.(this.owner.context());
+		else this.owner.tool()?.pointerUp?.(pointer, this.owner.context());
 	};
 
 	/**

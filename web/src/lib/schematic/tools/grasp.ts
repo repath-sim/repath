@@ -100,7 +100,8 @@ export function grasp(part: Instance, control: string | null, from: Point): Gras
 }
 
 /** What a hand takes hold of at a point of the part's own symbol. */
-export const graspAt = (part: Instance, local: Point, screen: Point, reach = 0): Grasp | null => grasp(part, part.kind === DIP_KIND ? dipControlAt(part, local) : controlAt(part.kind, local, reach), screen);
+export const controlUnder = (part: Instance, local: Point, reach = 0): string | null => (part.kind === DIP_KIND ? dipControlAt(part, local) : controlAt(part.kind, local, reach));
+export const graspAt = (part: Instance, local: Point, screen: Point, reach = 0): Grasp | null => grasp(part, controlUnder(part, local, reach), screen);
 
 let rolled = 0;
 /** A wheel over a part: a notch is a detent of an encoder, away from the reader clockwise. Whether it was for it. */
