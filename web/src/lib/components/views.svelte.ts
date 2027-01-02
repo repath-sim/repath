@@ -20,6 +20,7 @@ declare const __CURSOR_PANEL_FILES__: readonly string[];
 declare const __RUN_SETUP_FILES__: readonly string[];
 declare const __SHOW_PANEL_FILES__: readonly string[];
 declare const __SETTINGS_FILES__: readonly string[];
+declare const __WORST_CASE_FILES__: readonly string[];
 
 const beside = (files: readonly string[]) => files.map((file) => new URL(file, import.meta.url));
 
@@ -63,6 +64,10 @@ export const showPanel = new DeferredView<typeof import('./ShowPanel.svelte').de
 export const settings = new DeferredView<typeof import('./Settings.svelte').default>(
 	() => (import.meta.env.PROD ? beside(__SETTINGS_FILES__) : []),
 	() => import('./Settings.svelte')
+);
+export const worstCase = new DeferredView<typeof import('./WorstCase.svelte').default>(
+	() => (import.meta.env.PROD ? beside(__WORST_CASE_FILES__) : []),
+	() => import('./WorstCase.svelte')
 );
 
 /** The disassembly and the debugger are opened by a button, which asks again when pressed again. */

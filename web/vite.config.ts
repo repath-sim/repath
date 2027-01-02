@@ -44,6 +44,7 @@ const FETCHED_FIRST = {
 	__RUN_SETUP_FILES__: '/components/RunSetup.svelte',
 	__SHOW_PANEL_FILES__: '/components/ShowPanel.svelte',
 	__SETTINGS_FILES__: '/components/Settings.svelte',
+	__WORST_CASE_FILES__: '/components/WorstCase.svelte',
 	__SCOPE_FILES__: '/components/Scope.svelte',
 	__CHIP_FILES__: '/schematic/chips.ts',
 	__SENSOR_FILES__: '/schematic/families/sensors.ts',

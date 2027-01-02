@@ -4,7 +4,7 @@
 	import Sidebar from '$lib/components/palette/Sidebar.svelte';
 	import Deferred from '$lib/components/Deferred.svelte';
 	import Playback from '$lib/components/Playback.svelte';
-	import { runSetup, settings } from '$lib/components/views.svelte';
+	import { runSetup, settings, worstCase } from '$lib/components/views.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import HandCard from '$lib/components/phone/HandCard.svelte';
 	import PhoneBar from '$lib/components/phone/PhoneBar.svelte';
@@ -16,7 +16,6 @@
 	import Scope from '$lib/components/Scope.svelte';
 	import Toolbar from '$lib/components/toolbar/Toolbar.svelte';
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
-	import WorstCase from '$lib/components/WorstCase.svelte';
 	import { say, t, tc, tn } from '$lib/i18n';
 	import { Button, Pressable, Splitter, Toaster } from '$lib/ui';
 	import { noFling } from '$lib/ui/no-fling';
@@ -91,6 +90,10 @@
 	$effect(() => analysisPlots.prepare());
 	// What was chosen before this visit: one chosen now is fetched as it is shown.
 	$effect(() => untrack(() => board3d.prepare()));
+	$effect(() => worstCase.prepare());
+	$effect(() => {
+		if (app.worstCaseOpen) untrack(() => void worstCase.open());
+	});
 	$effect(() => preparePlacer());
 	// On the window: a press that began on the canvas can end anywhere.
 	$effect(() => {
@@ -695,6 +698,9 @@
 					{t('Opening the drawing…')}
 				</div>
 			{/if}
+			{#if app.worstCaseOpen && worstCase.failed}
+				<p class="converting" role="alert"><NotLoaded view={worstCase} said={t('Cannot load this view. Reload the page.')} /></p>
+			{/if}
 			{#if app.converting}
 				<div class="converting">
 					<LoaderCircle class="size-4 animate-spin" />
@@ -782,7 +788,10 @@
 	</section>
 </div>
 
-<WorstCase />
+{#if worstCase.view}
+	{@const WorstCase = worstCase.view}
+	<WorstCase />
+{/if}
 
 {#if app.partsListOpen}
 	{#await import('$lib/components/PartsList.svelte') then { default: PartsList }}
