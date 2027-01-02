@@ -33,7 +33,7 @@ On every screen, an empty sheet offers an example or a part, in place of a warni
 that it is empty. What a circuit still lacks, such as a ground, is a note over the
 drawing, which no longer moves when the note comes and goes. "Running. Stop to
 edit." shows when a run refuses an edit, not through the whole run.
-([#PR](https://github.com/repath-sim/repath/pull/PR))
+([#380](https://github.com/repath-sim/repath/pull/380))
 
 ### 2 January 2027 — A drag the browser takes away does nothing
 
