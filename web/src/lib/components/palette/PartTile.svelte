@@ -44,5 +44,5 @@
 		disabled:pointer-events-none disabled:opacity-40"
 >
 	{@render icon()}
-	<span class="break-words">{label}</span>
+	<span class="max-w-full break-words hyphens-auto">{label}</span>
 </Pressable>

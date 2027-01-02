@@ -5,6 +5,7 @@
 		Ellipsis,
 		Eraser,
 		FileDown,
+		FileImage,
 		FolderOpen,
 		Grid3x3,
 		ListOrdered,
@@ -26,6 +27,7 @@
 		addBoardAndReport,
 		newBreadboardAndReport,
 		openFromFile,
+		saveSvgToFile,
 		saveToFile,
 		shareAndReport
 	} from '$lib/document';
@@ -120,6 +122,7 @@
 			{/if}
 			<MenuItem onAction={() => saveToFile(app)}><FileDown /> {t('Save to file')}</MenuItem>
 			<MenuItem onAction={() => openFromFile(app)}><FolderOpen /> {t('Open file…')}</MenuItem>
+			<MenuItem onAction={() => saveSvgToFile(app)}><FileImage /> {t('Export as SVG')}</MenuItem>
 			<MenuItem onAction={() => (app.partsListOpen = true)}><ClipboardList /> {t('Parts list')}</MenuItem>
 			<MenuItem onAction={() => copyStepsAndReport(app)}><ListOrdered /> {t('Copy edit steps')}</MenuItem>
 			<MenuSeparator />
