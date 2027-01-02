@@ -12,7 +12,6 @@
 	import { app } from '$lib/state.svelte';
 	import { formatValue, parseValue } from '$lib/units';
 	import type { Analysis } from '$lib/format';
-	import Overlays from './Overlays.svelte';
 	import Speed from './Speed.svelte';
 
 	/** `anchor` is the button it floats by; without one it is the content of a sheet. */
@@ -191,9 +190,7 @@
 	{#if transient}
 		{#if !anchor}
 			{#snippet speed()}<Speed />{/snippet}
-			{#snippet drawn()}<Overlays />{/snippet}
 			{@render row(t('Speed'), speed, undefined, true)}
-			{@render row(t('On the drawing'), drawn, undefined, true)}
 		{/if}
 		<div class="mt-1 flex shrink-0 gap-1.5 *:flex-1">
 			<Button onclick={then(() => app.single())} disabled={app.playing} title={t('Run one window, then stop')}>

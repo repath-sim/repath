@@ -1,7 +1,7 @@
 <!--
 	@component
 	The circuit's two drawings, and which one is in view: one press goes to the
-	other, and one comes back. The same in both, with the same words.
+	other, and one comes back.
 -->
 <script lang="ts">
 	import { showViewAndReport } from '$lib/document';
@@ -25,7 +25,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="flex" role="group" aria-label={t('View')}>
+<div class="flex shrink-0" role="group" aria-label={t('View')}>
 	{#each [{ view: 'schematic', label: t('Schematic') }, { view: 'breadboard', label: t('Breadboard') }] as const as choice, i (choice.view)}
 		<Button
 			size="sm"
@@ -35,7 +35,7 @@
 			title={app.view === choice.view ? undefined : `${choice.label} (${key})`}
 			disabled={app.opening}
 			onclick={() => void showViewAndReport(app, choice.view)}
-			class="h-6.5 px-2 [@media(pointer:coarse)]:h-[44px] [@media(pointer:coarse)]:px-3 {app.view === choice.view ? 'z-10' : ''} {i === 0
+			class="h-6.5 px-2 narrow:h-[44px] {app.view === choice.view ? 'z-10' : ''} {i === 0
 				? 'rounded-e-none'
 				: '-ms-px rounded-s-none'}"
 		>

@@ -4,14 +4,15 @@
 	import Sidebar from '$lib/components/palette/Sidebar.svelte';
 	import Deferred from '$lib/components/Deferred.svelte';
 	import Playback from '$lib/components/Playback.svelte';
-	import { runSetup } from '$lib/components/views.svelte';
+	import { runSetup, settings } from '$lib/components/views.svelte';
 	import Schematic from '$lib/components/Schematic.svelte';
 	import HandCard from '$lib/components/phone/HandCard.svelte';
 	import PhoneBar from '$lib/components/phone/PhoneBar.svelte';
 	import SheetTop from '$lib/components/phone/SheetTop.svelte';
 	import RunNote from '$lib/components/RunNote.svelte';
+	import Show from '$lib/components/Show.svelte';
+	import SoundButton from '$lib/components/SoundButton.svelte';
 	import StartHere from '$lib/components/StartHere.svelte';
-	import ViewSwitch from '$lib/components/ViewSwitch.svelte';
 	import Scope from '$lib/components/Scope.svelte';
 	import Toolbar from '$lib/components/toolbar/Toolbar.svelte';
 	import CommandPalette from '$lib/commands/CommandPalette.svelte';
@@ -131,6 +132,9 @@
 
 	let handHeight = $state(0);
 
+	/** A button over the corner of the drawing, which only says its picture. */
+	const corner = 'size-6.5 px-0 narrow:size-[44px] narrow:[&_svg]:size-4.5 [@media(pointer:coarse)]:size-[44px]';
+
 	/** Nothing on the sheet yet: no fault to report, and a place to begin from. */
 	const empty = $derived(app.schematic.instances.length === 0);
 	const wrong = $derived(problems(app));
@@ -157,11 +161,10 @@
 		// What was set is now to be looked at.
 		if (untrack(() => panel) === 'setup') panel = null;
 	});
-	/** The sheet keeps what is in it while it slides away. */
-	/** How often the setup was opened: each time it starts from its top. */
-	let setups = $state(0);
+	/** How often each of these was opened: it keeps what is in it while it slides away, and starts from its top. */
+	const opened = $state({ setup: 0, settings: 0 });
 	$effect(() => {
-		if (panel === 'setup') untrack(() => setups++);
+		if (panel === 'setup' || panel === 'settings') untrack(() => opened[panel as 'setup' | 'settings']++);
 	});
 	const scopeOpen = $derived(layout.scopeOpen && (!narrow || scopeDue));
 	function toggleScope() {
@@ -603,12 +606,12 @@
 <div
 	class="app"
 	class:scope-folded={!scopeOpen}
-	class:detailed={panel === 'details' || panel === 'setup'}
+	class:detailed={panel === 'details' || panel === 'setup' || panel === 'settings'}
 	style:--left-width="{layout.left}px"
 	style:--right-width="{layout.right}px"
 	style:--scope-height="{layout.scope}px"
 >
-	<div class="top"><Toolbar {share} onFind={() => (finding = true)} onDetails={() => (panel = 'details')} /></div>
+	<div class="top"><Toolbar {share} onFind={() => (finding = true)} onDetails={() => (panel = 'details')} onSettings={() => (panel = 'settings')} /></div>
 
 	{#if app.notice}
 		<div class="banner warn" role="alert">
@@ -686,43 +689,6 @@
 			{:else}
 				<Schematic bind:this={schematic} />
 			{/if}
-			<div class="views">
-				<ViewSwitch />
-				{#if app.onBoard}
-					<!--
-						How the board is drawn. Flat is the one that always works, so it is a choice and not a camera preset.
-					-->
-					<div class="flex" role="group" aria-label={t('Board drawing')}>
-						{#each [{ render: '3d', label: t('3D') }, { render: 'flat', label: t('Flat') }] as const as choice, i (choice.render)}
-							<Button
-								size="sm"
-								active={app.boardRender === choice.render}
-								aria-pressed={app.boardRender === choice.render}
-								disabled={choice.render === '3d' && board3d.probe === 'none'}
-								title={choice.render === '3d' ? (board3d.note ?? undefined) : undefined}
-								onclick={() => app.setBoardRender(choice.render)}
-								class="h-6.5 px-2 {app.boardRender === choice.render ? 'z-10' : ''} {i === 0 ? 'rounded-e-none' : '-ms-px rounded-s-none'}"
-							>
-								{choice.label}
-							</Button>
-						{/each}
-					</div>
-					{#if shown3d && board3d.view}
-						<div class="flex" role="group" aria-label={t('Camera')}>
-							{#each [{ preset: 'top', label: tc('camera', 'Top'), key: '1' }, { preset: 'angle', label: tc('camera', 'Angle'), key: '2' }, { preset: 'low', label: tc('camera', 'Low'), key: '3' }, { preset: 'fit', label: tc('camera', 'Fit'), key: '0' }] as const as choice, i (choice.preset)}
-								<Button
-									size="sm"
-									title="{choice.label} ({choice.key})"
-									onclick={() => stage3d?.preset(choice.preset)}
-									class="h-6.5 px-2 {i === 0 ? 'rounded-e-none' : i === 3 ? '-ms-px rounded-s-none' : '-ms-px rounded-none'}"
-								>
-									{choice.label}
-								</Button>
-							{/each}
-						</div>
-					{/if}
-				{/if}
-			</div>
 			{#if slow}
 				<div class="converting" role="status">
 					<LoaderCircle class="size-4 animate-spin" />
@@ -742,10 +708,12 @@
 				<StartHere example={() => startWith('examples')} part={() => startWith('parts')} />
 			{/if}
 			<div class="corner">
-				<Button class="size-[44px] px-0 [&_svg]:size-4.5" onclick={() => schematic?.fitToContent()} aria-label={t('Fit')} title={t('Fit circuit to screen')}>
-					<Maximize />
-				</Button>
-				{#if wrong.count > 0}
+				<div class="relative flex gap-2">
+					<Show camera={shown3d && stage3d ? (preset) => stage3d?.preset(preset) : null} />
+					<Button class={corner} onclick={() => schematic?.fitToContent()} aria-label={t('Fit')} title={t('Fit circuit to screen')}><Maximize /></Button>
+				</div>
+				<SoundButton class={corner} />
+				{#if narrow && wrong.count > 0}
 					<Button
 						class="h-[44px] min-w-[44px] px-2 font-mono {wrong.severe ? 'text-danger' : 'text-warn'}"
 						onclick={() => {
@@ -757,8 +725,8 @@
 						<TriangleAlert />{wrong.count}
 					</Button>
 				{/if}
-				{#if app.hasClipboard && !app.locked}
-					<Button class="size-[44px] px-0 [&_svg]:size-4.5" onclick={pasteByTouch} aria-label={t('Paste')} title={t('Paste')}><ClipboardPaste /></Button>
+				{#if narrow && app.hasClipboard && !app.locked}
+					<Button class={corner} onclick={pasteByTouch} aria-label={t('Paste')} title={t('Paste')}><ClipboardPaste /></Button>
 				{/if}
 			</div>
 			<!-- Over the drawing, not above it: it comes and goes as parts do, and a banner would move them each time. -->
@@ -776,9 +744,17 @@
 		{#if narrow}
 			<aside class="setup sheet" class:open={panel === 'setup'} class:tall inert={drawerClosed(narrow, panel, 'setup')} aria-label={t('Run setup')}>
 				<SheetTop bind:tall close={() => (panel = null)} title={t('Run setup')} />
-				{#if setups > 0}
+				{#if opened.setup > 0}
 					<Deferred view={runSetup} class="p-4" said={t('Cannot load this view. Reload the page.')}>
-						{#snippet children(RunSetup)}{#key setups}<RunSetup close={() => (panel = null)} />{/key}{/snippet}
+						{#snippet children(RunSetup)}{#key opened.setup}<RunSetup close={() => (panel = null)} />{/key}{/snippet}
+					</Deferred>
+				{/if}
+			</aside>
+			<aside class="setup sheet" class:open={panel === 'settings'} class:tall inert={drawerClosed(narrow, panel, 'settings')} aria-label={t('Settings')}>
+				<SheetTop bind:tall close={() => (panel = null)} title={t('Settings')} />
+				{#if opened.settings > 0}
+					<Deferred view={settings} class="p-4" said={t('Cannot load this view. Reload the page.')}>
+						{#snippet children(Settings)}{#key opened.settings}<Settings />{/key}{/snippet}
 					</Deferred>
 				{/if}
 			</aside>
@@ -920,8 +896,7 @@
 	}
 
 	/* Phone-only, and folded away on anything wider. */
-	.backdrop,
-	.corner {
+	.backdrop {
 		display: none;
 	}
 
@@ -954,26 +929,22 @@
 		min-height: 0;
 	}
 
-	/* Board or schematic, over the canvas's top left corner. */
-	.views {
+	/* How the drawing is shown, and what is wrong with it, over its corner. */
+	.corner {
 		position: absolute;
-		top: 0.5rem;
-		left: 0.5rem;
-		right: 0.5rem;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.375rem;
+		top: 8px;
+		inset-inline-end: 8px;
 		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 8px;
 		/* Only the buttons take a press: the canvas beside them still does. */
 		pointer-events: none;
 	}
 
-	/* Each group on the canvas's own colour: a white board can lie under them in 3D. */
-	.views > :global(*) {
+	.corner :global(button) {
 		pointer-events: auto;
-		border-radius: var(--radius-sm);
-		background: var(--canvas-bg);
 	}
 
 	/* What the circuit still lacks to run, at the foot of the drawing. */
@@ -1133,21 +1104,6 @@
 			inset: 0;
 			z-index: 39;
 			background: var(--scrim);
-		}
-
-		.corner {
-			position: absolute;
-			top: 8px;
-			inset-inline-end: 8px;
-			z-index: 1;
-			display: flex;
-			flex-direction: column;
-			align-items: flex-end;
-			gap: 8px;
-		}
-
-		.views {
-			inset-inline: 8px 60px;
 		}
 
 		.scope-host {

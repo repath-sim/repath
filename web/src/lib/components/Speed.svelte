@@ -29,10 +29,9 @@
 
 <!--
 	A wide window at 1× runs many times faster than real time, a narrow one many
-	times slower, and the number is the only way to know which. It is the first
-	to go where a desktop's row is short of room: each button's title has it too.
+	times slower, and the number is the only way to know which.
 -->
-<span class="min-[901px]:max-[1023px]:hidden font-mono text-3xs whitespace-nowrap text-muted" title={t('Simulated time vs real time')}>
+<span class="font-mono text-3xs whitespace-nowrap text-muted" title={t('Simulated time vs real time')}>
 	{against(app.playbackSpeed)}
 </span>
 <div class="flex" role="group" aria-label={t('Sweep speed')}>

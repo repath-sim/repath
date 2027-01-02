@@ -42,6 +42,8 @@ const FETCHED_FIRST = {
 	__MATH_PANEL_FILES__: '/components/scope/MathPanel.svelte',
 	__CURSOR_PANEL_FILES__: '/components/scope/CursorPanel.svelte',
 	__RUN_SETUP_FILES__: '/components/RunSetup.svelte',
+	__SHOW_PANEL_FILES__: '/components/ShowPanel.svelte',
+	__SETTINGS_FILES__: '/components/Settings.svelte',
 	__SCOPE_FILES__: '/components/Scope.svelte',
 	__CHIP_FILES__: '/schematic/chips.ts',
 	__SENSOR_FILES__: '/schematic/families/sensors.ts',

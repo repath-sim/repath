@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { ClipboardList, CodeXml, Eraser, FileDown, FileImage, FolderOpen, Grid3x3, ListOrdered, Plus, Redo2, Share2, Undo2 } from '@lucide/svelte';
+	import { ClipboardList, CodeXml, Eraser, FileDown, FileImage, FolderOpen, Grid3x3, ListOrdered, Plus, Redo2, Settings as Gear, Share2, Undo2 } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
-	import { Button, Menu, MenuItem, MenuSeparator, Select, ToolbarSeparator } from '$lib/ui';
-	import { SYMBOL_STANDARDS } from '$lib/schematic/symbols';
+	import { Button, Menu, MenuItem, MenuSeparator, ToolbarSeparator } from '$lib/ui';
 	import {
 		clearAndReport,
 		copyEmbedAndReport,
@@ -15,7 +14,8 @@
 		shareAndReport
 	} from '$lib/document';
 	import { app } from '$lib/state.svelte';
-	import LanguageMenu from './LanguageMenu.svelte';
+	import Deferred from '../Deferred.svelte';
+	import { settings } from '../views.svelte';
 
 	type Props = {
 		/**
@@ -29,6 +29,10 @@
 	let { share }: Props = $props();
 
 	const empty = $derived(app.schematic.instances.length === 0 && app.schematic.wires.length === 0);
+
+	let setting = $state(false);
+	let gear = $state<HTMLButtonElement | null>(null);
+	$effect(() => settings.prepare());
 </script>
 
 <Button
@@ -51,32 +55,8 @@
 >
 	<Redo2 />
 </Button>
-<!-- No confirmation: it is one undo away, and the toast says so. -->
-<Button
-	variant="ghost"
-	size="icon"
-	disabled={empty || app.opening}
-	onclick={() => clearAndReport(app)}
-	title={t('Clear circuit')}
-	aria-label={t('Clear circuit')}
->
-	<Eraser />
-</Button>
 
 <ToolbarSeparator />
-
-<!--
-	How the symbols are drawn, which is the reader's habit rather than a
-	property of the circuit: not shared, not saved with the drawing.
--->
-<Select
-	items={SYMBOL_STANDARDS}
-	value={app.symbolStandard}
-	onChange={(value) => app.setSymbolStandard(value)}
-	aria-label={t('Symbol standard')}
-/>
-
-<LanguageMenu />
 
 <Menu label={t('File')}>
 	<MenuItem onAction={() => newBreadboardAndReport(app)} disabled={app.locked}><Grid3x3 /> {t('New breadboard')}</MenuItem>
@@ -91,24 +71,37 @@
 	</MenuItem>
 	<MenuItem onAction={() => (app.partsListOpen = true)}><ClipboardList /> {t('Parts list')}</MenuItem>
 	<MenuSeparator />
+	<MenuItem onAction={() => copyEmbedAndReport(app)} disabled={empty} title={t('Copy embed code: this circuit, live, in a web page')}>
+		<CodeXml /> {t('Copy embed code')}
+	</MenuItem>
 	<MenuItem
 		onAction={() => copyStepsAndReport(app)}
 		title={t('Copy the edit steps as text, for replay')}
 	>
 		<ListOrdered /> {t('Copy edit steps')}
 	</MenuItem>
+	<MenuSeparator />
+	<!-- No confirmation: it is one undo away, and the toast says so. -->
+	<MenuItem onAction={() => clearAndReport(app)} disabled={empty || app.opening}><Eraser /> {t('Clear circuit')}</MenuItem>
 </Menu>
 
-<Button onclick={() => shareAndReport(app, share)} title={t('Copy a link that contains the circuit')} aria-label={t('Share')}>
-	<Share2 /> <span class="max-[1200px]:hidden">{t('Share')}</span>
+<Button onclick={() => shareAndReport(app, share)} title={t('Copy a link that contains the circuit')}>
+	<Share2 /> {t('Share')}
 </Button>
 <Button
+	bind:element={gear}
 	variant="ghost"
 	size="icon"
-	disabled={empty}
-	onclick={() => copyEmbedAndReport(app)}
-	title={t('Copy embed code: this circuit, live, in a web page')}
-	aria-label={t('Copy embed code')}
+	active={setting}
+	aria-expanded={setting}
+	onclick={() => (setting = !setting)}
+	title={t('Settings')}
+	aria-label={t('Settings')}
 >
-	<CodeXml />
+	<Gear />
 </Button>
+{#if setting && gear}
+	<Deferred view={settings} class="fixed end-2 top-12 z-50 m-0 rounded-md border border-border bg-raised p-3 text-ui" said={t('Cannot load this view. Reload the page.')}>
+		{#snippet children(Settings)}<Settings anchor={gear} close={() => (setting = false)} />{/snippet}
+	</Deferred>
+{/if}

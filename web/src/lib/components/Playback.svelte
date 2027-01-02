@@ -2,14 +2,14 @@
 	import { t } from '$lib/i18n';
 	/**
 	 * The instrument's front panel, under the drawing: the run, what it is set
-	 * to, its clock and its speed, and what it shows on the drawing.
+	 * to, its clock and its speed.
 	 *
 	 * There is no scrubber, because there is nothing to scrub: the newest
 	 * instant is the only one that exists while it runs, and the way to look
 	 * back is to stop.
 	 *
 	 * It is also the scope's title bar, so it stays when the scope is folded
-	 * away: the overlays and the transport are what a folded scope still needs.
+	 * away: the transport is what a folded scope still needs.
 	 * A phone has the run in its bar, and the rest in the sheet that sets it.
 	 */
 	import { ChevronDown } from '@lucide/svelte';
@@ -19,7 +19,6 @@
 	import { app } from '$lib/state.svelte';
 	import { formatWithUnit } from '$lib/units';
 	import Deferred from './Deferred.svelte';
-	import Overlays from './Overlays.svelte';
 	import RunButton from './RunButton.svelte';
 	import SetupButton from './SetupButton.svelte';
 	import Speed from './Speed.svelte';
@@ -64,8 +63,6 @@
 
 		<span class="flex-1"></span>
 		<Speed />
-		<ToolbarSeparator />
-		<Overlays />
 	{:else}
 		<span class="flex-1"></span>
 	{/if}
