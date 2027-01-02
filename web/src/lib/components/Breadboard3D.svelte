@@ -39,6 +39,7 @@
 	import { boardScene, sceneTriangles } from '$lib/breadboard/three/scene';
 	import { BOARD_TOP, socketTop, surfaceHeight, toScene, toTable } from '$lib/breadboard/three/space';
 	import { entryKey, newParams, type Point } from '$lib/schematic/model';
+	import { keepStage, takeStage } from '$lib/breadboard/three/kept-stage';
 	import { Stage } from '$lib/breadboard/three/stage';
 	import { DRAWER_QUERY } from '$lib/drawers';
 	import { readTheme, type Theme } from '$lib/schematic/draw';
@@ -57,7 +58,12 @@
 	const PRESET_TIME = 200;
 
 	let host = $state<HTMLDivElement | null>(null);
-	let canvas = $state<HTMLCanvasElement | null>(null);
+	/** The scene of the last view, if it is still there, in the canvas it is drawn on. */
+	const before = takeStage();
+	const canvas = before?.canvas ?? document.createElement('canvas');
+	// What it said of the last view is not so of this one yet.
+	for (const key of Object.keys(canvas.dataset)) delete canvas.dataset[key];
+	canvas.dataset.layer = 'three';
 	let stage = $state.raw<Stage | null>(null);
 	const rig = new OrbitRig();
 	/** Whether the camera has been put somewhere yet: not before the view has a size. */
@@ -216,10 +222,8 @@
 	}
 
 	$effect(() => {
-		const element = canvas;
-		if (!element) return;
 		const created = new Editor3D({
-			element,
+			element: canvas,
 			rig,
 			input: () => (app.breadboard && table && scene ? { schematic: app.schematic, breadboard: app.breadboard, table, scene } : null),
 			hover: (next) => {
@@ -233,7 +237,7 @@
 			moved: () => show(),
 			previewed: () => (previews += 1),
 			setCursor: (cursor) => {
-				element.style.cursor = cursor ?? '';
+				canvas.style.cursor = cursor ?? '';
 			}
 		});
 		editor = created;
@@ -292,10 +296,8 @@
 		// The board moved under the pointer: what is under it now is asked again.
 		if (pointer) editor?.hoverAt(pointer);
 		// Where the camera is, for a check that has to find a hole on the screen.
-		if (canvas) {
-			const { target, distance, turn, tilt } = rig.pose;
-			canvas.dataset.pose = [target.x, target.y, distance, turn, tilt].map((n) => n.toFixed(4)).join(' ');
-		}
+		const { target, distance, turn, tilt } = rig.pose;
+		canvas.dataset.pose = [target.x, target.y, distance, turn, tilt].map((n) => n.toFixed(4)).join(' ');
 	}
 
 	/** Stop a preset on its way: a hand on the camera has it. */
@@ -358,10 +360,11 @@
 	}
 
 	$effect(() => {
-		if (!host || !canvas) return;
+		if (!host) return;
+		host.prepend(canvas);
 		let created: Stage;
 		try {
-			created = new Stage(canvas);
+			created = before ?? new Stage(canvas);
 		} catch {
 			// The probe had a context a moment ago and the renderer got none: the flat board, with its note.
 			onLost();
@@ -424,7 +427,7 @@
 			observer.disconnect();
 			element.removeEventListener('webglcontextlost', lost);
 			element.removeEventListener('webglcontextrestored', restored);
-			created.dispose();
+			keepStage(created);
 			stage = null;
 			app.board3d = false;
 		};
@@ -433,7 +436,7 @@
 	$effect(() => {
 		const active = stage;
 		const shown = drawn;
-		if (!active || !canvas || !shown) return;
+		if (!active || !shown) return;
 		active.setScene(shown);
 		if (shown.bounds) rig.bounds = shown.bounds;
 		rig.over = shown.tops;
@@ -452,7 +455,7 @@
 	$effect(() => {
 		const active = stage;
 		const shown = drawn;
-		if (!active || !canvas || !shown) return;
+		if (!active || !shown) return;
 		active.setMarks(marks.pieces, marks.holes);
 		active.setGhost(ghost.pieces);
 		active.setInset(ghost.inset && inset ? { at: toScene(ghost.inset.at), box: inset } : null);
@@ -468,7 +471,7 @@
 		const shown = drawn;
 		const element = canvas;
 		void restores;
-		if (!active || !element || !shown) return;
+		if (!active || !shown) return;
 		const rest = () => restLook({ schematic: app.schematic, scene: shown }, app.freshTraces);
 		const none = (look = rest()) => {
 			active.setLive(look);
@@ -548,7 +551,7 @@
 	// The print is text: painted again once the font it is set in has arrived.
 	$effect(() => {
 		const active = stage;
-		if (!active || !document.fonts) return;
+		if (!active || active.inFont || !document.fonts) return;
 		let alive = true;
 		void document.fonts.load('12px "Geist Mono Variable"').then(() => {
 			if (alive) active.repaint();
@@ -562,7 +565,7 @@
 			pointer = null;
 			return;
 		}
-		const box = canvas!.getBoundingClientRect();
+		const box = canvas.getBoundingClientRect();
 		pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
 	}
 
@@ -628,20 +631,21 @@
 <svelte:window onkeydown={onKeyDown} />
 
 <div class="stage">
-	<div class="host" bind:this={host} role="application" aria-label={t('Breadboard')} data-render="3d">
-		<canvas
-			bind:this={canvas}
-			data-layer="three"
-			onpointerdown={trackPointer}
-			onpointermove={trackPointer}
-			onpointerleave={() => (pointer = null)}
-			oncontextmenu={(event) => {
-				// The right button is the camera's. Linux and macOS ask for the menu at
-				// the press, before any drag can say so, so it is never opened here.
-				event.preventDefault();
-			}}
-		></canvas>
-	</div>
+	<div
+		class="host"
+		bind:this={host}
+		role="application"
+		aria-label={t('Breadboard')}
+		data-render="3d"
+		onpointerdown={trackPointer}
+		onpointermove={trackPointer}
+		onpointerleave={() => (pointer = null)}
+		oncontextmenu={(event) => {
+			// The right button is the camera's. Linux and macOS ask for the menu at
+			// the press, before any drag can say so, so it is never opened here.
+			event.preventDefault();
+		}}
+	></div>
 	{#if posed}<BoardClips {project} {unproject} {revision} />{/if}
 	{#if inset}
 		<div class="inset" data-testid="touch-inset" style="left: {inset.x}px; top: {inset.y}px; width: {inset.size}px; height: {inset.size}px"></div>
@@ -679,7 +683,7 @@
 		user-select: none;
 	}
 
-	canvas {
+	.host :global(canvas) {
 		display: block;
 		width: 100%;
 		height: 100%;

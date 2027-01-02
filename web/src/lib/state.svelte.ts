@@ -440,6 +440,10 @@ interface KeptDrawing extends OtherDrawing {
 	back: ReadonlyMap<string, string>;
 	/** What was watched there and has nothing to stand for it here. */
 	unseen: Watched;
+	/** What is plotted there for a probe that is a part only here. */
+	probes?: readonly string[];
+	/** The same of the drawing in view. */
+	plotted?: readonly string[];
 }
 
 /** The other drawing, ready to be put in view. */
@@ -461,7 +465,9 @@ const firstBoard = (): Board => ({ id: freshId(), x: 0, y: 0, size: '830', rails
 
 const NOTHING_WATCHED: Watched = { probes: [], math: [], xy: null, channels: {} };
 
-const keptFrom = (other: OtherDrawing | undefined): KeptDrawing | null => (other ? { ...other, back: new Map(), unseen: NOTHING_WATCHED } : null);
+/** The other drawing of a circuit that is opened, which is in the circuit's own logic family where it does not say. */
+const keptFrom = (other: OtherDrawing | undefined, family: string): KeptDrawing | null =>
+	other ? { ...other, logic: other.logic ?? family, back: new Map(), unseen: NOTHING_WATCHED } : null;
 
 /** What goes with a drawing besides its parts: what is watched and how it is run. */
 interface DocumentAround {
@@ -3913,7 +3919,8 @@ class AppState {
 			twins: way.twins,
 			// The board left is still in the family it was last made or edited for.
 			logic: view === 'schematic' ? (way.logic ?? this.logicFamily) : this.logicFamily,
-			made: before?.mine === true && !touched
+			made: before?.mine === true && !touched,
+			probes: before?.plotted?.filter((handle) => this.probes.includes(handle))
 		};
 		const chosen = this.selection.flatMap((id) => [id, ...standing(way.twins, id, view)]);
 		this.schematic = adopt(structuredClone(way.schematic));
@@ -3923,14 +3930,14 @@ class AppState {
 		this.selection = this.stillPresent([...new Set(chosen)]);
 
 		const board = view === 'breadboard' ? way : left;
-		const watched = this.takeOver(before, view, this.acrossOf(sheet, board, way.twins));
-		// A probe that could not be clipped onto the board is plotted there.
+		const watched = this.takeOver(before, view, this.acrossOf(sheet, board, way.twins), touched);
+		// A probe that could not be clipped onto the board is plotted there, and a tag that is a label on the schematic.
 		for (const handle of way.probes ?? []) {
 			if (this.probes.includes(handle)) continue;
 			this.probes.push(handle);
 			watched.back.set(handle, '');
 		}
-		this.kept = { ...left, ...watched, base: this.drawingText(), mine: way.made };
+		this.kept = { ...left, ...watched, base: this.drawingText(), mine: way.made, plotted: way.probes };
 		this.goOn();
 		return { changes: way.changes, again: way.again };
 	}
@@ -3941,7 +3948,7 @@ class AppState {
 		// Asked for only by what did not come from there: it compiles both drawings.
 		let across: Across | undefined;
 		return () => {
-			if (!sheet || !board || !breadboard || Object.keys(twins).length === 0) return undefined;
+			if (!sheet || !board || !breadboard) return undefined;
 			return (across ??= this.pairing?.across(sheet, { schematic: board.schematic, breadboard }, twins, this.logicFamily));
 		};
 	}
@@ -3951,7 +3958,7 @@ class AppState {
 	 * trace that came from there goes back to what it was; what has nothing to
 	 * stand for it is kept aside for the way back.
 	 */
-	private takeOver(before: KeptDrawing | null, view: CircuitView, over: () => Across | undefined = () => undefined): { back: Map<string, string>; unseen: Watched } {
+	private takeOver(before: KeptDrawing | null, view: CircuitView, over: () => Across | undefined = () => undefined, edited = true): { back: Map<string, string>; unseen: Watched } {
 		const back = new Map<string, string>();
 		const unseen: Watched = { probes: [], math: [], xy: null, channels: {} };
 		const parts = new Set(this.schematic.instances.map((i) => i.id));
@@ -3965,10 +3972,16 @@ class AppState {
 		const go = (handle: string): string | null => {
 			const was = before?.back.get(handle);
 			if (was === '') return null;
-			const now = was !== undefined && there(was) ? was : pinned(cross(handle));
+			let now = was !== undefined && there(was) ? was : pinned(cross(handle));
+			// A source that was turned round since has its other terminal there now.
+			if (now === was && now !== null && edited && over()) {
+				const turned = pinned(cross(handle));
+				if (turned !== null && partOf(turned) === partOf(now)) now = turned;
+			}
 			if (now !== null && !back.has(now)) back.set(now, handle);
 			return now;
 		};
+		const partOf = (handle: string) => handle.replace(/:[^:|]*(?=\||$)/g, '');
 		const aside = before?.unseen ?? NOTHING_WATCHED;
 
 		const probes: string[] = [];
@@ -5945,7 +5958,6 @@ class AppState {
 			this.historyBytes = 0;
 			this.schematic = adopt(circuit.schematic);
 			this.breadboard = circuit.breadboard ?? null;
-			this.kept = keptFrom(circuit.other);
 			settleBlocks(this.schematic);
 			this.tidyWires();
 			// Asked once here, so a part the catalog does not know throws now,
@@ -5955,6 +5967,7 @@ class AppState {
 			this.windowChosen = false;
 			this.exampleId = '';
 			this.applySettings(circuit.settings);
+			this.kept = keptFrom(circuit.other, this.logicFamily);
 			this.selection = [];
 			this.discardRun();
 			this.acResult = null;
@@ -6181,11 +6194,11 @@ class AppState {
 		this.historyBytes = 0;
 		this.schematic = opened.schematic;
 		this.breadboard = opened.breadboard;
-		this.kept = keptFrom(opened.other);
 		this.stopTime = opened.stopTime;
 		this.windowChosen = false;
 		this.exampleId = '';
 		this.applySettings(opened.settings);
+		this.kept = keptFrom(opened.other, this.logicFamily);
 		this.acResult = null;
 		this.dcResult = null;
 		this.noiseResult = null;
@@ -6285,12 +6298,12 @@ class AppState {
 		this.historyBytes = 0;
 		this.schematic = adopt(doc.schematic);
 		this.breadboard = doc.breadboard ?? null;
-		this.kept = keptFrom(doc.other);
 		this.probes = doc.probes;
 		this.exampleId = editor?.exampleId ?? '';
 		this.stopTime = doc.stopTime;
 		this.windowChosen = false;
 		this.applySettings(doc.settings);
+		this.kept = keptFrom(doc.other, this.logicFamily);
 		this.channels = editor?.channels ?? {};
 		this.selection = [];
 		this.discardRun();

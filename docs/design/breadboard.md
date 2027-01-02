@@ -744,9 +744,24 @@ schematic does not say. Then:
   supply symbols it stands for, a generator to its source, a changeover switch to
   its toggle. A part in a block that is placed twice gets a block of its own.
 
+Where the two have other parts or connections, the drawing is mended first:
+
+- the board (`mend-board.ts`): a part that is gone is lifted with the jumpers that
+  were for it, a jumper between what is now apart is pulled, and the placer of a
+  new board is started on the board as it stands (`PlaceInput.onto`). When a strip
+  is full, the part that is easiest to move makes room;
+- the schematic (`mend-sheet.ts`): the wires are cut at their joints, each piece
+  has the net of the pins it leads to, and a piece between two nets goes. Then
+  `placeIn` (`schematic/place-in.ts`) puts each new part in free room by what it is
+  joined to, and joins it with a symbol of ground or of the supply, a wire of the
+  editor's router, or a name where no clean wire goes. A gate says less than its
+  chip: where the board has the chip joined in a way the gate cannot say, the chip
+  takes its place.
+
 Each result is checked by `boardMismatch`, the check of a new board. Where it
-fails, or the two have other parts or connections, the other drawing is made
-again whole. If somebody had arranged it, that is said and is a step of undo.
+fails, or where half of the schematic would be drawn another way, the other
+drawing is made again whole. If somebody had arranged it, that is said and is a
+step of undo.
 
 **Twins** (`breadboard/twins.ts`) are what ties them: parts that are one on both
 have one id, and a part of the board that stands for something else lists it.
